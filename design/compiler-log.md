@@ -1295,3 +1295,14 @@ is the reduced case: a module importing two libraries that both export
 `where`, a derivation that writes the module's own `where`, and a second
 module that calls it. Without the change it is refused with the same
 error on both engines. With it, both print the derived arm's answer.
+
+CI moved eight rows, all on the front end, where `qualify` now builds the
+set of twin-only names for every module it qualifies. compile_instructions
+went 22,843,810 -> 22,864,036, entry_instructions 120,155,062 ->
+120,394,535, library_instructions 64,189,756 -> 64,308,459, and
+browser_compile_instructions 412,896,154 -> 413,010,153. Beside them,
+interp_allocs went 1,067,977 -> 1,067,991, interp_peak_bytes 1,501,749 ->
+1,501,765 and browser_compile_peak_bytes 984,870 -> 984,883, and
+interp_instructions fell 741,118,066 -> 741,117,683. The fix makes the
+2026-08-29 ruling hold for a name only an import carries, so the floor is
+lowered by what these cost.
