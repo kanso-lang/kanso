@@ -1,0 +1,4 @@
+import "./note"
+
+pub fn read x
+  note/where x
