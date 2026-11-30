@@ -20,61 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-11 — senro gets its command, its migration files and a page's check (#2455)
-
-The first four items of the 2026-11-11 directive are built in senro, and
-the site's guides follow them. senro's design is cloud's (#2280), so each
-choice below was made where it came up and is recorded here and on #2455.
-
-**The command.** `bin/senro` is a shell launcher over `senro.kso`. `new`,
-`generate` and `routes` are kanso; `server` and `migrate` are handed to
-`kanso run .`, because a child kanso starts has no terminal (`os/run`
-captures a child's output and `os/start` drops it). `senro routes` reads
-the table from what `kanso derived` prints, so listing routes compiles the
-app and opens no database. A generator from outside senro is a kanso
-program at `generators/<name>.kso`, in the app or beside a library its
-entry imports by path.
-
-**Migrations are files.** `migrations/<stamp>_<name>.kso` holds one pub
-constant, a change or a list of changes, and the stamp is fourteen digits
-of UTC. The order is the files' names. That needed one thing of the
-compiler, `sources` on a derivation's module (the entry above), since a
-module's files share one namespace and nothing else says which file a
-constant is in. The models derivation defines `migrations/all` from the
-files, so an entry is written as before, and a migration is recorded under
-its stamp. Two things were decided against. A stamp in the constant's name
-would have ordered them with no compiler change and made every migration's
-name ugly. A list the app keeps by hand was what senro had, and two
-branches that each add a migration conflict on it every time.
-
-Rolling a migration back is not built. A migration is a list of changes
-with no inverse written down, and that design is open on #2455.
-
-**A page's check.** A module's `admits action viewer db` says who may
-reach its actions. A provider's request names its page, and the server
-answers it as it would the page: the page's module must lean on a module
-that asks for the provider (worked out from the app's calls), a page that
-asks for a sign-in answers only a visitor who has one, and `admits` is
-asked once for the batched request. Before this the provider route was
-open to anyone, which the README did not say. A token signed when the
-page renders was weighed and dropped: a permission taken away afterwards
-would have kept working until the token aged out. The hook is `admits`
-and not `admits?` because a `?` function answers a plain true or false,
-and this one may read the database.
-
-**Generators.** `controller`, `model`, `migration` and `mailer` join
-`scaffold` and `authentication`. `new` now runs a mail worker beside the
-server, so a mailer in an app without accounts has something to send its
-letters.
-
-**Still owed on #2455.** Confirmation, lockout, sign-in tracking and an
-inactivity timeout are hand-written in the guestbook and belong in what
-the `authentication` generator turns on. `job` and `resource` generators.
-Server components' actions are not yet answered as their page is. Guides
-for controllers, mailers, testing, configuration, deployment and security.
-
-No counter moved in kanso: the work is in senro and on the site.
-
 ## 2026-11-11 — `kanso test` performs a test whose value is an effect (#2458)
 
 senro's guides owe a page on testing an app (#2455), and an app's actions
@@ -1319,3 +1264,34 @@ gains `microsofts_archive_is_not_read`, which gives the script a sources
 directory holding the runner's `microsoft-prod.list` line and an Ubuntu
 source and checks that only the Ubuntu one is left. With the removal taken
 out of the script it fails, listing both files.
+
+## 2026-11-30 — an import's twin holds no claim on the module's name
+
+senro's README lists `note/where db field value` among the reads a model
+module answers, and its model derivation writes that finder. In shirabe it
+was refused: "`where` is private to module `track`" (kanso#2522).
+
+A module whose imports export a name gets a bare twin of each export, so a
+bare call inside it dispatches over them. When the module also declares
+the name, the twins share its overload space, and the qualified spelling
+belongs to the module's own declaration (the 2026-08-29 ruling). When the
+module declares no such name, `qualify` gave the twin the qualified
+spelling instead, marked private. On the load a derivation reads, before
+it has written anything, a caller's `note/where` then read as private
+rather than as missing, and the check refused it. `qualify` now treats a
+name that only a twin carries the way it treats a mixed one. The twin goes
+to the bare space, and the qualified spelling is left for a declaration of
+the module's, which here is the derived one.
+
+A twin survives into `qualify` only for some names. In the reduced case it
+survives when two of the module's imports export the name; with one import,
+the module holds no twin and nothing is refused. senro's `comment`, in a
+copy of `spec/db/finders` that imports `models`, held twins of `all`,
+`found`, `shown`, `tables` and `where`, and not of `find`. What selects
+that set there is not isolated yet.
+
+`tests/golden/derive/a_derivation_writes_a_name_two_imports_export`
+is the reduced case: a module importing two libraries that both export
+`where`, a derivation that writes the module's own `where`, and a second
+module that calls it. Without the change it is refused with the same
+error on both engines. With it, both print the derived arm's answer.

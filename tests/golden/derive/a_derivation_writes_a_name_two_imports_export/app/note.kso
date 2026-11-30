@@ -1,0 +1,8 @@
+# Two imports export `where`, so the module holds a bare twin of each. Until
+# the derivation writes note's own `where`, those twins are all the module has
+# by that name, and they hold no claim on `note/where` (#2522).
+import "../finders"
+import "../other"
+
+pub fn both x
+  "{finders/where x}, {other/where x x}"

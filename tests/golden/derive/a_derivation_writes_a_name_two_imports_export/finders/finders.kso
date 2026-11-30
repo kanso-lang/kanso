@@ -1,0 +1,14 @@
+import "std/derive"
+import "std/list"
+
+pub fn where x
+  "finders' {x}"
+
+# A `where` for the note module, unless it declares one.
+pub fn written p
+  list/fold p.modules [] (acc m -> list/concat acc (finder m))
+
+fn finder m
+  return [] if m.name != "note"
+  return [] if list/any? m.functions (f -> f.name == "where")
+  [(derive/define m.name "pub fn where x\n  \"note's \{x}\"\n")]

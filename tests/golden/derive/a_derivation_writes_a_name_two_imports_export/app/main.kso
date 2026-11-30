@@ -1,0 +1,9 @@
+import "../finders"
+import "./note"
+import "./reading"
+
+# `reading` calls `note/where`, which only the derivation writes.
+derive finders/written
+
+print (reading/read 1)
+print (note/both 2)

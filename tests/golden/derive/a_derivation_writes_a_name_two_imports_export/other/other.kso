@@ -1,0 +1,2 @@
+pub fn where x y
+  "other's {x} {y}"
