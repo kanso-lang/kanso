@@ -1262,3 +1262,20 @@ only in `bytes_freed`, upward: basket 13 -> 28, digest 0 -> 10, run
 7,783 -> 7,856 and scan 0 -> 6. The std-only server now holds its
 resident size across 12,000 requests on either route, and the ASan sweep
 is clean on all 165 programs it runs.
+
+CI's rows, counted on the Intel silicon main's rows were taken on. Freeing
+costs instructions where storage is now released: work_digestbench
+2,957,816 -> 2,960,355, work_scanbench 116,912 -> 118,572, work_basket
+18,145,315 -> 18,145,389, work_encodebench 2,335,190,768 -> 2,335,191,142,
+work_livebench 938,505,741 -> 938,506,626 and work_runbench_dev
+3,057,096,190 -> 3,057,245,407. work_runbench fell 1,059,683,047 ->
+1,059,664,945, and the other rows moved by ten instructions or less. Each
+benchmark binary gained 96 bytes of text, so the text row, summed over the
+benchmarks, went 6,029,545 -> 6,030,889. Compiling the new code cost
+codegen_instructions_dev 85,846,519 -> 85,859,815 and
+codegen_instructions_release 319,814,931 -> 319,815,470, and
+browser_run_instructions went 100,331,351 -> 100,331,377. The sum fell by
+about 0.000005, and the floor is lowered by that cost under the rule for a
+change that makes the language work: a value nothing can reach is
+reclaimed. The objective could not see the leak itself, because no memory
+term counts a string builder's storage; that is #2532.
