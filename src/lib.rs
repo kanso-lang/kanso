@@ -39,6 +39,10 @@ pub mod wasm_encode;
 /// it here.
 pub const RUNTIME_C: &str = include_str!(concat!(env!("OUT_DIR"), "/runtime.c"));
 
+/// The runtime built for wasm32 when this compiler was built, or nothing when
+/// that machine had no WASI toolchain (build.rs, kanso#2533).
+pub const RUNTIME_WASM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/runtime.wasm"));
+
 /// The merged check's diagnostics, each quoting its own file's line. One about
 /// a dependency names that dependency's file, and the text is read again here,
 /// on the path that is about to fail, the way a module compile rereads its own

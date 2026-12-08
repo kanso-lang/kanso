@@ -128,7 +128,7 @@ unused expression: every non-final line binds a name
 # module_differential case) and #1078 had already pinned two more there. The
 # rest are below, each with what was actually tried.
 #
-# ONE IS PINNED BY A RUST TEST, which the driver corpus deliberately excludes:
+# TWO ARE PINNED BY A RUST TEST, which the driver corpus deliberately excludes:
 # a Rust file's doc comments and its own assert! messages are not pins of a
 # compiler message, and four of the six that read as pinned there were false.
 # The precedent is `an_empty_branch_is_refused.rs`, already cited above.
@@ -138,12 +138,18 @@ this build is named `{}`, and a directory of that name is here —
 #                           assert!(said.contains("this build is named `greeter`,
 #                           and a directory of that name is here"))
 #
+this module is named `runtime`, and its runtime is written as
+#
+#   this module is named `  tests/build_wasm.rs asserts the whole of stderr
+#                           and exit 2 for `kanso build runtime.kso --wasm`
+#                           (a_module_named_runtime_is_refused_its_runtime)
+#
 # `main is not an io; there is no plan to show` sat here beside it until the
 # scan learned to read the book's samples. docs/book/samples/effects/quiet_plan.out
 # is that whole sentence and nothing else, executed and diffed by the
 # book-samples job, so the entry is gone rather than reworded.
 #
-# THREE FIRE ON AN IO ERROR FROM THE HOST, not on anything a program says. A
+# FOUR FIRE ON AN IO ERROR FROM THE HOST, not on anything a program says. A
 # fixture cannot portably cause one: the container runs as root, so an
 # unwritable directory is not unwritable — measured on 2026-08-27, root writes
 # into a mode-000 directory without complaint. What each needs is stated so
@@ -151,10 +157,13 @@ this build is named `{}`, and a directory of that name is here —
 cannot execute {}: {}
 cannot open the terminal: {}
 cannot write {}: {}
+cannot write runtime.wasm: {}
 #
 #   cannot execute           spawn of the built binary fails
 #   cannot open the terminal: the repl with no tty
 #   cannot write             the .ll cannot be written
+#   cannot write runtime.wasm  `build --wasm` cannot write the runtime beside
+#                            the module it has just written in the same place
 #
 # ONE FIRES ONLY IF THE TRANSLATOR MEETS IR THE EMITTER NEVER WRITES.
 # `kanso build --wasm` hands the emitted module to ir_wasm, which lowers every

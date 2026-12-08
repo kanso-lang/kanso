@@ -117485,3 +117485,67 @@ rspec/ginkgo/gomega but it should be a first class citizen in senro."
 Recorded as #2464. kanso's testing was Go-test shaped by his ruling on
 #966, which ended "eventually we'll make something more like rspec". This
 is that.
+
+## 2026-11-11 — std/spec: a spec is a test whose value is an effect (#2464)
+
+**The search.** #966 and its entry (the Go-test shape), `std/expect`'s
+header (why a matcher answers a record), the two entries above on what
+`kanso test` performs and reads, and the lexer's rule for a list that
+spans lines.
+
+**The decision**, by the committee, recorded on #2464. A spec is a value
+and a test is still a constant. `describe name items` answers an effect
+that runs the examples under it, prints them as an outline and yields true
+when every one passed, and `kanso test` has performed a test whose value
+is an effect since #2458. So the verb gains nothing, and the compiler
+still carries no test vocabulary, which is what #966 took out of it.
+
+Hooks are functions around the rest. `around` is handed the value so far
+and the rest of the example as a function; `before` and `after` are
+written with it. A group's hooks wrap those of the groups inside it,
+every example gets its hooks run fresh, and an example is handed what
+they built as its one argument, so nothing plays the part of RSpec's
+`let`. A group inside a `describe` is `context`: a nested `describe`
+would be an effect sitting in a list, which the library could not look
+inside.
+
+No syntax was needed. A list that spans lines takes one element to a
+line, a line that is a call needs no parentheses, and a line that ends by
+opening a bracket spans in turn, so a nested spec is written as RSpec
+writes one with the grammar as it stood. The first prototype wrapped each
+item in parentheses and was refused at `])`, and the lexer's own comment
+on element lines is what showed the parentheses were the mistake.
+
+**Built.** `lib/spec/spec.kso`, shipped as `std/spec`. `std/expect` gains
+`contain`, `have_length`, `start_with`, `end_with`, `be_none`, `be_false`,
+`satisfy` and `not_to`, which answer an `unmet` record of what was wanted,
+in words, and what was got. `expect` and `to` take none, since `be_none`
+is a matcher.
+
+`tests/golden/test_verb/nested_spec` is a stack built by `before` hooks
+three groups deep, with an `around` that prints a line on each side of
+every example. Its golden holds the outline, the two examples made to
+fail named by their full descriptions with what they answered, and the
+count. One fault was found by it and is pinned by it: an example that
+ended in a failure skipped the closing half of its `around`. A failure is
+a box, and only an arm that asks for the box is handed one, so the arm
+that was meant to catch it inside the hooks never ran and the catch
+outside them did. Watched red: that example's `(closed)` line was missing.
+
+The book's modules chapter gains "specs that nest", with a panel the book
+check runs. Breaking the panel's expected output turned the check red.
+
+**Rows.** The compiler's table of shipped modules holds one more name, and
+the four rows that pass through it worsened: `compile_instructions`
+22,652,542 -> 22,652,874, `entry_instructions` 119,166,322 ->
+119,166,434, `library_instructions` 63,634,689 -> 63,634,765, and
+`browser_compile_instructions` 412,081,305 -> 412,081,336. The welfare
+floor is
+lowered by what that costs, 95.3923041102071 -> 95.39230375032061: the
+directive asked for the library, so the exception for a ruled part of the
+language applies.
+
+**Open.** One example cannot be run by name. The outline is printed by
+the library and `kanso test` adds its own line for the constant, so a
+file's count of tests is its count of specs, with the examples counted on
+the line above. senro's hooks, generated specs and guide are next.
