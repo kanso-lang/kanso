@@ -4,8 +4,9 @@
 //!
 //! The module carries the two numbers its host needs before it can link it,
 //! the bytes of data it asks for and the table slots, in a custom section
-//! named `kanso.link`, as two little-endian u32s. This builds a program, reads
-//! the section back, links the module against the runtime and runs it.
+//! named `kanso.link`, as two little-endian u32s. The build writes the runtime
+//! beside the module. This builds a program, reads the section back, links the
+//! module against the runtime written beside it and runs it.
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -35,13 +36,20 @@ fn a_program_built_for_the_browser_runs_linked_against_the_runtime() {
         .output()
         .expect("kanso runs");
     assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
-    assert_eq!(String::from_utf8_lossy(&built.stdout), "built ./page.wasm (llvm ir at page.ll)\n");
+    assert_eq!(
+        String::from_utf8_lossy(&built.stdout),
+        "built ./page.wasm (llvm ir at page.ll)\nbuilt ./runtime.wasm (the runtime it runs on)\n"
+    );
 
+    // The runtime is the one the build wrote beside the module, so an app
+    // with no kanso checkout has everything a page needs (kanso#2533). It is
+    // the runtime scripts/build_runtime_wasm.sh builds, byte for byte.
     let module = std::fs::read(work.join("page.wasm")).expect("the module was written");
+    let beside = std::fs::read(work.join("runtime.wasm")).expect("its runtime was written");
+    assert!(beside == runtime(&work), "the runtime written differs from the script's");
     let (data, table) =
         link(&module).expect("the module says how to link it: data bytes, then table slots");
-    let ran =
-        execute(&runtime(&work), &module, data, table, &[]).expect("the module links and runs");
+    let ran = execute(&beside, &module, data, table, &[]).expect("the module links and runs");
     assert_eq!((ran.out.as_str(), ran.err.as_str(), ran.exit), ("hello, tab\n", "", 0));
     let _ = std::fs::remove_dir_all(&work);
 }

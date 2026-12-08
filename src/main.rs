@@ -992,6 +992,34 @@ fn built_for_the_browser(stem: &str, ll_path: &str, ir: String) -> ExitCode {
         return ExitCode::from(2);
     }
     println!("built ./{path} (llvm ir at {ll_path})");
+    beside_the_module(stem)
+}
+
+/// The runtime a module built for the browser runs on, written as
+/// `runtime.wasm` beside it, so the two always come from one compiler
+/// (kanso#2533). A compiler built without a WASI toolchain carries none, and
+/// says so; the module is still written, for a host that brings its own.
+fn beside_the_module(stem: &str) -> ExitCode {
+    if kanso::RUNTIME_WASM.is_empty() {
+        eprintln!(
+            "note: this kanso was built without a runtime for wasm32, so no runtime.wasm \
+             was written beside {stem}.wasm. build kanso where a WASI sysroot, wasi-libc and \
+             wasm-ld are installed (scripts/build_runtime_wasm.sh names them)"
+        );
+        return ExitCode::SUCCESS;
+    }
+    if stem == "runtime" {
+        eprintln!(
+            "error: this module is named `runtime`, and its runtime is written as \
+             runtime.wasm beside it. rename the file and build again"
+        );
+        return ExitCode::from(2);
+    }
+    if let Err(io) = std::fs::write("runtime.wasm", kanso::RUNTIME_WASM) {
+        eprintln!("error: cannot write runtime.wasm: {io}");
+        return ExitCode::from(2);
+    }
+    println!("built ./runtime.wasm (the runtime it runs on)");
     ExitCode::SUCCESS
 }
 
