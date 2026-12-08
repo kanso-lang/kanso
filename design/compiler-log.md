@@ -1237,3 +1237,17 @@ two and three arguments to `twice` and `thrice`, and prints `8 12` on both
 engines. Before, native refused the build. `tests/golden/runtime/
 a_group_value_called_with_a_count_no_arm_takes` calls it with one, and both
 engines refuse with the same message. No allocation counter moved.
+
+CI's rows. A group-value call now walks to the descriptor for its count,
+and the run programs call group values often: work_runbench went
+1,059,664,945 -> 1,059,762,662 and work_runbench_dev 3,057,245,407 ->
+3,057,342,207, about 0.009% each. Each benchmark binary gained 624 bytes
+of text, so the summed text row went 6,030,889 -> 6,039,625. Compiling it
+cost codegen_instructions_dev 85,859,815 -> 85,864,263 and
+codegen_instructions_release 319,815,470 -> 319,821,656, and
+browser_run_instructions went 100,331,377 -> 100,333,681. encodebench,
+oneshot and livebench fell by a few hundred instructions, as did
+emit_instructions and browser_compile_instructions. The sum fell by about
+0.0002, and the floor is lowered by that cost under the rule for a change
+that makes the language work: native now runs programs the interpreter
+runs.
