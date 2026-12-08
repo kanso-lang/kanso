@@ -579,13 +579,21 @@ impl<'a> Backend<'a> {
                     }
                     seen
                 };
-                if arities.len() == 1 && arities[0] >= 1 && self.simple_fn_value(name, arities[0]) {
-                    let arity = arities[0];
-                    self.fn_value_wrappers.push((name.to_string(), arity));
+                // A group whose arms take several counts is one value with a
+                // wrapper for each, chained from the smallest, and a call
+                // enters the one for the count it brings, as the interpreter's
+                // does (#2525).
+                if !arities.is_empty()
+                    && arities.iter().all(|&a| a >= 1 && self.simple_fn_value(name, a))
+                {
+                    for &a in &arities {
+                        self.fn_value_wrappers.push((name.to_string(), a));
+                    }
+                    let first = arities.iter().copied().min().expect("one count at least");
                     let t = f.tmp();
                     f.line_fmt(format_args!(
                         "{t} = call %KValue @k_fnref(ptr @{})",
-                        rsym(name, arity)
+                        rsym(name, first)
                     ));
                     return Ok(t.to_string());
                 }

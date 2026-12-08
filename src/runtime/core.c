@@ -627,8 +627,11 @@ typedef struct {
    wrapper as a static, so the collector never sees it, and it carries the
    name because the group's diagnostic says which group. `builtin` says which
    sentence a wrong argument count gets: a group's arms are what did not
-   match, where a builtin takes one count and can say which. */
-typedef struct { void* fn; long long arity; const char* name; long long builtin; } KFnref;
+   match, where a builtin takes one count and can say which. A group whose
+   arms take more than one count is handed out as one value, as the
+   interpreter hands it out: `next` names the same group's wrapper at the
+   next count, and a call walks to the one it was given arguments for. */
+typedef struct { void* fn; long long arity; const char* name; long long builtin; const void* next; } KFnref;
 typedef struct { long long type_id; long long nfields; KValue* fields; } KRec;
 /* A nominal subtype wrapper: transparent to every consumer, visible only
    to dispatch, which walks the chain and prefers nearer declarations. */
