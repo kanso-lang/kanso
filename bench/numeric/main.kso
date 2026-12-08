@@ -1,3 +1,0 @@
-import "./lib"
-
-print "sum {lib/sq_sum 2000000 0}"
