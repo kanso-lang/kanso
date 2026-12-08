@@ -1279,3 +1279,23 @@ about 0.000005, and the floor is lowered by that cost under the rule for a
 change that makes the language work: a value nothing can reach is
 reclaimed. The objective could not see the leak itself, because no memory
 term counts a string builder's storage; that is #2532.
+
+## 2026-12-08 — a string builder's storage counts as held memory
+
+`held_peak_bytes` counts storage only `free` releases: a byte builder's
+buffer, a map's sorted view, a cell. A string builder's storage is the
+same kind and wasn't counted, so `run_peak_bytes`, which adds the arena,
+held and permanent peaks, couldn't see it. The leak #2530 fixed was
+invisible to the objective for that reason, and a regression that brought
+it back would have been too (#2532). The storage now counts when
+`k_b_str_builder` mallocs it, when `k_concat_arr_mut` grows it, and when a
+rewind frees it.
+
+`a_string_joined_in_a_lap_is_freed_with_the_lap` now pins
+`held_peak_bytes=41`, one builder's storage at a time, where the leak would
+have held 200 of them. Twenty-one other mem goldens move in
+`held_peak_bytes` alone, and four cost goldens: basket 64,016 -> 121,408,
+digest 0 -> 449, run 248,688 -> 384,382 and scan 0 -> 246. Nothing the
+programs do changed. The rows now read storage they always held, so the
+floor is re-based by what CI measures, under the rule for a measurement
+that stops leaving something out (#2017).
