@@ -195,14 +195,14 @@ rows_c1zc = list/concat rows_c1zb [purge_delay_option]
 
 rows_c1zd = list/concat rows_c1zc [codegen_one_process]
 
-# The nightly proves the table in eight shards, and its matrix has to run every
-# shard its run line divides by.
+# The nightly proves the table in shards, dividing by the length of its
+# matrix's list, so the list has to number its shards one through that length.
 nightly_shards = row
-  "a nightly that drops its last shard"
+  "a nightly that skips a shard"
   true
   "cargo test --release --test the_nightly_proves_every_row_once"
   "specs (unit, golden, differential)"
-  (breaking "a_nightly_that_drops_its_last_shard")
+  (breaking "a_nightly_that_skips_a_shard")
   no_setup
 
 rows_c1ze = list/concat rows_c1zd [nightly_shards]
