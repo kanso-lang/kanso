@@ -53,3 +53,33 @@ fn a_program_built_for_the_browser_runs_linked_against_the_runtime() {
     assert_eq!((ran.out.as_str(), ran.err.as_str(), ran.exit), ("hello, tab\n", "", 0));
     let _ = std::fs::remove_dir_all(&work);
 }
+
+/// A module named `runtime` would have its runtime written over it, so the
+/// build refuses to write one, says why, and leaves the module it built.
+#[test]
+fn a_module_named_runtime_is_refused_its_runtime() {
+    if !toolchain() || kanso::RUNTIME_WASM.is_empty() {
+        eprintln!("no wasm32 runtime in this kanso: clang, wasm-ld and wasi-libc are wanted");
+        return;
+    }
+    let work: PathBuf =
+        std::env::temp_dir().join(format!("kanso-build-runtime-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&work).expect("the work dir makes");
+    std::fs::write(work.join("runtime.kso"), "print \"hi\"\n").expect("the entry writes");
+
+    let built = Command::new(env!("CARGO_BIN_EXE_kanso"))
+        .args(["build", "runtime.kso", "--wasm"])
+        .current_dir(&work)
+        .output()
+        .expect("kanso runs");
+    assert_eq!(built.status.code(), Some(2));
+    assert_eq!(
+        String::from_utf8_lossy(&built.stderr),
+        "error: this module is named `runtime`, and its runtime is written as runtime.wasm \
+         beside it. rename the file and build again\n"
+    );
+    let module = std::fs::read(work.join("runtime.wasm")).expect("the module was written");
+    assert!(link(&module).is_some(), "runtime.wasm is still the module, not the runtime");
+    let _ = std::fs::remove_dir_all(&work);
+}
