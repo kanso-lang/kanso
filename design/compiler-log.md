@@ -1321,7 +1321,8 @@ four cost goldens and twenty-two mem goldens: `basket_held_peak_bytes`
 -> 2,097,193, `append_of_a_slice_boxes_nothing_held_peak_bytes` 0 -> 545,
 `builder_counts_once_held_peak_bytes` 184 -> 11,655,
 `string_builder_shape_held_peak_bytes` 0 -> 4,199, and
-`run_held_peak_bytes` 248,688 -> 384,382. Nothing the programs do changed. The rows now read storage they always held, so the
+`run_held_peak_bytes` 248,688 -> 384,382. Nothing the programs do
+changed. The rows now read storage they always held, so the
 `run_peak_bytes` baseline is scaled by the new reading over the old,
 296,571,416,079 -> 301,665,915,214, as the baselines were scaled when
 cells joined held memory (kanso#2412). The index and the floor stay where
