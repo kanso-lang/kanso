@@ -10,9 +10,10 @@
 //! `shard` picks its rows can leave one out, or prove one twice while leaving
 //! another out, with the same green.
 //!
-//! This reads the matrix and the count off the workflow and asks the harness
-//! itself which rows each shard would prove, with `list`, which names them and
-//! stops.
+//! The count is the matrix's length: the run line divides by
+//! `strategy.job-total`. This reads the matrix off the workflow, checks the
+//! run line takes its count from there, and asks the harness itself which rows
+//! each shard would prove, with `list`, which names them and stops.
 
 use std::collections::BTreeSet;
 use std::process::Command;
@@ -45,8 +46,8 @@ fn listed(k: usize, n: usize) -> Vec<String> {
         .collect()
 }
 
-/// The shard numbers the matrix runs, and the count its run line divides by.
-fn matrix() -> (Vec<usize>, usize) {
+/// The shard numbers the matrix runs. The run line divides by their count.
+fn matrix() -> Vec<usize> {
     let line = NIGHTLY
         .lines()
         .map(str::trim)
@@ -57,27 +58,26 @@ fn matrix() -> (Vec<usize>, usize) {
         .split(',')
         .map(|s| s.trim().parse().expect("a shard is a number"))
         .collect();
-    let run = NIGHTLY
-        .lines()
-        .find_map(|l| l.split_once("ratchet -- shard ${{ matrix.shard }} "))
-        .expect("the run line proves `shard ${{ matrix.shard }} N`")
-        .1;
-    (shards, run.trim().parse().expect("N is a number"))
+    assert!(
+        NIGHTLY.contains("ratchet -- shard ${{ matrix.shard }} ${{ strategy.job-total }}"),
+        "the run line divides by the matrix's own count"
+    );
+    shards
 }
 
+/// `strategy.job-total` is the list's length, so the list must be one
+/// through that length: `[1, 2, 4]` would run shard 4 of 3 and leave the
+/// rows shard 3 owns unproved.
 #[test]
-fn the_matrix_runs_every_shard_the_count_divides_into() {
-    let (shards, n) = matrix();
-    let every: Vec<usize> = (1..=n).collect();
-    assert_eq!(
-        shards, every,
-        "the matrix runs {shards:?} and the run line divides the table by {n}"
-    );
+fn the_matrix_numbers_its_shards_one_through_its_length() {
+    let shards = matrix();
+    let every: Vec<usize> = (1..=shards.len()).collect();
+    assert_eq!(shards, every, "the matrix runs {shards:?}");
 }
 
 #[test]
 fn the_shards_prove_every_row_and_none_twice() {
-    let (_, n) = matrix();
+    let n = matrix().len();
     let whole = listed(1, 1);
     assert!(whole.len() > 1, "the table listed as {} rows", whole.len());
     let table: BTreeSet<&String> = whole.iter().collect();
