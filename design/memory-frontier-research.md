@@ -16,7 +16,10 @@ them. The rest have homes of their own:
 - **Declined**, each on the compiler page's ledger with its measurement and
   what would reopen it: free-the-top mini-rewind (3.2), the three-way escape
   split (3.4), auto-SoA by field touch (4.3) and e-graph fusion over pure IR
-  (4.5).
+  (4.5). The `--explain-copies` diagnostic (3.5) was declined unbuilt by the
+  gavel of 2026-08-29 ("yagni violation"), which is in the log with what
+  would reopen it: someone reaching for it. Its other half, the footprint
+  ratchet, shipped as the counter stack.
 - **Gone with `build`**, which retired on 2026-10-10 (kanso#1837): static
   reuse inside the build-block (4.1) and build-blocks hosting in-place graph
   algorithms (4.4).
@@ -24,7 +27,6 @@ them. The rest have homes of their own:
 | # | idea | state |
 |---|---|---|
 | 3.3 | generalize the non-heap-scalar rewind | **not landed**, rechecked 2026-08-24 — the runtime rule is still `k_beat_pop` alone (`src/runtime/evacuate.c`, the comment above `k_memo_outlives`: "a non-heap result rewinds as always"), firing only when a beat closes. `SCALAR` in `beat.rs` is used for slot and threading decisions, never to rewind at a call boundary. The open idea is intact and so is its warning: a callee that returns a scalar may still have written heap into something the caller holds, and rewinding there frees it |
-| 3.5 | `--explain-copies` + AARA footprint ratchet | **half shipped** — the counter stack exists and is CI-gated; the diagnostic naming each copy's source site does not |
 | 4.2 | tag-hoist under monomorphism speculation | **half harvested**, corrected 2026-09-02 — harvested for a value's tag in a numeric loop, and NOT for a callable's tag at a dispatch, which was worth 1.096% of oneshot and shipped in #1210 |
 | 5.1 | copy-or-pin for survivors | **its premise is gone** (rechecked 2026-08-24) — one-shot's evacuation is 3 allocations, not 63,967; #868 deleted the copy-out this was going to delete. Reposed below against where evacuation actually lives now |
 | 5.2 | per-beat policy selection by survivor ratio | **new 2026-08-07**, not among the original sixteen |
@@ -59,7 +61,8 @@ shape they would have saved nothing, because almost nothing was being copied.
 Two memos were built against it. `k_isv_list` caches whether a list deep-
 survives the OUTERMOST mark and is invalidated when that mark moves; it misses
 entirely on the streaming shape, because a list built inside the outer beat can
-never be below its mark. `k_isv_flat` caches the mark-INDEPENDENT half — this
+never be below its mark. `k_isv_flat`, since gone from the runtime, cached the
+mark-INDEPENDENT half — this
 items array holds no heap slot and no thunk, so no rewind can take anything out
 from under it — keyed on the items pointer, with an epoch that moves on a push
 and a pop and not on a rewind. That is what made the carry tier buildable at
@@ -328,21 +331,14 @@ row 3.1: the linearity fixpoint proves a write may go in place, and a missed
 proof is a slower line and never a miscompile. What it leaves open is row
 5.3, whether a dynamic check would find reuses the static proof misses.
 
-## 3. Making beats more optimal — the two survivors still open
+## 3. Making beats more optimal — the survivor still open
 
 3. **Generalize the non-heap-scalar rewind rule** (`k_memo_outlives` in
    `src/runtime/evacuate.c`) to every
    scalar-returning call site / arm — the one legitimate sub-beat case, using
    the SCALAR set `beat.rs` already computes. Abandon any placement that rewinds
    a frame producing surviving heap (use-after-free).
-5. **`--explain-copies` diagnostic + AARA CI footprint ratchet — PARTLY
-   SUPERSEDED (2026-07-27).** The reuse→copy flip is now observable and
-   CI-gated by the counter stack built this stretch: bytes_peak,
-   cohort_kept, carry_dedup, buf_reuse pinned per vein, the trend gate's
-   direction table, and the welfare peak terms. What remains unserved is
-   the *where* — a diagnostic naming the source site of each evacuation
-   copy — which needs span plumbing through the carry machinery and a
-   CLI surface worth a ruling before building.
+
 ## 5. The theoretical ceiling
 
 "Zero runtime MM, statically-computed optimal schedule" is a **theorem only for
