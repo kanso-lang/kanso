@@ -1,0 +1,19 @@
+# A fold that joins strings makes a builder, whose storage is malloc'd so a
+# rewind cannot reach it. Nothing freed that storage, so every builder leaked,
+# and a server whose handler joined strings grew with every request: shirabe's
+# grew 880 bytes a request (#2526). The storage now registers with the beat
+# whose rewind reclaims the builder's header, as a list's escaped buffer does,
+# and each lap of `laps` frees the one `joined` made. Before, bytes_freed read
+# 0; it now reads what bytes_malloc does.
+import "std/list"
+
+fn joined i
+  length (list/fold [1 2 3 4] "" (acc x -> "{acc}{x}{i}"))
+
+fn laps acc 0
+  acc
+
+fn laps acc n
+  laps (acc + joined n) (n - 1)
+
+pub play = print (laps 0 200)
