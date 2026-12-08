@@ -20,61 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-11 — a test beside an entry reads the names the entry binds (#2463)
-
-The first test written for a senro app needed the app as its entry wires
-it: `signed`, the route table with the sign-in requirement around it, and
-`connected`, the effect that opens a database session. Both are bindings
-among the entry's statements, and #2460 lent a test file the entry's
-imports and derivations and nothing else. The test would have had to wire
-the app a second time, and would then be testing its own wiring.
-
-**The search.** The entries on the test verb (2026-10-12, 2026-10-14,
-2026-10-29, and the two above) and on the entry (`an entry names a group`,
-2026-10-29; `a lazy binding of an effect, handed back unread, still runs`,
-2026-11-05) say nothing on a test reading an entry's names. No fixture
-under `tests/golden/test_verb` had a binding in an entry.
-
-**The decision**, by the committee, recorded on #2463. A test file beside
-an entry reads the entry's bindings as names. An entry's statements are of
-two kinds: a binding gives a value a name, and a bare expression is
-performed. An effect is a value, so a binding performs nothing even when
-its value is one, and naming it in a test evaluates what the entry wrote.
-#2460's "none of the entry's statements run" still holds.
-
-Moving the wiring into a module a test could import was turned down:
-every app would be laid out for the test verb's sake, and one that kept
-its wiring in the entry, where `senro new` puts it, could not be tested
-as wired.
-
-**Built.** In `compile_library_beside`, each `name = value` among the
-statements of the entry beside a test file becomes a constant of the test
-file's program, stamped with the entry's file. A test file that declares
-one of those names is refused at its own declaration and told where the
-entry binds it. A pattern on the left lends no names.
-
-Two fixtures. `reads_the_entrys_names` binds a string and an effect that
-prints it, and performs the effect; its test file reads the string and
-performs the effect itself, and the golden shows the line printed once,
-between the two tests. `names_the_entry_bound` pins the refusal. Watched
-red with the bindings left behind: `unknown name` for both names in the
-first, and in the second the test file's own `front` stood alone and
-passed.
-
-Tried on senro's `examples/notebook`: a test file reads `signed`.
-
-**`kanso check` agrees.** A test file was checked by its content, as any
-other file is: one holding constants alone was an entry with unused
-bindings, and one with a function was a library that knew none of the
-names the test verb lends it. So an editor showed `unknown name` on every
-line of a test that passed. `compile_source` now hands a `*_test.kso`
-file under `check` to `compile_test_file`, which the check verb and the
-language server both reach. Watched red on the two fixtures' test files,
-which `kanso test` ran and `kanso check` refused.
-
-**Open.** A binding that takes its value apart lends nothing, and a test
-that names one of its parts is told only that the name is unknown.
-
 ## 2026-11-12 — a dependency's local in a list is not the importer's function (#2466)
 
 senro's spec generator is a new module that declares `fn listed s` and
@@ -1251,3 +1196,20 @@ where its pin lives, and the IO error on writing the runtime is listed
 beside the other host IO errors. The compiler grows by the runtime, 325,760
 bytes as clang 18 builds it here, and building it adds about seven seconds
 to a cargo build that changes the runtime.
+
+## 2026-12-08 — reason phrases are arms again
+
+kanso#2520. On 2026-11-26 the 26 reason phrases in `lib/net/http` became one
+map, `reasons`, because two more arms of `reason_of` had moved the compile
+rows: compile_instructions by 314 and entry and library by 120 each, all by
+layout, since neither corpus imports `std/net/http`. The map was a constant
+built on its first read, so every program that answered a request paid for
+building it. senro's `bench/pages` rose by 36,653 instructions on each server
+row under the commit that made it.
+
+The phrases are arms again, with a last arm answering the empty phrase.
+`tests/golden/mem/a_reason_phrase_builds_no_table` answers one request with
+201 and pins its counters. Recorded with the map, then run with the arms, it
+moved: perm_allocs 30 to 4, allocs 7 to 5, alloc_bytes 1,216 to 336,
+evac_bytes 960 to 80. A layout move in rows that do not import the module
+is a smaller cost than a table every server builds.

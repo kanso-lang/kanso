@@ -1,0 +1,7 @@
+import "std/net/http"
+
+# A response names its status with the phrase the code is registered with.
+# The phrases are arms of `reason_of`, so a program that answers one request
+# allocates nothing to find its phrase: no table is built on first read.
+r = http/respond 201 [] ""
+print "{r.status} {r.reason}"
