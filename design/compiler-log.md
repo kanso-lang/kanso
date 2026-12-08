@@ -1293,10 +1293,34 @@ rewind frees it.
 
 `a_string_joined_in_a_lap_is_freed_with_the_lap` now pins
 `held_peak_bytes=41`, one builder's storage at a time, where the leak would
-have held 200 of them. Twenty-one other mem goldens move in
-`held_peak_bytes` alone, and four cost goldens: basket 64,016 -> 121,408,
-digest 0 -> 449, run 248,688 -> 384,382 and scan 0 -> 246. Nothing the
-programs do changed. The rows now read storage they always held, so the
+have held 200 of them. The rows that move are all `held_peak_bytes`, in
+four cost goldens and twenty-two mem goldens: `basket_held_peak_bytes`
+64,016 -> 121,408, `digest_held_peak_bytes` 0 -> 449,
+`scan_held_peak_bytes` 0 -> 246,
+`a_builder_handed_on_is_still_a_builder_held_peak_bytes` 0 -> 109,
+`a_class_asks_by_the_byte_held_peak_bytes` 2,788 -> 3,177,
+`a_digest_holds_every_block_it_walked_held_peak_bytes` 0 -> 449,
+`a_fold_that_joins_onto_its_accumulator_grows_one_string_held_peak_bytes` 0
+-> 34,846, `a_join_below_a_guard_is_still_a_builder_held_peak_bytes` 0 ->
+109, `a_join_handed_on_as_an_argument_is_still_a_builder_held_peak_bytes` 0
+-> 109, `a_long_chain_in_a_fiber_reclaims_as_it_goes_held_peak_bytes` 0 ->
+200, `a_name_at_two_counts_keeps_its_builder_held_peak_bytes` 0 -> 107,
+`a_node_repaired_by_an_inner_pop_outlives_the_outer_stage_held_peak_bytes`
+0 -> 163, `a_record_field_joined_in_place_held_peak_bytes` 0 -> 4,203,
+`a_repaired_node_below_a_loop_that_copies_nothing_held_peak_bytes` 0 -> 41,
+`a_repaired_node_below_a_loop_that_returns_a_number_held_peak_bytes` 0 ->
+41, `a_scan_keeps_its_place_in_the_text_held_peak_bytes` 346 -> 715,
+`a_scan_that_finds_nothing_keeps_nothing_held_peak_bytes` 302 -> 671,
+`a_split_into_words_asks_each_letter_for_nothing_held_peak_bytes` 3,682 ->
+4,021, `a_split_stops_where_the_separator_does_held_peak_bytes` 562 -> 685,
+`a_string_joined_in_a_lap_is_freed_with_the_lap_held_peak_bytes` 0 -> 41,
+`a_string_that_grows_each_pass_reuses_its_block_held_peak_bytes` 0 ->
+2,097,193,
+`an_interpolated_state_string_is_not_kept_under_the_mark_held_peak_bytes` 0
+-> 2,097,193, `append_of_a_slice_boxes_nothing_held_peak_bytes` 0 -> 545,
+`builder_counts_once_held_peak_bytes` 184 -> 11,655,
+`string_builder_shape_held_peak_bytes` 0 -> 4,199, and
+`run_held_peak_bytes` 248,688 -> 384,382. Nothing the programs do changed. The rows now read storage they always held, so the
 `run_peak_bytes` baseline is scaled by the new reading over the old,
 296,571,416,079 -> 301,665,915,214, as the baselines were scaled when
 cells joined held memory (kanso#2412). The index and the floor stay where
