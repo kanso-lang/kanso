@@ -1122,6 +1122,8 @@ static const char* k_write_data(KValue v, long long* len) {
     return t->data;
 }
 
+static int k_net_wait(void);
+
 /* A read from a connection, out of line for its 64 KiB buffer. Inside k_exec
    the buffer was part of every k_exec frame, and a bind chain built from the
    left enters k_exec once a link, so each link held 64 KiB of stack it never
@@ -1132,11 +1134,59 @@ static __attribute__((noinline)) KValue k_conn_read(long long h, int raw) {
     char buf[65536];
     k_out_settle();
     ssize_t got = k_conn_take(h, fd, buf, sizeof(buf));
+    if (got < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+        char said[64];
+        snprintf(said, sizeof said, "no answer within %d seconds", k_net_wait());
+        return k_err(k_str(said), NULL);
+    }
     if (got < 0) return k_err(k_str("cannot read"), NULL);
     if (!raw) return k_str_n(buf, (long long)got);
     unsigned char* data = (unsigned char*)k_alloc((size_t)(got > 0 ? got : 1));
     memcpy(data, buf, (size_t)got);
     return k_bytes_view(data, (long long)got);
+}
+
+/* How long a connection out waits on its peer, in seconds: to connect, and
+   then for each read and write, after which the call is an err. A peer that
+   stops answering would otherwise hold the program forever, and a server
+   runs every request and job on one thread, so one silent peer stopped
+   every other caller (#2528). KANSO_NET_WAIT names the seconds; without it
+   they are 30. */
+static int k_net_wait(void) {
+    static int wait = 0;
+    if (!wait) {
+        const char* s = getenv("KANSO_NET_WAIT");
+        int n = s ? atoi(s) : 0;
+        wait = n > 0 ? n : 30;
+    }
+    return wait;
+}
+
+/* A connect that gives up after the wait, leaving the socket blocking with
+   the wait as its read and write timeout. 0 when connected. */
+static int k_connect_within(int fd, const struct sockaddr* to, socklen_t len) {
+#ifndef __wasm__
+    int wait = k_net_wait();
+    int flags = fcntl(fd, F_GETFL, 0);
+    fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+    int r = connect(fd, to, len);
+    if (r != 0 && errno == EINPROGRESS) {
+        struct pollfd out = {fd, POLLOUT, 0};
+        int failed = 0;
+        socklen_t sz = sizeof failed;
+        r = poll(&out, 1, wait * 1000) == 1
+                && getsockopt(fd, SOL_SOCKET, SO_ERROR, &failed, &sz) == 0 && failed == 0
+            ? 0 : -1;
+    }
+    fcntl(fd, F_SETFL, flags);
+    if (r != 0) return -1;
+    struct timeval tv = {wait, 0};
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+    return 0;
+#else
+    return connect(fd, to, len);
+#endif
 }
 
 /* A connection out. The reason names the address and nothing from the
@@ -1158,7 +1208,7 @@ static __attribute__((noinline)) KValue k_dial(KValue host, long long port) {
     for (struct addrinfo* a = found; a; a = a->ai_next) {
         fd = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
         if (fd < 0) continue;
-        if (connect(fd, a->ai_addr, a->ai_addrlen) == 0) break;
+        if (k_connect_within(fd, a->ai_addr, a->ai_addrlen) == 0) break;
         close(fd);
         fd = -1;
     }

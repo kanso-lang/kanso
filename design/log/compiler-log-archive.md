@@ -117270,3 +117270,51 @@ Server components' actions are not yet answered as their page is. Guides
 for controllers, mailers, testing, configuration, deployment and security.
 
 No counter moved in kanso: the work is in senro and on the site.
+
+## 2026-11-11 — `kanso test` performs a test whose value is an effect (#2458)
+
+senro's guides owe a page on testing an app (#2455), and an app's actions
+take a database session and answer an effect. `kanso test` could not test
+one. It evaluated each `test_*` constant and passed the ones whose value
+was `true`, so a test whose value was an effect read
+`FAILED (returned <io>)`.
+
+**The search.** The log's entries on the test verb (2026-10-14, the module
+a test is run inside; 2026-10-29, std/expect in the binary) say nothing of
+effects. The archive's first design of the verb says "a test is a constant
+named `test_*` whose value is `true`. no framework, no assertion dsl". The
+book says a test's value is a boolean in chapter 01, chapter 07 and the
+tour. No fixture under `tests/golden/test_verb` held an effect, and no
+issue asked. What the runner printed for an effect was what it prints for
+any value that is not `true`, and nobody had decided it.
+
+**The decision**, by the committee, recorded on #2458. A test stays a
+constant and `true` stays the only passing value. An effect is a value, a
+description an executor performs, so a test whose value is a description
+has not said true or false yet. The runner performs it, with the executor
+`kanso run --interp` uses, and judges what it yields as it judges any
+test's value. An err the effect ends in fails the test and prints its
+reason and where it was born, as an entry's unhandled err does. Tests
+still run one at a time in the order the file declares them.
+
+Two alternatives were turned down. A second kind of test, under another
+prefix or another verb, makes two ideas of one. Judging the plan in place
+of performing it yields nothing to compare: a plan lists the effects that
+would run, and a test of a query needs the rows.
+
+**Built.** `run_tests_on_stack` executes a test whose value is a `Desc`
+and matches on what comes back. `tests/golden/test_verb/performed` holds a
+pure test, an effect that yields true, one that yields false, one that
+yields a string, one that ends in an err, and one after the err to show
+the runner went on; `performed.out` and `performed.stderr` are what it
+prints. Watched red on the old runner: all five effectful tests read
+`FAILED (returned <io>)`.
+
+The book's effects chapter gains a paragraph after its two levels of
+testing, and the tour's sentence on what a test is now allows an effect.
+
+**Open.** Each effectful test gets an executor of its own, seeded as
+`run --interp` seeds one: from `KANSO_SEED` when it is set, and from the
+system when it is not. A suite has no setup or teardown; a test that needs
+a clean table makes one.
+senro's testing helpers are built on this next.

@@ -15,5 +15,5 @@
 # measured-on rustc=1.98.1
 browser_compile_instructions=413010153
 browser_compile_peak_bytes=984883
-browser_run_instructions=100428858
+browser_run_instructions=100331351
 browser_run_peak_bytes=1572864

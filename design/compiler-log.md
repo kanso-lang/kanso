@@ -20,54 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-11 — `kanso test` performs a test whose value is an effect (#2458)
-
-senro's guides owe a page on testing an app (#2455), and an app's actions
-take a database session and answer an effect. `kanso test` could not test
-one. It evaluated each `test_*` constant and passed the ones whose value
-was `true`, so a test whose value was an effect read
-`FAILED (returned <io>)`.
-
-**The search.** The log's entries on the test verb (2026-10-14, the module
-a test is run inside; 2026-10-29, std/expect in the binary) say nothing of
-effects. The archive's first design of the verb says "a test is a constant
-named `test_*` whose value is `true`. no framework, no assertion dsl". The
-book says a test's value is a boolean in chapter 01, chapter 07 and the
-tour. No fixture under `tests/golden/test_verb` held an effect, and no
-issue asked. What the runner printed for an effect was what it prints for
-any value that is not `true`, and nobody had decided it.
-
-**The decision**, by the committee, recorded on #2458. A test stays a
-constant and `true` stays the only passing value. An effect is a value, a
-description an executor performs, so a test whose value is a description
-has not said true or false yet. The runner performs it, with the executor
-`kanso run --interp` uses, and judges what it yields as it judges any
-test's value. An err the effect ends in fails the test and prints its
-reason and where it was born, as an entry's unhandled err does. Tests
-still run one at a time in the order the file declares them.
-
-Two alternatives were turned down. A second kind of test, under another
-prefix or another verb, makes two ideas of one. Judging the plan in place
-of performing it yields nothing to compare: a plan lists the effects that
-would run, and a test of a query needs the rows.
-
-**Built.** `run_tests_on_stack` executes a test whose value is a `Desc`
-and matches on what comes back. `tests/golden/test_verb/performed` holds a
-pure test, an effect that yields true, one that yields false, one that
-yields a string, one that ends in an err, and one after the err to show
-the runner went on; `performed.out` and `performed.stderr` are what it
-prints. Watched red on the old runner: all five effectful tests read
-`FAILED (returned <io>)`.
-
-The book's effects chapter gains a paragraph after its two levels of
-testing, and the tour's sentence on what a test is now allows an effect.
-
-**Open.** Each effectful test gets an executor of its own, seeded as
-`run --interp` seeds one: from `KANSO_SEED` when it is set, and from the
-system when it is not. A suite has no setup or teardown; a test that needs
-a clean table makes one.
-senro's testing helpers are built on this next.
-
 ## 2026-11-11 — senro: jobs by convention, an API generator, an idle window, Secure cookies, four more guides (#2455)
 
 More of the 2026-11-11 directive, built in senro and written up on the
@@ -1306,3 +1258,54 @@ interp_allocs went 1,067,977 -> 1,067,991, interp_peak_bytes 1,501,749 ->
 interp_instructions fell 741,118,066 -> 741,117,683. The fix makes the
 2026-08-29 ruling hold for a name only an import carries, so the floor is
 lowered by what these cost.
+
+## 2026-12-08 — a connection out waits 30 seconds on its peer, then gives up
+
+On 2026-12-06 at 21:35 UTC shirabe.xyz stopped answering for 31 hours.
+Caddy stayed up, the app answered nothing, `/senro.js` included, and the
+process used 8.5 minutes of CPU over four days, so it was waiting rather
+than spinning. The request that stopped it has no line in the log, because
+the server writes a request's line as it answers.
+
+In the native runtime a connection out was blocking with no time limit:
+`k_dial` called `connect` on a blocking socket, `k_secure` ran `SSL_connect`
+on it, and a read through TLS called `SSL_read`. A read with nothing arrived
+already yields its fiber (#2208), but the TLS handshake blocks, and so does
+an `SSL_read` that has part of a record. senro runs a server's requests and
+its jobs on one thread, so a peer that stopped mid-answer held every caller.
+shirabe asks Cloudflare (Turnstile) and Gmail (SMTP) over TLS from inside
+requests and jobs. Which one stalled on 2026-12-06 can't be read after the
+fact.
+
+Each connection out now waits on its peer for `KANSO_NET_WAIT` seconds, 30
+without it. The connect is non-blocking with a `poll` for the wait. Once
+connected, the socket gets the wait as `SO_RCVTIMEO` and `SO_SNDTIMEO`, so
+a blocking handshake, read or write past it fails. The interpreter does the
+same with `connect_timeout` and the stream's read and write timeouts. A
+read that waited out says "no answer within N seconds" on both engines.
+
+`tests/a_program_dials_out.rs` dials a server that accepts and never speaks,
+and asks for TLS on the connection, with the wait at one second. Both
+engines refuse it, "cannot secure the connection to 127.0.0.1", within two
+seconds. Without the change the native program was still waiting when the
+test killed it at 15 seconds. A plain read from a silent peer is left as it
+was: its fiber yields and waits, and the rest of the program runs. Opened as
+kanso#2528; Postgres statement timeouts on senro's pool, for a query waiting
+on a lock, follow there.
+
+CI moved the rows the runtime's new code reaches. Every benchmark binary
+gained 1,040 bytes of text, so the text row, summed over the benchmarks,
+went 6,014,985 -> 6,029,545. Compiling the new code cost
+codegen_instructions_dev 85,822,279 -> 85,846,519 and
+codegen_instructions_release 319,811,536 -> 319,814,931. compile_instructions
+went 22,864,036 -> 22,864,394 and emit_instructions 5,636,195 -> 5,636,330.
+The work rows shifted by layout, a few hundred instructions either way:
+work_encodebench rose 2,335,190,635 -> 2,335,190,768, work_livebench
+938,505,524 -> 938,505,741 and work_oneshot 9,829,937 -> 9,831,085. The
+other twelve fell, among them work_runbench 1,059,683,061 -> 1,059,683,047
+and work_runbench_dev 3,057,096,249 -> 3,057,096,190. Three more rows fell
+by layout: browser_run_instructions 100,428,858 -> 100,331,351,
+entry_instructions 120,394,535 -> 120,393,907 and library_instructions
+64,308,459 -> 64,308,351. The sum fell by about 0.00001, and the floor is
+lowered by that cost, under the rule for a change that makes the language
+work.

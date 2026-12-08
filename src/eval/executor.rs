@@ -491,10 +491,21 @@ impl Executor for RealExecutor {
 
     /// The reason names the address and nothing from the operating system,
     /// so both engines word a refusal alike.
+    ///
+    /// The connect, and then each read and write, waits on the peer for
+    /// `net_wait` seconds and no longer, as native code does (#2528).
     fn dial(&mut self, host: &str, port: i64) -> Result<i64, String> {
+        use std::net::ToSocketAddrs;
         let refused = || format!("cannot connect to {host}:{port}");
         let port = u16::try_from(port).map_err(|_| refused())?;
-        let stream = std::net::TcpStream::connect((host, port)).map_err(|_| refused())?;
+        let wait = std::time::Duration::from_secs(net_wait());
+        let addrs = (host, port).to_socket_addrs().map_err(|_| refused())?;
+        let stream = addrs
+            .into_iter()
+            .find_map(|a| std::net::TcpStream::connect_timeout(&a, wait).ok())
+            .ok_or_else(refused)?;
+        stream.set_read_timeout(Some(wait)).map_err(|_| refused())?;
+        stream.set_write_timeout(Some(wait)).map_err(|_| refused())?;
         SOCKETS.with(|s| {
             let mut s = s.borrow_mut();
             let handle = s.hand();
@@ -544,6 +555,7 @@ impl Executor for RealExecutor {
             let read = match read? {
                 Ok(n) => n,
                 Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => 0,
+                Err(e) if waited_out(&e) => return Err(no_answer()),
                 Err(e) => return Err(format!("cannot read: {e}")),
             };
             return Ok(buffer[..read].to_vec());
@@ -556,7 +568,13 @@ impl Executor for RealExecutor {
         let Some(stream) = stream.as_mut() else {
             return Err("that is not a connection".to_string());
         };
-        let read = stream.read(&mut buffer).map_err(|e| format!("cannot read: {e}"))?;
+        let read = stream.read(&mut buffer).map_err(|e| {
+            if waited_out(&e) {
+                no_answer()
+            } else {
+                format!("cannot read: {e}")
+            }
+        })?;
         Ok(buffer[..read].to_vec())
     }
 
@@ -1011,4 +1029,24 @@ impl Executor for ScriptedExecutor {
         self.transcript.push(format!("write_file {path:?} {} bytes", raw.len()));
         Ok(())
     }
+}
+
+/// How long a connection out waits on its peer, in seconds, as native code
+/// reads it: `KANSO_NET_WAIT`, or 30 (#2528).
+fn net_wait() -> u64 {
+    std::env::var("KANSO_NET_WAIT")
+        .ok()
+        .and_then(|s| s.parse::<u64>().ok())
+        .filter(|n| *n > 0)
+        .unwrap_or(30)
+}
+
+/// Whether a read failed because the peer said nothing for the whole wait.
+fn waited_out(e: &std::io::Error) -> bool {
+    matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut)
+}
+
+/// The err a read that waited out says, in the words native code uses.
+fn no_answer() -> String {
+    format!("no answer within {} seconds", net_wait())
 }
