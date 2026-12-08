@@ -44,6 +44,7 @@
 # through the next gavel, which is what the model emitter exists to prevent.
 #
 # Run it again whenever the formula or the baseline moves, in the same PR.
+import "../welfare/formula"
 import "std/io"
 import "std/json"
 import "std/list"
@@ -679,7 +680,7 @@ fn score row ts base m
   p = side_fraction row (on_side ts "production") base
   d = side_fraction row (on_side ts "development") base
   b = side_fraction row (on_side ts "browser") base
-  100.0 * combined m p d b / saturated m.satiation 1.0
+  100.0 * combined m p d b / formula/saturated m.satiation 1.0
 
 fn on_side ts which
   list/to_list (list/select ts (t -> t.side == which))
@@ -720,11 +721,7 @@ fn part _ _ unmeasured
   [0.0 0.0]
 
 fn part k portion f
-  [(portion * saturated k f) portion]
-
-fn saturated k w
-  return w if k == 0.0
-  w / (w + k)
+  [(portion * formula/saturated k f) portion]
 
 # How much of the formula this row's counters cover: each term's weight times
 # the share of its counters the row carries. One means the row was scored on
@@ -761,30 +758,10 @@ fn shared _ _ _ _ true
 
 fn shared row base t here false
   sat = t.satiation
-  each = list/map here (c -> satisfaction (ratio_of row base c) sat)
+  ratio = (c -> formula/ratio_of row base c)
+  each = list/map here (c -> formula/satisfaction (ratio c) sat)
   sats = list/to_list each
   list/sum sats / (1.0 * length sats) * t.weight
-
-fn ratio_of row base c
-  as_ratio (live base[c]) (live row[c])
-
-fn as_ratio a b
-  1.0 * a / b
-
-fn satisfaction ratio satiation
-  ratio / (ratio + satiation)
-
-fn live none
-  1
-
-fn live n
-  nonzero n (n == 0)
-
-fn nonzero _ true
-  0.5
-
-fn nonzero n false
-  n
 
 # --- a fixed column, as the report renders one ------------------------------
 fn pow10 0
