@@ -53,6 +53,38 @@ fn main() {
         println!("cargo:rustc-link-arg-bin=kanso=-Wl,-z,norelro");
     }
     dev_runtime(Path::new(&out), &target);
+    wasm_runtime(Path::new(&out), &target);
+}
+
+/// The runtime built for wasm32, embedded so `kanso build --wasm` can write
+/// it beside the module it builds (kanso#2533). A module runs only on the
+/// runtime it was built against, and an app made with `senro new` has no
+/// kanso checkout to build one from, so the compiler carries it.
+///
+/// It takes a WASI sysroot, wasi-libc and `wasm-ld`, which
+/// `scripts/build_runtime_wasm.sh` names; this runs that script, so the
+/// playground's runtime and an app's are built one way. Without the
+/// toolchain the file is empty, and `--wasm` says so when it is asked for one.
+fn wasm_runtime(out: &Path, target: &str) {
+    let runtime = out.join("runtime.wasm");
+    let _ = std::fs::write(&runtime, b"");
+    for path in ["scripts/build_runtime_wasm.sh", "wasm"] {
+        println!("cargo:rerun-if-changed={path}");
+    }
+    let host = std::env::var("HOST").unwrap_or_default();
+    if host != target || target.starts_with("wasm") {
+        return;
+    }
+    let built = std::process::Command::new("sh")
+        .arg("scripts/build_runtime_wasm.sh")
+        .arg(&runtime)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+    if !built {
+        let _ = std::fs::write(&runtime, b"");
+    }
 }
 
 /// The dev tier's runtime object, compiled once here and shipped in the binary.
