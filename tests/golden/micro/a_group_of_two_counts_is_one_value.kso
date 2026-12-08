@@ -1,0 +1,19 @@
+# A group whose arms take two counts is handed out as one value, and a call
+# enters the arms for the count it brings. Native took only a group with a
+# single count as a value and refused this one at build time, naming the
+# group: senro's `models/applied` folds with two arguments and runs with
+# three, and an app that reached the fold could not be built (#2525). Each
+# count now has its wrapper, chained from the smallest.
+fn added a b
+  a + b
+
+fn added a b c
+  a + b + c
+
+fn twice f x
+  f x x
+
+fn thrice f x
+  f x x x
+
+pub play = print "{twice added 4} {thrice added 4}"

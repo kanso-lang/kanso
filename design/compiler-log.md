@@ -20,18 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-11 — directive: specs that nest, with hooks, first class in senro
-
-Clay, to cloud: "the framework needs to have something like what the rails
-helpers do where your tests set up a transaction in a before block or
-around block, so it gets reverted at the end, and nested specs work and so
-forth. i don't know how far you've gotten on our kanso alternative to
-rspec/ginkgo/gomega but it should be a first class citizen in senro."
-
-Recorded as #2464. kanso's testing was Go-test shaped by his ruling on
-#966, which ended "eventually we'll make something more like rspec". This
-is that.
-
 ## 2026-11-11 — std/spec: a spec is a test whose value is an effect (#2464)
 
 **The search.** #966 and its entry (the Go-test shape), `std/expect`'s
@@ -1260,3 +1248,42 @@ changed. The rows now read storage they always held, so the
 296,571,416,079 -> 301,665,915,214, as the baselines were scaled when
 cells joined held memory (kanso#2412). The index and the floor stay where
 they were.
+
+## 2026-12-08 — a group whose arms take several counts is one native value
+
+A shirabe build failed twice with `models/applied cannot be used as a
+function value`. The message named the right group: senro's `applied`
+folds the migrations with two arguments, and a public `applied` with
+three runs them. The native backend handed a group out as a value only
+when all its arms took one count, so it refused `applied`, while the
+interpreter called it with whichever count the call brought. senro's fold
+was never reached until shirabe's new code reached it, which is why the
+error seemed to point at innocent code (#2525).
+
+A group value is now one `KFnref` per count, chained from the smallest
+through a new `next` field. `k_call0` to `k_call4` and the wide call walk
+to the descriptor for the count they bring. The first one answers on every
+call to a group of one count, so that path does the same single compare it
+did before. A count that no arm takes dies as before: no overload of the
+group matches. A partial over such a group is still refused at build time,
+with the message that says so.
+
+`tests/golden/micro/a_group_of_two_counts_is_one_value` passes a group of
+two and three arguments to `twice` and `thrice`, and prints `8 12` on both
+engines. Before, native refused the build. `tests/golden/runtime/
+a_group_value_called_with_a_count_no_arm_takes` calls it with one, and both
+engines refuse with the same message. No allocation counter moved.
+
+CI's rows. A group-value call now walks to the descriptor for its count,
+and the run programs call group values often: work_runbench went
+1,059,664,945 -> 1,059,762,662 and work_runbench_dev 3,057,245,407 ->
+3,057,342,207, about 0.009% each. Each benchmark binary gained 624 bytes
+of text, so the summed text row went 6,030,889 -> 6,039,625. Compiling it
+cost codegen_instructions_dev 85,859,815 -> 85,864,263 and
+codegen_instructions_release 319,815,470 -> 319,821,656, and
+browser_run_instructions went 100,331,377 -> 100,333,681. encodebench,
+oneshot and livebench fell by a few hundred instructions, as did
+emit_instructions and browser_compile_instructions. The sum fell by about
+0.0002, and the floor is lowered by that cost under the rule for a change
+that makes the language work: native now runs programs the interpreter
+runs.

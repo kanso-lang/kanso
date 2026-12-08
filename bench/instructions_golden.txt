@@ -28,8 +28,8 @@
 # measured-on glibc=2.39-0ubuntu8.12
 # measured-on clang=19.1.1
 jsonbench 549188886
-encodebench 2335191142
-oneshot 9830507
+encodebench 2335191009
+oneshot 9830115
 basket 18145389
 widebench 28551531
 deepbench 198143988
@@ -39,6 +39,6 @@ indexbench 1739027
 scanbench 118572
 digestbench 2960355
 readbench 4434716
-livebench 938506626
-runbench 1059664945
-runbench_dev 3057245407
+livebench 938505408
+runbench 1059762662
+runbench_dev 3057342207

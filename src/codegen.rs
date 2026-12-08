@@ -2379,10 +2379,16 @@ impl<'a> Backend<'a> {
                 params.join(", ")
             );
             let (label, _) = self.intern(&format!("{name}\0"));
+            // The same group's next count, which a call with other than this
+            // many arguments walks to. `wrappers` is sorted, so it follows.
+            let next = match wrappers.iter().find(|(n, a)| n == name && *a > arity) {
+                Some((n, a)) => format!("ptr @{}", rsym(n, *a)),
+                None => "ptr null".to_string(),
+            };
             let _ = writeln!(
                 self.body,
-                "@{} = private constant {{ ptr, i64, ptr, i64 }} \
-                 {{ ptr @{}, i64 {arity}, ptr @{label}, i64 0 }}",
+                "@{} = private constant {{ ptr, i64, ptr, i64, ptr }} \
+                 {{ ptr @{}, i64 {arity}, ptr @{label}, i64 0, {next} }}",
                 rsym(name, arity),
                 wsym(name, arity)
             );
@@ -2407,8 +2413,8 @@ impl<'a> Backend<'a> {
             let (label, _) = self.intern(&format!("{name}\0"));
             let _ = writeln!(
                 self.body,
-                "@{} = private constant {{ ptr, i64, ptr, i64 }} \
-                 {{ ptr @{}, i64 {arity}, ptr @{label}, i64 1 }}",
+                "@{} = private constant {{ ptr, i64, ptr, i64, ptr }} \
+                 {{ ptr @{}, i64 {arity}, ptr @{label}, i64 1, ptr null }}",
                 rsym(&held, arity),
                 wsym(&held, arity)
             );
@@ -2445,8 +2451,8 @@ impl<'a> Backend<'a> {
             let (label, _) = self.intern("print\0");
             let _ = writeln!(
                 self.body,
-                "@{} = private constant {{ ptr, i64, ptr, i64 }} \
-                 {{ ptr @{}, i64 1, ptr @{label}, i64 1 }}",
+                "@{} = private constant {{ ptr, i64, ptr, i64, ptr }} \
+                 {{ ptr @{}, i64 1, ptr @{label}, i64 1, ptr null }}",
                 rsym(held, 1),
                 wsym(held, 1)
             );

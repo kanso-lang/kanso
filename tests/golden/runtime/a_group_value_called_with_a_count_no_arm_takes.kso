@@ -1,0 +1,14 @@
+# A group whose arms take two and three arguments, handed out as one value
+# and called with one. Neither count's wrapper takes it, and both engines
+# refuse the call the way they refuse a group of one count called wrongly:
+# no arm matches.
+fn added a b
+  a + b
+
+fn added a b c
+  a + b + c
+
+fn once f x
+  f x
+
+pub play = print (once added 4)
