@@ -94,3 +94,82 @@ fn a_dial_that_nothing_answers_names_the_address_on_both_engines() {
         assert_eq!(err, want, "{tag}");
     }
 }
+
+/// Runs `source` on one engine with `KANSO_NET_WAIT` set, killing it after
+/// `limit` seconds. Answers its stderr, or `None` when it had to be killed.
+fn ran_within(tag: &str, source: &str, interp: bool, wait: &str, limit: u64) -> Option<String> {
+    use std::os::unix::process::CommandExt;
+    let dir = std::env::temp_dir().join(format!("kanso-dial-{}-{tag}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("a directory to run in");
+    std::fs::write(dir.join("dial.kso"), source).expect("the program writes");
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_kanso"));
+    cmd.arg("play")
+        .arg("dial.kso")
+        .current_dir(&dir)
+        .env("KANSO_NET_WAIT", wait)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .process_group(0);
+    if interp {
+        cmd.arg("--interp");
+    }
+    let mut child = cmd.spawn().expect("kanso runs");
+    let began = std::time::Instant::now();
+    let finished = loop {
+        if child.try_wait().expect("the child can be asked").is_some() {
+            break true;
+        }
+        if began.elapsed() > Duration::from_secs(limit) {
+            // The whole group: `kanso play` runs the program it built as a
+            // child, which would outlive a kill of `kanso` alone.
+            let _ = Command::new("kill").arg("-9").arg(format!("-{}", child.id())).status();
+            let _ = child.wait();
+            break false;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    let mut err = String::new();
+    if let Some(mut e) = child.stderr.take() {
+        let _ = e.read_to_string(&mut err);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    finished.then_some(err)
+}
+
+/// A server that takes the connection and never says a word, as a peer that
+/// has stopped answering does, held open until the test ends.
+fn silent() -> (u16, std::thread::JoinHandle<()>) {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port to listen on");
+    let port = listener.local_addr().expect("the port it was given").port();
+    let held = std::thread::spawn(move || {
+        if let Ok((conn, _)) = listener.accept() {
+            std::thread::sleep(Duration::from_secs(20));
+            drop(conn);
+        }
+    });
+    (port, held)
+}
+
+/// A TLS handshake with a peer that never answers is refused once the wait
+/// is out, on both engines, rather than holding the program forever (#2528).
+/// The handshake blocks the thread it runs on, and a server runs every
+/// request on one, so on 2026-12-06 one silent peer stopped shirabe.xyz for
+/// 31 hours.
+#[test]
+fn a_handshake_a_peer_never_answers_is_refused_in_time_on_both_engines() {
+    for (tag, interp) in [("native-silent", false), ("interp-silent", true)] {
+        let (port, held) = silent();
+        let source = format!(
+            "import \"std/net\"\n\nnet/dial_tls \"127.0.0.1\" {port}\n"
+        );
+        let err = ran_within(tag, &source, interp, "1", 15);
+        drop(held);
+        let err = err.unwrap_or_else(|| panic!("{tag}: still waiting on the silent peer after 15 seconds"));
+        assert_eq!(
+            err,
+            "error[endpoint]: unhandled err reached the executor: \"cannot secure the connection to 127.0.0.1\"\n",
+            "{tag}"
+        );
+    }
+}
