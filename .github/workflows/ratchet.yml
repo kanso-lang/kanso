@@ -12,8 +12,8 @@ name: ratchet
 # `scripts/ratchet` with no argument, which only checks that every job has a
 # row, and `touched`, which proves the handful the branch could have blinded.
 #
-# The table is proved in eight shards, one job each, every eighth row from a
-# different start. It was one job until 2026-09-26. Runs took 24 to 29 minutes
+# The table is proved in shards, one job each, every Nth row from a
+# different start, where N is the number of shards the matrix lists. It was one job until 2026-09-26. Runs took 24 to 29 minutes
 # at 62 rows, measured over the six that finished between 2026-08-26 and
 # 2026-09-02. By 2026-09-14 the job no longer fit its ninety minutes: that
 # night's run, and every one after it, read its baseline in eleven and a half
@@ -21,9 +21,11 @@ name: ratchet
 # once at the end, so a cancelled run said nothing about any row. The nine
 # nights before that had failed outright.
 #
-# tests/the_nightly_proves_every_row_once.rs holds the matrix below to the
-# count the run line passes, so a shard dropped from the list is a red spec
-# rather than a row nobody proves.
+# The matrix's shard list is the one place the count is written: the run
+# line divides by `strategy.job-total`, which is its length.
+# tests/the_nightly_proves_every_row_once.rs holds the list to 1..N, so a
+# shard dropped from the middle of it is a red spec rather than a row nobody
+# proves.
 on:
   schedule:
     - cron: '0 9 * * *'
@@ -46,7 +48,7 @@ defaults:
 
 jobs:
   prove:
-    name: every mutation turns its gate red (shard ${{ matrix.shard }} of 8)
+    name: every mutation turns its gate red (shard ${{ matrix.shard }} of ${{ strategy.job-total }})
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
@@ -71,4 +73,4 @@ jobs:
       - run: sh scripts/ratchet/toolchain.sh
       - run: cargo build --release
       - name: apply each mutation and read the gate
-        run: ./target/release/kanso run scripts/ratchet -- shard ${{ matrix.shard }} 8
+        run: ./target/release/kanso run scripts/ratchet -- shard ${{ matrix.shard }} ${{ strategy.job-total }}
