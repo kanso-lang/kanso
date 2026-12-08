@@ -211,16 +211,7 @@ box=/tmp/kanso-codegen
 # measured. So both readings start from a box `codegen_box.sh` has just
 # rebuilt, with both tiers warmed in the same order, and a disagreement after
 # that is the compiler's.
-tune=glibc.cpu.x86_data_cache_size=0x8000
-tune=$tune:glibc.cpu.x86_shared_cache_size=0x2000000
-tune=$tune:glibc.cpu.x86_non_temporal_threshold=0x1800000
-tune=$tune:glibc.cpu.x86_rep_movsb_threshold=0x840
-tune=$tune:glibc.cpu.x86_rep_stosb_threshold=0x800
-tune=$tune:glibc.malloc.arena_max=1
-tune=$tune:glibc.malloc.mmap_threshold=131072
-tune=$tune:glibc.malloc.trim_threshold=131072
-tune=$tune:glibc.malloc.top_pad=131072
-tune=$tune:glibc.malloc.tcache_count=7
+. scripts/gates/tunables.sh
 
 # KANSO_LTO_JOBS=1 IS PART OF THE SAME NORMALIZATION, and it is the one that
 # reaches the linker rather than the allocator. `ld` splits LTO codegen across

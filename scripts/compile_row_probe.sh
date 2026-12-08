@@ -47,7 +47,7 @@
 # in, which is worth having and is not the same as a number that cannot move.
 #
 # The environment is emptied and the tunables pinned for the reasons
-# scripts/gates/compile_instructions.sh gives at length: the kernel copies the
+# scripts/gates/compile_instructions.sh and scripts/gates/tunables.sh give: the kernel copies the
 # environment onto the new process's stack, and glibc sizes its malloc and
 # string thresholds from the cache sizes it reads out of the CPU.
 set -e
@@ -55,16 +55,7 @@ out=${1:-/tmp/cg.probe}
 sh scripts/gates/library_box.sh
 box=/tmp/kanso-compile-ir
 
-tune=glibc.cpu.x86_data_cache_size=0x8000
-tune=$tune:glibc.cpu.x86_shared_cache_size=0x2000000
-tune=$tune:glibc.cpu.x86_non_temporal_threshold=0x1800000
-tune=$tune:glibc.cpu.x86_rep_movsb_threshold=0x840
-tune=$tune:glibc.cpu.x86_rep_stosb_threshold=0x800
-tune=$tune:glibc.malloc.arena_max=1
-tune=$tune:glibc.malloc.mmap_threshold=131072
-tune=$tune:glibc.malloc.trim_threshold=131072
-tune=$tune:glibc.malloc.top_pad=131072
-tune=$tune:glibc.malloc.tcache_count=7
+. scripts/gates/tunables.sh
 
 printf 'probe sha=%.12s ' "$(sha256sum "$box/kanso" | cut -d' ' -f1)"
 size --format=sysv "$box/kanso" \

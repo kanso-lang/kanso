@@ -257,8 +257,7 @@ choice to report instead of continuing.
   `cargo test --lib`. It takes seconds, and no integration test runs them.
 - **Pin the number, never a band.** `== 10`, not `< 1024`. A number that looks
   noisy is measured several times, and either it is stable and pinned or the
-  variance is the finding. The compile-memory gate's 2% is a measured
-  host-divergence allowance, not a precedent.
+  variance is the finding.
 
 ### The differential law
 
