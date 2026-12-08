@@ -20,73 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-11 — a test file beside an entry reads what the entry reads (#2460)
-
-A senro app could not be tested with `kanso test`. Two things stood in the
-way, both found by trying it on `examples/notebook`. The verb took the
-app's directory for one module, where it is an entry and the files it
-imports one at a time, and the load then failed on `views/`, which is a
-module only because the entry's `derive kata/views` writes its functions.
-And a test file is a library, so it could not write `derive` lines, and had
-no `note/create`, no `routes` and no `schema` to call.
-
-**The search.** The log's entries on the test verb (2026-10-14,
-2026-10-29) and the 2026-10-12 gavel (#1883: a test file is an outside
-consumer of the module beside it) are all about a module that is a
-directory. No fixture under `tests/golden/test_verb` had an entry or a
-derivation in it, and no test file in kanso, kq or senro sat beside a
-`main.kso`.
-
-**The decision**, by the committee, recorded on #2460. A test file beside
-a `main.kso` tests that program. It is compiled with the entry's imports
-and the entry's derivations, and none of the entry's statements run. It
-may add imports of its own, and only those can read as unused. The gavel
-on #1883 carries over a word at a time: a test file reads the thing beside
-it as a consumer would, and beside an entry that thing is the program.
-
-The alternative was to let a test file write `derive` lines. The committee
-first leaned that way and turned it down on two counts. `routes/rest`
-describes every module the entry imports, so a test file would have to
-repeat the entry's whole import list to derive the same table. And the
-app's derivations would then be written once in `main.kso` and again in
-every test file, which is one fact with several homes.
-
-**Built.** `compile_test_file` looks for `main.kso` in the test file's
-directory. When it is there, the entry is parsed, its imports are lent to
-the test file, and its derivations run over the entry as they do when it
-is the program, so a derivation sees none of the test file's helpers. What
-they declare is declared for the test file, and an arm they define is
-compiled into its module. The library is read as far as both texts reach.
-An entry that does not parse, or whose derivation refuses, is reported at
-the entry's own line.
-
-Three fixtures under `tests/golden/test_verb`: `beside_an_entry` calls a
-module the entry imports, reads the table the entry derives and calls an
-arm the derivation wrote; `beside_a_broken_entry` and
-`beside_a_refused_entry` pin the two reports. Watched red with the lookup
-turned off: `unknown name` for each of the entry's names, and for the
-broken entry the test file's own `unknown name` where the syntax error was
-expected.
-
-**The rows.** CI's first reading had `library_instructions` 2,304 above
-its golden. A file's import list was copied on every library compile, to
-know which imports the file wrote itself once an entry had lent it more.
-The copy is now made only when an entry is beside the file, and the row is
-63,634,563 -> 63,634,689: 126 instructions for the question "is there an
-entry beside this file" on a path where the answer is no.
-`entry_instructions` is 119,166,280 -> 119,166,322. Nothing on the entry's
-path changed, so that is the binary's layout. The browser's compile row
-went the other way by two, 412,081,307 -> 412,081,305.
-
-The welfare floor is lowered by what this costs, under the exception for
-building a ruled part of the language: #2460 is the committee's decision,
-and the floor's history says so: 95.39230414088809 ->
-95.3923041102071.
-
-**Open.** Each test file beside an entry compiles the app again. One test
-file beside senro's `examples/notebook` took 1.9 s in this container from
-start to finish, and nothing here measures an app with many of them.
-
 ## 2026-11-11 — directive: specs that nest, with hooks, first class in senro
 
 Clay, to cloud: "the framework needs to have something like what the rails
@@ -1263,7 +1196,8 @@ only in `bytes_freed`, upward: basket 13 -> 28, digest 0 -> 10, run
 resident size across 12,000 requests on either route, and the ASan sweep
 is clean on all 165 programs it runs.
 
-CI's rows, counted on the Intel silicon main's rows were taken on. Freeing
+CI's rows, which read the same on the Intel and AMD runners the branch ran
+on. Freeing
 costs instructions where storage is now released: work_digestbench
 2,957,816 -> 2,960,355, work_scanbench 116,912 -> 118,572, work_basket
 18,145,315 -> 18,145,389, work_encodebench 2,335,190,768 -> 2,335,191,142,
@@ -1279,3 +1213,50 @@ about 0.000005, and the floor is lowered by that cost under the rule for a
 change that makes the language work: a value nothing can reach is
 reclaimed. The objective could not see the leak itself, because no memory
 term counts a string builder's storage; that is #2532.
+
+## 2026-12-08 — a string builder's storage counts as held memory
+
+`held_peak_bytes` counts storage only `free` releases: a byte builder's
+buffer, a map's sorted view, a cell. A string builder's storage is the
+same kind and wasn't counted, so `run_peak_bytes`, which adds the arena,
+held and permanent peaks, couldn't see it. The leak #2530 fixed was
+invisible to the objective for that reason, and a regression that brought
+it back would have been too (#2532). The storage now counts when
+`k_b_str_builder` mallocs it, when `k_concat_arr_mut` grows it, and when a
+rewind frees it.
+
+`a_string_joined_in_a_lap_is_freed_with_the_lap` now pins
+`held_peak_bytes=41`, one builder's storage at a time, where the leak would
+have held 200 of them. The rows that move are all `held_peak_bytes`, in
+four cost goldens and twenty-two mem goldens: `basket_held_peak_bytes`
+64,016 -> 121,408, `digest_held_peak_bytes` 0 -> 449,
+`scan_held_peak_bytes` 0 -> 246,
+`a_builder_handed_on_is_still_a_builder_held_peak_bytes` 0 -> 109,
+`a_class_asks_by_the_byte_held_peak_bytes` 2,788 -> 3,177,
+`a_digest_holds_every_block_it_walked_held_peak_bytes` 0 -> 449,
+`a_fold_that_joins_onto_its_accumulator_grows_one_string_held_peak_bytes` 0
+-> 34,846, `a_join_below_a_guard_is_still_a_builder_held_peak_bytes` 0 ->
+109, `a_join_handed_on_as_an_argument_is_still_a_builder_held_peak_bytes` 0
+-> 109, `a_long_chain_in_a_fiber_reclaims_as_it_goes_held_peak_bytes` 0 ->
+200, `a_name_at_two_counts_keeps_its_builder_held_peak_bytes` 0 -> 107,
+`a_node_repaired_by_an_inner_pop_outlives_the_outer_stage_held_peak_bytes`
+0 -> 163, `a_record_field_joined_in_place_held_peak_bytes` 0 -> 4,203,
+`a_repaired_node_below_a_loop_that_copies_nothing_held_peak_bytes` 0 -> 41,
+`a_repaired_node_below_a_loop_that_returns_a_number_held_peak_bytes` 0 ->
+41, `a_scan_keeps_its_place_in_the_text_held_peak_bytes` 346 -> 715,
+`a_scan_that_finds_nothing_keeps_nothing_held_peak_bytes` 302 -> 671,
+`a_split_into_words_asks_each_letter_for_nothing_held_peak_bytes` 3,682 ->
+4,021, `a_split_stops_where_the_separator_does_held_peak_bytes` 562 -> 685,
+`a_string_joined_in_a_lap_is_freed_with_the_lap_held_peak_bytes` 0 -> 41,
+`a_string_that_grows_each_pass_reuses_its_block_held_peak_bytes` 0 ->
+2,097,193,
+`an_interpolated_state_string_is_not_kept_under_the_mark_held_peak_bytes` 0
+-> 2,097,193, `append_of_a_slice_boxes_nothing_held_peak_bytes` 0 -> 545,
+`builder_counts_once_held_peak_bytes` 184 -> 11,655,
+`string_builder_shape_held_peak_bytes` 0 -> 4,199, and
+`run_held_peak_bytes` 248,688 -> 384,382. Nothing the programs do
+changed. The rows now read storage they always held, so the
+`run_peak_bytes` baseline is scaled by the new reading over the old,
+296,571,416,079 -> 301,665,915,214, as the baselines were scaled when
+cells joined held memory (kanso#2412). The index and the floor stay where
+they were.
