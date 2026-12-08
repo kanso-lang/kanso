@@ -46,22 +46,9 @@ fi
 # by name, the job's steps are sequential, and two boxes built from one tree
 # would be two chances to differ for no gain.
 box=/tmp/kanso-codegen
-tune=glibc.cpu.x86_data_cache_size=0x8000
-tune=$tune:glibc.cpu.x86_shared_cache_size=0x2000000
-tune=$tune:glibc.cpu.x86_non_temporal_threshold=0x1800000
-tune=$tune:glibc.cpu.x86_rep_movsb_threshold=0x840
-tune=$tune:glibc.cpu.x86_rep_stosb_threshold=0x800
-tune=$tune:glibc.malloc.arena_max=1
-tune=$tune:glibc.malloc.mmap_threshold=131072
-tune=$tune:glibc.malloc.trim_threshold=131072
-tune=$tune:glibc.malloc.top_pad=131072
-tune=$tune:glibc.malloc.tcache_count=7
-# memcmp and bcmp are replaced for the counted run by one whose cost depends on
-# the length and the first difference and not on where the operands sit.
-# libc's avx2 memcmp takes a longer branch when either operand lies within 32
-# bytes of a page end, so a change that only moves strings in .rodata moved
-# this row. address_blind.sh proves the replacement at two page offsets before
-# printing its path.
+. scripts/gates/tunables.sh
+# memcmp and bcmp are replaced for the counted run by ones whose cost does not
+# depend on where the operands sit; address_blind.sh says why and proves it.
 blind=$(sh scripts/gates/address_blind.sh)
 
 # THE BOX IS RE-STAGED AND WARMED BEFORE EACH MEASURED RUN, for the reason
