@@ -34,28 +34,16 @@ sh "$(dirname "$0")/../apt_ready.sh"
 sudo apt-get update -qq
 sudo apt-get install -y -qq valgrind jq
 
-# llvm-19: the specs job installs it for opt-19, which tests/ir_verifier.rs
-# needs once clang 19 is selected.
-#
-# clang-19: the emitter probes for the preserve_none calling convention and
-# writes the fallback when the probe fails, so a box with only clang 18 builds
-# DIFFERENT binaries from the ones the cost goldens pin. The cost-goldens job
-# installs this; the ratchet runs that job's gates, so it needs it too, or
-# emitted_code and machine_code are red here before any mutation is applied --
-# which is the false proof this whole file exists to prevent.
-#
-# --no-install-recommends is required: a plain install pulls llvm-19-dev, whose
-# 32-bit dependencies (libc6-i386, libxml2-dev) 404 on this image.
-sudo apt-get install -y -qq --no-install-recommends clang-19 lld-19 lld llvm-19
-# /usr/bin/clang is a package-owned symlink to ../lib/llvm-18/bin/clang rather
-# than an update-alternatives path, so --install leaves it pointing at 18.
-# /usr/local/bin precedes /usr/bin, so this wins without touching the dpkg file.
-sudo ln -sf /usr/bin/clang-19 /usr/local/bin/clang
-sudo ln -sf /usr/bin/ld.lld-19 /usr/local/bin/ld.lld
-clang --version | head -1 | grep -q 'clang version 19' || {
-  echo "clang 19 is installed but not selected: $(clang --version | head -1)" >&2
-  exit 1
-}
+# clang 19 with lld 19 selected, as every ci.yml job that builds a measured
+# binary selects it (scripts/clang19.sh says why), and everything those jobs
+# install beside it: llvm-19 for opt-19, which tests/ir_verifier.rs needs once
+# clang 19 is selected; wasi-libc and wasm-ld for the runtime built for wasm32
+# and for tests/native_layout_on_wasm32.rs; and libclang-rt-19-dev, the
+# sanitizer's runtime, without which scripts/asan/sweep.sh refuses to start and
+# would read here as the sweep going red. Without clang 19 the emitter writes
+# the fallback convention, so emitted_code and machine_code are red here before
+# any mutation is applied -- the false proof this whole file exists to prevent.
+sh "$(dirname "$0")/../clang19.sh" --ld --wasm lld llvm-19 libclang-rt-19-dev
 
 # The browser rows' gates rebuild docs/kanso.wasm. ratchet.yml carried this
 # line already and said why; the `touched` step in ci.yml never got it, so a
@@ -64,14 +52,3 @@ clang --version | head -1 | grep -q 'clang version 19' || {
 # another route.
 rustup target add wasm32-unknown-unknown
 
-# The specs job installs wasi-libc and selects lld's wasm linker for
-# tests/native_layout_on_wasm32.rs, which builds the micro corpus for wasm32 in
-# native's layout. The ratchet runs that job's specs, so it carries both.
-sudo apt-get install -y -qq --no-install-recommends wasi-libc
-sudo ln -sf /usr/bin/wasm-ld-19 /usr/local/bin/wasm-ld
-
-# The sanitizer job links every corpus program with -fsanitize=address, and
-# the sanitizer's runtime is a package apart from clang. Without it
-# scripts/asan/sweep.sh refuses to start, which exits non-zero and would read
-# here as the sweep going red.
-sudo apt-get install -y -qq --no-install-recommends libclang-rt-19-dev

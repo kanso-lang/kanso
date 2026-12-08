@@ -13,73 +13,61 @@
 //! the code under test and nothing else, and external state is put into a known
 //! state before it is measured.
 //!
-//! So each workflow names one version in a top-level `RUST_TOOLCHAIN`, every
-//! toolchain step installs `${{ env.RUST_TOOLCHAIN }}`, and the version is the
-//! one every golden's measured-on line names. Moving to a new rustc is then one
-//! pull request that changes all three together and re-sits the rows.
+//! So the version has one home, `rust-toolchain.toml`, which a checkout builds
+//! with by default. Every workflow installs rust through `.github/actions/rust`,
+//! which reads that file, and the version is the one every golden's
+//! measured-on line names. Moving to a new rustc is then one pull request that
+//! changes the file and re-sits the rows.
 
 use std::fs;
 use std::path::Path;
 
-const STEP: &str = "dtolnay/rust-toolchain@";
-const PINNED: &str = "toolchain: ${{ env.RUST_TOOLCHAIN }}";
+const ACTION: &str = "./.github/actions/rust";
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
 
-fn indent(line: &str) -> usize {
-    line.len() - line.trim_start().len()
+/// The `channel` that `rust-toolchain.toml` names, if the file names one.
+fn checkout_channel(text: &str) -> Option<String> {
+    text.lines()
+        .filter_map(|l| l.trim().strip_prefix("channel"))
+        .filter_map(|rest| rest.trim().strip_prefix('='))
+        .map(|v| v.trim().trim_matches('"').to_string())
+        .next()
 }
 
-/// The version a workflow's top-level `env:` names, if it names one.
-fn named_version(text: &str) -> Option<String> {
-    let mut in_env = false;
-    for line in text.lines() {
-        if line == "env:" {
-            in_env = true;
-            continue;
-        }
-        if in_env {
-            if !line.starts_with(' ') {
-                in_env = false;
-                continue;
-            }
-            if let Some(v) = line.trim().strip_prefix("RUST_TOOLCHAIN:") {
-                return Some(v.trim().trim_matches('"').to_string());
-            }
-        }
-    }
-    None
+/// The release version the checkout pins. Without the file, a container's own
+/// default answers every `cargo` run, and on 2026-10-06 that was 1.94.1: two
+/// log entries published playground sizes measured under it, 69,948 bytes off
+/// what the pinned rustc builds. No gate reads a module's size, so nothing
+/// caught it.
+fn pinned() -> String {
+    let file = fs::read_to_string(root().join("rust-toolchain.toml"))
+        .expect("rust-toolchain.toml pins the checkout's rustc");
+    let want = checkout_channel(&file).expect("rust-toolchain.toml names a channel");
+    assert!(
+        want.split('.').count() == 3 && want.split('.').all(|p| p.parse::<u32>().is_ok()),
+        "rust-toolchain.toml names {want:?}, which is not a release version like 1.98.1"
+    );
+    want
 }
 
-/// Every toolchain step in a workflow that does not install the named version,
-/// as `line N: why`.
-fn floating_steps(text: &str) -> Vec<String> {
-    let lines: Vec<&str> = text.lines().collect();
-    let mut bad = Vec::new();
-    for (i, line) in lines.iter().enumerate() {
-        let Some(at) = line.find(STEP) else { continue };
-        let rev = line[at + STEP.len()..].trim();
-        if rev != "master" {
-            bad.push(format!("line {}: installs `@{rev}`, which picks its own rustc", i + 1));
-            continue;
-        }
-        let own = indent(line);
-        let body = lines[i + 1..].iter().take_while(|l| l.trim().is_empty() || indent(l) > own);
-        if !body.into_iter().any(|l| l.trim() == PINNED) {
-            bad.push(format!("line {}: no `{PINNED}` under the step", i + 1));
-        }
-    }
-    bad
-}
-
+/// Every workflow installs rust through the one action, and the action reads
+/// the version from rust-toolchain.toml. A step that calls the installer
+/// directly picks its rustc some other way, which is how `@stable` floated.
 #[test]
-fn every_workflow_installs_the_rustc_it_names() {
-    let mut versions = Vec::new();
+fn every_workflow_installs_the_rustc_the_checkout_names() {
+    let action = fs::read_to_string(root().join(".github/actions/rust/action.yml"))
+        .expect("the rust action reads");
+    assert!(
+        action.contains("rust-toolchain.toml")
+            && action.contains("toolchain: ${{ steps.channel.outputs.channel }}"),
+        "the rust action installs a rustc it does not read from rust-toolchain.toml"
+    );
+    let mut installing = 0;
     let mut problems = Vec::new();
-    let dir = root().join(".github/workflows");
-    let mut files: Vec<_> = fs::read_dir(&dir)
+    let mut files: Vec<_> = fs::read_dir(root().join(".github/workflows"))
         .expect("the workflows directory")
         .map(|e| e.expect("a workflow entry").path())
         .filter(|p| p.extension().is_some_and(|x| x == "yml"))
@@ -87,41 +75,27 @@ fn every_workflow_installs_the_rustc_it_names() {
     files.sort();
     for path in &files {
         let text = fs::read_to_string(path).expect("a readable workflow");
-        if !text.contains(STEP) {
-            continue;
-        }
         let name = path.file_name().unwrap().to_string_lossy().to_string();
-        match named_version(&text) {
-            Some(v) => versions.push((name.clone(), v)),
-            None => problems.push(format!("{name}: installs rust with no RUST_TOOLCHAIN")),
-        }
-        for why in floating_steps(&text) {
-            problems.push(format!("{name} {why}"));
+        for (i, line) in text.lines().enumerate() {
+            if line.contains(ACTION) {
+                installing += 1;
+            }
+            if line.contains("dtolnay/rust-toolchain@") || line.contains("RUST_TOOLCHAIN") {
+                problems.push(format!("{name} line {}: {}", i + 1, line.trim()));
+            }
         }
     }
     assert!(
         problems.is_empty(),
-        "a workflow installs a rustc it does not name:\n  {}",
+        "a workflow installs a rustc without {ACTION}:\n  {}",
         problems.join("\n  ")
     );
-    assert!(!versions.is_empty(), "no workflow installs rust at all");
-    let (first, want) = &versions[0];
-    for (name, v) in &versions {
-        assert_eq!(
-            v, want,
-            "{name} pins rustc {v} and {first} pins {want}; one version for every workflow"
-        );
-    }
-    assert!(
-        want.split('.').count() == 3 && want.split('.').all(|p| p.parse::<u32>().is_ok()),
-        "RUST_TOOLCHAIN is {want:?}, which is not a release version like 1.98.1"
-    );
+    assert!(installing > 0, "no workflow installs rust at all");
 }
 
 #[test]
 fn the_pinned_rustc_is_the_one_the_goldens_name() {
-    let ci = fs::read_to_string(root().join(".github/workflows/ci.yml")).expect("ci.yml");
-    let want = named_version(&ci).expect("ci.yml names a RUST_TOOLCHAIN");
+    let want = pinned();
     let mut naming = 0;
     let mut wrong = Vec::new();
     let mut files: Vec<_> = fs::read_dir(root().join("bench"))
@@ -148,34 +122,7 @@ fn the_pinned_rustc_is_the_one_the_goldens_name() {
     assert!(naming > 0, "no golden names a rustc, so nothing here is checked");
     assert!(
         wrong.is_empty(),
-        "ci.yml pins rustc {want} and these goldens were measured under another:\n  {}",
+        "rust-toolchain.toml pins rustc {want} and these goldens were measured under another:\n  {}",
         wrong.join("\n  ")
-    );
-}
-
-/// The `channel` that `rust-toolchain.toml` names, if the file names one.
-fn checkout_channel(text: &str) -> Option<String> {
-    text.lines()
-        .filter_map(|l| l.trim().strip_prefix("channel"))
-        .filter_map(|rest| rest.trim().strip_prefix('='))
-        .map(|v| v.trim().trim_matches('"').to_string())
-        .next()
-}
-
-/// A checkout builds with the rustc the workflows install. Without the file, a
-/// container's own default answers every `cargo` run, and on 2026-10-06 that
-/// was 1.94.1: two log entries published playground sizes measured under it,
-/// 69,948 bytes off what the pinned rustc builds. No gate reads a module's
-/// size, so nothing caught it.
-#[test]
-fn the_checkout_builds_with_the_rustc_the_workflows_name() {
-    let ci = fs::read_to_string(root().join(".github/workflows/ci.yml")).expect("ci.yml reads");
-    let want = named_version(&ci).expect("ci.yml names RUST_TOOLCHAIN");
-    let file = fs::read_to_string(root().join("rust-toolchain.toml"))
-        .expect("rust-toolchain.toml pins the checkout's rustc");
-    assert_eq!(
-        checkout_channel(&file).as_deref(),
-        Some(want.as_str()),
-        "rust-toolchain.toml and ci.yml's RUST_TOOLCHAIN name different rustcs"
     );
 }

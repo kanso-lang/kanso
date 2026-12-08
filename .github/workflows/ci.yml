@@ -27,17 +27,16 @@ on:
   # for: dispatch the run by hand and wait for real results.
   workflow_dispatch:
 
-# THE RUST TOOLCHAIN IS PINNED, and every job installs the version named here.
-# A golden whose measured-on line names rustc holds numbers that belong to that
-# rustc, and a counter reads the code under test and nothing else (the
-# 2026-09-15 rule). Under `@stable` the runner's rustc moved on its own after
-# 2026-10-01, from 1.98.1 to 1.99.0. Every gate that names rustc refused, and
-# the rows the runner printed fell by up to 2.55% on a tree whose code had not
-# changed. A new rustc now arrives in a pull request that moves this line and
+# THE RUST TOOLCHAIN IS PINNED, and every job installs the version
+# rust-toolchain.toml names, through .github/actions/rust. A golden whose
+# measured-on line names rustc holds numbers that belong to that rustc, and a
+# counter reads the code under test and nothing else (the 2026-09-15 rule).
+# Under `@stable` the runner's rustc moved on its own after 2026-10-01, from
+# 1.98.1 to 1.99.0. Every gate that names rustc refused, and the rows the
+# runner printed fell by up to 2.55% on a tree whose code had not changed. A
+# new rustc now arrives in a pull request that moves that file's channel and
 # re-sits every golden that names it. tests/the_toolchain_is_pinned_to_the_rows.rs
-# holds this line, the install steps and the goldens to one version.
-env:
-  RUST_TOOLCHAIN: "1.98.1"
+# holds the workflows to the action and the goldens to the file.
 
 # THE RUNNER IMAGE IS PINNED for the same reason. `ubuntu-latest` moved from
 # ubuntu-24.04 to ubuntu-26.04 by 2026-11-18, bringing glibc 2.43 and clang
@@ -66,9 +65,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
+      - uses: ./.github/actions/rust
         with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
           components: rustfmt
       - run: cargo fmt --check
       # cargo fmt walks `mod` declarations only. The files under src/'s
@@ -87,9 +85,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
+      - uses: ./.github/actions/rust
         with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
           components: clippy
       # --all-targets so the specs are linted too; without it the tests drift
       # while the library stays clean.
@@ -104,9 +101,7 @@ jobs:
       # the limit from inside a step, against the number that file sets
       - name: a step starts under the limit
         run: test "$(ulimit -S -d)" = "$(sed -n 's/^ulimit -S -d \([0-9]*\).*/\1/p' scripts/bounded.sh)"
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: ./.github/actions/rust
       # the wasm engine test runs docs/kanso.wasm, which is built here and not
       # committed — every job that needs it builds it, so the third engine's
       # result is always about this commit's source
@@ -122,25 +117,15 @@ jobs:
       # so no spec here had ever run a binary the objective counts. llvm-19
       # is for `opt-19`: tests/ir_verifier.rs reads the IR with the verifier
       # of clang's own release, since 18's refuses the keyword.
-      - name: clang 19, as the measured binaries are built
-        run: |
-          sh scripts/apt_ready.sh
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends clang-19 lld-19 lld llvm-19
-          sudo ln -sf /usr/bin/clang-19 /usr/local/bin/clang
-          sudo ln -sf /usr/bin/ld.lld-19 /usr/local/bin/ld.lld
-          clang --version | head -1 | grep -q 'clang version 19' || {
-            echo "::error::clang 19 is installed but not selected: $(clang --version | head -1)"
-            exit 1
-          }
+      #
       # tests/native_layout_on_wasm32.rs builds the micro corpus for wasm32
-      # in native's layout, which wants wasi-libc and lld's wasm linker. The
-      # spec skips on a host without them and refuses to under this variable,
-      # so the job that installs them cannot quietly stop running it.
-      - name: wasi-libc and wasm-ld, for native's layout on wasm32
+      # in native's layout, which wants wasi-libc and lld's wasm linker
+      # (--wasm). The spec skips on a host without them and refuses to under
+      # KANSO_WASM32_REQUIRED, so the job that installs them cannot quietly
+      # stop running it.
+      - name: clang 19, as the measured binaries are built, and wasm32
         run: |
-          sudo apt-get install -y -qq --no-install-recommends wasi-libc
-          sudo ln -sf /usr/bin/wasm-ld-19 /usr/local/bin/wasm-ld
+          sh scripts/clang19.sh --ld --wasm lld llvm-19
           echo "KANSO_WASM32_REQUIRED=1" >> "$GITHUB_ENV"
       # --no-fail-fast because cargo stops at the first failing test
       # BINARY, not the first failing test, and the binaries run in
@@ -176,9 +161,7 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: ./.github/actions/rust
       # the same reason the linux suite rebuilds it: the committed artifact is
       # whatever the last author remembered, and a stale one would fail this
       # job for a reason that has nothing to do with the host
@@ -209,9 +192,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: ./.github/actions/rust
       - run: cargo test --test playground
 
   decoder:
@@ -219,9 +200,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: ./.github/actions/rust
       - name: the checksum the decoder owes
         run: sh scripts/gates/native_checksum.sh
 
@@ -230,9 +209,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: ./.github/actions/rust
       - run: |
           cargo build --release
           ./target/release/kanso run scripts/utf8_differential
@@ -252,23 +229,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: ./.github/actions/rust
       # clang 19 because that is the clang the measured binaries are built
       # with, and on it closures take the preserve_none convention, so the
       # sweep reads the code that ships. The sanitizer's runtime is a
       # package of its own, and without it the link fails.
       - name: clang 19 and its sanitizer runtime
         run: |
-          sh scripts/apt_ready.sh
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends clang-19 lld-19 lld libclang-rt-19-dev
-          sudo ln -sf /usr/bin/clang-19 /usr/local/bin/clang
-          clang --version | head -1 | grep -q 'clang version 19' || {
-            echo "::error::clang 19 is installed but not selected: $(clang --version | head -1)"
-            exit 1
-          }
+          sh scripts/clang19.sh lld libclang-rt-19-dev
       - name: the sweep
         run: |
           cargo build --release
@@ -279,9 +247,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: ./.github/actions/rust
       # jekyll copies ./docs into ./_site, and the fingerprinter refuses a site
       # with no engine in it ("missing asset: kanso.wasm"), so the blob has to
       # exist before the copy rather than before the fingerprint. It is not
@@ -295,11 +261,7 @@ jobs:
       # pages.yml builds it, so this job checks the site that ships.
       - name: build the runtime the playground links against
         run: |
-          sh scripts/apt_ready.sh
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends clang-19 lld-19 wasi-libc
-          sudo ln -sf /usr/bin/clang-19 /usr/local/bin/clang
-          sudo ln -sf /usr/bin/wasm-ld-19 /usr/local/bin/wasm-ld
+          sh scripts/clang19.sh --wasm
           sh scripts/build_runtime_wasm.sh docs/kanso-runtime.wasm
       - uses: actions/jekyll-build-pages@v1
         with:
@@ -324,9 +286,7 @@ jobs:
     needs: cost-goldens
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: ./.github/actions/rust
       - run: cargo build --release
       # The score and its per-term breakdown on the run page, not only in a
       # log somebody has to open and scroll. The script still gates; this is
@@ -355,9 +315,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # the check is a kanso program, so the job compiles the toolchain it runs
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: ./.github/actions/rust
       - run: cargo build --release
       - run: ./target/release/kanso run scripts/grammar_check
 
@@ -366,9 +324,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: ./.github/actions/rust
       # book_check runs target/release/kanso directly
       - run: cargo build --release
       - run: sh scripts/book_check.sh
@@ -383,57 +339,25 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: ./.github/actions/rust
       # preserve_none is an LLVM 19 calling convention, and the emitter probes
       # for it rather than assuming it: on clang 18 the probe fails and the
       # emitter writes the fallback. So without this install the binaries this
       # job measures are DIFFERENT binaries from the ones its goldens pin, and
       # bench/emitted_golden.txt plus the .text rows would describe the
-      # runner's clang rather than this repository's source.
-      #
-      # --no-install-recommends is required: a plain install pulls llvm-19-dev,
-      # whose 32-bit dependencies (libc6-i386, libxml2-dev) 404 on this image.
+      # runner's clang rather than this repository's source. --wasm is for the
+      # browser rows, which link a program against runtime.c built for wasm32
+      # by scripts/build_runtime_wasm.sh.
       - name: clang 19, for the closure calling convention
         run: |
-          sh scripts/apt_ready.sh
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends clang-19 lld-19 lld
-          # /usr/bin/clang is a package-owned symlink to ../lib/llvm-18/bin/clang,
-          # NOT an update-alternatives path, so `update-alternatives --install`
-          # registers an alternative and leaves the symlink alone. The first
-          # attempt did exactly that: clang-19 was installed, `clang --version`
-          # still said 18.1.3, the probe answered false, and the job went red on
-          # a vein nobody expected. /usr/local/bin precedes /usr/bin on the
-          # runner, so a symlink there wins without touching the dpkg file.
-          sudo ln -sf /usr/bin/clang-19 /usr/local/bin/clang
-          # lld takes a build's link where it can (`lld_links_lto` in
-          # src/main/toolchain.rs), and the build looks for `ld.lld` on PATH. An lld from
-          # another release cannot read clang's bitcode, so each clang needs
-          # its own. The benchmarks build with clang 19 from /usr/local/bin;
-          # the codegen gate runs under `env -i PATH=/usr/bin:/bin`, where
-          # clang is the image's 18, and the image's `lld` package is what
-          # puts an 18 at /usr/bin/ld.lld. The first round installed only 19
-          # and the codegen rows did not move.
-          sudo ln -sf /usr/bin/ld.lld-19 /usr/local/bin/ld.lld
-          # AND THE SELECTION IS ASSERTED, not printed. The first version of
-          # this step printed the version and checked nothing, so a silent
-          # no-op passed as success and cost a round.
-          clang --version
-          clang --version | head -1 | grep -q 'clang version 19' || {
-            echo "::error::clang 19 is installed but not selected: $(clang --version | head -1)"
-            exit 1
-          }
-      # The browser rows run a program the way the playground does: compiled
-      # in docs/kanso.wasm, lowered to wasm there, and linked against
-      # runtime.c built for wasm32 by scripts/build_runtime_wasm.sh. That
-      # build wants wasi-libc and lld's wasm linker, and the spec refuses to
-      # skip under this variable.
-      - name: wasi-libc and wasm-ld, for the runtime the playground links
+          # scripts/clang19.sh says why each part is there. The image's own
+          # `lld` package matters here too: the codegen gate runs under
+          # `env -i PATH=/usr/bin:/bin`, where clang is the image's 18, and that
+          # package is what puts an 18 at /usr/bin/ld.lld. The first round
+          # installed only 19 and the codegen rows did not move.
+          sh scripts/clang19.sh --ld --wasm lld
+      - name: wasm32 is required, and each clang has its own lld
         run: |
-          sudo apt-get install -y -qq --no-install-recommends wasi-libc
-          sudo ln -sf /usr/bin/wasm-ld-19 /usr/local/bin/wasm-ld
           echo "KANSO_WASM32_REQUIRED=1" >> "$GITHUB_ENV"
           ld.lld --version | grep -q 'LLD 19' || {
             echo "::error::lld 19 is installed but not selected: $(ld.lld --version 2>&1 | head -1)"
@@ -971,9 +895,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: ./.github/actions/rust
       # kq caught a compiler bug that nineteen suites, ninety-eight
       # differential programs, three cost veins and every memory pin agreed
       # was not there: an in-place string concat printed 267 nul bytes at
@@ -1044,9 +966,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: ./.github/actions/rust
       - run: cargo build --release
       # asks every exported std function for the wrong thing, in every
       # argument position, and requires the two engines to answer identically
@@ -1095,9 +1015,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: ./.github/actions/rust
       - name: rebuild the engine the pages load
         run: |
           rustup target add wasm32-unknown-unknown
@@ -1108,11 +1026,7 @@ jobs:
       # checking a route the site does not take.
       - name: build the runtime the pages link against
         run: |
-          sh scripts/apt_ready.sh
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends clang-19 lld-19 wasi-libc
-          sudo ln -sf /usr/bin/clang-19 /usr/local/bin/clang
-          sudo ln -sf /usr/bin/wasm-ld-19 /usr/local/bin/wasm-ld
+          sh scripts/clang19.sh --wasm
           sh scripts/build_runtime_wasm.sh docs/kanso-runtime.wasm
       - run: cargo build --release
       - run: ./target/release/kanso run scripts/site_smoke
@@ -1136,9 +1050,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: ./.github/actions/rust
       # The pages compile a program through the native emitter and run it on
       # runtime.c built for wasm32. A page that cannot fetch the runtime
       # interprets everything instead, so a job that left it out would be
@@ -1146,11 +1058,7 @@ jobs:
       # scripts/browser_differential.sh builds it with these.
       - name: the toolchain for the runtime the pages link against
         run: |
-          sh scripts/apt_ready.sh
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends clang-19 lld-19 wasi-libc
-          sudo ln -sf /usr/bin/clang-19 /usr/local/bin/clang
-          sudo ln -sf /usr/bin/wasm-ld-19 /usr/local/bin/wasm-ld
+          sh scripts/clang19.sh --wasm
       - run: |
           rustup target add wasm32-unknown-unknown
           bash scripts/browser_differential.sh || {
@@ -1195,9 +1103,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: ./.github/actions/rust
       - run: cargo build --release
       # Costs one compile and no builds: it reads this file against the table,
       # then applies every mutation in a throwaway worktree to check it still
@@ -1250,9 +1156,8 @@ jobs:
       # ratchet.yml has carried both since the nightly was written; this job
       # did not, so a branch touching a .rs file selected the format row and
       # read `cargo-fmt is not installed` as ALREADY RED.
-      - uses: dtolnay/rust-toolchain@master
+      - uses: ./.github/actions/rust
         with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
           components: clippy, rustfmt
       # The ratchet runs other jobs' gates, so it needs what those jobs
       # install. It had neither valgrind nor the wasm target, and the two rows
@@ -1274,9 +1179,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.head_ref || github.ref_name }}
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: ./.github/actions/rust
       - run: cargo build --release
       # NOT main-only. The row is what the numbers page charts, and building
       # it is the only thing that checks it assembles — a PR that breaks a
