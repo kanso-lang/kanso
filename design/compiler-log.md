@@ -1243,6 +1243,11 @@ runtime would overwrite it.
 
 `tests/build_wasm.rs` now expects the second line, checks that the runtime
 written is byte for byte the script's, and runs the module linked against
-it. With the write removed, the test fails on the missing line. The
-compiler grows by the runtime's 325,538 bytes, and building it adds about
-seven seconds to a cargo build that changes the runtime.
+it. With the write removed, the test fails on the missing line. A second
+test builds `runtime.kso` and asserts the refusal's whole stderr and exit
+2; with the refusal removed it exits 0. The driver corpus does not read
+Rust tests, so the refusal is listed in `unpinned_diagnostics.txt` with
+where its pin lives, and the IO error on writing the runtime is listed
+beside the other host IO errors. The compiler grows by the runtime, 325,760
+bytes as clang 18 builds it here, and building it adds about seven seconds
+to a cargo build that changes the runtime.
