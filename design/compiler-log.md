@@ -1293,16 +1293,19 @@ was: its fiber yields and waits, and the rest of the program runs. Opened as
 kanso#2528; Postgres statement timeouts on senro's pool, for a query waiting
 on a lock, follow there.
 
-CI moved twelve rows. The new code in the runtime grew the text row,
-summed over the benchmarks, 6,014,985 -> 6,020,185: each benchmark binary
-gained 1,040 bytes, scanbench 535,868 -> 536,908, digestbench
-357,857 -> 358,897, readbench 332,209 -> 333,249, livebench 461,583 ->
-462,623 and runbench 921,041 -> 922,081. Compiling it cost
+CI moved the rows the runtime's new code reaches. Every benchmark binary
+gained 1,040 bytes of text, so the text row, summed over the benchmarks,
+went 6,014,985 -> 6,029,545. Compiling the new code cost
 codegen_instructions_dev 85,822,279 -> 85,846,519 and
 codegen_instructions_release 319,811,536 -> 319,814,931. compile_instructions
 went 22,864,036 -> 22,864,394 and emit_instructions 5,636,195 -> 5,636,330.
-Three rows fell by layout: browser_run_instructions 100,428,858 ->
-100,331,351, entry_instructions 120,394,535 -> 120,393,907 and
-library_instructions 64,308,459 -> 64,308,351. The sum fell by about
-0.00001, and the floor is lowered by that cost, under the rule for a change
-that makes the language work.
+The work rows shifted by layout, a few hundred instructions either way:
+work_encodebench rose 2,335,190,635 -> 2,335,190,768, work_livebench
+938,505,524 -> 938,505,741 and work_oneshot 9,829,937 -> 9,831,085. The
+other twelve fell, among them work_runbench 1,059,683,061 -> 1,059,683,047
+and work_runbench_dev 3,057,096,249 -> 3,057,096,190. Three more rows fell
+by layout: browser_run_instructions 100,428,858 -> 100,331,351,
+entry_instructions 120,394,535 -> 120,393,907 and library_instructions
+64,308,459 -> 64,308,351. The sum fell by about 0.00001, and the floor is
+lowered by that cost, under the rule for a change that makes the language
+work.
