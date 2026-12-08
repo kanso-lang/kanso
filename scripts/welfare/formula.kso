@@ -1,0 +1,46 @@
+# The scoring arithmetic, shared by scripts/welfare, which scores the tree,
+# and scripts/welfare_rescore, which scores history's rows under the same
+# formula. One copy, so the two cannot score the same counters differently.
+
+# How much a term being `ratio` times better than baseline is worth. A straight
+# ratio says the tenth halving is worth as much as the first, which is false:
+# past a point a program is fast enough that making it twice as fast again buys
+# almost nothing. A logarithm is the usual reach and still pays every doubling
+# equally. This saturates instead, at a rate the term chooses, so a dimension
+# that stops mattering early can say so. Both curves are asymmetric around the
+# baseline — halving a term's performance costs more than doubling it gains —
+# which is the right shape for a ratchet.
+pub fn satisfaction ratio satiation
+  ratio / (ratio + satiation)
+
+# How many times better than its baseline counter `c` reads in `now`.
+pub fn ratio_of now base c
+  as_ratio (live base[c]) (live now[c])
+
+# `/` on two integers truncates, and every number here is a ratio, so the
+# numerator enters as a float.
+pub fn as_ratio a b
+  1.0 * a / b
+
+# a map read can miss, and the checker asks a group handed one for a `none`
+# arm. welfare's `pinned` opens every weighed counter's box before anything
+# is scored, so there this arm is never reached; it answers the neutral ratio.
+pub fn live none
+  1
+
+# a term that reached zero is better than any baseline, and dividing by it
+# would say infinity rather than "as good as this gets"
+pub fn live n
+  nonzero n (n == 0)
+
+fn nonzero _ true
+  0.5
+
+fn nonzero n false
+  n
+
+# A side's welfare saturated at the meta's satiation `k`, so the meta pays
+# each side less for each further gain. A satiation of zero leaves it as it is.
+pub fn saturated k w
+  return w if k == 0.0
+  w / (w + k)

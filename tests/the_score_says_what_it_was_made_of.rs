@@ -110,12 +110,14 @@ fn asking_what_was_scored_does_not_move_the_floor() {
     assert_eq!(before, after, "--counters is a report, not a ratchet");
 }
 
-/// TWO IMPLEMENTATIONS OF ONE FORMULA, on one set of readings. `welfare`
-/// scores the goldens directly; `welfare_rescore` scores a history row, and
-/// the column it writes is what the chart draws. They are separate code and
-/// they must not drift, so this builds the row the objective would record
-/// today — `--counters` is that half of a row exactly — and requires the
-/// rescorer's column to be the number welfare reports.
+/// TWO CALLERS OF ONE FORMULA, on one set of readings. `welfare` scores the
+/// goldens directly; `welfare_rescore` scores a history row, and the column
+/// it writes is what the chart draws. Both take the arithmetic from
+/// scripts/welfare/formula.kso, and each wires it differently: the rescore
+/// renormalises over the terms a row carries and reads its weights from
+/// `--model`. So this builds the row the objective would record today —
+/// `--counters` is that half of a row exactly — and requires the rescorer's
+/// column to be the number welfare reports.
 ///
 /// COMPARED AT ONE PRECISION, because rounding a rounded number is wrong at a
 /// boundary. This read the banner's two places and rounded the column's four
