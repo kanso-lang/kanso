@@ -117473,3 +117473,15 @@ and the floor's history says so: 95.39230414088809 ->
 **Open.** Each test file beside an entry compiles the app again. One test
 file beside senro's `examples/notebook` took 1.9 s in this container from
 start to finish, and nothing here measures an app with many of them.
+
+## 2026-11-11 — directive: specs that nest, with hooks, first class in senro
+
+Clay, to cloud: "the framework needs to have something like what the rails
+helpers do where your tests set up a transaction in a before block or
+around block, so it gets reverted at the end, and nested specs work and so
+forth. i don't know how far you've gotten on our kanso alternative to
+rspec/ginkgo/gomega but it should be a first class citizen in senro."
+
+Recorded as #2464. kanso's testing was Go-test shaped by his ruling on
+#966, which ended "eventually we'll make something more like rspec". This
+is that.

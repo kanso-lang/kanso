@@ -1447,7 +1447,10 @@ static inline const void* k_permreg_header(KValue** slot) {
 static void k_permreg_free_str(KValue** slot) {
     KStr* s = (KStr*)k_permreg_header(slot);
     if (s->cap <= 0) return;
-    if (__builtin_expect(K_COUNTING && k_stats_on > 0, 0)) k_stat_bytes_freed++;
+    if (__builtin_expect(K_COUNTING && k_stats_on > 0, 0)) {
+        k_stat_bytes_freed++;
+        k_stat_held_live -= K_STR_HEAD + (long long)s->cap + 1;
+    }
     free(s->data - K_STR_HEAD);
     s->cap = 0;
 }

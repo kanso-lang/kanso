@@ -20,18 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-11 — directive: specs that nest, with hooks, first class in senro
-
-Clay, to cloud: "the framework needs to have something like what the rails
-helpers do where your tests set up a transaction in a before block or
-around block, so it gets reverted at the end, and nested specs work and so
-forth. i don't know how far you've gotten on our kanso alternative to
-rspec/ginkgo/gomega but it should be a first class citizen in senro."
-
-Recorded as #2464. kanso's testing was Go-test shaped by his ruling on
-#966, which ended "eventually we'll make something more like rspec". This
-is that.
-
 ## 2026-11-11 — std/spec: a spec is a test whose value is an effect (#2464)
 
 **The search.** #966 and its entry (the Go-test shape), `std/expect`'s
@@ -1196,7 +1184,8 @@ only in `bytes_freed`, upward: basket 13 -> 28, digest 0 -> 10, run
 resident size across 12,000 requests on either route, and the ASan sweep
 is clean on all 165 programs it runs.
 
-CI's rows, counted on the Intel silicon main's rows were taken on. Freeing
+CI's rows, which read the same on the Intel and AMD runners the branch ran
+on. Freeing
 costs instructions where storage is now released: work_digestbench
 2,957,816 -> 2,960,355, work_scanbench 116,912 -> 118,572, work_basket
 18,145,315 -> 18,145,389, work_encodebench 2,335,190,768 -> 2,335,191,142,
@@ -1212,6 +1201,53 @@ about 0.000005, and the floor is lowered by that cost under the rule for a
 change that makes the language work: a value nothing can reach is
 reclaimed. The objective could not see the leak itself, because no memory
 term counts a string builder's storage; that is #2532.
+
+## 2026-12-08 — a string builder's storage counts as held memory
+
+`held_peak_bytes` counts storage only `free` releases: a byte builder's
+buffer, a map's sorted view, a cell. A string builder's storage is the
+same kind and wasn't counted, so `run_peak_bytes`, which adds the arena,
+held and permanent peaks, couldn't see it. The leak #2530 fixed was
+invisible to the objective for that reason, and a regression that brought
+it back would have been too (#2532). The storage now counts when
+`k_b_str_builder` mallocs it, when `k_concat_arr_mut` grows it, and when a
+rewind frees it.
+
+`a_string_joined_in_a_lap_is_freed_with_the_lap` now pins
+`held_peak_bytes=41`, one builder's storage at a time, where the leak would
+have held 200 of them. The rows that move are all `held_peak_bytes`, in
+four cost goldens and twenty-two mem goldens: `basket_held_peak_bytes`
+64,016 -> 121,408, `digest_held_peak_bytes` 0 -> 449,
+`scan_held_peak_bytes` 0 -> 246,
+`a_builder_handed_on_is_still_a_builder_held_peak_bytes` 0 -> 109,
+`a_class_asks_by_the_byte_held_peak_bytes` 2,788 -> 3,177,
+`a_digest_holds_every_block_it_walked_held_peak_bytes` 0 -> 449,
+`a_fold_that_joins_onto_its_accumulator_grows_one_string_held_peak_bytes` 0
+-> 34,846, `a_join_below_a_guard_is_still_a_builder_held_peak_bytes` 0 ->
+109, `a_join_handed_on_as_an_argument_is_still_a_builder_held_peak_bytes` 0
+-> 109, `a_long_chain_in_a_fiber_reclaims_as_it_goes_held_peak_bytes` 0 ->
+200, `a_name_at_two_counts_keeps_its_builder_held_peak_bytes` 0 -> 107,
+`a_node_repaired_by_an_inner_pop_outlives_the_outer_stage_held_peak_bytes`
+0 -> 163, `a_record_field_joined_in_place_held_peak_bytes` 0 -> 4,203,
+`a_repaired_node_below_a_loop_that_copies_nothing_held_peak_bytes` 0 -> 41,
+`a_repaired_node_below_a_loop_that_returns_a_number_held_peak_bytes` 0 ->
+41, `a_scan_keeps_its_place_in_the_text_held_peak_bytes` 346 -> 715,
+`a_scan_that_finds_nothing_keeps_nothing_held_peak_bytes` 302 -> 671,
+`a_split_into_words_asks_each_letter_for_nothing_held_peak_bytes` 3,682 ->
+4,021, `a_split_stops_where_the_separator_does_held_peak_bytes` 562 -> 685,
+`a_string_joined_in_a_lap_is_freed_with_the_lap_held_peak_bytes` 0 -> 41,
+`a_string_that_grows_each_pass_reuses_its_block_held_peak_bytes` 0 ->
+2,097,193,
+`an_interpolated_state_string_is_not_kept_under_the_mark_held_peak_bytes` 0
+-> 2,097,193, `append_of_a_slice_boxes_nothing_held_peak_bytes` 0 -> 545,
+`builder_counts_once_held_peak_bytes` 184 -> 11,655,
+`string_builder_shape_held_peak_bytes` 0 -> 4,199, and
+`run_held_peak_bytes` 248,688 -> 384,382. Nothing the programs do
+changed. The rows now read storage they always held, so the
+`run_peak_bytes` baseline is scaled by the new reading over the old,
+296,571,416,079 -> 301,665,915,214, as the baselines were scaled when
+cells joined held memory (kanso#2412). The index and the floor stay where
+they were.
 
 ## 2026-12-08 — a group whose arms take several counts is one native value
 
