@@ -1297,5 +1297,7 @@ have held 200 of them. Twenty-one other mem goldens move in
 `held_peak_bytes` alone, and four cost goldens: basket 64,016 -> 121,408,
 digest 0 -> 449, run 248,688 -> 384,382 and scan 0 -> 246. Nothing the
 programs do changed. The rows now read storage they always held, so the
-floor is re-based by what CI measures, under the rule for a measurement
-that stops leaving something out (#2017).
+`run_peak_bytes` baseline is scaled by the new reading over the old,
+296,571,416,079 -> 301,665,915,214, as the baselines were scaled when
+cells joined held memory (kanso#2412). The index and the floor stay where
+they were.
