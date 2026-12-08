@@ -171,6 +171,9 @@ void k_carry_stage_kept(KValue v) {
             KStr* out = malloc(sizeof(KStr));
             if (!out) { fputs("out of memory\n", stderr); exit(1); }
             *out = *h;
+            /* The arena header dies at this rewind, and its registration
+               would free the storage the promoted one now writes into. */
+            h->cap = 0;
             v.payload = k_ptr(out);
         }
     }
