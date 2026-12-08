@@ -35,6 +35,25 @@ fn installed_by(line: &str) -> Vec<String> {
     if let Some((_, tail)) = bare.split_once("rustup target add") {
         return tail.split_whitespace().map(str::to_string).collect();
     }
+    // scripts/clang19.sh installs clang 19 and lld 19, selects the linkers its
+    // flags name, and installs the packages after them, so a job's call is
+    // read as everything it puts on the box.
+    if let Some((_, tail)) = bare.split_once("clang19.sh") {
+        let mut named = vec!["clang-19".to_string(), "lld-19".to_string()];
+        for word in tail.split_whitespace() {
+            match word {
+                "--ld" => named.push("ld.lld selected from lld 19".to_string()),
+                "--wasm" => {
+                    named.push("wasi-libc".to_string());
+                    named.push("wasm-ld selected from lld 19".to_string());
+                }
+                w if w.starts_with('>') || w.starts_with('&') || w.starts_with('|') => break,
+                w if w.starts_with('-') => {}
+                w => named.push(w.trim_matches('"').to_string()),
+            }
+        }
+        return named;
+    }
     let Some((_, tail)) = bare.split_once("apt-get install") else { return Vec::new() };
     let mut named = Vec::new();
     for word in tail.split_whitespace() {
