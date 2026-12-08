@@ -528,6 +528,9 @@ KValue k_b_str_builder(KValue sv) {
         k_stat_alloc_bytes += cap + 1;
         if (K_COUNTING) k_stat_bytes_malloc++;
         k_stat_sh_str += (long long)sizeof(KStr);
+        /* held storage, as a byte builder's buffer is (#2532) */
+        k_stat_held_live += K_STR_HEAD + cap + 1;
+        if (k_stat_held_live > k_stat_held_peak) k_stat_held_peak = k_stat_held_live;
     }
     memcpy(room, src->data, (size_t)src->len);
     room[src->len] = 0;
@@ -575,6 +578,8 @@ KValue k_concat_arr_mut(long long n, const KValue* parts) {
             if (K_COUNTING) k_stat_allocs++;
             k_stat_alloc_bytes += cap + 1;
             if (K_COUNTING) k_stat_bytes_malloc++;
+            k_stat_held_live += cap - (long long)acc->cap;
+            if (k_stat_held_live > k_stat_held_peak) k_stat_held_peak = k_stat_held_live;
         }
         memcpy(room, acc->data, (size_t)acc->len);
         long long carried = k_str_count(acc);
