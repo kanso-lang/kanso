@@ -1213,3 +1213,9 @@ The phrases are arms again, with a last arm answering the empty phrase.
 moved: perm_allocs 30 to 4, allocs 7 to 5, alloc_bytes 1,216 to 336,
 evac_bytes 960 to 80. A layout move in rows that do not import the module
 is a smaller cost than a table every server builds.
+
+CI read the arms as cheaper for the front end too, all three rows falling:
+compile_instructions 22,864,394 -> 22,864,194, entry_instructions
+120,393,907 -> 120,393,793 and library_instructions 64,308,351 ->
+64,308,237. The map's 26 entries were checked as a constant on every compile
+of the library, where an arm with a literal pattern costs less.
