@@ -1,0 +1,2 @@
+error[runtime]: no overload of `a_group_value_called_with_a_count_no_arm_takes/added` matches these arguments
+  failed in a_group_value_called_with_a_count_no_arm_takes/once at a_group_value_called_with_a_count_no_arm_takes.kso:12

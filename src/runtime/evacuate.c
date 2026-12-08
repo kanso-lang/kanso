@@ -919,10 +919,11 @@ static void k_permreg_migrate_carried(int d) {
     k_reg_any_at(d) &= ~K_REG_PERM;
     for (long long i = 0; i < k_permreg_n[d]; i++) {
         KValue** slot = k_permreg[d][i];
-        if (!k_carry_at_holds(d, slot)) {
+        if (!k_carry_at_holds(d, k_permreg_header(slot))) {
             if (d > 0) k_permreg_push(d - 1, slot);
             continue;
         }
+        if (k_permreg_is_str(slot)) { k_permreg_free_str(slot); continue; }
         if (!*slot) continue;
         KBuf* b = k_buf_of(*slot);
         if (!k_buf_malloced(b)) continue;

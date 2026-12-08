@@ -169,6 +169,7 @@ static KBuf* k_buf_of(KValue* items) { return ((KBuf*)items) - 1; }
 static void k_permreg_flush_held(int d) {
     for (long long i = 0; i < k_permreg_n[d]; i++) {
         KValue** slot = k_permreg[d][i];
+        if (k_permreg_is_str(slot)) { k_permreg_free_str(slot); continue; }
         if (!*slot) continue;
         KBuf* b = k_buf_of(*slot);
         if (!k_buf_malloced(b)) continue;
@@ -336,6 +337,18 @@ static int k_any_failure(int n, const KValue* xs) {
 /* `foo()` runs a value that was waiting to be called — what `&` leaves when it
    has supplied every argument an arm takes. No arguments arrive, so there is
    nothing to propagate but the callable itself. */
+/* The wrapper a group value is entered by for `n` arguments: the first one
+   on most calls, and a later one for a group whose arms take several
+   counts. None at all is the wrong count, named as the first one names it. */
+static inline KFnref* k_ref_at(KFnref* r, long long n) {
+    KFnref* at = r;
+    while (at->arity != n) {
+        at = (KFnref*)at->next;
+        if (!at) k_die_ref_arity(r, n);
+    }
+    return at;
+}
+
 KValue k_call0(KValue f) {
     if (!k_not_failure(f)) return f;
     if (f.tag == K_CLOSURE) {
@@ -346,7 +359,7 @@ KValue k_call0(KValue f) {
     }
     if (f.tag == K_FNREF) {
         KFnref* r = (KFnref*)(intptr_t)f.payload;
-        if (r->arity != 0) k_die_ref_arity(r, 0);
+        r = k_ref_at(r, 0);
         return ((KValue(*)(void))r->fn)();
     }
     k_die_not_callable(f);
@@ -364,7 +377,7 @@ KValue k_call1(KValue f, KValue a) {
     }
     if (f.tag == K_FNREF) {
         KFnref* r = (KFnref*)(intptr_t)f.payload;
-        if (r->arity != 1) k_die_ref_arity(r, 1);
+        r = k_ref_at(r, 1);
         return ((KValue(*)(KValue))r->fn)(a);
     }
     k_die_not_callable(f);
@@ -399,7 +412,7 @@ KValue k_call2(KValue f, KValue a, KValue b) {
     }
     if (f.tag == K_FNREF) {
         KFnref* r = (KFnref*)(intptr_t)f.payload;
-        if (r->arity != 2) k_die_ref_arity(r, 2);
+        r = k_ref_at(r, 2);
         if (r->builtin && (!k_not_failure(a) || !k_not_failure(b))) return k_both_or_either(a, b);
         return ((KValue(*)(KValue, KValue))r->fn)(a, b);
     }
@@ -426,7 +439,7 @@ KValue k_call3(KValue f, KValue a, KValue b, KValue c) {
     }
     if (f.tag == K_FNREF) {
         KFnref* r = (KFnref*)(intptr_t)f.payload;
-        if (r->arity != 3) k_die_ref_arity(r, 3);
+        r = k_ref_at(r, 3);
         KValue xs[3] = { a, b, c };
         if (r->builtin && k_any_failure(3, xs)) return k_failed_of(3, xs);
         return ((KValue(*)(KValue, KValue, KValue))r->fn)(a, b, c);
@@ -449,7 +462,7 @@ KValue k_call4(KValue f, KValue a, KValue b, KValue c, KValue d) {
     }
     if (f.tag == K_FNREF) {
         KFnref* r = (KFnref*)(intptr_t)f.payload;
-        if (r->arity != 4) k_die_ref_arity(r, 4);
+        r = k_ref_at(r, 4);
         KValue xs[4] = { a, b, c, d };
         if (r->builtin && k_any_failure(4, xs)) return k_failed_of(4, xs);
         return ((KValue(*)(KValue, KValue, KValue, KValue))r->fn)(a, b, c, d);
@@ -541,7 +554,7 @@ static long long k_callee_arity(KValue callee) {
    one array, since no cast here can name every width. */
 static KValue k_call_ref_wide(KFnref* r, long long n, KValue* a) {
     typedef KValue V;
-    if (r->arity != n) k_die_ref_arity(r, n);
+    r = k_ref_at(r, n);
     if (r->builtin && k_any_failure((int)n, a)) return k_failed_of((int)n, a);
     switch (n) {
         case 5: return ((V(*)(V, V, V, V, V))r->fn)(a[0], a[1], a[2], a[3], a[4]);

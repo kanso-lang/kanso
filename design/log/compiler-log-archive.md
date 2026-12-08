@@ -117406,3 +117406,146 @@ before the rule: `code is shown with ligatures (normal)`.
 helpers. A component's server action answered as its page, rolling a
 migration back, and confirmation and unlock mail in what the generator
 writes are still owed.
+
+## 2026-11-11 — a test file beside an entry reads what the entry reads (#2460)
+
+A senro app could not be tested with `kanso test`. Two things stood in the
+way, both found by trying it on `examples/notebook`. The verb took the
+app's directory for one module, where it is an entry and the files it
+imports one at a time, and the load then failed on `views/`, which is a
+module only because the entry's `derive kata/views` writes its functions.
+And a test file is a library, so it could not write `derive` lines, and had
+no `note/create`, no `routes` and no `schema` to call.
+
+**The search.** The log's entries on the test verb (2026-10-14,
+2026-10-29) and the 2026-10-12 gavel (#1883: a test file is an outside
+consumer of the module beside it) are all about a module that is a
+directory. No fixture under `tests/golden/test_verb` had an entry or a
+derivation in it, and no test file in kanso, kq or senro sat beside a
+`main.kso`.
+
+**The decision**, by the committee, recorded on #2460. A test file beside
+a `main.kso` tests that program. It is compiled with the entry's imports
+and the entry's derivations, and none of the entry's statements run. It
+may add imports of its own, and only those can read as unused. The gavel
+on #1883 carries over a word at a time: a test file reads the thing beside
+it as a consumer would, and beside an entry that thing is the program.
+
+The alternative was to let a test file write `derive` lines. The committee
+first leaned that way and turned it down on two counts. `routes/rest`
+describes every module the entry imports, so a test file would have to
+repeat the entry's whole import list to derive the same table. And the
+app's derivations would then be written once in `main.kso` and again in
+every test file, which is one fact with several homes.
+
+**Built.** `compile_test_file` looks for `main.kso` in the test file's
+directory. When it is there, the entry is parsed, its imports are lent to
+the test file, and its derivations run over the entry as they do when it
+is the program, so a derivation sees none of the test file's helpers. What
+they declare is declared for the test file, and an arm they define is
+compiled into its module. The library is read as far as both texts reach.
+An entry that does not parse, or whose derivation refuses, is reported at
+the entry's own line.
+
+Three fixtures under `tests/golden/test_verb`: `beside_an_entry` calls a
+module the entry imports, reads the table the entry derives and calls an
+arm the derivation wrote; `beside_a_broken_entry` and
+`beside_a_refused_entry` pin the two reports. Watched red with the lookup
+turned off: `unknown name` for each of the entry's names, and for the
+broken entry the test file's own `unknown name` where the syntax error was
+expected.
+
+**The rows.** CI's first reading had `library_instructions` 2,304 above
+its golden. A file's import list was copied on every library compile, to
+know which imports the file wrote itself once an entry had lent it more.
+The copy is now made only when an entry is beside the file, and the row is
+63,634,563 -> 63,634,689: 126 instructions for the question "is there an
+entry beside this file" on a path where the answer is no.
+`entry_instructions` is 119,166,280 -> 119,166,322. Nothing on the entry's
+path changed, so that is the binary's layout. The browser's compile row
+went the other way by two, 412,081,307 -> 412,081,305.
+
+The welfare floor is lowered by what this costs, under the exception for
+building a ruled part of the language: #2460 is the committee's decision,
+and the floor's history says so: 95.39230414088809 ->
+95.3923041102071.
+
+**Open.** Each test file beside an entry compiles the app again. One test
+file beside senro's `examples/notebook` took 1.9 s in this container from
+start to finish, and nothing here measures an app with many of them.
+
+## 2026-11-11 — directive: specs that nest, with hooks, first class in senro
+
+Clay, to cloud: "the framework needs to have something like what the rails
+helpers do where your tests set up a transaction in a before block or
+around block, so it gets reverted at the end, and nested specs work and so
+forth. i don't know how far you've gotten on our kanso alternative to
+rspec/ginkgo/gomega but it should be a first class citizen in senro."
+
+Recorded as #2464. kanso's testing was Go-test shaped by his ruling on
+#966, which ended "eventually we'll make something more like rspec". This
+is that.
+
+## 2026-11-11 — std/spec: a spec is a test whose value is an effect (#2464)
+
+**The search.** #966 and its entry (the Go-test shape), `std/expect`'s
+header (why a matcher answers a record), the two entries above on what
+`kanso test` performs and reads, and the lexer's rule for a list that
+spans lines.
+
+**The decision**, by the committee, recorded on #2464. A spec is a value
+and a test is still a constant. `describe name items` answers an effect
+that runs the examples under it, prints them as an outline and yields true
+when every one passed, and `kanso test` has performed a test whose value
+is an effect since #2458. So the verb gains nothing, and the compiler
+still carries no test vocabulary, which is what #966 took out of it.
+
+Hooks are functions around the rest. `around` is handed the value so far
+and the rest of the example as a function; `before` and `after` are
+written with it. A group's hooks wrap those of the groups inside it,
+every example gets its hooks run fresh, and an example is handed what
+they built as its one argument, so nothing plays the part of RSpec's
+`let`. A group inside a `describe` is `context`: a nested `describe`
+would be an effect sitting in a list, which the library could not look
+inside.
+
+No syntax was needed. A list that spans lines takes one element to a
+line, a line that is a call needs no parentheses, and a line that ends by
+opening a bracket spans in turn, so a nested spec is written as RSpec
+writes one with the grammar as it stood. The first prototype wrapped each
+item in parentheses and was refused at `])`, and the lexer's own comment
+on element lines is what showed the parentheses were the mistake.
+
+**Built.** `lib/spec/spec.kso`, shipped as `std/spec`. `std/expect` gains
+`contain`, `have_length`, `start_with`, `end_with`, `be_none`, `be_false`,
+`satisfy` and `not_to`, which answer an `unmet` record of what was wanted,
+in words, and what was got. `expect` and `to` take none, since `be_none`
+is a matcher.
+
+`tests/golden/test_verb/nested_spec` is a stack built by `before` hooks
+three groups deep, with an `around` that prints a line on each side of
+every example. Its golden holds the outline, the two examples made to
+fail named by their full descriptions with what they answered, and the
+count. One fault was found by it and is pinned by it: an example that
+ended in a failure skipped the closing half of its `around`. A failure is
+a box, and only an arm that asks for the box is handed one, so the arm
+that was meant to catch it inside the hooks never ran and the catch
+outside them did. Watched red: that example's `(closed)` line was missing.
+
+The book's modules chapter gains "specs that nest", with a panel the book
+check runs. Breaking the panel's expected output turned the check red.
+
+**Rows.** The compiler's table of shipped modules holds one more name, and
+the four rows that pass through it worsened: `compile_instructions`
+22,652,542 -> 22,652,874, `entry_instructions` 119,166,322 ->
+119,166,434, `library_instructions` 63,634,689 -> 63,634,765, and
+`browser_compile_instructions` 412,081,305 -> 412,081,336. The welfare
+floor is
+lowered by what that costs, 95.3923041102071 -> 95.39230375032061: the
+directive asked for the library, so the exception for a ruled part of the
+language applies.
+
+**Open.** One example cannot be run by name. The outline is printed by
+the library and `kanso test` adds its own line for the constant, so a
+file's count of tests is its count of specs, with the examples counted on
+the line above. senro's hooks, generated specs and guide are next.

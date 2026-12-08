@@ -20,149 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-11 — a test file beside an entry reads what the entry reads (#2460)
-
-A senro app could not be tested with `kanso test`. Two things stood in the
-way, both found by trying it on `examples/notebook`. The verb took the
-app's directory for one module, where it is an entry and the files it
-imports one at a time, and the load then failed on `views/`, which is a
-module only because the entry's `derive kata/views` writes its functions.
-And a test file is a library, so it could not write `derive` lines, and had
-no `note/create`, no `routes` and no `schema` to call.
-
-**The search.** The log's entries on the test verb (2026-10-14,
-2026-10-29) and the 2026-10-12 gavel (#1883: a test file is an outside
-consumer of the module beside it) are all about a module that is a
-directory. No fixture under `tests/golden/test_verb` had an entry or a
-derivation in it, and no test file in kanso, kq or senro sat beside a
-`main.kso`.
-
-**The decision**, by the committee, recorded on #2460. A test file beside
-a `main.kso` tests that program. It is compiled with the entry's imports
-and the entry's derivations, and none of the entry's statements run. It
-may add imports of its own, and only those can read as unused. The gavel
-on #1883 carries over a word at a time: a test file reads the thing beside
-it as a consumer would, and beside an entry that thing is the program.
-
-The alternative was to let a test file write `derive` lines. The committee
-first leaned that way and turned it down on two counts. `routes/rest`
-describes every module the entry imports, so a test file would have to
-repeat the entry's whole import list to derive the same table. And the
-app's derivations would then be written once in `main.kso` and again in
-every test file, which is one fact with several homes.
-
-**Built.** `compile_test_file` looks for `main.kso` in the test file's
-directory. When it is there, the entry is parsed, its imports are lent to
-the test file, and its derivations run over the entry as they do when it
-is the program, so a derivation sees none of the test file's helpers. What
-they declare is declared for the test file, and an arm they define is
-compiled into its module. The library is read as far as both texts reach.
-An entry that does not parse, or whose derivation refuses, is reported at
-the entry's own line.
-
-Three fixtures under `tests/golden/test_verb`: `beside_an_entry` calls a
-module the entry imports, reads the table the entry derives and calls an
-arm the derivation wrote; `beside_a_broken_entry` and
-`beside_a_refused_entry` pin the two reports. Watched red with the lookup
-turned off: `unknown name` for each of the entry's names, and for the
-broken entry the test file's own `unknown name` where the syntax error was
-expected.
-
-**The rows.** CI's first reading had `library_instructions` 2,304 above
-its golden. A file's import list was copied on every library compile, to
-know which imports the file wrote itself once an entry had lent it more.
-The copy is now made only when an entry is beside the file, and the row is
-63,634,563 -> 63,634,689: 126 instructions for the question "is there an
-entry beside this file" on a path where the answer is no.
-`entry_instructions` is 119,166,280 -> 119,166,322. Nothing on the entry's
-path changed, so that is the binary's layout. The browser's compile row
-went the other way by two, 412,081,307 -> 412,081,305.
-
-The welfare floor is lowered by what this costs, under the exception for
-building a ruled part of the language: #2460 is the committee's decision,
-and the floor's history says so: 95.39230414088809 ->
-95.3923041102071.
-
-**Open.** Each test file beside an entry compiles the app again. One test
-file beside senro's `examples/notebook` took 1.9 s in this container from
-start to finish, and nothing here measures an app with many of them.
-
-## 2026-11-11 — directive: specs that nest, with hooks, first class in senro
-
-Clay, to cloud: "the framework needs to have something like what the rails
-helpers do where your tests set up a transaction in a before block or
-around block, so it gets reverted at the end, and nested specs work and so
-forth. i don't know how far you've gotten on our kanso alternative to
-rspec/ginkgo/gomega but it should be a first class citizen in senro."
-
-Recorded as #2464. kanso's testing was Go-test shaped by his ruling on
-#966, which ended "eventually we'll make something more like rspec". This
-is that.
-
-## 2026-11-11 — std/spec: a spec is a test whose value is an effect (#2464)
-
-**The search.** #966 and its entry (the Go-test shape), `std/expect`'s
-header (why a matcher answers a record), the two entries above on what
-`kanso test` performs and reads, and the lexer's rule for a list that
-spans lines.
-
-**The decision**, by the committee, recorded on #2464. A spec is a value
-and a test is still a constant. `describe name items` answers an effect
-that runs the examples under it, prints them as an outline and yields true
-when every one passed, and `kanso test` has performed a test whose value
-is an effect since #2458. So the verb gains nothing, and the compiler
-still carries no test vocabulary, which is what #966 took out of it.
-
-Hooks are functions around the rest. `around` is handed the value so far
-and the rest of the example as a function; `before` and `after` are
-written with it. A group's hooks wrap those of the groups inside it,
-every example gets its hooks run fresh, and an example is handed what
-they built as its one argument, so nothing plays the part of RSpec's
-`let`. A group inside a `describe` is `context`: a nested `describe`
-would be an effect sitting in a list, which the library could not look
-inside.
-
-No syntax was needed. A list that spans lines takes one element to a
-line, a line that is a call needs no parentheses, and a line that ends by
-opening a bracket spans in turn, so a nested spec is written as RSpec
-writes one with the grammar as it stood. The first prototype wrapped each
-item in parentheses and was refused at `])`, and the lexer's own comment
-on element lines is what showed the parentheses were the mistake.
-
-**Built.** `lib/spec/spec.kso`, shipped as `std/spec`. `std/expect` gains
-`contain`, `have_length`, `start_with`, `end_with`, `be_none`, `be_false`,
-`satisfy` and `not_to`, which answer an `unmet` record of what was wanted,
-in words, and what was got. `expect` and `to` take none, since `be_none`
-is a matcher.
-
-`tests/golden/test_verb/nested_spec` is a stack built by `before` hooks
-three groups deep, with an `around` that prints a line on each side of
-every example. Its golden holds the outline, the two examples made to
-fail named by their full descriptions with what they answered, and the
-count. One fault was found by it and is pinned by it: an example that
-ended in a failure skipped the closing half of its `around`. A failure is
-a box, and only an arm that asks for the box is handed one, so the arm
-that was meant to catch it inside the hooks never ran and the catch
-outside them did. Watched red: that example's `(closed)` line was missing.
-
-The book's modules chapter gains "specs that nest", with a panel the book
-check runs. Breaking the panel's expected output turned the check red.
-
-**Rows.** The compiler's table of shipped modules holds one more name, and
-the four rows that pass through it worsened: `compile_instructions`
-22,652,542 -> 22,652,874, `entry_instructions` 119,166,322 ->
-119,166,434, `library_instructions` 63,634,689 -> 63,634,765, and
-`browser_compile_instructions` 412,081,305 -> 412,081,336. The welfare
-floor is
-lowered by what that costs, 95.3923041102071 -> 95.39230375032061: the
-directive asked for the library, so the exception for a ruled part of the
-language applies.
-
-**Open.** One example cannot be run by name. The outline is printed by
-the library and `kanso test` adds its own line for the constant, so a
-file's count of tests is its count of specs, with the examples counted on
-the line above. senro's hooks, generated specs and guide are next.
-
 ## 2026-11-11 — a test beside an entry reads the names the entry binds (#2463)
 
 The first test written for a senro app needed the app as its entry wires
@@ -1221,6 +1078,151 @@ entry_instructions 120,394,535 -> 120,393,907 and library_instructions
 64,308,459 -> 64,308,351. The sum fell by about 0.00001, and the floor is
 lowered by that cost, under the rule for a change that makes the language
 work.
+
+## 2026-12-08 — a string builder's storage is freed with its header
+
+shirabe's server grew in a straight line with traffic, about 450 bytes for
+each request that wrote a session cookie (#2526). A server built on
+`std/net/http` alone and nothing else showed the same: 208 bytes a request
+for a plain page and 880 for one that hexed an HMAC. Under valgrind the
+blocks that grew were all string builders: the storage
+`k_b_str_builder` mallocs when a join makes a builder. Joining a fold's
+accumulator does that, and `sha256/hex` joins eight times a call.
+
+A builder's storage is malloc'd so a rewind cannot reach it, and nothing
+freed it, in a server or anywhere else. A loop of 1,000 laps that folds a
+string in each lap read `bytes_malloc=1001` and `bytes_freed=0`. A list's
+escaped buffer has the same arrangement and an owner: `k_permreg_add`
+registers it with the beat whose rewind reclaims the list's header, and
+that rewind frees it. A builder now registers in the same registry. The
+entry names the header, marked by its low bit, and the rewind frees the
+storage while the header still holds a positive cap. A copy of a builder
+already never shares its storage, because the copy strips the cap and
+takes the characters.
+
+The one place that copies a builder's header and keeps the storage is
+`k_carry_stage_kept`, which moves a carried builder's header off the arena
+before a lap's rewind. The arena header's registration then freed storage
+the promoted header still wrote into, and the micro golden
+`a_builder_seeded_with_a_value_not_a_string` printed bytes from freed
+memory. The arena header now gives up its cap when it is promoted, so the
+promoted header keeps the storage as it did before.
+
+`k_concat_arr_mut` counted a regrow's malloc and not its free. It counts
+both now.
+
+The new mem golden `a_string_joined_in_a_lap_is_freed_with_the_lap` folds a
+string in each of 200 laps and pins `bytes_malloc=200` and
+`bytes_freed=200`. With the registration removed it reads
+`bytes_freed=0`. Fourteen other mem goldens and four cost goldens move
+only in `bytes_freed`, upward: basket 13 -> 28, digest 0 -> 10, run
+7,783 -> 7,856 and scan 0 -> 6. The std-only server now holds its
+resident size across 12,000 requests on either route, and the ASan sweep
+is clean on all 165 programs it runs.
+
+CI's rows, which read the same on the Intel and AMD runners the branch ran
+on. Freeing
+costs instructions where storage is now released: work_digestbench
+2,957,816 -> 2,960,355, work_scanbench 116,912 -> 118,572, work_basket
+18,145,315 -> 18,145,389, work_encodebench 2,335,190,768 -> 2,335,191,142,
+work_livebench 938,505,741 -> 938,506,626 and work_runbench_dev
+3,057,096,190 -> 3,057,245,407. work_runbench fell 1,059,683,047 ->
+1,059,664,945, and the other rows moved by ten instructions or less. Each
+benchmark binary gained 96 bytes of text, so the text row, summed over the
+benchmarks, went 6,029,545 -> 6,030,889. Compiling the new code cost
+codegen_instructions_dev 85,846,519 -> 85,859,815 and
+codegen_instructions_release 319,814,931 -> 319,815,470, and
+browser_run_instructions went 100,331,351 -> 100,331,377. The sum fell by
+about 0.000005, and the floor is lowered by that cost under the rule for a
+change that makes the language work: a value nothing can reach is
+reclaimed. The objective could not see the leak itself, because no memory
+term counts a string builder's storage; that is #2532.
+
+## 2026-12-08 — a string builder's storage counts as held memory
+
+`held_peak_bytes` counts storage only `free` releases: a byte builder's
+buffer, a map's sorted view, a cell. A string builder's storage is the
+same kind and wasn't counted, so `run_peak_bytes`, which adds the arena,
+held and permanent peaks, couldn't see it. The leak #2530 fixed was
+invisible to the objective for that reason, and a regression that brought
+it back would have been too (#2532). The storage now counts when
+`k_b_str_builder` mallocs it, when `k_concat_arr_mut` grows it, and when a
+rewind frees it.
+
+`a_string_joined_in_a_lap_is_freed_with_the_lap` now pins
+`held_peak_bytes=41`, one builder's storage at a time, where the leak would
+have held 200 of them. The rows that move are all `held_peak_bytes`, in
+four cost goldens and twenty-two mem goldens: `basket_held_peak_bytes`
+64,016 -> 121,408, `digest_held_peak_bytes` 0 -> 449,
+`scan_held_peak_bytes` 0 -> 246,
+`a_builder_handed_on_is_still_a_builder_held_peak_bytes` 0 -> 109,
+`a_class_asks_by_the_byte_held_peak_bytes` 2,788 -> 3,177,
+`a_digest_holds_every_block_it_walked_held_peak_bytes` 0 -> 449,
+`a_fold_that_joins_onto_its_accumulator_grows_one_string_held_peak_bytes` 0
+-> 34,846, `a_join_below_a_guard_is_still_a_builder_held_peak_bytes` 0 ->
+109, `a_join_handed_on_as_an_argument_is_still_a_builder_held_peak_bytes` 0
+-> 109, `a_long_chain_in_a_fiber_reclaims_as_it_goes_held_peak_bytes` 0 ->
+200, `a_name_at_two_counts_keeps_its_builder_held_peak_bytes` 0 -> 107,
+`a_node_repaired_by_an_inner_pop_outlives_the_outer_stage_held_peak_bytes`
+0 -> 163, `a_record_field_joined_in_place_held_peak_bytes` 0 -> 4,203,
+`a_repaired_node_below_a_loop_that_copies_nothing_held_peak_bytes` 0 -> 41,
+`a_repaired_node_below_a_loop_that_returns_a_number_held_peak_bytes` 0 ->
+41, `a_scan_keeps_its_place_in_the_text_held_peak_bytes` 346 -> 715,
+`a_scan_that_finds_nothing_keeps_nothing_held_peak_bytes` 302 -> 671,
+`a_split_into_words_asks_each_letter_for_nothing_held_peak_bytes` 3,682 ->
+4,021, `a_split_stops_where_the_separator_does_held_peak_bytes` 562 -> 685,
+`a_string_joined_in_a_lap_is_freed_with_the_lap_held_peak_bytes` 0 -> 41,
+`a_string_that_grows_each_pass_reuses_its_block_held_peak_bytes` 0 ->
+2,097,193,
+`an_interpolated_state_string_is_not_kept_under_the_mark_held_peak_bytes` 0
+-> 2,097,193, `append_of_a_slice_boxes_nothing_held_peak_bytes` 0 -> 545,
+`builder_counts_once_held_peak_bytes` 184 -> 11,655,
+`string_builder_shape_held_peak_bytes` 0 -> 4,199, and
+`run_held_peak_bytes` 248,688 -> 384,382. Nothing the programs do
+changed. The rows now read storage they always held, so the
+`run_peak_bytes` baseline is scaled by the new reading over the old,
+296,571,416,079 -> 301,665,915,214, as the baselines were scaled when
+cells joined held memory (kanso#2412). The index and the floor stay where
+they were.
+
+## 2026-12-08 — a group whose arms take several counts is one native value
+
+A shirabe build failed twice with `models/applied cannot be used as a
+function value`. The message named the right group: senro's `applied`
+folds the migrations with two arguments, and a public `applied` with
+three runs them. The native backend handed a group out as a value only
+when all its arms took one count, so it refused `applied`, while the
+interpreter called it with whichever count the call brought. senro's fold
+was never reached until shirabe's new code reached it, which is why the
+error seemed to point at innocent code (#2525).
+
+A group value is now one `KFnref` per count, chained from the smallest
+through a new `next` field. `k_call0` to `k_call4` and the wide call walk
+to the descriptor for the count they bring. The first one answers on every
+call to a group of one count, so that path does the same single compare it
+did before. A count that no arm takes dies as before: no overload of the
+group matches. A partial over such a group is still refused at build time,
+with the message that says so.
+
+`tests/golden/micro/a_group_of_two_counts_is_one_value` passes a group of
+two and three arguments to `twice` and `thrice`, and prints `8 12` on both
+engines. Before, native refused the build. `tests/golden/runtime/
+a_group_value_called_with_a_count_no_arm_takes` calls it with one, and both
+engines refuse with the same message. No allocation counter moved.
+
+CI's rows. A group-value call now walks to the descriptor for its count,
+and the run programs call group values often: work_runbench went
+1,059,664,945 -> 1,059,762,662 and work_runbench_dev 3,057,245,407 ->
+3,057,342,207, about 0.009% each. Each benchmark binary gained 624 bytes
+of text, so the summed text row went 6,030,889 -> 6,039,625. Compiling it
+cost codegen_instructions_dev 85,859,815 -> 85,864,263 and
+codegen_instructions_release 319,815,470 -> 319,821,656, and
+browser_run_instructions went 100,331,377 -> 100,333,681. encodebench,
+oneshot and livebench fell by a few hundred instructions, as did
+emit_instructions and browser_compile_instructions. The sum fell by about
+0.0002, and the floor is lowered by that cost under the rule for a change
+that makes the language work: native now runs programs the interpreter
+runs.
 
 ## 2026-12-08 — a module built for the browser comes with its runtime
 

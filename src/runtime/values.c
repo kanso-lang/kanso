@@ -512,6 +512,8 @@ KValue k_sub_base(KValue v);
    `id 13`. The first join finds no room in what it renders and makes the
    builder there, in `k_concat_arr_mut`. A subtype of string builds from the
    string it wraps. */
+static __attribute__((noinline, cold, preserve_most)) void k_permreg_add(const void* header, KValue** slot);
+
 KValue k_b_str_builder(KValue sv) {
     if (!k_not_failure(sv)) return sv;
     KValue wrapped = sv.tag == K_SUB ? k_sub_base(sv) : sv;
@@ -526,6 +528,9 @@ KValue k_b_str_builder(KValue sv) {
         k_stat_alloc_bytes += cap + 1;
         if (K_COUNTING) k_stat_bytes_malloc++;
         k_stat_sh_str += (long long)sizeof(KStr);
+        /* held storage, as a byte builder's buffer is (#2532) */
+        k_stat_held_live += K_STR_HEAD + cap + 1;
+        if (k_stat_held_live > k_stat_held_peak) k_stat_held_peak = k_stat_held_live;
     }
     memcpy(room, src->data, (size_t)src->len);
     room[src->len] = 0;
@@ -534,6 +539,7 @@ KValue k_b_str_builder(KValue sv) {
     out->data = room;
     out->cap = (int)cap;
     k_str_count(out) = k_str_chars(src);
+    k_permreg_add(out, (KValue**)((uintptr_t)out | K_PERM_STR));
     KValue v; v.tag = K_STR; v.payload = k_ptr(out);
     return v;
 }
@@ -572,9 +578,12 @@ KValue k_concat_arr_mut(long long n, const KValue* parts) {
             if (K_COUNTING) k_stat_allocs++;
             k_stat_alloc_bytes += cap + 1;
             if (K_COUNTING) k_stat_bytes_malloc++;
+            k_stat_held_live += cap - (long long)acc->cap;
+            if (k_stat_held_live > k_stat_held_peak) k_stat_held_peak = k_stat_held_live;
         }
         memcpy(room, acc->data, (size_t)acc->len);
         long long carried = k_str_count(acc);
+        if (__builtin_expect(K_COUNTING && k_stats_on > 0, 0)) k_stat_bytes_freed++;
         free(acc->data - K_STR_HEAD);
         acc->data = room;
         acc->cap = (int)cap;

@@ -627,8 +627,11 @@ typedef struct {
    wrapper as a static, so the collector never sees it, and it carries the
    name because the group's diagnostic says which group. `builtin` says which
    sentence a wrong argument count gets: a group's arms are what did not
-   match, where a builtin takes one count and can say which. */
-typedef struct { void* fn; long long arity; const char* name; long long builtin; } KFnref;
+   match, where a builtin takes one count and can say which. A group whose
+   arms take more than one count is handed out as one value, as the
+   interpreter hands it out: `next` names the same group's wrapper at the
+   next count, and a call walks to the one it was given arguments for. */
+typedef struct { void* fn; long long arity; const char* name; long long builtin; const void* next; } KFnref;
 typedef struct { long long type_id; long long nfields; KValue* fields; } KRec;
 /* A nominal subtype wrapper: transparent to every consumer, visible only
    to dispatch, which walks the chain and prefers nearer declarations. */
@@ -1422,6 +1425,34 @@ static void k_permreg_push(int d, KValue** slot) {
     k_permreg_any = 1;
     k_permreg[d][k_permreg_n[d]++] = slot;
     k_reg_any_at(d) |= K_REG_PERM;
+}
+
+/* A string builder's storage is malloc'd for the reason a list's escaped
+   buffer is, and has the same owner: the beat whose rewind reclaims the
+   header (#2526). Before it had none, so every builder leaked its storage,
+   and a server whose handler joined strings grew with every request. It
+   shares the list registry, and the entry's low bit says which kind it is: a
+   header is word-aligned, so no pointer to one has that bit set. The entry
+   names the header rather than its storage, so a builder that grew is
+   followed, and the first release zeroes the cap, so a header registered
+   twice frees once. */
+#define K_PERM_STR ((uintptr_t)1)
+
+static inline int k_permreg_is_str(KValue** slot) { return ((uintptr_t)slot & K_PERM_STR) != 0; }
+
+static inline const void* k_permreg_header(KValue** slot) {
+    return (const void*)((uintptr_t)slot & ~K_PERM_STR);
+}
+
+static void k_permreg_free_str(KValue** slot) {
+    KStr* s = (KStr*)k_permreg_header(slot);
+    if (s->cap <= 0) return;
+    if (__builtin_expect(K_COUNTING && k_stats_on > 0, 0)) {
+        k_stat_bytes_freed++;
+        k_stat_held_live -= K_STR_HEAD + (long long)s->cap + 1;
+    }
+    free(s->data - K_STR_HEAD);
+    s->cap = 0;
 }
 
 static void k_permreg_migrate_held(int d) {
