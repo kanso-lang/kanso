@@ -160,12 +160,11 @@ fn silent() -> (u16, std::thread::JoinHandle<()>) {
 fn a_handshake_a_peer_never_answers_is_refused_in_time_on_both_engines() {
     for (tag, interp) in [("native-silent", false), ("interp-silent", true)] {
         let (port, held) = silent();
-        let source = format!(
-            "import \"std/net\"\n\nnet/dial_tls \"127.0.0.1\" {port}\n"
-        );
+        let source = format!("import \"std/net\"\n\nnet/dial_tls \"127.0.0.1\" {port}\n");
         let err = ran_within(tag, &source, interp, "1", 15);
         drop(held);
-        let err = err.unwrap_or_else(|| panic!("{tag}: still waiting on the silent peer after 15 seconds"));
+        let err = err
+            .unwrap_or_else(|| panic!("{tag}: still waiting on the silent peer after 15 seconds"));
         assert_eq!(
             err,
             "error[endpoint]: unhandled err reached the executor: \"cannot secure the connection to 127.0.0.1\"\n",

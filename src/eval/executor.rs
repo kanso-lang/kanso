@@ -569,7 +569,11 @@ impl Executor for RealExecutor {
             return Err("that is not a connection".to_string());
         };
         let read = stream.read(&mut buffer).map_err(|e| {
-            if waited_out(&e) { no_answer() } else { format!("cannot read: {e}") }
+            if waited_out(&e) {
+                no_answer()
+            } else {
+                format!("cannot read: {e}")
+            }
         })?;
         Ok(buffer[..read].to_vec())
     }
