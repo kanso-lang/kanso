@@ -7,9 +7,9 @@
 //! 2026-09-03 the newest row — commit a100f4f — held 12 of the 24 counters the
 //! formula reads, `compile_instructions` among them.
 //!
-//! The set is five now rather than twenty-eight, and the reason it is worth
-//! pinning has not changed with the size: a row scored on yesterday's counter
-//! set is wrong without saying so, whichever direction the set moved.
+//! The set has shrunk and grown since, and the reason it is worth pinning has
+//! not changed with its size: a row scored on yesterday's counter set is wrong
+//! without saying so, whichever direction the set moved.
 //!
 //! `welfare --counters` prints the set `score` was given, so a row can carry
 //! exactly what the formula reads. Printing it here rather than assembling it
@@ -41,9 +41,9 @@ fn ask(root: &std::path::Path, args: &[&str]) -> String {
 #[test]
 fn the_counter_set_is_the_one_the_formula_reads() {
     let said = counters();
-    // Eleven since the 2026-09-16 gavel split the objective into a production
-    // welfare, a development welfare and a meta over them. The eleventh is
-    // `emit_instructions`: the 2026-09-15 exclusion took kanso's own process
+    // The 2026-09-16 gavel split the objective into a production welfare, a
+    // development welfare and a meta over them. `emit_instructions` joined
+    // then: the 2026-09-15 exclusion took kanso's own process
     // out of the codegen rows, and the emitter runs in that process, so the
     // child-tree row alone left half of "dev-tier codegen" unweighed. It was five between
     // 2026-09-06 and 2026-09-17, when the run side became one consolidated

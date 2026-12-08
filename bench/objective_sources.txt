@@ -8,15 +8,14 @@
 # way in and, for the memory terms, also sums: `peak_of` adds the arena,
 # held and perm peaks, so a `*_peak_bytes` term is a derived quantity and no
 # row anywhere carries its value. A join on values was measured before this
-# file was written and cannot work — of the five counters, one has no row
-# holding its number at all (`run_peak_bytes` is a sum of three) and the
-# arena peak matches several goldens at once (2,097,152 is
-# `arena_peak_bytes` in four of them).
+# file was written and cannot work: a summed term such as `run_peak_bytes`
+# has no row holding its number, and the arena peak matches several goldens
+# at once (2,097,152 was `arena_peak_bytes` in four of them).
 #
 # tests/the_objective_reads_what_the_gate_watches.rs replays this file: it
 # sums each counter's keys out of the goldens the trend gate walks and
-# asserts the total is what `welfare --counters` prints, for all five and no
-# others. A rename on either side, a pool added to `peak_of`, or a counter
+# asserts the total is what `welfare --counters` prints, for every counter
+# it prints and no others. A rename on either side, a pool added to `peak_of`, or a counter
 # joining the objective turns that spec red rather than quietly unlinking a
 # term.
 #
