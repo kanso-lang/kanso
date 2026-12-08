@@ -20,73 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-11 — a test file beside an entry reads what the entry reads (#2460)
-
-A senro app could not be tested with `kanso test`. Two things stood in the
-way, both found by trying it on `examples/notebook`. The verb took the
-app's directory for one module, where it is an entry and the files it
-imports one at a time, and the load then failed on `views/`, which is a
-module only because the entry's `derive kata/views` writes its functions.
-And a test file is a library, so it could not write `derive` lines, and had
-no `note/create`, no `routes` and no `schema` to call.
-
-**The search.** The log's entries on the test verb (2026-10-14,
-2026-10-29) and the 2026-10-12 gavel (#1883: a test file is an outside
-consumer of the module beside it) are all about a module that is a
-directory. No fixture under `tests/golden/test_verb` had an entry or a
-derivation in it, and no test file in kanso, kq or senro sat beside a
-`main.kso`.
-
-**The decision**, by the committee, recorded on #2460. A test file beside
-a `main.kso` tests that program. It is compiled with the entry's imports
-and the entry's derivations, and none of the entry's statements run. It
-may add imports of its own, and only those can read as unused. The gavel
-on #1883 carries over a word at a time: a test file reads the thing beside
-it as a consumer would, and beside an entry that thing is the program.
-
-The alternative was to let a test file write `derive` lines. The committee
-first leaned that way and turned it down on two counts. `routes/rest`
-describes every module the entry imports, so a test file would have to
-repeat the entry's whole import list to derive the same table. And the
-app's derivations would then be written once in `main.kso` and again in
-every test file, which is one fact with several homes.
-
-**Built.** `compile_test_file` looks for `main.kso` in the test file's
-directory. When it is there, the entry is parsed, its imports are lent to
-the test file, and its derivations run over the entry as they do when it
-is the program, so a derivation sees none of the test file's helpers. What
-they declare is declared for the test file, and an arm they define is
-compiled into its module. The library is read as far as both texts reach.
-An entry that does not parse, or whose derivation refuses, is reported at
-the entry's own line.
-
-Three fixtures under `tests/golden/test_verb`: `beside_an_entry` calls a
-module the entry imports, reads the table the entry derives and calls an
-arm the derivation wrote; `beside_a_broken_entry` and
-`beside_a_refused_entry` pin the two reports. Watched red with the lookup
-turned off: `unknown name` for each of the entry's names, and for the
-broken entry the test file's own `unknown name` where the syntax error was
-expected.
-
-**The rows.** CI's first reading had `library_instructions` 2,304 above
-its golden. A file's import list was copied on every library compile, to
-know which imports the file wrote itself once an entry had lent it more.
-The copy is now made only when an entry is beside the file, and the row is
-63,634,563 -> 63,634,689: 126 instructions for the question "is there an
-entry beside this file" on a path where the answer is no.
-`entry_instructions` is 119,166,280 -> 119,166,322. Nothing on the entry's
-path changed, so that is the binary's layout. The browser's compile row
-went the other way by two, 412,081,307 -> 412,081,305.
-
-The welfare floor is lowered by what this costs, under the exception for
-building a ruled part of the language: #2460 is the committee's decision,
-and the floor's history says so: 95.39230414088809 ->
-95.3923041102071.
-
-**Open.** Each test file beside an entry compiles the app again. One test
-file beside senro's `examples/notebook` took 1.9 s in this container from
-start to finish, and nothing here measures an app with many of them.
-
 ## 2026-11-11 — directive: specs that nest, with hooks, first class in senro
 
 Clay, to cloud: "the framework needs to have something like what the rails
@@ -1221,6 +1154,64 @@ entry_instructions 120,394,535 -> 120,393,907 and library_instructions
 64,308,459 -> 64,308,351. The sum fell by about 0.00001, and the floor is
 lowered by that cost, under the rule for a change that makes the language
 work.
+
+## 2026-12-08 — a string builder's storage is freed with its header
+
+shirabe's server grew in a straight line with traffic, about 450 bytes for
+each request that wrote a session cookie (#2526). A server built on
+`std/net/http` alone and nothing else showed the same: 208 bytes a request
+for a plain page and 880 for one that hexed an HMAC. Under valgrind the
+blocks that grew were all string builders: the storage
+`k_b_str_builder` mallocs when a join makes a builder. Joining a fold's
+accumulator does that, and `sha256/hex` joins eight times a call.
+
+A builder's storage is malloc'd so a rewind cannot reach it, and nothing
+freed it, in a server or anywhere else. A loop of 1,000 laps that folds a
+string in each lap read `bytes_malloc=1001` and `bytes_freed=0`. A list's
+escaped buffer has the same arrangement and an owner: `k_permreg_add`
+registers it with the beat whose rewind reclaims the list's header, and
+that rewind frees it. A builder now registers in the same registry. The
+entry names the header, marked by its low bit, and the rewind frees the
+storage while the header still holds a positive cap. A copy of a builder
+already never shares its storage, because the copy strips the cap and
+takes the characters.
+
+The one place that copies a builder's header and keeps the storage is
+`k_carry_stage_kept`, which moves a carried builder's header off the arena
+before a lap's rewind. The arena header's registration then freed storage
+the promoted header still wrote into, and the micro golden
+`a_builder_seeded_with_a_value_not_a_string` printed bytes from freed
+memory. The arena header now gives up its cap when it is promoted, so the
+promoted header keeps the storage as it did before.
+
+`k_concat_arr_mut` counted a regrow's malloc and not its free. It counts
+both now.
+
+The new mem golden `a_string_joined_in_a_lap_is_freed_with_the_lap` folds a
+string in each of 200 laps and pins `bytes_malloc=200` and
+`bytes_freed=200`. With the registration removed it reads
+`bytes_freed=0`. Fourteen other mem goldens and four cost goldens move
+only in `bytes_freed`, upward: basket 13 -> 28, digest 0 -> 10, run
+7,783 -> 7,856 and scan 0 -> 6. The std-only server now holds its
+resident size across 12,000 requests on either route, and the ASan sweep
+is clean on all 165 programs it runs.
+
+CI's rows, counted on the Intel silicon main's rows were taken on. Freeing
+costs instructions where storage is now released: work_digestbench
+2,957,816 -> 2,960,355, work_scanbench 116,912 -> 118,572, work_basket
+18,145,315 -> 18,145,389, work_encodebench 2,335,190,768 -> 2,335,191,142,
+work_livebench 938,505,741 -> 938,506,626 and work_runbench_dev
+3,057,096,190 -> 3,057,245,407. work_runbench fell 1,059,683,047 ->
+1,059,664,945, and the other rows moved by ten instructions or less. Each
+benchmark binary gained 96 bytes of text, so the text row, summed over the
+benchmarks, went 6,029,545 -> 6,030,889. Compiling the new code cost
+codegen_instructions_dev 85,846,519 -> 85,859,815 and
+codegen_instructions_release 319,814,931 -> 319,815,470, and
+browser_run_instructions went 100,331,351 -> 100,331,377. The sum fell by
+about 0.000005, and the floor is lowered by that cost under the rule for a
+change that makes the language work: a value nothing can reach is
+reclaimed. The objective could not see the leak itself, because no memory
+term counts a string builder's storage; that is #2532.
 
 ## 2026-12-08 — a group whose arms take several counts is one native value
 

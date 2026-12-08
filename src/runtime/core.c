@@ -1427,6 +1427,31 @@ static void k_permreg_push(int d, KValue** slot) {
     k_reg_any_at(d) |= K_REG_PERM;
 }
 
+/* A string builder's storage is malloc'd for the reason a list's escaped
+   buffer is, and has the same owner: the beat whose rewind reclaims the
+   header (#2526). Before it had none, so every builder leaked its storage,
+   and a server whose handler joined strings grew with every request. It
+   shares the list registry, and the entry's low bit says which kind it is: a
+   header is word-aligned, so no pointer to one has that bit set. The entry
+   names the header rather than its storage, so a builder that grew is
+   followed, and the first release zeroes the cap, so a header registered
+   twice frees once. */
+#define K_PERM_STR ((uintptr_t)1)
+
+static inline int k_permreg_is_str(KValue** slot) { return ((uintptr_t)slot & K_PERM_STR) != 0; }
+
+static inline const void* k_permreg_header(KValue** slot) {
+    return (const void*)((uintptr_t)slot & ~K_PERM_STR);
+}
+
+static void k_permreg_free_str(KValue** slot) {
+    KStr* s = (KStr*)k_permreg_header(slot);
+    if (s->cap <= 0) return;
+    if (__builtin_expect(K_COUNTING && k_stats_on > 0, 0)) k_stat_bytes_freed++;
+    free(s->data - K_STR_HEAD);
+    s->cap = 0;
+}
+
 static void k_permreg_migrate_held(int d) {
     if (d > 0) {
         for (long long i = 0; i < k_permreg_n[d]; i++) k_permreg_push(d - 1, k_permreg[d][i]);

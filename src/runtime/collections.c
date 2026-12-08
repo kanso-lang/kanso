@@ -169,6 +169,7 @@ static KBuf* k_buf_of(KValue* items) { return ((KBuf*)items) - 1; }
 static void k_permreg_flush_held(int d) {
     for (long long i = 0; i < k_permreg_n[d]; i++) {
         KValue** slot = k_permreg[d][i];
+        if (k_permreg_is_str(slot)) { k_permreg_free_str(slot); continue; }
         if (!*slot) continue;
         KBuf* b = k_buf_of(*slot);
         if (!k_buf_malloced(b)) continue;
