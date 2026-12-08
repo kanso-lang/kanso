@@ -1263,7 +1263,8 @@ only in `bytes_freed`, upward: basket 13 -> 28, digest 0 -> 10, run
 resident size across 12,000 requests on either route, and the ASan sweep
 is clean on all 165 programs it runs.
 
-CI's rows, counted on the Intel silicon main's rows were taken on. Freeing
+CI's rows, which read the same on the Intel and AMD runners the branch ran
+on. Freeing
 costs instructions where storage is now released: work_digestbench
 2,957,816 -> 2,960,355, work_scanbench 116,912 -> 118,572, work_basket
 18,145,315 -> 18,145,389, work_encodebench 2,335,190,768 -> 2,335,191,142,
