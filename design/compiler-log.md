@@ -1189,5 +1189,17 @@ of the library, where an arm with a literal pattern costs less.
 Every nightly ratchet on main since 2026-12-09 has failed, and so did the
 cost-goldens job on kanso#2554: the rows were measured on glibc
 2.39-0ubuntu8.12 and the runner now carries 8.13, with clang 19.1.1 and
-rustc 1.98.1 unchanged. This branch changes nothing but the record, so its
+rustc 1.98.1 unchanged. kanso#2555 changes nothing but the record, so its
 CI sitting is main's tree on the new image.
+
+CI measured every row on 8.13, and two sittings agree to the instruction
+(kanso#2555's, and kanso#2554's for the rows that branch does not move).
+Three work rows rose: `work_pendbench` 153,944,188 -> 153,944,277,
+`work_runbench` 1,059,762,662 -> 1,059,762,738 and `work_runbench_dev`
+3,057,342,207 -> 3,057,342,283. The nightly ratchet's sittings since 2026-12-10 read the same
+three. Both codegen rows fell: `codegen_instructions_dev` 85,864,263 ->
+85,860,167 and `codegen_instructions_release` 319,821,656 -> 319,821,640.
+The compile, entry, library, start-up, interpreter, interpreter-memory and
+emit rows read exactly their goldens. The rows are copied from the job log,
+the ten measured-on lines name 8.13, and the welfare floor is re-based by the
+small rise the codegen rows give, as a measurement of outside state (#2017).

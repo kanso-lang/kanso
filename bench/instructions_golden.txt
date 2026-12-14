@@ -25,7 +25,7 @@
 # enormous regression and is not one: regenerate every row in one go and say
 # so in the log. The gate reads the two lines below and refuses any host they
 # do not name.
-# measured-on glibc=2.39-0ubuntu8.12
+# measured-on glibc=2.39-0ubuntu8.13
 # measured-on clang=19.1.1
 jsonbench 549188886
 encodebench 2335191009
@@ -34,11 +34,11 @@ basket 18145389
 widebench 28551531
 deepbench 198143988
 escapebench 40160329
-pendbench 153944188
+pendbench 153944277
 indexbench 1739027
 scanbench 118572
 digestbench 2960355
 readbench 4434716
 livebench 938505408
-runbench 1059762662
-runbench_dev 3057342207
+runbench 1059762738
+runbench_dev 3057342283
