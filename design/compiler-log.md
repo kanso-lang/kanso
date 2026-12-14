@@ -20,42 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-12 — a dependency's local in a list is not the importer's function (#2466)
-
-senro's spec generator is a new module that declares `fn listed s` and
-imports the scaffold generator, which binds a local `listed` below a guard
-and holds it in a list. `kanso check` refused the scaffold's list, in a
-file the change had not touched: "`listed` takes 1 argument(s), and a list
-element is one atom".
-
-**The fault.** `call_shaped_at` asks whether a bare name in a list is a
-function that takes arguments, and reads a table built from every
-declaration of the module being checked. That module's dependencies are
-walked with the same table, so a dependency's local was looked up among
-the importer's functions. The walk's bound names would have excused it,
-but they hold parameters and top-level binds, and a bind below a guard is
-neither. Inside one module the collision cannot arise, because binding a
-name a declaration has is refused first.
-
-**Built.** For a declaration that is not the module's own, a bare name is
-not looked up in the table. The dependency's own functions are qualified
-when it is loaded, and its own check reads its lists against them, so a
-bare call in a dependency's list is still refused where it is written.
-
-Two fixtures under `tests/golden/shadowing`. `held` is the postcard from
-the issue, run on both engines; watched red with the refusal above naming
-`held/pair.kso`. `called` pins that a dependency's own bare call in its
-own list is refused at its line, which passed before and after.
-
-**Rows.** Skipping the lookup for every declaration from a dependency makes
-three compile rows cheaper, as CI measured them against the main before
-std/spec: `compile_instructions` 22,652,874 -> 22,642,731,
-`entry_instructions` 119,166,434 -> 119,108,712 and `library_instructions`
-63,634,765 -> 63,609,813. `browser_compile_instructions` worsened, 412,081,336
--> 412,081,396. The welfare score rose, and the floor is set to it,
-95.39230375032061 -> 95.39235548899775. The check verb's route for a test
-file reaches no compile any row measures.
-
 ## 2026-11-12 — a spec of one example says "1 example" (#2469)
 
 The home-page spec `senro new` writes has one example, and `std/spec`
@@ -1219,3 +1183,22 @@ compile_instructions 22,864,394 -> 22,864,194, entry_instructions
 120,393,907 -> 120,393,793 and library_instructions 64,308,351 ->
 64,308,237. The map's 26 entries were checked as a constant on every compile
 of the library, where an arm with a literal pattern costs less.
+
+## 2026-12-14 — a parameter's call reaches no function of the same name
+
+kanso#2553. The effect check follows a description into the parameter it is
+handed, and to do that it looks a call's head up among the program's function
+groups. It looked up a name the declaration binds as well. In a module check
+the importer's own functions sit in that table under bare names, so a call
+to an imported module's parameter could find one of them. senro's `mail`
+imports `web` and declares `fn reply c had`. A parameter `reply` in `web`
+that was handed a description made `kanso check mail` refuse mail's `reply`
+for holding an effect it never receives.
+
+A call whose head the declaration binds is now left alone, as a call to any
+other local already was when no function shared its name. The check
+under-refuses there, which is the policy the second reading states for a
+name bound twice. `tests/a_parameter_is_not_the_importers_function.rs` runs a
+three-file program, where `lib/run f` calls `f (effect 1)` and app declares
+`fn f n`, on both engines and expects `2`. Before the change both engines
+refused it with "`n` holds an effect — `lib/run` hands `f` one".
