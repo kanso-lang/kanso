@@ -20,20 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-12 — a spec of one example says "1 example" (#2469)
-
-The home-page spec `senro new` writes has one example, and `std/spec`
-ended its run with "1 examples, 0 failed". The summary now counts with the
-noun's number, as RSpec prints it: `counted 1` is "1 example", and any
-other count takes the plural. `tests/golden/test_verb/one_example` is a
-spec of one example; watched red on main with the plural.
-
-**Rows.** `lib/` is compiled into the binary, so the compile rows moved
-with it: `compile_instructions` 22,642,731 -> 22,642,405, and two worsened,
-`entry_instructions` 119,108,712 -> 119,108,774 and `library_instructions`
-63,609,813 -> 63,609,875. The welfare score rose, and the floor is set to
-it, 95.39235548899775 -> 95.39235569042921.
-
 ## 2026-11-12 — gavel: senro fitted to one way of doing each thing (#2468)
 
 Clay asked the committee to go over senro as one would fit a bicycle:
@@ -1184,6 +1170,26 @@ compile_instructions 22,864,394 -> 22,864,194, entry_instructions
 64,308,237. The map's 26 entries were checked as a constant on every compile
 of the library, where an arm with a literal pattern costs less.
 
+## 2026-12-14 — the runner image moved to glibc 2.39-0ubuntu8.13
+
+Every nightly ratchet on main since 2026-12-09 has failed, and so did the
+cost-goldens job on kanso#2554: the rows were measured on glibc
+2.39-0ubuntu8.12 and the runner now carries 8.13, with clang 19.1.1 and
+rustc 1.98.1 unchanged. kanso#2555 changes nothing but the record, so its
+CI sitting is main's tree on the new image.
+
+CI measured every row on 8.13, and two sittings agree to the instruction
+(kanso#2555's, and kanso#2554's for the rows that branch does not move).
+Three work rows rose: `work_pendbench` 153,944,188 -> 153,944,277,
+`work_runbench` 1,059,762,662 -> 1,059,762,738 and `work_runbench_dev`
+3,057,342,207 -> 3,057,342,283. The nightly ratchet's sittings since 2026-12-10 read the same
+three. Both codegen rows fell: `codegen_instructions_dev` 85,864,263 ->
+85,860,167 and `codegen_instructions_release` 319,821,656 -> 319,821,640.
+The compile, entry, library, start-up, interpreter, interpreter-memory and
+emit rows read exactly their goldens. The rows are copied from the job log,
+the ten measured-on lines name 8.13, and the welfare floor is re-based by the
+small rise the codegen rows give, as a measurement of outside state (#2017).
+
 ## 2026-12-14 — a parameter's call reaches no function of the same name
 
 kanso#2553. The effect check follows a description into the parameter it is
@@ -1202,3 +1208,9 @@ name bound twice. `tests/a_parameter_is_not_the_importers_function.rs` runs a
 three-file program, where `lib/run f` calls `f (effect 1)` and app declares
 `fn f n`, on both engines and expects `2`. Before the change both engines
 refused it with "`n` holds an effect — `lib/run` hands `f` one".
+
+The check now does less work. CI, on glibc 8.13: `compile_instructions`
+22,864,194 -> 22,863,091, `entry_instructions` 120,393,793 -> 120,387,295,
+`library_instructions` 64,308,237 -> 64,305,216, and
+`browser_compile_instructions` 413,004,985 -> 413,003,609. A call whose
+head is a parameter or a local now returns before the group table is asked.

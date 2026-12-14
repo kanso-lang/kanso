@@ -117640,3 +117640,17 @@ std/spec: `compile_instructions` 22,652,874 -> 22,642,731,
 -> 412,081,396. The welfare score rose, and the floor is set to it,
 95.39230375032061 -> 95.39235548899775. The check verb's route for a test
 file reaches no compile any row measures.
+
+## 2026-11-12 — a spec of one example says "1 example" (#2469)
+
+The home-page spec `senro new` writes has one example, and `std/spec`
+ended its run with "1 examples, 0 failed". The summary now counts with the
+noun's number, as RSpec prints it: `counted 1` is "1 example", and any
+other count takes the plural. `tests/golden/test_verb/one_example` is a
+spec of one example; watched red on main with the plural.
+
+**Rows.** `lib/` is compiled into the binary, so the compile rows moved
+with it: `compile_instructions` 22,642,731 -> 22,642,405, and two worsened,
+`entry_instructions` 119,108,712 -> 119,108,774 and `library_instructions`
+63,609,813 -> 63,609,875. The welfare score rose, and the floor is set to
+it, 95.39235548899775 -> 95.39235569042921.
