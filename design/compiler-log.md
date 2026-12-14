@@ -20,20 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-12 — a spec of one example says "1 example" (#2469)
-
-The home-page spec `senro new` writes has one example, and `std/spec`
-ended its run with "1 examples, 0 failed". The summary now counts with the
-noun's number, as RSpec prints it: `counted 1` is "1 example", and any
-other count takes the plural. `tests/golden/test_verb/one_example` is a
-spec of one example; watched red on main with the plural.
-
-**Rows.** `lib/` is compiled into the binary, so the compile rows moved
-with it: `compile_instructions` 22,642,731 -> 22,642,405, and two worsened,
-`entry_instructions` 119,108,712 -> 119,108,774 and `library_instructions`
-63,609,813 -> 63,609,875. The welfare score rose, and the floor is set to
-it, 95.39235548899775 -> 95.39235569042921.
-
 ## 2026-11-12 — gavel: senro fitted to one way of doing each thing (#2468)
 
 Clay asked the committee to go over senro as one would fit a bicycle:
@@ -1203,3 +1189,28 @@ The compile, entry, library, start-up, interpreter, interpreter-memory and
 emit rows read exactly their goldens. The rows are copied from the job log,
 the ten measured-on lines name 8.13, and the welfare floor is re-based by the
 small rise the codegen rows give, as a measurement of outside state (#2017).
+
+## 2026-12-14 — a parameter's call reaches no function of the same name
+
+kanso#2553. The effect check follows a description into the parameter it is
+handed, and to do that it looks a call's head up among the program's function
+groups. It looked up a name the declaration binds as well. In a module check
+the importer's own functions sit in that table under bare names, so a call
+to an imported module's parameter could find one of them. senro's `mail`
+imports `web` and declares `fn reply c had`. A parameter `reply` in `web`
+that was handed a description made `kanso check mail` refuse mail's `reply`
+for holding an effect it never receives.
+
+A call whose head the declaration binds is now left alone, as a call to any
+other local already was when no function shared its name. The check
+under-refuses there, which is the policy the second reading states for a
+name bound twice. `tests/a_parameter_is_not_the_importers_function.rs` runs a
+three-file program, where `lib/run f` calls `f (effect 1)` and app declares
+`fn f n`, on both engines and expects `2`. Before the change both engines
+refused it with "`n` holds an effect — `lib/run` hands `f` one".
+
+The check now does less work. CI, on glibc 8.13: `compile_instructions`
+22,864,194 -> 22,863,091, `entry_instructions` 120,393,793 -> 120,387,295,
+`library_instructions` 64,308,237 -> 64,305,216, and
+`browser_compile_instructions` 413,004,985 -> 413,003,609. A call whose
+head is a parameter or a local now returns before the group table is asked.

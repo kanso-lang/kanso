@@ -1,0 +1,7 @@
+import "../lib"
+
+# A function of this module that shares its name with lib's parameter.
+fn f n
+  n + 1
+
+pub shown = lib/run (d -> d .> (n -> effect (n * 2)))

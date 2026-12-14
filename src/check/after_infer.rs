@@ -1147,6 +1147,14 @@ fn check_after_infer<'p>(
                 if !args.iter().any(&is_box) {
                     return;
                 }
+                // A name the declaration binds is a parameter or a local: the
+                // call reaches whatever was handed in, which no group says. In a
+                // module the importer's own functions sit in the table under
+                // bare names, so the lookup below would find one of them for an
+                // imported module's parameter (kanso#2553).
+                if shadow(name.as_str()) {
+                    return;
+                }
                 // one lookup for the whole call: whether the name is a group,
                 // and which of its positions bind anything
                 let found = groups.get(&(name.as_str(), args.len())).copied();
