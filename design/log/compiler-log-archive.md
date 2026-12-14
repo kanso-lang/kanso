@@ -117604,3 +117604,39 @@ which `kanso test` ran and `kanso check` refused.
 
 **Open.** A binding that takes its value apart lends nothing, and a test
 that names one of its parts is told only that the name is unknown.
+
+## 2026-11-12 — a dependency's local in a list is not the importer's function (#2466)
+
+senro's spec generator is a new module that declares `fn listed s` and
+imports the scaffold generator, which binds a local `listed` below a guard
+and holds it in a list. `kanso check` refused the scaffold's list, in a
+file the change had not touched: "`listed` takes 1 argument(s), and a list
+element is one atom".
+
+**The fault.** `call_shaped_at` asks whether a bare name in a list is a
+function that takes arguments, and reads a table built from every
+declaration of the module being checked. That module's dependencies are
+walked with the same table, so a dependency's local was looked up among
+the importer's functions. The walk's bound names would have excused it,
+but they hold parameters and top-level binds, and a bind below a guard is
+neither. Inside one module the collision cannot arise, because binding a
+name a declaration has is refused first.
+
+**Built.** For a declaration that is not the module's own, a bare name is
+not looked up in the table. The dependency's own functions are qualified
+when it is loaded, and its own check reads its lists against them, so a
+bare call in a dependency's list is still refused where it is written.
+
+Two fixtures under `tests/golden/shadowing`. `held` is the postcard from
+the issue, run on both engines; watched red with the refusal above naming
+`held/pair.kso`. `called` pins that a dependency's own bare call in its
+own list is refused at its line, which passed before and after.
+
+**Rows.** Skipping the lookup for every declaration from a dependency makes
+three compile rows cheaper, as CI measured them against the main before
+std/spec: `compile_instructions` 22,652,874 -> 22,642,731,
+`entry_instructions` 119,166,434 -> 119,108,712 and `library_instructions`
+63,634,765 -> 63,609,813. `browser_compile_instructions` worsened, 412,081,336
+-> 412,081,396. The welfare score rose, and the floor is set to it,
+95.39230375032061 -> 95.39235548899775. The check verb's route for a test
+file reaches no compile any row measures.
