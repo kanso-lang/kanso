@@ -117700,3 +117700,25 @@ work as six builds.
 Builds 3 (one way to answer and to read a request) and 4 (tables that
 supply their id and timestamps) are in review as kanso-lang/senro#129
 and its successor. The site follows the senro pin.
+
+## 2026-11-12 — a derived file puts its types first (#2472)
+
+A module's derived file was written in the order its definitions arrived,
+so a derivation that wrote a function into a module ahead of another that
+wrote a record there made a file the formatter refused: "canonical order
+places type declarations before functions; move `thing` up". The app had
+done nothing wrong, and the fix it was left with was to reorder its
+`derive` lines. senro's pantry carried a comment explaining why
+`models/tables` had to run first.
+
+`load_with_definitions` now keeps a module's record types apart from the
+rest of its definitions and writes them first. A definition joins the
+types when its first line past its imports, blanks and comments opens
+`type` or `pub type`. Within each half the definitions keep the order they
+arrived in, so a file that was accepted before is written the same way.
+
+The spec is `tests/golden/derive/a_type_defined_after_a_function_comes_first`:
+one derivation writes `shown`, which takes a `thing`, and a second writes
+the `thing` record and its maker. Without the fix both engines refuse the
+derived file with the formatter's message above; with it they print
+`thing 3`.

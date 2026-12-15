@@ -1838,4 +1838,51 @@ freed_read = row
 
 rows_dq69 = list/concat rows_dq68 [freed_read]
 
-rows_d = list/concat rows_dq69 [itself]
+# Four mutations written on 2026-10-25 had no row until the 2026-12-15 sweep
+# (#2558), so no run of the ratchet applied them. Each was watched red then
+# against the micro gate, on the fixture named in its comment.
+#
+# A concat of a list literal crosses a rewind in place only when its items
+# are scalars. The mutation admits any literal, and the strings the fixture
+# makes on the lap are read back from reclaimed memory.
+concat_strings = row
+  "a concat of strings carried across the rewind"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_concat_of_strings_crosses_the_rewind")
+  release
+
+# A map's values are written in place only while each is held alone. These
+# three mutations each admit one way of holding an inner map twice, and
+# `an_inner_map_held_elsewhere_keeps_what_it_held` then prints the write
+# through the other holder.
+kept_by_arm = row
+  "an element another arm keeps, written in place"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "an_element_kept_by_another_arm_is_written_in_place")
+  release
+
+handed_twice = row
+  "an inner map handed in twice, written in place"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "an_inner_map_handed_in_twice_is_written_in_place")
+  release
+
+put_elsewhere = row
+  "an inner map put back at another key, written in place"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "an_inner_map_put_back_at_another_key_is_written_in_place")
+  release
+
+rows_dq70 = list/concat rows_dq69 [concat_strings kept_by_arm]
+
+rows_dq71 = list/concat rows_dq70 [handed_twice put_elsewhere]
+
+rows_d = list/concat rows_dq71 [itself]
