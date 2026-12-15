@@ -25,7 +25,7 @@ description: "one row per merged commit: what a run costs, what compiling costs,
 <div id="trend-chart"><p class="perf-loading">loading the chart…</p></div>
 
 <p class="chart-legend">a dashed vertical rule marks each change in scoring coverage, labelled with the share of the formula the rows to its right are scored on; the welfare line is drawn faded wherever that share is below 1.00. how each line is derived, from the code that draws it.
-the first five are the counters the welfare formula reads, one line each;
+every panel but binary size draws one counter the welfare formula reads;
 <code>bench/objective_sources.txt</code> is that list and a spec replays it
 against the code below. <strong>run instructions</strong> is
 <code>run_instructions</code>, retired instructions for the one consolidated
@@ -38,7 +38,7 @@ allocations</strong> and <strong>compile memory</strong> are
 instructions, allocator calls, and peak bytes held. <strong>binary size</strong>
 is the decoder's <code>.text</code> section in bytes, from
 <code>bench/text_golden.txt</code> — its own only, since every binary links the
-same runtime and summing them would count it four times. it is drawn dashed
+same runtime and summing them would count it once per binary. it is drawn dashed
 because it is the one line the score does not read: a machine-code-size term
 was ruled out of welfare on 2026-09-05, and <code>.text</code> kept its own
 exact vein instead.
@@ -230,15 +230,7 @@ divided by the weight those terms carry, times a hundred.</p>
   // run_instructions and run_peak_bytes, which every row has carried since
   // 2026-09-06, were drawn nowhere at all, and the retired arena peak had two
   // distinct values across the rows that hold it, so it drew as a flat line.
-  // THREE CHARTS, NOT ONE, since the 2026-09-16 gavel split the objective.
-  // Twelve lines on one plot is past what a categorical palette can carry --
-  // the adjacent-pair check fails whatever order they go in, because twelve
-  // hues inside one lightness band do not have the room. Grouping them the way
-  // the model groups them puts three lines on the production plot and seven on
-  // the development one, and every set passes the palette checks on both
-  // surfaces. The meta and the binary size share the third, because neither
-  // belongs to a side: welfare is the number over both, and binary size the
-  // objective does not read at all.
+  // How the series are laid out is under ONE PANEL PER COUNTER below.
   const TREND = [
     { token: 'run_instructions', hue: 'var(--series-run-instructions)',
       label: 'run instructions', read: (r) => r.run_instructions,
@@ -292,7 +284,7 @@ divided by the weight those terms carry, times a hundred.</p>
       label: 'browser run memory', read: (r) => r.browser_run_peak_bytes,
       note: 'How far the runtime\u2019s linear memory grew while the program ran, in whole 64 KiB pages.' },
     // The decoder's machine code. Only its own, because every binary links the
-    // same runtime and summing them would count it four times. Dashed, and
+    // same runtime and summing them would count it once per binary. Dashed, and
     // second to last, because the score does not read it: a machine-code-size
     // term was ruled out of welfare on 2026-09-05 and .text kept its own exact
     // vein. It was grey until 2026-09-09, which said the same thing but failed
