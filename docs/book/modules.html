@@ -1,10 +1,8 @@
 ---
 layout: book
-title: "chapter 07—modules and tests"
 description: "an entry and a module, one namespace across a module's files, the ordering rules, pub and private-by-default, tests as test_ constants; then what crosses between modules: imports, shared names, privacy, renaming, re-exports and derive."
 extra_css: /book/book.css
 ---
-<span class="eyebrow">chapter 07</span>
 <h1>modules and tests</h1>
 
 <p>a kanso module is a directory of library files. the files share one namespace: a name declared in one is in scope in all the others, with no import or export between them. a program is an entry file that imports the modules it uses. here is a small teahouse laid out that way:</p>

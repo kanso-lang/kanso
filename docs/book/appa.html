@@ -1,10 +1,8 @@
 ---
 layout: book
-title: "appendix a—the diagnostics catalog"
 description: "every compile error kanso emits, grouped by kind—formatting, unused, name, dispatch, signature, syntax, endpoint—each with a minimal trigger and the exact diagnostic copied from the compiler."
 extra_css: /book/book.css
 ---
-<span class="eyebrow">appendix a</span>
 <h1>the diagnostics catalog</h1>
 
 <p>in most languages the error messages are an afterthought—the thing you see when something else went wrong. in kanso they are the product. the founding principle is that anything a style guide, a linter, or a code review would enforce by convention is instead a compile error with a caret under it, so the compiler treats waste and disorder the way other compilers treat type mismatches. that principle is only as good as the diagnostics that carry it, and this appendix is the complete list: every error the compiler emits, grouped by kind, each with the smallest program that triggers it and the exact text you get back.</p>

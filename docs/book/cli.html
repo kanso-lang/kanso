@@ -1,10 +1,8 @@
 ---
 layout: book
-title: "chapter 09—a command-line tool"
 description: "build wordfreq from an empty directory: an entry and a module, a pure core, arguments, standard input, error messages and exit codes, tests, and a native binary you can copy to another machine."
 extra_css: /book/book.css
 ---
-<span class="eyebrow">chapter 09</span>
 <h1>a command-line tool</h1>
 
 <p>this chapter builds a complete program from an empty directory. <code>wordfreq</code> reads some text and prints the words it uses most, with how many times each appears. it takes a file name or reads standard input, accepts a <code>--top</code> option, prints a usage message to standard error when it is called wrongly, and exits with a status a shell script can test. at the end it is a native binary of about 700 KB that runs on a machine with no kanso installed.</p>
