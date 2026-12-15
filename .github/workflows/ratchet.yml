@@ -6,7 +6,8 @@ name: ratchet
 # lifted to the gates themselves.
 #
 # Nightly rather than per-PR because a row costs a build and there are
-# hundreds of them (`kanso run scripts/ratchet -- shard 1 1 list` names them), plus the distinct gates the baseline reads on an unmutated worktree
+# hundreds of them (`kanso run scripts/ratchet -- shard 1 1 list` names
+# them), plus the distinct gates the baseline reads on an unmutated worktree
 # first — without which a gate already red on HEAD is credited to every
 # mutation that shares it. What runs on every change is the cheap half,
 # `scripts/ratchet` with no argument, which only checks that every job has a
