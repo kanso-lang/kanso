@@ -16,6 +16,11 @@
 //! again in perf_record is the whole point: two lists drift the first time a
 //! counter joins the model, and a row scored on yesterday's counter set is
 //! wrong without saying so.
+//!
+//! Which counters are in the set is `bench/objective_sources.txt`'s to say,
+//! and tests/the_objective_reads_what_the_gate_watches.rs holds the printed set
+//! to it in both directions. This file pins what the printing promises: a
+//! number on every line, and no change to the floor.
 
 use std::process::Command;
 
@@ -32,57 +37,6 @@ fn ask(root: &std::path::Path, args: &[&str]) -> String {
         .output()
         .expect("welfare runs");
     String::from_utf8_lossy(&out.stdout).into_owned()
-}
-
-/// Every counter the model weighs, and nothing else. The list is written out
-/// rather than derived, because a spec that recomputes what the tool computes
-/// is asserting its own copy of the tool — and this list IS what a row has to
-/// carry to be scored, so it is pinned where a reader can see it move.
-#[test]
-fn the_counter_set_is_the_one_the_formula_reads() {
-    let said = counters();
-    // The 2026-09-16 gavel split the objective into a production welfare, a
-    // development welfare and a meta over them. `emit_instructions` joined
-    // then: the 2026-09-15 exclusion took kanso's own process
-    // out of the codegen rows, and the emitter runs in that process, so the
-    // child-tree row alone left half of "dev-tier codegen" unweighed. It was five between
-    // 2026-09-06 and 2026-09-17, when the run side became one consolidated
-    // program, and twenty-eight before that: thirteen work rows and twelve
-    // memory rows over thirteen benchmarks, plus the three compile rows. Every
-    // one of those goldens still exists and still fails CI when it moves; they
-    // stopped being objective INPUTS.
-    //
-    // The five that arrived with the split are the ones no compile counter
-    // could see: the emitter and the linker on both tiers, and the interpreted
-    // engine that `kanso test` runs on every invocation. The browser's four
-    // joined on 2026-10-06, and the dev-tier run on 2026-11-05.
-    let want = [
-        // production
-        "run_instructions",
-        "run_peak_bytes",
-        "codegen_instructions_release",
-        // development
-        "compile_instructions",
-        "compile_allocs",
-        "compile_peak_bytes",
-        "codegen_instructions_dev",
-        "emit_instructions",
-        "startup_instructions",
-        "interp_instructions",
-        "interp_peak_bytes",
-        "dev_run_instructions",
-        // browser
-        "browser_compile_instructions",
-        "browser_compile_peak_bytes",
-        "browser_run_instructions",
-        "browser_run_peak_bytes",
-    ];
-    let named: Vec<&str> =
-        said.lines().filter_map(|l| l.split('=').next()).filter(|l| !l.is_empty()).collect();
-    assert_eq!(named.len(), want.len(), "one line per counter the model weighs: {said}");
-    for c in want {
-        assert!(named.contains(&c), "the set is missing {c}: {said}");
-    }
 }
 
 /// Every line is `name=value` with a value that parses, because a row assembled
