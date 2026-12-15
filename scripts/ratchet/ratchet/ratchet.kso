@@ -144,7 +144,19 @@ benchmarks = "sh scripts/gates/build_benchmarks.sh"
 # script runs build_wasm.sh itself at line 9 -- and was never true of this one.
 # tests/the_ratchet_carries_what_its_gates_need.rs pins the difference, which
 # its install-line reader could not see.
-with_blob = "sh scripts/build_wasm.sh && cargo build --release"
+#
+# The pages have run on runtime.c built for wasm32 since the playground moved
+# onto native's emitter, and site_smoke reads that blob too,
+# docs/kanso-runtime.wasm, which nothing commits either. ci.yml's site job
+# builds it in its own step; this setup did not, and every nightly from
+# 2026-12-15 reported the gate ALREADY RED with `cannot read
+# docs/kanso-runtime.wasm: no such file`. The box has the wasm clang it needs
+# (toolchain.sh's `clang19.sh --wasm`).
+engine_blob = "sh scripts/build_wasm.sh"
+
+runtime_blob = "sh scripts/build_runtime_wasm.sh docs/kanso-runtime.wasm"
+
+with_blob = "{engine_blob} && {runtime_blob} && cargo build --release"
 
 fn breaking name
   "sh scripts/ratchet/mutations/{name}.sh"

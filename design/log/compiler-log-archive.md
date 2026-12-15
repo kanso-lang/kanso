@@ -117654,3 +117654,49 @@ with it: `compile_instructions` 22,642,731 -> 22,642,405, and two worsened,
 `entry_instructions` 119,108,712 -> 119,108,774 and `library_instructions`
 63,609,813 -> 63,609,875. The welfare score rose, and the floor is set to
 it, 95.39235548899775 -> 95.39235569042921.
+
+## 2026-11-12 — gavel: senro fitted to one way of doing each thing (#2468)
+
+Clay asked the committee to go over senro as one would fit a bicycle:
+everything an app needs, nothing it doesn't, and one convention for each
+job. The committee's reading is on #2468. It is built from an inventory of
+every public name in senro's seventeen modules, the three example apps,
+and what the generators write. It rules in eleven sections and orders the
+work as six builds.
+
+**Rulings built so far.**
+
+- One name for a notice. The views took `flash` while the server said
+  `notice`, and the views now say `notice` too. A scaffold's views are named
+  for the plural, `notes_show.kata` and `notes_form.kata`. `visit/sees?`,
+  `visit/sent_to?` and `passwords/stand_in_at` leave the public surface.
+  The other names the inventory found no caller for outside senro's own
+  specs stay public: those specs are how senro is driven
+  (kanso-lang/senro#127).
+- One call starts an app. An entry is `derive app/conventions`, a
+  connection from `pg/from_env`, and
+  `app/run "<name>" routes connected derived`. The new `app` module sits
+  above `web`, `models`, `jobs` and `mail`, since `web` is below all
+  three. A derivation can declare only plain data, and only a record's own
+  module may build one, so `derived` is a map, and each migration in it is
+  its version and its SQL. The port is `PORT`, 3000 when unset. A mail
+  worker starts when the app has a mailer or calls one
+  (kanso-lang/senro#128).
+
+**Read again while building, and settled.**
+
+- `models/integer?` and `wire/whole?` were listed for removal. senro's
+  specs call both. The search that missed them ended in a word boundary
+  after `?`, which never matches. Both stay.
+- The resource controller keeps reading a field with `sent[n]` instead of
+  `web/value`. A field the request leaves out is left out of an update,
+  and `web/value` would read it as "" and blank it.
+- The scaffold's refusal arms stay. Dropping them needs a refused write to
+  bubble past the arm that reads the record. kanso lets a rescue open only
+  a failure another package raised, and `models` and `web` are one package.
+  A wrapper in every writing action would trade the arms for a call in
+  each action.
+
+Builds 3 (one way to answer and to read a request) and 4 (tables that
+supply their id and timestamps) are in review as kanso-lang/senro#129
+and its successor. The site follows the senro pin.
