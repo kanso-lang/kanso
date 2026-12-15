@@ -20,52 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-12 — gavel: senro fitted to one way of doing each thing (#2468)
-
-Clay asked the committee to go over senro as one would fit a bicycle:
-everything an app needs, nothing it doesn't, and one convention for each
-job. The committee's reading is on #2468. It is built from an inventory of
-every public name in senro's seventeen modules, the three example apps,
-and what the generators write. It rules in eleven sections and orders the
-work as six builds.
-
-**Rulings built so far.**
-
-- One name for a notice. The views took `flash` while the server said
-  `notice`, and the views now say `notice` too. A scaffold's views are named
-  for the plural, `notes_show.kata` and `notes_form.kata`. `visit/sees?`,
-  `visit/sent_to?` and `passwords/stand_in_at` leave the public surface.
-  The other names the inventory found no caller for outside senro's own
-  specs stay public: those specs are how senro is driven
-  (kanso-lang/senro#127).
-- One call starts an app. An entry is `derive app/conventions`, a
-  connection from `pg/from_env`, and
-  `app/run "<name>" routes connected derived`. The new `app` module sits
-  above `web`, `models`, `jobs` and `mail`, since `web` is below all
-  three. A derivation can declare only plain data, and only a record's own
-  module may build one, so `derived` is a map, and each migration in it is
-  its version and its SQL. The port is `PORT`, 3000 when unset. A mail
-  worker starts when the app has a mailer or calls one
-  (kanso-lang/senro#128).
-
-**Read again while building, and settled.**
-
-- `models/integer?` and `wire/whole?` were listed for removal. senro's
-  specs call both. The search that missed them ended in a word boundary
-  after `?`, which never matches. Both stay.
-- The resource controller keeps reading a field with `sent[n]` instead of
-  `web/value`. A field the request leaves out is left out of an update,
-  and `web/value` would read it as "" and blank it.
-- The scaffold's refusal arms stay. Dropping them needs a refused write to
-  bubble past the arm that reads the record. kanso lets a rescue open only
-  a failure another package raised, and `models` and `web` are one package.
-  A wrapper in every writing action would trade the arms for a call in
-  each action.
-
-Builds 3 (one way to answer and to read a request) and 4 (tables that
-supply their id and timestamps) are in review as kanso-lang/senro#129
-and its successor. The site follows the senro pin.
-
 ## 2026-11-12 — a derived file puts its types first (#2472)
 
 A module's derived file was written in the order its definitions arrived,
@@ -1172,8 +1126,9 @@ of the library, where an arm with a literal pattern costs less.
 
 ## 2026-12-14 — the runner image moved to glibc 2.39-0ubuntu8.13
 
-Every nightly ratchet on main since 2026-12-09 has failed, and so did the
-cost-goldens job on kanso#2554: the rows were measured on glibc
+The cost-goldens job on kanso#2554 refused every glibc-keyed gate, and the
+nightly ratchet has noted the same rows unproven since 2026-12-08: the rows
+were measured on glibc
 2.39-0ubuntu8.12 and the runner now carries 8.13, with clang 19.1.1 and
 rustc 1.98.1 unchanged. kanso#2555 changes nothing but the record, so its
 CI sitting is main's tree on the new image.
@@ -1214,3 +1169,34 @@ The check now does less work. CI, on glibc 8.13: `compile_instructions`
 `library_instructions` 64,308,237 -> 64,305,216, and
 `browser_compile_instructions` 413,004,985 -> 413,003,609. A call whose
 head is a parameter or a local now returns before the group table is asked.
+
+## 2026-12-15 — the nightly ratchet has been red since October, on two gates
+
+The nightly ratchet last passed on 2026-09-30, 74 runs ago. The entry for
+2026-12-14 said it had failed since 2026-12-09 because of the glibc move. That
+was wrong twice: the 8.13 rows were only a note ("UNPROVEN THIS RUN"), which
+never fails the run, and the run had been failing for two months before. Its
+baseline pass finds gates red before any mutation, and a red baseline gate
+fails the shard. `site_smoke` was red on every night sampled from 2026-10-08
+on, one in six; `book_check` was red on each of the three nights read for it
+(2026-10-14, 2026-12-03 and 2026-12-15).
+
+`site_smoke` has answered `cannot read docs/kanso-runtime.wasm: no such file`
+since 2026-10-06, when the playground moved onto runtime.c built for wasm32
+(82071b068). ci.yml's site job builds that blob in a step of its own. The
+ratchet's setup for the site rows, `with_blob`, built only `kanso.wasm`. It
+now builds the runtime too, with the wasm clang `toolchain.sh` already
+installs. Reproduced in a clean worktree of main: the old setup, then the
+gate, answers the same error; with the runtime built the gate prints `PASS`.
+
+`book_check` has named two sample panels MISMATCH every night, `suite_test`
+and `using`, under ch08 in October and under json now. Both run lib/json
+through links. The same gate passes in CI's book job and in this container,
+with the same clang 19 and lld 19 the ratchet box selects, and the gate
+printed only the names, so nothing in two months of logs says what differed.
+`book_check` now prints the first eight lines of each panel's diff under its
+MISMATCH line. The ratchet keeps a gate's last 24 lines, which leaves room
+for both. Watched with a wrapper that adds a line to one sample's output: the
+gate printed `3a4` and `> an extra line` under the panel's name. The next
+nightly says what the book difference is, and its cause is owed then.
+

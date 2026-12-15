@@ -128,6 +128,10 @@ for out in docs/book/samples/*/*.out; do
     echo "rewrote: $out (mode $mode)"
   elif [ "$actual" != "$(cat "$out")" ]; then
     echo "MISMATCH: $out (mode $mode)"
+    # The first lines that differ, since a name alone left the nightly ratchet
+    # reporting these two panels red for two months with nothing to go on. The
+    # ratchet keeps a gate's last 24 lines, so eight here leaves room for two.
+    printf '%s\n' "$actual" | diff "$out" - | head -8 | sed 's/^/    /'
     fail=1
   fi
 done
