@@ -20,52 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-12 — gavel: senro fitted to one way of doing each thing (#2468)
-
-Clay asked the committee to go over senro as one would fit a bicycle:
-everything an app needs, nothing it doesn't, and one convention for each
-job. The committee's reading is on #2468. It is built from an inventory of
-every public name in senro's seventeen modules, the three example apps,
-and what the generators write. It rules in eleven sections and orders the
-work as six builds.
-
-**Rulings built so far.**
-
-- One name for a notice. The views took `flash` while the server said
-  `notice`, and the views now say `notice` too. A scaffold's views are named
-  for the plural, `notes_show.kata` and `notes_form.kata`. `visit/sees?`,
-  `visit/sent_to?` and `passwords/stand_in_at` leave the public surface.
-  The other names the inventory found no caller for outside senro's own
-  specs stay public: those specs are how senro is driven
-  (kanso-lang/senro#127).
-- One call starts an app. An entry is `derive app/conventions`, a
-  connection from `pg/from_env`, and
-  `app/run "<name>" routes connected derived`. The new `app` module sits
-  above `web`, `models`, `jobs` and `mail`, since `web` is below all
-  three. A derivation can declare only plain data, and only a record's own
-  module may build one, so `derived` is a map, and each migration in it is
-  its version and its SQL. The port is `PORT`, 3000 when unset. A mail
-  worker starts when the app has a mailer or calls one
-  (kanso-lang/senro#128).
-
-**Read again while building, and settled.**
-
-- `models/integer?` and `wire/whole?` were listed for removal. senro's
-  specs call both. The search that missed them ended in a word boundary
-  after `?`, which never matches. Both stay.
-- The resource controller keeps reading a field with `sent[n]` instead of
-  `web/value`. A field the request leaves out is left out of an update,
-  and `web/value` would read it as "" and blank it.
-- The scaffold's refusal arms stay. Dropping them needs a refused write to
-  bubble past the arm that reads the record. kanso lets a rescue open only
-  a failure another package raised, and `models` and `web` are one package.
-  A wrapper in every writing action would trade the arms for a call in
-  each action.
-
-Builds 3 (one way to answer and to read a request) and 4 (tables that
-supply their id and timestamps) are in review as kanso-lang/senro#129
-and its successor. The site follows the senro pin.
-
 ## 2026-11-12 — a derived file puts its types first (#2472)
 
 A module's derived file was written in the order its definitions arrived,
@@ -1214,3 +1168,22 @@ The check now does less work. CI, on glibc 8.13: `compile_instructions`
 `library_instructions` 64,308,237 -> 64,305,216, and
 `browser_compile_instructions` 413,004,985 -> 413,003,609. A call whose
 head is a parameter or a local now returns before the group table is asked.
+
+## 2026-12-15 — four mutations get their rows, and a script with no row is refused
+
+The weekly sweep found four scripts under `scripts/ratchet/mutations/` that no
+row named, so no run of the ratchet had ever applied them (#2558). Three came
+with "a pass-through helper is judged at each call" (bc1aaa050) and one with
+the concat licence for scalar literals (339d4200e), all on 2026-10-25.
+
+Each was watched red before its row was written: with the mutation applied
+and the compiler rebuilt, `micro_corpus_agrees_across_engines` failed on the
+fixture its comment names. `a_concat_of_strings_crosses_the_rewind` turned
+`a_list_concatenated_in_place_keeps_its_items` red natively. The three linear
+mutations each turned `an_inner_map_held_elsewhere_keeps_what_it_held` red
+natively. The unmutated tree passed the same gate.
+
+The ratchet's cheap pass, which CI runs on every change, now lists the
+mutations directory and refuses a script no row's mutation names. With one of
+the new rows left out of its list it said `1 mutation scripts no row names`
+and named the script; with the row back it passed.

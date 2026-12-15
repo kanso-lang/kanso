@@ -303,7 +303,29 @@ fn against declared
 
 fn verdict _ _ true
   io/write "ratchet: every ci job carries a mutation or a stated reason\n"
+    .> (_ -> all_rowed)
     .> (_ -> applies_all)
+
+# A mutation script no row names is applied by no run. Four were written on
+# 2026-10-25 and had no row until the 2026-12-15 sweep found them (#2558).
+all_rowed = os/list_dir "scripts/ratchet/mutations" .> (fs -> each_rowed fs)
+
+fn each_rowed files
+  scripts = list/to_list (list/select files (f -> text/ends_with? f ".sh"))
+  orphans = list/to_list (list/reject scripts named_by_a_row?)
+  rowed_verdict orphans (length orphans == 0)
+
+fn named_by_a_row? file
+  list/any? rows (r -> length (text/split r.mutation "mutations/{file}") > 1)
+
+fn rowed_verdict _ true
+  io/write "ratchet: every mutation script is named by a row\n"
+
+fn rowed_verdict orphans false
+  said = list/to_list (list/map orphans (f -> "  NO ROW {f}\n"))
+  body = text/join said ""
+  saying = "ratchet: {length orphans} mutation scripts no row names\n{body}"
+  io/write_err saying .> (_ -> os/exit 1)
 
 fn verdict gaps ghosts false
   said = list/to_list (list/map gaps (n -> "  no row and no reason: {n}\n"))
