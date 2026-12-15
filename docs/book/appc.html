@@ -1,10 +1,8 @@
 ---
 layout: book
-title: "appendix c—canonical form"
 description: "the formatting law: one rendering per program. indentation, spacing, ordering, blank lines, the 80-column cap and continuation lines, snake_case, and strings—each rule with the diagnostic that enforces it."
 extra_css: /book/book.css
 ---
-<span class="eyebrow">appendix c</span>
 <h1>canonical form</h1>
 
 <p>most languages ship a formatter—a second program that rewrites your source into the house style. kanso ships none, because the grammar itself fixes the layout. a program has exactly one legal rendering, and every deviation is a compile error with a caret under it. this appendix is the reference for that law: each rule stated plainly, the reason it exists, and the diagnostic you get when you break it. every broken sample here was run through <code>kanso check</code>; every error text is copied from its output.</p>

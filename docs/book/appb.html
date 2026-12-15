@@ -1,6 +1,5 @@
 ---
 layout: book
-title: "appendix b—builtin reference"
 description: "the whole standard surface: the ambient names, the std modules, and the list vocabulary—signature, behavior, and failure semantics, each with a worked example run through the real interpreter."
 extra_css: /book/book.css
 ---
@@ -37,7 +36,6 @@ extra_css: /book/book.css
   }
 </style>
 
-<span class="eyebrow">appendix b</span>
 <h1>builtin reference</h1>
 
 <p>kanso keeps its standard library small enough to hold in your head, and it draws one line through it. a few names are <em>ambient</em>—<code>if</code>, <code>print</code>, <code>push</code>, <code>put</code>, <code>delete</code>, <code>merge</code>, <code>length</code>, <code>entries</code>, <code>keys</code>, and <code>values</code> resolve in any file with no import, because nearly every program touches them. everything else arrives through a std module: <code>import "std/math"</code> gives you <code>math/sqrt</code>, <code>import "std/list"</code> gives you <code>list/map</code>, and the qualified spelling in your source is the same spelling you will find in the entry headers below. the functions come in two shapes. most are ordinary pure functions—<code>list/sort</code> takes a list and returns a sorted one, <code>math/sqrt</code> takes a number and returns its root, with no trace left behind. the rest are <em>descriptions</em>: <code>print</code>, <code>os/read_file</code>, <code>os/modified</code>, <code>io/write</code>, <code>os/write_file</code>, <code>os/args</code>, <code>io/stdin</code>, <code>io/read_line</code>, <code>time/sleep</code>, and <code>math/random</code> don't perform i/o when evaluated—they return a value describing i/o that the runtime performs later (chapter 05). this appendix marks those <span class="desc-tag">description</span> and treats the rest as plain functions.</p>
