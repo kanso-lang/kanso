@@ -20,28 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-12 — a derived file puts its types first (#2472)
-
-A module's derived file was written in the order its definitions arrived,
-so a derivation that wrote a function into a module ahead of another that
-wrote a record there made a file the formatter refused: "canonical order
-places type declarations before functions; move `thing` up". The app had
-done nothing wrong, and the fix it was left with was to reorder its
-`derive` lines. senro's pantry carried a comment explaining why
-`models/tables` had to run first.
-
-`load_with_definitions` now keeps a module's record types apart from the
-rest of its definitions and writes them first. A definition joins the
-types when its first line past its imports, blanks and comments opens
-`type` or `pub type`. Within each half the definitions keep the order they
-arrived in, so a file that was accepted before is written the same way.
-
-The spec is `tests/golden/derive/a_type_defined_after_a_function_comes_first`:
-one derivation writes `shown`, which takes a `thing`, and a second writes
-the `thing` record and its maker. Without the fix both engines refuse the
-derived file with the formatter's message above; with it they print
-`thing 3`.
-
 ## 2026-11-12 — a module's own arm answers its bare call (#2473)
 
 senro's notebook declares `fn id_of` in a module that imports `tokens`,
@@ -1126,8 +1104,9 @@ of the library, where an arm with a literal pattern costs less.
 
 ## 2026-12-14 — the runner image moved to glibc 2.39-0ubuntu8.13
 
-Every nightly ratchet on main since 2026-12-09 has failed, and so did the
-cost-goldens job on kanso#2554: the rows were measured on glibc
+The cost-goldens job on kanso#2554 refused every glibc-keyed gate, and the
+nightly ratchet has noted the same rows unproven since 2026-12-08: the rows
+were measured on glibc
 2.39-0ubuntu8.12 and the runner now carries 8.13, with clang 19.1.1 and
 rustc 1.98.1 unchanged. kanso#2555 changes nothing but the record, so its
 CI sitting is main's tree on the new image.
@@ -1168,6 +1147,48 @@ The check now does less work. CI, on glibc 8.13: `compile_instructions`
 `library_instructions` 64,308,237 -> 64,305,216, and
 `browser_compile_instructions` 413,004,985 -> 413,003,609. A call whose
 head is a parameter or a local now returns before the group table is asked.
+
+## 2026-12-15 — the nightly ratchet has been red since October, on two gates
+
+The nightly ratchet last passed on 2026-09-30, 74 runs ago. The entry for
+2026-12-14 said it had failed since 2026-12-09 because of the glibc move. That
+was wrong twice: the 8.13 rows were only a note ("UNPROVEN THIS RUN"), which
+never fails the run, and the run had been failing for two months before. Its
+baseline pass finds gates red before any mutation, and a red baseline gate
+fails the shard. `site_smoke` was red on every night sampled from 2026-10-08
+on, one in six; `book_check` was red on each of the three nights read for it
+(2026-10-14, 2026-12-03 and 2026-12-15).
+
+`site_smoke` has answered `cannot read docs/kanso-runtime.wasm: no such file`
+since 2026-10-06, when the playground moved onto runtime.c built for wasm32
+(82071b068). ci.yml's site job builds that blob in a step of its own. The
+ratchet's setup for the site rows, `with_blob`, built only `kanso.wasm`. It
+now builds the runtime too, with the wasm clang `toolchain.sh` already
+installs. Reproduced in a clean worktree of main: the old setup, then the
+gate, answers the same error; with the runtime built the gate prints `PASS`.
+
+`book_check` has named two sample panels MISMATCH every night, `suite_test`
+and `using`, under ch08 in October and under json now. Both run lib/json
+through links. The same gate passes in CI's book job and in this container,
+with the same clang 19 and lld 19 the ratchet box selects, and the gate
+printed only the names, so nothing in two months of logs says what differed.
+`book_check` now prints the first eight lines of each panel's diff under its
+MISMATCH line. The ratchet keeps a gate's last 24 lines, which leaves room
+for both. Watched with a wrapper that adds a line to one sample's output: the
+gate printed `3a4` and `> an extra line` under the panel's name.
+
+The cause turned up in a second worktree whose target directory was a link to
+the first's, which is how the ratchet lays its worktrees out. The json
+samples reach lib/json through links, and `book_check` makes them absolute
+in a scratch copy. The compiler treats a file as the standard library only
+under `KANSO_STD`, the lib/ two directories above its binary, or `./lib`
+(`in_shipped_library` in src/check/shadow.rs). From a scratch copy, with a
+binary built in another checkout, the links match none of them, so lib/json
+reads as a program's own code and may not name its builtins:
+"`builtin_built_text` is internal to the standard library". `book_check` now
+sets `KANSO_STD` to its own checkout's lib/. In that second worktree the gate
+named both panels MISMATCH without the line and printed `all outputs
+verified` with it.
 
 ## 2026-12-15 — four mutations get their rows, and a script with no row is refused
 

@@ -307,6 +307,10 @@ resembles it. Before an argument rests on one:
   requests in kanso and kq, whoever opened them, and drives each to merged,
   superseded, or closed with the reason recorded. One I cannot push to is
   superseded from a branch I own.
+- **Every check-in reads main's last nightly ratchet**
+  (`gh api 'repos/kanso-lang/kanso/actions/workflows/ratchet.yml/runs?per_page=1'`).
+  A red nightly is work, as red CI on a pull request is. It failed 74 nights
+  running, from 2026-10-01, before anyone read it (2026-12-15 log entry).
 - **Opening a pull request arms its wake in the same turn**: subscribe to it
   and schedule a check-in. Nothing runs in a container between turns, so a pull
   request with no wake is abandoned.
