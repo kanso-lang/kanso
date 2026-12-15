@@ -1,10 +1,8 @@
 ---
 layout: book
-title: "chapter 13—a json library"
 description: "a close reading of kanso-json: six files, parsing by byte dispatch, the escape path, numbers, failure positions, the test suite, encode and a pretty-printer."
 extra_css: /book/book.css
 ---
-<span class="eyebrow">chapter 13</span>
 <h1>a json library</h1>
 
 <p>the repository ships <code>lib/json</code>, a complete json decoder and encoder that handles escapes, <code>\uXXXX</code>, ints and floats, and failure positions. it is six files, and this chapter reads the core of each. every panel titled <code>lib/json/…</code> is cut from the real file, whole declarations unchanged, and the book's build fails if a panel stops matching. the other samples either run the library or replay one of its moves on a page. first, what using it looks like:</p>

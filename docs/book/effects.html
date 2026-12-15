@@ -1,10 +1,8 @@
 ---
 layout: book
-title: "chapter 05—effects are io"
 description: "print that doesn't print, sequencing with a bind that ignores its value, pipes that bind, real i/o with read_file and args, and testing effects with transcripts instead of mocks."
 extra_css: /book/book.css
 ---
-<span class="eyebrow">chapter 05</span>
 <h1>effects are io</h1>
 
 <p>every kanso function is pure, so evaluating <code>print "hi"</code> performs no i/o. it answers an <code>io</code>, a value like any other, that describes the printing. a whole program evaluates to one such value describing everything it means to do, and the runtime receives that value and performs it. evaluating decides what will happen; the runtime makes it happen.</p>

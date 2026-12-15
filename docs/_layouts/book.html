@@ -7,6 +7,10 @@ layout: default
 {% include book-sidebar.html %}
 
 <article class="spec-doc prose essay">
+{% include book-entry.html %}
+{%- if book_label != "" %}
+<span class="eyebrow">{{ book_label }}</span>
+{%- endif %}
 
 {{ content }}
 

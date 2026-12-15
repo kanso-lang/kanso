@@ -1,10 +1,8 @@
 ---
 layout: book
-title: "chapter 04—failure is a value"
 description: "err and none, the propagation railway and its traces, strict access versus at, designing the sad path, and the wrong/not-yet taxonomy that decides what retry can ever mean."
 extra_css: /book/book.css
 ---
-<span class="eyebrow">chapter 04</span>
 <h1>failure is a value</h1>
 
 <p>kanso has no exceptions and no panics, and no wrapper types such as <code>Ok</code> and <code>Some</code> to unwrap. a success is the bare value. an absence is <code>none</code>, an ordinary value. a failure is an <code>err</code>, which is born in a box: it passes every function it reaches until a rescue in another module takes it out, or it reaches the top of the program and is reported. this chapter is mostly about choosing between the two. <code>none</code> is the outcome a caller handles. an <code>err</code> is the failure nobody in the module that raised it may handle, and that rule is what keeps a program's error handling small.</p>

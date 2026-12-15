@@ -1,6 +1,5 @@
 ---
 layout: book
-title: "chapter 06—flow and concurrency"
 description: "two axes kept apart: data crosses at names and the dot, order crosses at the bind. bare lines are green threads, the scheduler is deterministic, and go's channels-and-waitgroups collapse into plain lines."
 extra_css: /book/book.css
 ---
@@ -47,7 +46,6 @@ extra_css: /book/book.css
   .fl-diagram svg { display: block; max-width: 100%; }
 </style>
 
-<span class="eyebrow">chapter 06</span>
 <h1>flow and concurrency</h1>
 
 <p>every program answers two questions that most languages braid into one: <em>where does data go</em>, and <em>what order do things happen in</em>? kanso keeps them apart, one construct each. once you see the split, groups, binds and green threads follow from it. and because the two axes are separate, the one about order has a default that surprises people: things run at the same time unless you say otherwise.</p>

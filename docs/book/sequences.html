@@ -1,10 +1,8 @@
 ---
 layout: book
-title: "chapter 08—sequences"
 description: "what an adapter chain actually is: a recipe value pulled one element at a time, consumers that stop at the answer, infinite generators bounded by whoever consumes them, and the single flat loop the compiler fuses it all into."
 extra_css: /book/book.css
 ---
-<span class="eyebrow">chapter 08</span>
 <h1>sequences</h1>
 
 <p>chapter 02 handed you the list verbs and chapter 05 gave you the pipe to chain them. this chapter is about what a chain actually <em>is</em>. the short version: <code>list/map</code> does not return a list, consumers do all the work, and the work happens one element at a time. everything else on this page falls out of those three facts.</p>
