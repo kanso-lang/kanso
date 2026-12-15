@@ -219,7 +219,7 @@ fn instructions text
 
 # The text golden is `name text=count`: the machine code each benchmark
 # carries. Only the decoder's is charted — every binary links the same runtime,
-# so summing them would count it four times.
+# so summing them would count it once per binary.
 fn size_of text
   wanted = list/select (text/split text "\n") (l -> ir_starts? l "jsonbench")
   size_in (list/to_list wanted)
