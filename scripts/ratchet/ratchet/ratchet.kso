@@ -631,7 +631,7 @@ fn asked? "cheap" r
   not r.dear
 
 # Any other word selects by job name, so a spec — or somebody debugging one
-# row — can prove a single gate without paying for sixty.
+# row — can prove a single gate without paying for every row.
 fn asked? scope r
   spells? r.job scope
 
