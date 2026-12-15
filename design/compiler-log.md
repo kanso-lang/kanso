@@ -1197,6 +1197,18 @@ printed only the names, so nothing in two months of logs says what differed.
 `book_check` now prints the first eight lines of each panel's diff under its
 MISMATCH line. The ratchet keeps a gate's last 24 lines, which leaves room
 for both. Watched with a wrapper that adds a line to one sample's output: the
-gate printed `3a4` and `> an extra line` under the panel's name. The next
-nightly says what the book difference is, and its cause is owed then.
+gate printed `3a4` and `> an extra line` under the panel's name.
+
+The cause turned up in a second worktree whose target directory was a link to
+the first's, which is how the ratchet lays its worktrees out. The json
+samples reach lib/json through links, and `book_check` makes them absolute
+in a scratch copy. The compiler treats a file as the standard library only
+under `KANSO_STD`, the lib/ two directories above its binary, or `./lib`
+(`in_shipped_library` in src/check/shadow.rs). From a scratch copy, with a
+binary built in another checkout, the links match none of them, so lib/json
+reads as a program's own code and may not name its builtins:
+"`builtin_built_text` is internal to the standard library". `book_check` now
+sets `KANSO_STD` to its own checkout's lib/. In that second worktree the gate
+named both panels MISMATCH without the line and printed `all outputs
+verified` with it.
 

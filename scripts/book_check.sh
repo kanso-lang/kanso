@@ -22,6 +22,15 @@ set -e
 # the sample .outs pin the dice; a bare run seeds from entropy
 export KANSO_SEED=2685821657736338717
 KANSO=$(pwd)/target/release/kanso
+# The json samples reach lib/json through links, and a file reads as the
+# standard library only under a root the compiler knows: KANSO_STD, the lib/
+# two directories above the binary, or ./lib. Each sample runs from a scratch
+# copy, so ./lib misses, and the ratchet builds into a target directory shared
+# between worktrees, so the binary's lib/ is another checkout's. Its links
+# then read as a program's own code, which may not name builtins: the nightly
+# reported both json panels MISMATCH from October to 2026-12-15 for this. This
+# checkout's lib/ is the library the panels show.
+export KANSO_STD="$(pwd)/lib"
 fail=0
 # The hako cache is state no sample produced, so every run starts from an
 # empty one. A sample that depends on a hako commits its hako.lock, and the
