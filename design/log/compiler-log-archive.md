@@ -117722,3 +117722,68 @@ one derivation writes `shown`, which takes a `thing`, and a second writes
 the `thing` record and its maker. Without the fix both engines refuse the
 derived file with the formatter's message above; with it they print
 `thing 3`.
+
+## 2026-11-12 — a module's own arm answers its bare call (#2473)
+
+senro's notebook declares `fn id_of` in a module that imports `tokens`,
+which exports an `id_of` of its own. A bare `id_of` there calls the
+module's own function, and both engines run it, but the check refused the
+caller: "this can be a none and `wanted` has no arm for it". The import's
+`id_of` can answer none, and the module's own never does.
+
+**The fault.** A name a module declares and one of its imports exports is
+one overload group inside the module, and dispatch tries its arms in
+order. `qualify` puts the module's own arms ahead of the import's, so an
+importer runs them in that order. The module's own check merges its
+dependencies in first, so there the import's arm stood ahead. Inference
+then read the call's answer as the union of every arm the arguments could
+reach, the import's included, and the none question read that union.
+
+**Built.** Two changes, each needed. Where a module and its dependencies
+are merged for the module's check, an import's twin of a name the module
+declares goes in behind the module's own arms, as `qualify` orders them.
+Inference stops at the first arm whose parameters are all binders: a later
+arm answers that call only for a failure it names. A call that passes over
+arms is marked by the arms it reaches, through `none_free`, the per-call
+mark `math/round` already uses.
+
+`tests/golden/own_arms_first` is the postcard from the issue, run on both
+engines by `tests/own_arms_first.rs`. It was watched red with each change
+taken out alone, both times with the refusal above.
+
+**What the first push cost.** CI's reading of the first push put the
+front end's peak on `compile_corpus` up 12,643 bytes (546,568 to 559,211)
+and its allocations up 28. Built locally with each half of the change
+alone, the merge carried all of it: it split the dependency's functions
+with `partition`, which moves every one into a new vector while the old
+one is still held. `extract_if` takes out only the twins that go behind,
+and CI's second reading put the peak 84 bytes above main's (546,652).
+
+The instruction rows stayed up about 0.7%: `compile_instructions`
+22,642,405 to 22,800,026 on that reading. A callgrind diff of the check
+of `compile_corpus` against main split the 159,052 instructions between
+the two halves. The merge spent about 64,000 building a set of every
+function name the module declares, and inference about 84,000 testing,
+on every visit to every call, whether each arm's parameters were all
+binders. Both are facts about the declarations. Which arms a call passes
+over is now worked out once per group when inference starts, and the
+merge looks up the larger of the two name lists in a set of the smaller
+and keeps only the names both hold, which most modules have none of.
+Locally that took the check from 159,052 instructions over main to
+138,754, for 174 bytes more peak, which `welfare --score` prefers by a
+hair. What is left in `eval_expr` is the new branch in the call loop,
+which the precomputed table does not remove.
+
+**Rows, from CI on 5c30213f8.** Every row below rose, and none of them
+counts a program running: `compile_instructions` 22,642,405 to
+22,778,659, `entry_instructions` 119,108,774 to 119,972,835,
+`library_instructions` 63,609,875 to 64,026,941, `compile_peak_bytes`
+546,568 to 546,826, `compile_allocs` 13,503 to 13,508,
+`emit_instructions` 5,632,125 to 5,636,195, `interp_instructions`
+741,096,980 to 741,118,066 (the interpreter's run includes its check of
+the corpus), `interp_allocs` 1,067,941 to 1,067,977 and
+`browser_compile_instructions` 412,081,396 to 412,743,106.
+`browser_run_instructions` fell from 100,428,884 to 100,428,858. The
+runtime veins did not move. The check now reads the program as it runs,
+so the floor is lowered by what that costs, to 95.391044, under the rule
+for the language working as specified.

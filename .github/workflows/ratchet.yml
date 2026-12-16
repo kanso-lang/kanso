@@ -22,6 +22,13 @@ name: ratchet
 # once at the end, so a cancelled run said nothing about any row. The nine
 # nights before that had failed outright.
 #
+# Eight shards of ninety minutes held until the baseline went green on
+# 2026-12-16, the first green baseline since September: with rows proved at
+# last, every shard was cancelled at ninety minutes, the slowest twenty rows
+# into its sixty-seven. A row takes 2.2 minutes on average and 3.7 on the
+# slowest shard, after about seventeen of setup and baseline, so sixteen
+# shards of about thirty-four rows fit in three hours with room to grow.
+#
 # The matrix's shard list is the one place the count is written: the run
 # line divides by `strategy.job-total`, which is its length.
 # tests/the_nightly_proves_every_row_once.rs holds the list to 1..N, so a
@@ -46,11 +53,11 @@ jobs:
   prove:
     name: every mutation turns its gate red (shard ${{ matrix.shard }} of ${{ strategy.job-total }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     steps:
       - uses: actions/checkout@v4
         with:
