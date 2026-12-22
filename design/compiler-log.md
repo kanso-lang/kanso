@@ -20,42 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-12 — a literal applied as a function is refused where it is written (#2479)
-
-A list written across lines takes one element per line, so a line holding
-two strings reads as the first string applied to the second. No literal can
-be called, and `kanso check` passed the line; both engines failed with
-"`confirmations` is not callable" when it ran. In senro the same shape, in a
-generator's list of modules, came out natively as an error naming an
-unrelated function.
-
-The checker now refuses a string, number, list or map at the head of an
-application, at the literal's line and column. Inside a list the message
-says the list takes one element per line:
-
-```
-error[type]: this element of the list is a string applied to 2 arguments, and a string cannot be called. A list written across lines takes one element per line
-```
-
-Elsewhere it reads "an int cannot be called, and here it is applied to 1
-argument". A value called through a name, as in the runtime corpus's
-`a_plain_value_is_not_callable`, still checks clean and fails when it runs,
-because its value is not on the page. Two error goldens pin the refusal: the
-issue's list and `x = 3 4`. main's binary checks both as `ok`.
-
-**Rows.** The first cut ran the check as a pass of its own at every node and
-cost the entry corpus's check 184,858 instructions in CI. The list case now
-rides `call_shaped_at`, which already walks a list's elements, and the call
-case rides `literal_argument_at`, which already takes an application apart.
-What is left is the price of the refusal: `compile_instructions`
-22,778,659 -> 22,780,737, `entry_instructions` 119,972,835 -> 119,985,418,
-`library_instructions` 64,026,941 -> 64,031,825 and
-`browser_compile_instructions` 412,743,106 -> 412,766,768. The check
-refuses a program the language says is wrong, so the floor is lowered by
-what it costs, under the rule for the language working as specified, as for
-#2473: 95.39104366 -> 95.39101636. No runtime row moved. The compiler page
-has a section for it, §303.
-
 ## 2026-11-12 — a browser component is listed by its record (senro#141)
 
 The follow-up the last entry left open. A server component was listed by
@@ -1158,3 +1122,26 @@ stubs that answer "the playground has no filesystem" go, and no failure union
 carries a member on account of a target. Modules that touch no host
 capability compile unchanged everywhere. Whether the refusal falls on the
 import or on what the entry reaches is open on the issue. It follows #2570.
+
+## 2026-12-22 — `os/exit` is an effect that ends the program
+
+The first step of #2570. `os/exit` was a failure carrying a status, and the
+two endpoints read the reason to tell it from a real one. That made three
+things wrong. A rescue caught it. In a group, `io/write "a"` beside
+`os/exit 3` printed nothing. And `os/exit 256` was a success from a compiled program,
+where the shell sees the low eight bits, and a 1 from the interpreter.
+
+It is now an effect like any other, which runs in its turn and ends the
+program there. Whatever ran before it has happened and nothing after it
+does. The status is an int from 0 to 255, and anything else is refused with
+`exit takes a status from 0 to 255, got 256` on both engines. A test that
+exits is reported as failed, with the status it ended on.
+
+The endpoints lose `deliberate_exit` and `k_exit_status`, which picked an
+exit out of the failures. `scripts/effects_differential` compares 26
+arrangements of effects and an exit across the engines, and none differ.
+
+Two size goldens moved here; CI measures the instruction rows. The runtime gains the effect
+and every benchmark's machine code carries it, so `text` rises by 128 bytes
+in each of the fourteen. The decoder and seven other programs emit
+three lines fewer.
