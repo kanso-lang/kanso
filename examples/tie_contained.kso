@@ -14,6 +14,9 @@ fn home b:list/broken_link _
 fn home nodes label
   nodes[label]
 
+fn round_trip none
+  "nobody"
+
 fn round_trip n
   n.peer.peer.name
 

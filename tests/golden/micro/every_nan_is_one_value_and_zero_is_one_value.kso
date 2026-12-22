@@ -8,13 +8,13 @@
 import "std/list"
 import "std/text"
 
-inf = text/to_float "inf"
+inf = float (text/to_float "inf")
 
-nan = text/to_float "nan"
+nan = float (text/to_float "nan")
 
 made = inf - inf
 
-zero = text/to_float "-0.0"
+zero = float (text/to_float "-0.0")
 
 pub play =
   print "sorted: {list/sort [made nan 1.0 (0.0 - inf)]}"
@@ -27,3 +27,9 @@ pub play =
   print "zero three ways: {zero == 0.0} {0.0 == 0} {zero == 0}"
   print "negative zero ranks with zero: {zero < 0.0} {zero > 0.0} {zero <= 0}"
   print "and still prints as itself: {zero}"
+
+fn float none
+  0.0
+
+fn float v
+  v

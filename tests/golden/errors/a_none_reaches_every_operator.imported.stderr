@@ -1,0 +1,40 @@
+error[exhaustive]: this can be a none and `+` does not take one — resolve it here (module a_none_reaches_every_operator)
+  --> a_none_reaches_every_operator.kso:5:13
+   5 |   print "{xs[9] + 1} {1 - xs[9]} {xs[9] * 1} {xs[9] / 1} {xs[9] % 1}"
+                   ^
+error[exhaustive]: this can be a none and `-` does not take one — resolve it here (module a_none_reaches_every_operator)
+  --> a_none_reaches_every_operator.kso:5:29
+   5 |   print "{xs[9] + 1} {1 - xs[9]} {xs[9] * 1} {xs[9] / 1} {xs[9] % 1}"
+                                   ^
+error[exhaustive]: this can be a none and `*` does not take one — resolve it here (module a_none_reaches_every_operator)
+  --> a_none_reaches_every_operator.kso:5:37
+   5 |   print "{xs[9] + 1} {1 - xs[9]} {xs[9] * 1} {xs[9] / 1} {xs[9] % 1}"
+                                           ^
+error[exhaustive]: this can be a none and `/` does not take one — resolve it here (module a_none_reaches_every_operator)
+  --> a_none_reaches_every_operator.kso:5:49
+   5 |   print "{xs[9] + 1} {1 - xs[9]} {xs[9] * 1} {xs[9] / 1} {xs[9] % 1}"
+                                                       ^
+error[exhaustive]: this can be a none and `%` does not take one — resolve it here (module a_none_reaches_every_operator)
+  --> a_none_reaches_every_operator.kso:5:61
+   5 |   print "{xs[9] + 1} {1 - xs[9]} {xs[9] * 1} {xs[9] / 1} {xs[9] % 1}"
+                                                                   ^
+error[exhaustive]: this can be a none and `<` does not take one — resolve it here (module a_none_reaches_every_operator)
+  --> a_none_reaches_every_operator.kso:6:13
+   6 |   print "{xs[9] < 1} {1 <= xs[9]} {xs[9] > 1} {1 >= xs[9]} {xs[9] & 1}"
+                   ^
+error[exhaustive]: this can be a none and `<=` does not take one — resolve it here (module a_none_reaches_every_operator)
+  --> a_none_reaches_every_operator.kso:6:30
+   6 |   print "{xs[9] < 1} {1 <= xs[9]} {xs[9] > 1} {1 >= xs[9]} {xs[9] & 1}"
+                                    ^
+error[exhaustive]: this can be a none and `>` does not take one — resolve it here (module a_none_reaches_every_operator)
+  --> a_none_reaches_every_operator.kso:6:38
+   6 |   print "{xs[9] < 1} {1 <= xs[9]} {xs[9] > 1} {1 >= xs[9]} {xs[9] & 1}"
+                                            ^
+error[exhaustive]: this can be a none and `>=` does not take one — resolve it here (module a_none_reaches_every_operator)
+  --> a_none_reaches_every_operator.kso:6:55
+   6 |   print "{xs[9] < 1} {1 <= xs[9]} {xs[9] > 1} {1 >= xs[9]} {xs[9] & 1}"
+                                                             ^
+error[exhaustive]: this can be a none and `&` does not take one — resolve it here (module a_none_reaches_every_operator)
+  --> a_none_reaches_every_operator.kso:6:63
+   6 |   print "{xs[9] < 1} {1 <= xs[9]} {xs[9] > 1} {1 >= xs[9]} {xs[9] & 1}"
+                                                                     ^

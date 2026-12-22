@@ -337,7 +337,7 @@ fn a_set_environment_variable_reads_through() {
 
         assert_eq!(
             String::from_utf8_lossy(&output.stdout),
-            "unset reads as supplied\n",
+            "set, and reads as supplied\n",
             "engine {extra:?}: {}",
             String::from_utf8_lossy(&output.stderr)
         );

@@ -17,9 +17,13 @@ import "std/testing"
 import "std/text"
 
 pub fn workload s
-  json/decode s
-    . (v -> json/encode v)
-    . (t -> text/append t (text/join (taken 2) ","))
+  written (json/decode s) . (t -> text/append t (text/join (taken 2) ","))
+
+fn written none
+  ""
+
+fn written v
+  json/encode v
 
 fn taken n
   list/to_list (list/take ["a" "b" "c"] n)

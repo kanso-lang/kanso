@@ -320,7 +320,8 @@ fn quoting_at _ _ _ acc true
 
 fn quoting_at name hits at acc false
   m = hits[at]
-  one = quote name (samples_of name) m.groups[1] m.groups[2]
+  title = present m.groups[1]
+  one = quote name (samples_of name) title (present m.groups[2])
   quote_loop_of name hits (at + 1) (push acc one)
 
 fn checked qs at found after

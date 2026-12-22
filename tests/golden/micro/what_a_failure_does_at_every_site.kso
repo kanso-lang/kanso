@@ -62,7 +62,7 @@ mapped = { "k":ea }
 # through: the operation does not happen
 reached = ea.left
 
-indexed = [1 2 3][ea]
+indexed = there [1 2 3][ea]
 
 sized = length ea
 
@@ -78,3 +78,9 @@ pub play = print "operated:  {testing/when_failed operated as_text}"
   .> (_ -> print "reached:   {testing/when_failed reached as_text}")
   .> (_ -> print "indexed:   {testing/when_failed indexed as_text}")
   .> (_ -> print "sized:     {testing/when_failed sized as_text}")
+
+fn there none
+  0
+
+fn there v
+  v

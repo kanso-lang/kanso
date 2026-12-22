@@ -21,6 +21,7 @@ fn summed acc _ 0
   acc
 
 fn summed acc cs i
+  return acc if i < 1 or i > length cs
   summed (acc + cs[i]) cs (i - 1)
 
 pub play =

@@ -530,7 +530,7 @@ zero non-positive</code></pre>
 
 <h3 id="b-args"><code>os/args</code> <span class="desc-tag">description</span></h3>
 <p class="builtin-sig"><code>os/args → io (yields string[])</code></p>
-<p>yields the command-line arguments—everything after <code>--</code> on the invocation—as a list of strings. the list exists only at execution time, so an index past its end is answered the way every absent index is: with <code>none</code>, a value the caller dispatches on. reach for <code>xs[i]!</code> when the position must be there and its absence should end the run.</p>
+<p>yields the command-line arguments—everything after <code>--</code> on the invocation—as a list of strings. the list exists only at execution time, so an index past its end is answered the way every absent index is: with <code>none</code>, a value the caller dispatches on. <code>told</code> has an arm for it, and without that arm the program does not compile. reach for <code>xs[i]!</code> when the position must be there and its absence should end the run.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">argv.kso</div>
@@ -539,14 +539,20 @@ zero non-positive</code></pre>
 <span class="k">fn</span> <span class="f">first</span> xs
   xs[<span class="n">1</span>]
 
-<span class="f">os/args</span> <span class="o">.&gt;</span> <span class="f">first</span> <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
+<span class="k">fn</span> <span class="f">told</span> none
+  <span class="f">print</span> <span class="s">"no argument"</span>
+
+<span class="k">fn</span> <span class="f">told</span> arg
+  <span class="f">print</span> arg
+
+<span class="f">os/args</span> <span class="o">.&gt;</span> <span class="f">first</span> <span class="o">.&gt;</span> <span class="f">told</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play argv.kso -- clay</div>
     <pre><code>clay</code></pre>
   </div>
   <div class="code-output">
     <div class="code-panel-title">kanso play argv.kso</div>
-    <pre><code>&lt;none&gt;</code></pre>
+    <pre><code>no argument</code></pre>
   </div>
 </div>
 

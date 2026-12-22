@@ -13,7 +13,13 @@ fn summed _ 0 acc
   acc
 
 fn summed xs n acc
-  summed xs (n - 1) (acc + list/last xs)
+  summed xs (n - 1) (acc + whole (list/last xs))
+
+fn whole none
+  0
+
+fn whole x
+  x
 
 pub fn total n
   summed (upto [] 1 n) n 0

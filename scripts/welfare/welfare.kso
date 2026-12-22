@@ -508,7 +508,8 @@ fn compile_totals text
 # 3.88 MB. Any pool added after this belongs in this sum on the day it gets a
 # counter, not on the day something big enough to notice moves it.
 fn peak_of m
-  m["arena_peak_bytes"] + m["held_peak_bytes"] + m["perm_peak_bytes"]
+  arena = present m["arena_peak_bytes"]
+  arena + present m["held_peak_bytes"] + present m["perm_peak_bytes"]
 
 fn measured run work veins browser
   rp = [["run_peak_bytes" (peak_of run)]]
@@ -516,7 +517,8 @@ fn measured run work veins browser
   traffic = veins[2]
   held = veins[3]
   ent = veins[4]
-  both = ir["compile_instructions"] + ent["entry_instructions"]
+  module_route = present ir["compile_instructions"]
+  both = module_route + present ent["entry_instructions"]
   ci = [["compile_instructions" both]]
   ca = [["compile_allocs" traffic["compile_allocs"]]]
   cm = [["compile_peak_bytes" held["compile_peak_bytes"]]]
@@ -1005,14 +1007,14 @@ fn banked _ _ _ ""
   io/write_err unsaid .> (_ -> os/exit 2)
 
 fn banked base held value reason
-  fall = held["floor"] - value
+  fall = present held["floor"] - value
   paid base held value reason (fall > 0.01)
 
 fn paid _ _ _ _ true
   io/write_err unbought .> (_ -> os/exit 2)
 
 fn paid base held value reason false
-  units = math/round (value * 100)
+  units = present (math/round (value * 100))
   rounded = 1.0 * units / 100.0
   note = list/to_h [["floor" rounded] ["why" reason]]
   grown_history = push (history_of held) note
@@ -1043,8 +1045,8 @@ fn why _ true
   "initial model"
 
 fn why h false
-  latest = h[length h]
-  latest["why"]
+  latest = present h[length h]
+  present latest["why"]
 
 fn reported now base held value
   floor = present held["floor"]
@@ -1080,6 +1082,9 @@ fn sides now base
 fn moved? now base c
   base[c] != now[c]
 
+fn rose? now base c
+  present now[c] > present base[c]
+
 fn line_for now base name
   b = present base[name]
   c = present now[name]
@@ -1098,7 +1103,7 @@ fn marked pct false
 
 fn detailed now base
   changed = list/to_list (list/select counter_names (c -> moved? now base c))
-  worse = list/to_list (list/select counter_names (c -> now[c] > base[c]))
+  worse = list/to_list (list/select counter_names (c -> rose? now base c))
   lines = list/to_list (list/map changed (t -> line_for now base t))
   io/write (text/join lines "") .> (_ -> traded now base worse)
 

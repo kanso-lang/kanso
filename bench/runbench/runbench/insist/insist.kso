@@ -8,10 +8,17 @@ fn lap 0 sum
   effect sum
 
 fn lap n sum
-  text/slice! line 1 4 .> text/to_int .> (y -> month n (sum + y))
+  text/slice! line 1 4 .> text/to_int .> (y -> month n (sum + whole y))
 
 fn month n sum
-  text/slice! line 6 7 .> text/to_int .> (m -> word n (sum + m))
+  text/slice! line 6 7 .> text/to_int .> (m -> word n (sum + whole m))
+
+# Letters where a number belongs add nothing.
+fn whole none
+  0
+
+fn whole v
+  v
 
 fn word n sum
   text/slice! line 18 22 .> text/utf8 .> (w -> lap (n - 1) (sum + length w))

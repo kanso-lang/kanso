@@ -35,7 +35,7 @@ fn rebound s
   cs
 
 fn first_of bs
-  bs[1]
+  byte bs[1]
 
 fn read_only s
   bs = text/bytes s
@@ -64,3 +64,9 @@ pub play =
   print "handed: {word ha} {word hb}"
   print "rebound: {word ra} {word rb}"
   print "read only: {read_only "abc"} {read_only "xbz"}"
+
+fn byte none
+  0
+
+fn byte v
+  v

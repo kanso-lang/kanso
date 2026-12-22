@@ -29,7 +29,7 @@
 # without walking the cycle.
 x = [x]
 
-loose = x[1]
+loose = there x[1]
 
 plain = [x 7]
 
@@ -38,3 +38,9 @@ past = plain[2]
 pub play = x[1]! .> (strict -> print "strict: {length strict}")
   .> (_ -> print "loose: {length loose}")
   .> (_ -> print "past: {past}")
+
+fn there none
+  []
+
+fn there v
+  v

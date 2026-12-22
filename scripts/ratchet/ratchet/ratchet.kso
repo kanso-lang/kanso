@@ -1031,7 +1031,7 @@ fn second given fallback
   beyond given fallback (length given > 1)
 
 fn beyond given _ true
-  given[2]
+  present given[2]
 
 fn beyond _ fallback false
   fallback
@@ -1040,7 +1040,7 @@ fn third given fallback
   past given fallback (length given > 2)
 
 fn past given _ true
-  given[3]
+  present given[3]
 
 fn past _ fallback false
   fallback
@@ -1049,7 +1049,7 @@ fn fourth given fallback
   further given fallback (length given > 3)
 
 fn further given _ true
-  given[4]
+  present given[4]
 
 fn further _ fallback false
   fallback

@@ -10,7 +10,7 @@ fn cloud n d acc
 dims = 2
 
 fn dist2 p q
-  sum (list/map (range (length p)) (d -> sq (p[d] - q[d])))
+  sum (list/map (range (length p)) (d -> sq (at p d - at q d)))
 
 ncand = 5
 

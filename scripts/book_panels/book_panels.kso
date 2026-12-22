@@ -333,7 +333,7 @@ fn unprefixed name _ false
   name
 
 fn unprefixed name prefix true
-  text/slice name (length prefix + 1) (length name)
+  or_empty (text/slice name (length prefix + 1) (length name))
 
 fn next_chapter names at drift write name raw said
   saved "{chapters}/{name}" raw said.text write
@@ -537,7 +537,7 @@ fn only _ false
   ""
 
 fn only hits true
-  hits[1]
+  or_empty hits[1]
 
 fn body_of files path
   (list/to_list (list/select files (f -> f.path == path)))[1].body

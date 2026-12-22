@@ -20,45 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-12 — gavel: the analysis, and no lint, carries a handed-out function's types (#2433)
-
-A function handed out as a value has its parameters sent to every type,
-because a value can be called with anything. A decoder whose position is
-then not known to be an int keeps its record on the heap for its direct
-callers too. Today the author's remedy is `p:int`, and nothing says it is
-missing. The issue offered two directions, and the committee took the first.
-
-**The lint is declined.** check.rs says kanso has no linter layer and refuses
-what a linter elsewhere would warn about. A program without the annotation is
-correct and only slower, so a refusal would refuse a program that runs.
-Knowing that an annotation would change the answer also needs inference to
-keep the direct callers' join apart from the value's, which is most of the
-fix.
-
-**Decision.** Inference keeps a handed-out group's types as its direct
-callers prove them, and the value's wrapper takes anything. Under the
-corpus-first gavel, the baseline lands first:
-`a_decoder_handed_out_without_an_annotation_boxes_every_read` is
-`a_decoder_handed_out_still_answers_its_callers_by_value` with `:int` taken
-off `at`. It pins `sh_rec=3200` and `allocs=57` against its twin's 512 and
-15, which is the issue's table. The fix scores as that fixture falling to its
-twin. No other golden moved, and welfare does not read the mem vein. The
-issue stays p3 because no benchmark pays this today (the measurement on
-#2433, 2026-11-11).
-
-**Copying the group does not reach it (measured the same day).** The
-cheapest form of the decision is a source pass beside `flat::flatten`. It
-copies a group that is both handed out and called from elsewhere, and sends
-every mention by value to the copy. Built that way, the pass chose `at` and
-the fixture still read `sh_rec=3200`. Inference joins a record type's fields
-over every place that builds one. The copy builds `read bs[p] (p + 1)` with a
-position of any type, so `read.next` widens, and `summed` hands that position
-back to the direct `at`. No other mem golden moved, so the copy would only add
-compile work, and it was not kept. What the fixture needs is for a function
-value's parameters to hold what is actually passed to it at the calls made
-through values, in place of every type. That is a flow analysis of function
-values.
-
 ## 2026-11-12 — the dev tier stays at -O0 (measured)
 
 The dev tier compiles a program at `-O0` and links the cached optimized
@@ -1145,3 +1106,60 @@ which stays for now with `text/slice!`, `json/decode!`, `os/read_file!`,
 `os/read_bytes!`, `xs[i]!`, `.?` and `.!`. Those have callers, and
 `text/slice!` a compiled path of its own, so each goes with the rewrite of
 its callers. The ratchet row that broke `math/round!` is removed with it.
+
+## 2026-12-22 — a `none` that nothing takes is refused where it arrives
+
+The first part of #2580. The 2026-07-24 ruling made a value arriving where
+no arm accepts it a compile error, and the check behind it asked only about
+calls written in place: `length (text/slice t 2 9)` was refused, and
+`xs[1] + 1`, `os/env "X" .> greet` and a read bound to a name two lines
+earlier were not. Each stopped the program at run time instead.
+
+Inference now carries the none itself. A bit beside `NONE` says the none is
+known to have come from somewhere: a read nothing bounds, a conversion that
+can miss, an unset variable. It follows the value through a binding, a
+call's answer, a `.>` and a record's field, and it goes where a `none` arm, a
+test against `none`, or a bound on the index has settled it. Where one still
+arrives at an operator, a builtin or a group with no `none` arm, the program
+is refused at the argument. `==`, `!=` and text take one, as before.
+
+Reading a field of the none itself, `u.name` where `u` is a lookup that found
+nothing, is still the runtime's sentence. Refusing it names about 75 more
+places here, in senro and in kq, and it follows as its own change.
+
+Two cases are left to run time, since a none there is possible and not known.
+`put` on a value that may be a map or a list answers none only for the list.
+And a field read off a value whose type nobody wrote is refused when every
+record with a field of that name can hold a none, so another type's empty
+field never refuses the program. A pattern that takes a record apart asks
+nothing, because an arm above it may have taken the none.
+
+What it found, in programs that passed every test they had:
+
+- kq answered `kq .missing` with a runtime error where jq prints `null`, and
+  compared a byte that was not there for a path cut off inside an index
+  (kq#252).
+- senro's sign-in stopped with a runtime error on a stored digest whose
+  rounds were not a number, and on a passkey whose key map had a null key
+  (senro#203).
+
+The rest were reads their program had bounded some way the compiler cannot
+see. The library, the scripts, the benchmarks, the book and the examples say
+what each one means, mostly through an `or_zero` or an `or_empty` with two
+arms.
+
+That helper cost a loop its rewind. `put m "k1" (or_zero m["k1"] + n)` stores
+a number wherever `m["k1"] + n` does, and the licence that rewinds the arena
+between passes could not see through an arm that hands its argument back, so
+sixteen times the passes took four times the arena.
+`tests/accumulator_growth.rs` caught it. The licence now reads such an arm as
+answering what it was given. `a_list_written_in_place_is_not_copied` gained a
+rewind its loop never had, so
+`a_list_written_in_place_is_not_copied_beat_iters` goes from 0 to 4000, with
+every allocation row where it was.
+
+A module checked alone still holds its field reads as field reads, where a
+whole program holds getter calls, and the two routes gave one program two
+verdicts. Both now ask the records that have the field.
+`check_gives_a_library_and_its_entry_one_verdict_on_a_field_read` holds each
+verdict, the accepting one and the refusing one.

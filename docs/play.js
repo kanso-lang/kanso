@@ -243,6 +243,9 @@ total = sum prices
 # report consumes both, so it waits for both -- the barrier is the data
 report low total
 
+fn report none _
+  print "nothing to sell"
+
 fn report best whole
   print "cheapest: {best} yen / total: {whole} yen"
 `,
@@ -309,6 +312,9 @@ fn home b:list/broken_link _
 
 fn home nodes label
   nodes[label]
+
+fn round_trip none
+  "nobody"
 
 fn round_trip n
   n.peer.peer.name

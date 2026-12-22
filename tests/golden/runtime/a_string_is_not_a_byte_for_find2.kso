@@ -2,6 +2,12 @@
 import "std/text"
 
 fn opaque v
-  (push [] v)[1]
+  there (push [] v)[1]
 
 pub play = print "{text/find2 (text/bytes "abc") 1 98 (opaque "a")}"
+
+fn there none
+  0
+
+fn there v
+  v

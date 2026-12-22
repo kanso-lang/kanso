@@ -12,5 +12,11 @@ fn ignores x _
   "ignored body ran with {x}"
 
 pub play =
-  e = list/first [(boom 1)]
+  e = there (list/first [(boom 1)])
   print (ignores 5 e)
+
+fn there none
+  0
+
+fn there v
+  v

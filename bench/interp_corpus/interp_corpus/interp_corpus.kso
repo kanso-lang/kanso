@@ -46,14 +46,14 @@ fn total _ 0 acc
   acc
 
 fn total source n acc
-  doc = json/decode source
-  summed source n acc (doc .> (d -> length (json/encode d)))
+  total source (n - 1) (acc + size_of (json/decode source))
 
-fn summed _ _ _ e@(err _)
-  e
+# Text that is not JSON writes nothing.
+fn size_of none
+  0
 
-fn summed source n acc size
-  total source (n - 1) (acc + size)
+fn size_of doc
+  length (json/encode doc)
 
 fn document n
   "[{text/join (list/to_list (list/map (span n) row)) ","}]"
@@ -216,6 +216,7 @@ fn walked _ acc 0
   acc
 
 fn walked xs acc n
+  return acc if length xs < 1
   walked (list/to_list (list/drop xs 1)) (acc + xs[1]) (n - 1)
 
 fn rested n
@@ -226,7 +227,14 @@ fn summed _ 0 acc
   acc
 
 fn summed xs n acc
-  summed xs (n - 1) (acc + list/last xs)
+  summed xs (n - 1) (acc + tail_of (list/last xs))
+
+# An empty list has no last element, and adds nothing.
+fn tail_of none
+  0
+
+fn tail_of n
+  n
 
 fn lasted n
   summed (span n) n 0

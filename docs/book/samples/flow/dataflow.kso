@@ -8,5 +8,8 @@ low = cheapest prices   # these two share nothing:
 total = list/sum prices  # the compiler may run them together
 report low total         # reads both, so it waits for both
 
+fn report none _
+  print "nothing to sell"
+
 fn report low total
   print "cheapest: {low} yen / total: {total} yen"

@@ -1,3 +1,10 @@
-pub play =
-  xs = [1 2]
-  print "{xs[9] / 1}"
+# A read that can miss is refused where it meets an operator (#2580). An arm
+# that takes a record apart may stand below one that took the none, so what
+# its fields hold is asked only when it runs.
+type slot
+  held
+
+fn stepped (slot h)
+  h / 1
+
+pub play = print "{stepped (slot [1 2][9])}"

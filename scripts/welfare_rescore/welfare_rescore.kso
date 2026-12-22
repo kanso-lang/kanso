@@ -84,6 +84,11 @@ type no_anchor
 # a side nothing was measured for, which the meta leaves out
 type unmeasured
 
+# What one side adds to the meta, and the share of the meta it stands for.
+type side_part
+  score
+  portion
+
 pub play = io/stdin .> (model -> with_model model)
 
 fn with_model model
@@ -122,9 +127,9 @@ fn over_read rows false
   line = rows[1]
   parts = text/split (or_empty (text/slice line 6 (length line))) "|"
   return over 0.0 1.0 0.0 0.0 if length parts < 3
-  a = text/to_float parts[1]
-  b = text/to_float parts[2]
-  c = text/to_float parts[3]
+  a = counted (text/to_float parts[1])
+  b = counted (text/to_float parts[2])
+  c = counted (text/to_float parts[3])
   over (browser_part parts) a b c
 
 # THE BROWSER'S SHARE IS A FOURTH FIELD, added with the third side on
@@ -132,7 +137,7 @@ fn over_read rows false
 # browser side to weigh.
 fn browser_part parts
   return 0.0 if length parts < 4
-  text/to_float parts[4]
+  counted (text/to_float parts[4])
 
 # --- the model, as `scripts/welfare -- --model` writes it -------------------
 fn model_lines model
@@ -145,8 +150,8 @@ fn parsed_terms model
 fn one_term line
   parts = text/split (or_empty (text/slice line 6 (length line))) "|"
   return term "" 0.0 0.0 [] "production" if length parts < 4
-  w = text/to_float parts[2]
-  sat = text/to_float parts[3]
+  w = counted (text/to_float parts[2])
+  sat = counted (text/to_float parts[3])
   cs = text/split parts[4] ","
   term parts[1] w sat cs (sided parts)
 
@@ -325,7 +330,7 @@ fn checked _ _ false
   err "the splice rows disagree on a phase they share"
 
 fn checked last first true
-  splice last first["run_instructions"]
+  splice last (counted first["run_instructions"])
 
 # Rebuilt from the anchor every run, rather than only when the row has no
 # count. A count this tool wrote on an earlier run is not an answer to keep: it
@@ -385,7 +390,15 @@ fn sourced row _ false
 # The share-weighted ratio to the anchor. Renormalised over the phases the row
 # carries, which for every row this reaches is all of them.
 fn weighed_ratio p tot row anchored
-  p[2] / tot * (1.0 * row[p[1]] / anchored[p[1]])
+  of_run = counted p[2]
+  of_run / tot * (1.0 * counted row[p[1]] / counted anchored[p[1]])
+
+# A read the history's own shape bounds, so a none here is a broken row.
+fn counted none
+  err "a row lacks a number the score reads"
+
+fn counted n
+  n
 
 fn moved row anchored phases
   tot = list/sum (list/to_list (list/map phases (p -> p[2])))
@@ -431,7 +444,7 @@ fn seeded acc key f true
   put acc key f
 
 fn seeded acc key f false
-  put acc key (acc[key] * f)
+  put acc key (counted acc[key] * f)
 
 # THE BOUNDARIES A HISTORY CARRIES MUST BE A SUFFIX OF THE TABLE, and that one
 # rule covers three situations that look alike and are not.
@@ -461,7 +474,7 @@ fn carried? rows e
 # form a suffix exactly when nothing carried comes before something missing.
 fn suffix? epochs rows
   seen = list/fold epochs [false true] (a e -> after_gap a (carried? rows e))
-  seen[2]
+  counted seen[2]
 
 fn after_gap a true
   [true a[2]]
@@ -515,7 +528,7 @@ fn crossed a row epochs
 
 fn divided m e
   return m if length e < 3
-  put m e[2] (m[e[2]] / e[3])
+  put m e[2] (counted m[e[2]] / counted e[3])
 
 # A row is scored against the baseline as it stood BEFORE the next boundary
 # ahead of it, so that boundary names its epoch. A row past every boundary is
@@ -583,7 +596,7 @@ fn chosen _ true
   "history.jsonl"
 
 fn chosen given false
-  given[1]
+  counted given[1]
 
 fn written m phases epochs raw
   lines = list/select (text/split raw "\n") (l -> length l > 0)
@@ -711,17 +724,17 @@ fn combined m p d b
   pp = part k m.prod_share p
   dd = part k m.dev_share d
   bb = part k m.browser_share b
-  held = pp[2] + dd[2] + bb[2]
-  return 0.0 if held == 0.0
-  (pp[1] + dd[1] + bb[1]) / held
+  portions = list/sum [pp.portion dd.portion bb.portion]
+  return 0.0 if portions == 0.0
+  list/sum [pp.score dd.score bb.score] / portions
 
 # A side's contribution and the share it holds, or nothing for either when the
 # row carries nothing that side weighs.
 fn part _ _ unmeasured
-  [0.0 0.0]
+  side_part 0.0 0.0
 
 fn part k portion f
-  [(portion * formula/saturated k f) portion]
+  side_part (portion * formula/saturated k f) portion
 
 # How much of the formula this row's counters cover: each term's weight times
 # the share of its counters the row carries. One means the row was scored on

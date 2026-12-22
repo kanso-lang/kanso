@@ -10,7 +10,8 @@
 //! The value travels through `opaque`, an index into a one-element list,
 //! which answers anything as far as the compiler can tell, so the refusal is
 //! the interpreter's rather than one of the checks that read the row. A none
-//! comes from `gone`, an index past the end. The other positions hold a
+//! comes from `gone`, an index past the end taken back out of a record, so
+//! nothing says where it came from. The other positions hold a
 //! filler of a tag the row admits, and the same program with only fillers
 //! must run without a refusal, so the one a probe sees belongs to the value
 //! it probed.
@@ -112,11 +113,19 @@ fn route(name: &str) -> Option<(&'static str, &'static [&'static str], bool)> {
 const HELPERS: &str = "type cell
   n
 
+type hole
+  held
+
 fn opaque v
-  (push [] v)[1]
+  xs = push [] v
+  return 0 if length xs < 1
+  xs[1]
 
 fn gone _
-  (push [] 1)[2]
+  out_of (hole (push [] 1)[2])
+
+fn out_of (hole h)
+  h
 
 fn huge _
   18446744073709551616

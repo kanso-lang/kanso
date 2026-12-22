@@ -14,8 +14,7 @@ extra_css: /book/book.css
 
 ok <span class="o">=</span> <span class="f">decode</span> <span class="s">"\<span class="i">{\"name\": \"kanso\", \"tags\": [\"fast\", \"simple\"]}</span>"</span>
 bad <span class="o">=</span> <span class="f">decode!</span> <span class="s">"\<span class="i">{\"name\": nope}</span>"</span>
-<span class="f">ok</span> <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">describe</span> v) <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"recoded: <span class="i">{encode v}</span>"</span>))
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">testing/when_failed</span> bad told))</code></pre>
+<span class="f">shown</span> ok <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">testing/when_failed</span> bad told))</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run using</div>
     <pre><code>decoded: { "name":"kanso" "tags":["fast" "simple"] }
@@ -24,7 +23,7 @@ parse failed at byte 10: invalid literal</code></pre>
   </div>
 </div>
 
-<p>the module behind this panel is the library itself: the sample directory links the real <code>lib/json</code> files beside a small <code>app.kso</code> that defines <code>describe</code> and <code>told</code>. <code>decode</code> asks: it answers the value, or <code>none</code> for text that is not json. <code>decode!</code> insists: it answers a box holding the value or a failure that says where the parser stopped. here <code>ok</code> comes from <code>decode</code>, is opened with <code>.&gt;</code>, printed and encoded back. <code>bad</code> comes from <code>decode!</code>, and its failure is read through <code>std/testing</code>'s <code>when_failed</code>, because a rescue opens only a failure another module raised and this sample links json into its own. the failure reads <em>byte 10, invalid literal</em>: the parser saw <code>n</code>, committed to <code>null</code>, and reported where the input stopped matching.</p>
+<p>the module behind this panel is the library itself: the sample directory links the real <code>lib/json</code> files beside a small <code>app.kso</code> that defines <code>shown</code> and <code>told</code>. <code>decode</code> asks: it answers the value, or <code>none</code> for text that is not json. <code>decode!</code> insists: it answers a box holding the value or a failure that says where the parser stopped. here <code>ok</code> comes from <code>decode</code>. <code>shown</code> has an arm for the <code>none</code> and one that prints the value and encodes it back; without the first arm the program would not compile. <code>bad</code> comes from <code>decode!</code>, and its failure is read through <code>std/testing</code>'s <code>when_failed</code>, because a rescue opens only a failure another module raised and this sample links json into its own. the failure reads <em>byte 10, invalid literal</em>: the parser saw <code>n</code>, committed to <code>null</code>, and reported where the input stopped matching.</p>
 
 <h2>six files, one namespace</h2>
 

@@ -4,11 +4,11 @@
 # map is copied, and every line here prints the old value beside the new.
 fn bump m
   v = m["a"]
-  put m "a" (v + 1)
+  put m "a" (tally v + 1)
 
 fn after m
   v = m["a"]
-  n = put m "a" (v + 10)
+  n = put m "a" (tally v + 10)
   "{v} {n["a"]} {m["a"]}"
 
 fn kept m
@@ -17,8 +17,8 @@ fn kept m
 
 fn twice m
   v = m["a"]
-  w = v * 2
-  put m "a" (v + w)
+  w = tally v * 2
+  put m "a" (tally v + w)
 
 pub play =
   m = { "a":1 }
@@ -26,3 +26,9 @@ pub play =
     .> (_ -> print (after m))
     .> (_ -> print "{(kept m)["b"]} {m["a"]}")
     .> (_ -> print "{(twice m)["a"]} {m["a"]}")
+
+fn tally none
+  0
+
+fn tally v
+  v

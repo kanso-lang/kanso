@@ -13,24 +13,33 @@ extra_css: /book/book.css
 
 <h2>the shape of the program</h2>
 
-<p>chapter 07 split a program into an entry and a module whose files share one namespace, and this program leans on that. the entry imports the module and does nothing else. inside the module, <code>driver.kso</code> calls <code>plurality_winner</code> from <code>plurality.kso</code>, which calls <code>argmax</code> from <code>enumerable.kso</code>, and none of them imports another. each file imports the standard-library modules it calls itself. <code>enumerable.kso</code> is the small vocabulary the rest is written in: <code>argmax</code> picks the position of the largest element, <code>range</code> counts from 1, and two helpers serve star and irv:</p>
+<p>chapter 07 split a program into an entry and a module whose files share one namespace, and this program leans on that. the entry imports the module and does nothing else. inside the module, <code>driver.kso</code> calls <code>plurality_winner</code> from <code>plurality.kso</code>, which calls <code>argmax</code> from <code>enumerable.kso</code>, and none of them imports another. each file imports the standard-library modules it calls itself. <code>enumerable.kso</code> is the small vocabulary the rest is written in: <code>argmax</code> picks the position of the largest element, <code>range</code> counts from 1, and two helpers serve star and irv. <code>at xs i</code> reads a number out of a list. an index past the end answers <code>none</code>, and arithmetic and <code>&lt;</code> take numbers only, so kanso refuses to compile <code>xs[i] + 1</code> until something says what a missing number counts as. here it counts as zero, and <code>or_zero</code> says so once for the whole program:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">vse/vse/enumerable.kso</div>
   <pre><code><span class="k">import</span> <span class="s">"std/list"</span>
 
 <span class="k">fn</span> <span class="f">argmax</span> list
-  <span class="f">fold</span> (<span class="f">range</span> (<span class="f">length</span> list)) <span class="n">1</span> (<span class="f">b</span> i <span class="o">-&gt;</span> <span class="f">if</span> (list[b] <span class="o">&lt;</span> list[i]) i b)
+  <span class="f">fold</span> (<span class="f">range</span> (<span class="f">length</span> list)) <span class="n">1</span> (<span class="f">b</span> i <span class="o">-&gt;</span> <span class="f">if</span> (<span class="f">at</span> list b <span class="o">&lt;</span> at list i) i b)
 
 <span class="k">fn</span> <span class="f">argmax_except</span> list skip
   first <span class="o">=</span> <span class="f">if</span> (skip <span class="o">==</span> <span class="n">1</span>) <span class="n">2</span> <span class="n">1</span>
   <span class="f">fold</span> (<span class="f">range</span> (<span class="f">length</span> list)) first (<span class="f">b</span> i <span class="o">-&gt;</span> <span class="f">better</span> list skip b i)
 
+<span class="k">fn</span> <span class="f">at</span> xs i
+  <span class="f">or_zero</span> xs[i]
+
 <span class="k">fn</span> <span class="f">better</span> list skip b i
-  <span class="f">if</span> (i <span class="o">==</span> skip) b (<span class="f">if</span> (list[b] <span class="o">&lt;</span> list[i]) i b)
+  <span class="f">if</span> (i <span class="o">==</span> skip) b (<span class="f">if</span> (<span class="f">at</span> list b <span class="o">&lt;</span> at list i) i b)
 
 <span class="k">fn</span> <span class="f">in?</span> list x
   <span class="f">any?</span> list (y <span class="o">-&gt;</span> y <span class="o">==</span> x)
+
+<span class="k">fn</span> <span class="f">or_zero</span> none
+  <span class="n">0</span>
+
+<span class="k">fn</span> <span class="f">or_zero</span> x
+  <span class="f">x</span>
 
 <span class="k">fn</span> <span class="f">range</span> n
   <span class="f">range_to</span> n <span class="n">1</span> []
@@ -59,7 +68,7 @@ extra_css: /book/book.css
 dims <span class="o">=</span> <span class="n">2</span>
 
 <span class="k">fn</span> <span class="f">dist2</span> p q
-  <span class="f">sum</span> (<span class="f">list/map</span> (<span class="f">range</span> (<span class="f">length</span> p)) (d <span class="o">-&gt;</span> <span class="f">sq</span> (p[d] <span class="o">-</span> q[d])))
+  <span class="f">sum</span> (<span class="f">list/map</span> (<span class="f">range</span> (<span class="f">length</span> p)) (d <span class="o">-&gt;</span> <span class="f">sq</span> (<span class="f">at</span> p d <span class="o">-</span> at q d)))
 
 ncand <span class="o">=</span> <span class="n">5</span>
 
@@ -118,11 +127,20 @@ voter <span class="o">=</span> [<span class="n">3</span> <span class="n">4</span
 <span class="f">print</span> <span class="s">"candidate at the origin: <span class="i">{util voter [0 0]}</span>"</span>
   <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"candidate next door: <span class="i">{util voter [3 3]}</span>"</span>)
 
+<span class="k">fn</span> <span class="f">at</span> xs i
+  <span class="f">or_zero</span> xs[i]
+
+<span class="k">fn</span> <span class="f">or_zero</span> none
+  <span class="n">0</span>
+
+<span class="k">fn</span> <span class="f">or_zero</span> x
+  <span class="f">x</span>
+
 <span class="k">fn</span> <span class="f">sq</span> x
   x <span class="o">*</span> x
 
 <span class="k">fn</span> <span class="f">util</span> v c
-  <span class="n">0</span> <span class="o">-</span> math/sqrt (<span class="f">sq</span> (v[<span class="n">1</span>] <span class="o">-</span> c[<span class="n">1</span>]) <span class="o">+</span> sq (v[<span class="n">2</span>] <span class="o">-</span> c[<span class="n">2</span>]))</code></pre>
+  <span class="n">0</span> <span class="o">-</span> math/sqrt (<span class="f">sq</span> (<span class="f">at</span> v <span class="n">1</span> <span class="o">-</span> at c <span class="n">1</span>) <span class="o">+</span> sq (<span class="f">at</span> v <span class="n">2</span> <span class="o">-</span> at c <span class="n">2</span>))</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play util.kso</div>
     <pre><code>candidate at the origin: -5.0
@@ -142,9 +160,9 @@ candidate next door: -1.0</code></pre>
 <span class="k">import</span> <span class="s">"std/math"</span>
 
 <span class="k">fn</span> <span class="f">score_ballot</span> v c
-  lo <span class="o">=</span> <span class="f">min</span> v
-  hi <span class="o">=</span> <span class="f">max</span> v
-  <span class="f">math/round</span> (<span class="n">5.0</span> <span class="o">*</span> (v[c] <span class="o">-</span> lo) <span class="o">/</span> (hi <span class="o">-</span> lo))
+  lo <span class="o">=</span> <span class="f">or_zero</span> (<span class="f">min</span> v)
+  hi <span class="o">=</span> <span class="f">or_zero</span> (<span class="f">max</span> v)
+  <span class="f">or_zero</span> (<span class="f">math/round</span> (<span class="n">5.0</span> <span class="o">*</span> (<span class="f">at</span> v c <span class="o">-</span> lo) <span class="o">/</span> (hi <span class="o">-</span> lo)))
 
 <span class="k">fn</span> <span class="f">score_col</span> voters c
   <span class="f">sum</span> (<span class="f">list/map</span> voters (v <span class="o">-&gt;</span> <span class="f">score_ballot</span> v c))
@@ -153,7 +171,7 @@ candidate next door: -1.0</code></pre>
   <span class="f">argmax</span> (<span class="f">to_list</span> (<span class="f">list/map</span> (<span class="f">range</span> ncand) (c <span class="o">-&gt;</span> <span class="f">score_col</span> voters c)))</code></pre>
 </div>
 
-<p><code>score_ballot</code> stretches the voter's utility row so their favorite sits at the top of the scale and their least favorite at the bottom, scales by 5.0, and rounds. the <code>round</code> is the point: real score ballots hold integers, so the simulated ones do too: a candidate 63% of the way up a voter's range gets a 3, and whatever that costs the method is part of the measurement rather than an error smoothed away. irv and minimax skip ballots entirely and read rankings straight off the utility row: voter <code>v</code> ranks <code>a</code> over <code>b</code> exactly when <code>v[b] &lt; v[a]</code>.</p>
+<p><code>score_ballot</code> stretches the voter's utility row so their favorite sits at the top of the scale and their least favorite at the bottom, scales by 5.0, and rounds. the <code>round</code> is the point: real score ballots hold integers, so the simulated ones do too: a candidate 63% of the way up a voter's range gets a 3, and whatever that costs the method is part of the measurement rather than an error smoothed away. irv and minimax skip ballots entirely and read rankings straight off the utility row: voter <code>v</code> ranks <code>a</code> over <code>b</code> exactly when <code>at v b &lt; at v a</code>.</p>
 
 <h2>counting: plurality, approval, score</h2>
 
@@ -179,7 +197,7 @@ candidate next door: -1.0</code></pre>
   <span class="f">argmax</span> (<span class="f">to_list</span> (<span class="f">list/map</span> (<span class="f">range</span> ncand) (c <span class="o">-&gt;</span> <span class="f">approval_col</span> voters c)))
 
 <span class="k">fn</span> <span class="f">approves</span> v c
-  <span class="f">if</span> (<span class="f">mean</span> v <span class="o">&lt;</span> v[c]) <span class="n">1</span> <span class="n">0</span></code></pre>
+  <span class="f">if</span> (<span class="f">mean</span> v <span class="o">&lt;</span> at v c) <span class="n">1</span> <span class="n">0</span></code></pre>
 </div>
 
 <p>read <code>plurality_winner</code> from the inside out: map each voter to their favorite, count how many favorites landed on candidate <code>c</code>, do that for every candidate, take the argmax. <code>approval_winner</code> and <code>score_winner</code> are the same pipeline with a different column function. all three share one signature—a list of utility rows in, a candidate index out—and that shared signature is what lets the driver treat six methods as six interchangeable values.</p>
@@ -224,7 +242,7 @@ candidate next door: -1.0</code></pre>
 <span class="k">fn</span> <span class="f">irv_go</span> voters elim
   counts <span class="o">=</span> <span class="f">irv_counts</span> voters elim
   top <span class="o">=</span> <span class="f">argmax</span> counts
-  <span class="f">if</span> (nvot <span class="o">&lt;</span> <span class="n">2</span> <span class="o">*</span> counts[top]) top (<span class="f">irv_next</span> voters elim counts)
+  <span class="f">if</span> (nvot <span class="o">&lt;</span> <span class="n">2</span> <span class="o">*</span> at counts top) top (<span class="f">irv_next</span> voters elim counts)
 
 <span class="k">fn</span> <span class="f">irv_next</span> voters elim counts
   <span class="f">irv_go</span> voters (<span class="f">push</span> elim (<span class="f">min_alive</span> counts elim))
@@ -233,10 +251,10 @@ candidate next door: -1.0</code></pre>
   <span class="f">irv_go</span> voters []
 
 <span class="k">fn</span> <span class="f">keep_min</span> counts elim b c
-  <span class="f">if</span> (<span class="f">in?</span> elim c) b (<span class="f">if</span> (b <span class="o">==</span> <span class="n">0</span>) c (<span class="f">if</span> (counts[c] <span class="o">&lt;</span> counts[b]) c b))
+  <span class="f">if</span> (<span class="f">in?</span> elim c) b (<span class="f">if</span> (b <span class="o">==</span> <span class="n">0</span>) c (<span class="f">if</span> (<span class="f">at</span> counts c <span class="o">&lt;</span> at counts b) c b))
 
 <span class="k">fn</span> <span class="f">keep_top</span> v elim b c
-  <span class="f">if</span> (<span class="f">in?</span> elim c) b (<span class="f">if</span> (b <span class="o">==</span> <span class="n">0</span>) c (<span class="f">if</span> (v[b] <span class="o">&lt;</span> v[c]) c b))
+  <span class="f">if</span> (<span class="f">in?</span> elim c) b (<span class="f">if</span> (b <span class="o">==</span> <span class="n">0</span>) c (<span class="f">if</span> (<span class="f">at</span> v b <span class="o">&lt;</span> at v c) c b))
 
 <span class="k">fn</span> <span class="f">min_alive</span> counts elim
   <span class="f">fold</span> (<span class="f">range</span> ncand) <span class="n">0</span> (<span class="f">b</span> c <span class="o">-&gt;</span> <span class="f">keep_min</span> counts elim b c)
@@ -245,7 +263,7 @@ candidate next door: -1.0</code></pre>
   <span class="f">fold</span> (<span class="f">range</span> ncand) <span class="n">0</span> (<span class="f">b</span> c <span class="o">-&gt;</span> <span class="f">keep_top</span> v elim b c)</code></pre>
 </div>
 
-<p>the state of an irv count is nothing but the elimination list. <code>irv_winner</code> starts it empty; each round either returns a winner or recurses with one more name pushed onto <code>elim</code>. the majority test is integer arithmetic—<code>nvot &lt; 2 * counts[top]</code> is "top holds strictly more than half"—with no division to introduce a float. vote transfer costs no code at all: <code>rank_first</code>, behind <code>first_is</code>, folds over the candidates keeping the voter's best <em>alive</em> option, so when a candidate joins <code>elim</code>, every ballot that ranked them first simply resolves to its next surviving preference on the following count.</p>
+<p>the state of an irv count is nothing but the elimination list. <code>irv_winner</code> starts it empty; each round either returns a winner or recurses with one more name pushed onto <code>elim</code>. the majority test is integer arithmetic—<code>nvot &lt; 2 * at counts top</code> is "top holds strictly more than half"—with no division to introduce a float. vote transfer costs no code at all: <code>rank_first</code>, behind <code>first_is</code>, folds over the candidates keeping the voter's best <em>alive</em> option, so when a candidate joins <code>elim</code>, every ballot that ranked them first simply resolves to its next surviving preference on the following count.</p>
 
 <h2>minimax: the least-bad worst defeat</h2>
 
@@ -262,7 +280,7 @@ candidate next door: -1.0</code></pre>
   <span class="f">argmax</span> (<span class="f">to_list</span> (<span class="f">list/map</span> (<span class="f">range</span> ncand) (c <span class="o">-&gt;</span> <span class="f">worst_margin</span> voters c)))
 
 <span class="k">fn</span> <span class="f">pair</span> voters a b
-  <span class="f">sum</span> (<span class="f">list/map</span> voters (v <span class="o">-&gt;</span> <span class="f">if</span> (v[b] <span class="o">&lt;</span> v[a]) <span class="n">1</span> <span class="n">0</span>))
+  <span class="f">sum</span> (<span class="f">list/map</span> voters (v <span class="o">-&gt;</span> <span class="f">if</span> (<span class="f">at</span> v b <span class="o">&lt;</span> at v a) <span class="n">1</span> <span class="n">0</span>))
 
 <span class="k">fn</span> <span class="f">worst_margin</span> voters a
   <span class="f">min</span> (<span class="f">list/map</span> (<span class="f">range</span> ncand) (b <span class="o">-&gt;</span> <span class="f">margin_or_high</span> voters a b))</code></pre>
@@ -314,14 +332,14 @@ minimax:   chen</code></pre>
   <pre><code><span class="k">import</span> <span class="s">"std/list"</span>
 
 <span class="k">fn</span> <span class="f">socutil</span> voters c
-  <span class="f">sum</span> (<span class="f">list/map</span> voters (v <span class="o">-&gt;</span> v[c]))
+  <span class="f">sum</span> (<span class="f">list/map</span> voters (v <span class="o">-&gt;</span> <span class="f">at</span> v c))
 
 <span class="k">fn</span> <span class="f">socutils</span> voters
   <span class="f">to_list</span> (<span class="f">list/map</span> (<span class="f">range</span> ncand) (c <span class="o">-&gt;</span> <span class="f">socutil</span> voters c))
 
 <span class="k">fn</span> <span class="f">vse</span> socs winner
   m <span class="o">=</span> <span class="f">mean</span> socs
-  (socs[winner] <span class="o">-</span> m) <span class="o">/</span> (<span class="f">max</span> socs <span class="o">-</span> m)</code></pre>
+  (<span class="f">at</span> socs winner <span class="o">-</span> m) <span class="o">/</span> (<span class="f">or_zero</span> (<span class="f">max</span> socs) <span class="o">-</span> m)</code></pre>
 </div>
 
 <p>if the method elected the utility-maximizing candidate, numerator equals denominator and the election scores 1.0. if it elected a candidate exactly as good as the field's average—what a random draw achieves in expectation—it scores 0.0. a method can score below zero in a given election by electing someone worse than average. average the per-election scores over many elections and the number becomes stable enough to compare methods.</p>
@@ -333,23 +351,23 @@ minimax:   chen</code></pre>
 <div class="code-panel">
   <div class="code-panel-title">vse/vse/driver.kso</div>
   <pre><code><span class="k">pub</span> <span class="k">fn</span> <span class="f">means</span> sums
-  <span class="f">print</span> <span class="s">"plurality VSE <span class="i">{sums[1] / runs}</span>"</span>
-    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"approval  VSE <span class="i">{sums[2] / runs}</span>"</span>)
-    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"score     VSE <span class="i">{sums[3] / runs}</span>"</span>)
-    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"star      VSE <span class="i">{sums[4] / runs}</span>"</span>)
-    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"irv       VSE <span class="i">{sums[5] / runs}</span>"</span>)
-    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"minimax   VSE <span class="i">{sums[6] / runs}</span>"</span>)
+  <span class="f">print</span> <span class="s">"plurality VSE <span class="i">{at sums 1 / runs}</span>"</span>
+    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"approval  VSE <span class="i">{at sums 2 / runs}</span>"</span>)
+    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"score     VSE <span class="i">{at sums 3 / runs}</span>"</span>)
+    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"star      VSE <span class="i">{at sums 4 / runs}</span>"</span>)
+    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"irv       VSE <span class="i">{at sums 5 / runs}</span>"</span>)
+    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"minimax   VSE <span class="i">{at sums 6 / runs}</span>"</span>)
 
 <span class="k">pub</span> <span class="f">runs</span> <span class="o">=</span> <span class="n">400</span>
 
 <span class="k">fn</span> <span class="f">tally</span> acc elec
   socs <span class="o">=</span> <span class="f">socutils</span> elec
-  p <span class="o">=</span> acc[<span class="n">1</span>] <span class="o">+</span> vse socs (<span class="f">plurality_winner</span> elec)
-  a <span class="o">=</span> acc[<span class="n">2</span>] <span class="o">+</span> vse socs (<span class="f">approval_winner</span> elec)
-  s <span class="o">=</span> acc[<span class="n">3</span>] <span class="o">+</span> vse socs (<span class="f">score_winner</span> elec)
-  st <span class="o">=</span> acc[<span class="n">4</span>] <span class="o">+</span> vse socs (<span class="f">star_winner</span> elec)
-  i <span class="o">=</span> acc[<span class="n">5</span>] <span class="o">+</span> vse socs (<span class="f">irv_winner</span> elec)
-  m <span class="o">=</span> acc[<span class="n">6</span>] <span class="o">+</span> vse socs (<span class="f">minimax_winner</span> elec)
+  p <span class="o">=</span> <span class="f">at</span> acc <span class="n">1</span> <span class="o">+</span> vse socs (<span class="f">plurality_winner</span> elec)
+  a <span class="o">=</span> <span class="f">at</span> acc <span class="n">2</span> <span class="o">+</span> vse socs (<span class="f">approval_winner</span> elec)
+  s <span class="o">=</span> <span class="f">at</span> acc <span class="n">3</span> <span class="o">+</span> vse socs (<span class="f">score_winner</span> elec)
+  st <span class="o">=</span> <span class="f">at</span> acc <span class="n">4</span> <span class="o">+</span> vse socs (<span class="f">star_winner</span> elec)
+  i <span class="o">=</span> <span class="f">at</span> acc <span class="n">5</span> <span class="o">+</span> vse socs (<span class="f">irv_winner</span> elec)
+  m <span class="o">=</span> <span class="f">at</span> acc <span class="n">6</span> <span class="o">+</span> vse socs (<span class="f">minimax_winner</span> elec)
   [p a s st i m]
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">trials</span> <span class="n">0</span> acc

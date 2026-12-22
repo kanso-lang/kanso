@@ -22,7 +22,7 @@ fn boom n
   text/to_bytes [(n + 300)]
 
 fn raised_in origin
-  list/last (text/split (list/first (text/split origin " at ")) "/")
+  list/last (text/split (there (list/first (text/split origin " at "))) "/")
 
 fn reason_of e:err
   e.reason
@@ -37,3 +37,9 @@ pub play = print (boom 1 .? reason_of)
   .> (_ -> print (boom 2 .? cause_of))
   .> (_ -> print (boom 3 .? origin_of))
   .> (_ -> json/decode! "[1, 2" .? (e -> e.reason.reason) .> print)
+
+fn there none
+  ""
+
+fn there v
+  v

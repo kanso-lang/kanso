@@ -117899,3 +117899,42 @@ taking out `std/list` or `browser`'s own type left start-up where it was, so
 what remains is building a record of five fields where the module built one
 of two and a map. No kanso row moved. The site's views guide quotes the new
 lists, and the pin is d247faa.
+
+## 2026-11-12 — gavel: the analysis, and no lint, carries a handed-out function's types (#2433)
+
+A function handed out as a value has its parameters sent to every type,
+because a value can be called with anything. A decoder whose position is
+then not known to be an int keeps its record on the heap for its direct
+callers too. Today the author's remedy is `p:int`, and nothing says it is
+missing. The issue offered two directions, and the committee took the first.
+
+**The lint is declined.** check.rs says kanso has no linter layer and refuses
+what a linter elsewhere would warn about. A program without the annotation is
+correct and only slower, so a refusal would refuse a program that runs.
+Knowing that an annotation would change the answer also needs inference to
+keep the direct callers' join apart from the value's, which is most of the
+fix.
+
+**Decision.** Inference keeps a handed-out group's types as its direct
+callers prove them, and the value's wrapper takes anything. Under the
+corpus-first gavel, the baseline lands first:
+`a_decoder_handed_out_without_an_annotation_boxes_every_read` is
+`a_decoder_handed_out_still_answers_its_callers_by_value` with `:int` taken
+off `at`. It pins `sh_rec=3200` and `allocs=57` against its twin's 512 and
+15, which is the issue's table. The fix scores as that fixture falling to its
+twin. No other golden moved, and welfare does not read the mem vein. The
+issue stays p3 because no benchmark pays this today (the measurement on
+#2433, 2026-11-11).
+
+**Copying the group does not reach it (measured the same day).** The
+cheapest form of the decision is a source pass beside `flat::flatten`. It
+copies a group that is both handed out and called from elsewhere, and sends
+every mention by value to the copy. Built that way, the pass chose `at` and
+the fixture still read `sh_rec=3200`. Inference joins a record type's fields
+over every place that builds one. The copy builds `read bs[p] (p + 1)` with a
+position of any type, so `read.next` widens, and `summed` hands that position
+back to the direct `at`. No other mem golden moved, so the copy would only add
+compile work, and it was not kept. What the fixture needs is for a function
+value's parameters to hold what is actually passed to it at the calls made
+through values, in place of every type. That is a flow analysis of function
+values.

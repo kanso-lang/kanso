@@ -1,0 +1,8 @@
+# A yield that can be a none is refused where the lambda hands it to a function
+# with no arm for one (#2580).
+import "std/os"
+
+fn told port
+  print "port {port}"
+
+pub play = os/env "PORT" .> (port -> told port)

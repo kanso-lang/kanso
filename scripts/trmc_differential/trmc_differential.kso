@@ -87,6 +87,7 @@ fn with_op acc op
 crossed = list/fold ops [] (acc op -> with_op acc op)
 
 fn guarding acc g
+  return acc if length g < 3
   push acc (shape 0 g[1] g[2] g[3])
 
 unnumbered = list/fold guards crossed guarding
@@ -168,7 +169,7 @@ fn deep_line out
   only found (length found == 1)
 
 fn only found true
-  found[1]
+  or_empty found[1]
 
 fn only _ false
   ""
@@ -178,6 +179,12 @@ fn verdict n i
   live = deep_line i.stdout
   agreed = n.stdout == i.stdout
   told n i bad live (length bad == 0 and agreed and alive? live)
+
+fn or_empty none
+  ""
+
+fn or_empty line
+  line
 
 fn alive? live
   live == "deep {deep_answer}"
