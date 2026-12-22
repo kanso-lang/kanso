@@ -20,53 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-12 — gavel: senro's fit, builds 5b to 6 (#2468)
-
-The rulings the committee made on #2468 after the first entry, each built
-and merged in senro.
-
-- **Templates name routes as actions do** (senro#132). A template writes
-  `a href=(path_to "notes/show" r.id)`, and kata writes the path out while
-  it derives the view, from the table `routes` builds, so the browser's
-  views module imports nothing from the server. A name that is no route,
-  or the wrong number of ids, is refused at the template's line. A paging
-  link names only its query, `?page=2`, and `img src=(blob_path e.photo)`
-  is written from `web/blob_path`.
-- **One form of `path_to`** (senro#133). The record form, `path_to note`,
-  found an arm only for a record declared beside a `show` action, and a
-  scaffold keeps its record in the model's module. It goes, with the arms
-  `rest` wrote for it. A path is named by the route's name and its ids.
-- **The secret is found, not passed** (senro#134). An action is handed a
-  `web/request` that carries the app's secret beside the parsed request.
-  The secret is `pub secret` in the session module, which `routes/rest`
-  puts in each row of the route table, and `SENRO_SECRET` replaces it when
-  set. Twelve functions lose the argument. An app that keeps sessions and
-  declares no secret is refused at the call. A secret never rides in a
-  header, where an app that echoes headers would print it.
-- **Signing in is one call** (senro#134). `accounts/attempt` checks the
-  password, keeps the lock, counts wrong and right passwords, and answers
-  `signed`, `inactive`, `locked` or `wrong`. Whether an account may sign in
-  is a field, `active`, on the record the app builds, as Devise asks the
-  model. The pantry writes through `item/update`.
-
-Two fixes in kanso came out of building these: a module's own arm answers
-its bare call ahead of an import's twin (#2473), and a derived file puts
-its record types first (#2472). senro pins kanso d582d16c, which carries
-both (senro#136). PRINCIPLES.md gained the section the review found
-missing, "One way to do each thing" (senro#135).
-
-## 2026-11-12 — senro answers a component's action as its page (#2455)
-
-The last two items owed on #2455 are built. senro's design is cloud's (#2280), so the shape below is recorded here rather than put to the committee.
-
-Auth in the framework: `senro generate authentication` writes confirmation by mail and the unlock link (senro#137, #138, #139). `accounts` signs both links, an account signs in once its address is confirmed, and the wrong password that locks an account mails the link that unlocks it. A test reads the mail its requests queued with `visit/mailed`. The guides followed in #2480.
-
-Authorization at the page: a component's server action is now answered as the page it was posted from, as a provider call already was (senro#140). The page's script sends its path with the action. The server answers only from a page whose module leans on the component's, behind that page's sign-in, and only for a viewer its `admits` lets in. `derive kata/views` writes a `component` record into each server component's module, with the modules that lean on it, and an app lists them: `web/components routes [staple/component]`. That replaces `web/component act view`, which named every component's action and view by hand. The record's type is declared in the component's module, with no import, so a browser build of the module carries nothing of the server's. spec/serve/admitted acts on a tally from each page; with the check removed, its four refusals answer 200.
-
-Rows: senro's bench/pages moved in CI. server_records went from 344,151 to 344,207, server_data from 1,130,160 to 1,130,145, and server_html from 3,087,836 to 3,087,821; the browser rows held. The bench's component runs in the browser, so it gets no record. The likeliest cause is kata/views now importing `data`, which has not been isolated. No kanso row moved.
-
-Open: browser components still go through `browser/component act view`; giving them the same derived record is a small follow-up.
-
 ## 2026-11-12 — a literal applied as a function is refused where it is written (#2479)
 
 A list written across lines takes one element per line, so a line holding
@@ -1159,3 +1112,49 @@ shard, near two hours at the slowest pace seen. `a_nightly_that_skips_a_shard`
 anchors on the matrix's text and moves with it. With it applied,
 `the_matrix_numbers_its_shards_one_through_its_length` failed; restored, the
 spec passed.
+
+## 2026-12-22 — gavel: there is no error channel, and no `!`
+
+Ruled on #2570, over two sittings. Clay, 2026-12-15: "the more I think about
+it the more there's not even really any sense in the concept of exceptions",
+and of `!`: "you wouldn't want to have your web server just literally stop".
+On 2026-12-22 he settled it.
+
+**The ruling.** A failure is an ordinary value in a flat union, and dispatch
+handles it, the way `xs[i]` answers `none` and `10 / 0` answers
+`divide_by_zero`. These go, from the checker, every engine and the runtime:
+
+- `err`, the box's failure half, and failures passing through calls,
+  operators and patterns;
+- `.?` (rescue), `.!` (annotate) and the foreign-only rescue licence;
+- `xs[i]!`, `m[k]!` and the nine `pub fn ...!` in lib/.
+
+`os/exit` becomes an ordinary effect. IO failures are named types in the
+return union. A stack overflow and running out of memory stay hard aborts,
+outside the type system. The core has no `Ok`/`Err` or `Some`/`None`; a
+library may define its own.
+
+**Declined, not to be proposed again:** implicit bubbling in any form,
+built-in result wrappers, an operator that forwards a union across calls
+(`foo x y` with a failure in both has no answer that is not invented),
+ranking overlapping unions by size, and algebraic effect handlers.
+
+**Supersedes** 2026-10-26 "an err is born boxed", 2026-09-15 "the box is
+explicit, an err is a value, and a bare err halts where it lands", the bang
+half of 2026-09-03 "failures are for the exceptional", and 2026-11-01 "a
+server rescues its handler's failure in library code". What #2570 owes is
+listed there.
+
+**A correction.** My comments on #2570 said `7 / 0` stops the program, and
+proposed `infinity` and `not_a_number` as its answers. Both engines print
+"division by zero" and go on, as the 2026-08-10 gavel has it. The proposal is
+withdrawn.
+
+## 2026-12-22 — gavel: a build target declares which host effects exist
+
+Ruled on #2573. `native` and `browser` each declare the host capabilities
+they have, and reaching one a target lacks is a compile error. The runtime
+stubs that answer "the playground has no filesystem" go, and no failure union
+carries a member on account of a target. Modules that touch no host
+capability compile unchanged everywhere. Whether the refusal falls on the
+import or on what the entry reaches is open on the issue. It follows #2570.
