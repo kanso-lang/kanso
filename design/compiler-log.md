@@ -1155,7 +1155,7 @@ sixteen times the passes took four times the arena.
 `tests/accumulator_growth.rs` caught it. The licence now reads such an arm as
 answering what it was given. `a_list_written_in_place_is_not_copied` gained a
 rewind its loop never had, so
-`a_list_written_in_place_is_not_copied_beat_iters` goes from 0 to 4000, with
+`a_list_written_in_place_is_not_copied_beat_iters` goes from 0 to 4,000, with
 every allocation row where it was.
 
 A module checked alone still holds its field reads as field reads, where a
