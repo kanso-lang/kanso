@@ -20,35 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-12 — a browser component is listed by its record (senro#141)
-
-The follow-up the last entry left open. A server component was listed by
-the record `derive kata/views` writes into its module, and a browser
-component was named by hand, `browser/component planner/act planner/view`,
-under a name typed again in a map. kata now writes the record for every
-component, and a browser module lists them as an entry lists its server
-components: `browser/answer_pages [planner/component] views/rendered`.
-`browser/component` is gone. A browser component's record names no pages,
-since its actions never reach the server.
-
-The record names the one template that draws a component's state, so a
-component with two templates that bind actions is now refused on both
-sides, where only a server component was before.
-`spec/errors/component_drawn_by_two` is a browser counter with two such
-templates; senro's main checks it clean.
-
-Rows: senro's bench/pages moved. The first cut folded the list into a map
-before the module read its event and read about 7,000 instructions more on
-every browser row. Looking the component up when its event arrives, and
-recording no pages for it, brought them to browser_start 13,643 -> 16,873,
-browser_page 3,667,266 -> 3,670,780 and browser_act 115,229 -> 119,357, with
-server_data 1,130,145 -> 1,130,451 and server_html 3,087,821 -> 3,088,133.
-The derived code differs from main's only by the record and its type, and
-taking out `std/list` or `browser`'s own type left start-up where it was, so
-what remains is building a record of five fields where the module built one
-of two and a map. No kanso row moved. The site's views guide quotes the new
-lists, and the pin is d247faa.
-
 ## 2026-11-12 — gavel: the analysis, and no lint, carries a handed-out function's types (#2433)
 
 A function handed out as a value has its parameters sent to every type,
@@ -1159,3 +1130,18 @@ rose are `work_oneshot` by 714 to 9,830,829, `work_livebench` by 77 to
 `work_jsonbench` to 549,188,907, `work_widebench` to 28,551,552,
 `work_digestbench` to 2,960,376 and `work_readbench` to 4,434,737. The score
 rises.
+
+## 2026-12-22 — four `!` functions nobody needed are gone
+
+The second step of #2570. `math/round!`, `base64/decode!`, `text/to_float!`
+and `list/tie!` each called a plain function and failed where that one
+answers a value: `none` for the first three, and `list/broken_link` for the
+fourth. The only caller outside the tests was the Postgres sign-in in senro,
+which now takes the `none` in an arm (senro#202).
+
+The specs that covered them keep what they say about the plain forms. A
+fixture that needed a failure from a conversion gets it from `text/to_int!`,
+which stays for now with `text/slice!`, `json/decode!`, `os/read_file!`,
+`os/read_bytes!`, `xs[i]!`, `.?` and `.!`. Those have callers, and
+`text/slice!` a compiled path of its own, so each goes with the rewrite of
+its callers. The ratchet row that broke `math/round!` is removed with it.

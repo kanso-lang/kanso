@@ -1,5 +1,4 @@
 # RFC 4648's test vectors, both ways, and bytes that are not text.
-import "std/testing"
 import "std/text"
 
 fn there s
@@ -41,9 +40,3 @@ test_bytes_back = decode "AP/+P78=" == [0 255 254 63 191]
 test_a_ragged_group_is_none = decode "Zg=" == none
 
 test_a_stray_letter_is_none = decode "Z!==" == none
-
-ragged = "base64 comes in groups of four characters"
-
-test_a_ragged_group_says_why =
-  decoded = decode! "Zg="
-  testing/when_failed decoded (r -> r == ragged)

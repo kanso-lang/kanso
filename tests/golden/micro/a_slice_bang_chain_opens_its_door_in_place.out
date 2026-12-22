@@ -7,4 +7,4 @@ slice! takes a range inside the value, got 7 to 20
 43
 "ka" is not an integer
 5.0
-"" is not a number
+not a number

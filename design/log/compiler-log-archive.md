@@ -117870,3 +117870,32 @@ refuses a program the language says is wrong, so the floor is lowered by
 what it costs, under the rule for the language working as specified, as for
 #2473: 95.39104366 -> 95.39101636. No runtime row moved. The compiler page
 has a section for it, §303.
+
+## 2026-11-12 — a browser component is listed by its record (senro#141)
+
+The follow-up the last entry left open. A server component was listed by
+the record `derive kata/views` writes into its module, and a browser
+component was named by hand, `browser/component planner/act planner/view`,
+under a name typed again in a map. kata now writes the record for every
+component, and a browser module lists them as an entry lists its server
+components: `browser/answer_pages [planner/component] views/rendered`.
+`browser/component` is gone. A browser component's record names no pages,
+since its actions never reach the server.
+
+The record names the one template that draws a component's state, so a
+component with two templates that bind actions is now refused on both
+sides, where only a server component was before.
+`spec/errors/component_drawn_by_two` is a browser counter with two such
+templates; senro's main checks it clean.
+
+Rows: senro's bench/pages moved. The first cut folded the list into a map
+before the module read its event and read about 7,000 instructions more on
+every browser row. Looking the component up when its event arrives, and
+recording no pages for it, brought them to browser_start 13,643 -> 16,873,
+browser_page 3,667,266 -> 3,670,780 and browser_act 115,229 -> 119,357, with
+server_data 1,130,145 -> 1,130,451 and server_html 3,087,821 -> 3,088,133.
+The derived code differs from main's only by the record and its type, and
+taking out `std/list` or `browser`'s own type left start-up where it was, so
+what remains is building a record of five fields where the module built one
+of two and a map. No kanso row moved. The site's views guide quotes the new
+lists, and the pin is d247faa.
