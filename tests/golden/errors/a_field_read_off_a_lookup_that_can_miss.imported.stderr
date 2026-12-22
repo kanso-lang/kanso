@@ -1,0 +1,4 @@
+error[exhaustive]: this can be a none, and a none has no field `name` — resolve it here (module a_field_read_off_a_lookup_that_can_miss)
+  --> a_field_read_off_a_lookup_that_can_miss.kso:11:3
+  11 |   u.name
+         ^

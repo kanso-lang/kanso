@@ -157,10 +157,20 @@ fn after_backward _ _ _ (snake x0 x1 y0 y1)
 fn after_backward p vf d (backward vb)
   round p vf vb (d + 1)
 
+# How far a diagonal has got; one nobody has walked is at zero.
+fn at v k
+  or_zero v[k]
+
+fn or_zero none
+  0
+
+fn or_zero x
+  x
+
 fn start_x v d k
-  return v[k + 1] if k == 0 - d
-  return v[k - 1] + 1 if k == d
-  if (v[k - 1] < v[k + 1]) v[k + 1] (v[k - 1] + 1)
+  return at v (k + 1) if k == 0 - d
+  return at v (k - 1) + 1 if k == d
+  if (at v (k - 1) < at v (k + 1)) (at v (k + 1)) (at v (k - 1) + 1)
 
 fn forward_pass p vf vb d k
   return forward vf if k > d
@@ -173,7 +183,7 @@ fn forward_pass p vf vb d k
   back = delta - k
   odd = delta % 2 != 0
   reach = odd and back >= 1 - d and back <= d - 1
-  met = reach and x + vb[back] >= n
+  met = reach and x + at vb back >= n
   if met (absolute p x0 x (x0 - k) (x - k)) (forward_pass p vf2 vb d (k + 2))
 
 fn backward_pass p vf vb d k
@@ -187,7 +197,7 @@ fn backward_pass p vf vb d k
   ahead = delta - k
   even = delta % 2 == 0
   reach = even and ahead >= 0 - d and ahead <= d
-  met = reach and x + vf[ahead] >= n
+  met = reach and x + at vf ahead >= n
   flipped = absolute p (n - x) (n - x0) (m - x + k) (m - x0 + k)
   if met flipped (backward_pass p vf vb2 d (k + 2))
 

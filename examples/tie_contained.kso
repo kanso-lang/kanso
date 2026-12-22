@@ -14,8 +14,17 @@ fn home b:list/broken_link _
 fn home nodes label
   nodes[label]
 
+fn round_trip none
+  "nobody"
+
 fn round_trip n
   n.peer.peer.name
+
+fn hop none
+  "nobody"
+
+fn hop n
+  n.peer.name
 
 fn spin 0 acc
   acc
@@ -24,6 +33,6 @@ fn spin n acc
   spin (n - 1) (acc + length (round_trip (ping_pong "ping")))
 
 knot = ping_pong "ping"
-print "one hop: {knot.peer.name}"
+print "one hop: {hop knot}"
   .> (_ -> print "back home: {round_trip knot}")
   .> (_ -> print "two thousand more, all discarded: {spin 2000 0}")

@@ -118,7 +118,7 @@ fn bare_name name ""
   name
 
 fn bare_name name prefix
-  text/slice name (length prefix + 1) (length name)
+  or_name (text/slice name (length prefix + 1) (length name))
 
 fn told golden name before after worse
   arrow = arrow_of worse
@@ -178,3 +178,9 @@ fn key_line m
   "  {m.key}\n"
 
 pub play = started "origin/main"
+
+fn or_name none
+  ""
+
+fn or_name v
+  v

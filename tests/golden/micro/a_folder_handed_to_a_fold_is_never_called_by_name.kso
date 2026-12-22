@@ -31,7 +31,7 @@ import "std/list"
 import "std/text"
 
 fn put_step m e
-  put m "k" (m["k"] + e)
+  put m "k" (tally m["k"] + e)
 
 fn push_step l e
   push l e
@@ -50,9 +50,15 @@ pub play =
   again = list/fold [8] start push_step
   wide = list/fold ["y"] raw append_step
   twice = list/fold ["z"] raw append_step
-  one = (list/fold [1] held (m e -> put m "k" (m["k"] + e)))["k"]
-  ten = (list/fold [10] held (m e -> put m "k" (m["k"] + e)))["k"]
+  one = (list/fold [1] held (m e -> put m "k" (tally m["k"] + e)))["k"]
+  ten = (list/fold [10] held (m e -> put m "k" (tally m["k"] + e)))["k"]
   print "map: {first} {second}"
   print "list: {grown} {again}"
   print "bytes: {wide} {twice}"
   print "lambda: {one} {ten}"
+
+fn tally none
+  0
+
+fn tally v
+  v

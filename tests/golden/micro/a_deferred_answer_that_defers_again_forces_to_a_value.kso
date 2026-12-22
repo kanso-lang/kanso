@@ -18,7 +18,7 @@ fn found? _ _ true
   false
 
 fn found? xs at false
-  here = xs[at] > 3
+  here = over_three? xs[at]
   rest = any_over? xs (at + 1)
   either? here rest
 
@@ -31,3 +31,9 @@ fn keep acc x false
 pub play =
   print (keep [] "small" (any_over? [1 2 3] 1))
   print (keep [] "big" (any_over? [1 2 5] 1))
+
+fn over_three? none
+  false
+
+fn over_three? x
+  x > 3

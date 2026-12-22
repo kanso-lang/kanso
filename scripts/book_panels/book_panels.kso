@@ -334,7 +334,7 @@ fn unprefixed name _ false
   name
 
 fn unprefixed name prefix true
-  text/slice name (length prefix + 1) (length name)
+  or_empty (text/slice name (length prefix + 1) (length name))
 
 fn next_chapter names at drift write name raw said
   saved "{chapters}/{name}" raw said.text write
@@ -355,13 +355,8 @@ fn rebuilt raw found name dir files write
   stitched raw found 1 1 "" 0 "" name dir files write
 
 fn stitched raw found at from acc drift log name dir files write
-  stitching raw found at from acc drift log name dir files write
-    (at > length found)
-
-fn stitching raw _ _ from acc drift log _ _ _ _ true
-  outcome "{acc}{span_of raw from (length raw)}" drift log
-
-fn stitching raw found at from acc drift log name dir files write false
+  rest = span_of raw from (length raw)
+  return outcome "{acc}{rest}" drift log if at < 1 or at > length found
   p = found[at]
   m = p.m
   gap = span_of raw from (m.from - 1)
@@ -538,10 +533,16 @@ fn only _ false
   ""
 
 fn only hits true
-  hits[1]
+  or_empty hits[1]
 
 fn body_of files path
-  (list/to_list (list/select files (f -> f.path == path)))[1].body
+  body_in (list/find files (f -> f.path == path))
+
+fn body_in none
+  ""
+
+fn body_in f
+  f.body
 
 fn no_sample raw m _ _ _ _ _ true
   outcome (whole_of raw m) 0 ""
@@ -666,17 +667,10 @@ fn tokens_of line
   hits .> (found -> list/to_list (list/map found cut))
 
 fn painted toks at acc
-  painting toks at acc (at > length toks)
-
-fn painting _ _ acc true
-  acc
-
-fn painting toks at acc false
-  painted toks (at + 1) "{acc}{one_token toks at}"
-
-fn one_token toks at
-  t = toks[at]
-  classed toks at t.text (or_empty (text/slice t.text 1 1))
+  return acc if at < 1 or at > length toks
+  t = toks[at].text
+  one = classed toks at t (or_empty (text/slice t 1 1))
+  painted toks (at + 1) "{acc}{one}"
 
 fn classed _ _ t "\""
   highlight_string t
@@ -781,12 +775,7 @@ fn mark_ident toks at t
   before .> (b -> after .> (a -> decided t b a next))
 
 fn near toks at step
-  stepping toks at step (at < 1 or at > length toks)
-
-fn stepping _ _ _ true
-  ""
-
-fn stepping toks at step false
+  return "" if at < 1 or at > length toks
   here = toks[at].text
   trimmed_blank here .> (blank -> kept toks at step here (blank == ""))
 
@@ -797,12 +786,7 @@ fn kept _ _ _ here false
   here
 
 fn nth_text toks at
-  off_end toks at (at > length toks)
-
-fn off_end _ _ true
-  ""
-
-fn off_end toks at false
+  return "" if at < 1 or at > length toks
   toks[at].text
 
 fn trimmed_blank s
@@ -909,10 +893,16 @@ fn caret_only? line
   bare .> (b -> b == "" and in? line "^")
 
 fn carets line true
-  regexp/matches "\\^" line .> (hits -> caret_at line hits[1].from)
+  regexp/matches "\\^" line .> (hits -> caret_from line hits[1])
 
 fn carets line false
   escaped line
+
+fn caret_from line none
+  escaped line
+
+fn caret_from line hit
+  caret_at line hit.from
 
 fn caret_at line at
   before = or_empty (text/slice line 1 (at - 1))

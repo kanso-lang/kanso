@@ -509,7 +509,8 @@ fn compile_totals text
 # 3.88 MB. Any pool added after this belongs in this sum on the day it gets a
 # counter, not on the day something big enough to notice moves it.
 fn peak_of m
-  m["arena_peak_bytes"] + m["held_peak_bytes"] + m["perm_peak_bytes"]
+  arena = present m["arena_peak_bytes"]
+  arena + present m["held_peak_bytes"] + present m["perm_peak_bytes"]
 
 fn measured run work veins browser
   rp = [["run_peak_bytes" (peak_of run)]]
@@ -517,7 +518,8 @@ fn measured run work veins browser
   traffic = veins[2]
   held = veins[3]
   ent = veins[4]
-  both = ir["compile_instructions"] + ent["entry_instructions"]
+  module_route = present ir["compile_instructions"]
+  both = module_route + present ent["entry_instructions"]
   ci = [["compile_instructions" both]]
   ca = [["compile_allocs" traffic["compile_allocs"]]]
   cm = [["compile_peak_bytes" held["compile_peak_bytes"]]]
@@ -590,6 +592,7 @@ fn share now base t
   ratio = (c -> formula/ratio_of now base c)
   each = list/map t.counters (c -> formula/satisfaction (ratio c) sat)
   sats = list/to_list each
+  return 0.0 if length sats == 0
   list/sum sats / (1.0 * length sats) * t.weight
 
 # The one number: a weighted sum of per-term satisfaction, on a scale whose
@@ -624,7 +627,9 @@ fn score now base
 fn meta w_prod w_dev w_browser
   two = prod_share * saturated w_prod + dev_share * saturated w_dev
   weighted = two + browser_share * saturated w_browser
-  100.0 * weighted / saturated 1.0
+  whole = saturated 1.0
+  return 0.0 if whole == 0.0
+  100.0 * weighted / whole
 
 fn saturated w
   formula/saturated meta_satiation w
@@ -688,6 +693,7 @@ fn wider s width false
   zeroed "0{s}" width
 
 fn fixed_of units scale places
+  return "{units}" if scale == 0
   whole = units / scale
   frac = units - whole * scale
   "{whole}.{zeroed "{frac}" places}"
@@ -1006,14 +1012,14 @@ fn banked _ _ _ ""
   io/write_err unsaid .> (_ -> os/exit 2)
 
 fn banked base held value reason
-  fall = held["floor"] - value
+  fall = present held["floor"] - value
   paid base held value reason (fall > 0.01)
 
 fn paid _ _ _ _ true
   io/write_err unbought .> (_ -> os/exit 2)
 
 fn paid base held value reason false
-  units = math/round (value * 100)
+  units = present (math/round (value * 100))
   rounded = 1.0 * units / 100.0
   note = list/to_h [["floor" rounded] ["why" reason]]
   grown_history = push (history_of held) note
@@ -1044,8 +1050,8 @@ fn why _ true
   "initial model"
 
 fn why h false
-  latest = h[length h]
-  latest["why"]
+  latest = present h[length h]
+  present latest["why"]
 
 fn reported now base held value
   floor = present held["floor"]
@@ -1081,6 +1087,9 @@ fn sides now base
 fn moved? now base c
   base[c] != now[c]
 
+fn rose? now base c
+  present now[c] > present base[c]
+
 fn line_for now base name
   b = present base[name]
   c = present now[name]
@@ -1099,7 +1108,7 @@ fn marked pct false
 
 fn detailed now base
   changed = list/to_list (list/select counter_names (c -> moved? now base c))
-  worse = list/to_list (list/select counter_names (c -> now[c] > base[c]))
+  worse = list/to_list (list/select counter_names (c -> rose? now base c))
   lines = list/to_list (list/map changed (t -> line_for now base t))
   io/write (text/join lines "") .> (_ -> traded now base worse)
 
@@ -1123,12 +1132,20 @@ fn costed now base worse
 # divided by how many counters share that dimension — the mean is what the
 # dimension actually reads, so one counter carries its share of the move.
 fn cost_line now base name
-  d = dimension_of name
+  priced (dimension_of name) now base name
+
+# Every name here came out of a dimension, so each has one.
+fn priced none _ _ _
+  ""
+
+fn priced d now base name
   b = present base[name]
   c = present now[name]
+  sharing = length d.counters
+  return "" if sharing == 0
   best = formula/satisfaction 1.0 d.satiation
   gap = best - formula/satisfaction (formula/as_ratio b c) d.satiation
-  lost = 100.0 * d.weight * gap / (1.0 * length d.counters)
+  lost = 100.0 * d.weight * gap / (1.0 * sharing)
   cols = "{spaced (commas b) 12} -> {spaced (commas c) 12}"
   "  {left name 22} {cols}   costs {fixed lost 3} points\n"
 

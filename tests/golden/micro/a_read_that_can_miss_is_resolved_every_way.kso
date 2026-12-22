@@ -1,0 +1,66 @@
+# Each way a program settles a read that can miss, none of them refused
+# (#2580): a `none` arm, a test against none, a bound written where the read
+# is, a comparison, and text, where a none is spelled. A field that can hold a
+# none is settled the same ways, or by an arm above that names the none in it.
+import "std/os"
+
+type post
+  title
+  views
+
+# A tally's `views` is always a number. A read off a value whose type nobody
+# wrote is not refused for the none a post's can hold.
+type tally
+  views
+
+fn or_zero none
+  0
+
+fn or_zero n
+  n
+
+fn tested m k
+  n = m[k]
+  if (n != none) (n + 1) 0
+
+fn returned m k
+  n = m[k]
+  return 0 if n == none
+  n + 1
+
+fn bounded xs i
+  return 0 if i < 1 or i > length xs
+  xs[i] + 1
+
+fn viewed p
+  return 0 if p.views == none
+  p.views + 1
+
+fn doubled (post _ none)
+  0
+
+fn doubled (post _ n)
+  n * 2
+
+fn bumped t
+  t.views + 1
+
+fn told none
+  print "no port"
+
+fn told port
+  print "port {port}"
+
+pub play =
+  m = { "a":1 }
+  seen = post "a" m["a"]
+  unseen = post "b" m["b"]
+  print "{or_zero m["a"] + 1} {or_zero m["b"] + 1}"
+  print "{tested m "a"} {tested m "b"}"
+  print "{returned m "a"} {returned m "b"}"
+  print "{bounded [1 2] 2} {bounded [1 2] 3}"
+  print "{m["b"] == none} {m["b"] == 1} {m["b"]}"
+  print "{viewed seen} {viewed unseen}"
+  print "{doubled seen} {doubled unseen}"
+  print "{bumped (tally 6)}"
+  os/env "KANSO_DEFINITELY_UNSET_XYZ" .> told

@@ -5,8 +5,22 @@ import "std/path"
 # Where fetched trees live. The cache is keyed by name and sha, so two
 # versions of one hako coexist and a fetched tree is never mistaken for a
 # different one.
-pub fn cache_root set home
-  if (set == none) (path/join home ".hako") set
+pub cache_root = os/env "KANSO_HAKO" .> chosen_root
+
+fn chosen_root none
+  os/env "HOME" .> home_root
+
+fn chosen_root set
+  set
+
+fn home_root none
+  none
+
+fn home_root home
+  path/join home ".hako"
+
+# What a verb that needs the cache says when the machine names no place for it.
+pub homeless = "set HOME or KANSO_HAKO, so there is a place to keep a hako"
 
 pub fn at root name sha
   path/join root "{name}@{sha}"

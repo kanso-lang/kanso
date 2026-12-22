@@ -6,4 +6,4 @@ import "std/list"
 print (to_list (take (cycle [1 2 3]) 7))
 print (to_list (take (map naturals (x -> x * x)) 5))
 print (to_list (take (iterate 1 (x -> x * 2)) 6))
-print (first (select naturals (x -> 100 < x)))
+print "{first (select naturals (x -> 100 < x))}"

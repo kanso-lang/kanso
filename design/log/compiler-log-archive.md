@@ -117899,3 +117899,70 @@ taking out `std/list` or `browser`'s own type left start-up where it was, so
 what remains is building a record of five fields where the module built one
 of two and a map. No kanso row moved. The site's views guide quotes the new
 lists, and the pin is d247faa.
+
+## 2026-11-12 — gavel: the analysis, and no lint, carries a handed-out function's types (#2433)
+
+A function handed out as a value has its parameters sent to every type,
+because a value can be called with anything. A decoder whose position is
+then not known to be an int keeps its record on the heap for its direct
+callers too. Today the author's remedy is `p:int`, and nothing says it is
+missing. The issue offered two directions, and the committee took the first.
+
+**The lint is declined.** check.rs says kanso has no linter layer and refuses
+what a linter elsewhere would warn about. A program without the annotation is
+correct and only slower, so a refusal would refuse a program that runs.
+Knowing that an annotation would change the answer also needs inference to
+keep the direct callers' join apart from the value's, which is most of the
+fix.
+
+**Decision.** Inference keeps a handed-out group's types as its direct
+callers prove them, and the value's wrapper takes anything. Under the
+corpus-first gavel, the baseline lands first:
+`a_decoder_handed_out_without_an_annotation_boxes_every_read` is
+`a_decoder_handed_out_still_answers_its_callers_by_value` with `:int` taken
+off `at`. It pins `sh_rec=3200` and `allocs=57` against its twin's 512 and
+15, which is the issue's table. The fix scores as that fixture falling to its
+twin. No other golden moved, and welfare does not read the mem vein. The
+issue stays p3 because no benchmark pays this today (the measurement on
+#2433, 2026-11-11).
+
+**Copying the group does not reach it (measured the same day).** The
+cheapest form of the decision is a source pass beside `flat::flatten`. It
+copies a group that is both handed out and called from elsewhere, and sends
+every mention by value to the copy. Built that way, the pass chose `at` and
+the fixture still read `sh_rec=3200`. Inference joins a record type's fields
+over every place that builds one. The copy builds `read bs[p] (p + 1)` with a
+position of any type, so `read.next` widens, and `summed` hands that position
+back to the direct `at`. No other mem golden moved, so the copy would only add
+compile work, and it was not kept. What the fixture needs is for a function
+value's parameters to hold what is actually passed to it at the calls made
+through values, in place of every type. That is a flow analysis of function
+values.
+
+## 2026-11-12 — the dev tier stays at -O0 (measured)
+
+The dev tier compiles a program at `-O0` and links the cached optimized
+runtime. Its run of runbench costs three times the release build's, and
+`dev_run_instructions` has improved least of any term (+13% on its
+baseline). So I measured what optimizing the program module would buy, on
+runbench's dev `.ll` (main at a759d16b, this container, clang 19.1.1). The
+codegen column is the tool's own instructions on that one module.
+
+| pipeline | codegen | run |
+|---|---|---|
+| `clang -O0` (today) | 2,886,553,773 | 3,057,358,794 |
+| `clang -O1` | 14,923,691,533 | 1,847,473,765 |
+| `llc -O0` | 2,891,930,318 | 3,148,019,518 |
+| `opt -O1`, then `llc -O0` | 4,862,823,427 + 4,302,492,751 | 2,782,998,016 |
+| `opt` with sroa, early-cse, instcombine and simplifycfg, then `llc -O0` | 1,103,876,794 + 2,815,114,850 | 3,267,742,793 |
+| `llc -O1` (the same at `-O2`) | 7,474,749,318 | 2,365,328,093 |
+| `llc -O0 -fast-isel=false` | 3,511,909,510 | 3,350,254,256 |
+
+Most of what `-O1` buys comes from the backend: selection DAG and the greedy
+allocator in place of fast instruction selection. A middle-end-only pipeline
+recovers a fraction, and the short pass list makes the run slower. The
+cheapest pipeline that moves the run is the backend at `-O1`: 25% off the run
+for 2.6 times the codegen. At today's ratios that is about +0.007 on the
+development side from `dev run speed` against about -0.017 from `dev
+codegen`, whose satiation is 0.5. Plain `-O1` is worse, at -0.025. Under the
+weights as written the dev tier stays at `-O0`.

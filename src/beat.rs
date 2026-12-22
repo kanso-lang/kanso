@@ -1892,6 +1892,12 @@ fn expand_tail<'a>(e: &'a Expr, out: &mut Vec<&'a Expr>) {
     out.push(e);
 }
 
+/// Which parameter an arm answers, when answering it is all the arm does.
+fn handed_back(d: &crate::ast::FnDecl) -> Option<usize> {
+    let [Stmt::Expr(Expr::Ident(name, _, _))] = d.body.as_slice() else { return None };
+    d.params.iter().position(|p| matches!(p, Pattern::Var(v, _) if v == name))
+}
+
 /// Does this expression yield a value that holds no pointer? A list carries
 /// KValues, so licensing one to cross a rewind is only sound when nothing in
 /// it can point at storage the rewind frees. Answering syntactically is
@@ -1962,7 +1968,13 @@ fn scalar_elem(
                     if d.name == *n && d.params.len() == args.len() {
                         named = true;
                         let r = inference.returns[i];
-                        if r == 0 || r & !FAIL & !ELEM != 0 {
+                        // An arm that hands an argument straight back, as
+                        // `or_zero n` does beside its `none` arm, answers a
+                        // scalar when it was handed one.
+                        let handed = handed_back(d).is_some_and(|j| {
+                            scalar_elem(&args[j], program, own, decl, inference, decl_index)
+                        });
+                        if !handed && (r == 0 || r & !FAIL & !ELEM != 0) {
                             return false;
                         }
                     }

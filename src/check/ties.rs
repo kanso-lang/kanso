@@ -72,8 +72,7 @@ fn tie_calls<'a>(
     sites: &mut Vec<(&'a Expr, &'a std::sync::Arc<str>)>,
 ) {
     if let Expr::App { head, args, .. } = e {
-        let tied =
-            matches!(head.as_ref(), Expr::Ident(n, _, _) if n == "list/tie");
+        let tied = matches!(head.as_ref(), Expr::Ident(n, _, _) if n == "list/tie");
         if tied && args.len() == 2 {
             sites.push((e, file));
         }

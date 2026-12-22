@@ -160,6 +160,9 @@ fn obj_key_start cs c p acc
 
 # A key with nothing to undo goes straight on to the colon, without the
 # `parsed` record `parse_string` would build for `obj_key` to take apart.
+fn key_at cs p none acc
+  obj_key cs (plain_at cs p none) acc
+
 fn key_at cs p s:string acc
   q = p + 1 + length (text/bytes s)
   obj_key_end cs cs[q] q s acc

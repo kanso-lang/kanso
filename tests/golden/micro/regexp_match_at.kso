@@ -1,9 +1,21 @@
 import "std/regexp"
 
+fn ended none
+  "nowhere"
+
+fn ended m
+  "{m.to}"
+
+fn told none
+  "none"
+
+fn told m
+  "{ended m} groups {m.groups}"
+
 pub play =
   here = regexp/match_at "[a-z]+" "abc def" 1
   later = regexp/match_at "[a-z]+" "abc def" 4
   next = regexp/match_at "[a-z]+" "abc def" 5
-  print "at 1: {here.to}"
+  print "at 1: {ended here}"
     .> (_ -> print "at 4 (a space): {later}")
-    .> (_ -> print "at 5: {next.to} groups {next.groups}")
+    .> (_ -> print "at 5: {told next}")

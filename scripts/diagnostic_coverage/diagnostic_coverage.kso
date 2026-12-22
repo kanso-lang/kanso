@@ -478,10 +478,10 @@ fn out_file? name
   text/slice name (length name - 3) (length name) == ".out"
 
 fn kind_of pair
-  (text/split pair "\n")[1]
+  or_empty (text/split pair "\n")[1]
 
 fn message_of pair
-  (text/split pair "\n")[2]
+  or_empty (text/split pair "\n")[2]
 
 fn clipped s n
   shorter s n (length s > n)

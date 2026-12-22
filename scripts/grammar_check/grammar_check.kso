@@ -103,13 +103,14 @@ fn kept acc found
   as_match acc found (found["match"] == none)
 
 fn as_match acc found false
-  push acc (rule found["match"] found["name"] found["captures"] none)
+  matching = present found["match"]
+  push acc (rule matching found["name"] found["captures"] none)
 
 fn as_match acc found true
   as_span acc found (found["begin"] == none)
 
 fn as_span acc found false
-  push acc (rule found["begin"] found["name"] none found["end"])
+  push acc (rule (present found["begin"]) found["name"] none found["end"])
 
 fn as_span acc found true
   as_group acc found (found["patterns"] == none)
@@ -172,17 +173,17 @@ fn landed line rules i at acc _ none
   tried line rules (i + 1) at acc
 
 fn landed line rules _ at acc one m
-  spanned line rules at acc one m (one.ends == none)
+  spanned line rules at acc one m one.ends
 
-fn spanned line rules at acc one m true
+fn spanned line rules at acc one m none
   whole = present (text/slice line at (m.to - 1))
   grown = with_captures (with_whole acc one whole) one m
   paint line rules (past at m) grown
 
 # A span paints from its opener through its closer, which is what a reader
 # sees. Where the closer never arrives the line ends the run.
-fn spanned line rules at acc one m false
-  closing one.ends line m.to .> (stop -> closed line rules at acc one stop)
+fn spanned line rules at acc one m ends
+  closing ends line m.to .> (stop -> closed line rules at acc one stop)
 
 fn closed line rules at acc one stop
   whole = text/slice line at (stop - 1)
@@ -217,23 +218,20 @@ fn taller _ b false
   b
 
 fn with_whole acc one whole
-  named_scope acc whole one.paints (one.paints == none)
+  named_scope acc whole one.paints
 
-fn named_scope acc _ _ true
+fn named_scope acc _ none
   acc
 
-fn named_scope acc whole scope false
+fn named_scope acc whole scope
   push acc (painted whole scope)
 
 # A rule's captures are keyed by group number, so slot one is "1".
 fn with_captures acc one m
-  no_captures acc one m (one.captures == none)
-
-fn no_captures acc _ _ true
-  acc
-
-fn no_captures acc one m false
   each_capture acc one.captures m.groups 1
+
+fn each_capture acc none _ _
+  acc
 
 fn each_capture acc caps groups at
   capturing acc caps groups at (at > length groups)

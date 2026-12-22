@@ -124,7 +124,7 @@ fn read_count n _
   n
 
 fn named l
-  (text/split l "=")[1]
+  present (text/split l "=")[1]
 
 # The cost goldens are one `name=value` to a line, so a line is a pair.
 # A watched name with no line used to drop out of the row in silence, so a
@@ -254,7 +254,7 @@ fn asked argv
   os/run "git" argv
 
 fn head_line r
-  (text/split r.stdout "\n")[1]
+  present (text/split r.stdout "\n")[1]
 
 fn described line
   parts = text/split line " "

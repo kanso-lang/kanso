@@ -66,6 +66,9 @@ low <span class="o">=</span> <span class="f">cheapest</span> prices   <span clas
 total <span class="o">=</span> <span class="f">list/sum</span> prices  <span class="c"># the compiler may run them together</span>
 <span class="f">report</span> low total         <span class="c"># reads both, so it waits for both</span>
 
+<span class="k">fn</span> <span class="f">report</span> none _
+  <span class="f">print</span> <span class="s">"nothing to sell"</span>
+
 <span class="k">fn</span> <span class="f">report</span> low total
   <span class="f">print</span> <span class="s">"cheapest: <span class="i">{low}</span> yen / total: <span class="i">{total}</span> yen"</span></code></pre>
   <div class="code-output">
@@ -74,7 +77,7 @@ total <span class="o">=</span> <span class="f">list/sum</span> prices  <span cla
   </div>
 </div>
 
-<p>you never wrote an ordering between <code>low</code> and <code>total</code>, because there isn't one to write. the dependency graph is the schedule: <code>report</code> depends on both, so both finish before it starts, and nothing forces the two of them into a line. two lines with no dependency between them are free to overlap.</p>
+<p>you never wrote an ordering between <code>low</code> and <code>total</code>, because there isn't one to write. (<code>cheapest</code> answers <code>none</code> for an empty list, which is why <code>report</code> has an arm for one.) the dependency graph is the schedule: <code>report</code> depends on both, so both finish before it starts, and nothing forces the two of them into a line. two lines with no dependency between them are free to overlap.</p>
 
 <h2>order without data</h2>
 

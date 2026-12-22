@@ -20,73 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-12 — gavel: the analysis, and no lint, carries a handed-out function's types (#2433)
-
-A function handed out as a value has its parameters sent to every type,
-because a value can be called with anything. A decoder whose position is
-then not known to be an int keeps its record on the heap for its direct
-callers too. Today the author's remedy is `p:int`, and nothing says it is
-missing. The issue offered two directions, and the committee took the first.
-
-**The lint is declined.** check.rs says kanso has no linter layer and refuses
-what a linter elsewhere would warn about. A program without the annotation is
-correct and only slower, so a refusal would refuse a program that runs.
-Knowing that an annotation would change the answer also needs inference to
-keep the direct callers' join apart from the value's, which is most of the
-fix.
-
-**Decision.** Inference keeps a handed-out group's types as its direct
-callers prove them, and the value's wrapper takes anything. Under the
-corpus-first gavel, the baseline lands first:
-`a_decoder_handed_out_without_an_annotation_boxes_every_read` is
-`a_decoder_handed_out_still_answers_its_callers_by_value` with `:int` taken
-off `at`. It pins `sh_rec=3200` and `allocs=57` against its twin's 512 and
-15, which is the issue's table. The fix scores as that fixture falling to its
-twin. No other golden moved, and welfare does not read the mem vein. The
-issue stays p3 because no benchmark pays this today (the measurement on
-#2433, 2026-11-11).
-
-**Copying the group does not reach it (measured the same day).** The
-cheapest form of the decision is a source pass beside `flat::flatten`. It
-copies a group that is both handed out and called from elsewhere, and sends
-every mention by value to the copy. Built that way, the pass chose `at` and
-the fixture still read `sh_rec=3200`. Inference joins a record type's fields
-over every place that builds one. The copy builds `read bs[p] (p + 1)` with a
-position of any type, so `read.next` widens, and `summed` hands that position
-back to the direct `at`. No other mem golden moved, so the copy would only add
-compile work, and it was not kept. What the fixture needs is for a function
-value's parameters to hold what is actually passed to it at the calls made
-through values, in place of every type. That is a flow analysis of function
-values.
-
-## 2026-11-12 — the dev tier stays at -O0 (measured)
-
-The dev tier compiles a program at `-O0` and links the cached optimized
-runtime. Its run of runbench costs three times the release build's, and
-`dev_run_instructions` has improved least of any term (+13% on its
-baseline). So I measured what optimizing the program module would buy, on
-runbench's dev `.ll` (main at a759d16b, this container, clang 19.1.1). The
-codegen column is the tool's own instructions on that one module.
-
-| pipeline | codegen | run |
-|---|---|---|
-| `clang -O0` (today) | 2,886,553,773 | 3,057,358,794 |
-| `clang -O1` | 14,923,691,533 | 1,847,473,765 |
-| `llc -O0` | 2,891,930,318 | 3,148,019,518 |
-| `opt -O1`, then `llc -O0` | 4,862,823,427 + 4,302,492,751 | 2,782,998,016 |
-| `opt` with sroa, early-cse, instcombine and simplifycfg, then `llc -O0` | 1,103,876,794 + 2,815,114,850 | 3,267,742,793 |
-| `llc -O1` (the same at `-O2`) | 7,474,749,318 | 2,365,328,093 |
-| `llc -O0 -fast-isel=false` | 3,511,909,510 | 3,350,254,256 |
-
-Most of what `-O1` buys comes from the backend: selection DAG and the greedy
-allocator in place of fast instruction selection. A middle-end-only pipeline
-recovers a fraction, and the short pass list makes the run slower. The
-cheapest pipeline that moves the run is the backend at `-O1`: 25% off the run
-for 2.6 times the codegen. At today's ratios that is about +0.007 on the
-development side from `dev run speed` against about -0.017 from `dev
-codegen`, whose satiation is 0.5. Plain `-O1` is worse, at -0.025. Under the
-weights as written the dev tier stays at `-O0`.
-
 ## 2026-11-12 — gavel: senro ships as releases
 
 Asked whether every senro change was on the site, the audit found the guides
@@ -1113,11 +1046,23 @@ The endpoints lose `deliberate_exit` and `k_exit_status`, which picked an
 exit out of the failures. `scripts/effects_differential` compares 26
 arrangements of effects and an exit across the engines, and none differ.
 
-Two size goldens moved here, and CI measures the instruction rows. The
-runtime gains the effect and every benchmark's machine code carries it, so
-`text` rises by 128 bytes in each of the fourteen, 6,039,625 to 6,041,417
+The runtime gains the effect and every benchmark's machine code carries it,
+so `text` rises by 128 bytes in each of the fourteen, 6,039,625 to 6,041,417
 over all of them. The decoder and seven other programs emit three lines
 fewer.
+
+The instruction rows are CI's. The interpreter's corpus falls by 149,950 to
+740,967,733 and the release build by 101,792 to 319,719,848. The compiler
+has one more builtin to know, and its rows rise by thousandths of a percent:
+`compile_instructions` to 22,865,108, `entry_instructions` to 120,396,844,
+`library_instructions` to 64,309,189, `emit_instructions` to 5,637,047,
+`browser_compile_instructions` to 413,033,476 and `browser_run_instructions`
+to 100,345,688. The programs move by a few instructions each way. Those that
+rose are `work_oneshot` by 714 to 9,830,829, `work_livebench` by 77 to
+938,505,485, `work_runbench_dev` by 29 to 3,057,342,312, and by 21 each
+`work_jsonbench` to 549,188,907, `work_widebench` to 28,551,552,
+`work_digestbench` to 2,960,376 and `work_readbench` to 4,434,737. The score
+rises.
 
 ## 2026-12-22 — four `!` functions nobody needed are gone
 
@@ -1133,3 +1078,148 @@ which stays for now with `text/slice!`, `json/decode!`, `os/read_file!`,
 `os/read_bytes!`, `xs[i]!`, `.?` and `.!`. Those have callers, and
 `text/slice!` a compiled path of its own, so each goes with the rewrite of
 its callers. The ratchet row that broke `math/round!` is removed with it.
+
+## 2026-12-22 — a `none` that nothing takes is refused where it arrives
+
+The first part of #2580. The 2026-07-24 ruling made a value arriving where
+no arm accepts it a compile error, and the check behind it asked only about
+calls written in place: `length (text/slice t 2 9)` was refused, and
+`xs[1] + 1`, `os/env "X" .> greet` and a read bound to a name two lines
+earlier were not. Each stopped the program at run time instead.
+
+Inference now carries the none itself. A bit beside `NONE` says the none is
+known to have come from somewhere: a read nothing bounds, a conversion that
+can miss, an unset variable. It follows the value through a binding, a
+call's answer, a `.>` and a record's field, and it goes where a `none` arm, a
+test against `none`, or a bound on the index has settled it. Where one still
+arrives at an operator, a builtin or a group with no `none` arm, the program
+is refused at the argument. `==`, `!=` and text take one, as before.
+
+Reading a field of the none itself, `u.name` where `u` is a lookup that found
+nothing, is still the runtime's sentence. Refusing it names about 75 more
+places here and in senro, and it follows as its own change.
+
+Two cases are left to run time, since a none there is possible and not known.
+`put` on a value that may be a map or a list answers none only for the list.
+And a field read off a value whose type nobody wrote is refused when every
+record with a field of that name can hold a none, so another type's empty
+field never refuses the program. A pattern that takes a record apart asks
+nothing, because an arm above it may have taken the none.
+
+What it found, in programs that passed every test they had:
+
+- kq answered `kq .missing` with a runtime error where jq prints `null`, and
+  compared a byte that was not there for a path cut off inside an index
+  (kq#252).
+- senro's sign-in stopped with a runtime error on a stored digest whose
+  rounds were not a number, and on a passkey whose key map had a null key
+  (senro#203).
+- `kanso install` and `kanso update` stopped with a runtime error on a machine
+  that sets neither `HOME` nor `KANSO_HAKO`. They say which to set.
+
+The rest were reads their program had bounded some way the compiler cannot
+see. The library, the scripts, the benchmarks, the book and the examples say
+what each one means, mostly through an `or_zero` or an `or_empty` with two
+arms.
+
+An `or_empty` was wrong in one of those places. `kanso list` read an unset
+`KANSO_HAKO_REMOTE` as an empty address, where the none had meant GitHub, and
+called every pin unreachable. Every test of the listing set the variable, and
+the book's samples in CI caught it.
+`a_name_is_asked_for_at_github_when_no_remote_is_set` now holds the default.
+
+That helper also cost a loop its rewind. `put m "k1" (or_zero m["k1"] + n)` stores
+a number wherever `m["k1"] + n` does, and the licence that rewinds the arena
+between passes could not see through an arm that hands its argument back, so
+sixteen times the passes took four times the arena.
+`tests/accumulator_growth.rs` caught it. The licence now reads such an arm as
+answering what it was given. `a_list_written_in_place_is_not_copied` gained a
+rewind its loop never had, so
+`a_list_written_in_place_is_not_copied_beat_iters` goes from 0 to 4,000, with
+every allocation row where it was.
+
+A module checked alone still holds its field reads as field reads, where a
+whole program holds getter calls, and the two routes gave one program two
+verdicts. Both now ask the records that have the field.
+`check_gives_a_library_and_its_entry_one_verdict_on_a_field_read` holds each
+verdict, the accepting one and the refusing one.
+
+The rows are CI's, and the moves are from the entry above. The compiler
+carries one more bit through every binding, call and field, and
+`compile_instructions` rises by 211,830 to 23,076,938, `emit_instructions` by
+18,497 to 5,655,544, `compile_allocs` by 39 to 13,547 and
+`browser_compile_instructions` by 738,064 to 413,771,540. The two larger
+compiles fall, `entry_instructions` by 205,054 to 120,191,790 and
+`library_instructions` by 74,186 to 64,235,003. The corpus those rows compile
+gained seven lines of arms as well, and nothing here separates its share. The
+benchmark that both interpreters run was given its arms, and `interp_instructions` rises by
+1,279,455 to 742,247,188 and `browser_run_instructions` by 24,033 to
+100,369,721. The compiled programs fall: `work_runbench` by 1,080,997 to
+1,058,680,607, `work_runbench_dev` by 7,186,404 to 3,050,155,908 and
+`work_jsonbench` by 1,640,067 to 547,548,840.
+
+The front end visits 30 more declarations on that corpus, `front_end_visits`
+to 6,900, and holds 3,771 bytes more at its widest, `compile_peak_bytes` to
+550,597. The interpreter holds 10,420 fewer, `interp_peak_bytes` to
+1,491,345. The library's arms add machine code to the programs that read
+JSON, 1,344 bytes in each of three, and `runbench` loses 2,064, so `text`
+lands on 6,043,401. The decoder is written in 72 more lines:
+`emitted_lines` 14,308, `emitted_calls` 1,534 and `emitted_branches` 1,314.
+The other programs together come to `emitted_other_lines` 186,469,
+`emitted_other_calls` 22,382 and `emitted_other_branches` 19,908. The score
+rises.
+
+## 2026-12-22 — a field read off a none is refused
+
+`u.name`, where `u` is a lookup that found nothing, checked clean and stopped
+the program at run time. The check had left it out on purpose: a program run
+directly was asked before its field reads became getter calls and an imported
+one after, so the same line would have been refused through an import and run
+direct. #2582 made both routes read a field alike, and that reason went with
+it.
+
+A none known to arrive at a field read is refused at the value being read:
+"this can be a none, and a none has no field `name`". An index a guard
+bounds, or a name tested against `none` first, is settled as it is before an
+operator. A read off a parameter is not asked, because the call that hands
+the parameter a none has to answer for it.
+
+About 75 reads here and in senro's `pg` needed an answer, and none was a bug
+on its own. Most were loops that dispatched on `at > length xs` as a bool and
+indexed in the second arm. They return early on the bound instead, and lose
+an arm apiece. `list/find`, which answers the element or a none, replaced a
+select, a copy and an index in two places.
+
+## 2026-12-22 — gavel: a division by zero is handled, or it does not compile
+
+Clay, 2026-12-22: "of course something today makes you deal with division by
+zero. if you get back that value and there's not any handler that receives it,
+that would be a compiler error." It had been put to him as an open question
+and was not one: it is the ruling of 2026-07-24, that a value arriving where
+no arm accepts it is a compile error, asked of what `/` answers. The compiler
+did not enforce it. `share 100 0 + 1` checked clean and stopped at run time.
+
+A division whose divisor may be zero now carries that fact the way a lookup
+carries its none, through bindings, calls, fields and `.>`. Handed to an
+operator, a field read, a function or a builtin that takes no text, it is
+refused: "this can be a `divide_by_zero` and `+` does not take one". An arm
+for `divide_by_zero`, for `math_failure` above it or for `string` above that
+takes it. A bare name and `_` do not, as they do not take a none. Printing one,
+comparing it with `==` and returning it are all left alone.
+
+The compiler leaves out a division whose divisor it can show is not zero: a
+number worked out from literals and constants, a length plus one, the length
+of a constant list, a value a guard or an `if` tested, or a parameter whose
+zero an arm above takes. A literal `0` takes no `0.0`, so a parameter written
+`b:float64` is not excused by that arm. A bare `b` is, and a `0.0` that
+reaches it still stops at run time: an arm that divides there has to say
+`b == 0`, which holds of both. Two floats that are each not zero
+can still multiply to `0.0`, so a product is excused only where one side is
+one or more.
+
+Thirty-one places in the tree needed an answer: twenty-four in scripts, two in
+benchmarks, one in an example and four in fixtures. No library module was
+among them. Three of the fixtures pinned the run-time failure this refuses.
+They reach it through a list now, which forgets what it was handed. The two
+benchmarks drain a map by `i * 7919 % n + 1` and return early where `n` is
+zero.

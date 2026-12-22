@@ -16,6 +16,12 @@ fn tag m k
   put m k [m]
 
 fn bump m k
-  put m k (m[k] + 1)
+  put m k (tally m[k] + 1)
 
 pub play = print "{two 0} {each [0 7]} {tag {"a":1} "b"} {bump {"a":1} "a"}"
+
+fn tally none
+  0
+
+fn tally v
+  v

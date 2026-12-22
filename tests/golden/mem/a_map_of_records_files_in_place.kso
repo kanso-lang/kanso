@@ -22,4 +22,6 @@ fn filed m n i
 
 pub play =
   m = filed {} 4000 4000
-  print "{length m} {m[3].hits} {m[3].items[1]} {length m[19].items}"
+  third = or_bucket m[3]
+  last = or_bucket m[19]
+  print "{length m} {third.hits} {third.items[1]} {length last.items}"

@@ -231,12 +231,7 @@ fn counted n
   "{n} findings"
 
 fn spelled found at acc
-  telling found at acc (at > length found)
-
-fn telling _ _ acc true
-  acc
-
-fn telling found at acc false
+  return acc if at < 1 or at > length found
   f = found[at]
   where = "  {f.page}:{f.line}  {f.family}\n"
   spelled found (at + 1) "{acc}{where}    {clipped f.quote}\n"

@@ -2,9 +2,12 @@
 # `if a b false`, `a or b` is `if a true b`. the right side defers
 # exactly as an if branch does, so short-circuit is the semantics, not
 # a special case — the untaken side never runs.
+fn endless n
+  endless (n + 1)
+
 fn brewable? temp
   60 < temp and temp < 85
 
 print "{brewable? 72} {brewable? 95}"
   .> (_ -> print "{2 < 1 or 1 < 2}")
-  .> (_ -> print "{2 < 1 and 1 / 0 < 9}")
+  .> (_ -> print "{2 < 1 and endless 0}")

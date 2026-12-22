@@ -15,6 +15,7 @@ fn noted acc one false
   list/concat acc [one]
 
 fn gathered acc at
+  return acc if at < 1 or at > length strs
   seen = strs[at]
   made = "{seen.why}"
   noted acc made false

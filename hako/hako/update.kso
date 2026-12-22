@@ -4,7 +4,8 @@ import "std/os"
 
 # `kanso update` — walk tags forward and rewrite the lock. A release is the
 # only thing it walks to; a pin that is not a release stays where it is,
-# which is the dev-sha discipline made structural.
+# which is the dev-sha discipline made structural. `only` names the one pin to
+# walk, and "" walks them all.
 pub fn updating dir only
   os/read_file! "{dir}/hako.lock" .> (text -> opened dir only (parse text))
 
@@ -14,13 +15,12 @@ fn opened dir only pins
 
 fn asked dir only pins
   named = list/find pins (p -> p.name == only)
-  if (only == none) (settings dir only pins) (checked dir only pins named)
+  if (only == "") (settings dir only pins) (checked dir only pins named)
+
+fn checked _ only _ none
+  refused "`{only}` is not in hako.lock"
 
 fn checked dir only pins named
-  missing = refused "`{only}` is not in hako.lock"
-  if (named == none) missing (walkable dir only pins named)
-
-fn walkable dir only pins named
   stuck = refused (held_reason only named.tag)
   if (release? named.tag) (settings dir only pins) stuck
 
@@ -31,13 +31,13 @@ fn held_reason only tag
   "`{only}` is pinned to `{tag}`, {walks} — {advice}, {drop}"
 
 fn settings dir only pins
-  os/env "KANSO_HAKO" .> (set -> homed dir only pins set)
+  cache_root .> (root -> remoted dir only pins root)
 
-fn homed dir only pins set
-  os/env "HOME" .> (home -> remoted dir only pins (cache_root set home))
+fn remoted _ _ _ none
+  refused homeless
 
 fn remoted dir only pins root
-  start = (origin -> walked dir only pins root origin "" "" "")
+  start = (set -> walked dir only pins root (base set) "" "" "")
   os/env "KANSO_HAKO_REMOTE" .> start
 
 fn walked dir only pins root origin lines moved held
@@ -66,7 +66,7 @@ fn speakable p
   if (p.protocol == "git") (io/write "") bad
 
 fn resolved p only root origin
-  mine = only == none or only == p.name
+  mine = only == "" or only == p.name
   a_release = release? p.tag
   interim = mine and not a_release
   if (mine and a_release) (forward p root origin) (kept p interim)
@@ -79,11 +79,10 @@ fn kept p interim
 fn forward p root origin
   newest origin p.name .> (found -> taken p root origin found)
 
-fn taken p root origin found
-  stay = kept p false
-  if (found == none) stay (moved_to p root origin found)
+fn taken p _ _ none
+  kept p false
 
-fn moved_to p root origin found
+fn taken p root origin found
   return kept p false if length found < 2
   row = "{p.name} {found[1]} {found[2]} {p.protocol}\n"
   note = if (found[1] == p.tag) "" "  {p.name} {p.tag} -> {found[1]}\n"

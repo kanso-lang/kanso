@@ -107,7 +107,13 @@ fn key_of l
 
 fn value_of l
   parts = text/split l "="
-  parts[2]
+  or_empty parts[2]
+
+fn or_empty none
+  ""
+
+fn or_empty value
+  value
 
 fn value_for lines key
   hit = list/to_list (list/select lines (l -> key_of l == key))
@@ -283,7 +289,7 @@ fn scanned j here src
   pieces = text/split src marker
   rest = list/to_list (list/drop pieces 1)
   seen = page (basename here) (verb_for j.write)
-  list/fold rest (sweep 0 "" pieces[1]) (s c -> tagged s c j seen)
+  list/fold rest (sweep 0 "" (present pieces[1])) (s c -> tagged s c j seen)
 
 fn verb_for true
   "rewrote"

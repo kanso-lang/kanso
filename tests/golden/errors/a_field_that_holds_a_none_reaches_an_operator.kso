@@ -1,0 +1,13 @@
+# A record keeps the none it was built with, so reading the field answers one
+# (#2580).
+type post
+  title
+  views
+
+fn made m
+  post m["title"] m["views"]
+
+fn viewed p
+  p.views + 1
+
+pub play = print "{viewed (made {})}"

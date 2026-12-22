@@ -1,0 +1,4 @@
+error[exhaustive]: this can be a none and `+` does not take one — resolve it here (module a_field_that_holds_a_none_reaches_an_operator)
+  --> a_field_that_holds_a_none_reaches_an_operator.kso:11:4
+  11 |   p.views + 1
+          ^

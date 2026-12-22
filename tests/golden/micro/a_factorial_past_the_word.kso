@@ -23,7 +23,7 @@ fn powers acc 0
   acc
 
 fn powers acc n
-  powers (push acc (list/last acc * 2)) (n - 1)
+  powers (push acc (tail_of (list/last acc) * 2)) (n - 1)
 
 fn kind n:int
   "an int {n}"
@@ -41,3 +41,9 @@ pub play = print "{fact 100}"
   .> (_ -> print "{kind (fact 30)} {kind 2.5}")
   .> (_ -> print "{math/sqrt (fact 30)} {fact 25 / 2.0}")
   .> (_ -> print "{fact 25 / fact 23} {fact 25 % 1000000007}")
+
+fn tail_of none
+  0
+
+fn tail_of v
+  v

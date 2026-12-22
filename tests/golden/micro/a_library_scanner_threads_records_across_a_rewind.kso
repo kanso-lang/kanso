@@ -24,8 +24,21 @@ fn shifted s 0
   s
 
 fn shifted s n
-  head = cell n (s[1].mark + n * 7 % 97)
+  head = cell n (mark_of s[1] + n * 7 % 97)
   shifted [head s[1] s[2] s[3] s[4] s[5] s[6] s[7]] (n - 1)
+
+# The window is always eight wide, so the empty arms never run.
+fn mark_of none
+  0
+
+fn mark_of c
+  c.mark
+
+fn tag_of none
+  0
+
+fn tag_of c
+  c.tag
 
 nil = cell 0 0
 
@@ -33,4 +46,4 @@ zeros = [nil nil nil nil nil nil nil nil]
 
 final = shifted zeros 400
 
-pub play = print "{final[8].tag} {final[8].mark} {final[1].mark}"
+pub play = print "{tag_of final[8]} {mark_of final[8]} {mark_of final[1]}"

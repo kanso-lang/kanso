@@ -2698,11 +2698,7 @@ fn unparseable_conversion(name: &str, args: &[Expr], diags: &mut Vec<Diagnostic>
     let refuses = bare == "to_int!"
         && (text.contains('_') || text.trim().parse::<num_bigint::BigInt>().is_err());
     if refuses {
-        diags.push(Diagnostic::new(
-            "value",
-            format!("{text:?} is not an integer"),
-            *span,
-        ));
+        diags.push(Diagnostic::new("value", format!("{text:?} is not an integer"), *span));
     }
 }
 

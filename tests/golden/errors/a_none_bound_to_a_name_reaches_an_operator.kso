@@ -1,0 +1,6 @@
+# The read is written on one line and the operator on the next (#2580).
+fn doubled m k
+  n = m[k]
+  n * 2
+
+pub play = print "{doubled { "a":1 } "b"}"

@@ -6,7 +6,7 @@ import "std/text"
 # decides. A finite float rounds half away from zero and an int answers
 # itself. Until 2026-09-29 every engine answered 0 for NaN and the ends of
 # int64 for the infinities.
-big = text/to_float "inf"
+big = float (text/to_float "inf")
 
 fn show x
   "{math/round x}"
@@ -14,3 +14,9 @@ fn show x
 shown = "{show (0.0 - big)} {show big} {show (big - big)} {show 2.5} {show 7}"
 
 pub play = print shown
+
+fn float none
+  0.0
+
+fn float v
+  v

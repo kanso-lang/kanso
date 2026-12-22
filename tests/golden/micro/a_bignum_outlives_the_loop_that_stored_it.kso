@@ -7,7 +7,7 @@ fn tripled 0 m
 
 fn tripled n m
   junk = "k{n % 17}"
-  tripled (n - 1) (put m "k" (m["k"] * 3 + length junk))
+  tripled (n - 1) (put m "k" (tally m["k"] * 3 + length junk))
 
 fn powers 0 _ xs
   xs
@@ -27,3 +27,9 @@ fn shown m xs
   "{length f} {m["k"]} {xs[70]} {length xs}"
 
 pub play = print (shown (tripled 60 { "k":1 }) (powers 70 1 []))
+
+fn tally none
+  0
+
+fn tally v
+  v

@@ -52,6 +52,9 @@ import "std/text"
 type slot
   path
 
+fn path_key none
+  "nowhere"
+
 fn path_key path
   text/join path "."
 
@@ -76,10 +79,11 @@ fn kanso_in(dir: &std::path::Path, args: &[&str]) -> std::process::Output {
         .expect("kanso binary runs")
 }
 
-/// A field read hands a slice that can be a none to a function with no none
-/// arm. The module route checks before field reads become getter calls and
-/// the entry route after, and the none question answered differently on
-/// each. Watched red: `check lib` said ok and `check main.kso` refused.
+/// A field read hands a slice that can be a none to a function. The module
+/// route checks before field reads become getter calls and the entry route
+/// after, and the none question answered differently on each. Watched red:
+/// without `path_key`'s none arm, `check lib` said ok and `check main.kso`
+/// refused.
 #[test]
 fn check_gives_a_library_and_its_entry_one_verdict_on_a_field_read() {
     let dir = std::env::temp_dir().join("kanso-verbs-agree-field");
@@ -100,4 +104,14 @@ fn check_gives_a_library_and_its_entry_one_verdict_on_a_field_read() {
         String::from_utf8_lossy(&entry.stderr)
     );
     assert_eq!(String::from_utf8_lossy(&run.stdout), "[\"a.b\"]\n");
+
+    // And without the arm, both refuse the same read.
+    let armless = FIELD_LIBRARY.replace("fn path_key none\n  \"nowhere\"\n\n", "");
+    std::fs::write(dir.join("lib/lib.kso"), armless).expect("the library writes");
+    for target in ["lib", "main.kso"] {
+        let refused = kanso_in(&dir, &["check", target]);
+        let said = String::from_utf8_lossy(&refused.stderr);
+        assert!(said.contains("`path_key` has no arm for it"), "{target}: {said}");
+        assert!(!refused.status.success(), "{target} is refused");
+    }
 }

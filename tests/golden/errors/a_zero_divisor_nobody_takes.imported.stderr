@@ -1,0 +1,28 @@
+error[exhaustive]: this can be a `divide_by_zero` and `-` does not take one — resolve it here (module a_zero_divisor_nobody_takes)
+  --> a_zero_divisor_nobody_takes.kso:15:9
+  15 |   total % people - 1
+               ^
+error[exhaustive]: this can be a `divide_by_zero` and `doubled` has no arm for it — resolve it here, or give `doubled` a `divide_by_zero` arm (in a_zero_divisor_nobody_takes.kso) (module a_zero_divisor_nobody_takes)
+  --> a_zero_divisor_nobody_takes.kso:25:20
+  25 |   print "{doubled (share a b)}"
+                          ^
+error[exhaustive]: this can be a `divide_by_zero` and `+` does not take one — resolve it here (module a_zero_divisor_nobody_takes)
+  --> a_zero_divisor_nobody_takes.kso:26:22
+  26 |     .> (_ -> print "{share a b + 1} {left a b} {each < 3}")
+                            ^
+error[exhaustive]: this can be a `divide_by_zero` and `<` does not take one — resolve it here (module a_zero_divisor_nobody_takes)
+  --> a_zero_divisor_nobody_takes.kso:26:49
+  26 |     .> (_ -> print "{share a b + 1} {left a b} {each < 3}")
+                                                       ^
+error[exhaustive]: this can be a `divide_by_zero` and `told` has no arm for it — resolve it here, or give `told` a `divide_by_zero` arm (in a_zero_divisor_nobody_takes.kso) (module a_zero_divisor_nobody_takes)
+  --> a_zero_divisor_nobody_takes.kso:27:26
+  27 |     .> (_ -> print (told each))
+                                ^
+error[exhaustive]: this can be a `divide_by_zero` and `doubled` has no arm for it — resolve it here, or give `doubled` a `divide_by_zero` arm (in a_zero_divisor_nobody_takes.kso) (module a_zero_divisor_nobody_takes)
+  --> a_zero_divisor_nobody_takes.kso:28:41
+  28 |     .> (_ -> print "{doubled (whole a b).size}")
+                                               ^
+error[exhaustive]: this can be a `divide_by_zero`, which has no field `size` — resolve it here (module a_zero_divisor_nobody_takes)
+  --> a_zero_divisor_nobody_takes.kso:29:25
+  29 |     .> (_ -> print "{(a / b).size}")
+                               ^

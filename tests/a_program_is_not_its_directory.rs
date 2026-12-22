@@ -38,7 +38,9 @@ fn peak_under(where_it_sits: &str) -> u64 {
         "pub fn churn 0 acc\n  acc\n\n\
          pub fn churn n acc\n  \
          junk = [n (n + 1) (n + 2) (n + 3) (n + 4) (n + 5) (n + 6) (n + 7)]\n  \
-         churn (n - 1) [(acc[1] + junk[2]) (acc[2] + junk[7])]\n",
+         churn (n - 1) [(added acc 1 junk 2) (added acc 2 junk 7)]\n\n\
+         fn added a i b j\n  or_zero a[i] + or_zero b[j]\n\n\
+         fn or_zero none\n  0\n\nfn or_zero n\n  n\n",
     )
     .expect("the loop writes");
     std::fs::write(pkg.join("main.kso"), "import \"./churn\"\n\nprint (churn/churn 20000 [0 0])\n")

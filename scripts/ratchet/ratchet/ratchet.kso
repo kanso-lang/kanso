@@ -231,8 +231,13 @@ fn host_bound? gate
   list/any? host_bound (e -> e.gate == gate)
 
 fn why_bound gate
-  found = list/to_list (list/select host_bound (e -> e.gate == gate))
-  found[1].why
+  reason_of (list/find host_bound (e -> e.gate == gate))
+
+fn reason_of none
+  ""
+
+fn reason_of e
+  e.why
 
 rows = list/concat rows_a (list/concat rows_b (list/concat rows_c rows_d))
 
@@ -1032,7 +1037,7 @@ fn second given fallback
   beyond given fallback (length given > 1)
 
 fn beyond given _ true
-  given[2]
+  present given[2]
 
 fn beyond _ fallback false
   fallback
@@ -1041,7 +1046,7 @@ fn third given fallback
   past given fallback (length given > 2)
 
 fn past given _ true
-  given[3]
+  present given[3]
 
 fn past _ fallback false
   fallback
@@ -1050,7 +1055,7 @@ fn fourth given fallback
   further given fallback (length given > 3)
 
 fn further given _ true
-  given[4]
+  present given[4]
 
 fn further _ fallback false
   fallback

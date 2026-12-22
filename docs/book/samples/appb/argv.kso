@@ -3,4 +3,10 @@ import "std/os"
 fn first xs
   xs[1]
 
-os/args .> first .> print
+fn told none
+  print "no argument"
+
+fn told arg
+  print arg
+
+os/args .> first .> told

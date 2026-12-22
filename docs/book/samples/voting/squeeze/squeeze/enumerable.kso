@@ -1,7 +1,16 @@
 import "std/list"
 
 fn argmax list
-  fold (range (length list)) 1 (b i -> if (list[b] < list[i]) i b)
+  fold (range (length list)) 1 (b i -> if (at list b < at list i) i b)
+
+fn at xs i
+  or_zero xs[i]
+
+fn or_zero none
+  0
+
+fn or_zero x
+  x
 
 fn range n
   range_to n 1 []

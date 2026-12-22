@@ -4,20 +4,23 @@ import "std/text"
 
 # Where a name is fetched from. The tests point this at a directory of
 # repositories, which is what lets them run without a network.
-pub fn base set
-  if (set == none) "https://github.com/" set
+pub fn base none
+  "https://github.com/"
 
-pub fn url set name
+pub fn base set
+  set
+
+pub fn url origin name
   parts = text/split name "/"
   return err "a hako is named owner/repo" if length parts < 2
-  "{base set}{parts[1]}/{parts[2]}"
+  "{origin}{parts[1]}/{parts[2]}"
 
 # The highest release the remote publishes, as `[tag sha]` — update needs
 # both, and a tag without the commit it named is not something to lock. A
 # remote that cannot be reached and one that publishes no release both answer
 # none: neither says anything about whether the pin in the lock is behind.
-pub fn newest set name
-  os/run "git" ["ls-remote" "--tags" (url set name)] .> picked
+pub fn newest origin name
+  os/run "git" ["ls-remote" "--tags" (url origin name)] .> picked
 
 fn picked p
   rows = text/split p.stdout "\n"
@@ -75,8 +78,8 @@ fn version tag
 
 # A branch's head. Interim by construction: a branch moves, so the sha beside
 # it in the lock is what makes the build reproducible.
-pub fn head_of set name branch
-  argv = ["ls-remote" "--heads" (url set name) branch]
+pub fn head_of origin name branch
+  argv = ["ls-remote" "--heads" (url origin name) branch]
   os/run "git" argv .> only_head
 
 fn only_head p

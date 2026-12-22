@@ -1,17 +1,26 @@
 import "std/list"
 
 fn argmax list
-  fold (range (length list)) 1 (b i -> if (list[b] < list[i]) i b)
+  fold (range (length list)) 1 (b i -> if (at list b < at list i) i b)
 
 fn argmax_except list skip
   first = if (skip == 1) 2 1
   fold (range (length list)) first (b i -> better list skip b i)
 
+fn at xs i
+  or_zero xs[i]
+
 fn better list skip b i
-  if (i == skip) b (if (list[b] < list[i]) i b)
+  if (i == skip) b (if (at list b < at list i) i b)
 
 fn in? list x
   any? list (y -> y == x)
+
+fn or_zero none
+  0
+
+fn or_zero x
+  x
 
 fn range n
   range_to n 1 []

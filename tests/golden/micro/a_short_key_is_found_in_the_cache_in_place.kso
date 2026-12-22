@@ -29,6 +29,9 @@ fn object ks
 
 source = "[{object names},{object (list/reverse names)}]"
 
+fn shown none
+  "not JSON"
+
 fn shown (err r)
   "refused: {r}"
 
