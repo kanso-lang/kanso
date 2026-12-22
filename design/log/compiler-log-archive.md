@@ -117966,3 +117966,28 @@ for 2.6 times the codegen. At today's ratios that is about +0.007 on the
 development side from `dev run speed` against about -0.017 from `dev
 codegen`, whose satiation is 0.5. Plain `-O1` is worse, at -0.025. Under the
 weights as written the dev tier stays at `-O0`.
+
+## 2026-11-12 — gavel: senro ships as releases
+
+Asked whether every senro change was on the site, the audit found the guides
+level with senro's main except in one place. senro's README told an app to
+get senro with `kanso install`, and that command refused it:
+`kanso-lang/senro publishes no vX.Y.Z release tag`. `kanso install` resolves
+a hako's highest release tag, and senro had none. Pinning to the branch with
+`--from kanso-lang/senro@main` worked, and the README's example app checked
+clean against what it fetched. Clay, 2026-11-12: "it definitely needs
+release tags."
+
+So senro is released. A session's push of a tag is refused with HTTP 403,
+so senro tags itself: `VERSION` names the release, `0.1.0` to start, and a
+workflow on each push to main tags the commit that first carries a version
+(senro#143). Its first run tagged `v0.1.0` at dba26a72. A plain `kanso
+install .` in a fresh app now prints `kanso-lang/senro v0.1.0`, and the
+README's example app checks clean against it. senro#142's README says
+`kanso install` fetches the newest release.
+
+CLAUDE.md gains the rule that a merge changing what an app writes or runs
+raises `VERSION`, and that the site's `senro-version` names a tagged commit.
+The site now pins dba26a72. The command-line guide gains a section on
+naming senro by repository, and its summary of `authentication` now names
+the confirmation and unlock links senro#139 added.

@@ -20,31 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-12 — gavel: senro ships as releases
-
-Asked whether every senro change was on the site, the audit found the guides
-level with senro's main except in one place. senro's README told an app to
-get senro with `kanso install`, and that command refused it:
-`kanso-lang/senro publishes no vX.Y.Z release tag`. `kanso install` resolves
-a hako's highest release tag, and senro had none. Pinning to the branch with
-`--from kanso-lang/senro@main` worked, and the README's example app checked
-clean against what it fetched. Clay, 2026-11-12: "it definitely needs
-release tags."
-
-So senro is released. A session's push of a tag is refused with HTTP 403,
-so senro tags itself: `VERSION` names the release, `0.1.0` to start, and a
-workflow on each push to main tags the commit that first carries a version
-(senro#143). Its first run tagged `v0.1.0` at dba26a72. A plain `kanso
-install .` in a fresh app now prints `kanso-lang/senro v0.1.0`, and the
-README's example app checks clean against it. senro#142's README says
-`kanso install` fetches the newest release.
-
-CLAUDE.md gains the rule that a merge changing what an app writes or runs
-raises `VERSION`, and that the site's `senro-version` names a tagged commit.
-The site now pins dba26a72. The command-line guide gains a section on
-naming senro by repository, and its summary of `authentication` now names
-the confirmation and unlock links senro#139 added.
-
 ## 2026-11-12 — directive: legacy route aliases are code
 
 Clay, reading the routing guide: "I would prefer a legacy route aliases to
