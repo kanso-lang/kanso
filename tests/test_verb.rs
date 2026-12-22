@@ -111,6 +111,17 @@ fn a_test_failing_inside_a_library_names_the_librarys_line() {
     assert_eq!(output.status.code(), Some(1));
 }
 
+/// A test that ends the program has not answered true, whatever status it
+/// chose, and the tests after it still run.
+#[test]
+fn a_test_that_ends_the_program_has_failed() {
+    let output = in_fixtures(&["test", "ends_itself"]);
+    let out = std::fs::read_to_string(fixture_dir().join("ends_itself.out")).expect("golden");
+
+    assert_eq!(String::from_utf8_lossy(&output.stdout), out);
+    assert_eq!(output.status.code(), Some(1));
+}
+
 /// The test's helper and the module's private function share the name
 /// `label`, and each file keeps its own. Watched red as an overlapping
 /// overload of `label`.
