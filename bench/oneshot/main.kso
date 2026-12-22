@@ -1,4 +1,4 @@
+import "../../scripts/needed"
 import "./oneshot"
-import "std/os"
 
-os/read_file! "bench/large.json" .> report
+needed/text "bench/large.json" .> report

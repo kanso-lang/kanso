@@ -7,6 +7,6 @@ fn double x
   x * 2
 
 pub play =
-  ignore (os/read_file! "a.txt")
+  ignore (os/read_file "a.txt")
   double 21
   print "done"

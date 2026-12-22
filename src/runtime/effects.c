@@ -68,6 +68,30 @@ static long k_told_size(FILE* fh) {
     return size;
 }
 
+/* A file open for reading, or NULL with errno saying why. fopen opens a
+   directory and only the read fails, so a directory is refused here as the
+   interpreter refuses it. It used to read as empty text. */
+static FILE* k_open_file(const char* path) {
+    struct stat st;
+    FILE* fh = fopen(path, "rb");
+    if (!fh) return NULL;
+    if (fstat(fileno(fh), &st) == 0 && S_ISDIR(st.st_mode)) {
+        fclose(fh);
+        errno = EISDIR;
+        return NULL;
+    }
+    return fh;
+}
+
+/* A path whose parent is a file is not there either. */
+static bool k_absent(void) {
+    return errno == ENOENT || errno == ENOTDIR;
+}
+
+static KValue k_unreadable(KValue path) {
+    return k_err(k_concat(k_concat(k_str("cannot read "), path), k_str(": unreadable")), NULL);
+}
+
 /* Every byte of a file that could not say how long it is, in a buffer the
    caller frees: read until the file ends, with the room doubling when it
    runs out. Until #2435 both readers read exactly the size they were told,
@@ -1314,14 +1338,8 @@ static KValue k_exec(KDesc* d) {
                gives a list index the top set, and the loop analyses read that
                set. jsonbench's decode loop stopped rewinding. */
             KStr* p = k_as_str(d->x);
-            FILE* fh = fopen(k_cstr(p), "rb");
-            if (!fh) {
-                if (errno == ENOENT || errno == ENOTDIR) {
-                    return k_none();
-                }
-                return k_err(k_concat(k_concat(k_str("cannot read "), d->x),
-                                      k_str(": unreadable")), NULL);
-            }
+            FILE* fh = k_open_file(k_cstr(p));
+            if (!fh) return k_absent() ? k_none() : k_unreadable(d->x);
             long size = k_told_size(fh);
             size_t got;
             char* data;
@@ -1357,14 +1375,8 @@ static KValue k_exec(KDesc* d) {
                nothing is copied twice. One that cannot say is read to its
                end first and copied in once its length is known. */
             KStr* p = k_as_str(d->x);
-            FILE* fh = fopen(k_cstr(p), "rb");
-            if (!fh) {
-                if (errno == ENOENT || errno == ENOTDIR) {
-                    return k_none();
-                }
-                return k_err(k_concat(k_concat(k_str("cannot read "), d->x),
-                                      k_str(": unreadable")), NULL);
-            }
+            FILE* fh = k_open_file(k_cstr(p));
+            if (!fh) return k_absent() ? k_none() : k_unreadable(d->x);
             long size = k_told_size(fh);
             if (size > 0) {
                 unsigned char* data = (unsigned char*)k_alloc((size_t)size);
@@ -1684,9 +1696,7 @@ static KValue k_exec(KDesc* d) {
                err worded as reading words it. */
             struct stat st;
             if (stat(k_cstr(k_as_str(d->x)), &st) != 0) {
-                if (errno == ENOENT || errno == ENOTDIR) return k_none();
-                return k_err(k_concat(k_concat(k_str("cannot read "), d->x),
-                                      k_str(": unreadable")), NULL);
+                return k_absent() ? k_none() : k_unreadable(d->x);
             }
 #ifdef __APPLE__
             struct timespec at = st.st_mtimespec;

@@ -1,4 +1,4 @@
+import "../../scripts/needed"
 import "./widebench"
-import "std/os"
 
-os/read_file! "bench/wide.json" .> (s -> stream_list (decode s))
+needed/text "bench/wide.json" .> (s -> stream_list (decode s))

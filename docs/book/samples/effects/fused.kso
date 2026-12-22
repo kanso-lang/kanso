@@ -3,7 +3,7 @@ import "std/os"
 fn orders (err _)
   "no orders yet"
 
-fn orders text
-  "yesterday: {text}"
+fn orders names
+  "yesterday: {length names} orders"
 
-os/read_file! "yesterday.txt" .? orders .> print
+os/list_dir "yesterday" .? orders .> print

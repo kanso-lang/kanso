@@ -6,4 +6,4 @@
 import "std/os"
 import "std/text"
 
-pub play = print "{text/utf8 (os/read_file! "notes.txt")}"
+pub play = print "{text/utf8 (os/read_file "notes.txt")}"

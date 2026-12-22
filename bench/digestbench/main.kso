@@ -1,4 +1,4 @@
+import "../../scripts/needed"
 import "./digestbench"
-import "std/os"
 
-os/read_file! "bench/digest_input.txt" .> go
+needed/text "bench/digest_input.txt" .> go

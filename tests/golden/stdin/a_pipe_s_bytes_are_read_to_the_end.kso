@@ -3,7 +3,10 @@
 # which only this reader accepts.
 import "std/os"
 
+fn told _:os/file_not_found
+  print "no standard input here"
+
 fn told bytes
   print "{length bytes} bytes, last {bytes[length bytes]}"
 
-pub play = os/read_bytes! "/dev/stdin" .> told
+pub play = os/read_bytes "/dev/stdin" .> told
