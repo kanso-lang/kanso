@@ -86,6 +86,7 @@ fn route(name: &str) -> Option<(&'static str, &'static [&'static str], bool)> {
         "sleep" => ("time/sleep {0}", &["1"], true),
         "write" => ("io/write {0}", &["\"\""], true),
         "write_err" => ("io/write_err {0}", &["\"\""], true),
+        "exit" => ("os/exit {0}", &["0"], true),
         "env" => ("os/env {0}", &["\"HOME\""], true),
         "exists" => ("os/exists {0}", &["\"f\""], true),
         "is_dir" => ("os/is_dir {0}", &["\"f\""], true),

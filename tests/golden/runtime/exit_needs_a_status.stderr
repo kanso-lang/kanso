@@ -1,2 +1,2 @@
-error[endpoint]: unhandled err reached the entry: os/exit_status wrong 1 2
-  born in os/exit at std/os/os.kso:51
+error[runtime]: exit takes a status from 0 to 255, got wrong 1 2
+  failed in exit_needs_a_status/play at exit_needs_a_status.kso:12

@@ -7,6 +7,12 @@
 // src/'s subdirectories itself.
 
 impl<'a> Interp<'a> {
+    /// The status the program ended itself with, if it did. Asking forgets
+    /// it, so one test's exit is not read as the next one's.
+    pub fn exited(&self) -> Option<u8> {
+        self.exited.take()
+    }
+
     pub fn execute(&self, desc: &Desc, executor: &mut dyn Executor) -> EvalResult {
         match desc {
             Desc::Print(text, _) => {
@@ -83,6 +89,14 @@ impl<'a> Interp<'a> {
             Desc::WriteErr(text) => {
                 executor.write_err(text);
                 Ok(Value::Done)
+            }
+            Desc::Exit(status) => {
+                self.exited.set(Some(*status));
+                Err(RuntimeError {
+                    at: None,
+                    message: format!("the program ended itself with status {status}"),
+                    span: Span::at(0, 0),
+                })
             }
             Desc::Env(name) => Ok(match executor.env(name) {
                 Some(value) => Value::Str(Text::from(value)),
@@ -757,6 +771,7 @@ pub fn render_plan(desc: &Desc, out: &mut String, step: &dyn Fn(&Value) -> Optio
         Desc::Await(handle) => out.push_str(&format!("  await {handle}\n")),
         Desc::Write(text) => out.push_str(&format!("  write {text:?}\n")),
         Desc::WriteErr(text) => out.push_str(&format!("  write_err {text:?}\n")),
+        Desc::Exit(status) => out.push_str(&format!("  exit {status}\n")),
         Desc::Env(name) => out.push_str(&format!("  env {name:?}\n")),
         Desc::Exists(path) => out.push_str(&format!("  exists {path:?}\n")),
         Desc::IsDir(path) => out.push_str(&format!("  is_dir {path:?}\n")),

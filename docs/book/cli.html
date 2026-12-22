@@ -157,7 +157,7 @@ usage <span class="o">=</span> <span class="s">"usage: wordfreq [--top N] [file]
 
 <p>each arm of <code>start</code> is one way the program can begin. <code>bad_usage</code> writes the reason and the usage line to standard error and exits with status 2, the convention for being called wrongly. an <code>options</code> with no path reads standard input. an <code>options</code> with a path reads the file, and <code>os/read_file</code> answers <code>file_not_found</code> for a missing file, an outcome the program plans for (chapter 05), so <code>opened</code> takes it in an arm and exits with status 1.</p>
 
-<p><code>os/exit</code> is a failure, and it stops the program by the rule that stops every failure: whatever was bound after it does not run. the bind in <code>io/write_err "…" .&gt; (_ -&gt; os/exit 2)</code> is what makes the message appear first, because the exit is built only once the write has finished.</p>
+<p><code>os/exit</code> is an effect that ends the program with a status, from 0 to 255. nothing bound after it runs. the bind in <code>io/write_err "…" .&gt; (_ -&gt; os/exit 2)</code> says the order: the message is written, and then the program stops.</p>
 
 <p>the entry is a single line. it opens the argument list and hands it to <code>freq/main</code>:</p>
 

@@ -447,6 +447,10 @@ fn finish_run(program: &crate::ast::Program) -> i32 {
         Err(runtime) => {
             let mut text = executor.stdout;
             text.push_str(&executor.stderr);
+            if let Some(status) = interp.exited() {
+                set_out(&text);
+                return i32::from(status);
+            }
             text.push_str(&format!("error[runtime]: {}\n{}", runtime.message, runtime.place()));
             set_out(&text);
             1

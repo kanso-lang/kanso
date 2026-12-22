@@ -1,5 +1,6 @@
-// `os/exit 3` is a program saying what it meant. The endpoint reads the
-// `os/exit_status` an err carries and exits with that code, in silence.
+// `os/exit 3` ends the program with status 3, in silence. It is an effect, so
+// it runs in its turn: a write beside it in a group has already happened, and
+// nothing rescues it (ruled 2026-12-22).
 //
 // The corpora cannot express this. `tests/golden/runtime` asserts every
 // program in it exits 1, because it is the endpoint-violations corpus;
@@ -17,32 +18,58 @@ use std::process::Command;
 // measured back to back, which is often enough to redden an unrelated pull request and rare
 // enough to look like something else. kanso#1169 fixed the same shape in the
 // playground tests.
-fn exits(name: &str, engine: &[&str]) -> (Option<i32>, String) {
+fn exits(name: &str, statements: &str, engine: &[&str]) -> (Option<i32>, String, String) {
     let dir = std::env::temp_dir().join(format!("kanso-deliberate-exit-{name}"));
     let _ = std::fs::create_dir_all(&dir);
-    let file = dir.join("main.kso");
-    let program =
-        "import \"std/io\"\nimport \"std/os\"\n\nio/write \"before\" .> (_ -> os/exit 3)\n";
-    std::fs::write(&file, program).expect("fixture writes");
+    let program = format!("import \"std/io\"\nimport \"std/os\"\n\n{statements}\n");
+    std::fs::write(dir.join("main.kso"), program).expect("fixture writes");
     let out = Command::new(env!("CARGO_BIN_EXE_kanso"))
         .arg("run")
-        .arg(&file)
+        .arg("main.kso")
         .args(engine)
+        .current_dir(&dir)
         .output()
         .expect("kanso runs");
-    (out.status.code(), String::from_utf8_lossy(&out.stderr).into_owned())
+    (
+        out.status.code(),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
+/// The same answer from the compiled program and the interpreter.
+fn both(name: &str, statements: &str, code: i32, stdout: &str, stderr: &str) {
+    for (engine, flags) in [("native", &[][..]), ("interp", &["--interp"][..])] {
+        let answer = exits(&format!("{name}-{engine}"), statements, flags);
+        assert_eq!(answer, (Some(code), stdout.into(), stderr.into()), "{name} on {engine}");
+    }
 }
 
 #[test]
-fn the_native_engine_carries_the_code_out() {
-    let (code, err) = exits("native", &[]);
-    assert_eq!(code, Some(3), "the code the program named did not reach the shell");
-    assert_eq!(err, "", "a deliberate exit reports nothing");
+fn a_bound_exit_carries_its_code_out() {
+    both("bound", "io/write \"before\" .> (_ -> os/exit 3)", 3, "before", "");
 }
 
 #[test]
-fn the_interpreter_agrees() {
-    let (code, err) = exits("interp", &["--interp"]);
-    assert_eq!(code, Some(3), "the oracle lost the code the program named");
-    assert_eq!(err, "", "a deliberate exit reports nothing");
+fn nothing_bound_after_an_exit_runs() {
+    both("after", "os/exit 3 .> (_ -> io/write \"after\")", 3, "", "");
+}
+
+#[test]
+fn a_write_beside_an_exit_has_happened() {
+    both("group", "io/write \"before\"\nos/exit 3", 3, "before", "");
+}
+
+/// A shell keeps eight bits, so 256 reached it as success from a compiled
+/// program and as 1 from the interpreter.
+#[test]
+fn a_status_no_shell_can_carry_is_refused() {
+    both(
+        "past",
+        "io/write \"before\" .> (_ -> os/exit 256)",
+        1,
+        "before",
+        "error[runtime]: exit takes a status from 0 to 255, got 256\n  \
+         failed in the entry at main.kso:4\n",
+    );
 }

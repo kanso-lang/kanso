@@ -2508,6 +2508,8 @@ fn desc_yield<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
                 Expr::Ident(n, _, _) if base(n) == "modified" => INT | NONE,
                 Expr::Ident(n, _, _) if base(n) == "list_dir" => LIST,
                 Expr::Ident(n, _, _) if base(n) == "now" => INT,
+                // the program ends there, so nothing is ever handed over
+                Expr::Ident(n, _, _) if base(n) == "exit" => 0,
                 // whatever some fiber gave the pool, which may be anything
                 Expr::Ident(n, _, _) if base(n) == "pool_take" => TOP & !FAIL,
                 // an unset variable yields none, which is a value the consumer
@@ -2828,6 +2830,7 @@ pub const BUILTIN_TAKES: &[(&str, &[Set], usize)] = &[
     ("sleep", &[ANY_INT], 1),
     ("write", &[STR], 1),
     ("write_err", &[STR], 1),
+    ("exit", &[ANY_INT], 1),
     ("env", &[STR], 1),
     ("exists", &[STR], 1),
     ("is_dir", &[STR], 1),
@@ -2881,6 +2884,7 @@ pub fn is_effect_builtin(name: &str) -> bool {
             | "random_bytes"
             | "write"
             | "write_err"
+            | "exit"
             | "write_file"
             | "make_dir"
             | "sleep"

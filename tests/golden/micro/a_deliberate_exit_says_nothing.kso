@@ -1,10 +1,9 @@
 import "std/io"
 import "std/os"
 
-# `os/exit` yields an err carrying an `os/exit_status`, which is the program
-# saying what it meant rather than failing to. Every endpoint reads the code
-# and carries it out, so nothing is written about it — the line after the
-# exit never runs, and no report follows the one that did.
+# `os/exit` is an effect that ends the program with the status it is given.
+# The write before it has reached its reader, the line after it never runs,
+# and nothing is reported.
 pub play = io/write "reached the exit"
   .> (_ -> os/exit 0)
   .> (_ -> io/write " and past it")

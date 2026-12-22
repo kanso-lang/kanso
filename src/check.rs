@@ -31,7 +31,7 @@ use num_traits::Zero;
 /// cost the tab's compiler and the interpreter more than the scan it
 /// replaced. `AMBIENT` and `BUILTIN_ARITY` come off it sorted, as they were
 /// written.
-pub const BUILTIN_TABLE: [(&str, Option<usize>, u8); 96] = [
+pub const BUILTIN_TABLE: [(&str, Option<usize>, u8); 97] = [
     ("annotate", Some(2), BUILTIN | BARE),
     ("built_text", Some(1), BUILTIN),
     ("append", Some(2), BUILTIN),
@@ -105,6 +105,7 @@ pub const BUILTIN_TABLE: [(&str, Option<usize>, u8); 96] = [
     ("wrap_err", Some(2), BUILTIN),
     ("write", Some(1), BUILTIN),
     ("write_err", Some(1), BUILTIN),
+    ("exit", Some(1), BUILTIN),
     ("make_dir", Some(1), BUILTIN),
     ("write_file", Some(2), BUILTIN),
     ("listen", Some(1), BUILTIN),
@@ -205,7 +206,7 @@ const fn counts<const N: usize>() -> [(&'static str, usize); N] {
     out
 }
 
-pub const BUILTINS: [&str; 90] = names(BUILTIN);
+pub const BUILTINS: [&str; 91] = names(BUILTIN);
 
 /// The bare-name subset: what resolves without an import. Everything else
 /// in BUILTINS is internal, reached only through std wrapper modules. The
@@ -215,7 +216,7 @@ pub const BUILTINS: [&str; 90] = names(BUILTIN);
 pub const AMBIENT: [&str; 14] = sorted_names(BARE);
 
 /// What each builtin takes, read off the table and sorted by name.
-pub const BUILTIN_ARITY: [(&str, usize); 95] = counts();
+pub const BUILTIN_ARITY: [(&str, usize); 96] = counts();
 
 /// What a builtin takes, under either spelling. A std wrapper module reaches
 /// a native through the `builtin_` prefix, and that call is a call.
@@ -2551,12 +2552,11 @@ fn moved_name(name: &str) -> String {
     if name == "text/concat" {
         return " — two lists join with `list/concat`, and two strings by interpolation, `\"{a}{b}\"`".to_string();
     }
-    const MOVED: [&str; 14] = [
+    const MOVED: [&str; 13] = [
         "args",
         "env",
         "exists",
         "exit",
-        "exit_status",
         "is_dir",
         "kill",
         "list_dir",

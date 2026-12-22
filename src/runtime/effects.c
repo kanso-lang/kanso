@@ -452,6 +452,15 @@ KValue k_b_write_err(KValue content) {
     return k_mkdesc(12, content, k_none());
 }
 
+/* A shell keeps eight bits of a status, so `exit 256` would read as success.
+   One it cannot carry is refused. */
+KValue k_b_exit(KValue status) {
+    if (!k_not_failure(status)) return status;
+    if (status.tag != K_INT || status.payload < 0 || status.payload > 255)
+        k_die_got("exit takes a status from 0 to 255", status);
+    return k_mkdesc(43, status, k_none());
+}
+
 /* The harness's hole in infectiousness: this is the one builtin that must
    look at a failure rather than propagate it. */
 KValue k_b_failed(KValue v) {
@@ -1538,6 +1547,8 @@ static KValue k_exec(KDesc* d) {
             fwrite(s->data, 1, s->len, stderr);
             return k_done();
         }
+        /* flushes stdout and runs the exit handlers, as answering from main does */
+        case 43: exit((int)d->x.payload);
         case 13: {
             const char* found = getenv(k_cstr(k_as_str(d->x)));
             return found ? k_str(found) : k_none();

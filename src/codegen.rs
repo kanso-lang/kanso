@@ -73,7 +73,7 @@ fn ties(program: &Program) -> bool {
     program.fns.iter().filter(|d| !d.name.starts_with("list/")).any(|d| d.body.iter().any(stmt))
 }
 
-pub(crate) const BUILTIN_CALLS: [&str; 84] = [
+pub(crate) const BUILTIN_CALLS: [&str; 85] = [
     "effect",
     "built_text",
     "net_port",
@@ -106,6 +106,7 @@ pub(crate) const BUILTIN_CALLS: [&str; 84] = [
     "random_bytes",
     "write",
     "write_err",
+    "exit",
     "env",
     "exists",
     "is_dir",
