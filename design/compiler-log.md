@@ -1142,8 +1142,20 @@ The endpoints lose `deliberate_exit` and `k_exit_status`, which picked an
 exit out of the failures. `scripts/effects_differential` compares 26
 arrangements of effects and an exit across the engines, and none differ.
 
-Two size goldens moved here, and CI measures the instruction rows. The
-runtime gains the effect and every benchmark's machine code carries it, so
-`text` rises by 128 bytes in each of the fourteen, 6,039,625 to 6,041,417
+The runtime gains the effect and every benchmark's machine code carries it,
+so `text` rises by 128 bytes in each of the fourteen, 6,039,625 to 6,041,417
 over all of them. The decoder and seven other programs emit three lines
 fewer.
+
+The instruction rows are CI's. The interpreter's corpus falls by 149,950 to
+740,967,733 and the release build by 101,792 to 319,719,848. The compiler
+has one more builtin to know, and its rows rise by thousandths of a percent:
+`compile_instructions` to 22,865,108, `entry_instructions` to 120,396,844,
+`library_instructions` to 64,309,189, `emit_instructions` to 5,637,047,
+`browser_compile_instructions` to 413,033,476 and `browser_run_instructions`
+to 100,345,688. The programs move by a few instructions each way. Those that
+rose are `work_oneshot` by 714 to 9,830,829, `work_livebench` by 77 to
+938,505,485, `work_runbench_dev` by 29 to 3,057,342,312, and by 21 each
+`work_jsonbench` to 549,188,907, `work_widebench` to 28,551,552,
+`work_digestbench` to 2,960,376 and `work_readbench` to 4,434,737. The score
+rises.
