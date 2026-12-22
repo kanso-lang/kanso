@@ -765,10 +765,8 @@ fn a_program_that_runs_out_of_stack_leaves_the_engine_usable() {
     );
 }
 
-/// A deliberate exit is the one err an endpoint reads rather than reports:
-/// `os/exit 3` yields an err carrying `os/exit_status 3`, and the program
-/// said what it meant. The page runs `k_exit_status` from runtime.c, the
-/// endpoint native runs, and the runtime's `proc_exit` carries the code out.
+/// `os/exit 3` ends the program with status 3. The page runs the effect
+/// native runs, and the runtime's `proc_exit` carries the code out.
 /// The older browser engine printed `unhandled err reached the executor` and
 /// answered 1 whatever code the program named.
 ///

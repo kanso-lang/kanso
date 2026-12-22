@@ -14,12 +14,6 @@
 # keeps the read and write surface and holds nothing that reads or writes
 # would be a name with an empty room behind it.
 #
-# A deliberate exit status. Exiting is a way of failing, so it is an err,
-# which means it propagates by the rule that already exists and everything
-# after it is skipped without a second mechanism for stopping a program.
-pub type exit_status
-  code
-
 # What a finished process leaves behind.
 pub type process
   status
@@ -44,11 +38,12 @@ pub args = builtin_args
 pub fn env name
   builtin_env name
 
-# Reach it by binding: `write "…" .> (_ -> exit 2)` runs the write and then
-# exits, because the exit is built only when the bind calls its callback, and
-# the write has finished by then.
+# Ends the program with a status, from 0 to 255. It is an effect like `write`:
+# building one does nothing, and running one stops the program there, so
+# nothing bound after it runs and nothing can catch it. What was written
+# before it has reached its reader. Ruled 2026-12-22.
 pub fn exit code
-  err (exit_status code)
+  builtin_exit code
 
 # A description of work answers a description, so it takes no `?` — the
 # mark belongs to a function that answers true or false directly.

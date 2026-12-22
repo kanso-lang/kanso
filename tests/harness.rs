@@ -41,9 +41,8 @@ fn check_accepts_a_module_whose_tests_read_failures() {
     );
 }
 
-/// A deliberate exit is an err carrying a status, so it propagates by the rule
-/// that already exists and the endpoint reads its code instead of reporting an
-/// unhandled failure. Both engines, because an exit status is program output.
+/// A deliberate exit ends the program with its status and reports nothing.
+/// Both engines, because an exit status is program output.
 #[test]
 fn a_deliberate_exit_sets_the_status_and_says_nothing() {
     let dir = std::env::temp_dir().join("kanso-exit-status");

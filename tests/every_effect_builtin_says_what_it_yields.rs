@@ -100,6 +100,7 @@ fn the_reading_finds_every_effect_builtin() {
             "dial",
             "env",
             "exists",
+            "exit",
             "is_dir",
             "kill",
             "list_dir",

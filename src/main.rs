@@ -728,9 +728,6 @@ fn run_interpreted_on_stack(program: &ast::Program, args: Vec<String>) -> ExitCo
         eval::Value::Desc(desc) => {
             let mut executor = eval::RealExecutor { program_args: args, rng: eval::Rng::seeded() };
             match interp.execute(&desc, &mut executor) {
-                Ok(eval::Value::ErrV(info)) if eval::deliberate_exit(&info.reason).is_some() => {
-                    ExitCode::from(eval::deliberate_exit(&info.reason).unwrap_or(1))
-                }
                 Ok(eval::Value::ErrV(info)) => {
                     eprint!(
                         "error[endpoint]: unhandled err reached the executor: {}\n{}",
@@ -741,13 +738,13 @@ fn run_interpreted_on_stack(program: &ast::Program, args: Vec<String>) -> ExitCo
                 }
                 Ok(_) => ExitCode::SUCCESS,
                 Err(e) => {
+                    if let Some(status) = interp.exited() {
+                        return ExitCode::from(status);
+                    }
                     eprint!("error[runtime]: {}\n{}", e.message, e.place());
                     ExitCode::FAILURE
                 }
             }
-        }
-        eval::Value::ErrV(info) if eval::deliberate_exit(&info.reason).is_some() => {
-            ExitCode::from(eval::deliberate_exit(&info.reason).unwrap_or(1))
         }
         eval::Value::ErrV(info) => {
             eprint!(
@@ -1179,6 +1176,11 @@ fn run_tests_on_stack(target: &str, suites: &[(ast::Program, String, String)]) -
                         "{name} ... FAILED (returned {})",
                         eval::render(&interp, &other, true)
                     );
+                }
+                // The program under test ended itself, so it never said true.
+                Err(runtime) if interp.exited().is_some() => {
+                    failed += 1;
+                    println!("{name} ... FAILED ({})", runtime.message);
                 }
                 // A failure that knows its place names it as `run` does. Its
                 // span belongs to that place's file, which need not be this
