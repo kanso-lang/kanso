@@ -1,10 +1,11 @@
 #!/bin/sh
-# The narrowing finds `tailcc ` lines by their `c`, eight bytes a pass, and
+# The narrowing finds its three words by one byte each, eight bytes a pass, and
 # compares the word where one lands (2026-10-23). This mutation goes back to
-# the two-way search for the word, and the browser compile row is the witness.
+# the two-way search for each word, and the emitter's row is the witness: the
+# tab hands its module over in pieces and narrows nothing.
 set -e
-target='lines_holding_at(ir, "tailcc ", 4)'
-n=$(grep -cF "$target" src/codegen/narrow.rs)
-[ "$n" -eq 1 ] || { echo "the narrowing changed shape ($n); rewrite this" >&2; exit 1; }
-sed -i 's/lines_holding_at(ir, "tailcc ", 4)/lines_holding(ir, "tailcc ")/' src/codegen/narrow.rs
-grep -qF 'lines_holding(ir, "tailcc ")' src/codegen/narrow.rs
+f=src/codegen/narrow.rs
+n=$(grep -cE 'lines_holding_at\(ir, "[a-z ]+", [0-9]\)' "$f")
+[ "$n" -eq 3 ] || { echo "the narrowing changed shape ($n); rewrite this" >&2; exit 1; }
+sed -i -E 's/lines_holding_at\(ir, ("[a-z ]+"), [0-9]\)/lines_holding(ir, \1)/' "$f"
+! grep -qE 'lines_holding_at\(ir, "' "$f"
