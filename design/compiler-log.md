@@ -1174,11 +1174,11 @@ verdict, the accepting one and the refusing one.
 
 The rows are CI's, and the moves are from the entry above. The compiler
 carries one more bit through every binding, call and field, and
-`compile_instructions` rises by 211,930 to 23,077,038, `emit_instructions` by
+`compile_instructions` rises by 211,830 to 23,076,938, `emit_instructions` by
 18,497 to 5,655,544, `compile_allocs` by 39 to 13,547 and
 `browser_compile_instructions` by 738,064 to 413,771,540. The two larger
-compiles fall, `entry_instructions` by 204,460 to 120,192,384 and
-`library_instructions` by 73,824 to 64,235,365. The corpus those rows compile
+compiles fall, `entry_instructions` by 205,054 to 120,191,790 and
+`library_instructions` by 74,186 to 64,235,003. The corpus those rows compile
 gained seven lines of arms as well, and nothing here separates its share. The
 benchmark that both
 interpreters run was given its arms, and `interp_instructions` rises by
