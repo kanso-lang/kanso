@@ -35,7 +35,7 @@ result: 5
 no divisor: division by zero
 ```
 
-Nothing is thrown. `10 / 0` answers a `divide_by_zero` value, and the arms of `describe` dispatch on it like any other type. Nothing is printed while the program is evaluated either: the last line builds a description of two prints, and the runtime performs it.
+Nothing is thrown. `10 / 0` answers a `divide_by_zero` value, and the arms of `describe` dispatch on it like any other type. A program that hands one to something with no arm for it does not compile. Nothing is printed while the program is evaluated either: the last line builds a description of two prints, and the runtime performs it.
 
 ## quickstart
 

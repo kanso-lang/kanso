@@ -1189,3 +1189,37 @@ on its own. Most were loops that dispatched on `at > length xs` as a bool and
 indexed in the second arm. They return early on the bound instead, and lose
 an arm apiece. `list/find`, which answers the element or a none, replaced a
 select, a copy and an index in two places.
+
+## 2026-12-22 — gavel: a division by zero is handled, or it does not compile
+
+Clay, 2026-12-22: "of course something today makes you deal with division by
+zero. if you get back that value and there's not any handler that receives it,
+that would be a compiler error." It had been put to him as an open question
+and was not one: it is the ruling of 2026-07-24, that a value arriving where
+no arm accepts it is a compile error, asked of what `/` answers. The compiler
+did not enforce it. `share 100 0 + 1` checked clean and stopped at run time.
+
+A division whose divisor may be zero now carries that fact the way a lookup
+carries its none, through bindings, calls, fields and `.>`. Handed to an
+operator, a field read, a function or a builtin that takes no text, it is
+refused: "this can be a `divide_by_zero` and `+` does not take one". An arm
+for `divide_by_zero`, for `math_failure` above it or for `string` above that
+takes it. A bare name and `_` do not, as they do not take a none. Printing one,
+comparing it with `==` and returning it are all left alone.
+
+The compiler leaves out a division whose divisor it can show is not zero: a
+number worked out from literals and constants, a length plus one, the length
+of a constant list, a value a guard or an `if` tested, or a parameter whose
+zero an arm above takes. A literal `0` takes no `0.0`, so a parameter written
+`b:float64` is not excused by that arm. A bare `b` is, and a `0.0` that
+reaches it still stops at run time: an arm that divides there has to say
+`b == 0`, which holds of both. Two floats that are each not zero
+can still multiply to `0.0`, so a product is excused only where one side is
+one or more.
+
+Thirty-one places in the tree needed an answer: twenty-four in scripts, two in
+benchmarks, one in an example and four in fixtures. No library module was
+among them. Three of the fixtures pinned the run-time failure this refuses.
+They reach it through a list now, which forgets what it was handed. The two
+benchmarks drain a map by `i * 7919 % n + 1` and return early where `n` is
+zero.

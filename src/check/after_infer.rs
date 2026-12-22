@@ -14,8 +14,8 @@ struct AfterInfer<'a, 'r> {
     /// What a dispatch group answers, built once by the caller and handed
     /// round, for the checks that ask it of a call's argument.
     returns: &'r HashMap<(&'a str, usize), crate::infer::Set>,
-    /// Where a none is known to arrive; see `Inference::nones`.
-    nones: &'r crate::hash::Set<crate::infer::Arrival>,
+    /// Where an outcome is known to arrive; see `Inference::arrivals`.
+    arrivals: &'r crate::hash::Set<crate::infer::Arrival>,
 }
 
 /// An effect handed to a position every arm throws away never happens.
@@ -340,6 +340,8 @@ struct Group {
     binds: u64,
     /// positions at which some arm names a none
     named: u64,
+    /// positions at which some arm takes what a zero divisor answers
+    zero: u64,
     /// positions at which no arm binds bare, for `answered_argument_at`
     restricted: u64,
     /// positions every arm throws away with `_`
@@ -441,6 +443,25 @@ fn wrong_kind_at_an_operator(
     }
 }
 
+/// Whether an arm's pattern names what a zero divisor answers: the type
+/// itself, a type above it, or a typeset with one of those in it. A bare name
+/// and `_` are no more an arm for it than they are for a none.
+fn takes_a_zero_divisor(param: &Pattern, program: &Program) -> bool {
+    fn admits(ty: &str, program: &Program) -> bool {
+        matches!(ty, crate::DIVIDE_BY_ZERO | crate::MATH_FAILURE | "string" | "some" | "any")
+            || program
+                .types
+                .iter()
+                .find(|t| t.name == ty)
+                .is_some_and(|t| t.members.iter().any(|m| admits(m, program)))
+    }
+    match param {
+        Pattern::Annotated { ty, .. } => admits(ty, program),
+        Pattern::Ctor { ty, .. } => matches!(ty.as_str(), crate::DIVIDE_BY_ZERO | crate::MATH_FAILURE),
+        _ => false,
+    }
+}
+
 fn field_of_none(field: &str, at: Span) -> Diagnostic {
     let message =
         format!("this can be a none, and a none has no field `{field}` — resolve it here");
@@ -452,7 +473,7 @@ fn field_of_none(field: &str, at: Span) -> Diagnostic {
 /// like any other, and a builtin has no arms at all. The report belongs at
 /// the argument, because that is the line an author edits.
 ///
-/// Inference says where a none is known to arrive (`Inference::nones`), after
+/// Inference says where a none is known to arrive (`Inference::arrivals`), after
 /// the arms and the `!= none` tests around it have taken theirs out. Nothing
 /// here looks at the shape of an argument, so a none reads the same written
 /// in place, bound to a name, answered by a call or handed over by a `.>`.
@@ -463,8 +484,10 @@ fn none_exhaustive_at(
     owner: &str,
     diags: &mut Vec<Diagnostic>,
 ) {
+    zero_divisor_at(e, tables, decl, owner, diags);
     let arrives = |called: &str, at: Span, pos: usize| {
-        tables.nones.contains(&crate::infer::Arrival::new(decl, called, at, pos))
+        let missing = crate::infer::Outcome::Missing;
+        tables.arrivals.contains(&crate::infer::Arrival::new(decl, called, at, pos, missing))
     };
     let (name, at, args, named) = match e {
         Expr::BinOp { op, lhs, rhs, span } if !matches!(*op, "==" | "!=") => {
@@ -527,11 +550,7 @@ fn none_exhaustive_at(
             // golden that quoted the staging path would pin that run's
             // temporary directory rather than the diagnostic.
             Some(_) => {
-                let short = owner
-                    .rsplit_once("/lib/")
-                    .map(|(_, m)| m)
-                    .or_else(|| owner.rsplit_once('/').map(|(_, f)| f))
-                    .unwrap_or(owner);
+                let short = short_owner(owner);
                 format!(
                     "this can be a none and `{name}` has no arm for it — resolve it \
                      here, or give `{name}` a `none` arm (in {short})"
@@ -543,6 +562,82 @@ fn none_exhaustive_at(
             }
         };
         diags.push(Diagnostic::new("exhaustive", message, arg.span()));
+    }
+}
+
+/// A file as a diagnostic names it: from `lib/` down for the library's, and
+/// the last segment for anyone else's.
+fn short_owner(owner: &str) -> &str {
+    owner
+        .rsplit_once("/lib/")
+        .map(|(_, m)| m)
+        .or_else(|| owner.rsplit_once('/').map(|(_, f)| f))
+        .unwrap_or(owner)
+}
+
+/// What a zero divisor answers, handed to something with no arm for it
+/// (ruled 2026-12-22). Division answers a `divide_by_zero` where the divisor
+/// is zero, and a value that arrives where nothing takes it is a compile
+/// error, so this is `none_exhaustive_at` asked of the other outcome a
+/// builtin answers. Inference leaves out a division whose divisor it can show
+/// is never zero.
+fn zero_divisor_at(
+    e: &Expr,
+    tables: &AfterInfer,
+    decl: u32,
+    owner: &str,
+    diags: &mut Vec<Diagnostic>,
+) {
+    let arrives = |called: &str, at: Span, pos: usize| {
+        let zero = crate::infer::Outcome::ZeroDivisor;
+        tables.arrivals.contains(&crate::infer::Arrival::new(decl, called, at, pos, zero))
+    };
+    let what = "this can be a `divide_by_zero`";
+    let mut refuse =
+        |message: String, at: Span| diags.push(Diagnostic::new("exhaustive", message, at));
+    match e {
+        Expr::BinOp { op, lhs, rhs, span } if !matches!(*op, "==" | "!=") => {
+            let taken = tables.groups.get(&(*op, 2)).map_or(0, |g| g.zero);
+            for (pos, side) in [lhs, rhs].into_iter().enumerate() {
+                if arrives(op, *span, pos) && taken & (1u64 << pos) == 0 {
+                    refuse(
+                        format!("{what} and `{op}` does not take one — resolve it here"),
+                        side.span(),
+                    );
+                }
+            }
+        }
+        Expr::Field { base, name, span } if arrives(name, *span, 0) => refuse(
+            format!("{what}, which has no field `{name}` — resolve it here"),
+            base.span(),
+        ),
+        Expr::App { head, args, .. } => {
+            let Expr::Ident(name, at, _) = head.as_ref() else { return };
+            let group = tables.groups.get(&(name.as_str(), args.len())).map(|g| g.zero);
+            for (pos, arg) in args.iter().enumerate().filter(|(pos, _)| arrives(name, *at, *pos)) {
+                let message = match (crate::ast::getter_field(name), group) {
+                    (Some(field), _) => {
+                        format!("{what}, which has no field `{field}` — resolve it here")
+                    }
+                    (None, Some(taken)) if taken & (1u64 << pos.min(63)) != 0 => continue,
+                    (None, Some(_)) => format!(
+                        "{what} and `{name}` has no arm for it — resolve it here, or give \
+                         `{name}` a `divide_by_zero` arm (in {})",
+                        short_owner(owner)
+                    ),
+                    // It is a string too, so a builtin that takes one takes it.
+                    (None, None) if !crate::check::BUILTINS.contains(&name.as_str()) => continue,
+                    (None, None) => match builtin_demand(name, pos) {
+                        Some(takes) if takes & crate::infer::STR == 0 => {
+                            format!("{what} and `{name}` does not take one — resolve it here")
+                        }
+                        _ => continue,
+                    },
+                };
+                refuse(message, arg.span());
+            }
+        }
+        _ => {}
     }
 }
 
@@ -571,6 +666,7 @@ fn check_after_infer<'p>(
     let mut groups: Groups =
         crate::hash::Map::with_capacity_and_hasher(program.fns.len(), Default::default());
     let mut next: Vec<u32> = vec![u32::MAX; program.fns.len()];
+    let zeros = inference.arrivals.iter().any(|a| a.outcome == crate::infer::Outcome::ZeroDivisor);
     for (i, d) in program.fns.iter().enumerate() {
         let key = (d.name.as_str(), d.params.len());
         let group = groups.entry(key).or_insert(Group {
@@ -578,6 +674,7 @@ fn check_after_infer<'p>(
             last: u32::MAX,
             binds: 0,
             named: 0,
+            zero: 0,
             restricted: u64::MAX,
             thrown: u64::MAX,
         });
@@ -612,6 +709,9 @@ fn check_after_infer<'p>(
             if names_none {
                 group.named |= bit;
             }
+            if zeros && takes_a_zero_divisor(param, program) {
+                group.zero |= bit;
+            }
             if matches!(param, Pattern::Var(..) | Pattern::Wildcard(..) | Pattern::Keyed { .. }) {
                 bare |= bit;
             }
@@ -624,11 +724,12 @@ fn check_after_infer<'p>(
         if d.params.len() > 64 {
             bare |= 1u64 << 63;
             group.named |= 1u64 << 63;
+            group.zero |= 1u64 << 63;
         }
         group.restricted &= !bare;
         group.thrown &= wild & !(1u64 << 63);
     }
-    let tables = AfterInfer { groups: &groups, returns, nones: &inference.nones };
+    let tables = AfterInfer { groups: &groups, returns, arrivals: &inference.arrivals };
     // a failure is a box too, since `err` makes one (#2087)
     let values = TOP & !FAIL & !THUNK & !DESC;
     let boxed = |s: Set| s & (DESC | FAIL) != 0 && s & values == 0;
@@ -1084,7 +1185,7 @@ fn check_after_infer<'p>(
     let arms_of = ArmsOf { program, next: &next, types: Default::default() };
     // Most declarations are never handed a none, and those are asked nothing.
     let mut missing = vec![false; program.fns.len()];
-    for arrival in &inference.nones {
+    for arrival in &inference.arrivals {
         missing[arrival.decl as usize] = true;
     }
     for (i, decl) in program.fns.iter().enumerate() {

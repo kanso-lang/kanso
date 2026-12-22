@@ -390,8 +390,9 @@ fn sourced row _ false
 # The share-weighted ratio to the anchor. Renormalised over the phases the row
 # carries, which for every row this reaches is all of them.
 fn weighed_ratio p tot row anchored
-  of_run = counted p[2]
-  of_run / tot * (1.0 * counted row[p[1]] / counted anchored[p[1]])
+  held = counted anchored[p[1]]
+  return 0.0 if tot == 0 or held == 0
+  counted p[2] / tot * (1.0 * counted row[p[1]] / held)
 
 # A read the history's own shape bounds, so a none here is a broken row.
 fn counted none
@@ -693,7 +694,9 @@ fn score row ts base m
   p = side_fraction row (on_side ts "production") base
   d = side_fraction row (on_side ts "development") base
   b = side_fraction row (on_side ts "browser") base
-  100.0 * combined m p d b / formula/saturated m.satiation 1.0
+  whole = formula/saturated m.satiation 1.0
+  return 0.0 if whole == 0.0
+  100.0 * combined m p d b / whole
 
 fn on_side ts which
   list/to_list (list/select ts (t -> t.side == which))
@@ -703,12 +706,7 @@ fn on_side ts which
 fn side_fraction row ts base
   weights = list/to_list (list/map ts (t -> carried_weight row base t))
   held = list/sum weights
-  fractioned row ts base held (held == 0.0)
-
-fn fractioned _ _ _ _ true
-  unmeasured
-
-fn fractioned row ts base held false
+  return unmeasured if held == 0.0
   shares = list/to_list (list/map ts (t -> share row base t))
   list/sum shares / held
 
@@ -751,7 +749,9 @@ fn covered row ts base
 
 fn coverage row base t
   here = length (list/to_list (present row base t))
-  t.weight * here / length t.counters
+  among = length t.counters
+  return 0.0 if among == 0
+  t.weight * here / among
 
 fn carried_weight row base t
   weighed t (length (list/to_list (present row base t)) == 0)
@@ -774,6 +774,7 @@ fn shared row base t here false
   ratio = (c -> formula/ratio_of row base c)
   each = list/map here (c -> formula/satisfaction (ratio c) sat)
   sats = list/to_list each
+  return 0.0 if length sats == 0
   list/sum sats / (1.0 * length sats) * t.weight
 
 # --- a fixed column, as the report renders one ------------------------------
@@ -793,6 +794,7 @@ fn wider s width false
   zeroed "0{s}" width
 
 fn fixed_of units scale places
+  return "{units}" if scale == 0
   whole = units / scale
   frac = units - whole * scale
   "{whole}.{zeroed "{frac}" places}"

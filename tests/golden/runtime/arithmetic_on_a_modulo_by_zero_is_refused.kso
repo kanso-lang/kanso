@@ -3,14 +3,15 @@
 # inference that called the zero divisor's answer an err left `p` below an int
 # and nothing else: a compiled build multiplied the string's address and
 # printed the number. The `/` fixture beside this one no longer shows it,
-# because a quotient may be a bignum and its arithmetic tests the tag.
+# because a quotient may be a bignum and its arithmetic tests the tag. It
+# arrives through a list for the reason that one gives.
 import "std/os"
 
 fn scaled _ p
   p * 9
 
 fn shown z
-  rest = 4 % z
-  "{scaled 10 rest}"
+  rests = [(4 % z)]
+  "{scaled 10 rests[1]}"
 
 pub play = os/args .> (a -> print (shown (length a)))

@@ -13,6 +13,7 @@ fn drain m _ 0
   m
 
 fn drain m n i
+  return m if n == 0
   drain (delete m (i * 7919 % n + 1)) n (i - 1)
 
 pub fn total n

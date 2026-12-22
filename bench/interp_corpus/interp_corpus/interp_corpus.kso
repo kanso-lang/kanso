@@ -102,6 +102,7 @@ fn emptied m _ 0
   m
 
 fn emptied m n i
+  return m if n == 0
   emptied (delete m (i * 7919 % n + 1)) n (i - 1)
 
 fn drained n

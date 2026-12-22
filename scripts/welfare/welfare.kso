@@ -591,6 +591,7 @@ fn share now base t
   ratio = (c -> formula/ratio_of now base c)
   each = list/map t.counters (c -> formula/satisfaction (ratio c) sat)
   sats = list/to_list each
+  return 0.0 if length sats == 0
   list/sum sats / (1.0 * length sats) * t.weight
 
 # The one number: a weighted sum of per-term satisfaction, on a scale whose
@@ -625,7 +626,9 @@ fn score now base
 fn meta w_prod w_dev w_browser
   two = prod_share * saturated w_prod + dev_share * saturated w_dev
   weighted = two + browser_share * saturated w_browser
-  100.0 * weighted / saturated 1.0
+  whole = saturated 1.0
+  return 0.0 if whole == 0.0
+  100.0 * weighted / whole
 
 fn saturated w
   formula/saturated meta_satiation w
@@ -689,6 +692,7 @@ fn wider s width false
   zeroed "0{s}" width
 
 fn fixed_of units scale places
+  return "{units}" if scale == 0
   whole = units / scale
   frac = units - whole * scale
   "{whole}.{zeroed "{frac}" places}"
@@ -1136,9 +1140,11 @@ fn priced none _ _ _
 fn priced d now base name
   b = present base[name]
   c = present now[name]
+  sharing = length d.counters
+  return "" if sharing == 0
   best = formula/satisfaction 1.0 d.satiation
   gap = best - formula/satisfaction (formula/as_ratio b c) d.satiation
-  lost = 100.0 * d.weight * gap / (1.0 * length d.counters)
+  lost = 100.0 * d.weight * gap / (1.0 * sharing)
   cols = "{spaced (commas b) 12} -> {spaced (commas c) 12}"
   "  {left name 22} {cols}   costs {fixed lost 3} points\n"
 

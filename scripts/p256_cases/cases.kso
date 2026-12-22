@@ -285,10 +285,14 @@ fn flipping bs where mask at acc
   next = if (at == where) (toggled b mask) b
   flipping bs where mask (at + 1) (push acc next)
 
+fn toggled b 0
+  b
+
 fn toggled b mask
   if (b / mask % 2 == 1) (b - mask) (b + mask)
 
 fn pick xs n
+  return present none if length xs == 0
   present xs[n % length xs + 1]
 
 fn present none

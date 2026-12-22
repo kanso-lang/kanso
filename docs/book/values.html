@@ -60,7 +60,7 @@ days <span class="o">=</span> <span class="n">365000000</span>
   </div>
 </div>
 
-<p>division by zero takes a different route. arithmetic has no answer to give, so the division answers a <code>math_failure</code>—an ordinary value whose text is the reason. print it and you see the reason; chapter 04 shows how an arm asks for it by name:</p>
+<p>division by zero takes a different route. arithmetic has no answer to give, so the division answers a <code>math_failure</code>—an ordinary value whose text is the reason. print it and you see the reason:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">divzero.kso</div>
@@ -72,6 +72,27 @@ steeps <span class="o">=</span> []
     <pre><code>division by zero</code></pre>
   </div>
 </div>
+
+<p>text is all a print needs. anything that wants a number wants to know what to do without one, so <code>n / length steeps + 1</code> does not compile until something takes the zero case. an arm for <code>divide_by_zero</code>, the kind of <code>math_failure</code> a division answers, is one way:</p>
+
+<div class="code-panel">
+  <div class="code-panel-title">shares.kso</div>
+  <pre><code><span class="k">fn</span> <span class="f">share</span> _:<span class="t">divide_by_zero</span>
+  <span class="s">"nobody to share with"</span>
+
+<span class="k">fn</span> <span class="f">share</span> n
+  <span class="s">"<span class="i">{n * 2}</span> halves each"</span>
+
+<span class="f">print</span> (<span class="f">share</span> (<span class="n">10</span> / <span class="f">length</span> [<span class="s">"ada"</span> <span class="s">"bo"</span>]))
+  .&gt; (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">share</span> (<span class="n">10</span> / <span class="f">length</span> [])))</code></pre>
+  <div class="code-output">
+    <div class="code-panel-title">kanso play shares.kso</div>
+    <pre><code>10 halves each
+nobody to share with</code></pre>
+  </div>
+</div>
+
+<p>the other way is to show me the divisor cannot be zero. a literal does, and so does <code>length steeps + 1</code>, an <code>if</code> that tests it first, or an arm above for <code>0</code>.</p>
 
 <h2>floats, and how they meet ints</h2>
 
