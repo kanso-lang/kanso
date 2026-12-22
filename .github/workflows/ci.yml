@@ -717,8 +717,8 @@ jobs:
         if: always()
         continue-on-error: true
         run: sh scripts/gates/digest_counters.sh
-      # The only benchmark that reads its input through `os/read_file!`, and
-      # the only one whose arena grows a block a round when the read's yield is
+      # The only benchmark that reads its input through a wrapper it declares,
+      # and the only one whose arena grows a block a round when the read's yield is
       # unknown. bench/make_jsonbench was hand-written around that hole, so the
       # corpus was measuring the workaround and priced the repair at zero.
       - name: read counters

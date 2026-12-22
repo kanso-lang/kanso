@@ -6,7 +6,7 @@ use std::process::Command;
 /// stashed.
 ///
 /// Two cohorts, and until the yield was carried per declaration this read
-/// one. The single was the READ — `os/read_file!` is a qualified call
+/// one. The single was the READ, then written `os/read_file!`, a qualified call
 /// crossing down into `os` with a string argument, which is the license — and
 /// the decode this test is named for was not licensed at all: `desc_yield`
 /// answered the bound `source` with the top set, so `text` was heapish and
@@ -24,7 +24,7 @@ use std::process::Command;
 /// value the day the widening landed. Since 2026-10-10 a string literal is
 /// allocated in constant storage the carry knows is permanent, so 96 of those
 /// bytes are no longer copied and the pin reads 800,672. Since 2026-10-16
-/// `os/read_file!` hands its effect back inside a second description that
+/// the insisting read handed its effect back inside a second description that
 /// holds the caller's line (#1975), and the cohort copies that description
 /// and its closure too: 800,768. Since 2026-10-19 the description holds the
 /// line itself and no closure is built, so the closure's 48 bytes go: 800,720.

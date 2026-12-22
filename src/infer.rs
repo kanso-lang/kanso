@@ -295,11 +295,10 @@ struct Ctx<'a> {
     param_starts: Vec<u32>,
     /// Per parameter, beside `params`: the bits an arm EARLIER in its group
     /// takes first at that position, so they never arrive here. Dispatch is
-    /// in source order, so `insisted path none` answers every none handed to
-    /// `insisted` at position one and the arm below it sees a string. Without
-    /// this the arm below inherits the none it can never be given, and hands
-    /// it back as its own answer: `os/read_file!` read as an answer that
-    /// could be a none, all the way down to whatever the caller did with it.
+    /// in source order, so `held none` answers every none handed to `held` and
+    /// the arm below it sees a string. Without this the arm below inherits the
+    /// none it can never be given, and hands it back as its own answer, all
+    /// the way down to whatever the caller did with it.
     shadow: Vec<Set>,
     returns: Vec<Set>,
     /// Per declaration: what a description this one answers hands the
@@ -2647,8 +2646,8 @@ fn desc_yield<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
         }
         // A name the program declared: the fixpoint has walked its body and
         // knows what running its answer hands over. Asked before the builtin
-        // table below, so `os/read_file! p` answers from its own body rather
-        // than from whatever a table happened to list.
+        // table below, so a wrapper a program writes answers from its own body
+        // rather than from whatever a table happened to list.
         //
         // It reaches as far as the declarations a wrapper is written over. A
         // body that is a bare builtin call — `net/read c` is

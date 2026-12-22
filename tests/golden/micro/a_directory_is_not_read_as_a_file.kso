@@ -1,0 +1,15 @@
+# Opening a directory succeeds and only the read of it fails. A compiled
+# program went by the open: `read_file` asked for as many bytes as a directory
+# claims to hold and said "out of memory", and `read_bytes` answered none of
+# them. The interpreter refused both, and both engines do now.
+import "std/io"
+import "std/os"
+
+fn refused (err e)
+  io/write "{e}\n"
+
+fn counted x
+  io/write "read {length x}\n"
+
+pub play = rescue (os/read_file "." .> counted) refused
+  .> (_ -> rescue (os/read_bytes "." .> counted) refused)

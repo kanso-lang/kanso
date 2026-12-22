@@ -1,0 +1,18 @@
+# `not_text.bin` is a file, so nothing can be under it. Asked for a path there
+# the operating system says "not a directory" rather than "no such file". The
+# interpreter's two readers took that for a file they could not read and
+# failed, where a compiled program and `modified` answered `file_not_found`.
+import "std/io"
+import "std/os"
+
+under = "not_text.bin/menu.txt"
+
+fn told _:os/file_not_found
+  io/write "nothing is there\n"
+
+fn told _
+  io/write "something is there\n"
+
+pub play = os/read_file under .> told
+  .> (_ -> os/read_bytes under .> told)
+  .> (_ -> os/modified under .> told)

@@ -67,9 +67,16 @@ fn read_all files names
 
 fn reading files names
   rest = list/to_list (list/drop files 1)
-  onward = (text -> read_all rest (merged names (imported text)))
+  onward = (text -> read_all rest (merged names (read_or_none text)))
   return answered (list/sort names) if length files < 1
-  os/read_file! files[1] .> onward
+  os/read_file files[1] .> onward
+
+# A file listed a moment ago and gone by now imports nothing.
+fn read_or_none _:os/file_not_found
+  []
+
+fn read_or_none text
+  imported text
 
 fn merged names found
   list/fold found names one_of

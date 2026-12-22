@@ -70,7 +70,8 @@ static long k_told_size(FILE* fh) {
 
 /* A file open for reading, or NULL with errno saying why. fopen opens a
    directory and only the read fails, so a directory is refused here as the
-   interpreter refuses it. It used to read as empty text. */
+   interpreter refuses it. read_file used to ask for as many bytes as a
+   directory reports, and read_bytes to answer none. */
 static FILE* k_open_file(const char* path) {
     struct stat st;
     FILE* fh = fopen(path, "rb");
@@ -84,7 +85,7 @@ static FILE* k_open_file(const char* path) {
 }
 
 /* A path whose parent is a file is not there either. */
-static bool k_absent(void) {
+static int k_absent(void) {
     return errno == ENOENT || errno == ENOTDIR;
 }
 

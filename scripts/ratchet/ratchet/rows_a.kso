@@ -340,7 +340,7 @@ oneshot_counters = row
   true
   (gating "oneshot_counters")
   "cost goldens (deterministic ratchet, no clocks)"
-  (breaking "a_bang_read_loses_its_beat")
+  (breaking "a_wrapped_read_loses_its_beat")
   benchmarks
 
 # livebench joined on 2026-09-05 and this row with it, for the reason the
