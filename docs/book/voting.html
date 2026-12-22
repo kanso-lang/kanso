@@ -13,7 +13,7 @@ extra_css: /book/book.css
 
 <h2>the shape of the program</h2>
 
-<p>chapter 07 split a program into an entry and a module whose files share one namespace, and this program leans on that. the entry imports the module and does nothing else. inside the module, <code>driver.kso</code> calls <code>plurality_winner</code> from <code>plurality.kso</code>, which calls <code>argmax</code> from <code>enumerable.kso</code>, and none of them imports another. each file imports the standard-library modules it calls itself. <code>enumerable.kso</code> is the small vocabulary the rest is written in: <code>argmax</code> picks the position of the largest element, <code>range</code> counts from 1, and two helpers serve star and irv. <code>at xs i</code> reads a number out of a list. an index past the end answers <code>none</code>, and arithmetic and <code>&lt;</code> take numbers only, so kanso refuses to compile <code>xs[i] + 1</code> until something says what a missing number counts as. here it counts as zero, and <code>or_zero</code> says so once for the whole program:</p>
+<p>chapter 07 split a program into an entry and a module whose files share one namespace, and this program leans on that. the entry imports the module and does nothing else. inside the module, <code>driver.kso</code> calls <code>plurality_winner</code> from <code>plurality.kso</code>, which calls <code>argmax</code> from <code>enumerable.kso</code>, and none of them imports another. each file imports the standard-library modules it calls itself. <code>enumerable.kso</code> is the small vocabulary the rest is written in: <code>argmax</code> picks the position of the largest element, <code>range</code> counts from 1, and two helpers serve star and irv. <code>at xs i</code> reads a number out of a list. an index past the end answers <code>none</code>, and arithmetic and <code>&lt;</code> take numbers only, so kanso refuses to compile <code>xs[i] + 1</code> until something says what a missing number counts as. a division is held to the same rule, since its divisor may be zero: a voter who likes every candidate the same leaves nothing to scale a score by. here both count as zero, and <code>or_zero</code> says so once for the whole program:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">vse/vse/enumerable.kso</div>
@@ -36,6 +36,9 @@ extra_css: /book/book.css
   <span class="f">any?</span> list (y <span class="o">-&gt;</span> y <span class="o">==</span> x)
 
 <span class="k">fn</span> <span class="f">or_zero</span> none
+  <span class="n">0</span>
+
+<span class="k">fn</span> <span class="f">or_zero</span> _:divide_by_zero
   <span class="n">0</span>
 
 <span class="k">fn</span> <span class="f">or_zero</span> x
@@ -162,7 +165,8 @@ candidate next door: -1.0</code></pre>
 <span class="k">fn</span> <span class="f">score_ballot</span> v c
   lo <span class="o">=</span> <span class="f">or_zero</span> (<span class="f">min</span> v)
   hi <span class="o">=</span> <span class="f">or_zero</span> (<span class="f">max</span> v)
-  <span class="f">or_zero</span> (<span class="f">math/round</span> (<span class="n">5.0</span> <span class="o">*</span> (<span class="f">at</span> v c <span class="o">-</span> lo) <span class="o">/</span> (hi <span class="o">-</span> lo)))
+  scaled <span class="o">=</span> <span class="f">or_zero</span> (<span class="n">5.0</span> <span class="o">*</span> (<span class="f">at</span> v c <span class="o">-</span> lo) <span class="o">/</span> (hi <span class="o">-</span> lo))
+  <span class="f">or_zero</span> (<span class="f">math/round</span> scaled)
 
 <span class="k">fn</span> <span class="f">score_col</span> voters c
   <span class="f">sum</span> (<span class="f">list/map</span> voters (v <span class="o">-&gt;</span> <span class="f">score_ballot</span> v c))
@@ -197,7 +201,7 @@ candidate next door: -1.0</code></pre>
   <span class="f">argmax</span> (<span class="f">to_list</span> (<span class="f">list/map</span> (<span class="f">range</span> ncand) (c <span class="o">-&gt;</span> <span class="f">approval_col</span> voters c)))
 
 <span class="k">fn</span> <span class="f">approves</span> v c
-  <span class="f">if</span> (<span class="f">mean</span> v <span class="o">&lt;</span> at v c) <span class="n">1</span> <span class="n">0</span></code></pre>
+  <span class="f">if</span> (<span class="f">or_zero</span> (<span class="f">mean</span> v) <span class="o">&lt;</span> at v c) <span class="n">1</span> <span class="n">0</span></code></pre>
 </div>
 
 <p>read <code>plurality_winner</code> from the inside out: map each voter to their favorite, count how many favorites landed on candidate <code>c</code>, do that for every candidate, take the argmax. <code>approval_winner</code> and <code>score_winner</code> are the same pipeline with a different column function. all three share one signature—a list of utility rows in, a candidate index out—and that shared signature is what lets the driver treat six methods as six interchangeable values.</p>
@@ -338,8 +342,8 @@ minimax:   chen</code></pre>
   <span class="f">to_list</span> (<span class="f">list/map</span> (<span class="f">range</span> ncand) (c <span class="o">-&gt;</span> <span class="f">socutil</span> voters c))
 
 <span class="k">fn</span> <span class="f">vse</span> socs winner
-  m <span class="o">=</span> <span class="f">mean</span> socs
-  (<span class="f">at</span> socs winner <span class="o">-</span> m) <span class="o">/</span> (<span class="f">or_zero</span> (<span class="f">max</span> socs) <span class="o">-</span> m)</code></pre>
+  m <span class="o">=</span> <span class="f">or_zero</span> (<span class="f">mean</span> socs)
+  <span class="f">or_zero</span> ((<span class="f">at</span> socs winner <span class="o">-</span> m) <span class="o">/</span> (<span class="f">or_zero</span> (<span class="f">max</span> socs) <span class="o">-</span> m))</code></pre>
 </div>
 
 <p>if the method elected the utility-maximizing candidate, numerator equals denominator and the election scores 1.0. if it elected a candidate exactly as good as the field's average—what a random draw achieves in expectation—it scores 0.0. a method can score below zero in a given election by electing someone worse than average. average the per-election scores over many elections and the number becomes stable enough to compare methods.</p>

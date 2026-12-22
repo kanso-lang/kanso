@@ -620,7 +620,8 @@ pub fn infer(program: &Program) -> Inference {
                 }
             } else if loose == 1 {
                 taken[only] |= pattern_catches(&params[only]);
-                zeros[only] |= matches!(&params[only], Pattern::IntLit(n, _) if num_traits::Zero::is_zero(n));
+                zeros[only] |=
+                    matches!(&params[only], Pattern::IntLit(n, _) if num_traits::Zero::is_zero(n));
             }
         }
     }
@@ -975,7 +976,8 @@ fn facts_when<'a>(cond: &'a Expr, holds: bool, out: &mut Vec<Fact<'a>>) {
                     }
                 }
             }
-            let zero = |e: &Expr| int_of(e) == Some(0) || matches!(e, Expr::Float(x, _) if *x == 0.0);
+            let zero =
+                |e: &Expr| int_of(e) == Some(0) || matches!(e, Expr::Float(x, _) if *x == 0.0);
             if matches!(op, "!=" | "<" | ">") {
                 for (tested, other) in [(l, r), (r, l)] {
                     if zero(other) {

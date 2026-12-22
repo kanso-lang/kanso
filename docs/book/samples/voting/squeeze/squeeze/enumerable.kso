@@ -9,6 +9,9 @@ fn at xs i
 fn or_zero none
   0
 
+fn or_zero _:divide_by_zero
+  0
+
 fn or_zero x
   x
 

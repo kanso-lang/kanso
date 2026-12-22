@@ -457,7 +457,9 @@ fn takes_a_zero_divisor(param: &Pattern, program: &Program) -> bool {
     }
     match param {
         Pattern::Annotated { ty, .. } => admits(ty, program),
-        Pattern::Ctor { ty, .. } => matches!(ty.as_str(), crate::DIVIDE_BY_ZERO | crate::MATH_FAILURE),
+        Pattern::Ctor { ty, .. } => {
+            matches!(ty.as_str(), crate::DIVIDE_BY_ZERO | crate::MATH_FAILURE)
+        }
         _ => false,
     }
 }
@@ -607,10 +609,9 @@ fn zero_divisor_at(
                 }
             }
         }
-        Expr::Field { base, name, span } if arrives(name, *span, 0) => refuse(
-            format!("{what}, which has no field `{name}` — resolve it here"),
-            base.span(),
-        ),
+        Expr::Field { base, name, span } if arrives(name, *span, 0) => {
+            refuse(format!("{what}, which has no field `{name}` — resolve it here"), base.span())
+        }
         Expr::App { head, args, .. } => {
             let Expr::Ident(name, at, _) = head.as_ref() else { return };
             let group = tables.groups.get(&(name.as_str(), args.len())).map(|g| g.zero);
