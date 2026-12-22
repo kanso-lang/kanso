@@ -44,6 +44,7 @@
 # through the next gavel, which is what the model emitter exists to prevent.
 #
 # Run it again whenever the formula or the baseline moves, in the same PR.
+import "../needed"
 import "../welfare/formula"
 import "std/io"
 import "std/json"
@@ -560,21 +561,21 @@ fn epoch_scoring m whole found
 fn over_rows m given
   path = where given
   phases = "bench/runbench_phases.txt"
-  os/read_file! phases .> (t -> with_header m t path)
+  needed/text phases .> (t -> with_header m t path)
 
 fn with_header m map path
   header = "bench/runbench/runbench/runbench.kso"
-  os/read_file! header .> (h -> with_shares m map (header_shares h) path)
+  needed/text header .> (h -> with_shares m map (header_shares h) path)
 
 fn with_shares m map shares path
   with_phases m (phase_map map shares) path
 
 fn with_phases m phases path
   epochs = "bench/compile_epochs.txt"
-  os/read_file! epochs .> (t -> with_epochs m phases (epoch_map t) path)
+  needed/text epochs .> (t -> with_epochs m phases (epoch_map t) path)
 
 fn with_epochs m phases epochs path
-  os/read_file! path .> (raw -> written m phases epochs raw)
+  needed/text path .> (raw -> written m phases epochs raw)
 
 fn where given
   chosen given (length given == 0)

@@ -1,4 +1,5 @@
 import "../chrome"
+import "../needed"
 import "std/io"
 import "std/json"
 import "std/list"
@@ -755,13 +756,13 @@ fn gathered paths at acc false
 # The engine is bytes and everything else is text; read_file refuses bytes
 # that are not text, on every engine, so the module is read as what it is.
 fn read_one "docs/kanso.wasm"
-  os/read_bytes! "docs/kanso.wasm"
+  needed/bytes "docs/kanso.wasm"
 
 fn read_one "docs/kanso-runtime.wasm"
-  os/read_bytes! "docs/kanso-runtime.wasm"
+  needed/bytes "docs/kanso-runtime.wasm"
 
 fn read_one path
-  os/read_file! path
+  needed/text path
 
 fn with_all bodies
   return io/write "site_smoke: fewer than twelve files\n" if length bodies < 12

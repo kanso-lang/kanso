@@ -1,3 +1,4 @@
+import "../needed"
 import "std/io"
 import "std/list"
 import "std/os"
@@ -114,7 +115,7 @@ fn onward_file _ _ found true
 fn onward_file module names found false
   rest = list/to_list (list/drop names 1)
   name = names[1]
-  os/read_file! "lib/{module}/{name}" .> (src -> gathered module rest found src)
+  needed/text "lib/{module}/{name}" .> (src -> gathered module rest found src)
 
 fn gathered module rest found src
   walked_files module rest (list/concat found (entries_in module src))

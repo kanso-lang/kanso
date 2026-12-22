@@ -1,3 +1,4 @@
+import "../needed"
 import "std/io"
 import "std/json"
 import "std/list"
@@ -318,21 +319,20 @@ fn score_of head _ false
   (text/split head " ")[2]
 
 fn stamped r
-  os/read_file! "bench/cost_golden.txt" .> (d -> with_decode (head_line r) d)
+  needed/text "bench/cost_golden.txt" .> (d -> with_decode (head_line r) d)
 
 fn with_decode line d
-  os/read_file! "bench/cost_golden_encode.txt" .> (e -> with_encode line d e)
+  needed/text "bench/cost_golden_encode.txt" .> (e -> with_encode line d e)
 
 fn with_encode line d e
-  os/read_file! "bench/cost_golden_oneshot.txt"
-    .> (o -> with_oneshot line d e o)
+  needed/text "bench/cost_golden_oneshot.txt" .> (o -> with_oneshot line d e o)
 
 fn with_oneshot line d e o
-  os/read_file! "bench/cost_golden_basket.txt"
+  needed/text "bench/cost_golden_basket.txt"
     .> (bk -> with_basket line d e o bk)
 
 fn with_basket line d e o bk
-  os/read_file! "bench/compile_golden.txt" .> (c -> recorded line d e o bk c)
+  needed/text "bench/compile_golden.txt" .> (c -> recorded line d e o bk c)
 
 fn recorded line d e o bk c
   every_watched d e o bk .> (_ -> costed line d e o bk c)
@@ -357,10 +357,10 @@ fn assembled line d e o bk c cc w wc
   measured = list/concat own scored
   tail = list/concat rest measured
   rows = list/concat (described line) (list/concat veins tail)
-  os/read_file! "bench/instructions_golden.txt" .> (w -> with_work rows w)
+  needed/text "bench/instructions_golden.txt" .> (w -> with_work rows w)
 
 fn with_work rows w
-  os/read_file! "bench/text_golden.txt" .> (t -> written rows w t)
+  needed/text "bench/text_golden.txt" .> (t -> written rows w t)
 
 fn prefixed prefix names
   list/to_list (list/map names (n -> "{prefix}{n}"))

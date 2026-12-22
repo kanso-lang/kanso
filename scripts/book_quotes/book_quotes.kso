@@ -1,3 +1,4 @@
+import "../needed"
 import "std/io"
 import "std/list"
 import "std/os"
@@ -218,7 +219,7 @@ fn reading _ _ acc after true
 fn reading wanted at acc after false
   return after acc if at < 1 or length wanted < at
   on = (body -> read_next wanted at acc after body)
-  os/read_file! wanted[at] .> on
+  needed/text wanted[at] .> on
 
 fn read_next wanted at acc after body
   read_each wanted (at + 1) (push acc body) after
@@ -463,7 +464,7 @@ fn walking names at found false
   return reported found if at < 1 or length names < at
   name = names[at]
   on = (raw -> one_chapter names at found name raw)
-  os/read_file! "{chapters}/{name}" .> on
+  needed/text "{chapters}/{name}" .> on
 
 fn one_chapter names at found name raw
   after = (more -> chapter_loop names (at + 1) more)

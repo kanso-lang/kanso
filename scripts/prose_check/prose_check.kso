@@ -1,3 +1,4 @@
+import "../needed"
 import "std/io"
 import "std/list"
 import "std/os"
@@ -123,7 +124,7 @@ fn reading _ _ acc after true
 
 fn reading pages at acc after false
   page = present pages[at]
-  os/read_file! page .> (raw -> scanned_page pages at acc after page raw)
+  needed/text page .> (raw -> scanned_page pages at acc after page raw)
 
 fn scanned_page pages at acc after page raw
   text = prose raw

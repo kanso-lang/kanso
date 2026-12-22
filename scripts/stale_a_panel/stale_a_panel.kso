@@ -1,3 +1,4 @@
+import "../needed"
 import "std/io"
 import "std/list"
 import "std/os"
@@ -66,7 +67,7 @@ fn usage true _
 
 fn usage false given
   chapter = present given[1]
-  os/read_file! chapter .> (src -> onto chapter src)
+  needed/text chapter .> (src -> onto chapter src)
 
 pub play = os/args .> with_args
 

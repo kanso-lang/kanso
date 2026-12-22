@@ -1,3 +1,4 @@
+import "../needed"
 import "std/io"
 import "std/list"
 import "std/os"
@@ -176,35 +177,35 @@ fn asks_write? given
   list/any? given (a -> a == "--write")
 
 fn loaded write
-  os/read_file! decode_golden .> (d -> with_decode write (counters d))
+  needed/text decode_golden .> (d -> with_decode write (counters d))
 
 fn with_decode write decode
-  os/read_file! encode_golden .> (e -> with_encode write decode (counters e))
+  needed/text encode_golden .> (e -> with_encode write decode (counters e))
 
 fn with_encode write decode encode
-  os/read_file! memory_golden .> (m -> with_memory write decode encode m)
+  needed/text memory_golden .> (m -> with_memory write decode encode m)
 
 fn with_memory write decode encode m
-  os/read_file! allocs_golden .> (a -> both write decode encode m a)
+  needed/text allocs_golden .> (a -> both write decode encode m a)
 
 fn both write decode encode m a
   with_allocs write decode encode "{m}\n{a}"
 
 fn with_allocs write decode encode so_far
-  os/read_file! ir_golden .> (i -> with_ir write decode encode "{so_far}\n{i}")
+  needed/text ir_golden .> (i -> with_ir write decode encode "{so_far}\n{i}")
 
 fn with_ir write decode encode s
-  os/read_file! entry_golden .> (e -> with_entry write decode encode "{s}\n{e}")
+  needed/text entry_golden .> (e -> with_entry write decode encode "{s}\n{e}")
 
 fn with_entry write decode encode s
-  os/read_file! library_golden .> (l -> with_lib write decode encode "{s}\n{l}")
+  needed/text library_golden .> (l -> with_lib write decode encode "{s}\n{l}")
 
 fn with_lib write decode encode s
-  os/read_file! interp_ir_golden
+  needed/text interp_ir_golden
     .> (i -> with_interp write decode encode "{s}\n{i}")
 
 fn with_interp write decode encode s
-  os/read_file! interp_mem_golden .> (m -> whole write decode encode "{s}\n{m}")
+  needed/text interp_mem_golden .> (m -> whole write decode encode "{s}\n{m}")
 
 fn whole write decode encode compile
   started (job (counters compile) decode encode write)
@@ -251,7 +252,7 @@ fn read_or_skip j _ false dir rest drift
   walked j dir rest drift
 
 fn read_or_skip j here true dir rest drift
-  os/read_file! here .> (src -> visited j here src dir rest drift)
+  needed/text here .> (src -> visited j here src dir rest drift)
 
 fn visited j here src dir rest drift
   found = scanned j here src

@@ -1,3 +1,4 @@
+import "../needed"
 import "std/io"
 import "std/list"
 import "std/os"
@@ -500,7 +501,7 @@ fn recorded text
 
 fn attributed? base
   from_git base floor_file
-    .> (theirs -> os/read_file! floor_file .> (ours -> grew? theirs ours))
+    .> (theirs -> needed/text floor_file .> (ours -> grew? theirs ours))
 
 fn grew? theirs ours
   recorded ours > recorded theirs
@@ -629,7 +630,7 @@ fn against _ "" found _
 fn against golden base_text found pins
   return io/write "" .> (_ -> found) if length golden < 2
   prefix = golden[2]
-  os/read_file! golden[1]
+  needed/text golden[1]
     .> (ours -> weighed golden prefix base_text ours found pins)
 
 # The sums run over the samples BOTH sides have.
@@ -843,10 +844,10 @@ fn given args false
 
 fn started base
   from_git base floor_file
-    .> (theirs -> os/read_file! floor_file .> (ours -> both base theirs ours))
+    .> (theirs -> needed/text floor_file .> (ours -> both base theirs ours))
 
 fn both base theirs ours
-  os/read_file! sources_file
+  needed/text sources_file
     .> (src -> reading base (linkage (baselines theirs) (baselines ours) src))
 
 fn reading base pins

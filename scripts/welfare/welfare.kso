@@ -1,3 +1,4 @@
+import "../needed"
 import "./formula"
 import "std/io"
 import "std/json"
@@ -745,7 +746,7 @@ fn filled s width false
   left "{s} " width
 
 fn asked path
-  os/read_file! path
+  needed/text path
 
 # THE VEINS IN ONE LIST LITERAL, and the literal is the point. `veins[5]` on a
 # list built by `list/concat` is a box, because a concatenated length is not
@@ -774,7 +775,7 @@ fn gauge run w ir ca held ent st ii im cd cr em br
     .> (_ -> floored (measured (counters run) work veins vbr))
 
 fn floored now
-  os/read_file! floor_path .> json/decode! .> (floor -> against now floor)
+  needed/text floor_path .> json/decode! .> (floor -> against now floor)
 
 # THE PIN. Every counter the objective weighs is read from a golden by name,
 # and a golden that lost one of those rows would otherwise score as nothing
