@@ -8,7 +8,7 @@ pub fn approval_winner voters
   argmax (to_list (list/map (range ncand) (c -> approval_col voters c)))
 
 fn approves v c
-  if (mean v < at v c) 1 0
+  if (or_zero (mean v) < at v c) 1 0
 
 fn argmax_except list skip
   first = if (skip == 1) 2 1
@@ -69,7 +69,8 @@ fn rank_first v elim
 fn score_ballot v c
   lo = or_zero (min v)
   hi = or_zero (max v)
-  or_zero (math/round (5.0 * (at v c - lo) / (hi - lo)))
+  scaled = or_zero (5.0 * (at v c - lo) / (hi - lo))
+  or_zero (math/round scaled)
 
 fn score_col voters c
   sum (list/map voters (v -> score_ballot v c))

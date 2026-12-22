@@ -7,5 +7,5 @@ fn socutils voters
   to_list (list/map (range ncand) (c -> socutil voters c))
 
 fn vse socs winner
-  m = mean socs
-  (at socs winner - m) / (or_zero (max socs) - m)
+  m = or_zero (mean socs)
+  or_zero ((at socs winner - m) / (or_zero (max socs) - m))

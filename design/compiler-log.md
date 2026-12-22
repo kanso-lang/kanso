@@ -1222,4 +1222,6 @@ benchmarks, one in an example and four in fixtures. No library module was
 among them. Three of the fixtures pinned the run-time failure this refuses.
 They reach it through a list now, which forgets what it was handed. The two
 benchmarks drain a map by `i * 7919 % n + 1` and return early where `n` is
-zero.
+zero. The book's voting programs divide by the spread of a ballot, which is
+zero for a voter who likes every candidate the same, and their `or_zero`
+takes that case now.
