@@ -182,7 +182,7 @@ fn filed m n i
   filed (put m k (bucket (b.hits + 1) (push b.items i))) n (i - 1)
 
 fn bucketed n
-  length (filed {} n n)[3].items
+  length (or_bucket (filed {} n n)[3]).items
 
 # A string built one piece at a time by a template that joins onto it.
 fn joined_onto s 0

@@ -1765,8 +1765,9 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
             }
             result
         }
-        Expr::Field { base, name, .. } => {
-            let _ = eval_expr(ctx, base, env);
+        Expr::Field { base, name, span } => {
+            let held = eval_expr(ctx, base, env);
+            note_nones(ctx, name, *span, &[held]);
             let set = TOP | field_miss(ctx, base, name, env);
             unless_present(ctx, expr, set)
         }

@@ -287,9 +287,13 @@ fn other _
 
 people = list/tie ["ada" "bob"] (name ref -> person name (ref (other name)))
 
-ada = people["ada"]
+fn ring none
+  "nobody by that name"
 
-print "{ada.name} <-> {ada.partner.name} <-> {ada.partner.partner.name}"
+fn ring p
+  "{p.name} <-> {p.partner.name} <-> {p.partner.partner.name}"
+
+print (ring people["ada"])
 `,
   contained: `# the same knot, but crossing call boundaries and then thrown away in
 # bulk. ping_pong hands the cycle out as an ordinary return value,
@@ -319,6 +323,12 @@ fn round_trip none
 fn round_trip n
   n.peer.peer.name
 
+fn hop none
+  "nobody"
+
+fn hop n
+  n.peer.name
+
 fn spin 0 acc
   acc
 
@@ -326,7 +336,7 @@ fn spin n acc
   spin (n - 1) (acc + length (round_trip (ping_pong "ping")))
 
 knot = ping_pong "ping"
-print "one hop: {knot.peer.name}"
+print "one hop: {hop knot}"
   .> (_ -> print "back home: {round_trip knot}")
   .> (_ -> print "two thousand more, all discarded: {spin 2000 0}")
 `,

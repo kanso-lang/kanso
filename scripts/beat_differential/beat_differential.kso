@@ -135,12 +135,7 @@ fn named label line
 # One probe at a time, by recursion rather than a fold: each step is an
 # effect whose answer the next step needs.
 fn swept todo count
-  onward todo count (length todo == 0)
-
-fn onward _ count true
-  io/write "" .> (_ -> count)
-
-fn onward todo count false
+  return io/write "" .> (_ -> count) if length todo < 1
   rest = list/to_list (list/drop todo 1)
   c = todo[1]
   ran (shaped c.a c.b c.reader) .> (v -> reported rest count c v)

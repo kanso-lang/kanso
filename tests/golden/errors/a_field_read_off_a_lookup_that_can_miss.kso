@@ -1,0 +1,22 @@
+# A lookup that finds nothing answers none, and a none has no fields. The
+# first read is refused. The second is settled by the test above it and the
+# third by its bound.
+type user
+  name
+
+users = { "ada":(user "Ada") }
+
+fn named k
+  u = users[k]
+  u.name
+
+fn known k
+  u = users[k]
+  return "nobody" if u == none
+  u.name
+
+fn first_of us
+  return "nobody" if length us < 1
+  us[1].name
+
+pub play = print "{named "bob"} {known "bob"} {first_of []}"

@@ -10,8 +10,12 @@ fn met "ada" ref
 fn met name ref
   person name (ref "ada")
 
-people = list/tie ["ada" "bob"] met
-ada = people["ada"]
+fn walked none
+  print "nobody by that name"
 
-print "{ada.name} and {ada.partner.name}"
-  .> (_ -> print "back where we started: {ada.partner.partner.name}")
+fn walked p
+  print "{p.name} and {p.partner.name}"
+    .> (_ -> print "back where we started: {p.partner.partner.name}")
+
+people = list/tie ["ada" "bob"] met
+walked people["ada"]

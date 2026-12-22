@@ -221,12 +221,8 @@ fn with_playground acc js
   shell "mkdir -p target/playground-corpus" .> on
 
 fn laid_out written at acc
-  more_written written at acc (at > length written)
-
-fn more_written written _ acc true
-  counted (list/concat acc written)
-
-fn more_written written at acc false
+  whole = list/concat acc written
+  return counted whole if at < 1 or at > length written
   one = written[at]
   on = (_ -> laid_out written (at + 1) acc)
   os/write_file one.path one.src .> on

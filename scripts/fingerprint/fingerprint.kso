@@ -79,12 +79,7 @@ fn saved source fixed false
   os/write_file source fixed
 
 fn self_references raw names at
-  quoting raw names at (at > length names)
-
-fn quoting raw _ _ true
-  raw
-
-fn quoting raw names at false
+  return raw if at < 1 or at > length names
   one = names[at]
   swapped = text/join (text/split raw "'{one.asset}'") "'{one.digested}'"
   self_references swapped names (at + 1)
@@ -121,12 +116,7 @@ fn written page _ fixed
   os/write_file page fixed
 
 fn references raw names at
-  pointing raw names at (at > length names)
-
-fn pointing raw _ _ true
-  raw
-
-fn pointing raw names at false
+  return raw if at < 1 or at > length names
   one = names[at]
   pattern = "/{quoted one.asset}(\\?[^\"']*)?"
   swapped = regexp/replace_all pattern raw "/{one.digested}"
@@ -203,12 +193,7 @@ fn joined a b
   list/to_list (list/concat a b)
 
 fn reported names at
-  telling names at (at > length names)
-
-fn telling _ _ true
-  io/write ""
-
-fn telling names at false
+  return io/write "" if at < 1 or at > length names
   one = names[at]
   io/write "{padded one.asset} -> {one.digested}\n"
     .> (_ -> reported names (at + 1))

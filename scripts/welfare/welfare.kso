@@ -1127,7 +1127,13 @@ fn costed now base worse
 # divided by how many counters share that dimension — the mean is what the
 # dimension actually reads, so one counter carries its share of the move.
 fn cost_line now base name
-  d = dimension_of name
+  priced (dimension_of name) now base name
+
+# Every name here came out of a dimension, so each has one.
+fn priced none _ _ _
+  ""
+
+fn priced d now base name
   b = present base[name]
   c = present now[name]
   best = formula/satisfaction 1.0 d.satiation

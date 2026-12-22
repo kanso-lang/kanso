@@ -20,34 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-12 — the dev tier stays at -O0 (measured)
-
-The dev tier compiles a program at `-O0` and links the cached optimized
-runtime. Its run of runbench costs three times the release build's, and
-`dev_run_instructions` has improved least of any term (+13% on its
-baseline). So I measured what optimizing the program module would buy, on
-runbench's dev `.ll` (main at a759d16b, this container, clang 19.1.1). The
-codegen column is the tool's own instructions on that one module.
-
-| pipeline | codegen | run |
-|---|---|---|
-| `clang -O0` (today) | 2,886,553,773 | 3,057,358,794 |
-| `clang -O1` | 14,923,691,533 | 1,847,473,765 |
-| `llc -O0` | 2,891,930,318 | 3,148,019,518 |
-| `opt -O1`, then `llc -O0` | 4,862,823,427 + 4,302,492,751 | 2,782,998,016 |
-| `opt` with sroa, early-cse, instcombine and simplifycfg, then `llc -O0` | 1,103,876,794 + 2,815,114,850 | 3,267,742,793 |
-| `llc -O1` (the same at `-O2`) | 7,474,749,318 | 2,365,328,093 |
-| `llc -O0 -fast-isel=false` | 3,511,909,510 | 3,350,254,256 |
-
-Most of what `-O1` buys comes from the backend: selection DAG and the greedy
-allocator in place of fast instruction selection. A middle-end-only pipeline
-recovers a fraction, and the short pass list makes the run slower. The
-cheapest pipeline that moves the run is the backend at `-O1`: 25% off the run
-for 2.6 times the codegen. At today's ratios that is about +0.007 on the
-development side from `dev run speed` against about -0.017 from `dev
-codegen`, whose satiation is 0.5. Plain `-O1` is worse, at -0.025. Under the
-weights as written the dev tier stays at `-O0`.
-
 ## 2026-11-12 — gavel: senro ships as releases
 
 Asked whether every senro change was on the site, the audit found the guides
@@ -1125,7 +1097,7 @@ is refused at the argument. `==`, `!=` and text take one, as before.
 
 Reading a field of the none itself, `u.name` where `u` is a lookup that found
 nothing, is still the runtime's sentence. Refusing it names about 75 more
-places here, in senro and in kq, and it follows as its own change.
+places here and in senro, and it follows as its own change.
 
 Two cases are left to run time, since a none there is possible and not known.
 `put` on a value that may be a map or a list answers none only for the list.
@@ -1163,3 +1135,24 @@ whole program holds getter calls, and the two routes gave one program two
 verdicts. Both now ask the records that have the field.
 `check_gives_a_library_and_its_entry_one_verdict_on_a_field_read` holds each
 verdict, the accepting one and the refusing one.
+
+## 2026-12-22 — a field read off a none is refused
+
+`u.name`, where `u` is a lookup that found nothing, checked clean and stopped
+the program at run time. The check had left it out on purpose: a program run
+directly was asked before its field reads became getter calls and an imported
+one after, so the same line would have been refused through an import and run
+direct. #2582 made both routes read a field alike, and that reason went with
+it.
+
+A none known to arrive at a field read is refused at the value being read:
+"this can be a none, and a none has no field `name`". An index a guard
+bounds, or a name tested against `none` first, is settled as it is before an
+operator. A read off a parameter is not asked, because the call that hands
+the parameter a none has to answer for it.
+
+About 75 reads here and in senro's `pg` needed an answer, and none was a bug
+on its own. Most were loops that dispatched on `at > length xs` as a bool and
+indexed in the second arm. They return early on the bound instead, and lose
+an arm apiece. `list/find`, which answers the element or a none, replaced a
+select, a copy and an index in two places.

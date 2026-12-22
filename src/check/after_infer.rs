@@ -441,6 +441,12 @@ fn wrong_kind_at_an_operator(
     }
 }
 
+fn field_of_none(field: &str, at: Span) -> Diagnostic {
+    let message =
+        format!("this can be a none, and a none has no field `{field}` — resolve it here");
+    Diagnostic::new("exhaustive", message, at)
+}
+
 /// The gavel makes a receiver responsible for a none it can be handed, and
 /// lets the caller discharge that by resolving first: an operator is a group
 /// like any other, and a builtin has no arms at all. The report belongs at
@@ -476,13 +482,22 @@ fn none_exhaustive_at(
             }
             return;
         }
+        Expr::Field { base, name, span } => {
+            if arrives(name, *span, 0) {
+                diags.push(field_of_none(name, base.span()));
+            }
+            return;
+        }
         Expr::App { head, args, .. } => {
             let Expr::Ident(name, at, _) = head.as_ref() else { return };
-            // A field read of a none stays the runtime's sentence for now, on
-            // every route.
-            if !(0..args.len()).any(|pos| arrives(name, *at, pos))
-                || crate::ast::getter_field(name).is_some()
-            {
+            if !(0..args.len()).any(|pos| arrives(name, *at, pos)) {
+                return;
+            }
+            // Nobody can give a getter an arm, since it is synthesized from
+            // the field read. A module checked alone is asked before the read
+            // is rewritten into one, which is the arm below.
+            if let Some(field) = crate::ast::getter_field(name) {
+                diags.push(field_of_none(field, args[0].span()));
                 return;
             }
             let group = tables.groups.get(&(name.as_str(), args.len())).map(|g| g.named);
