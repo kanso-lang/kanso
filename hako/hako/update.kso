@@ -31,13 +31,13 @@ fn held_reason only tag
   "`{only}` is pinned to `{tag}`, {walks} — {advice}, {drop}"
 
 fn settings dir only pins
-  os/env "HOME" .> (home -> homed dir only pins (or_empty home))
+  cache_root .> (root -> remoted dir only pins root)
 
-fn homed dir only pins home
-  os/env "KANSO_HAKO" .> (set -> remoted dir only pins (cache_root set home))
+fn remoted _ _ _ none
+  refused homeless
 
 fn remoted dir only pins root
-  start = (origin -> walked dir only pins root origin "" "" "")
+  start = (set -> walked dir only pins root (base set) "" "" "")
   os/env "KANSO_HAKO_REMOTE" .> start
 
 fn walked dir only pins root origin lines moved held

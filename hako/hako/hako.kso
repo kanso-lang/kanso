@@ -17,26 +17,26 @@ fn described pins
   if (length pins == 0) empty (against_remotes pins)
 
 fn against_remotes pins
-  os/env "KANSO_HAKO_REMOTE" .> (set -> walked pins (or_empty set) "")
+  os/env "KANSO_HAKO_REMOTE" .> (set -> walked pins (base set) "")
 
-fn walked pins set acc
-  if (length pins == 0) (io/write acc) (walked_on pins set acc)
+fn walked pins origin acc
+  if (length pins == 0) (io/write acc) (walked_on pins origin acc)
 
-fn walked_on pins set acc
+fn walked_on pins origin acc
   return io/write acc if length pins < 1
   p = pins[1]
   rest = list/to_list (list/drop pins 1)
-  grown = (mark -> walked rest set "{acc}{line p mark}")
-  marked p set .> grown
+  grown = (mark -> walked rest origin "{acc}{line p mark}")
+  marked p origin .> grown
 
 # An interim pin is not on the tag series staleness is measured along, so the
 # only thing worth saying about it is that it is interim.
-fn marked p set
+fn marked p origin
   interim = settled " (interim pin: not a release)"
-  if (release? p.tag) (against p set) interim
+  if (release? p.tag) (against p origin) interim
 
-fn against p set
-  newest set p.name .> (latest -> settled (compared latest p.tag))
+fn against p origin
+  newest origin p.name .> (latest -> settled (compared latest p.tag))
 
 fn compared none _
   " (unreachable)"
