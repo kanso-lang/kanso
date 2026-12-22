@@ -5,7 +5,7 @@
 # tab hands its module over in pieces and narrows nothing.
 set -e
 f=src/codegen/narrow.rs
-n=$(grep -cE 'lines_holding_at\(ir, "[a-z ]+", [0-9]\)' "$f")
+n=$(grep -cE 'lines_holding_at\(ir, "[a-z ]+", [0-9]\)' src/codegen/narrow.rs)
 [ "$n" -eq 3 ] || { echo "the narrowing changed shape ($n); rewrite this" >&2; exit 1; }
 sed -i -E 's/lines_holding_at\(ir, ("[a-z ]+"), [0-9]\)/lines_holding(ir, \1)/' "$f"
 ! grep -qE 'lines_holding_at\(ir, "' "$f"
