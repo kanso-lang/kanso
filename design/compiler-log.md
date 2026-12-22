@@ -1127,7 +1127,7 @@ sixteen times the passes took four times the arena.
 `tests/accumulator_growth.rs` caught it. The licence now reads such an arm as
 answering what it was given. `a_list_written_in_place_is_not_copied` gained a
 rewind its loop never had, so
-`a_list_written_in_place_is_not_copied_beat_iters` goes from 0 to 4000, with
+`a_list_written_in_place_is_not_copied_beat_iters` goes from 0 to 4,000, with
 every allocation row where it was.
 
 A module checked alone still holds its field reads as field reads, where a
@@ -1135,6 +1135,31 @@ whole program holds getter calls, and the two routes gave one program two
 verdicts. Both now ask the records that have the field.
 `check_gives_a_library_and_its_entry_one_verdict_on_a_field_read` holds each
 verdict, the accepting one and the refusing one.
+
+The rows are CI's, and the moves are from the entry above. The compiler
+carries one more bit through every binding, call and field, and
+`compile_instructions` rises by 211,930 to 23,077,038, `emit_instructions` by
+18,497 to 5,655,544, `compile_allocs` by 39 to 13,547 and
+`browser_compile_instructions` by 738,064 to 413,771,540. The two larger
+compiles fall, `entry_instructions` by 204,460 to 120,192,384 and
+`library_instructions` by 73,824 to 64,235,365. The corpus those rows compile
+gained seven lines of arms as well, and nothing here separates its share. The
+benchmark that both interpreters run was given its arms, and `interp_instructions` rises by
+1,279,455 to 742,247,188 and `browser_run_instructions` by 24,033 to
+100,369,721. The compiled programs fall: `work_runbench` by 1,080,997 to
+1,058,680,607, `work_runbench_dev` by 7,186,404 to 3,050,155,908 and
+`work_jsonbench` by 1,640,067 to 547,548,840.
+
+The front end visits 30 more declarations on that corpus, `front_end_visits`
+to 6,900, and holds 3,771 bytes more at its widest, `compile_peak_bytes` to
+550,597. The interpreter holds 10,420 fewer, `interp_peak_bytes` to
+1,491,345. The library's arms add machine code to the programs that read
+JSON, 1,344 bytes in each of three, and `runbench` loses 2,064, so `text`
+lands on 6,043,401. The decoder is written in 72 more lines:
+`emitted_lines` 14,308, `emitted_calls` 1,534 and `emitted_branches` 1,314.
+The other programs together come to `emitted_other_lines` 186,469,
+`emitted_other_calls` 22,382 and `emitted_other_branches` 19,908. The score
+rises.
 
 ## 2026-12-22 — a field read off a none is refused
 
