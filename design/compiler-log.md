@@ -1128,8 +1128,9 @@ import or on what the entry reaches is open on the issue. It follows #2570.
 The first step of #2570. `os/exit` was a failure carrying a status, and the
 two endpoints read the reason to tell it from a real one. That made three
 things wrong. A rescue caught it. In a group, `io/write "a"` beside
-`os/exit 3` printed nothing. And `os/exit 256` was a success from a compiled program,
-where the shell sees the low eight bits, and a 1 from the interpreter.
+`os/exit 3` printed nothing. And `os/exit 256` was a success from a compiled
+program, where the shell sees the low eight bits, and a 1 from the
+interpreter.
 
 It is now an effect like any other, which runs in its turn and ends the
 program there. Whatever ran before it has happened and nothing after it
@@ -1141,7 +1142,8 @@ The endpoints lose `deliberate_exit` and `k_exit_status`, which picked an
 exit out of the failures. `scripts/effects_differential` compares 26
 arrangements of effects and an exit across the engines, and none differ.
 
-Two size goldens moved here; CI measures the instruction rows. The runtime gains the effect
-and every benchmark's machine code carries it, so `text` rises by 128 bytes
-in each of the fourteen. The decoder and seven other programs emit
-three lines fewer.
+Two size goldens moved here, and CI measures the instruction rows. The
+runtime gains the effect and every benchmark's machine code carries it, so
+`text` rises by 128 bytes in each of the fourteen, 6,039,625 to 6,041,417
+over all of them. The decoder and seven other programs emit three lines
+fewer.
