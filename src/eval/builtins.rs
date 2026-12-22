@@ -1588,8 +1588,7 @@ impl<'a> Interp<'a> {
                     }
                     // NaN and the infinities have no integer to round to, and
                     // ordinary arithmetic makes them, so the answer is `none`
-                    // for an arm to handle (ruled 2026-09-29). `math/round!`
-                    // is the caller insisting the float is finite.
+                    // for an arm to handle (ruled 2026-09-29).
                     Value::Float(_) => Ok(Value::NoneV),
                     other if is_failure(&other) => Ok(other),
                     other => Err(RuntimeError {

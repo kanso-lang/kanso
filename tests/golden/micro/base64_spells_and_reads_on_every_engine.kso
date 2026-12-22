@@ -4,10 +4,8 @@
 # reading takes. It is as lenient as the library was while it was written in
 # kanso: an `=` third ends a group after one byte whatever follows it, a
 # padded group may have more groups after it, and the bits a padded group
-# leaves over need not be zero. Anything else is none, and `decode!` says
-# which of the two reasons it was.
+# leaves over need not be zero. Anything else is none.
 import "std/base64"
-import "std/io"
 import "std/list"
 import "std/text"
 
@@ -19,10 +17,6 @@ fn shown none
 
 fn shown bs
   "{bs}"
-
-fn insisted s
-  read = (bs -> io/write "{s} reads {bs}\n")
-  base64/decode! s .> read .? (u -> io/write "{s} fails: {u.reason}\n")
 
 fn spelled s
   base64/encode (text/bytes s)
@@ -41,4 +35,3 @@ pub play =
   print "ragged: {back "Zg="} {back "Z"} stray: {back "Z!=="} {back "=g=="}"
   print "a pad first or second: {back "=m9v"} {back "Z=9v"}"
   print "not ascii: {back "Zé="} url letters: {back "Zm-_"}"
-  insisted "Zm9v" .> (_ -> insisted "Zg=") .> (_ -> insisted "Z!==")

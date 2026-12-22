@@ -1191,8 +1191,8 @@ ctor_partial = row
 rows_c1zzzzj = list/concat rows_c1zzzzf [partial_of_builtin ctor_partial]
 
 # `math/round` answers `none` for NaN and the infinities on every engine,
-# `math/round!` answers a failure in its box, and a call passing an int is
-# typed int alone (ruled 2026-09-29). Each row puts one of the five back.
+# and a call passing an int is typed int alone (ruled 2026-09-29). Each row
+# puts one of the four back.
 nonfinite_native = row
   "a non-finite float rounded to zero natively"
   true
@@ -1225,19 +1225,9 @@ nonfinite_per_call = row
   (breaking "a_rounded_int_typed_by_every_caller")
   no_setup
 
-nonfinite_insisted = row
-  "an insisted round answering zero"
-  true
-  "cargo test --release --test golden micro_corpus_agrees_across_engines"
-  "specs (unit, golden, differential)"
-  (breaking "an_insisted_round_answering_zero")
-  release
+rounds = [nonfinite_native nonfinite_oracle nonfinite_typed nonfinite_per_call]
 
-rounds_a = [nonfinite_native nonfinite_oracle nonfinite_typed]
-
-rounds_b = [nonfinite_per_call nonfinite_insisted]
-
-rows_c1zzzzm = list/concat rows_c1zzzzj (list/concat rounds_a rounds_b)
+rows_c1zzzzm = list/concat rows_c1zzzzj rounds
 
 # A sigil with no name after it is left to the parser, whose refusal says
 # what `&` wants. The spacing check asked for a space, which then failed to
