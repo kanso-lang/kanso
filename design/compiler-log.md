@@ -1114,13 +1114,21 @@ What it found, in programs that passed every test they had:
 - senro's sign-in stopped with a runtime error on a stored digest whose
   rounds were not a number, and on a passkey whose key map had a null key
   (senro#203).
+- `kanso install` and `kanso update` stopped with a runtime error on a machine
+  that sets neither `HOME` nor `KANSO_HAKO`. They say which to set.
 
 The rest were reads their program had bounded some way the compiler cannot
 see. The library, the scripts, the benchmarks, the book and the examples say
 what each one means, mostly through an `or_zero` or an `or_empty` with two
 arms.
 
-That helper cost a loop its rewind. `put m "k1" (or_zero m["k1"] + n)` stores
+An `or_empty` was wrong in one of those places. `kanso list` read an unset
+`KANSO_HAKO_REMOTE` as an empty address, where the none had meant GitHub, and
+called every pin unreachable. Every test of the listing set the variable, and
+the book's samples in CI caught it.
+`a_name_is_asked_for_at_github_when_no_remote_is_set` now holds the default.
+
+That helper also cost a loop its rewind. `put m "k1" (or_zero m["k1"] + n)` stores
 a number wherever `m["k1"] + n` does, and the licence that rewinds the arena
 between passes could not see through an arm that hands its argument back, so
 sixteen times the passes took four times the arena.
@@ -1138,11 +1146,11 @@ verdict, the accepting one and the refusing one.
 
 The rows are CI's, and the moves are from the entry above. The compiler
 carries one more bit through every binding, call and field, and
-`compile_instructions` rises by 211,930 to 23,077,038, `emit_instructions` by
+`compile_instructions` rises by 211,830 to 23,076,938, `emit_instructions` by
 18,497 to 5,655,544, `compile_allocs` by 39 to 13,547 and
 `browser_compile_instructions` by 738,064 to 413,771,540. The two larger
-compiles fall, `entry_instructions` by 204,460 to 120,192,384 and
-`library_instructions` by 73,824 to 64,235,365. The corpus those rows compile
+compiles fall, `entry_instructions` by 205,054 to 120,191,790 and
+`library_instructions` by 74,186 to 64,235,003. The corpus those rows compile
 gained seven lines of arms as well, and nothing here separates its share. The
 benchmark that both interpreters run was given its arms, and `interp_instructions` rises by
 1,279,455 to 742,247,188 and `browser_run_instructions` by 24,033 to

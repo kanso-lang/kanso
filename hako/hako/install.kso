@@ -137,14 +137,13 @@ fn held_by dir wanted names t
   settled_for dir wanted names (parse t)
 
 fn settled_for dir wanted names held
-  os/env "HOME" .> (h -> at_home dir wanted names held (or_empty h))
+  cache_root .> (root -> from_where dir wanted names held root)
 
-fn at_home dir wanted names held home
-  rooted = (set -> from_where dir wanted names held (cache_root set home))
-  os/env "KANSO_HAKO" .> rooted
+fn from_where _ _ _ _ none
+  refused homeless
 
 fn from_where dir wanted names held root
-  start = (o -> each_hako dir wanted names held root o "" "")
+  start = (set -> each_hako dir wanted names held root (base set) "" "")
   os/env "KANSO_HAKO_REMOTE" .> start
 
 fn each_hako dir wanted names held root origin lines report
