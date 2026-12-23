@@ -7,4 +7,4 @@ fn twice x
   grown = (n -> n * 2)
   grown x
 
-pub play = print (twice 4)
+pub play = print (list/to_list (list/map [4] twice))

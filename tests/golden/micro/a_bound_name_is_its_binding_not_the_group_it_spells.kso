@@ -13,4 +13,4 @@ import "std/os"
 fn doubled args
   args * 2
 
-pub play = print (doubled 21)
+pub play = os/args .> (_ -> print (doubled 21))
