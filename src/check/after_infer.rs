@@ -489,7 +489,6 @@ fn none_exhaustive_at(
     diags: &mut Vec<Diagnostic>,
 ) {
     zero_divisor_at(e, tables, decl, owner, diags);
-    outcome_at(e, tables, decl, owner, diags);
     let arrives = |called: &str, at: Span, pos: usize| {
         let missing = crate::infer::Outcome::Missing;
         tables.arrivals.contains(&crate::infer::Arrival::new(decl, called, at, pos, missing))
@@ -655,7 +654,7 @@ struct Outcomes<'r> {
 impl Outcomes<'_> {
     /// The outcomes nothing takes there, as a sentence lists them.
     fn untaken(&self, at: crate::infer::Arrival) -> Option<String> {
-        let left = self.untaken.get(&at)?;
+        let left = self.untaken.get(&at).filter(|left| *left & crate::infer::DESC == 0)?;
         let names: Vec<String> = (self.named.iter().enumerate())
             .filter(|(bit, _)| left >> (crate::infer::NAMED_FROM + *bit as u32) & 1 == 1)
             .map(|(_, &ty)| format!("`{}`", self.types[ty as usize].name))
@@ -679,14 +678,20 @@ fn outcome_at(
     tables: &AfterInfer,
     decl: u32,
     owner: &str,
+    mark: usize,
     diags: &mut Vec<Diagnostic>,
 ) {
     let untaken = |called: &str, at: Span, pos: usize| {
         let named = crate::infer::Outcome::Named;
         tables.outcomes.untaken(crate::infer::Arrival::new(decl, called, at, pos, named))
     };
-    let mut refuse =
-        |message: String, at: Span| diags.push(Diagnostic::new("exhaustive", message, at));
+    // A value another question already refused is reported once, by the one
+    // that knows more about it: a lazy sequence is told how to become a list.
+    let mut refuse = |message: String, at: Span| {
+        if !diags[mark..].iter().any(|d| d.span == at) {
+            diags.push(Diagnostic::new("exhaustive", message, at));
+        }
+    };
     match e {
         Expr::BinOp { op, lhs, rhs, span } => {
             for (pos, side) in [lhs, rhs].into_iter().enumerate() {
@@ -715,9 +720,13 @@ fn outcome_at(
                 let message = if let Some(field) = crate::ast::getter_field(name) {
                     format!("this can be a {what}, which has no field `{field}` — resolve it here")
                 } else if tables.groups.contains_key(&(name.as_str(), args.len())) {
+                    let arm = match what.trim_matches('`') {
+                        one if !one.contains('`') => format!("a `_:{one}` arm"),
+                        _ => "an arm for each".to_string(),
+                    };
                     format!(
                         "this can be a {what} and `{name}` has no arm for it — resolve it here, \
-                         or give `{name}` an arm that takes one (in {})",
+                         or give `{name}` {arm} (in {})",
                         short_owner(owner)
                     )
                 } else {
@@ -1304,6 +1313,9 @@ fn check_after_infer<'p>(
                 list_where_a_map_goes(cur, aliases, returns, &shadow, decl, none_diags);
                 answered_argument_at(cur, &tables, &arms_of, &shadow, none_diags);
                 wrong_kind_at_an_operator(cur, returns, &shadow, none_diags);
+                if missing[i] {
+                    outcome_at(cur, &tables, i as u32, &decl.file, marks.2, none_diags);
+                }
                 site(cur, &shadow, &[], &mut handed_here, box_diags);
                 crate::for_each_child(cur, |c| stack.push(c));
             }

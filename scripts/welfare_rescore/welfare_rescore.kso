@@ -337,8 +337,11 @@ fn checked last first true
 # was scored against whatever anchor that run picked, and holding it would let
 # one run's arithmetic outlive the reasoning behind it. Recomputing also
 # repairs a file that already carries the rebuilt counts, with no hand edit.
-fn wants_run? row a phases
-  a != no_anchor and carries_all? row phases
+fn reconstructed row _:no_anchor _
+  kept row
+
+fn reconstructed row a phases
+  rebuilt row a phases (carries_all? row phases)
 
 # A row's run count is either this tool's arithmetic or somebody's
 # measurement, and until now the file did not say which. That is not a nicety:
@@ -367,10 +370,10 @@ fn wants_run? row a phases
 # written onto a row that has a count and no claim. With the anchor present the
 # rebuild recomputes anyway (kanso#1350), so the sticky case is the degraded
 # one, and there it degrades to the truth rather than away from it.
-fn reconstructed row a phases
-  rebuilt row a phases (wants_run? row a phases)
-
 fn rebuilt row _ _ false
+  kept row
+
+fn kept row
   sourced row (row["run_instructions"] != none) (row["run_source"] == none)
 
 fn rebuilt row a phases true
@@ -554,6 +557,9 @@ fn at_epoch acc (entry k v) d
   put acc k (epoch_value v d[k])
 
 fn epoch_value v none
+  v
+
+fn epoch_value v 0
   v
 
 fn epoch_value v f

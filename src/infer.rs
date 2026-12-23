@@ -177,7 +177,9 @@ pub struct Inference {
     /// Where a none or a zero divisor's answer is known to arrive; see
     /// `MISS` and `ZERO`.
     pub arrivals: crate::hash::Set<Arrival>,
-    /// Beside each `Outcome::Named` arrival, the bits nothing there takes.
+    /// Beside each `Outcome::Named` arrival, the bits nothing there takes, and
+    /// `DESC` where what arrives is an effect nobody opened. That is refused as
+    /// one, and what it would hand over has not arrived.
     pub untaken: HashMap<Arrival, Set>,
     /// The type each of those bits names, by its index in the program.
     pub named: Vec<u32>,
@@ -367,20 +369,21 @@ fn type_names<'a>(
 }
 
 /// Notes the outcomes of the program's own in `left`, which reach something
-/// that turns them down.
+/// that turns them down among the `whole` of a value.
 fn note_named(
     ctx: &mut Ctx<'_>,
     called: &str,
     at: crate::diag::Span,
     pos: usize,
     left: Set,
+    whole: Set,
 ) {
     let left = left & NAMED;
     if left != 0 {
         let decl = ctx.current_index as u32;
         let arrival = Arrival::new(decl, called, at, pos, Outcome::Named);
         ctx.arrivals.insert(arrival);
-        *ctx.untaken.entry(arrival).or_insert(0) |= left;
+        *ctx.untaken.entry(arrival).or_insert(0) |= left | (whole & DESC);
     }
 }
 
@@ -1998,7 +2001,7 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
             note_arrivals(ctx, name, *span, &[held]);
             if held & NAMED != 0 {
                 let left = ctx.without_field(held, name);
-                note_named(ctx, name, *span, 0, left);
+                note_named(ctx, name, *span, 0, left, held);
             }
             let set = TOP | field_miss(ctx, base, name, env);
             unless_present(ctx, expr, set)
@@ -2094,7 +2097,7 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
                 let row = ctx.groups.get(&(*op, 2)).map(|&(.., row)| row as usize);
                 for (pos, set) in [a, b].into_iter().enumerate() {
                     let down = row.map_or(NAMED, |row| ctx.turned_down[row + pos]);
-                    note_named(ctx, op, *span, pos, set & down);
+                    note_named(ctx, op, *span, pos, set & down, set);
                 }
             }
             let fails = (a & FAIL) | (b & FAIL);
@@ -2642,7 +2645,7 @@ fn eval_call<'a>(
                     Some(field) => ctx.without_field(set, field),
                     None => set & ctx.turned_down[caught_at + pos],
                 };
-                note_named(ctx, name, *name_span, pos, left);
+                note_named(ctx, name, *name_span, pos, left, set);
             }
         }
         // pass-through: a failure in arg `pos` reaches the result only when no arm
@@ -2705,7 +2708,7 @@ fn eval_call<'a>(
     };
     for (pos, &set) in arg_sets.iter().enumerate().filter(|(_, s)| *s & NAMED != 0) {
         if builtin_checked(name, pos).is_some_and(|takes| takes & REC == 0) {
-            note_named(ctx, name, *name_span, pos, set);
+            note_named(ctx, name, *name_span, pos, set, set);
         }
     }
     builtin_answer(name, arg_sets) | read | piped_bits

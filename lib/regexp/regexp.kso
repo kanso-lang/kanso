@@ -114,6 +114,11 @@ type parsed
   node
   pos
 
+# the flags a pattern opens with, and where the pattern itself begins
+type flagging
+  letters
+  pos
+
 pub fn match? pattern s
   found pattern s . (m -> m.from > 0)
 
@@ -441,7 +446,7 @@ fn compiled pattern
   chars = text/chars body
   parsed_body = read_alt chars 1
   over = flags.pos + parsed_body.pos - length pattern - 2
-  ended parsed_body.node flags.node over
+  ended parsed_body.node flags.letters over
 
 # A lookbehind has to know how far back to stand, so one whose width varies is
 # refused rather than quietly never matching. The failure reaches whoever
@@ -677,7 +682,7 @@ fn letter_at pattern at
   char_at pattern (at + 2)
 
 fn more_flags _ at seen false
-  parsed seen at
+  flagging seen at
 
 fn more_flags pattern at seen true
   closing = flag_end pattern (at + 2)
@@ -1382,6 +1387,11 @@ fn reads? _ _ false
 fn walked (rep node least most greedy) s at slots k
   repeat_from node least most greedy s at slots k (greedy and one_char? node)
 
+# A class as the parse leaves it. A compiled pattern holds none, because
+# `bytewise` gave each its bytes.
+fn walked (cls set negated) s at slots k
+  walked (bcls set negated (text/bytes set)) s at slots k
+
 fn repeat_from node least most greedy s at slots k false
   repeat node least most greedy s at 0 slots k
 
@@ -1426,6 +1436,9 @@ fn takes_one? (dot _) s at
 fn takes_one? (bcls set negated bs) s at
   here = at <= length s
   here and held_by? set bs negated (sliced s at here)
+
+fn takes_one? _ _ _
+  false
 
 fn backing least at n slots k
   return none if n < least

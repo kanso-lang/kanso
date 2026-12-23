@@ -1885,4 +1885,14 @@ rows_dq70 = list/concat rows_dq69 [concat_strings kept_by_arm]
 
 rows_dq71 = list/concat rows_dq70 [handed_twice put_elsewhere]
 
-rows_d = list/concat rows_dq71 [itself]
+past_its_arm = row
+  "an outcome that reaches past the arm that took it"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "an_outcome_reaches_past_its_arm")
+  release
+
+rows_dq72 = list/concat rows_dq71 [past_its_arm]
+
+rows_d = list/concat rows_dq72 [itself]
