@@ -1411,7 +1411,9 @@ a row. The measure that counts a new block by what it holds was already there
 for loops with a large carry. Every loop uses it now, unless it has sorted views or
 unread fields registered, which would be held through the wait: letting those
 loops wait too raised the run program's held memory from 384,382 bytes to
-538,030. The staging was 77,395,899 of the instructions.
+538,030. The staging was 77,395,899 of the instructions. The first lap to end
+in a new block adds up what was written and moves the loop's starting point
+into that block, so the laps after it ask one subtraction as before.
 
 On main, where nothing had moved yet, the run program costs what it did.
 Tenure is not reached in it any more, so `run_ten_frees` goes 1 -> 0 and
