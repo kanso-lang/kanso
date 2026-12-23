@@ -1521,8 +1521,8 @@ the first time they were compiled as modules. The same text run as a play file
 was never refused, so the runs before that could not have shown it.
 
 Those module runs were the first of the random programs to be built with
-`--release` and for the browser, 3,200 functions and 6,400, against a play file
-on both engines. This refusal is the only thing they turned up.
+`--release` and for the browser: 3,200 functions and 6,400, each held to the
+interpreter's answer. This refusal is the only thing they turned up.
 
 ## 2026-12-23 — a host call reads its addresses unsigned
 
