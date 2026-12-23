@@ -20,41 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-18 — the work and codegen rows count from libc's entry
-
-With the image pinned, the cost goldens still refused on two pull requests
-that changed no compiler code, on work, dev codegen and release codegen. One
-re-run drew the same chip and the same three rows. Main's last green run was
-on Intel model 0xcf and image build 20261111.370.1; the red runs were on
-Intel model 0xad and build 20261111.127.1. Every work row read exactly 130
-lower, codegen dev 1,098 lower and release 3,092 lower. The work tables of
-the two runs differ in two functions and no others: `_dl_cache_libcmp` (146
-fewer) and `_dl_load_cache_lookup` (16 more). That is the dynamic loader
-searching `/etc/ld.so.cache` before `main`. The compile rows, anchored at
-`kanso::main`, read the same on both.
-
-The silicon and the image build changed together, so this does not say which
-of them moved the search. Either way the loader's search is the runner's, so
-`instructions.sh` and `codegen_instructions.sh` now pass
-`--toggle-collect='__libc_start_main*'` and count each process from libc's
-entry. `scripts/gates/past_the_loader.sh` runs in the cost-goldens job. It
-counts a three-line C program with and without `LD_LIBRARY_PATH` set: counted
-whole, the program reads 114,160 and 114,600 in CI, and from libc's entry it
-reads 1,680 both times. The gate also checks that both gates pass the flag on
-every callgrind they run. It goes red when the flag is dropped from either
-gate, and red when the flag is weakened so that the loader's work is counted
-again.
-
-Every row moved down, taken from CI on AMD family 0x19 model 0x1. All fifteen
-work rows fell by 149,051, the loader's start-up for one process.
-`codegen_instructions_dev` fell 117,027,866 -> 85,822,279 and
-`codegen_instructions_release` 372,208,799 -> 319,811,536. Those also lose
-the relocation of libLLVM and LLVM's static constructors in every clang
-process, which run before `main` and do not depend on what kanso emits. No row
-rose. The welfare floor is re-based 95.39 -> 95.46 as a measurement that
-stopped reading outside state (#2017). kq's instructions vein had the same
--130 on kq#246 and gets the same flag in kq#248.
-
 ## 2026-11-21 — gavel: a spec binds as every program binds
 
 #2496 asked whether `x = e` in a spec should name what an effect yields, so
@@ -1435,3 +1400,36 @@ none of it move by what the longer file does to their layout:
 153,909,347, `work_scanbench` 118,312 and `work_widebench` 28,561,223.
 Compiling it takes `codegen_instructions_dev` to 85,881,766 and
 `codegen_instructions_release` to 319,855,635.
+
+## 2026-12-23 — a name bound again is a binding of its own
+
+A body may bind a name it has bound already, a parameter's included, so long
+as each version is read before the next. The interpreter gives each version its
+own value. The native engine did not always. A loop that rebuilt what it
+carried and read one part of the last turn's value answered wrongly without a
+word: over a list, `s = push [i i] s[1]` ended at `[199999 199999 199999]`
+where the interpreter ends at `[199999 199999 199998]`. Over a record it
+failed on a field the record has. And `y = add y 2` under an earlier `y` sent
+the compiler round forever (#2604).
+
+`beat` compares names. A self-tail-call passing `s` read as one passing the
+parameter `s` on unchanged, whose value needs no carrying out of the arena
+before a rewind, so the rewind freed what the turn had just built. And a local
+is followed through a map with one binding for each name, where the second `y`
+found itself.
+
+Two of `beat`'s questions were wrong, and other analyses read names the same
+way, so the names are made to answer. Before anything behind the emitter
+reads the program, `src/versions.rs` renames a binder that covers a name in
+scope, with the reads of it, to a name no program can spell. A body with
+nothing to rename is left as it is.
+
+`micro/a_name_bound_again` holds the loops, a lambda's parameter over a local,
+a destructured name and a binding under a guard.
+`micro/a_name_bound_again_from_itself` holds the compile that never ended. Both
+failed on main. The new row `bound_again` puts the shared names back. The
+comment over the shadowing check said it refused a name bound twice, which it
+never did, and says now what it refuses.
+
+This was found by writing senro's code another way for #2574, where a chain of
+steps becomes a run of bindings and one name is bound again at every step.

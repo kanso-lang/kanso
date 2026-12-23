@@ -1967,4 +1967,16 @@ settled_walked = row
 
 rows_dq76 = list/concat rows_dq75 [cohort_whole lap_block settled_walked]
 
-rows_d = list/concat rows_dq76 [itself]
+# Each binding of a name is a binding of its own to the analyses behind the
+# emitter (kanso#2604).
+bound_again = row
+  "a name bound twice read as one binding"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_name_bound_twice_keeps_one_name")
+  release
+
+rows_dq78 = list/concat rows_dq76 [bound_again]
+
+rows_d = list/concat rows_dq78 [itself]
