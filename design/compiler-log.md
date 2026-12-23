@@ -1223,6 +1223,13 @@ is nearly all of them, is only looked at.
 `runtime/an_arm_written_under_the_catch_all` pins the refusal on both engines
 and was red without the sort.
 
+Looking at each group costs the compiler a little everywhere:
+`compile_instructions` rises by 6,237 to 23,239,604, `emit_instructions` by
+670 to 5,664,014, `entry_instructions` by 29,910 to 120,960,200,
+`library_instructions` by 17,041 to 64,641,188 and
+`browser_compile_instructions` by 130,392 to 417,025,022. No compiled
+benchmark moves.
+
 The refusal of an outcome nobody handles (#2580) found it: senro's
 `migrations_of` is written this way, and the check asked for an arm that is
 there.
