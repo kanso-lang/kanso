@@ -1095,7 +1095,7 @@ fn the_page_builds_a_partial_over_a_value() {
     }
 }
 
-/// The native route's gaps: path and the text it answers instead, from
+/// The programs a page is refused: path and what the refusal says, from
 /// tests/golden/native_route_gaps.txt.
 fn route_gaps() -> Vec<(String, String)> {
     let text = std::fs::read_to_string(root().join("tests/golden/native_route_gaps.txt"))
@@ -1148,7 +1148,7 @@ fn the_page_agrees_with_the_golden_corpus() {
                 "{listed} agrees with native now: take it off tests/golden/native_route_gaps.txt"
             )),
             (false, Some((_, said))) => wrong.push(format!(
-                "{listed} is listed as answering `{said}` and answers {:?}",
+                "{listed} is listed as refused with `{said}` and answers {:?}",
                 answer.1.chars().take(300).collect::<String>()
             )),
             (false, None) => wrong.push(format!(

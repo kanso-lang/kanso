@@ -1,8 +1,8 @@
 #!/bin/sh
 # Differential test for the playground in a real browser: every golden-corpus
 # program the page compiles and runs on runtime.c must produce byte-identical
-# (status, output) to the native engine. A disagreement is excused only where
-# tests/golden/native_route_gaps.txt records the text the page answers instead.
+# (status, output) to the native engine. A program is excused only where
+# tests/golden/native_route_gaps.txt records why the page refuses it.
 set -e
 cd "$(dirname "$0")/.."
 cargo build --release

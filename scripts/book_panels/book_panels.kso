@@ -416,8 +416,10 @@ fn recorded_as gs
   parts = text/split (present gs[3]) "/"
   stem = present parts[length parts]
   plan = plan_of (regexp/match? (regexp/to_pattern " --plan\\b") title)
+  wasm = wasm_of (regexp/match? (regexp/to_pattern " --wasm\\b") title)
   given = given_of (regexp/groups given_pattern title)
-  "{stem}{verb_of title stem}{counters_of (present gs[2])}{plan}{given}"
+  said = "{verb_of title stem}{wasm}"
+  "{stem}{said}{counters_of (present gs[2])}{plan}{given}"
 
 # What a title gives the program after naming it: `-- clay`, `< rain.txt`.
 # The recording is name@slug.out, where the slug is those words with every
@@ -470,6 +472,12 @@ fn plan_of true
   "_plan"
 
 fn plan_of false
+  ""
+
+fn wasm_of true
+  "_wasm"
+
+fn wasm_of false
   ""
 
 fn counters_of ""

@@ -20,25 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-26 — senro 0.5.5: sound that seeks, likes held once, counts
-
-Three gaps a music app would meet, shipped as senro 0.5.3, 0.5.4 and 0.5.5,
-and the site's guides moved to 0.5.5.
-
-- senro#153 (0.5.3). A stored file answers `Range` with 206 and the span, a
-  span past the end with 416, and several spans with the whole file. Sound
-  and video are served inline, where an MP3 went out as a download that an
-  `<audio>` element would not play. The uploads guide quotes the new golden.
-- senro#154 (0.5.4). `models/add_unique_index` takes a list of columns, so a
-  like is held once per handle and track. A refused write puts the problem
-  on the last column, as Rails' `scope` does, and a `schema.sql` dump's
-  index over several columns now counts.
-- senro#155 (0.5.5). `like/count_of db "track_id" id` and `like/counts_by db
-  "track_id"` count what a read would show: Postgres counts when the model
-  has no `visible?`, and otherwise senro counts the rows the policy shows.
-  With the policy check broken in the spec, a visitor's count of likes rose
-  from 2 to 3, eve's hidden one leaking. The models guide covers both.
-
 ## 2026-11-26 — std/net/http names 206 and 416
 
 senro#153 answers Range requests for stored files, so a player can seek in a
@@ -1616,3 +1597,51 @@ the file that was not there went on to the arm below. It is refused in the
 words a bare unknown name is. And `_:held/held` over a type `held` keeps
 private was let through where a call of a private function is refused. No
 program in the repository, kq or vse held either.
+
+## 2026-12-23 — a page is refused what a page does not have
+
+Clay ruled on #2573 that a target declares what its host can do and that a
+program reaching for more is refused where it is compiled. Until now a page
+that read a file was built, and told in the tab that the file was not there.
+
+A page has no files, processes, sockets or standard input. `src/target.rs`
+names the 23 builtins that need one of them. `kanso build --wasm` and the
+playground walk the program from its entry and refuse the first call that
+leads to one, with the way there:
+
+```
+error[target]: `os/read_file` needs files, which a browser does not have, and
+the program reaches it by `store/shelf` → `os/read_file`
+```
+
+Two questions were open. The first was whether to refuse the import of
+`std/os` or only what the page reaches. The committee took what the page
+reaches, because a module the server and the page share is the reason to have
+one language on both sides, and refusing the import would split every such
+module in two.
+
+The second was what counts as missing. `os/args` and `os/env` stay: a program
+run with no arguments and nothing set in its environment is an ordinary
+program, and that is how a page runs every one. The clock, sleep, random
+numbers, both output streams and `os/exit` stay as well. A page has them.
+
+A function that only names its builtin is written into its caller before this
+check runs, so a route can end one step early. The message finds the
+library's function over that builtin and names it, since `builtin_is_dir` is a
+name no program can write.
+
+The code that answered for the missing host is gone. The runtime built for
+wasm32 leaves out its socket, process and file arms, and goes from 320,697
+bytes to 272,008, which is what a page downloads. `wasm/shim.c` keeps the
+three 128-bit helpers and none of its stand-ins, `wasm/include` is deleted,
+and `BrowserExecutor` no longer says that the playground has no filesystem.
+The native runtime compiles to the same machine code, byte for byte.
+
+`tests/golden/native_route_gaps.txt` listed 15 corpus programs the page
+answered differently from native. It lists the 46 the page refuses now, each
+with what it needs. The other 31 were programs that hand an effect the wrong
+kind of value, whose run-time refusal the page no longer reaches.
+`tests/build_wasm.rs` holds the message, and holds that a page may import a
+module whose file reading it never calls. The ratchet's
+`a_page_is_not_asked_what_it_reads` takes the check out and turns the first
+red.

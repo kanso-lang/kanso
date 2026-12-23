@@ -118361,3 +118361,22 @@ makes against the live tables as the gate. `spec/db/migrated` pins both
 cases on both engines: a respelled type warns and serves, a changed type
 warns and is refused at the comparison. The migrations, models and
 deployment guides say so. Recorded on #2509.
+
+## 2026-11-26 — senro 0.5.5: sound that seeks, likes held once, counts
+
+Three gaps a music app would meet, shipped as senro 0.5.3, 0.5.4 and 0.5.5,
+and the site's guides moved to 0.5.5.
+
+- senro#153 (0.5.3). A stored file answers `Range` with 206 and the span, a
+  span past the end with 416, and several spans with the whole file. Sound
+  and video are served inline, where an MP3 went out as a download that an
+  `<audio>` element would not play. The uploads guide quotes the new golden.
+- senro#154 (0.5.4). `models/add_unique_index` takes a list of columns, so a
+  like is held once per handle and track. A refused write puts the problem
+  on the last column, as Rails' `scope` does, and a `schema.sql` dump's
+  index over several columns now counts.
+- senro#155 (0.5.5). `like/count_of db "track_id" id` and `like/counts_by db
+  "track_id"` count what a read would show: Postgres counts when the model
+  has no `visible?`, and otherwise senro counts the rows the policy shows.
+  With the policy check broken in the spec, a visitor's count of likes rose
+  from 2 to 3, eve's hidden one leaking. The models guide covers both.

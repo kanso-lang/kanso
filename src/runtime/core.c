@@ -9,7 +9,6 @@
 #include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#include <sys/wait.h>
 
 /* Whether this runtime object carries its twenty-seven counter sites. The
    `-DKANSO_COUNTERS_BUILD` comes from the caller, so `cached_runtime_object`
@@ -37,15 +36,17 @@
 #define K_COUNTING 0
 #endif
 
-#include <sys/socket.h>
-#include <netinet/in.h>
-#include <netdb.h>
 #include <fcntl.h>
 #include <signal.h>
-#include <arpa/inet.h>
+/* A page has no processes and no sockets, and wasi has no headers for them. */
 #ifndef __wasm__
+#include <arpa/inet.h>
 #include <dlfcn.h>
+#include <netdb.h>
+#include <netinet/in.h>
 #include <poll.h>
+#include <sys/socket.h>
+#include <sys/wait.h>
 #endif
 
 #ifndef __wasm__

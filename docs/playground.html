@@ -245,8 +245,8 @@ description: "run kanso in your browser: programs compile to wasm right in the t
   code against kanso's runtime built for wasm32, tail calls included; the badge under the output
   names the engine that ran. a browser that cannot load the runtime runs the reference interpreter
   instead. descriptions execute
-  when they reach the edge; there is no filesystem in a browser tab, so <code>read_file</code> and
-  <code>read_bytes</code> answer with a value that says there is no such file, as they would for one that is missing.</p>
+  when they reach the edge. a browser tab has no files, processes, sockets or standard input, so a
+  program that calls something needing one, such as <code>os/read_file</code>, is refused when it compiles.</p>
 </div>
 
 <script src="/kanso-engine.js"></script>

@@ -648,7 +648,10 @@ fn parse_args(args: &[String]) -> Option<(String, String, bool, bool, bool)> {
             // the runtime built for wasm32, as the playground links one. It
             // reaches `build` the way `--strict` reaches the stages it
             // changes, so the tuple stays as it is.
-            "--wasm" if command == "build" => std::env::set_var("KANSO_BUILD_WASM", "1"),
+            "--wasm" if command == "build" => {
+                std::env::set_var("KANSO_BUILD_WASM", "1");
+                kanso::target::build_for(kanso::target::Target::Browser);
+            }
             "--" => break,
             _ => return None,
         }

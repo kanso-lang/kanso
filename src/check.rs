@@ -1760,6 +1760,9 @@ pub fn check_merged_after_aliases_with<'a>(
     if require_entry {
         check_entry(program, &mut diags);
     }
+    if diags.is_empty() {
+        diags = crate::target::check(program);
+    }
     diags
 }
 

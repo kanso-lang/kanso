@@ -5,6 +5,7 @@
 #   name_check.out      kanso check name.kso
 #   name_test.out       kanso test name.kso
 #   name_build.out      kanso build name.kso   (run from a temp dir)
+#   name_build_wasm.out kanso build name.kso --wasm
 #   name_plan.out       kanso run name.kso --plan
 #   name_counters.out   KANSO_COUNTERS=1 kanso run name.kso
 #   name@slug.out       kanso run name.kso, given the words in name@slug.args
@@ -74,6 +75,7 @@ for out in docs/book/samples/*/*.out; do
   case "$base" in
     *_check)    mode=check; stripped="${base%_check}" ;;
     *_test)     mode=test;  stripped="${base%_test}" ;;
+    *_build_wasm) mode=build; extra="--wasm"; stripped="${base%_build_wasm}" ;;
     *_build)    mode=build; stripped="${base%_build}" ;;
     # a hako verb runs on a directory, and only when no sample has the whole
     # name: values/long_list.out is a run of long_list.kso
@@ -98,8 +100,8 @@ for out in docs/book/samples/*/*.out; do
   dir=$(dirname "$src"); name=$(basename "$src")
   if [ "$mode" = build ]; then
     tmp=$(mktemp -d)
-    cp "$src" "$tmp/"
-    actual=$( (cd "$tmp" && "$KANSO" build "$name" 2>&1) ) || true
+    cp "$dir"/*.kso "$tmp/"
+    actual=$( (cd "$tmp" && "$KANSO" build "$name" $extra 2>&1) ) || true
     rm -rf "$tmp"
   else
     verb="$mode"

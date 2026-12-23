@@ -6,6 +6,11 @@
 // file, so CI's format job checks the files under src/'s subdirectories
 // itself.
 
+/// What the world does for a program. A method whose body is `lacking` is one
+/// a host may not have: a page has no files, processes, sockets or standard
+/// input. A program for such a host that reaches
+/// one is refused where it is compiled (`src/target.rs`), so the body never
+/// runs.
 pub trait Executor {
     /// How this engine reaches a cell. A lazy binding holds its value as a
     /// cell, and the engines keep their cells in different places: the oracle in a reference
@@ -16,42 +21,51 @@ pub trait Executor {
     }
     fn print(&mut self, text: &str);
     fn args(&mut self) -> Vec<String>;
-    fn stdin(&mut self) -> Result<String, String>;
+    fn stdin(&mut self) -> Result<String, String> {
+        lacking("standard input")
+    }
     /// The next line of standard input without its `\n` or `\r\n`, or `None`
     /// once the input has ended. A last line with no ending is still a line.
     /// Output written before the read is on its way before the read waits,
     /// so a prompt reaches a person before the program waits on them.
-    fn read_line(&mut self) -> Result<Option<String>, String>;
+    fn read_line(&mut self) -> Result<Option<String>, String> {
+        lacking("standard input")
+    }
     /// Three answers, because absence is not a failure. `Ok(Some(text))` read
     /// it; `Ok(None)` is the file not being there, which the gavel of
     /// 2026-09-03 rules is an anticipated outcome and therefore data; `Err` is
     /// what the program did not plan for — a permission, a device, bytes that
     /// are not text.
-    fn read_file(&mut self, path: &str) -> Result<Option<String>, String>;
+    fn read_file(&mut self, _path: &str) -> Result<Option<String>, String> {
+        lacking("files")
+    }
     /// The same three answers with no test of what the bytes are (ruled
     /// 2026-08-29: read_file is text, read_bytes is bytes, per precedent).
-    fn read_bytes(&mut self, path: &str) -> Result<Option<Vec<u8>>, String>;
+    fn read_bytes(&mut self, _path: &str) -> Result<Option<Vec<u8>>, String> {
+        lacking("files")
+    }
     /// Start a process and wait for it. The answer is what it wrote and the
     /// status it ended with; a non-zero status is an outcome, not a failure,
     /// because a caller usually wants to read it rather than be stopped by
     /// it. `Err` is reserved for the process never starting at all.
-    fn run(&mut self, cmd: &str, args: &[String]) -> Result<(i64, String, String), String>;
+    fn run(&mut self, _cmd: &str, _args: &[String]) -> Result<(i64, String, String), String> {
+        lacking("processes")
+    }
     /// Starts a process and answers a handle. A fiber running one must not
     /// hold the runtime while it waits, or nothing else in its parallel group
     /// can make the progress the process is waiting for.
-    fn start(&mut self, cmd: &str, args: &[String]) -> Result<i64, String> {
-        let _ = (cmd, args);
-        Err("this engine cannot start processes".to_string())
+    fn start(&mut self, _cmd: &str, _args: &[String]) -> Result<i64, String> {
+        lacking("processes")
     }
     /// `None` while it is still running; the scheduler puts the fiber back.
     fn finished(&mut self, _handle: i64) -> Result<Option<(i64, String, String)>, String> {
-        Err("this engine cannot start processes".to_string())
+        lacking("processes")
     }
     /// Ends a process the program is holding, and reaps it. A program that
     /// starts something outliving its usefulness — a browser that ignores its
     /// own exit budget — has no other way to be done with it.
     fn kill(&mut self, _handle: i64) -> Result<(), String> {
-        Err("this engine cannot start processes".to_string())
+        lacking("processes")
     }
     fn write(&mut self, text: &str);
     /// Diagnostics, so a tool's chatter stays out of what it is piped into.
@@ -59,25 +73,37 @@ pub trait Executor {
     /// An environment variable, or None when it is unset — absence is a value
     /// here, not a failure, because not being configured is ordinary.
     fn env(&mut self, name: &str) -> Option<String>;
-    fn exists(&mut self, path: &str) -> bool;
+    fn exists(&mut self, _path: &str) -> bool {
+        lacking("files")
+    }
 
-    fn is_dir(&mut self, path: &str) -> bool;
+    fn is_dir(&mut self, _path: &str) -> bool {
+        lacking("files")
+    }
     /// When a file last changed, in milliseconds since the epoch: the unit
     /// `now` answers in. `Ok(None)` is the file not being there, which is
     /// data the way it is for `read_file`; `Err` is any other reason the
     /// question could not be answered.
-    fn modified(&mut self, path: &str) -> Result<Option<i64>, String>;
+    fn modified(&mut self, _path: &str) -> Result<Option<i64>, String> {
+        lacking("files")
+    }
     /// Milliseconds since the epoch. KANSO_NOW pins it, the way KANSO_SEED
     /// pins the dice — a program that timestamps is otherwise unrepeatable,
     /// and this project reproduces its runs.
     fn now(&mut self) -> i64;
     /// Names within a directory, sorted, so what a program prints does not
     /// depend on the order a filesystem happens to hand them back.
-    fn list_dir(&mut self, path: &str) -> Result<Option<Vec<String>>, String>;
+    fn list_dir(&mut self, _path: &str) -> Result<Option<Vec<String>>, String> {
+        lacking("files")
+    }
     /// Makes a directory and every missing parent, and succeeds where it
     /// already exists — a generator run twice is the ordinary case.
-    fn make_dir(&mut self, path: &str) -> Result<(), String>;
-    fn write_file(&mut self, path: &str, content: &str) -> Result<(), String>;
+    fn make_dir(&mut self, _path: &str) -> Result<(), String> {
+        lacking("files")
+    }
+    fn write_file(&mut self, _path: &str, _content: &str) -> Result<(), String> {
+        lacking("files")
+    }
     /// Bytes written back as they were read. Defaults to refusing the way the
     /// engine refuses text, since an engine with no files has none for bytes.
     fn write_bytes(&mut self, path: &str, raw: &[u8]) -> Result<(), String> {
@@ -85,38 +111,37 @@ pub trait Executor {
         self.write_file(path, "")
     }
     /// A socket listening on a port, answering the handle a later accept
-    /// names. Every engine that has a filesystem has these; the browser has
-    /// neither, and says so.
+    /// names.
     fn listen(&mut self, _port: i64) -> Result<i64, String> {
-        Err("this engine has no sockets".to_string())
+        lacking("sockets")
     }
     /// The port a listener was actually given. Binding port 0 asks the
     /// operating system for a free one, and this reads back its answer, so a
     /// caller never has to drop the listener and re-bind the number.
     fn socket_port(&mut self, _listener: i64) -> Result<i64, String> {
-        Err("this engine has no sockets".to_string())
+        lacking("sockets")
     }
     /// The address of the machine at the other end of a connection, as text.
     fn peer(&mut self, _conn: i64) -> Result<String, String> {
-        Err("this engine has no sockets".to_string())
+        lacking("sockets")
     }
     /// Asks whether a connection is waiting. `None` means not yet, and the
     /// scheduler puts the fiber back — a server is one statement of a
     /// parallel group and must not hold the runtime while it waits.
     fn accept(&mut self, _listener: i64) -> Result<Option<i64>, String> {
-        Err("this engine has no sockets".to_string())
+        lacking("sockets")
     }
     /// Waits for a connection. Outside a parallel group nothing else in the
     /// program can run while a server waits, and a client outside it can
     /// still connect.
     fn accept_waiting(&mut self, _listener: i64) -> Result<i64, String> {
-        Err("this engine has no sockets".to_string())
+        lacking("sockets")
     }
     /// Whether a read on the connection would answer now: something has
     /// arrived, or the other end has closed. `false` puts the fiber back in
     /// the queue, as `accept` does.
     fn readable(&mut self, _conn: i64) -> Result<bool, String> {
-        Err("this engine has no sockets".to_string())
+        lacking("sockets")
     }
     /// Waits until one of the sockets is ready, or until `ms` have passed;
     /// `None` for `ms` waits as long as it takes. Each is a handle and
@@ -135,32 +160,32 @@ pub trait Executor {
         self.send_bytes(conn, raw).map(|()| Some(raw.len()))
     }
     fn receive(&mut self, _conn: i64) -> Result<String, String> {
-        Err("this engine has no sockets".to_string())
+        lacking("sockets")
     }
     /// One read of what has arrived, as the bytes they are. A protocol such
     /// as Postgres's frames its messages in binary, so text is the wrong
     /// shape for it.
     fn receive_bytes(&mut self, _conn: i64) -> Result<Vec<u8>, String> {
-        Err("this engine has no sockets".to_string())
+        lacking("sockets")
     }
     /// A connection out to a host and port, answering the handle the other
     /// socket effects name.
     fn dial(&mut self, _host: &str, _port: i64) -> Result<i64, String> {
-        Err("this engine has no sockets".to_string())
+        lacking("sockets")
     }
     /// The connection's traffic through TLS from here on, once a handshake
     /// has checked the server's certificate for `host`. Answers the handle.
     fn secure(&mut self, _conn: i64, _host: &str) -> Result<i64, String> {
-        Err("this engine has no sockets".to_string())
+        lacking("sockets")
     }
     fn send(&mut self, _conn: i64, _text: &str) -> Result<(), String> {
-        Err("this engine has no sockets".to_string())
+        lacking("sockets")
     }
     fn send_bytes(&mut self, _conn: i64, _raw: &[u8]) -> Result<(), String> {
-        Err("this engine has no sockets".to_string())
+        lacking("sockets")
     }
     fn close_socket(&mut self, _handle: i64) -> Result<(), String> {
-        Err("this engine has no sockets".to_string())
+        lacking("sockets")
     }
     /// Pause wall-clock time. The scheduler decides output *order*; sleep only
     /// makes a concurrent program take real time, so a viewer feels the
@@ -176,6 +201,10 @@ pub trait Executor {
     fn random_bytes(&mut self, _n: usize) -> Result<Vec<u8>, String> {
         Err("this engine has no secure random source".to_string())
     }
+}
+
+fn lacking(what: &str) -> ! {
+    unreachable!("this host has no {what}, and the compiler refuses a program that needs it")
 }
 
 /// The call the native runtime makes, through the same libc: getentropy(3)

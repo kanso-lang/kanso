@@ -1938,4 +1938,15 @@ travel_tie = row
 
 rows_dq77 = list/concat rows_dq76 [travel_tie]
 
-rows_d = list/concat rows_dq77 [itself]
+# A browser build says nothing of the file its page would read.
+page_reads = row
+  "a page that reads a file is built"
+  true
+  "cargo test --release --test build_wasm"
+  "specs (unit, golden, differential)"
+  (breaking "a_page_is_not_asked_what_it_reads")
+  no_setup
+
+rows_dq78 = list/concat rows_dq77 [page_reads]
+
+rows_d = list/concat rows_dq78 [itself]

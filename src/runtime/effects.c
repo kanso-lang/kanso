@@ -138,6 +138,7 @@ static int k_entropy(unsigned char* at, long long n) {
 #endif
 }
 
+#ifndef __wasm__
 /* argv is a kanso list of strings; the description carries it whole so the
    process is not started until the description runs. */
 /* Sockets and running children live for the process. A program holds a
@@ -146,11 +147,7 @@ static int k_entropy(unsigned char* at, long long n) {
 #define K_KIDS 64
 /* A listener's queue of callers not yet accepted is as long as the system
    allows. A server's callers arrive in bursts, and one the queue has no
-   room for waits a second or more to try again. wasi's headers name no
-   length. */
-#ifndef SOMAXCONN
-#define SOMAXCONN 128
-#endif
+   room for waits a second or more to try again. */
 /* An open socket remembers the handle that owns it, and 0 says the slot is
    free. `tls` is the OpenSSL session of a connection `net/secured` upgraded,
    and NULL for a plain one. The table starts at K_SOCKETS_FIRST slots and
@@ -258,6 +255,7 @@ static int k_socket_of(long long h) {
     KSock* at = k_sock(h);
     return at ? at->fd : -1;
 }
+#endif
 
 KValue k_b_listen(KValue port) {
     if (port.tag != K_INT) k_die("listen takes a port number");
@@ -763,6 +761,10 @@ static int k_sched_due(void);
 static int k_argc_global = 0;
 static char** k_argv_global = NULL;
 
+/* Everything from here to the end of `k_accept_waiting` asks for sockets, which a page
+   has none of. `src/target.rs` refuses a program for the browser that reaches
+   them, so the runtime built for wasm32 leaves them out. */
+#ifndef __wasm__
 /* TLS for `net/secured` (#2178), through the machine's OpenSSL, opened the
    first time a program secures a connection. Linking libssl would put it in
    every binary's start-up, and most programs never speak TLS. The calls are
@@ -770,7 +772,6 @@ static char** k_argv_global = NULL;
    (SSL_VERIFY_PEER, SSL_CTRL_SET_TLSEXT_HOSTNAME, TLSEXT_NAMETYPE_host_name).
    The handshake checks the server against the default roots, which
    `SSL_CERT_FILE` replaces, as rustls reads them in the interpreter. */
-#ifndef __wasm__
 static struct {
     int tried;
     void* ctx;
@@ -848,17 +849,9 @@ static __attribute__((noinline)) KValue k_secure(long long h, KValue host) {
     k_sock(h)->tls = ssl;
     return k_int(h);
 }
-#else
-static KValue k_secure(long long h, KValue host) {
-    (void)h;
-    (void)host;
-    return k_refused("the secure handshake failed");
-}
-#endif
 
 /* Bytes from a connection, through its TLS session when it has one. */
 static ssize_t k_conn_take(long long h, int fd, char* buf, size_t n) {
-#ifndef __wasm__
     KSock* at = k_sock(h);
     void* ssl = at ? at->tls : NULL;
     if (ssl) {
@@ -868,9 +861,6 @@ static ssize_t k_conn_take(long long h, int fd, char* buf, size_t n) {
         if (got < 0) return -1;
         return got;
     }
-#else
-    (void)h;
-#endif
     return read(fd, buf, n);
 }
 
@@ -880,17 +870,12 @@ static ssize_t k_conn_take(long long h, int fd, char* buf, size_t n) {
    EPIPE instead, and the program is handed the reason. The runtime runs
    one thread, so the handler it sets around the write is its own. */
 static ssize_t k_conn_give(long long h, int fd, const char* buf, size_t n) {
-#ifndef __wasm__
     KSock* at = k_sock(h);
     void* ssl = at ? at->tls : NULL;
     void (*was)(int) = signal(SIGPIPE, SIG_IGN);
     ssize_t r = ssl ? k_ssl.write(ssl, buf, (int)n) : write(fd, buf, n);
     signal(SIGPIPE, was);
     return r;
-#else
-    (void)h;
-    return write(fd, buf, n);
-#endif
 }
 
 /* What a connection takes of `n` bytes without waiting: how many, 0 when it
@@ -901,7 +886,6 @@ static ssize_t k_conn_give(long long h, int fd, const char* buf, size_t n) {
    handed one record's worth at a time. */
 #define K_TLS_RECORD 16384
 static ssize_t k_conn_give_some(long long h, int fd, const char* buf, size_t n) {
-#ifndef __wasm__
     KSock* at = k_sock(h);
     void* ssl = at ? at->tls : NULL;
     void (*was)(int) = signal(SIGPIPE, SIG_IGN);
@@ -930,11 +914,6 @@ static ssize_t k_conn_give_some(long long h, int fd, const char* buf, size_t n) 
     }
     signal(SIGPIPE, was);
     return r;
-#else
-    (void)h;
-    ssize_t r = write(fd, buf, n);
-    return r <= 0 ? -1 : r;
-#endif
 }
 
 /* The bytes a write was asked to send, whichever value carries them. */
@@ -996,7 +975,6 @@ static int k_net_wait(void) {
 /* A connect that gives up after the wait, leaving the socket blocking with
    the wait as its read and write timeout. 0 when connected. */
 static int k_connect_within(int fd, const struct sockaddr* to, socklen_t len) {
-#ifndef __wasm__
     int wait = k_net_wait();
     int flags = fcntl(fd, F_GETFL, 0);
     fcntl(fd, F_SETFL, flags | O_NONBLOCK);
@@ -1016,9 +994,6 @@ static int k_connect_within(int fd, const struct sockaddr* to, socklen_t len) {
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
     return 0;
-#else
-    return connect(fd, to, len);
-#endif
 }
 
 /* A connection out. Where a name has several addresses, the reason is the
@@ -1052,8 +1027,6 @@ static __attribute__((noinline)) KValue k_dial(KValue host, long long port) {
     return k_int(k_hold_socket(fd));
 }
 
-static KValue k_exec(KDesc* d);
-
 /* A listener k_step polled was left non-blocking, so the flag comes off
    before the wait, and the connection is handed over blocking, as k_step's
    are. */
@@ -1065,6 +1038,9 @@ static __attribute__((noinline)) KValue k_accept_waiting(int fd) {
     if (taken < 0) return k_refused_by(errno);
     return k_int(k_hold_socket(taken));
 }
+#endif
+
+static KValue k_exec(KDesc* d);
 
 /* A bind chain entered past the beat stack's last mark. A chain built from the
    left runs each link inside the one before it, so a fold of a hundred effects
@@ -1098,6 +1074,8 @@ static __attribute__((noinline)) KValue k_exec_unmarked(KDesc* d) {
     }
 }
 
+/* The arms left out for wasm32 are the ones `src/target.rs` names: what a page
+   cannot do, and a program built for one never reaches. */
 static KValue k_exec(KDesc* d) {
     switch (d->dtag) {
         case 31: return d->x;
@@ -1113,6 +1091,7 @@ static KValue k_exec(KDesc* d) {
             for (long long i = 0; i < n; i++) items[i] = k_str(k_argv_global[i + 1]);
             return k_mklist(n, items);
         }
+#ifndef __wasm__
         case 3: {
             size_t cap = 1 << 16, len = 0;
             char* data = malloc(cap);
@@ -1198,6 +1177,7 @@ static KValue k_exec(KDesc* d) {
             free(read);
             return k_bytes_view(data, (long long)got);
         }
+#endif
         case 40: {
             long long n = d->x.payload;
             unsigned char* data = (unsigned char*)k_alloc((size_t)(n > 0 ? n : 1));
@@ -1205,6 +1185,7 @@ static KValue k_exec(KDesc* d) {
                 k_die("the system has no random bytes to give");
             return k_bytes_view(data, n);
         }
+#ifndef __wasm__
         case 20: {
             int fd = socket(AF_INET, SOCK_STREAM, 0);
             if (fd < 0) return k_refused_by(errno);
@@ -1269,13 +1250,11 @@ static KValue k_exec(KDesc* d) {
             long long h = d->x.payload;
             int fd = k_socket_of(h);
             if (fd < 0) return k_done();
-#ifndef __wasm__
             void* ssl = k_sock(h)->tls;
             if (ssl) {
                 k_ssl.shutdown(ssl);
                 k_ssl.free(ssl);
             }
-#endif
             close(fd);
             k_sock(h)->handle = 0;
             return k_done();
@@ -1319,6 +1298,7 @@ static KValue k_exec(KDesc* d) {
             if (put < (size_t)len) return k_refused_by(why);
             return shut == 0 ? k_done() : k_refused_by(errno);
         }
+#endif
         case 7: {
             /* no order between the sides, and both always run. each side is
                a beat: its yield is discarded. */
@@ -1370,6 +1350,7 @@ static KValue k_exec(KDesc* d) {
             const char* found = getenv(k_cstr(k_as_str(d->x)));
             return found ? k_str(found) : k_none();
         }
+#ifndef __wasm__
         case 26: {
             long long h = k_fork_kid(d->x, d->y);
             if (h < 0) return k_refused_by(errno);
@@ -1391,7 +1372,6 @@ static KValue k_exec(KDesc* d) {
                IpAddr prints it too. */
             int fd = k_socket_of(d->x.payload);
             if (fd < 0) return k_refused("it is closed");
-#ifndef __wasm__
             struct sockaddr_storage addr;
             socklen_t len = sizeof addr;
             char text[INET6_ADDRSTRLEN];
@@ -1401,7 +1381,6 @@ static KValue k_exec(KDesc* d) {
                     : (const void*)&((struct sockaddr_in*)&addr)->sin_addr;
                 if (inet_ntop(addr.ss_family, at, text, sizeof text)) return k_str(text);
             }
-#endif
             return k_refused("the other end closed it");
         }
         case 27: return k_kill_kid(d->x);
@@ -1479,6 +1458,7 @@ static KValue k_exec(KDesc* d) {
             free(buf[1]);
             return k_mklist(3, triple);
         }
+#endif
         case 16: {
             const char* pinned = getenv("KANSO_NOW");
             if (pinned) return k_int(atoll(pinned));
@@ -1486,6 +1466,7 @@ static KValue k_exec(KDesc* d) {
             clock_gettime(CLOCK_REALTIME, &ts);
             return k_int((long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000);
         }
+#ifndef __wasm__
         case 14: {
             struct stat st;
             return k_bool(stat(k_cstr(k_as_str(d->x)), &st) == 0);
@@ -1573,6 +1554,7 @@ static KValue k_exec(KDesc* d) {
             free(items);
             return out;
         }
+#endif
         /* Outside a group no other fiber can take or give, so a pool that
            cannot answer now never will. */
         case 37: return k_pool_make(d->x);
@@ -1687,6 +1669,7 @@ static KValue k_exec(KDesc* d) {
     }
 }
 
+#ifndef __wasm__
 /* Drain what a child has written so far. A pipe nobody reads fills, and a
    child blocked on a full pipe never exits, so every poll takes what is
    there. */
@@ -1826,6 +1809,8 @@ static __attribute__((noinline)) KStep k_step_write(KDesc* d) {
     return s;
 }
 
+#endif
+
 /* Links walked inside steps, so the drift test below runs on one link in 256:
    asked after every link it cost runbench 650,000 instructions, and a stage
    that comes 255 links late still keeps the region inside its budget. */
@@ -1837,6 +1822,7 @@ static KStep k_step(KDesc* d) {
        a deeper call: the recursion it replaced held a C frame per link and ran
        out of stack at a hundred thousand of them (#2276). */
     for (;;) switch (d->dtag) {
+#ifndef __wasm__
         case 21: {
             /* A fiber waiting for a connection has nothing to do: it goes back
                in the queue and the group's other statements run, which is how
@@ -1871,7 +1857,6 @@ static KStep k_step(KDesc* d) {
                can be both ends of a connection: the fiber reading yields, and
                the one that will write runs. A closed peer reads as ready, and
                the read answers what it always did. */
-#ifndef __wasm__
             int fd = k_socket_of(d->x.payload);
             void* ssl = fd >= 0 ? k_sock(d->x.payload)->tls : NULL;
             char one;
@@ -1882,7 +1867,6 @@ static KStep k_step(KDesc* d) {
                 KStep s = {1, 1, k_mkdesc(d->dtag, d->x, d->y), k_none()};
                 return s;
             }
-#endif
             KStep s = {0, 0, k_none(), k_conn_read(d->x.payload, d->dtag == 35)};
             return s;
         }
@@ -1948,6 +1932,7 @@ static KStep k_step(KDesc* d) {
             KStep s = {0, 0, k_none(), k_mklist(3, triple)};
             return s;
         }
+#endif
         case 8: {
             long long ms = d->x.tag == K_INT ? d->x.payload : 0;
 #ifndef __wasm__

@@ -23,9 +23,8 @@ fn root() -> PathBuf {
 }
 
 /// The micro programs a harness running the corpus on wasm32 leaves out,
-/// because their answer is a fact about the host: the native route's gaps,
-/// which tests/golden/native_route_gaps.txt lists with what the page answers
-/// instead, and `write_err_stream`, which writes to both streams. A terminal
+/// because their answer is a fact about the host: the programs a page is
+/// refused, which tests/golden/native_route_gaps.txt lists, and `write_err_stream`, which writes to both streams. A terminal
 /// interleaves the two, and these harnesses read them apart; the page and
 /// native agree on it.
 pub fn host_bound() -> Vec<String> {
