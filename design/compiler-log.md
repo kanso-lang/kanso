@@ -1172,8 +1172,8 @@ kanso-json's tests use. The gap is filed as #2592.
 run program allocates 45,003 fewer values. The loop's laps count as beats, so
 `run_beat_iters` is 619,802, and its slices are values rather than steps, so
 `run_sh_bytes` is 1,267,392 and `run_sh_rec` 10,866,784. `run_perm_peak_bytes`
-is 1,887,537, `run_survive_slots` 4,919 and `run_cohort_frees` 16. Two more
-rows rose by less than a fifth of a percent, and nobody has isolated why:
+is 1,887,537, `run_survive_slots` 4,919 and `run_cohort_frees` 16.
+`run_sh_buf` is 96,484,096, which is 2,080 bytes more. Two more rows rose by less than a fifth of a percent, and nobody has isolated why:
 `browser_run_instructions` to 100,635,681 and `work_livebench` to
 938,430,521. The other rows CI measured fell, `runbench` by 5,319,337
 instructions and its machine code by 17,056 bytes. `emit_instructions` is
