@@ -8,6 +8,7 @@ refused at 1: the text ran out
 [2 2 2 6 -3 -3 -1]
 ["7, then 2" "<none>, then 2" "9223372036854775808, then 2" "[1 2 <none>], then 6" "refused at 3: `x` is no digit" "refused at 3: the text ran out" "refused at 1: the text ran out"]
 [2 2 2 6 3 3 1]
+["at 2" "at 2" "at 2" "at 6" "at 3" "at 3" "at 1"]
 7, then 2 | refused at 0: not asked
 7, then 2 | refused at 2: more follows
 refused at 1: `x` is no digit

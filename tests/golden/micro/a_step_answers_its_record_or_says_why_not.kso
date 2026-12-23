@@ -77,6 +77,12 @@ fn place text
   r = read text 1
   r.pos
 
+# the same field with something left to do after the read, where it comes off
+# the words that arrived and no record is built
+fn placed text
+  r = read text 1
+  "at {r.pos}"
+
 # the answer is chosen, and not always by the same group
 fn either text flag
   if flag (read text 1) (refusal 0 "not asked")
@@ -100,6 +106,7 @@ pub play = print (text/join (list/to_list (list/map read_all told)) "\n")
   .> (_ -> print "{list/to_list (list/map read_all stopped)}")
   .> (_ -> print "{list/to_list (list/map texts (t -> told (read t 1)))}")
   .> (_ -> print "{list/to_list (list/map texts place)}")
+  .> (_ -> print "{list/to_list (list/map texts placed)}")
   .> (_ -> print "{told (either "7" true)} | {told (either "7" false)}")
   .> (_ -> print "{told (checked "7")} | {told (checked "77")}")
   .> (_ -> print (told (checked "x")))

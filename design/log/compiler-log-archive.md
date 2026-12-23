@@ -118146,3 +118146,23 @@ drops by that cost, 95.39101637 -> 95.39075120, under the language
 exception. Open: #2498 is rewritten on this, with `it`
 and `context` as ordinary calls taking block lambdas, once Clay says whether a
 context may restate a value that setup above it reads.
+
+## 2026-11-18 — src/main.rs in four files
+
+`src/main.rs` had reached 3,011 lines, holding three groups of functions that
+call each other only at their edges (#2502). Each now has its own file under
+`src/main/`, beside `tail_calls.rs`: `toolchain.rs` probes the host's clang
+and linkers and builds padded temp-path names, `clang.rs` drives the two build
+tiers and caches the runtime objects they link, and `execute.rs` runs a built
+program for `kanso run` and `kanso play`. `main.rs` keeps argument parsing,
+the REPL, `build`, `test` and the dispatch, in 1,184 lines.
+
+The files are read with `include!`, as `tail_calls.rs` has been since
+kanso#1848, so every item stays in the binary's root module in its old order.
+Each test module moved with the code it covers. Two things changed besides
+location. The hot unit's recipe digest, `HOT_RECIPE`, now digests
+`clang.rs`, which holds `hot_source_of`, where it used to digest all of
+`main.rs`. Six specs read the binary's source as text, so they now read
+`main.rs` and every file under `src/main/` through `tests/support/driver.rs`.
+Each scanning spec went red on a line planted in `execute.rs`. Ten ratchet
+mutations point at the file that now holds their line.

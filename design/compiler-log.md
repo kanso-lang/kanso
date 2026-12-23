@@ -20,26 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-18 — src/main.rs in four files
-
-`src/main.rs` had reached 3,011 lines, holding three groups of functions that
-call each other only at their edges (#2502). Each now has its own file under
-`src/main/`, beside `tail_calls.rs`: `toolchain.rs` probes the host's clang
-and linkers and builds padded temp-path names, `clang.rs` drives the two build
-tiers and caches the runtime objects they link, and `execute.rs` runs a built
-program for `kanso run` and `kanso play`. `main.rs` keeps argument parsing,
-the REPL, `build`, `test` and the dispatch, in 1,184 lines.
-
-The files are read with `include!`, as `tail_calls.rs` has been since
-kanso#1848, so every item stays in the binary's root module in its old order.
-Each test module moved with the code it covers. Two things changed besides
-location. The hot unit's recipe digest, `HOT_RECIPE`, now digests
-`clang.rs`, which holds `hot_source_of`, where it used to digest all of
-`main.rs`. Six specs read the binary's source as text, so they now read
-`main.rs` and every file under `src/main/` through `tests/support/driver.rs`.
-Each scanning spec went red on a line planted in `execute.rs`. Ten ratchet
-mutations point at the file that now holds their line.
-
 ## 2026-11-18 — the runner image is pinned to ubuntu-24.04
 
 The cost-goldens job on kanso#2503, two sentences of page prose, refused every
@@ -1325,3 +1305,60 @@ lines.
 5,775,621, which is 282 more. Two rows fall: `compile_instructions` by 2,613,
 to 24,510,286, and the browser's compile by 179,652, to 429,412,783. Neither
 fall was traced to a cause.
+
+## 2026-12-23 — json/decode says what was wrong
+
+`json/decode!` is gone, as #2570 asks. `json/decode` answered `none` for text
+that is not JSON and `json/decode!` was the only way to learn why, so taking
+the second away would have taken the reason with it. The committee's decision,
+on #2570: **`json/decode` answers the document or a `json/parse_failure`**,
+the record with the `position` and the `reason` that `json/decode!` raised. A
+caller with something to say about bad input has both in its arm, and one
+without writes `_:json/parse_failure`. Two alternatives were weighed. Keeping
+`none` and adding a second function that explains a refusal would parse the
+text twice, or give the library two answers to one question again. Making the
+reason a string would take the position away from whoever wants to point at it.
+
+Nothing in the decoder raises a failure now. Each step answers a `parsed` or
+the refusal, and hands a refusal on by an arm of its own. The one failure it
+still meets is `std/text`'s, for bytes that are not utf-8.
+
+**A step that may refuse still comes back in registers.** The decoder's
+`parsed` was returned by value because it was the only kind of value any of
+its groups answered, and a failure had words of its own. With a second record
+in the answer the rule gave the convention up, and the decode built a record
+for every value it read. The rule is now per type: when everything a type's
+groups answer beside it is another value, that value crosses in the same three
+words with a bit set above both tags. An arm that takes the type asks for the
+bit and an arm for the rest reads the words as they are. A group that only
+ever answers other records, as `fail` does, sets the bit without asking what
+it holds.
+
+`micro/a_step_answers_its_record_or_says_why_not` takes such an answer apart
+several ways on both engines, and `mem/a_step_that_may_refuse_is_answered_by_value`
+holds a loop of fifty steps to the one record it needs. The two are ratchet
+rows, `a_field_read_off_the_words_of_another_record` and
+`a_step_that_may_refuse_is_boxed`.
+
+**A program that was right did not build.** The first fixture mapped a list
+through a function whose record comes back in registers. A lambda folded into
+its loop joins its answer with a failure passing through, the join holds one
+boxed value, and the record was put into it unbuilt: clang refused the module.
+main does the same with a record and no refusal. The three joins that could do
+it, a folded lambda, an `if` read for its value and a guard read for its value,
+build the record first. `micro/a_record_in_registers_leaves_a_fused_lambda_built`
+and the ratchet's `a_fused_lambda_joins_a_record_in_registers` hold it.
+
+A beat that carries such a record across its rewind builds it, stages it and
+takes it apart again, once a turn. It did before this too, and it is filed as
+#2590.
+
+The library's `test_plain_decode_answers_none` became a test of the reason.
+The fixtures that met a bad document with a `none` arm meet it with the
+record, and two micro fixtures are gone:
+`foreign_err_trap` and `a_field_read_twice_through_an_err` were about an err
+whose reason is a record, and `json/decode!` was the last thing in the library
+that raised one. The fixtures for the chain words read `text/to_bytes`, which
+still raises. The book's json chapter, its unicode sample and two of appendix
+D's recipes are rewritten, and the playground's sample with them. kq, vse
+and kanso-json needed nothing, and senro was moved in #209.
