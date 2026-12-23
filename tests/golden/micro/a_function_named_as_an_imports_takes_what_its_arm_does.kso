@@ -1,0 +1,7 @@
+import "std/text"
+
+# A function named as an import's is asked for what its own arm takes.
+fn bytes codes
+  length codes
+
+pub play = print "{bytes [1 2]} {length (text/bytes "abc")}"

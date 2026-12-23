@@ -2030,6 +2030,22 @@ asked_about = row
   (breaking "a_comparison_with_none_asked_for_an_arm")
   release
 
+answers_no_none = row
+  "an arm for none answering a call with no none"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_none_arm_answering_a_call_with_no_none")
+  release
+
+named_as_import = row
+  "a shared name read as the import"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_shared_name_read_as_the_import")
+  release
+
 rows_dq79 = list/concat rows_dq78 [named_whole two_answered zero_built]
 
 rows_dq80 = list/concat rows_dq79 [
@@ -2040,6 +2056,8 @@ rows_dq80 = list/concat rows_dq79 [
   called_as_import
   every_member
   asked_about
+  answers_no_none
+  named_as_import
 ]
 
 rows_d = list/concat rows_dq80 [itself]

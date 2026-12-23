@@ -49,10 +49,8 @@ pub fn aliases_from<'a>(
     counts: &HashMap<(&str, usize), usize>,
 ) -> HashMap<(&'a str, usize), &'a str> {
     let mut found = direct_aliases(program, &HashMap::default(), counts);
-    // The first pass reads an empty `known`, so the arm that consults the
-    // group sizes never runs and the program is its only input. A pass that
-    // found nothing there would read those same two inputs again and return
-    // the same empty map, so it already is the fixpoint.
+    // A pass that found nothing hands the next one the same three inputs it
+    // read, so an empty map already is the fixpoint.
     if found.is_empty() {
         return found;
     }
@@ -106,7 +104,10 @@ fn direct_aliases<'a>(
                 break;
             }
         }
-        if threads {
+        // A module's own function shares its name with an import's arm when it
+        // declares one of that name, and a call reaches its own first.
+        let alone = || counts.get(&(decl.name.as_str(), decl.params.len())) == Some(&1);
+        if threads && alone() {
             found.insert((decl.name.as_str(), decl.params.len()), target);
         }
     }

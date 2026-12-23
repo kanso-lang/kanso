@@ -1,0 +1,12 @@
+# `kept` answers a none only when it is handed one, and a length is never
+# one, so the sum needs no arm. The arm for none was counted at every call.
+fn kept none
+  none
+
+fn kept n
+  n
+
+fn size words
+  length words
+
+pub play = print (kept (size ["a" "b"]) + 1)
