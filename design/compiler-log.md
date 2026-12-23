@@ -1417,6 +1417,13 @@ as the list did. What changes for a caller is that `text/append` and
 `text/append` refused the list, and the last line of
 `micro/base64_spells_and_reads_on_every_engine` holds that.
 
+The kernel asked what a character was with a chain of comparisons, and looks
+it up in a table of 256 now. The harness that holds both decoders to a
+reference written apart from them passes on the new one. On senro's page the
+bytes took the row to 4,191,616 and the table took it to 3,998,382. The rest
+of the rise is work the old count never held: the module used to be handed its
+page as bytes by the host.
+
 **Rows.** The run program holds a cookie's trip there and back.
 `run_alloc_bytes` goes from 269,465,043 to 268,660,371 and `run_allocs` from
 2,573,374 to 2,572,574. `run_sh_bytes` rises to 907,392, from 888,192: a bytes
