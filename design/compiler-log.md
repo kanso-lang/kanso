@@ -1344,6 +1344,39 @@ still raises. The book's json chapter, its unicode sample and two of appendix
 D's recipes are rewritten, and the playground's sample with them. kq, vse
 and kanso-json needed nothing, and senro was moved in #209.
 
+**Rows.** This entry and the three before it land in one pull request, and the
+values here are where every row they share ends up. The decoder's records now
+share their answers with a refusal, and each one asks the bit before it is
+taken apart. That is `work_jsonbench` 548,829,327, up 1,270,767,
+`work_oneshot` 9,837,853, `work_livebench` 938,508,520 and `work_encodebench`
+2,335,231,227. The run program pays most, `work_runbench` 1,072,243,993 and
+`work_runbench_dev` 3,062,271,468. A profile of it before and after puts 8.4
+of the 10.8 million in `array_items`, the state that takes each element's
+answer apart, and 1.7 in the object states. It also hands one block up and
+frees it: `run_allocs` 2,573,640, `run_alloc_bytes` 269,478,963,
+`run_evac_allocs` 2,835, `run_evac_bytes` 4,632,400 and `run_survive_slots`
+4,811.
+
+More types qualify for the registers, so more is written for them:
+`emitted_calls` 1,562, `emitted_defines` 168 and `emitted_lines` 14,399 in the
+decoder, and `emitted_other_branches` 20,309, `emitted_other_calls` 22,747,
+`emitted_other_defines` 2,473 and `emitted_other_lines` 192,274 across the
+others. The machine code is smaller for it where the record used to be built:
+`text` falls in the decoders and in the run program, by 10,864 bytes there.
+
+Working out what each group answers beside its record is the compiler's own
+cost: `emit_instructions` 5,778,283, `compile_instructions` 24,659,161,
+`entry_instructions` 129,518,553, `library_instructions` 69,062,975,
+`compile_allocs` 13,999, `compile_peak_bytes` 589,265,
+`codegen_instructions_dev` 85,880,975 and `codegen_instructions_release`
+319,825,165. The library's new arms take the front end to `front_end_rounds`
+21 over 6,902 `front_end_visits`. The interpreter lands on
+`interp_instructions` 744,067,249 and `interp_peak_bytes` 1,496,324, and the
+browser on `browser_compile_instructions` 434,319,814,
+`browser_compile_peak_bytes` 996,985 and `browser_run_instructions`
+100,558,657. The floor goes down by what this costs, because #2570 asks for
+it.
+
 ## 2026-12-23 — no name takes a `!`
 
 The last three forms are gone, as #2570 asks: `xs[i]!`, `text/to_int!` and
