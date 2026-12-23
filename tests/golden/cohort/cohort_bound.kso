@@ -18,7 +18,7 @@ fn report text
   print "held {size_of doc}"
 
 # escapes.json is a document the test writes
-fn size_of none
+fn size_of _:json/parse_failure
   err "escapes.json is not json"
 
 fn size_of v

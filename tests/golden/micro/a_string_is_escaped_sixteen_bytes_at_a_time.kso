@@ -10,7 +10,7 @@ import "std/json"
 fn again doc
   shown (json/decode doc)
 
-fn shown none
+fn shown _:json/parse_failure
   "refused"
 
 fn shown v

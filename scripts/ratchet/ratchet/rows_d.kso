@@ -1915,4 +1915,30 @@ index_unasked = row
 
 rows_dq74 = list/concat rows_dq73 [index_unasked]
 
-rows_d = list/concat rows_dq74 [itself]
+fused_boxed = row
+  "a folded lambda's record joined in registers"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_fused_lambda_joins_a_record_in_registers")
+  release
+
+aside_field = row
+  "a field read off another record's words"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_field_read_off_the_words_of_another_record")
+  release
+
+step_boxed = row
+  "a step that may refuse built on the heap"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_step_that_may_refuse_is_boxed")
+  release
+
+rows_dq75 = list/concat rows_dq74 [fused_boxed aside_field step_boxed]
+
+rows_d = list/concat rows_dq75 [itself]

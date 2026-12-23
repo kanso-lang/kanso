@@ -10,20 +10,19 @@ extra_css: /book/book.css
 <div class="code-panel">
   <div class="code-panel-title">using/main.kso</div>
   <pre><code><span class="k">import</span> <span class="s">"./using"</span>
-<span class="k">import</span> <span class="s">"std/testing"</span>
 
 ok <span class="o">=</span> <span class="f">decode</span> <span class="s">"\<span class="i">{\"name\": \"kanso\", \"tags\": [\"fast\", \"simple\"]}</span>"</span>
-bad <span class="o">=</span> <span class="f">decode!</span> <span class="s">"\<span class="i">{\"name\": nope}</span>"</span>
-<span class="f">shown</span> ok <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">testing/when_failed</span> bad told))</code></pre>
+bad <span class="o">=</span> <span class="f">decode</span> <span class="s">"\<span class="i">{\"name\": nope}</span>"</span>
+<span class="f">shown</span> ok <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">shown</span> bad)</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run using</div>
     <pre><code>decoded: { "name":"kanso" "tags":["fast" "simple"] }
 recoded: {"name":"kanso","tags":["fast","simple"]}
-parse failed at byte 10: invalid literal</code></pre>
+not JSON at byte 10: invalid literal</code></pre>
   </div>
 </div>
 
-<p>the module behind this panel is the library itself: the sample directory links the real <code>lib/json</code> files beside a small <code>app.kso</code> that defines <code>shown</code> and <code>told</code>. <code>decode</code> asks: it answers the value, or <code>none</code> for text that is not json. <code>decode!</code> insists: it answers a box holding the value or a failure that says where the parser stopped. here <code>ok</code> comes from <code>decode</code>. <code>shown</code> has an arm for the <code>none</code> and one that prints the value and encodes it back; without the first arm the program would not compile. <code>bad</code> comes from <code>decode!</code>, and its failure is read through <code>std/testing</code>'s <code>when_failed</code>, because a rescue opens only a failure another module raised and this sample links json into its own. the failure reads <em>byte 10, invalid literal</em>: the parser saw <code>n</code>, committed to <code>null</code>, and reported where the input stopped matching.</p>
+<p>the module behind this panel is the library itself: the sample directory links the real <code>lib/json</code> files beside a small <code>app.kso</code> that defines <code>shown</code>. <code>decode</code> answers the value, or a <code>parse_failure</code> for text that is not json. <code>shown</code> has an arm for each, and without the first arm the program would not compile. the other arm prints the value and encodes it back. for <code>bad</code> the failure reads <em>byte 10, invalid literal</em>: the parser saw <code>n</code>, committed to <code>null</code>, and reported where the input stopped matching.</p>
 
 <h2>six files, one namespace</h2>
 
@@ -42,53 +41,37 @@ parse failed at byte 10: invalid literal</code></pre>
 
 <div class="code-panel">
   <div class="code-panel-title">lib/json/json.kso</div>
-  <pre><code>pub <span class="k">type</span> <span class="t">json_null</span>
+  <pre><code><span class="k">pub</span> <span class="k">type</span> json_null
 
-pub <span class="k">type</span> <span class="t">parse_failure</span>
-  position
-  reason
+<span class="k">pub</span> <span class="k">type</span> parse_failure
+  <span class="f">position</span>
+  <span class="f">reason</span>
 
-<span class="k">type</span> <span class="t">parsed</span>
-  pos
-  value
+<span class="k">type</span> parsed
+  <span class="f">pos</span>
+  <span class="f">value</span>
 
-<span class="c"># Text that is not JSON answers none, an outcome the caller handles. The</span>
-<span class="c"># decoder's failure is a box, and `plain` takes the box itself rather than</span>
-<span class="c"># opening it, so what went wrong is left to `decode!`.</span>
-pub <span class="k">fn</span> <span class="f">decode</span> s
-  plain <span class="o">(</span>document s<span class="o">)</span>
+<span class="c"># Text that is not JSON answers a `parse_failure`, which says where the decoder</span>
+<span class="c"># stopped and why. Each step below hands one on by an arm of its own.</span>
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">decode</span> s
+  cs <span class="o">=</span> <span class="f">text/bytes</span> s
+  <span class="f">finish</span> cs (<span class="f">parse_value</span> cs <span class="n">1</span>)
 
-<span class="c"># `decode!` insists the text is JSON. Like every `!` name it answers a box:</span>
-<span class="c"># the value, or a failure that bubbles carrying a `parse_failure`, which says</span>
-<span class="c"># where the decoder stopped and why.</span>
-pub <span class="k">fn</span> <span class="f">decode</span>! s
-  effect <span class="o">(</span>document s<span class="o">)</span>
+<span class="k">fn</span> <span class="f">finish</span> _ f:parse_failure
+  <span class="f">f</span>
 
-<span class="k">fn</span> <span class="f">document</span> s
-  cs <span class="o">=</span> text<span class="o">/</span><span class="f">bytes</span> s
-  finish cs <span class="o">(</span>parse_value cs <span class="i">1</span><span class="o">)</span>
-
-<span class="k">fn</span> <span class="f">plain</span> _<span class="o">:</span><span class="o">&lt;</span>some<span class="o">&gt;</span>effect
-  <span class="k">none</span>
-
-<span class="k">fn</span> <span class="f">plain</span> v
-  v
-
-<span class="k">fn</span> <span class="f">finish</span> _ <span class="k">none</span>
-  <span class="k">err</span> <span class="o">(</span>parse_failure <span class="i">0</span> <span class="s">"unexpected end of input"</span><span class="o">)</span>
-
-<span class="k">fn</span> <span class="f">finish</span> cs <span class="o">(</span>parsed p v<span class="o">)</span>
-  p2 <span class="o">=</span> skip_ws cs p
-  <span class="f">if</span> <span class="o">(</span>p2 <span class="o">&gt;</span> <span class="f">length</span> cs<span class="o">)</span> v <span class="o">(</span>fail p2 <span class="s">"unexpected trailing characters"</span><span class="o">)</span></code></pre>
+<span class="k">fn</span> <span class="f">finish</span> cs (<span class="f">parsed</span> p v)
+  p2 <span class="o">=</span> <span class="f">skip_ws</span> cs p
+  <span class="f">if</span> (p2 <span class="o">&gt;</span> length cs) v (<span class="f">fail</span> p2 <span class="s">"unexpected trailing characters"</span>)</code></pre>
 </div>
 
-<p><code>decode</code> and <code>decode!</code> share <code>document</code>, which turns the text into bytes and hands them to <code>parse_value</code> at position 1. every step of the parser answers a <code>parsed</code>, a record of the position it reached and the value it read, because the next step needs to know where to continue. <code>finish</code> makes the last two checks by dispatch: <code>none</code> means the input ended too early, and a <code>parsed</code> is accepted only if nothing but whitespace follows it, so <code>decode "1 x"</code> fails at byte 3. the two public forms differ only in how a failure comes back. <code>decode!</code> hands back the box as it is. <code>decode</code> passes it to <code>plain</code>, whose first arm takes any effect and answers <code>none</code>.</p>
+<p><code>decode</code> turns the text into bytes and hands them to <code>parse_value</code> at position 1. every step of the parser answers a <code>parsed</code>, a record of the position it reached and the value it read, because the next step needs to know where to continue. a step that cannot go on answers a <code>parse_failure</code> instead. <code>finish</code> makes the last check by dispatch: a <code>parse_failure</code> is handed to the caller as it is, and a <code>parsed</code> is accepted only if nothing but whitespace follows it, so <code>decode "1 x"</code> fails at byte 3.</p>
 
 <div class="tip">
 <svg class="sprite" viewBox="0 0 64 58" role="img" aria-label="enso-neko" shape-rendering="crispEdges"><title>enso-neko - sleeps in a circle she never quite closes</title><rect x="29" y="0" width="2" height="1" fill="#f03a00"/><rect x="42" y="0" width="3" height="1" fill="#f03a00"/><rect x="28" y="1" width="4" height="1" fill="#f03a00"/><rect x="42" y="1" width="3" height="1" fill="#f03a00"/><rect x="28" y="2" width="2" height="1" fill="#f03a00"/><rect x="30" y="2" width="1" height="1" fill="#2b2320"/><rect x="31" y="2" width="2" height="1" fill="#f03a00"/><rect x="41" y="2" width="2" height="1" fill="#f03a00"/><rect x="43" y="2" width="1" height="1" fill="#2b2320"/><rect x="44" y="2" width="2" height="1" fill="#f03a00"/><rect x="27" y="3" width="3" height="1" fill="#f03a00"/><rect x="30" y="3" width="2" height="1" fill="#2b2320"/><rect x="32" y="3" width="1" height="1" fill="#f03a00"/><rect x="41" y="3" width="1" height="1" fill="#f03a00"/><rect x="42" y="3" width="2" height="1" fill="#2b2320"/><rect x="44" y="3" width="2" height="1" fill="#f03a00"/><rect x="27" y="4" width="2" height="1" fill="#f03a00"/><rect x="29" y="4" width="3" height="1" fill="#2b2320"/><rect x="32" y="4" width="9" height="1" fill="#f03a00"/><rect x="41" y="4" width="4" height="1" fill="#2b2320"/><rect x="45" y="4" width="2" height="1" fill="#f03a00"/><rect x="27" y="5" width="1" height="1" fill="#f03a00"/><rect x="28" y="5" width="3" height="1" fill="#2b2320"/><rect x="31" y="5" width="12" height="1" fill="#f03a00"/><rect x="43" y="5" width="2" height="1" fill="#2b2320"/><rect x="45" y="5" width="2" height="1" fill="#f03a00"/><rect x="26" y="6" width="2" height="1" fill="#f03a00"/><rect x="28" y="6" width="2" height="1" fill="#2b2320"/><rect x="30" y="6" width="14" height="1" fill="#f03a00"/><rect x="44" y="6" width="2" height="1" fill="#2b2320"/><rect x="46" y="6" width="2" height="1" fill="#f03a00"/><rect x="26" y="7" width="19" height="1" fill="#f03a00"/><rect x="45" y="7" width="1" height="1" fill="#2b2320"/><rect x="46" y="7" width="2" height="1" fill="#f03a00"/><rect x="25" y="8" width="23" height="1" fill="#f03a00"/><rect x="28" y="9" width="21" height="1" fill="#f03a00"/><rect x="27" y="10" width="20" height="1" fill="#f03a00"/><rect x="27" y="11" width="20" height="1" fill="#f03a00"/><rect x="27" y="12" width="20" height="1" fill="#f03a00"/><rect x="27" y="13" width="3" height="1" fill="#f03a00"/><rect x="30" y="13" width="5" height="1" fill="#2b2320"/><rect x="35" y="13" width="6" height="1" fill="#f03a00"/><rect x="41" y="13" width="5" height="1" fill="#2b2320"/><rect x="46" y="13" width="1" height="1" fill="#f03a00"/><rect x="10" y="14" width="4" height="1" fill="#faf3e3"/><rect x="27" y="14" width="3" height="1" fill="#f03a00"/><rect x="30" y="14" width="5" height="1" fill="#2b2320"/><rect x="35" y="14" width="6" height="1" fill="#f03a00"/><rect x="41" y="14" width="5" height="1" fill="#2b2320"/><rect x="46" y="14" width="2" height="1" fill="#f03a00"/><rect x="9" y="15" width="7" height="1" fill="#faf3e3"/><rect x="27" y="15" width="22" height="1" fill="#f03a00"/><rect x="8" y="16" width="8" height="1" fill="#faf3e3"/><rect x="27" y="16" width="7" height="1" fill="#f03a00"/><rect x="34" y="16" width="6" height="1" fill="#faf3e3"/><rect x="40" y="16" width="10" height="1" fill="#f03a00"/><rect x="8" y="17" width="9" height="1" fill="#faf3e3"/><rect x="27" y="17" width="5" height="1" fill="#f03a00"/><rect x="32" y="17" width="10" height="1" fill="#faf3e3"/><rect x="42" y="17" width="8" height="1" fill="#f03a00"/><rect x="8" y="18" width="9" height="1" fill="#faf3e3"/><rect x="28" y="18" width="4" height="1" fill="#f03a00"/><rect x="32" y="18" width="10" height="1" fill="#faf3e3"/><rect x="42" y="18" width="9" height="1" fill="#f03a00"/><rect x="8" y="19" width="9" height="1" fill="#faf3e3"/><rect x="28" y="19" width="3" height="1" fill="#f03a00"/><rect x="31" y="19" width="12" height="1" fill="#faf3e3"/><rect x="43" y="19" width="9" height="1" fill="#f03a00"/><rect x="8" y="20" width="8" height="1" fill="#faf3e3"/><rect x="29" y="20" width="3" height="1" fill="#f03a00"/><rect x="32" y="20" width="10" height="1" fill="#faf3e3"/><rect x="42" y="20" width="10" height="1" fill="#f03a00"/><rect x="7" y="21" width="2" height="1" fill="#f03a00"/><rect x="9" y="21" width="7" height="1" fill="#faf3e3"/><rect x="30" y="21" width="2" height="1" fill="#f03a00"/><rect x="32" y="21" width="10" height="1" fill="#faf3e3"/><rect x="42" y="21" width="11" height="1" fill="#f03a00"/><rect x="7" y="22" width="3" height="1" fill="#f03a00"/><rect x="10" y="22" width="4" height="1" fill="#faf3e3"/><rect x="14" y="22" width="2" height="1" fill="#f03a00"/><rect x="31" y="22" width="3" height="1" fill="#f03a00"/><rect x="34" y="22" width="6" height="1" fill="#faf3e3"/><rect x="40" y="22" width="3" height="1" fill="#f03a00"/><rect x="44" y="22" width="9" height="1" fill="#f03a00"/><rect x="6" y="23" width="9" height="1" fill="#f03a00"/><rect x="33" y="23" width="8" height="1" fill="#f03a00"/><rect x="45" y="23" width="9" height="1" fill="#f03a00"/><rect x="6" y="24" width="9" height="1" fill="#f03a00"/><rect x="45" y="24" width="9" height="1" fill="#f03a00"/><rect x="6" y="25" width="8" height="1" fill="#f03a00"/><rect x="46" y="25" width="8" height="1" fill="#f03a00"/><rect x="6" y="26" width="8" height="1" fill="#f03a00"/><rect x="46" y="26" width="8" height="1" fill="#f03a00"/><rect x="5" y="27" width="9" height="1" fill="#f03a00"/><rect x="46" y="27" width="9" height="1" fill="#f03a00"/><rect x="5" y="28" width="8" height="1" fill="#f03a00"/><rect x="47" y="28" width="8" height="1" fill="#f03a00"/><rect x="5" y="29" width="8" height="1" fill="#f03a00"/><rect x="47" y="29" width="8" height="1" fill="#f03a00"/><rect x="5" y="30" width="8" height="1" fill="#f03a00"/><rect x="47" y="30" width="8" height="1" fill="#f03a00"/><rect x="5" y="31" width="8" height="1" fill="#f03a00"/><rect x="47" y="31" width="8" height="1" fill="#f03a00"/><rect x="5" y="32" width="8" height="1" fill="#f03a00"/><rect x="47" y="32" width="8" height="1" fill="#f03a00"/><rect x="5" y="33" width="6" height="1" fill="#f03a00"/><rect x="11" y="33" width="2" height="1" fill="#c33206"/><rect x="47" y="33" width="2" height="1" fill="#c33206"/><rect x="49" y="33" width="6" height="1" fill="#f03a00"/><rect x="5" y="34" width="6" height="1" fill="#f03a00"/><rect x="11" y="34" width="2" height="1" fill="#c33206"/><rect x="47" y="34" width="2" height="1" fill="#c33206"/><rect x="49" y="34" width="6" height="1" fill="#f03a00"/><rect x="5" y="35" width="6" height="1" fill="#f03a00"/><rect x="11" y="35" width="2" height="1" fill="#c33206"/><rect x="47" y="35" width="2" height="1" fill="#c33206"/><rect x="49" y="35" width="6" height="1" fill="#f03a00"/><rect x="5" y="36" width="6" height="1" fill="#f03a00"/><rect x="11" y="36" width="3" height="1" fill="#c33206"/><rect x="46" y="36" width="3" height="1" fill="#c33206"/><rect x="49" y="36" width="6" height="1" fill="#f03a00"/><rect x="6" y="37" width="5" height="1" fill="#f03a00"/><rect x="11" y="37" width="3" height="1" fill="#c33206"/><rect x="46" y="37" width="3" height="1" fill="#c33206"/><rect x="49" y="37" width="5" height="1" fill="#f03a00"/><rect x="6" y="38" width="6" height="1" fill="#f03a00"/><rect x="12" y="38" width="2" height="1" fill="#c33206"/><rect x="46" y="38" width="2" height="1" fill="#c33206"/><rect x="48" y="38" width="6" height="1" fill="#f03a00"/><rect x="6" y="39" width="6" height="1" fill="#f03a00"/><rect x="12" y="39" width="3" height="1" fill="#c33206"/><rect x="45" y="39" width="3" height="1" fill="#c33206"/><rect x="48" y="39" width="6" height="1" fill="#f03a00"/><rect x="6" y="40" width="6" height="1" fill="#f03a00"/><rect x="12" y="40" width="3" height="1" fill="#c33206"/><rect x="45" y="40" width="3" height="1" fill="#c33206"/><rect x="48" y="40" width="6" height="1" fill="#f03a00"/><rect x="7" y="41" width="6" height="1" fill="#f03a00"/><rect x="13" y="41" width="3" height="1" fill="#c33206"/><rect x="44" y="41" width="3" height="1" fill="#c33206"/><rect x="47" y="41" width="6" height="1" fill="#f03a00"/><rect x="7" y="42" width="7" height="1" fill="#f03a00"/><rect x="14" y="42" width="3" height="1" fill="#c33206"/><rect x="43" y="42" width="3" height="1" fill="#c33206"/><rect x="46" y="42" width="7" height="1" fill="#f03a00"/><rect x="8" y="43" width="6" height="1" fill="#f03a00"/><rect x="14" y="43" width="3" height="1" fill="#c33206"/><rect x="43" y="43" width="3" height="1" fill="#c33206"/><rect x="46" y="43" width="6" height="1" fill="#f03a00"/><rect x="8" y="44" width="7" height="1" fill="#f03a00"/><rect x="15" y="44" width="3" height="1" fill="#c33206"/><rect x="42" y="44" width="3" height="1" fill="#c33206"/><rect x="45" y="44" width="7" height="1" fill="#f03a00"/><rect x="9" y="45" width="7" height="1" fill="#f03a00"/><rect x="16" y="45" width="4" height="1" fill="#c33206"/><rect x="40" y="45" width="4" height="1" fill="#c33206"/><rect x="44" y="45" width="7" height="1" fill="#f03a00"/><rect x="10" y="46" width="7" height="1" fill="#f03a00"/><rect x="17" y="46" width="4" height="1" fill="#c33206"/><rect x="39" y="46" width="4" height="1" fill="#c33206"/><rect x="43" y="46" width="7" height="1" fill="#f03a00"/><rect x="10" y="47" width="8" height="1" fill="#f03a00"/><rect x="18" y="47" width="5" height="1" fill="#c33206"/><rect x="37" y="47" width="5" height="1" fill="#c33206"/><rect x="42" y="47" width="8" height="1" fill="#f03a00"/><rect x="11" y="48" width="9" height="1" fill="#f03a00"/><rect x="20" y="48" width="6" height="1" fill="#c33206"/><rect x="34" y="48" width="6" height="1" fill="#c33206"/><rect x="40" y="48" width="9" height="1" fill="#f03a00"/><rect x="12" y="49" width="9" height="1" fill="#f03a00"/><rect x="21" y="49" width="18" height="1" fill="#c33206"/><rect x="39" y="49" width="9" height="1" fill="#f03a00"/><rect x="13" y="50" width="11" height="1" fill="#f03a00"/><rect x="24" y="50" width="12" height="1" fill="#c33206"/><rect x="36" y="50" width="11" height="1" fill="#f03a00"/><rect x="14" y="51" width="32" height="1" fill="#f03a00"/><rect x="16" y="52" width="28" height="1" fill="#f03a00"/><rect x="17" y="53" width="26" height="1" fill="#f03a00"/><rect x="19" y="54" width="22" height="1" fill="#f03a00"/><rect x="21" y="55" width="18" height="1" fill="#f03a00"/><rect x="25" y="56" width="10" height="1" fill="#f03a00"/></svg>
 <div class="tip-bubble">
 <span class="tip-who">ensō-neko</span>
-<p>count what this library does not contain: no token type, no lexer, no visitor, and no code that checks whether the previous step failed. a failure passes every function it reaches, so the parser's happy path is the whole parser.</p>
+<p>count what this library does not contain: no token type, no lexer and no visitor. where a step calls another, the failure is one more arm, and the compiler refuses the step until that arm is written.</p>
 </div>
 </div>
 
@@ -242,7 +225,7 @@ err at 1: unexpected character `?`</code></pre>
   </div>
 </div>
 
-<p>the tail predicates compare bytes: <code>114</code>, <code>117</code>, <code>101</code> is <code>rue</code> in utf-8. <code>nope</code> starts with <code>n</code>, so the parser commits to <code>null</code> and <code>word</code> reports the mismatch. <code>?</code> starts no value, so the catch-all arm names it. in the library a bad literal becomes an <code>err</code> deep inside and comes back out with its position, past every function in between, and none of them mentions it. the sample's <code>fail</code> answers a <code>parse_failure</code> record instead, the shape chapter 04 gives an outcome the caller handles, and <code>report</code>'s <code>show</code> reads the position from it.</p>
+<p>the tail predicates compare bytes: <code>114</code>, <code>117</code>, <code>101</code> is <code>rue</code> in utf-8. <code>nope</code> starts with <code>n</code>, so the parser commits to <code>null</code> and <code>word</code> reports the mismatch. <code>?</code> starts no value, so the catch-all arm names it. <code>fail</code> answers a <code>parse_failure</code> record, the shape chapter 04 gives an outcome the caller handles, and <code>report</code>'s <code>show</code> reads the position from it.</p>
 
 <p>arrays and objects work the same way one level up. <code>array_delim</code> dispatches on the byte after an element: <code>44</code>, a comma, means more items, <code>93</code> means the array is done, <code>none</code> means the input ended inside it, and anything else is whitespace to skip or a mistake to name. the object path adds a key: <code>obj_key_start</code> insists on a quote, <code>obj_key_end</code> demands the colon, and <code>obj_value</code> puts each pair into the map. every step passes its whole state, the bytes and a position, forward as arguments, so there is no parser state to restore. the comments in <code>value.kso</code> record why some of these states call themselves and others hand off to a twin: each choice was measured, in instructions, on the benchmark chapter 15 describes.</p>
 
@@ -259,155 +242,178 @@ err at 1: unexpected character `?`</code></pre>
 <span class="c"># bytes that are not utf-8 answer none at either step, and the string is read</span>
 <span class="c"># the long way below, which is where each of those is undone or named.</span>
 <span class="k">fn</span> <span class="f">parse_string</span> cs p
-  plain_at cs p <span class="o">(</span>builtin_plain_string cs p<span class="o">)</span>
+  <span class="f">plain_at</span> cs p (<span class="f">builtin_plain_string</span> cs p)
 
-<span class="k">fn</span> <span class="f">plain_at</span> cs p <span class="k">none</span>
-  string_at cs <span class="o">(</span>text<span class="o">/</span>span_to cs p <span class="i">34</span> <span class="i">92</span><span class="o">)</span>
+<span class="k">fn</span> <span class="f">plain_at</span> cs p none
+  <span class="f">string_at</span> cs (<span class="f">text/span_to</span> cs p <span class="n">34</span> <span class="n">92</span>)
 
-<span class="k">fn</span> <span class="f">plain_at</span> cs p e<span class="o">:</span><span class="t">int</span>
-  undone cs p e <span class="o">(</span>builtin_unescape cs p e<span class="o">)</span>
+<span class="k">fn</span> <span class="f">plain_at</span> cs p e:int
+  <span class="f">undone</span> cs p e (<span class="f">builtin_unescape</span> cs p e)
 
 <span class="k">fn</span> <span class="f">plain_at</span> _ p s
-  parsed <span class="o">(</span>p <span class="o">+</span> <span class="i">1</span> <span class="o">+</span> <span class="f">length</span> <span class="o">(</span>text<span class="o">/</span><span class="f">bytes</span> s<span class="o">)</span><span class="o">)</span> s
+  <span class="f">parsed</span> (p <span class="o">+</span> <span class="n">1</span> <span class="o">+</span> length (<span class="f">text/bytes</span> s)) s
 
-<span class="k">fn</span> <span class="f">undone</span> cs p _ <span class="k">none</span>
-  string_at cs <span class="o">(</span>text<span class="o">/</span>span_to cs p <span class="i">34</span> <span class="i">92</span><span class="o">)</span>
+<span class="k">fn</span> <span class="f">undone</span> cs p _ none
+  <span class="f">string_at</span> cs (<span class="f">text/span_to</span> cs p <span class="n">34</span> <span class="n">92</span>)
 
 <span class="k">fn</span> <span class="f">undone</span> _ _ e s
-  parsed <span class="o">(</span>e <span class="o">+</span> <span class="i">1</span><span class="o">)</span> s
+  <span class="f">parsed</span> (e <span class="o">+</span> <span class="n">1</span>) s
 
 <span class="c"># The run up to the first quote or backslash is a span the scan proved</span>
 <span class="c"># inside cs, so slicing it cannot miss. A string ending in its last byte</span>
 <span class="c"># reaches one past the end, where span_to answers the empty run.</span>
-<span class="k">fn</span> <span class="f">string_at</span> cs <span class="k">none</span>
-  fail <span class="o">(</span><span class="f">length</span> cs <span class="o">+</span> <span class="i">1</span><span class="o">)</span> <span class="s">"unterminated string"</span>
+<span class="k">fn</span> <span class="f">string_at</span> cs none
+  <span class="f">fail</span> (<span class="f">length</span> cs <span class="o">+</span> <span class="n">1</span>) <span class="s">"unterminated string"</span>
 
 <span class="k">fn</span> <span class="f">string_at</span> cs run
-  string_end cs cs<span class="o">[</span>run<span class="o">.</span>to <span class="o">+</span> <span class="i">1</span><span class="o">]</span> run
+  <span class="f">string_end</span> cs cs[run<span class="o">.</span>to <span class="o">+</span> <span class="n">1</span>] run
 
-<span class="k">fn</span> <span class="f">string_end</span> _ <span class="i">34</span> run
-  p <span class="o">=</span> run<span class="o">.</span>to <span class="o">+</span> <span class="i">1</span>
-  parsed <span class="o">(</span>p <span class="o">+</span> <span class="i">1</span><span class="o">)</span> <span class="o">(</span>string_ok p <span class="o">(</span>text<span class="o">/</span><span class="f">utf8</span> <span class="o">(</span>text<span class="o">/</span><span class="f">slice</span> run<span class="o">)</span><span class="o">)</span><span class="o">)</span>
+<span class="k">fn</span> <span class="f">string_end</span> _ <span class="n">34</span> run
+  p <span class="o">=</span> <span class="f">run</span><span class="o">.</span>to <span class="o">+</span> <span class="n">1</span>
+  <span class="f">string_from</span> p (p <span class="o">+</span> <span class="n">1</span>) (<span class="f">text/utf8</span> (<span class="f">text/slice</span> run))
 
-<span class="k">fn</span> <span class="f">string_end</span> cs <span class="i">92</span> run
-  fresh <span class="o">=</span> text<span class="o">/</span><span class="f">bytes</span> <span class="s">""</span>
-  str_chars cs <span class="o">(</span>run<span class="o">.</span>to <span class="o">+</span> <span class="i">1</span><span class="o">)</span> <span class="o">(</span>text<span class="o">/</span>append fresh <span class="o">(</span>text<span class="o">/</span><span class="f">slice</span> run<span class="o">)</span><span class="o">)</span>
+<span class="k">fn</span> <span class="f">string_end</span> cs <span class="n">92</span> run
+  fresh <span class="o">=</span> <span class="f">text/bytes</span> <span class="s">""</span>
+  <span class="f">str_chars</span> cs (<span class="f">run</span><span class="o">.</span>to <span class="o">+</span> <span class="n">1</span>) (<span class="f">text/append</span> fresh (<span class="f">text/slice</span> run))
 
-<span class="k">fn</span> <span class="f">string_end</span> _ <span class="k">none</span> run
-  fail <span class="o">(</span>run<span class="o">.</span>to <span class="o">+</span> <span class="i">1</span><span class="o">)</span> <span class="s">"unterminated string"</span></code></pre>
+<span class="k">fn</span> <span class="f">string_end</span> _ none run
+  <span class="f">fail</span> (<span class="f">run</span><span class="o">.</span>to <span class="o">+</span> <span class="n">1</span>) <span class="s">"unterminated string"</span>
+
+<span class="c"># Bytes that are not utf-8 are std/text's failure, a box this arm takes whole</span>
+<span class="c"># and answers with the decoder's own reason.</span>
+<span class="k">fn</span> <span class="f">string_from</span> at _ _:<span class="o">&lt;</span>some<span class="o">&gt;</span>effect
+  <span class="f">fail</span> at <span class="s">"invalid utf-8 in string"</span>
+
+<span class="k">fn</span> <span class="f">string_from</span> _ p s
+  <span class="f">parsed</span> p s</code></pre>
 </div>
 
 <p><code>text/span_to</code> answers a <code>span</code>: the bytes it lies in and two positions, <code>from</code> and <code>to</code>, running up to the next quote (<code>34</code>) or backslash (<code>92</code>). <code>string_end</code> dispatches on the byte that stopped it. a quote ends the string, and its value is one slice of the input. a backslash moves the bytes so far into an accumulator, and the slow path appends decoded bytes one escape at a time. <code>none</code> means the input ended inside the string. slicing a span cannot fail, because only <code>std/text</code> builds one, and only after checking that its range lies inside the bytes. the slow path is another dispatch table, one arm per escape character:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">lib/json/text.kso</div>
-  <pre><code><span class="k">fn</span> <span class="f">str_escape</span> cs <span class="i">34</span> p acc
-  str_chars cs <span class="o">(</span>p <span class="o">+</span> <span class="i">2</span><span class="o">)</span> <span class="o">(</span>text<span class="o">/</span>append acc <span class="i">34</span><span class="o">)</span>
+  <pre><code><span class="k">fn</span> <span class="f">str_escape</span> cs <span class="n">34</span> p acc
+  <span class="f">str_chars</span> cs (p <span class="o">+</span> <span class="n">2</span>) (<span class="f">text/append</span> acc <span class="n">34</span>)
 
-<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="i">47</span> p acc
-  str_chars cs <span class="o">(</span>p <span class="o">+</span> <span class="i">2</span><span class="o">)</span> <span class="o">(</span>text<span class="o">/</span>append acc <span class="i">47</span><span class="o">)</span>
+<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="n">47</span> p acc
+  <span class="f">str_chars</span> cs (p <span class="o">+</span> <span class="n">2</span>) (<span class="f">text/append</span> acc <span class="n">47</span>)
 
-<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="i">92</span> p acc
-  str_chars cs <span class="o">(</span>p <span class="o">+</span> <span class="i">2</span><span class="o">)</span> <span class="o">(</span>text<span class="o">/</span>append acc <span class="i">92</span><span class="o">)</span>
+<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="n">92</span> p acc
+  <span class="f">str_chars</span> cs (p <span class="o">+</span> <span class="n">2</span>) (<span class="f">text/append</span> acc <span class="n">92</span>)
 
-<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="i">98</span> p acc
-  str_chars cs <span class="o">(</span>p <span class="o">+</span> <span class="i">2</span><span class="o">)</span> <span class="o">(</span>text<span class="o">/</span>append acc <span class="i">8</span><span class="o">)</span>
+<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="n">98</span> p acc
+  <span class="f">str_chars</span> cs (p <span class="o">+</span> <span class="n">2</span>) (<span class="f">text/append</span> acc <span class="n">8</span>)
 
-<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="i">102</span> p acc
-  str_chars cs <span class="o">(</span>p <span class="o">+</span> <span class="i">2</span><span class="o">)</span> <span class="o">(</span>text<span class="o">/</span>append acc <span class="i">12</span><span class="o">)</span>
+<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="n">102</span> p acc
+  <span class="f">str_chars</span> cs (p <span class="o">+</span> <span class="n">2</span>) (<span class="f">text/append</span> acc <span class="n">12</span>)
 
-<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="i">110</span> p acc
-  str_chars cs <span class="o">(</span>p <span class="o">+</span> <span class="i">2</span><span class="o">)</span> <span class="o">(</span>text<span class="o">/</span>append acc <span class="i">10</span><span class="o">)</span>
+<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="n">110</span> p acc
+  <span class="f">str_chars</span> cs (p <span class="o">+</span> <span class="n">2</span>) (<span class="f">text/append</span> acc <span class="n">10</span>)
 
-<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="i">114</span> p acc
-  str_chars cs <span class="o">(</span>p <span class="o">+</span> <span class="i">2</span><span class="o">)</span> <span class="o">(</span>text<span class="o">/</span>append acc <span class="i">13</span><span class="o">)</span>
+<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="n">114</span> p acc
+  <span class="f">str_chars</span> cs (p <span class="o">+</span> <span class="n">2</span>) (<span class="f">text/append</span> acc <span class="n">13</span>)
 
-<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="i">116</span> p acc
-  str_chars cs <span class="o">(</span>p <span class="o">+</span> <span class="i">2</span><span class="o">)</span> <span class="o">(</span>text<span class="o">/</span>append acc <span class="i">9</span><span class="o">)</span>
+<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="n">116</span> p acc
+  <span class="f">str_chars</span> cs (p <span class="o">+</span> <span class="n">2</span>) (<span class="f">text/append</span> acc <span class="n">9</span>)
 
-<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="i">117</span> p acc
-  str_unicode cs p acc
+<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="n">117</span> p acc
+  <span class="f">str_unicode</span> cs p acc
 
-<span class="k">fn</span> <span class="f">str_escape</span> _ <span class="k">none</span> p _
-  fail p <span class="s">"unterminated string"</span>
+<span class="k">fn</span> <span class="f">str_escape</span> _ none p _
+  <span class="f">fail</span> p <span class="s">"unterminated string"</span>
 
 <span class="k">fn</span> <span class="f">str_escape</span> _ c p _
-  fail p <span class="s">"invalid escape `\\<span class="i">{text/utf8 [c]}</span>`"</span>
+  <span class="f">fail</span> p <span class="s">"invalid escape `\\<span class="i">{text/utf8 [c]}</span>`"</span>
 
-<span class="c"># four hex digits: a bad digit is a failure, which passes `hex_on` by, so the</span>
-<span class="c"># first bad digit is the failure handed on</span>
+<span class="c"># Four hex digits, or none where one of them is not a hex digit or the text</span>
+<span class="c"># ends first.</span>
 <span class="k">fn</span> <span class="f">str_hex4</span> cs p
-  hex_on <span class="o">(</span>hex_three cs p<span class="o">)</span> <span class="o">(</span>hex_digit cs<span class="o">[</span>p <span class="o">+</span> <span class="i">3</span><span class="o">]</span><span class="o">)</span>
+  <span class="f">hex_from</span> cs p (p <span class="o">+</span> <span class="n">4</span>) <span class="n">0</span>
 
-<span class="k">fn</span> <span class="f">hex_three</span> cs p
-  hex_on <span class="o">(</span>hex_on <span class="o">(</span>hex_digit cs<span class="o">[</span>p<span class="o">]</span><span class="o">)</span> <span class="o">(</span>hex_digit cs<span class="o">[</span>p <span class="o">+</span> <span class="i">1</span><span class="o">]</span><span class="o">)</span><span class="o">)</span> <span class="o">(</span>hex_digit cs<span class="o">[</span>p <span class="o">+</span> <span class="i">2</span><span class="o">]</span><span class="o">)</span>
+<span class="k">fn</span> <span class="f">hex_from</span> cs p stop n
+  <span class="f">if</span> (p <span class="o">&lt;</span> stop) (<span class="f">hex_next</span> cs p stop n (<span class="f">hex_digit</span> cs[p])) n
 
-<span class="k">fn</span> <span class="f">hex_on</span> n d
-  n <span class="o">*</span> <span class="i">16</span> <span class="o">+</span> d
+<span class="k">fn</span> <span class="f">hex_next</span> _ _ _ _ none
+  <span class="f">none</span>
+
+<span class="k">fn</span> <span class="f">hex_next</span> cs p stop n d
+  <span class="f">hex_from</span> cs (p <span class="o">+</span> <span class="n">1</span>) stop (n <span class="o">*</span> <span class="n">16</span> <span class="o">+</span> d)
 
 <span class="c"># a surrogate is half a character: the high half joins the `\u` low half</span>
 <span class="c"># written beside it, and either half alone is a failure</span>
 <span class="k">fn</span> <span class="f">str_surrogate</span> cs p acc high
-  <span class="f">if</span> <span class="o">(</span><span class="i">56319</span> <span class="o">&lt;</span> high<span class="o">)</span>
-    fail p <span class="s">"a low surrogate arrived without its high half"</span>
-    str_pair cs p acc high
+  <span class="f">if</span> (<span class="n">56319</span> <span class="o">&lt;</span> high)
+    <span class="f">fail</span> p <span class="s">"a low surrogate arrived without its high half"</span>
+    <span class="f">str_pair</span> cs p acc high
 
 <span class="k">fn</span> <span class="f">str_unicode</span> cs p acc
-  unicode_at cs p acc <span class="o">(</span>str_hex4 cs <span class="o">(</span>p <span class="o">+</span> <span class="i">2</span><span class="o">)</span><span class="o">)</span>
+  <span class="f">unicode_at</span> cs p acc (<span class="f">str_hex4</span> cs (p <span class="o">+</span> <span class="n">2</span>))
+
+<span class="k">fn</span> <span class="f">unicode_at</span> _ p _ none
+  <span class="f">hex_bad</span> p
 
 <span class="k">fn</span> <span class="f">unicode_at</span> cs p acc code
-  <span class="f">if</span> <span class="o">(</span>code <span class="o">&lt;</span> <span class="i">55296</span> or <span class="i">57343</span> <span class="o">&lt;</span> code<span class="o">)</span>
-    str_chars cs <span class="o">(</span>p <span class="o">+</span> <span class="i">6</span><span class="o">)</span> <span class="o">(</span>text<span class="o">/</span>append acc <span class="o">(</span>text<span class="o">/</span><span class="f">from_code</span> code<span class="o">)</span><span class="o">)</span>
-    str_surrogate cs p acc code</code></pre>
+  <span class="f">if</span> (code <span class="o">&lt;</span> <span class="n">55296</span> or <span class="n">57343</span> <span class="o">&lt;</span> code)
+    <span class="f">str_chars</span> cs (p <span class="o">+</span> <span class="n">6</span>) (<span class="f">text/append</span> acc (<span class="f">text/from_code</span> code))
+    <span class="f">str_surrogate</span> cs p acc code
+
+<span class="k">fn</span> <span class="f">hex_bad</span> p
+  <span class="f">fail</span> p <span class="s">"a `\\u` escape needs four hex digits"</span></code></pre>
 </div>
 
-<p>eight arms handle the one-letter escapes (<code>110</code> is <code>\n</code>), one handles <code>\u</code>, and two name what went wrong: the input ended, or the escape is not one json has. for <code>\uXXXX</code>, <code>str_hex4</code> reads four hex digits into a code point. a bad digit is a failure, and a failure passes <code>hex_on</code> by without running its body, so the first bad digit is the failure that comes out. <code>text/from_code</code> turns the code point into a character. a code point in the surrogate range is half a character, and <code>str_surrogate</code> looks for the other half written beside it. the digit functions are small enough to run on their own:</p>
+<p>eight arms handle the one-letter escapes (<code>110</code> is <code>\n</code>), one handles <code>\u</code>, and two name what went wrong: the input ended, or the escape is not one json has. for <code>\uXXXX</code>, <code>str_hex4</code> reads four hex digits into a code point. <code>hex_from</code> goes round once a digit, and a byte that is not one ends the loop there with <code>none</code>. <code>text/from_code</code> turns the code point into a character. a code point in the surrogate range is half a character, and <code>str_surrogate</code> looks for the other half written beside it. the digit functions are small enough to run on their own:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">unicode.kso</div>
   <pre><code><span class="k">import</span> <span class="s">"std/text"</span>
 
 <span class="k">fn</span> <span class="f">decode_u</span> s
-  cs <span class="o">=</span> <span class="f">text/bytes</span> s
-  <span class="f">char_of</span> (<span class="f">hex_on</span> (<span class="f">hex_three</span> cs <span class="n">1</span>) (<span class="f">hex_digit</span> cs[<span class="n">4</span>]))
+  <span class="f">char_of</span> (<span class="f">str_hex4</span> (<span class="f">text/bytes</span> s) <span class="n">1</span>)
+
+<span class="k">fn</span> <span class="f">char_of</span> none
+  <span class="s">"four hex digits, please"</span>
 
 <span class="k">fn</span> <span class="f">char_of</span> code
   <span class="f">text/from_code</span> code
 
-<span class="k">fn</span> <span class="f">hex_three</span> cs p
-  <span class="f">hex_on</span> (<span class="f">hex_on</span> (<span class="f">hex_digit</span> cs[p]) (<span class="f">hex_digit</span> cs[p <span class="o">+</span> <span class="n">1</span>])) (<span class="f">hex_digit</span> cs[p <span class="o">+</span> <span class="n">2</span>])
+<span class="k">fn</span> <span class="f">str_hex4</span> cs p
+  <span class="f">hex_from</span> cs p (p <span class="o">+</span> <span class="n">4</span>) <span class="n">0</span>
 
-<span class="k">fn</span> <span class="f">hex_on</span> n d
-  n <span class="o">*</span> <span class="n">16</span> <span class="o">+</span> d
+<span class="k">fn</span> <span class="f">hex_from</span> cs p stop n
+  <span class="f">if</span> (p <span class="o">&lt;</span> stop) (<span class="f">hex_next</span> cs p stop n (<span class="f">hex_digit</span> cs[p])) n
+
+<span class="k">fn</span> <span class="f">hex_next</span> _ _ _ _ none
+  <span class="f">none</span>
+
+<span class="k">fn</span> <span class="f">hex_next</span> cs p stop n d
+  <span class="f">hex_from</span> cs (p <span class="o">+</span> <span class="n">1</span>) stop (n <span class="o">*</span> <span class="n">16</span> <span class="o">+</span> d)
 
 <span class="k">fn</span> <span class="f">hex_alpha</span> c
   <span class="f">if</span> (<span class="n">96</span> <span class="o">&lt;</span> c and c <span class="o">&lt;</span> <span class="n">103</span>) (c <span class="o">-</span> <span class="n">87</span>) (<span class="f">hex_upper</span> c)
 
 <span class="k">fn</span> <span class="f">hex_digit</span> none
-  <span class="f">err</span> <span class="s">"unexpected end of input"</span>
+  <span class="f">none</span>
 
 <span class="k">fn</span> <span class="f">hex_digit</span> c
   <span class="f">if</span> (<span class="n">47</span> <span class="o">&lt;</span> c and c <span class="o">&lt;</span> <span class="n">58</span>) (c <span class="o">-</span> <span class="n">48</span>) (<span class="f">hex_alpha</span> c)
 
 <span class="k">fn</span> <span class="f">hex_upper</span> c
-  <span class="f">if</span> (<span class="n">64</span> <span class="o">&lt;</span> c and c <span class="o">&lt;</span> <span class="n">71</span>) (c <span class="o">-</span> <span class="n">55</span>) (<span class="f">err</span> <span class="s">"invalid hex digit"</span>)
+  <span class="f">if</span> (<span class="n">64</span> <span class="o">&lt;</span> c and c <span class="o">&lt;</span> <span class="n">71</span>) (c <span class="o">-</span> <span class="n">55</span>) none
 
 <span class="f">print</span> (<span class="f">decode_u</span> <span class="s">"00e9"</span>)
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">decode_u</span> <span class="s">"305f"</span>))
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">decode_u</span> <span class="s">"7b80"</span>))
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">decode_u</span> <span class="s">"7g80"</span>))</code></pre>
+<span class="f">print</span> (<span class="f">decode_u</span> <span class="s">"305f"</span>)
+<span class="f">print</span> (<span class="f">decode_u</span> <span class="s">"7b80"</span>)
+<span class="f">print</span> (<span class="f">decode_u</span> <span class="s">"7g80"</span>)</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play unicode.kso</div>
     <pre><code>é
 た
 简
-<span class="k">error[endpoint]</span>: unhandled err reached the executor: "invalid hex digit"
-  born in hex_upper at unicode.kso:26
-  passed through char_of ← hex_on ← hex_on ← hex_on</code></pre>
+four hex digits, please</code></pre>
   </div>
 </div>
 
-<p><code>hex_digit</code>, <code>hex_alpha</code> and <code>hex_upper</code> are the library's, unchanged: they try digits, then lowercase letters, then uppercase, and a byte that is none of them is the failure. <code>7b80</code> is 简, the first character of 簡素. <code>7g80</code> has a <code>g</code> in it, and the report shows its failure passing through <code>hex_on</code> three times and <code>char_of</code> once on its way to the top, none of which mention it.</p>
+<p>all but <code>decode_u</code> and <code>char_of</code> are the library's, unchanged. <code>hex_digit</code>, <code>hex_alpha</code> and <code>hex_upper</code> try digits, then lowercase letters, then uppercase, and answer <code>none</code> for a byte that is none of them. <code>7b80</code> is 简, the first character of 簡素. <code>7g80</code> has a <code>g</code> in it, so <code>hex_next</code> takes its first arm there and never reads the two digits after it. in the library <code>unicode_at</code> has the arm that <code>char_of</code> has here, and it calls <code>fail</code> with the position of the escape.</p>
 
 <div class="tip">
 <svg class="sprite" viewBox="0 0 64 62" role="img" aria-label="mugi the tanuki" shape-rendering="crispEdges"><title>mugi the tanuki - runs the interpreter; pays for everything in boba pearls</title><rect x="20" y="0" width="2" height="1" fill="#b07a4a"/><rect x="42" y="0" width="2" height="1" fill="#b07a4a"/><rect x="20" y="1" width="3" height="1" fill="#b07a4a"/><rect x="41" y="1" width="3" height="1" fill="#b07a4a"/><rect x="19" y="2" width="5" height="1" fill="#b07a4a"/><rect x="40" y="2" width="5" height="1" fill="#b07a4a"/><rect x="19" y="3" width="2" height="1" fill="#b07a4a"/><rect x="21" y="3" width="2" height="1" fill="#2b2320"/><rect x="23" y="3" width="2" height="1" fill="#b07a4a"/><rect x="39" y="3" width="2" height="1" fill="#b07a4a"/><rect x="41" y="3" width="2" height="1" fill="#2b2320"/><rect x="43" y="3" width="2" height="1" fill="#b07a4a"/><rect x="18" y="4" width="2" height="1" fill="#b07a4a"/><rect x="20" y="4" width="4" height="1" fill="#2b2320"/><rect x="24" y="4" width="2" height="1" fill="#b07a4a"/><rect x="38" y="4" width="2" height="1" fill="#b07a4a"/><rect x="40" y="4" width="4" height="1" fill="#2b2320"/><rect x="44" y="4" width="2" height="1" fill="#b07a4a"/><rect x="17" y="5" width="3" height="1" fill="#b07a4a"/><rect x="20" y="5" width="5" height="1" fill="#2b2320"/><rect x="25" y="5" width="14" height="1" fill="#b07a4a"/><rect x="39" y="5" width="5" height="1" fill="#2b2320"/><rect x="44" y="5" width="3" height="1" fill="#b07a4a"/><rect x="17" y="6" width="2" height="1" fill="#b07a4a"/><rect x="19" y="6" width="5" height="1" fill="#2b2320"/><rect x="24" y="6" width="16" height="1" fill="#b07a4a"/><rect x="40" y="6" width="5" height="1" fill="#2b2320"/><rect x="45" y="6" width="2" height="1" fill="#b07a4a"/><rect x="16" y="7" width="2" height="1" fill="#b07a4a"/><rect x="18" y="7" width="4" height="1" fill="#2b2320"/><rect x="22" y="7" width="20" height="1" fill="#b07a4a"/><rect x="42" y="7" width="4" height="1" fill="#2b2320"/><rect x="46" y="7" width="2" height="1" fill="#b07a4a"/><rect x="16" y="8" width="32" height="1" fill="#b07a4a"/><rect x="15" y="9" width="3" height="1" fill="#b07a4a"/><rect x="20" y="9" width="24" height="1" fill="#b07a4a"/><rect x="45" y="9" width="4" height="1" fill="#b07a4a"/><rect x="19" y="10" width="26" height="1" fill="#b07a4a"/><rect x="19" y="11" width="26" height="1" fill="#b07a4a"/><rect x="18" y="12" width="4" height="1" fill="#b07a4a"/><rect x="22" y="12" width="6" height="1" fill="#8f5f36"/><rect x="28" y="12" width="8" height="1" fill="#b07a4a"/><rect x="36" y="12" width="6" height="1" fill="#8f5f36"/><rect x="42" y="12" width="4" height="1" fill="#b07a4a"/><rect x="18" y="13" width="2" height="1" fill="#b07a4a"/><rect x="20" y="13" width="10" height="1" fill="#8f5f36"/><rect x="30" y="13" width="4" height="1" fill="#b07a4a"/><rect x="34" y="13" width="10" height="1" fill="#8f5f36"/><rect x="44" y="13" width="2" height="1" fill="#b07a4a"/><rect x="17" y="14" width="2" height="1" fill="#b07a4a"/><rect x="19" y="14" width="12" height="1" fill="#8f5f36"/><rect x="31" y="14" width="2" height="1" fill="#b07a4a"/><rect x="33" y="14" width="12" height="1" fill="#8f5f36"/><rect x="45" y="14" width="2" height="1" fill="#b07a4a"/><rect x="17" y="15" width="2" height="1" fill="#b07a4a"/><rect x="19" y="15" width="4" height="1" fill="#8f5f36"/><rect x="23" y="15" width="3" height="1" fill="#2b2320"/><rect x="26" y="15" width="1" height="1" fill="#faf3e3"/><rect x="27" y="15" width="4" height="1" fill="#8f5f36"/><rect x="31" y="15" width="2" height="1" fill="#b07a4a"/><rect x="33" y="15" width="4" height="1" fill="#8f5f36"/><rect x="37" y="15" width="3" height="1" fill="#2b2320"/><rect x="40" y="15" width="1" height="1" fill="#faf3e3"/><rect x="41" y="15" width="4" height="1" fill="#8f5f36"/><rect x="45" y="15" width="2" height="1" fill="#b07a4a"/><rect x="17" y="16" width="2" height="1" fill="#b07a4a"/><rect x="19" y="16" width="4" height="1" fill="#8f5f36"/><rect x="23" y="16" width="4" height="1" fill="#2b2320"/><rect x="27" y="16" width="4" height="1" fill="#8f5f36"/><rect x="31" y="16" width="2" height="1" fill="#b07a4a"/><rect x="33" y="16" width="4" height="1" fill="#8f5f36"/><rect x="37" y="16" width="4" height="1" fill="#2b2320"/><rect x="41" y="16" width="4" height="1" fill="#8f5f36"/><rect x="45" y="16" width="2" height="1" fill="#b07a4a"/><rect x="17" y="17" width="2" height="1" fill="#b07a4a"/><rect x="19" y="17" width="4" height="1" fill="#8f5f36"/><rect x="23" y="17" width="4" height="1" fill="#2b2320"/><rect x="27" y="17" width="4" height="1" fill="#8f5f36"/><rect x="31" y="17" width="2" height="1" fill="#b07a4a"/><rect x="33" y="17" width="4" height="1" fill="#8f5f36"/><rect x="37" y="17" width="4" height="1" fill="#2b2320"/><rect x="41" y="17" width="4" height="1" fill="#8f5f36"/><rect x="45" y="17" width="2" height="1" fill="#b07a4a"/><rect x="17" y="18" width="2" height="1" fill="#b07a4a"/><rect x="19" y="18" width="4" height="1" fill="#8f5f36"/><rect x="23" y="18" width="4" height="1" fill="#2b2320"/><rect x="27" y="18" width="4" height="1" fill="#8f5f36"/><rect x="31" y="18" width="2" height="1" fill="#b07a4a"/><rect x="33" y="18" width="4" height="1" fill="#8f5f36"/><rect x="37" y="18" width="4" height="1" fill="#2b2320"/><rect x="41" y="18" width="4" height="1" fill="#8f5f36"/><rect x="45" y="18" width="2" height="1" fill="#b07a4a"/><rect x="17" y="19" width="3" height="1" fill="#b07a4a"/><rect x="20" y="19" width="10" height="1" fill="#8f5f36"/><rect x="30" y="19" width="4" height="1" fill="#f2e3c8"/><rect x="34" y="19" width="10" height="1" fill="#8f5f36"/><rect x="44" y="19" width="3" height="1" fill="#b07a4a"/><rect x="18" y="20" width="4" height="1" fill="#b07a4a"/><rect x="22" y="20" width="5" height="1" fill="#8f5f36"/><rect x="27" y="20" width="10" height="1" fill="#f2e3c8"/><rect x="37" y="20" width="5" height="1" fill="#8f5f36"/><rect x="42" y="20" width="4" height="1" fill="#b07a4a"/><rect x="18" y="21" width="8" height="1" fill="#b07a4a"/><rect x="26" y="21" width="4" height="1" fill="#f2e3c8"/><rect x="30" y="21" width="4" height="1" fill="#2b2320"/><rect x="34" y="21" width="4" height="1" fill="#f2e3c8"/><rect x="38" y="21" width="8" height="1" fill="#b07a4a"/><rect x="19" y="22" width="7" height="1" fill="#b07a4a"/><rect x="26" y="22" width="4" height="1" fill="#f2e3c8"/><rect x="30" y="22" width="4" height="1" fill="#2b2320"/><rect x="34" y="22" width="4" height="1" fill="#f2e3c8"/><rect x="38" y="22" width="7" height="1" fill="#b07a4a"/><rect x="19" y="23" width="6" height="1" fill="#b07a4a"/><rect x="25" y="23" width="14" height="1" fill="#f2e3c8"/><rect x="39" y="23" width="6" height="1" fill="#b07a4a"/><rect x="20" y="24" width="6" height="1" fill="#b07a4a"/><rect x="26" y="24" width="12" height="1" fill="#f2e3c8"/><rect x="38" y="24" width="6" height="1" fill="#b07a4a"/><rect x="56" y="24" width="2" height="1" fill="#f03a00"/><rect x="21" y="25" width="5" height="1" fill="#b07a4a"/><rect x="26" y="25" width="12" height="1" fill="#f2e3c8"/><rect x="38" y="25" width="5" height="1" fill="#b07a4a"/><rect x="56" y="25" width="2" height="1" fill="#f03a00"/><rect x="22" y="26" width="12" height="1" fill="#b07a4a"/><rect x="34" y="26" width="3" height="1" fill="#f2e3c8"/><rect x="37" y="26" width="5" height="1" fill="#b07a4a"/><rect x="56" y="26" width="2" height="1" fill="#f03a00"/><rect x="23" y="27" width="17" height="1" fill="#b07a4a"/><rect x="56" y="27" width="2" height="1" fill="#f03a00"/><rect x="21" y="28" width="18" height="1" fill="#b07a4a"/><rect x="56" y="28" width="2" height="1" fill="#f03a00"/><rect x="19" y="29" width="22" height="1" fill="#b07a4a"/><rect x="56" y="29" width="2" height="1" fill="#f03a00"/><rect x="18" y="30" width="24" height="1" fill="#b07a4a"/><rect x="56" y="30" width="2" height="1" fill="#f03a00"/><rect x="17" y="31" width="26" height="1" fill="#b07a4a"/><rect x="56" y="31" width="2" height="1" fill="#f03a00"/><rect x="16" y="32" width="28" height="1" fill="#b07a4a"/><rect x="56" y="32" width="2" height="1" fill="#f03a00"/><rect x="16" y="33" width="28" height="1" fill="#b07a4a"/><rect x="56" y="33" width="2" height="1" fill="#f03a00"/><rect x="15" y="34" width="11" height="1" fill="#b07a4a"/><rect x="26" y="34" width="8" height="1" fill="#f2e3c8"/><rect x="34" y="34" width="11" height="1" fill="#b07a4a"/><rect x="48" y="34" width="13" height="1" fill="#faf3e3"/><rect x="14" y="35" width="10" height="1" fill="#b07a4a"/><rect x="24" y="35" width="12" height="1" fill="#f2e3c8"/><rect x="36" y="35" width="10" height="1" fill="#b07a4a"/><rect x="48" y="35" width="13" height="1" fill="#faf3e3"/><rect x="10" y="36" width="13" height="1" fill="#b07a4a"/><rect x="23" y="36" width="14" height="1" fill="#f2e3c8"/><rect x="37" y="36" width="9" height="1" fill="#b07a4a"/><rect x="48" y="36" width="13" height="1" fill="#faf3e3"/><rect x="9" y="37" width="13" height="1" fill="#b07a4a"/><rect x="22" y="37" width="16" height="1" fill="#f2e3c8"/><rect x="38" y="37" width="8" height="1" fill="#b07a4a"/><rect x="48" y="37" width="13" height="1" fill="#faf3e3"/><rect x="8" y="38" width="13" height="1" fill="#b07a4a"/><rect x="21" y="38" width="18" height="1" fill="#f2e3c8"/><rect x="39" y="38" width="8" height="1" fill="#b07a4a"/><rect x="48" y="38" width="13" height="1" fill="#dfc9a2"/><rect x="7" y="39" width="13" height="1" fill="#b07a4a"/><rect x="20" y="39" width="20" height="1" fill="#f2e3c8"/><rect x="40" y="39" width="7" height="1" fill="#b07a4a"/><rect x="48" y="39" width="13" height="1" fill="#dfc9a2"/><rect x="7" y="40" width="13" height="1" fill="#b07a4a"/><rect x="20" y="40" width="20" height="1" fill="#f2e3c8"/><rect x="40" y="40" width="7" height="1" fill="#b07a4a"/><rect x="48" y="40" width="5" height="1" fill="#dfc9a2"/><rect x="53" y="40" width="2" height="1" fill="#3d2a1a"/><rect x="55" y="40" width="6" height="1" fill="#dfc9a2"/><rect x="6" y="41" width="14" height="1" fill="#b07a4a"/><rect x="20" y="41" width="20" height="1" fill="#f2e3c8"/><rect x="40" y="41" width="7" height="1" fill="#b07a4a"/><rect x="48" y="41" width="4" height="1" fill="#dfc9a2"/><rect x="52" y="41" width="4" height="1" fill="#3d2a1a"/><rect x="56" y="41" width="5" height="1" fill="#dfc9a2"/><rect x="6" y="42" width="13" height="1" fill="#b07a4a"/><rect x="19" y="42" width="22" height="1" fill="#f2e3c8"/><rect x="41" y="42" width="6" height="1" fill="#b07a4a"/><rect x="48" y="42" width="4" height="1" fill="#dfc9a2"/><rect x="52" y="42" width="4" height="1" fill="#3d2a1a"/><rect x="56" y="42" width="5" height="1" fill="#dfc9a2"/><rect x="6" y="43" width="13" height="1" fill="#b07a4a"/><rect x="19" y="43" width="22" height="1" fill="#f2e3c8"/><rect x="41" y="43" width="6" height="1" fill="#b07a4a"/><rect x="48" y="43" width="5" height="1" fill="#dfc9a2"/><rect x="53" y="43" width="2" height="1" fill="#3d2a1a"/><rect x="55" y="43" width="6" height="1" fill="#dfc9a2"/><rect x="6" y="44" width="13" height="1" fill="#b07a4a"/><rect x="19" y="44" width="22" height="1" fill="#f2e3c8"/><rect x="41" y="44" width="6" height="1" fill="#b07a4a"/><rect x="48" y="44" width="8" height="1" fill="#dfc9a2"/><rect x="56" y="44" width="2" height="1" fill="#3d2a1a"/><rect x="58" y="44" width="3" height="1" fill="#dfc9a2"/><rect x="6" y="45" width="13" height="1" fill="#b07a4a"/><rect x="19" y="45" width="22" height="1" fill="#f2e3c8"/><rect x="41" y="45" width="6" height="1" fill="#b07a4a"/><rect x="48" y="45" width="3" height="1" fill="#dfc9a2"/><rect x="51" y="45" width="2" height="1" fill="#3d2a1a"/><rect x="53" y="45" width="2" height="1" fill="#dfc9a2"/><rect x="55" y="45" width="4" height="1" fill="#3d2a1a"/><rect x="59" y="45" width="2" height="1" fill="#dfc9a2"/><rect x="6" y="46" width="13" height="1" fill="#b07a4a"/><rect x="19" y="46" width="22" height="1" fill="#f2e3c8"/><rect x="41" y="46" width="5" height="1" fill="#b07a4a"/><rect x="48" y="46" width="2" height="1" fill="#dfc9a2"/><rect x="50" y="46" width="4" height="1" fill="#3d2a1a"/><rect x="54" y="46" width="1" height="1" fill="#dfc9a2"/><rect x="55" y="46" width="4" height="1" fill="#3d2a1a"/><rect x="59" y="46" width="2" height="1" fill="#dfc9a2"/><rect x="6" y="47" width="4" height="1" fill="#b07a4a"/><rect x="10" y="47" width="4" height="1" fill="#8f5f36"/><rect x="14" y="47" width="5" height="1" fill="#b07a4a"/><rect x="19" y="47" width="22" height="1" fill="#f2e3c8"/><rect x="41" y="47" width="5" height="1" fill="#b07a4a"/><rect x="48" y="47" width="2" height="1" fill="#dfc9a2"/><rect x="50" y="47" width="4" height="1" fill="#3d2a1a"/><rect x="54" y="47" width="2" height="1" fill="#dfc9a2"/><rect x="56" y="47" width="2" height="1" fill="#3d2a1a"/><rect x="58" y="47" width="3" height="1" fill="#dfc9a2"/><rect x="6" y="48" width="2" height="1" fill="#b07a4a"/><rect x="8" y="48" width="8" height="1" fill="#8f5f36"/><rect x="16" y="48" width="4" height="1" fill="#b07a4a"/><rect x="20" y="48" width="20" height="1" fill="#f2e3c8"/><rect x="40" y="48" width="6" height="1" fill="#b07a4a"/><rect x="48" y="48" width="3" height="1" fill="#dfc9a2"/><rect x="51" y="48" width="2" height="1" fill="#3d2a1a"/><rect x="53" y="48" width="8" height="1" fill="#dfc9a2"/><rect x="6" y="49" width="1" height="1" fill="#b07a4a"/><rect x="7" y="49" width="10" height="1" fill="#8f5f36"/><rect x="17" y="49" width="3" height="1" fill="#b07a4a"/><rect x="20" y="49" width="20" height="1" fill="#f2e3c8"/><rect x="40" y="49" width="5" height="1" fill="#b07a4a"/><rect x="48" y="49" width="6" height="1" fill="#dfc9a2"/><rect x="54" y="49" width="2" height="1" fill="#3d2a1a"/><rect x="56" y="49" width="5" height="1" fill="#dfc9a2"/><rect x="6" y="50" width="1" height="1" fill="#b07a4a"/><rect x="7" y="50" width="10" height="1" fill="#8f5f36"/><rect x="17" y="50" width="3" height="1" fill="#b07a4a"/><rect x="20" y="50" width="20" height="1" fill="#f2e3c8"/><rect x="40" y="50" width="4" height="1" fill="#b07a4a"/><rect x="48" y="50" width="2" height="1" fill="#dfc9a2"/><rect x="50" y="50" width="2" height="1" fill="#3d2a1a"/><rect x="52" y="50" width="1" height="1" fill="#dfc9a2"/><rect x="53" y="50" width="4" height="1" fill="#3d2a1a"/><rect x="57" y="50" width="4" height="1" fill="#dfc9a2"/><rect x="7" y="51" width="10" height="1" fill="#8f5f36"/><rect x="17" y="51" width="4" height="1" fill="#b07a4a"/><rect x="21" y="51" width="18" height="1" fill="#f2e3c8"/><rect x="39" y="51" width="5" height="1" fill="#b07a4a"/><rect x="48" y="51" width="1" height="1" fill="#dfc9a2"/><rect x="49" y="51" width="10" height="1" fill="#3d2a1a"/><rect x="59" y="51" width="2" height="1" fill="#dfc9a2"/><rect x="7" y="52" width="10" height="1" fill="#8f5f36"/><rect x="17" y="52" width="5" height="1" fill="#b07a4a"/><rect x="22" y="52" width="16" height="1" fill="#f2e3c8"/><rect x="38" y="52" width="5" height="1" fill="#b07a4a"/><rect x="48" y="52" width="1" height="1" fill="#dfc9a2"/><rect x="49" y="52" width="4" height="1" fill="#3d2a1a"/><rect x="53" y="52" width="1" height="1" fill="#dfc9a2"/><rect x="54" y="52" width="6" height="1" fill="#3d2a1a"/><rect x="60" y="52" width="1" height="1" fill="#dfc9a2"/><rect x="7" y="53" width="10" height="1" fill="#8f5f36"/><rect x="18" y="53" width="5" height="1" fill="#b07a4a"/><rect x="23" y="53" width="14" height="1" fill="#f2e3c8"/><rect x="37" y="53" width="5" height="1" fill="#b07a4a"/><rect x="48" y="53" width="2" height="1" fill="#dfc9a2"/><rect x="50" y="53" width="2" height="1" fill="#3d2a1a"/><rect x="52" y="53" width="4" height="1" fill="#dfc9a2"/><rect x="56" y="53" width="4" height="1" fill="#3d2a1a"/><rect x="60" y="53" width="1" height="1" fill="#dfc9a2"/><rect x="7" y="54" width="10" height="1" fill="#8f5f36"/><rect x="19" y="54" width="5" height="1" fill="#b07a4a"/><rect x="24" y="54" width="12" height="1" fill="#f2e3c8"/><rect x="36" y="54" width="5" height="1" fill="#b07a4a"/><rect x="48" y="54" width="9" height="1" fill="#dfc9a2"/><rect x="57" y="54" width="2" height="1" fill="#3d2a1a"/><rect x="59" y="54" width="2" height="1" fill="#dfc9a2"/><rect x="8" y="55" width="8" height="1" fill="#8f5f36"/><rect x="21" y="55" width="5" height="1" fill="#b07a4a"/><rect x="26" y="55" width="8" height="1" fill="#f2e3c8"/><rect x="34" y="55" width="5" height="1" fill="#b07a4a"/><rect x="48" y="55" width="13" height="1" fill="#dfc9a2"/><rect x="10" y="56" width="4" height="1" fill="#8f5f36"/><rect x="18" y="56" width="8" height="1" fill="#8f5f36"/><rect x="26" y="56" width="8" height="1" fill="#b07a4a"/><rect x="34" y="56" width="8" height="1" fill="#8f5f36"/><rect x="17" y="57" width="10" height="1" fill="#8f5f36"/><rect x="27" y="57" width="6" height="1" fill="#b07a4a"/><rect x="33" y="57" width="10" height="1" fill="#8f5f36"/><rect x="16" y="58" width="12" height="1" fill="#8f5f36"/><rect x="32" y="58" width="12" height="1" fill="#8f5f36"/><rect x="17" y="59" width="10" height="1" fill="#8f5f36"/><rect x="33" y="59" width="10" height="1" fill="#8f5f36"/><rect x="18" y="60" width="8" height="1" fill="#8f5f36"/><rect x="34" y="60" width="8" height="1" fill="#8f5f36"/></svg>
@@ -423,7 +429,7 @@ err at 1: unexpected character `?`</code></pre>
 
 <div class="code-panel">
   <div class="code-panel-title">lib/json/number.kso</div>
-  <pre><code>import <span class="s">"std/text"</span>
+  <pre><code><span class="k">import</span> <span class="s">"std/text"</span>
 
 <span class="c"># Where the number's bytes end, and whether a `.`, `e` or `E` went past, in</span>
 <span class="c"># one call: the runtime classifies sixteen bytes a step where a walk here</span>
@@ -432,44 +438,44 @@ err at 1: unexpected character `?`</code></pre>
 <span class="c"># path then asks for a span that ends before it starts, gets none, and fails</span>
 <span class="c"># as `invalid number`.</span>
 <span class="k">fn</span> <span class="f">scan</span> cs start p
-  spanned cs start <span class="o">(</span>text<span class="o">/</span>number_span cs p<span class="o">)</span>
+  <span class="f">spanned</span> cs start (<span class="f">text/number_span</span> cs p)
 
 <span class="k">fn</span> <span class="f">spanned</span> cs start e
-  <span class="f">if</span> <span class="o">(</span>e <span class="o">&lt;</span> <span class="i">0</span><span class="o">)</span> <span class="o">(</span>number_done cs start <span class="o">(</span><span class="i">0</span> <span class="o">-</span> e<span class="o">)</span> <span class="k">true</span><span class="o">)</span> <span class="o">(</span>number_done cs start e <span class="k">false</span><span class="o">)</span>
+  <span class="f">if</span> (e <span class="o">&lt;</span> <span class="n">0</span>) (<span class="f">number_done</span> cs start (<span class="n">0</span> <span class="o">-</span> e) true) (<span class="f">number_done</span> cs start e false)
 
 <span class="c"># The number's bytes are a span the scan proved inside cs.</span>
-<span class="k">fn</span> <span class="f">number_done</span> cs start p <span class="k">true</span>
-  parsed p <span class="o">(</span>number_ok start <span class="o">(</span>float_of <span class="o">(</span>text<span class="o">/</span>to_span cs start <span class="o">(</span>p <span class="o">-</span> <span class="i">1</span><span class="o">)</span><span class="o">)</span><span class="o">)</span><span class="o">)</span>
+<span class="k">fn</span> <span class="f">number_done</span> cs start p true
+  <span class="f">number_at</span> start p (<span class="f">float_of</span> (<span class="f">text/to_span</span> cs start (p <span class="o">-</span> <span class="n">1</span>)))
 
-<span class="k">fn</span> <span class="f">number_done</span> cs start p <span class="k">false</span>
-  parsed p <span class="o">(</span>number_ok start <span class="o">(</span>int_of <span class="o">(</span>text<span class="o">/</span>to_span cs start <span class="o">(</span>p <span class="o">-</span> <span class="i">1</span><span class="o">)</span><span class="o">)</span><span class="o">)</span><span class="o">)</span>
+<span class="k">fn</span> <span class="f">number_done</span> cs start p false
+  <span class="f">number_at</span> start p (<span class="f">int_of</span> (<span class="f">text/to_span</span> cs start (p <span class="o">-</span> <span class="n">1</span>)))
 
-<span class="k">fn</span> <span class="f">float_of</span> <span class="k">none</span>
-  <span class="k">none</span>
+<span class="k">fn</span> <span class="f">float_of</span> none
+  <span class="f">none</span>
 
 <span class="k">fn</span> <span class="f">float_of</span> run
-  text<span class="o">/</span><span class="f">to_float</span> <span class="o">(</span>text<span class="o">/</span><span class="f">slice</span> run<span class="o">)</span>
+  <span class="f">text/to_float</span> (<span class="f">text/slice</span> run)
 
-<span class="k">fn</span> <span class="f">int_of</span> <span class="k">none</span>
-  <span class="k">none</span>
+<span class="k">fn</span> <span class="f">int_of</span> none
+  <span class="f">none</span>
 
 <span class="k">fn</span> <span class="f">int_of</span> run
-  text<span class="o">/</span><span class="f">to_int</span> <span class="o">(</span>text<span class="o">/</span><span class="f">slice</span> run<span class="o">)</span>
+  <span class="f">text/to_int</span> (<span class="f">text/slice</span> run)
 
-<span class="k">fn</span> <span class="f">number_ok</span> p <span class="k">none</span>
-  fail p <span class="s">"invalid number"</span>
+<span class="k">fn</span> <span class="f">number_at</span> start _ none
+  <span class="f">fail</span> start <span class="s">"invalid number"</span>
 
-<span class="k">fn</span> <span class="f">number_ok</span> _ n
-  n
+<span class="k">fn</span> <span class="f">number_at</span> _ p n
+  <span class="f">parsed</span> p n
 
-<span class="k">fn</span> <span class="f">number_start</span>? <span class="i">45</span>
-  <span class="k">true</span>
+<span class="k">fn</span> <span class="f">number_start?</span> <span class="n">45</span>
+  <span class="f">true</span>
 
-<span class="k">fn</span> <span class="f">number_start</span>? <span class="k">none</span>
-  <span class="k">false</span>
+<span class="k">fn</span> <span class="f">number_start?</span> none
+  <span class="f">false</span>
 
-<span class="k">fn</span> <span class="f">number_start</span>? c
-  <span class="i">47</span> <span class="o">&lt;</span> c and c <span class="o">&lt;</span> <span class="i">58</span></code></pre>
+<span class="k">fn</span> <span class="f">number_start?</span> c
+  <span class="n">47</span> <span class="o">&lt;</span> c and c <span class="o">&lt;</span> <span class="n">58</span></code></pre>
 </div>
 
 <p>here is the same path on its own, with the library's <code>spanned</code> and <code>number_done</code> folded into one <code>converted</code>:</p>
@@ -523,7 +529,7 @@ inputs <span class="o">=</span> [<span class="s">"42"</span> <span class="s">"-1
   </div>
 </div>
 
-<p>an integer stays an integer: <code>42</code> decodes to the int 42, and anything with a point or an exponent becomes a float, so <code>6e3</code> is <code>6000.0</code>. <code>007</code> and <code>1.</code> are refused before any converter sees them. in the library, a converter that still says no is caught by <code>number_ok</code>, which turns the refusal into a <code>parse_failure</code> at the position where the number began.</p>
+<p>an integer stays an integer: <code>42</code> decodes to the int 42, and anything with a point or an exponent becomes a float, so <code>6e3</code> is <code>6000.0</code>. <code>007</code> and <code>1.</code> are refused before any converter sees them. in the library, a converter that still says no is caught by <code>number_at</code>, which turns the refusal into a <code>parse_failure</code> at the position where the number began.</p>
 
 <h2>failure carries its position</h2>
 
@@ -532,32 +538,32 @@ inputs <span class="o">=</span> [<span class="s">"42"</span> <span class="s">"-1
 <div class="code-panel">
   <div class="code-panel-title">lib/json/scan.kso</div>
   <pre><code><span class="k">fn</span> <span class="f">fail</span> p reason
-  <span class="k">err</span> <span class="o">(</span>parse_failure p reason<span class="o">)</span>
+  <span class="f">parse_failure</span> p reason
 
 <span class="k">fn</span> <span class="f">skip_ws</span> cs p
-  <span class="f">if</span> <span class="o">(</span>ws? cs<span class="o">[</span>p<span class="o">]</span><span class="o">)</span> <span class="o">(</span>skip_ws cs <span class="o">(</span>p <span class="o">+</span> <span class="i">1</span><span class="o">)</span><span class="o">)</span> p
+  <span class="f">if</span> (<span class="f">ws?</span> cs[p]) (<span class="f">skip_ws</span> cs (p <span class="o">+</span> <span class="n">1</span>)) p
 
 <span class="c"># json whitespace bytes: tab, newline, carriage return, space</span>
-<span class="k">fn</span> <span class="f">ws</span>? <span class="i">9</span>
-  <span class="k">true</span>
+<span class="k">fn</span> <span class="f">ws?</span> <span class="n">9</span>
+  <span class="f">true</span>
 
-<span class="k">fn</span> <span class="f">ws</span>? <span class="i">10</span>
-  <span class="k">true</span>
+<span class="k">fn</span> <span class="f">ws?</span> <span class="n">10</span>
+  <span class="f">true</span>
 
-<span class="k">fn</span> <span class="f">ws</span>? <span class="i">13</span>
-  <span class="k">true</span>
+<span class="k">fn</span> <span class="f">ws?</span> <span class="n">13</span>
+  <span class="f">true</span>
 
-<span class="k">fn</span> <span class="f">ws</span>? <span class="i">32</span>
-  <span class="k">true</span>
+<span class="k">fn</span> <span class="f">ws?</span> <span class="n">32</span>
+  <span class="f">true</span>
 
-<span class="k">fn</span> <span class="f">ws</span>? <span class="k">none</span>
-  <span class="k">false</span>
+<span class="k">fn</span> <span class="f">ws?</span> none
+  <span class="f">false</span>
 
-<span class="k">fn</span> <span class="f">ws</span>? _
-  <span class="k">false</span></code></pre>
+<span class="k">fn</span> <span class="f">ws?</span> _
+  <span class="f">false</span></code></pre>
 </div>
 
-<p><code>fail</code> wraps a <code>parse_failure</code>, the byte position and a reason, in an <code>err</code>. because the position is always an argument, it is always at hand when something goes wrong. there is no current location to reconstruct from a lexer's state. the project below is <code>finish</code>'s trailing-characters check in miniature: skip whitespace, read an integer, skip whitespace again, and demand that the input be over. <code>pos</code> keeps the library's whitespace functions and answers the record itself, the shape for an outcome its caller handles:</p>
+<p><code>fail</code> builds a <code>parse_failure</code> from the byte position and a reason. because the position is always an argument, it is always at hand when something goes wrong. there is no current location to reconstruct from a lexer's state. the project below is <code>finish</code>'s trailing-characters check in miniature: skip whitespace, read an integer, skip whitespace again, and demand that the input be over. <code>pos</code> keeps the library's whitespace functions and its shape:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">positions/pos/pos.kso</div>
@@ -663,7 +669,7 @@ err at 3: expected a digit</code></pre>
 
 <p>positions point at the first byte the parser could not accept: the <code>x</code> in <code>1 x</code> sits at byte 3, the <code>;</code> at byte 5, and a document with no digit in it is refused where the digit should have been.</p>
 
-<p>chapter 04 drew the line: a failure a caller might reasonably handle is a value to dispatch on, and a failure nobody should handle rises to the endpoint. json offers both, and the caller picks one by the name it calls. <code>decode</code> answers <code>none</code> for text that is not json, because malformed input is often the caller's business: maybe it retries, maybe it asks a user again. <code>decode!</code> is for input you <em>control</em>, a config file baked into the program or a fixture, where a parse failure is a bug with your name on it, and its failure carries the position and the reason to the endpoint. json does not rescue its own failures. the library has nothing to say about a document it has already refused, and a rescue inside it would decide for every caller at once. the suite reads the position from outside, through <code>std/testing</code>.</p>
+<p>malformed input is the caller's business: maybe it retries, maybe it asks a user again. so <code>decode</code> has one answer for it, a value the caller has to dispatch on, and the arm that takes a <code>parse_failure</code> has the position and the reason in hand. a program that <em>controls</em> its input, a config file baked in or a fixture, writes the same arm and says there what a broken file means. the library decides none of this. it has nothing to say about a document it has already refused.</p>
 
 <h2>the suite</h2>
 
@@ -671,89 +677,96 @@ err at 3: expected a digit</code></pre>
 
 <div class="code-panel">
   <div class="code-panel-title">lib/json/json_test.kso</div>
-  <pre><code>import <span class="s">"std/testing"</span>
-import <span class="s">"std/text"</span>
+  <pre><code><span class="k">import</span> <span class="s">"std/text"</span>
 
-<span class="c"># `when_failed` hands back the reason out of the box, so this names a reason</span>
-<span class="c"># type and never an err — json cannot rescue what json raised.</span>
-test_decode_array <span class="o">=</span> decodes? <span class="s">"[1, 2, 3]"</span> <span class="o">[</span><span class="i">1</span> <span class="i">2</span> <span class="i">3</span><span class="o">]</span>
+test_decode_array <span class="o">=</span> <span class="f">decodes?</span> <span class="s">"[1, 2, 3]"</span> [<span class="n">1</span> <span class="n">2</span> <span class="n">3</span>]
 
-test_decode_bool <span class="o">=</span> decode <span class="s">"true"</span>
+test_decode_bool <span class="o">=</span> <span class="f">decode</span> <span class="s">"true"</span>
 
-test_decode_escapes <span class="o">=</span> decodes? <span class="s">"\"a\\n\\\"b\\\"\""</span> <span class="s">"a\n\"b\""</span>
+test_decode_escapes <span class="o">=</span> <span class="f">decodes?</span> <span class="s">"\"a\\n\\\"b\\\"\""</span> <span class="s">"a\n\"b\""</span>
 
-test_decode_float <span class="o">=</span> decodes? <span class="s">"3.25"</span> <span class="i">3.25</span>
+test_decode_float <span class="o">=</span> <span class="f">decodes?</span> <span class="s">"3.25"</span> <span class="n">3.25</span>
 
-test_decode_exponent <span class="o">=</span> decodes? <span class="s">"1e3"</span> <span class="i">1000.0</span>
+test_decode_exponent <span class="o">=</span> <span class="f">decodes?</span> <span class="s">"1e3"</span> <span class="n">1000.0</span>
 
-test_decode_exponent_upper <span class="o">=</span> decodes? <span class="s">"2E2"</span> <span class="i">200.0</span>
+test_decode_exponent_upper <span class="o">=</span> <span class="f">decodes?</span> <span class="s">"2E2"</span> <span class="n">200.0</span>
 
 <span class="c"># the mark is a `.` here and an `e` further on: a scan that forgot the first</span>
 <span class="c"># one on reaching the second would hand these digits to the integer reader</span>
-test_decode_exponent_signed <span class="o">=</span> decodes? <span class="s">"1.5e2"</span> <span class="i">150.0</span>
+test_decode_exponent_signed <span class="o">=</span> <span class="f">decodes?</span> <span class="s">"1.5e2"</span> <span class="n">150.0</span>
 
-test_decode_int <span class="o">=</span> decodes? <span class="s">"42"</span> <span class="i">42</span>
+test_decode_int <span class="o">=</span> <span class="f">decodes?</span> <span class="s">"42"</span> <span class="n">42</span>
 
-test_decode_negative <span class="o">=</span> decodes? <span class="s">"-7"</span> <span class="o">(</span><span class="i">0</span> <span class="o">-</span> <span class="i">7</span><span class="o">)</span>
+test_decode_negative <span class="o">=</span> <span class="f">decodes?</span> <span class="s">"-7"</span> (<span class="n">0</span> <span class="o">-</span> <span class="n">7</span>)
 
 test_decode_nested <span class="o">=</span>
-  decoded <span class="o">=</span> decode <span class="s">"\{\"a\": [1, \{\"b\": null}]}"</span>
-  same? decoded { <span class="s">"a"</span><span class="o">:</span><span class="o">[</span><span class="i">1</span> { <span class="s">"b"</span><span class="o">:</span>json_null }<span class="o">]</span> }
+  decoded <span class="o">=</span> <span class="f">decode</span> <span class="s">"\<span class="i">{\"a\": [1, \{\"b\": null}]}</span>"</span>
+  <span class="f">same?</span> decoded { <span class="s">"a"</span>:[<span class="n">1</span> { <span class="s">"b"</span>:json_null }] }
 
-test_decode_object <span class="o">=</span> decodes? <span class="s">"\{\"a\": 1, \"b\": 2}"</span> { <span class="s">"a"</span><span class="o">:</span><span class="i">1</span> <span class="s">"b"</span><span class="o">:</span><span class="i">2</span> }
+test_decode_object <span class="o">=</span> <span class="f">decodes?</span> <span class="s">"\<span class="i">{\"a\": 1, \"b\": 2}</span>"</span> { <span class="s">"a"</span>:<span class="n">1</span> <span class="s">"b"</span>:<span class="n">2</span> }
 
-test_decode_string <span class="o">=</span> decodes? <span class="s">"\"hello\""</span> <span class="s">"hello"</span>
+test_decode_string <span class="o">=</span> <span class="f">decodes?</span> <span class="s">"\"hello\""</span> <span class="s">"hello"</span>
 
-test_decode_surrogate_pair <span class="o">=</span> decodes? <span class="s">"\"\\ud83c\\udf8c\""</span> <span class="s">"🎌"</span>
+test_decode_surrogate_pair <span class="o">=</span> <span class="f">decodes?</span> <span class="s">"\"\\ud83c\\udf8c\""</span> <span class="s">"🎌"</span>
 
-test_decode_unicode <span class="o">=</span> decodes? <span class="s">"\"\\u00e9\""</span> <span class="s">"é"</span>
+test_decode_unicode <span class="o">=</span> <span class="f">decodes?</span> <span class="s">"\"\\u00e9\""</span> <span class="s">"é"</span>
 
-test_decode_whitespace <span class="o">=</span> decodes? <span class="s">"  [ 1 , 2 ]  "</span> <span class="o">[</span><span class="i">1</span> <span class="i">2</span><span class="o">]</span>
+test_decode_whitespace <span class="o">=</span> <span class="f">decodes?</span> <span class="s">"  [ 1 , 2 ]  "</span> [<span class="n">1</span> <span class="n">2</span>]
 
-test_encode_empty_list <span class="o">=</span> encode <span class="o">[</span><span class="o">]</span> <span class="o">==</span> <span class="s">"[]"</span>
+test_encode_empty_list <span class="o">=</span> <span class="f">encode</span> [] <span class="o">==</span> <span class="s">"[]"</span>
 
-test_encode_empty_map <span class="o">=</span> encode {} <span class="o">==</span> <span class="s">"\{}"</span>
+test_encode_empty_map <span class="o">=</span> encode {} <span class="o">==</span> <span class="s">"\<span class="i">{}</span>"</span>
 
-test_encode_escapes <span class="o">=</span> encode <span class="s">"a\"b\nc"</span> <span class="o">==</span> <span class="s">"\"a\\\"b\\nc\""</span>
+test_encode_escapes <span class="o">=</span> <span class="f">encode</span> <span class="s">"a\"b\nc"</span> <span class="o">==</span> <span class="s">"\"a\\\"b\\nc\""</span>
 
 test_encode_shorthands <span class="o">=</span>
-  raw <span class="o">=</span> text<span class="o">/</span><span class="f">utf8</span> <span class="o">[</span><span class="i">120</span> <span class="i">8</span> <span class="i">121</span> <span class="i">12</span> <span class="i">122</span><span class="o">]</span>
-  encode raw <span class="o">==</span> <span class="s">"\"x\\by\\fz\""</span>
+  raw <span class="o">=</span> <span class="f">text/utf8</span> [<span class="n">120</span> <span class="n">8</span> <span class="n">121</span> <span class="n">12</span> <span class="n">122</span>]
+  <span class="f">encode</span> raw <span class="o">==</span> <span class="s">"\"x\\by\\fz\""</span>
 
 test_encode_nested <span class="o">=</span>
-  value <span class="o">=</span> { <span class="s">"a"</span><span class="o">:</span><span class="k">true</span> <span class="s">"b"</span><span class="o">:</span><span class="o">[</span><span class="i">1</span> <span class="i">2</span><span class="o">]</span> }
-  encode value <span class="o">==</span> <span class="s">"\{\"a\":true,\"b\":[1,2]}"</span>
+  value <span class="o">=</span> { <span class="s">"a"</span>:true <span class="s">"b"</span>:[<span class="n">1</span> <span class="n">2</span>] }
+  <span class="f">encode</span> value <span class="o">==</span> <span class="s">"\<span class="i">{\"a\":true,\"b\":[1,2]}</span>"</span>
 
-test_error_position <span class="o">=</span>
-  decoded <span class="o">=</span> decode! <span class="s">"[1, nope]"</span>
-  testing<span class="o">/</span>when_failed decoded <span class="o">(</span>r <span class="o">-&gt;</span> r<span class="o">.</span>position <span class="o">==</span> <span class="i">5</span><span class="o">)</span>
+test_error_position <span class="o">=</span> <span class="f">refused_at</span> (<span class="f">decode</span> <span class="s">"[1, nope]"</span>) <span class="o">==</span> <span class="n">5</span>
 
-test_error_trailing <span class="o">=</span>
-  decoded <span class="o">=</span> decode! <span class="s">"1 x"</span>
-  testing<span class="o">/</span>when_failed decoded <span class="o">(</span>r <span class="o">-&gt;</span> r<span class="o">.</span>position <span class="o">==</span> <span class="i">3</span><span class="o">)</span>
+test_error_reason <span class="o">=</span> <span class="f">refused_for</span> (<span class="f">decode</span> <span class="s">"[1, nope]"</span>) <span class="o">==</span> <span class="s">"invalid literal"</span>
 
-test_plain_decode_answers_none <span class="o">=</span> decode <span class="s">"[1, nope]"</span> <span class="o">==</span> <span class="k">none</span>
+test_error_trailing <span class="o">=</span> <span class="f">refused_at</span> (<span class="f">decode</span> <span class="s">"1 x"</span>) <span class="o">==</span> <span class="n">3</span>
 
 test_roundtrip <span class="o">=</span>
-  text <span class="o">=</span> <span class="s">"\{\"a\":[1,2.5,\"x\"],\"b\":null}"</span>
-  encodes_back? <span class="o">(</span>decode text<span class="o">)</span> text
+  text <span class="o">=</span> <span class="s">"\<span class="i">{\"a\":[1,2.5,\"x\"],\"b\":null}</span>"</span>
+  <span class="f">encodes_back?</span> (<span class="f">decode</span> text) text
 
-<span class="c"># `decode` answers none for bad input, so a test dispatches on what it</span>
-<span class="c"># decoded before comparing it.</span>
-<span class="k">fn</span> <span class="f">decodes</span>? text want
-  same? <span class="o">(</span>decode text<span class="o">)</span> want
+<span class="c"># `decode` answers a `parse_failure` for bad input, so a test dispatches on</span>
+<span class="c"># what it decoded before comparing it.</span>
+<span class="k">fn</span> <span class="f">decodes?</span> text want
+  <span class="f">same?</span> (<span class="f">decode</span> text) want
 
-<span class="k">fn</span> <span class="f">same</span>? <span class="k">none</span> _
-  <span class="k">false</span>
+<span class="k">fn</span> <span class="f">same?</span> _:json/parse_failure _
+  <span class="f">false</span>
 
-<span class="k">fn</span> <span class="f">same</span>? got want
+<span class="k">fn</span> <span class="f">same?</span> got want
   got <span class="o">==</span> want
 
-<span class="k">fn</span> <span class="f">encodes_back</span>? <span class="k">none</span> _
-  <span class="k">false</span>
+<span class="k">fn</span> <span class="f">encodes_back?</span> _:json/parse_failure _
+  <span class="f">false</span>
 
-<span class="k">fn</span> <span class="f">encodes_back</span>? v text
-  encode v <span class="o">==</span> text</code></pre>
+<span class="k">fn</span> <span class="f">encodes_back?</span> v text
+  <span class="f">encode</span> v <span class="o">==</span> text
+
+<span class="c"># the byte a text is refused at, and 0 for one that decodes</span>
+<span class="k">fn</span> <span class="f">refused_at</span> f:json/parse_failure
+  <span class="f">f</span><span class="o">.</span><span class="f">position</span>
+
+<span class="k">fn</span> <span class="f">refused_at</span> _
+  <span class="n">0</span>
+
+<span class="c"># why a text is refused, and nothing for one that decodes</span>
+<span class="k">fn</span> <span class="f">refused_for</span> f:json/parse_failure
+  <span class="f">f</span><span class="o">.</span><span class="f">reason</span>
+
+<span class="k">fn</span> <span class="f">refused_for</span> _
+  <span class="s">""</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso test lib/json</div>
     <pre><code>test_decode_array ... ok
@@ -777,14 +790,14 @@ test_encode_escapes ... ok
 test_encode_shorthands ... ok
 test_encode_nested ... ok
 test_error_position ... ok
+test_error_reason ... ok
 test_error_trailing ... ok
-test_plain_decode_answers_none ... ok
 test_roundtrip ... ok
 24 passed, 0 failed</code></pre>
   </div>
 </div>
 
-<p>each test is one comparison. <code>test_error_position</code> asserts that decoding <code>[1, nope]</code> fails at byte 5. it goes through <code>std/testing</code>, which hands the reason record to a function, because a rescue opens only a failure another module raised and the suite is inside json. <code>test_plain_decode_answers_none</code> pins the other form: <code>decode</code> answers <code>none</code> for the same text. <code>test_roundtrip</code> decodes a document, encodes the result, and demands the original text back. it holds because <code>encode</code> writes one canonical form, with no spaces and keys in map order, so canonically written input survives the round trip byte for byte.</p>
+<p>each test is one comparison. <code>test_error_position</code> asserts that decoding <code>[1, nope]</code> fails at byte 5, and <code>test_error_reason</code> pins why. both go through a small group with an arm for the failure and one for everything else, as <code>decodes?</code> does. <code>test_roundtrip</code> decodes a document, encodes the result, and demands the original text back. it holds because <code>encode</code> writes one canonical form, with no spaces and keys in map order, so canonically written input survives the round trip byte for byte.</p>
 
 <h2>encode and pretty-printing</h2>
 
@@ -975,13 +988,13 @@ doc <span class="o">=</span> { <span class="s">"name"</span>:<span class="s">"ka
 
 <h2>what you can do now</h2>
 
-<p>you have read the core of a real library, and nothing in it was new: byte dispatch is chapter 03, failure that passes through is chapter 04, the module is chapter 07, and the runtime calls are named where they appear. you can find your way around <code>lib/json</code> by name and extend it in its own style. you can also recognize its shapes elsewhere: a fast path that bets on the common case and a slow path that handles the rest, a position passed as an argument so every failure knows where it happened, and a caller choosing between a handled outcome and a failure with one character. the next chapter uses the same language to simulate elections.</p>
+<p>you have read the core of a real library, and nothing in it was new: byte dispatch is chapter 03, an outcome with an arm of its own is chapter 04, the module is chapter 07, and the runtime calls are named where they appear. you can find your way around <code>lib/json</code> by name and extend it in its own style. you can also recognize its shapes elsewhere: a fast path that bets on the common case and a slow path that handles the rest, and a position passed as an argument so every failure knows where it happened. the next chapter uses the same language to simulate elections.</p>
 
 <h2>exercises</h2>
 
 <ol>
   <li>make <code>pretty</code> the module's seventh file. add <code>pretty.kso</code> to a copy of <code>lib/json</code>, give its string arm the escaping <code>encode_onto</code> gets from <code>builtin_append_string</code>, and add <code>test_pretty_roundtrip</code>: decoding a pretty-printed document must equal decoding the compact original.</li>
-  <li><code>number_span</code> refuses <code>007</code> before any converter sees it. predict the position and reason <code>decode! "[1, 007]"</code> reports, then pin them with a test beside <code>test_error_position</code>.</li>
-  <li><code>str_surrogate</code> refuses a low surrogate that arrives alone. write a test for <code>decode! "\"\\udc00\""</code> that pins the reason, and read <code>str_pair</code> to find the other way a pair can be malformed.</li>
+  <li><code>number_span</code> refuses <code>007</code> before any converter sees it. predict the position and reason <code>decode "[1, 007]"</code> reports, then pin them with a test beside <code>test_error_position</code>.</li>
+  <li><code>str_surrogate</code> refuses a low surrogate that arrives alone. write a test for <code>decode "\"\\udc00\""</code> that pins the reason, and read <code>str_pair</code> to find the other way a pair can be malformed.</li>
   <li>the suite pins positions for a bad literal and trailing characters, but not for an unterminated string. write <code>test_error_unterminated</code> asserting the position <code>decode "\"abc"</code> fails at, predicting the number before you run it.</li>
 </ol>

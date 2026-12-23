@@ -1,0 +1,32 @@
+# `read` answers a step or a refusal, and every caller has an arm for each, so
+# neither is built to be handed back. The loop reads fifty steps and the one
+# refusal at the end is the only record that is.
+import "std/text"
+
+type step
+  value
+  pos
+
+type refusal
+  why
+  pos
+
+fn read none pos
+  refusal "the text ran out" pos
+
+fn read c pos
+  step (c - 48) (pos + 1)
+
+# a list outlives every turn, so the loop frees nothing as it goes round
+fn listed bs pos held
+  joined bs (read bs[pos] pos) held
+
+fn joined _ r:refusal held
+  "{held}, and {r.why} at {r.pos}"
+
+fn joined bs (step n pos) held
+  listed bs pos (push held n)
+
+digits = text/bytes "31415926535897932384626433832795028841971693993751"
+
+pub play = print (listed digits 1 [])

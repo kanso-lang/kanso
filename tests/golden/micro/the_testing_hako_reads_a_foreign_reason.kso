@@ -9,7 +9,17 @@
 import "std/json"
 import "std/testing"
 
-bad = json/decode! "[1, nope]"
+bad = torn "[1, nope]"
+
+# a torn document, in the failure channel
+fn torn text
+  raised (json/decode text)
+
+fn raised f:json/parse_failure
+  err f
+
+fn raised doc
+  doc
 
 pub play = print "{testing/failed? 42}"
   .> (_ -> print "{testing/failed? bad}")

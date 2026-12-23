@@ -8,7 +8,7 @@ import "std/text"
 decoded = json/decode "[1, 2]"
 
 # a decode can fail, so its answer is dispatched on before it is encoded
-fn encoded none
+fn encoded _:json/parse_failure
   "not JSON"
 
 fn encoded v

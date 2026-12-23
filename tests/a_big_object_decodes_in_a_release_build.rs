@@ -38,7 +38,9 @@ fn an_object_of_300_000_keys_decodes() {
         dir.join("doc.kso"),
         "import \"std/json\"\nimport \"std/os\"\n\n\
          pub fn counted _:os/file_not_found\n  print \"missing\"\n\n\
-         pub fn counted text\n  json/decode! text .> (doc -> print \"keys {length doc}\")\n",
+         pub fn counted text\n  told (json/decode text)\n\n\
+         fn told _:json/parse_failure\n  print \"refused\"\n\n\
+         fn told doc\n  print \"keys {length doc}\"\n",
     )
     .expect("the library writes");
     std::fs::write(

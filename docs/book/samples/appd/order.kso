@@ -5,7 +5,10 @@ fn report (file_not_found path)
   "{path} is not there"
 
 fn report text
-  json/decode! text .> described
+  described (json/decode text)
+
+fn described f:json/parse_failure
+  "not json at byte {f.position}: {f.reason}"
 
 fn described order
   "{order["dish"]} for {order["price"]}, tagged {order["tags"]}"

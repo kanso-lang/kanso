@@ -10,10 +10,16 @@ import "std/json"
 # escape and an escape JSON does not have go the long way, and a string that
 # runs out is refused where the walk ran out.
 fn read doc
-  json/decode! doc .? (e -> "{e.reason.reason} at {e.reason.position}")
+  shown (json/decode doc)
+
+fn shown f:json/parse_failure
+  "{f.reason} at {f.position}"
+
+fn shown v
+  "{v}"
 
 fn said s
-  read s .> print
+  print (read s)
 
 far = "a long value with an escape far from its start"
 

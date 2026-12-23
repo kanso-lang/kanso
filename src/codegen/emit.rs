@@ -740,7 +740,7 @@ impl<'a> Backend<'a> {
                     let field = crate::ast::getter_field(crate::ast::bare_name(getter));
                     let record = f.lookup(held).filter(|t| f.is_parsed(t));
                     if let (Some(field), Some(record)) = (field, record) {
-                        if let Some(read) = self.emit_parsed_field(f, &record, field) {
+                        if let Some(read) = self.emit_parsed_field(f, &record, field, *span) {
                             return Ok(read);
                         }
                     }
@@ -757,7 +757,7 @@ impl<'a> Backend<'a> {
             }
             Expr::Field { base, name, span } => {
                 let b = self.emit_expr(f, base)?;
-                if let Some(read) = self.emit_parsed_field(f, &b, name) {
+                if let Some(read) = self.emit_parsed_field(f, &b, name, *span) {
                     return Ok(read);
                 }
                 let (label, _) = self.intern(&format!("{name}\0"));
@@ -1798,10 +1798,12 @@ impl<'a> Backend<'a> {
         let asked = self.emit_cond(f, cond, &early_label, &rest_label, Some(&merge))?;
         f.start_block(&early_label);
         let early_value = self.emit_expr(f, early)?;
+        let early_value = self.as_value(f, &early_value);
         let early_from = f.cur_label.clone();
         f.line_fmt(format_args!("br label %{merge}"));
         f.start_block(&rest_label);
         let rest_value = self.emit_stmts_value(f, rest)?;
+        let rest_value = self.as_value(f, &rest_value);
         let rest_from = f.cur_label.clone();
         f.line_fmt(format_args!("br label %{merge}"));
         f.start_block(&merge);
@@ -1830,10 +1832,12 @@ impl<'a> Backend<'a> {
         let cond = self.emit_cond(f, &args[0], &then_label, &else_label, Some(&merge))?;
         f.start_block(&then_label);
         let then_value = self.emit_expr(f, &args[1])?;
+        let then_value = self.as_value(f, &then_value);
         let then_from = f.cur_label.clone();
         f.line_fmt(format_args!("br label %{merge}"));
         f.start_block(&else_label);
         let else_value = self.emit_expr(f, &args[2])?;
+        let else_value = self.as_value(f, &else_value);
         let else_from = f.cur_label.clone();
         f.line_fmt(format_args!("br label %{merge}"));
         f.start_block(&merge);

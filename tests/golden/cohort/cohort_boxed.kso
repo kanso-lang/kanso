@@ -11,7 +11,7 @@ fn report text
   doc = json/decode text
   print "held {size_of doc}"
 
-fn size_of none
+fn size_of _:json/parse_failure
   err "standard input is not json"
 
 fn size_of v

@@ -142,13 +142,13 @@ fn str_unicode cs p acc
 fn unicode_at _ p _ none
   hex_bad p
 
-fn hex_bad p
-  fail p "a `\\u` escape needs four hex digits"
-
 fn unicode_at cs p acc code
   if (code < 55296 or 57343 < code)
     str_chars cs (p + 6) (text/append acc (text/from_code code))
     str_surrogate cs p acc code
+
+fn hex_bad p
+  fail p "a `\\u` escape needs four hex digits"
 
 # The run up to the first quote or backslash is a span the scan proved
 # inside cs, so slicing it cannot miss. A string ending in its last byte

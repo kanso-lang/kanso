@@ -1,5 +1,5 @@
-allocs=60
-alloc_bytes=4583
+allocs=59
+alloc_bytes=4519
 arena_blocks=1
 arena_peak_bytes=1048576
 cohort_frees=0
@@ -47,7 +47,7 @@ ten_frees=0
 ten_handups=0
 chain_finds=0
 sh_str=512
-sh_rec=1168
+sh_rec=1104
 sh_buf=832
 sh_map=0
 sh_bytes=168

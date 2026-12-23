@@ -1,0 +1,1 @@
+json/parse_failure 2 "a high surrogate needs a low surrogate beside it"

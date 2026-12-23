@@ -416,7 +416,8 @@ fn json_decode_loops_stay_conservative() {
     // Until 2026-10-10 this compiled lib/json as a root and leaned on the
     // carry boundary matching `lib/` as well as `std/`, which every user
     // directory called `lib` matched too.
-    let src = "import \"std/json\"\n\nprint (json/encode [1 2])\njson/decode! \"[1 2]\" .> print\n";
+    let src =
+        "import \"std/json\"\n\nprint (json/encode [1 2])\nprint \"{json/decode \"[1 2]\"}\"\n";
     let program = crate::compile_entry("main.kso", src).unwrap();
     let inference = infer::infer(&program);
     let loops = beat_loops(&program, &inference, &crate::linear::in_place_pushes(&program));
@@ -462,13 +463,15 @@ fn json_decode_loops_stay_conservative() {
     // the run it answers reaches `str_run` as the three fields the flatten
     // pass carries, in a group the pass made. The mem corpus reads the
     // same counters as before the move.
+    //
+    // `unicode_at` and `str_low` left on 2026-12-23, when four digits that
+    // are not hex became a `none` each has an arm for. Two million `\u`
+    // escapes in one string decode in the memory they took before.
     let scanners: Vec<(String, usize)> = [
         ("json/str_chars", 3),
-        ("json/str_low", 5),
         ("json/str_pair", 4),
         ("json/str_surrogate", 4),
         ("json/str_unicode", 3),
-        ("json/unicode_at", 4),
         ("json/value_blank", 3),
     ]
     .into_iter()

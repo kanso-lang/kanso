@@ -133,11 +133,17 @@ impl<'a> Backend<'a> {
     /// for the field by name. A failure riding in the words comes back as
     /// itself, as it does from the runtime's read. A name that is not one of
     /// the type's two fields is left to that read, which is what says so.
-    fn emit_parsed_field(&self, f: &mut FnEmit, record: &str, name: &str) -> Option<String> {
+    ///
+    /// Words an aside type's slot holds may be another value's, so those are
+    /// asked first, and what is not the record gets the runtime's read.
+    fn emit_parsed_field(
+        &mut self,
+        f: &mut FnEmit,
+        record: &str,
+        name: &str,
+        span: Span,
+    ) -> Option<String> {
         let (ty, _, back) = f.parsed_as(record)?;
-        if self.escape.aside(&ty) {
-            return None;
-        }
         // An err answers to these three whatever record was expected, and
         // its getter hands back the piece, so they are the getter's to read.
         if crate::ast::ERR_READERS.contains(&name) {
@@ -145,6 +151,16 @@ impl<'a> Backend<'a> {
         }
         let decl = self.program.types.iter().find(|t| t.name == ty)?;
         let at = decl.fields.iter().position(|(field, _, _)| field == name)?;
+        let aside = self.escape.aside(&ty);
+        let (own, other, joined) = (f.label(), f.label(), f.label());
+        if aside {
+            let first = f.tmp();
+            f.line_fmt(format_args!("{first} = extractvalue %parsed {record}, 0"));
+            let is = f.tmp();
+            f.line_fmt(format_args!("{is} = icmp ult i64 {first}, {ASIDE}"));
+            f.line_fmt(format_args!("br i1 {is}, label %{own}, label %{other}"));
+            f.start_block(&own);
+        }
         let w0 = f.tmp();
         f.line_fmt(format_args!("{w0} = extractvalue %parsed {record}, 0"));
         let w1 = f.tmp();
@@ -174,8 +190,36 @@ impl<'a> Backend<'a> {
         f.line_fmt(format_args!("{a} = insertvalue %KValue undef, i64 {tag}, 0"));
         let v = f.tmp();
         f.line_fmt(format_args!("{v} = insertvalue %KValue {a}, i64 {word}, 1"));
-        f.record(&v, TOP);
-        Some(v.to_string())
+        if !aside {
+            f.record(&v, TOP);
+            return Some(v.to_string());
+        }
+        f.line_fmt(format_args!("br label %{joined}"));
+        f.start_block(&other);
+        let word = f.tmp();
+        f.line_fmt(format_args!("{word} = extractvalue %parsed {record}, 0"));
+        let tag = f.tmp();
+        f.line_fmt(format_args!("{tag} = and i64 {word}, 255"));
+        let half = f.tmp();
+        f.line_fmt(format_args!("{half} = insertvalue %KValue undef, i64 {tag}, 0"));
+        let payload = f.tmp();
+        f.line_fmt(format_args!("{payload} = extractvalue %parsed {record}, 1"));
+        let value = f.tmp();
+        f.line_fmt(format_args!("{value} = insertvalue %KValue {half}, i64 {payload}, 1"));
+        let (label, _) = self.intern(&format!("{name}\0"));
+        self.stamp_site(f, span);
+        let asked = f.tmp();
+        f.line_fmt(format_args!(
+            "{asked} = call %KValue @k_b_field(%KValue {value}, ptr @{label})"
+        ));
+        f.line_fmt(format_args!("br label %{joined}"));
+        f.start_block(&joined);
+        let read = f.tmp();
+        f.line_fmt(format_args!(
+            "{read} = phi %KValue [ {v}, %{own} ], [ {asked}, %{other} ]"
+        ));
+        f.record(&read, TOP);
+        Some(read.to_string())
     }
 
     /// Which of a packed type's two fields is the int and which the value.

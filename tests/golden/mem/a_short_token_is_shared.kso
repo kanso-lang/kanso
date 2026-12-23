@@ -14,7 +14,7 @@ fn decoded n acc
   decoded (n - 1) (acc + size_of (json/decode doc))
 
 # the document is this file's own
-fn size_of none
+fn size_of _:json/parse_failure
   err "the document is not json"
 
 fn size_of v

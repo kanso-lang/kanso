@@ -1,7 +1,7 @@
 # The three chain words have fused spellings in chain position: `.>` is
 # `bind`, `.!` is `annotate` and `.?` is `rescue`, the chain dot plus one
 # character of channel. Each desugars to its word, and the subjects here are
-# boxes `json/decode!` settled, which is what lets the page run this one: no
+# boxes `text/to_bytes` settled, which is what lets the page run this one: no
 # world has to refuse anything for a channel to carry something. `told` is a
 # group handed over as a bare right-hand side; the lambdas are the other bare
 # form, and `settled` chains two of the words with a group between them.
@@ -10,29 +10,29 @@
 # and a `.?` written here would hand it on rather than enter its callback —
 # the rescue licence is foreign-only — so the annotated failure is read the
 # way a test reads one, through `std/testing`, which is foreign to this file.
-import "std/json"
 import "std/testing"
+import "std/text"
 
 fn told (err r)
-  "rescued: {r.reason}"
+  "rescued: {r}"
 
 fn told v
-  "decoded {length v} values"
+  "made {length v} bytes"
 
 fn add_one x
   x + 1
 
-fn count_of xs
-  length xs
+fn count_of bytes
+  length bytes
 
-fn settled text
-  json/decode! text .> count_of .! (e -> "settled: {e.reason.reason}")
+fn settled n
+  text/to_bytes [n] .> count_of .! (e -> "settled: {e.reason}")
 
-pub play = json/decode! "[1, 2" .? told .> print
-  .> (_ -> json/decode! "[1, 2]" .> told .> print)
-  .> (_ -> json/decode! "[1, 2]" .? told .> print)
+pub play = text/to_bytes [300] .? told .> print
+  .> (_ -> text/to_bytes [1 2] .> told .> print)
+  .> (_ -> text/to_bytes [1 2] .? told .> print)
   .> (_ -> print (3 .> add_one .> (x -> x * 2)))
-  .> (_ -> settled "[1, 2, 3]" .> print)
+  .> (_ -> settled 3 .> print)
   .> (_ -> print (testing/when_failed unclosed (r -> "annotated: {r}")))
 
-unclosed = settled "[1, 2"
+unclosed = settled 300

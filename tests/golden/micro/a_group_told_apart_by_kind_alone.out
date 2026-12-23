@@ -8,4 +8,4 @@ float 2.5
 string hi
 list 3
 map 2
-err unexpected end of input
+err to_bytes takes byte values (0-255)

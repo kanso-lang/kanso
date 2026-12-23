@@ -9,10 +9,10 @@
 # for the same reason: the checker refuses a raised err at a position no arm
 # names one at, so the group says what it does with one, and the switch gets
 # a case for that tag too.
-import "std/json"
+import "std/text"
 
 fn said (err r)
-  "the failure passed step: {r.reason}"
+  "the failure passed step: {r}"
 
 fn step 0
   "base"
@@ -34,5 +34,5 @@ pub play = print (step 0)
   .> (_ -> print (step (0 - 1)))
   .> (_ -> print (step "x"))
   .> (_ -> print (step none))
-  .> (_ -> print (rescue (step (json/decode! "[1, 2")) said))
+  .> (_ -> print (rescue (step (text/to_bytes [300])) said))
   .> (_ -> print "{total 0 10}")

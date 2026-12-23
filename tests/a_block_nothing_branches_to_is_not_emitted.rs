@@ -32,7 +32,7 @@ mapped = list/sum (list/map [1 2 3] doubled)
 
 read = size_of (json/decode \"[1, \\\"a\\\\n\\\"]\")
 
-fn size_of none
+fn size_of _:json/parse_failure
   err \"the document is not json\"
 
 fn size_of v

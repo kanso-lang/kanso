@@ -29,7 +29,7 @@ fn object ks
 
 source = "[{object names},{object (list/reverse names)}]"
 
-fn shown none
+fn shown _:json/parse_failure
   "not JSON"
 
 fn shown (err r)

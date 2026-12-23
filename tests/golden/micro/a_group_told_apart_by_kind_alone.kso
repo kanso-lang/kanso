@@ -5,7 +5,7 @@
 # reach the arm the interpreter reaches. An err is a kind too, and the
 # checker refuses a raised one at a position no arm names it at, so the
 # group has an arm for it and the switch a case.
-import "std/json"
+import "std/text"
 
 type marks
 
@@ -42,7 +42,7 @@ fn kind m:map[string some]
   "map {length (entries m)}"
 
 fn kind (err r)
-  "err {r.reason}"
+  "err {r}"
 
 pub play = print (kind true)
   .> (_ -> print (kind false))
@@ -54,4 +54,4 @@ pub play = print (kind true)
   .> (_ -> print (kind "hi"))
   .> (_ -> print (kind [1 2 3]))
   .> (_ -> print (kind { "a":1 "b":2 }))
-  .> (_ -> print (json/decode! "[1, 2" .? kind))
+  .> (_ -> print (text/to_bytes [300] .? kind))

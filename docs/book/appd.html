@@ -177,7 +177,7 @@ mochi costs 250</code></pre>
 
 <h3>decode json from a file</h3>
 
-<p><code>json/decode!</code> insists the text is json and answers the decoded value; an object becomes a map. chapter 13 builds this decoder.</p>
+<p><code>json/decode</code> answers the decoded value, and an object becomes a map. text that is not json answers a <code>json/parse_failure</code>, which has an arm of its own. chapter 13 builds this decoder.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">order.json</div>
@@ -193,7 +193,10 @@ mochi costs 250</code></pre>
   <span class="s">"<span class="i">{path}</span> is not there"</span>
 
 <span class="k">fn</span> <span class="f">report</span> text
-  <span class="f">json/decode!</span> text <span class="o">.&gt;</span> <span class="f">described</span>
+  <span class="f">described</span> (<span class="f">json/decode</span> text)
+
+<span class="k">fn</span> <span class="f">described</span> f:json/parse_failure
+  <span class="s">"not json at byte <span class="i">{f.position}</span>: <span class="i">{f.reason}</span>"</span>
 
 <span class="k">fn</span> <span class="f">described</span> order
   <span class="s">"<span class="i">{order[</span>"</span>dish<span class="s">"]} for <span class="i">{order[</span>"</span>price<span class="s">"]}, tagged <span class="i">{order[</span>"</span>tags<span class="s">"]}"</span>
@@ -205,7 +208,7 @@ mochi costs 250</code></pre>
   </div>
 </div>
 
-<p>when the text is not json, the failure says where the decoder stopped and rides to the endpoint like any other err. to handle it instead, use <code>json/decode</code>, which answers <code>none</code> for text that is not json.</p>
+<p>when the text is not json, the failure says where the decoder stopped and why.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">broken.json</div>
@@ -221,7 +224,10 @@ mochi costs 250</code></pre>
   <span class="s">"<span class="i">{path}</span> is not there"</span>
 
 <span class="k">fn</span> <span class="f">report</span> text
-  <span class="f">json/decode!</span> text <span class="o">.&gt;</span> <span class="f">described</span>
+  <span class="f">described</span> (<span class="f">json/decode</span> text)
+
+<span class="k">fn</span> <span class="f">described</span> f:json/parse_failure
+  <span class="s">"not json at byte <span class="i">{f.position}</span>: <span class="i">{f.reason}</span>"</span>
 
 <span class="k">fn</span> <span class="f">described</span> order
   <span class="s">"<span class="i">{order[</span>"</span>dish<span class="s">"]} for <span class="i">{order[</span>"</span>price<span class="s">"]}, tagged <span class="i">{order[</span>"</span>tags<span class="s">"]}"</span>
@@ -229,9 +235,7 @@ mochi costs 250</code></pre>
 <span class="f">os/read_file</span> <span class="s">"broken.json"</span> <span class="o">.&gt;</span> <span class="f">report</span> <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play broken_json.kso</div>
-    <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the executor: json/parse_failure 10 "unexpected character `r`"
-  born in report at broken_json.kso:8
-  passed through json/finish ← json/obj_value</code></pre>
+    <pre><code>not json at byte 10: unexpected character `r`</code></pre>
   </div>
 </div>
 
