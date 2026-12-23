@@ -75,10 +75,10 @@ __attribute__((noreturn)) static void k_ahead_exit(int code) {
 /* ABI shared with emitted LLVM IR: %KValue = type { i64, i64 } */
 typedef struct { long long tag; long long payload; } KValue;
 
-enum { K_INT, K_FLOAT, K_TRUE, K_FALSE, K_NONE, K_ERR, K_STR, K_REC, K_DESC, K_LIST, K_MAP, K_CLOSURE, K_FNREF, K_BYTES, K_THUNK, K_SUB, K_DONE, K_BIG, K_ERRV };
-/* K_ERRV is an err out of its box (#2087): the same KErrBox as K_ERR, retagged
-   by rescue and annotate as they hand it to a callback, and retagged back by
-   `effect`. Only K_ERR is a failure; this one is an ordinary value. */
+enum { K_INT, K_FLOAT, K_TRUE, K_FALSE, K_NONE, K_REFUSED, K_STR, K_REC, K_DESC, K_LIST, K_MAP, K_CLOSURE, K_FNREF, K_BYTES, K_THUNK, K_SUB, K_DONE, K_BIG };
+/* K_REFUSED is what an effect answers when the system would not do it. Its
+   payload is a KStr, the reason, which `std/os` and `std/net` turn into the
+   types they declare; a builtin cannot name a type a program declares. */
 /* An int of either kind: a word, or a bignum past one. */
 #define K_IS_INT(v) ((v).tag == K_INT || (v).tag == K_BIG)
 
@@ -372,7 +372,7 @@ extern const char* k_deep_site;
 /* The place spelled for a reader, or NULL when no growing cycle was entered.
    The page's host calls it after the wasm call stack traps. */
 const char* k_deep_place(void) {
-    return k_deep_site ? k_deep_site + strlen(k_deep_site) + 1 : NULL;
+    return k_deep_site;
 }
 const char* k_deep_place(void);
 
@@ -474,7 +474,7 @@ static inline __attribute__((always_inline)) int k_span_in(long long from, long 
 
 static int k_utf8_bad(const char* data, long long len, long long* chars);
 static inline void k_str_seed_count(KStr* s, long long chars);
-static KValue k_render_at(KValue v, long long quote, int held);
+KValue k_render(KValue v, long long quote);
 KValue k_b_render_value(KValue v);
 
 /* A cell whose value was built inside the innermost beat cannot be memoized
@@ -642,33 +642,13 @@ struct KDesc { long long dtag; KValue x; KValue y; };
    12 write_err, 13 env, 14 exists, 15 list_dir, 16 now, 17 run,
    18 is_dir, 19 make_dir, 20 listen, 21 accept, 22 net_read, 23 net_write,
    24 net_close, 25 await (a started child, inside a group), 26 start,
-   27 kill, 28 net_port, 29 rescue,
+   27 kill, 28 net_port,
    30 read_bytes,
    31 settled (a box already holding its answer: what `effect v` was handed),
    32 read_line, 33 modified, 34 dial, 35 net_read_bytes, 36 net_secure,
    37 pool_make, 38 pool_take, 39 pool_give, 40 random_bytes, 41 net_peer,
    42 a net_write the scheduler holds part done (x: the write, y: bytes gone),
    43 exit */
-
-/* An err's propagation trace rides on the err value alone: the origin
-   ("fn at file:line", interned at the construction site; NULL for
-   executor-born errs) plus one hop per dispatcher failure pass-through,
-   newest first. The happy path never allocates or touches any of this. */
-typedef struct KHop { const char* fn; struct KHop* prev; } KHop;
-typedef struct KErrBox KErrBox;
-/* `merged` says the reason is a list *of reasons* rather than one reason
-   that happens to be a list, so merging is a fold: three failures answer
-   three reasons however they were grouped, and `err ["a" "b"]` stays one. */
-/* `hako` is the package that RAISED this err, which is what an arm asks
-   about: a group may not see a failure its own package made. It is not stored
-   separately — codegen hands one literal holding both halves, "<hako>\0<fn> at
-   <file>:<line>", so `hako` points at the literal and `origin` just past its
-   NUL. Nineteen runtime signatures carry an origin and nine codegen sites emit
-   one; threading a second argument through all of them to move four bytes of
-   information was not worth it. NULL for an err with no frame, which therefore
-   belongs to no package and matches every arm. */
-struct KErrBox { KValue reason; const char* origin; const char* hako;
-                 KHop* hops; KErrBox* cause; long long merged; };
 
 static KValue k_mklist(long long n, KValue* items);
 static KValue* k_buf(long long cap);
@@ -1929,7 +1909,7 @@ static int k_where(const void* p, KMark* m) {
    every beat that carried a reference to a constant copied the constant into
    its carry buffer, and a constant frozen out of another constant's value was
    copied a second time, which broke the identity a knot's cycle returns to
-   -- `x = [x]` reached through `err x` rendered as `[[<cycle>]]` on native
+   -- `x = [x]` reached through a record rendered as `[[<cycle>]]` on native
    where the interpreter, holding one list, says `[<cycle>]`. Registered by
    k_caf_freeze; a handful of ranges, walked only for a pointer in no arena
    block and no tenure block. */

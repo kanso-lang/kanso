@@ -438,9 +438,6 @@ fn run(
             );
             return Err(Diagnostic::new("derive", msg, d.span));
         }
-        Value::ErrV(e) | Value::Unboxed(e) => {
-            return Err(failed(d, &crate::eval::render(interp, &e.reason, false)));
-        }
         other => {
             let msg = format!(
                 "`{}` answered {}; a derivation answers a list of declarations \
@@ -451,15 +448,7 @@ fn run(
             return Err(Diagnostic::new("derive", msg, d.span));
         }
     };
-    // An err in the list is the derivation failing partway, and says so with
-    // its reason rather than as a declaration it does not recognise.
-    let answer = |v: &Value| match interp.demand(v) {
-        Ok(Value::ErrV(e) | Value::Unboxed(e)) => {
-            Err(failed(d, &crate::eval::render(interp, &e.reason, false)))
-        }
-        Ok(v) => Ok(v),
-        Err(e) => Err(failed(d, &e.message)),
-    };
+    let answer = |v: &Value| interp.demand(v).map_err(|e| failed(d, &e.message));
     items.iter().map(answer).collect()
 }
 

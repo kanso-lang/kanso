@@ -1261,9 +1261,10 @@ fn with_emit run w ir ca held e st ii im cd cr em
 
 pub play = asked "bench/cost_golden_run.txt" .> (r -> with_run r)
 
-# A read the code around it has bounded, so a none here is a bug.
+# A read the code around it has bounded, so the none arm is never
+# taken.
 fn present none
-  err "a reading the score needs is missing"
+  ""
 
 fn present x
   x

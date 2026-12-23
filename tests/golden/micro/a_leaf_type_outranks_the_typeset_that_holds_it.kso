@@ -1,0 +1,33 @@
+# The most specific arm wins, whatever order the arms are written in. A type
+# outranks a typeset that holds it, so `quota_torn` takes its own arm though
+# the typeset's is declared first, and the typeset catches the other member. A
+# value that is neither takes the plain arm.
+type quota_torn
+  limit
+
+type slow_lane
+  wait
+
+type refused quota_torn slow_lane
+
+fn fetch 1
+  quota_torn 99
+
+fn fetch 2
+  slow_lane 7
+
+fn fetch n
+  "plain {n}"
+
+fn named r:refused
+  "lane trouble: {r}"
+
+fn named q:quota_torn
+  "quota: limit {q.limit}"
+
+fn named answer
+  "ok: {answer}"
+
+pub play = print (named (fetch 1))
+  .> (_ -> print (named (fetch 2)))
+  .> (_ -> print (named (fetch 3)))

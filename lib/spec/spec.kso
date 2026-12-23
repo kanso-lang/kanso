@@ -59,10 +59,6 @@ type hook
   name
   wrap
 
-# What an example that ended in a failure answered: the failure's reason.
-pub type raised
-  reason
-
 # What `describe` yields when an example did not pass: how many.
 pub type failed
   examples
@@ -146,27 +142,17 @@ fn one g:group hooks path depth t
 fn one e:example hooks path depth t
   wrap = (rest h -> inside h rest)
   whole = list/fold (list/reverse hooks) (v -> judged e.body v) wrap
-  guarded (whole none) .> (got -> told e "{path} {e.name}" depth t got)
+  settled (whole none) .> (got -> told e "{path} {e.name}" depth t got)
 
 # One hook around the rest of an example.
 fn inside h rest
   (v -> h.wrap v rest)
 
-# An example's answer, with a failure turned into a value here, inside
-# every hook, so that a hook around the example is answered and goes on to
-# close what it opened. A failure is a box, and only an arm that asks for
-# the box is handed one.
 fn judged body g:givens
-  guarded (body (reader g))
+  settled (body (reader g))
 
 fn judged body v
-  guarded (body v)
-
-fn guarded e:<some>effect
-  e .? (u -> effect (raised u.reason))
-
-fn guarded v
-  effect v
+  settled (body v)
 
 fn settled e:<some>effect
   e

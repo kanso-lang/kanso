@@ -1,7 +1,7 @@
 //! Browser playground ABI: raw extern "C" exports, no bindgen. JS writes
 //! UTF-8 into a buffer from `kanso_alloc`, calls an entry point, then reads
 //! the result from `kanso_out_ptr`/`kanso_out_len`.
-use crate::eval::{render, Executor, Interp, Value};
+use crate::eval::{Executor, Interp, Value};
 use crate::repl::{Outcome, Session};
 use std::cell::RefCell;
 
@@ -422,17 +422,6 @@ fn finish_run(program: &crate::ast::Program) -> i32 {
         other => ("the entry", Ok(other)),
     };
     match outcome {
-        Ok(Value::ErrV(info)) => {
-            let mut text = executor.stdout;
-            text.push_str(&executor.stderr);
-            text.push_str(&format!(
-                "error[endpoint]: unhandled err reached {reached}: {}\n{}",
-                render(&interp, &info.reason, true),
-                crate::eval::trace_lines(&interp, &info)
-            ));
-            set_out(&text);
-            1
-        }
         Ok(Value::NoneV) if reached == "the entry" => {
             let mut text = executor.stdout;
             text.push_str(&executor.stderr);

@@ -1,0 +1,17 @@
+# A binding nobody reads is never computed. The value here is a division by
+# zero, read out of a list, which forgets what it was told: handed to `pick`
+# by name it does not compile, since no arm there takes it. The .mem golden
+# pins that the division never happens (thunk_evals=0), on both engines.
+fn pick false _
+  0
+
+fn pick true chosen
+  chosen
+
+pub play =
+  danger = risky 1
+  print "picked: {pick false danger}"
+
+fn risky n
+  held = [(n / (n - n))]
+  held[1]

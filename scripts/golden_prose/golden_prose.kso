@@ -341,9 +341,10 @@ fn settled s key head shown body seen actual false
 
 pub play = os/args .> (given -> loaded (asks_write? given))
 
-# A read the code around it has bounded, so a none here is a bug.
+# A read the code around it has bounded, so the none arm is never
+# taken.
 fn present none
-  err "a bounded read answered none"
+  ""
 
 fn present x
   x

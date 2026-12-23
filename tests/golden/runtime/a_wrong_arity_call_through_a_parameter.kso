@@ -1,0 +1,11 @@
+# A call through a parameter with one argument too many. The checker does not
+# read a function-typed parameter's arity where it is called, so this compiles
+# and the arity is asked as it runs.
+fn two_b g a b
+  g a b
+
+lam1 = (x -> x * 10)
+
+bad = two_b lam1 3 "second"
+
+pub play = print "{bad}"

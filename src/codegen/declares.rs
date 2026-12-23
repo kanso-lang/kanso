@@ -1154,9 +1154,8 @@ slow:
 ; writes a three-field header into the arena, and the arena bump is already
 ; inline in k_b_append_byte above -- so all thirty instructions it cost were a
 ; call, a tag ladder and a bump the emitter can write itself. One comparison
-; does the whole guard: a failure carries a tag that is not K_STR and goes to
-; %slow, where the C entry owns the message and the propagation exactly as
-; before. The counting path goes to %slow too, so k_stat_sh_bytes can never be
+; does the whole guard: any other tag goes to %slow, where the C entry
+; owns the message. The counting path goes to %slow too, so k_stat_sh_bytes can never be
 ; dropped -- the same arrangement k_b_append_byte uses, for the same reason.
 ; KStr keeps its length in an i32, so the load is sign-extended; a view's cap
 ; is zero, which is what marks the data as borrowed rather than owned.
@@ -1316,7 +1315,7 @@ slow:
 ; does one instruction to them and boxes the answer, and digestbench spends
 ; 7.9% of itself in the five of them at about twenty-two instructions a call.
 ; The twin does the whole thing where the operand tags say int, which is every
-; call the digest makes; anything else — a failure, a float, a shift outside
+; call the digest makes; anything else — a float, a shift outside
 ; nought to sixty-three — falls to the C entry, which answers as it always did
 ; and owns every diagnostic.
 define internal %KValue @k_b_bit_and_fast(%KValue %a, %KValue %b, ptr %site) alwaysinline {
@@ -1441,19 +1440,15 @@ slow:
 ; that its fast path is thirteen instructions. jsonbench makes 1,459,800 of
 ; these a run at 59.7 apiece. Since the born-this-beat test came out of the
 ; fast arm the guard is four loads and two compares, so the whole thing fits
-; here: on the frontier with room, claim the slot and bump both lengths. An
-; err item goes to the C, which answers the err: pushing one hands it on, as
-; every builtin does. A bignum goes to the C as well, which moves it out of
-; the arena when the list outlives the loop's rewind. Where the emitter's sets
-; prove the item is neither -- a field a pattern bound, a literal, arithmetic
-; that cannot fail or widen -- it calls `k_b_push_mut_known` directly and the
+; here: on the frontier with room, claim the slot and bump both lengths. A
+; bignum goes to the C, which moves it out of the arena when the list outlives the loop's rewind. Where the emitter's sets
+; prove the item is none -- a field a pattern bound, a literal, arithmetic
+; that cannot widen -- it calls `k_b_push_mut_known` directly and the
 ; item test is not written at all.
 define internal %KValue @k_b_push_mut_fast(%KValue %lv, %KValue %item, ptr %site) alwaysinline {
   %itag = extractvalue %KValue %item, 0
-  %ierr = icmp eq i64 %itag, 5
   %ibig = icmp eq i64 %itag, 17
-  %islow = or i1 %ierr, %ibig
-  br i1 %islow, label %eslow, label %eknown
+  br i1 %ibig, label %eslow, label %eknown
 eknown:
   %kr = call %KValue @k_b_push_mut_known(%KValue %lv, %KValue %item, ptr %site)
   ret %KValue %kr
@@ -1509,8 +1504,8 @@ lslow:
 ; instructions apiece. A map with no sorted view built is the whole of what
 ; the fast arm needs: `k_map_replace` answers on one branch, the view insert
 ; is a no-op, and the write is two slots at the frontier. Anything else -- a
-; built view, a full buffer, a key that is not an int or a string, a failure
-; in any of the three, a bignum value -- takes the call.
+; built view, a full buffer, a key that is not an int or a string, a
+; bignum value -- takes the call.
 define internal %KValue @k_b_put_mut_fast(%KValue %mv, %KValue %k, %KValue %v, ptr %site) alwaysinline {
   %tm = extractvalue %KValue %mv, 0
   %ismap = icmp eq i64 %tm, 10
@@ -1523,10 +1518,8 @@ pkey:
   br i1 %keyok, label %pval, label %pslow
 pval:
   %tv = extractvalue %KValue %v, 0
-  %verr = icmp eq i64 %tv, 5
   %vbig = icmp eq i64 %tv, 17
-  %vbad = or i1 %verr, %vbig
-  br i1 %vbad, label %pslow, label %pstat
+  br i1 %vbig, label %pslow, label %pstat
 pstat:
   %pso = load i32, ptr @k_stats_on
   %pcounting = icmp ne i32 %pso, 0
@@ -1574,7 +1567,7 @@ pslow:
 ; The index. By call it is 7,237,200 of them in encodebench at thirty-five
 ; instructions apiece. A list slot and a byte are one load each once the bounds are known,
 ; and the two containers keep their length at the same offset. Out of range,
-; a map, a string, a failure: all of it falls through, so `none` and the
+; a map, a string: all of it falls through, so `none` and the
 ; utf-8 seek stay where they were written.
 define internal %KValue @k_b_at_fast(%KValue %c, %KValue %k) alwaysinline {
   %tk = extractvalue %KValue %k, 0
@@ -1672,15 +1665,11 @@ declare %KValue @k_caf_blackhole()
 declare %KValue @k_caf_complete(%KValue, %KValue)
 declare %KValue @k_str_n(ptr, i64)
 declare %KValue @k_str_lit(ptr, i64, ptr)
-declare %KValue @k_err(%KValue, ptr)
-declare %KValue @k_b_wrap_err(%KValue, %KValue, ptr)
 declare %KValue @k_b_effect(%KValue)
-declare %KValue @k_err_hop(%KValue, ptr)
 declare void @llvm.assume(i1 noundef)
 attributes #90 = { noinline }
 declare %KValue @k_unsub(%KValue)
 declare %KValue @k_rec(i64, i64, ptr)
-declare %KValue @k_pair_failure(%KValue, %KValue)
 declare %KValue @k_rec_reuse(i64, i64, ptr, %KValue)
 declare %KValue @k_parsed_box(i64, i64, i64, i64)
 declare %KValue @k_parsed_words(%KValue)
@@ -1698,11 +1687,8 @@ declare %KValue @k_keyed_field(%KValue, ptr)
 declare %KValue @k_b_field(%KValue, ptr)
 declare void @k_no_field(%KValue, ptr)
 declare %KValue @k_field_forced(%KValue, ptr)
-declare %KValue @k_err_read(%KValue, ptr)
-declare i64 @k_is_err(%KValue)
 declare i64 @k_check_some(%KValue)
 declare i64 @k_check_box(%KValue)
-declare %KValue @k_err_inner(%KValue)
 declare i64 @k_check_rec(%KValue, i64, i64)
 declare i64 @k_check_str(%KValue, ptr, i64)
 declare %KValue @k_concat(%KValue, %KValue)
@@ -1762,7 +1748,6 @@ declare %KValue @k_b_write(%KValue)
 declare %KValue @k_b_write_err(%KValue)
 declare %KValue @k_b_exit(%KValue)
 declare %KValue @k_b_env(%KValue)
-declare %KValue @k_b_failed(%KValue)
 declare %KValue @k_b_exists(%KValue)
 declare %KValue @k_b_is_dir(%KValue)
 declare %KValue @k_b_modified(%KValue)
@@ -1789,8 +1774,6 @@ declare %KValue @k_b_pool_give(%KValue, %KValue)
 declare %KValue @k_maybe_bind(%KValue, %KValue)
 declare %KValue @k_bind_settled(%KValue, %KValue)
 declare %KValue @k_b_bind(%KValue, %KValue)
-declare %KValue @k_b_rescue(%KValue, %KValue, ptr)
-declare %KValue @k_b_annotate(%KValue, %KValue, ptr)
 declare %KValue @k_desc_join(%KValue, %KValue)
 declare %KValue @k_desc_sleep(%KValue)
 declare %KValue @k_desc_sleep_pooled(%KValue, i32, ...)

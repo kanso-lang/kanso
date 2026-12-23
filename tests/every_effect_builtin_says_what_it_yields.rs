@@ -29,7 +29,7 @@
 /// in one place and not in the arm.
 fn answer_a_description(source: &str) -> Vec<String> {
     assert!(
-        source.contains("n if is_effect_builtin(n) => DESC | fails,"),
+        source.contains("n if is_effect_builtin(n) => DESC,"),
         "builtin_set no longer answers DESC through is_effect_builtin"
     );
     let at = source.find("pub fn is_effect_builtin").expect("is_effect_builtin is there");
@@ -39,8 +39,7 @@ fn answer_a_description(source: &str) -> Vec<String> {
     let rest = &rest[rest.find(".unwrap_or(name),").expect("the body is a matches!")..];
     let end = rest.find("\n}\n").map(|e| e + 2).unwrap_or(rest.len());
     let mut names = literals(&rest[..end]);
-    // `print` is typed on its own, beside `err`, because its answer carries
-    // its argument's failure bit.
+    // `print` is typed on its own, beside `if`.
     assert!(
         source.contains(r#"if name == "print" {"#),
         "print is no longer typed where this expects it"

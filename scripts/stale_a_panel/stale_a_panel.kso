@@ -71,9 +71,10 @@ fn usage false given
 
 pub play = os/args .> with_args
 
-# A read the code around it has bounded, so a none here is a bug.
+# A read the code around it has bounded, so the none arm is never
+# taken.
 fn present none
-  err "the arguments lost the chapter they had"
+  ""
 
 fn present x
   x

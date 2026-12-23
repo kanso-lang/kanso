@@ -18,8 +18,8 @@
 /// The type names no declaration provides. Two readers ask this — the walk
 /// over patterns below, and the resolver, which is where an upcast's target
 /// is reached — so the list lives here rather than at either of them.
-const BUILT_IN_TYPES: [&str; 9] =
-    ["int", "float64", "string", "bool", "none", "done", "err", "some", "any"];
+const BUILT_IN_TYPES: [&str; 8] =
+    ["int", "float64", "string", "bool", "none", "done", "some", "any"];
 
 /// The type names a file may use: its own, and in a module every other file's.
 #[derive(Clone, Copy)]
@@ -202,7 +202,7 @@ fn check_annotation_names(
     for decl in program.fns.iter().filter(|d| getter_field(&d.name).is_none()) {
         for param in &decl.params {
             patterns(param, declared, &types, diags);
-            unseen_ctor(param, declared, imported, diags);
+            unseen_ctor(param, declared, imported, &decl.file, diags);
         }
         for stmt in &decl.body {
             if let Stmt::Bind { pattern, .. } = stmt {
@@ -227,7 +227,13 @@ struct Imported<'a> {
 /// backend: unknown type`. A binding's pattern is `check_binding_patterns`'s
 /// to ask, on the merged program. `entry` is the map's own record, which the
 /// compiler declares and no file does.
-fn unseen_ctor(p: &Pattern, declared: TypeNames, imported: Imported, diags: &mut Vec<Diagnostic>) {
+fn unseen_ctor(
+    p: &Pattern,
+    declared: TypeNames,
+    imported: Imported,
+    file: &str,
+    diags: &mut Vec<Diagnostic>,
+) {
     let Pattern::Ctor { ty, fields, .. } = p else { return };
     let Some(first) = fields.first() else { return };
     if !crate::ast::has_slash(ty)
@@ -236,6 +242,7 @@ fn unseen_ctor(p: &Pattern, declared: TypeNames, imported: Imported, diags: &mut
         && !declared.contains(ty)
         && !imported.globals.contains(ty.as_str())
         && !imported.enrolled.contains(ty.as_str())
+        && !(ty == crate::ast::REFUSED && (file.starts_with("std/") || in_shipped_library(file)))
     {
         diags.push(Diagnostic::new(
             "type",
@@ -244,7 +251,7 @@ fn unseen_ctor(p: &Pattern, declared: TypeNames, imported: Imported, diags: &mut
         ));
     }
     for f in fields {
-        unseen_ctor(f, declared, imported, diags);
+        unseen_ctor(f, declared, imported, file, diags);
     }
 }
 

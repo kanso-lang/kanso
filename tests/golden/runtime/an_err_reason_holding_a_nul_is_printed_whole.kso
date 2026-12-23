@@ -1,7 +1,0 @@
-# The reason reads `a<NUL>b`. A compiled build printed an unhandled err's
-# reason with %s, which stops at the first NUL, so it wrote only what came
-# before one where the interpreter wrote the whole reason. Found by a generated
-# program on 2026-09-28.
-import "std/text"
-
-pub play = err "a{text/from_code 0}b" .> (n -> print "{n}")

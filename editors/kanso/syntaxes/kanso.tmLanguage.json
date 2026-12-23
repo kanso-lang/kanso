@@ -193,7 +193,7 @@
       "name": "support.function.qualified.kanso"
     },
     "builtin": {
-      "match": "\\b(annotate|bind|delete|effect|entries|err|keys|length|merge|print|push|put|rescue|values)\\b",
+      "match": "\\b(bind|delete|effect|entries|keys|length|merge|print|push|put|values)\\b",
       "name": "support.function.builtin.kanso"
     },
     "primitive-type": {

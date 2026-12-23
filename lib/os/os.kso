@@ -54,6 +54,12 @@ fn to_string f:unreadable
 fn to_string f:unwritable
   "cannot write {f.path}: {f.reason}"
 
+# What a reader of its own answers when it could not read, so the arms and
+# `or_exit` that take a file's take it too. `std/io` answers one for standard
+# input.
+pub fn cannot_read what reason
+  unreadable what reason
+
 # Any answer but a failure, handed on as it is. A failure is written to
 # standard error and the program ends with status 1. It is for a command that
 # has nothing left to do without the file or the process it asked for:
@@ -112,7 +118,7 @@ pub fn read_file path
 fn found path none
   file_not_found path
 
-fn found path (err reason)
+fn found path (builtin_refused reason)
   unreadable path reason
 
 fn found _ answer
@@ -140,7 +146,7 @@ pub fn run cmd argv
 pub fn start cmd argv
   builtin_start cmd argv .> (r -> held cmd r)
 
-fn held cmd (err reason)
+fn held cmd (builtin_refused reason)
   not_started cmd reason
 
 fn held _ p
@@ -151,7 +157,7 @@ fn held _ p
 pub fn kill p
   builtin_kill p
 
-fn answered cmd (err reason)
+fn answered cmd (builtin_refused reason)
   not_started cmd reason
 
 fn answered cmd r
@@ -163,7 +169,7 @@ fn answered cmd r
 pub fn write_file path content
   builtin_write_file path content .> (r -> written path r)
 
-fn written path (err reason)
+fn written path (builtin_refused reason)
   unwritable path reason
 
 fn written _ answer

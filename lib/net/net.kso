@@ -59,7 +59,7 @@ pub fn or_exit answer
 pub fn listen at
   builtin_listen at .> (r -> held at r)
 
-fn held at (err reason)
+fn held at (builtin_refused reason)
   unavailable at reason
 
 fn held _ h
@@ -71,13 +71,13 @@ pub fn port l
 pub fn accept l
   builtin_accept l.handle .> taken
 
-fn taken (err reason)
+fn taken (builtin_refused reason)
   closed reason
 
 fn taken h
   conn h
 
-fn told (err reason)
+fn told (builtin_refused reason)
   closed reason
 
 fn told answer
@@ -88,7 +88,7 @@ fn told answer
 pub fn dial host at
   builtin_dial host at .> (r -> reached host at r)
 
-fn reached host at (err reason)
+fn reached host at (builtin_refused reason)
   unreachable host at reason
 
 fn reached _ _ h
@@ -122,7 +122,7 @@ pub fn close_listener l
 pub fn secured c host
   builtin_net_secure c.handle host .> (r -> trusted host r)
 
-fn trusted host (err reason)
+fn trusted host (builtin_refused reason)
   untrusted host reason
 
 fn trusted _ h

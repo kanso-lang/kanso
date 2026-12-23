@@ -133,13 +133,6 @@ fn currying_survives_qualification() {
 /// A typeset's membership is a list of type names this module declares, and
 /// qualification renames those. The list has to move with them or the set
 /// matches nothing and the typeset arm never fires.
-///
-/// The reasons reach that arm through `std/testing`'s `when_failed`, which is
-/// foreign to the module and therefore licensed to separate a reason from its
-/// failure. The module dispatches on the bare reason record — under gavel 24
-/// it could not dispatch on its own err at all, and a fixture that pinned the
-/// typeset by rescuing an own-origin err would be pinning it through a shape
-/// the language refuses.
 #[test]
 fn a_typeset_keeps_its_members_across_an_import() {
     let fixture = "tests/golden/entryfile/a_typeset_across_the_import/main.kso";
@@ -168,12 +161,12 @@ fn a_typeset_keeps_its_members_across_an_import() {
 /// A record prints its module-qualified name whatever the entry path (RULED
 /// 2026-08-29, "records print qualified, everywhere", Go's `main.T`). Reached
 /// through an import the module is `lane`; run directly the root takes its
-/// file's name, `lane.kso`, so both paths print `lane/slow_lane 7`, and the
-/// reason inside an err renders the same way. Until the ruling was built the
+/// file's name, `lane.kso`, so both paths print `lane/slow_lane 7`, and a
+/// record inside a list renders the same way. Until the ruling was built the
 /// direct path printed `slow_lane 7`, and this test was ignored for it.
 #[test]
 fn a_record_prints_qualified_whatever_the_entry_path() {
-    let dir = "tests/golden/entryfile/an_err_reason_across_the_import";
+    let dir = "tests/golden/entryfile/a_record_across_the_import";
     let answer = |verb: &str, target: &str, engine: &[&str]| {
         let done = Command::new(env!("CARGO_BIN_EXE_kanso"))
             .arg(verb)
@@ -195,7 +188,7 @@ fn a_record_prints_qualified_whatever_the_entry_path() {
     assert_eq!(complaint, "", "native refused a record reached through an import");
     let (interp, _) = answer("run", &format!("{dir}/main.kso"), &["--interp"]);
 
-    assert_eq!(direct, "trouble: [err lane/slow_lane 7] lane/slow_lane 7\n");
+    assert_eq!(direct, "trouble: [lane/slow_lane 7] lane/slow_lane 7\n");
     assert_eq!(imported, direct, "the import changed how the record renders");
     assert_eq!(direct_interp, direct, "the engines disagree on the direct entry");
     assert_eq!(interp, imported, "the engines disagree on an imported record");

@@ -41,7 +41,7 @@ fn onward items found false
 
 # `onward` reads the first item of a list it knows is not empty
 fn present none
-  err "an item of a list that is not empty answered none"
+  "no item"
 
 fn present x
   x

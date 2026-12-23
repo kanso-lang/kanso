@@ -1,2 +1,7 @@
-pub fn run n
-  err "refused {n}"
+pub type narrow
+  width
+
+# No arm takes a number, so a call with one is refused, and the refusal names
+# the function the call reached.
+pub fn run (narrow w)
+  w

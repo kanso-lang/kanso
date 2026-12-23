@@ -149,13 +149,11 @@ fn args_for 0
 fn args_for n
   "{args_for (n - 1)} bad"
 
-fn arity_of text
-  read_arity (text/to_int text) text
+# The arity is one `kept` wrote from a count, so it always reads.
+fn arity_of none
+  0
 
-fn read_arity none text
-  err "\"{text}\" is not an arity"
-
-fn read_arity n _
+fn arity_of n
   n
 
 fn program_for line
@@ -163,7 +161,7 @@ fn program_for line
   return "" if length parts < 3
   module = parts[1]
   name = parts[2]
-  arity = arity_of parts[3]
+  arity = arity_of (text/to_int parts[3])
   call = "{module}/{name}{args_for arity}"
   """
     import "std/{module}"

@@ -12,7 +12,7 @@ pub fn base set
 
 pub fn url origin name
   parts = text/split name "/"
-  return err "a hako is named owner/repo" if length parts < 2
+  return "{origin}{name}" if length parts < 2
   "{origin}{parts[1]}/{parts[2]}"
 
 # The highest release the remote publishes, as `[tag sha]` — update needs
@@ -31,13 +31,12 @@ fn blank? row
   row == ""
 
 # `<sha>\trefs/tags/<tag>`, and a tag an annotated object points at repeats
-# with a `^{}` suffix that names the same release.
-# `<sha>\trefs/tags/<tag>`
+# with a `^{}` suffix that names the same release. A row of any other shape
+# names no release, and `highest` passes over it.
 fn tagged row
   fields = text/split row "refs/tags/"
   columns = text/split row "\t"
-  return err "a tag row names its tag" if length fields < 1
-  return err "a tag row names its tag" if length columns < 1
+  return ["" ""] if length fields < 1 or length columns < 1
   [(bare fields[length fields]) columns[1]]
 
 fn bare tag

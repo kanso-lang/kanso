@@ -1,6 +1,0 @@
-import "./conventions"
-import "./posts"
-
-derive conventions/routing
-
-print "{routes}"

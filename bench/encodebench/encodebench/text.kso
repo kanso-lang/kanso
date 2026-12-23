@@ -56,15 +56,16 @@ fn hex_char n
 fn hex_code n
   hex_digit_of hex_byte_table[n + 1]
 
-# `n` is a nibble, so the read is inside the table and a none is a bug
+# `n` is a nibble, so the read is inside the table and the
+# none arm is never taken
 fn hex_digit_of none
-  err "a nibble outside 0 to 15"
+  48
 
 fn hex_digit_of b
   b
 
 fn hex_digit none
-  err "unexpected end of input"
+  none
 
 fn hex_digit c
   if (47 < c and c < 58) (c - 48) (hex_alpha c)
@@ -72,14 +73,14 @@ fn hex_digit c
 hex_digits = "0123456789abcdef"
 
 fn hex_upper c
-  if (64 < c and c < 71) (c - 55) (err "invalid hex digit")
+  if (64 < c and c < 71) (c - 55) none
 
 fn parse_string cs p
   string_scan cs p p
 
 # string bytes: 34 quote, 92 backslash; escapes name their targets
 fn str_char _ 34 p acc
-  parsed (p + 1) (string_ok p (text/utf8 acc))
+  string_ok p (text/utf8 acc)
 
 fn str_char cs 92 p acc
   str_escape cs (cs[p + 1]) p acc
@@ -126,16 +127,27 @@ fn str_escape _ none p _
 fn str_escape _ c p _
   fail p "invalid escape `\\{text/utf8 [c]}`"
 
-# four hex digits: each is dispatched on before it is added, because an err
-# is not a number, and the first bad digit is the failure handed on
+# four hex digits, or none where one of them is not a hex digit
 fn str_unicode cs p acc
   unicode_at cs p acc (hex_on (hex_three cs (p + 2)) (hex_digit cs[p + 5]))
 
 fn hex_three cs p
   hex_on (hex_on (hex_digit cs[p]) (hex_digit cs[p + 1])) (hex_digit cs[p + 2])
 
+fn hex_on none none
+  none
+
+fn hex_on none _
+  none
+
+fn hex_on _ none
+  none
+
 fn hex_on n d
   n * 16 + d
+
+fn unicode_at _ p _ none
+  fail p "invalid hex digit"
 
 fn unicode_at cs p acc code
   unicode_on cs p acc (text/from_code code)
@@ -147,7 +159,7 @@ fn unicode_on cs p acc c
   str_chars cs (p + 6) (list/concat acc (text/bytes c))
 
 fn string_at cs 34 start p
-  parsed (p + 1) (string_ok p (decoded (text/slice cs start (p - 1))))
+  string_ok p (decoded (text/slice cs start (p - 1)))
 
 fn string_at cs 92 start p
   str_chars cs p (begun (text/slice cs start (p - 1)))
@@ -172,13 +184,11 @@ fn begun none
 fn begun run
   list/concat [] run
 
-# Bytes that are not utf-8 are std/text's failure, a box this arm takes whole
-# and answers with the decoder's own reason.
 fn string_ok p none
-  err (parse_failure p "invalid utf-8 in string")
+  fail p "invalid utf-8 in string"
 
-fn string_ok _ v
-  v
+fn string_ok p v
+  parsed (p + 1) v
 
 fn string_scan cs start p
   n = text/find2 cs p 34 92

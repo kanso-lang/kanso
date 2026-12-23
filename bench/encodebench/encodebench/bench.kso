@@ -1,7 +1,12 @@
-# A document that did not decode is handed on as it is, so the run halts on
-
-pub fn rounds _ 0 acc
-  print "done: {acc}"
+# A document that did not decode has nothing to encode, so the run says why.
+pub fn rounds f:parse_failure _ _
+  print "{f}"
 
 pub fn rounds v n acc
-  rounds v (n - 1) (acc + length (encode v))
+  encoded v n acc
+
+fn encoded _ 0 acc
+  print "done: {acc}"
+
+fn encoded v n acc
+  encoded v (n - 1) (acc + length (encode v))

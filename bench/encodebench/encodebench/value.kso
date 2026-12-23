@@ -25,6 +25,9 @@ fn array_open _ none p
 fn array_open cs _ p
   array_items cs p []
 
+fn array_step _ f:parse_failure _
+  f
+
 fn array_step cs (parsed p v) acc
   acc2 = push acc v
   p2 = skip_ws cs p
@@ -38,6 +41,9 @@ bytes_false = [102 97 108 115 101]
 bytes_null = [110 117 108 108]
 
 bytes_true = [116 114 117 101]
+
+fn obj_colon _ f:parse_failure _ _
+  f
 
 fn obj_colon cs p k acc
   obj_value cs (parse_value cs p) k acc
@@ -57,6 +63,9 @@ fn obj_delim _ c p _
 fn obj_items cs p acc
   p2 = skip_ws cs p
   obj_key_start cs cs[p2] p2 acc
+
+fn obj_key _ f:parse_failure _
+  f
 
 fn obj_key cs (parsed p k) acc
   p2 = skip_ws cs p
@@ -80,6 +89,9 @@ fn obj_open _ none p
 fn obj_open cs _ p
   obj_items cs p {}
 
+fn obj_value _ f:parse_failure _ _
+  f
+
 fn obj_value cs (parsed p v) k acc
   acc2 = put acc k v
   p2 = skip_ws cs p
@@ -91,7 +103,7 @@ fn parse_array cs p
 
 fn parse_number cs p
   q = number_end cs p
-  parsed q (number_value cs p (q - 1))
+  number_value cs p (q - 1)
 
 fn parse_object cs p
   p2 = skip_ws cs p

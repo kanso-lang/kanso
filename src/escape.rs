@@ -201,23 +201,12 @@ fn analyze_inner(program: &Program, inference: &crate::infer::Inference) -> Esca
     // The convention is a property of the position, not of one arm: if any arm
     // there names the whole value, every arm at that position is passed boxed,
     // or the arm that named it would be handed two words and no record.
-    //
-    // An `e@(err _)` arm is the exception, and it costs nothing to admit: it
-    // matches only an err a rescue took out of its box (#2087), a slot that
-    // can carry one is boxed for that alone, and a failure passes the arm, so
-    // at a carried slot the arm never fires and no record is wanted. Until
-    // 2026-09-16 the arm counted as an as-pattern like any other, and the five
-    // hand-back arms the 2026-09-15 ruling asked of the json decoder turned
-    // the convention off at every carried slot: sh_rec 0 -> 253,968,000 on
-    // the decode.
     carries.retain(|(name, arity, at), _| {
         let as_bound = program
             .fns
             .iter()
             .filter(|f| f.name == *name && f.params.len() == *arity)
-            .any(|f| {
-                matches!(f.params.get(*at), Some(Pattern::Ctor { ty, whole: Some(_), .. }) if ty != "err")
-            });
+            .any(|f| matches!(f.params.get(*at), Some(Pattern::Ctor { whole: Some(_), .. })));
         !as_bound
     });
     carries.retain(|(name, arity, at), _| {
@@ -226,7 +215,7 @@ fn analyze_inner(program: &Program, inference: &crate::infer::Inference) -> Esca
             .iter()
             .filter(|f| f.name == *name && f.params.len() == *arity && !f.is_getter())
             .filter_map(|f| match f.params.get(*at) {
-                Some(Pattern::Ctor { ty, whole: None, .. }) if ty != "err" => Some(ty.as_str()),
+                Some(Pattern::Ctor { ty, whole: None, .. }) => Some(ty.as_str()),
                 _ => None,
             });
         let first = named.next();
@@ -234,12 +223,11 @@ fn analyze_inner(program: &Program, inference: &crate::infer::Inference) -> Esca
     });
     // A by-value slot is handed a record's words, and a caller turns what it
     // holds into them with `k_parsed_words`, which reads two fields off a
-    // record and passes a failure through. Nothing else has words to hand
-    // over. An arm that takes anything at the position -- `_`, a name, a
+    // record. Nothing else has words to hand over. An arm that takes anything at the position -- `_`, a name, a
     // literal -- lets a caller pass something else, and `total 5` beside
     // `total (point x y)` reached the runtime as an int it read fields off,
     // until the stack ran out. So the slot stays boxed unless every shape the
-    // inference sees reaching it is a record, a failure or a thunk forced
+    // inference sees reaching it is a record or a thunk forced
     // before the call.
     // An aside type's words say whether they are the record, and the runtime
     // asks a value what it is before it reads two fields off it, so any shape
@@ -254,7 +242,7 @@ fn analyze_inner(program: &Program, inference: &crate::infer::Inference) -> Esca
             .enumerate()
             .filter(|(_, f)| f.name == *name && f.params.len() == *arity)
             .fold(0, |acc, (i, _)| acc | inference.param(i, *at));
-        reaching & !(crate::infer::REC | crate::infer::FAIL | crate::infer::THUNK) == 0
+        reaching & !(crate::infer::REC | crate::infer::THUNK) == 0
     });
     // The inference has one bit for every record, so it cannot say a `circle`
     // never reaches a slot whose `_` arm would take one. An arm that takes any
@@ -444,16 +432,13 @@ impl<'a> Analysis<'a> {
         }
         self.compute_returns_ty(ty);
         // A group returns ty when one arm's tail produces it, and the other
-        // arms may answer anything. Only a failure crosses the two words
-        // intact: its first word is exactly K_ERR, which no packed word is.
-        // Anything else an arm answers is read back as a packed ty: `done`
+        // arms may answer anything, which is read back as a packed ty: `done`
         // from `list/next` when a `take` runs out, or a `cursor` from the
         // `iter` arm beside the one answering `capped`, which came back as
         // a capped. The inference has one bit for every record, so it cannot
         // tell those two apart, and the question is put to the arms
-        // themselves: each branch ends in ty, in `err`, or in a call to a
-        // group that answers nothing but failures, unless the arm as a whole
-        // answers nothing but failures. Until 2026-10-09 a program
+        // themselves: each branch ends in ty, or in a call to a group
+        // that never answers, unless the arm itself never answers. Until 2026-10-09 a program
         // importing std/list never let `step` or `capped` go by value,
         // because functions nobody called kept them boxed; once native
         // builds dropped unreached functions, both programs answered wrong.
@@ -462,7 +447,7 @@ impl<'a> Analysis<'a> {
         // anything.
         let answers_other = !self.aside && self.program.fns.iter().enumerate().any(|(i, f)| {
             self.returns_ty.contains(&(f.name.as_str(), f.params.len()))
-                && !inference.returns.get(i).is_some_and(|set| set & !crate::infer::FAIL == 0)
+                && !inference.returns.get(i).is_some_and(|set| *set == 0)
                 && !matches!(f.body.last(), Some(Stmt::Expr(e)) if self.ends_in_ty(ty, e, inference))
         });
         let safe =
@@ -471,8 +456,7 @@ impl<'a> Analysis<'a> {
     }
 
     /// Fixpoint: a group returns `ty` when every tail leaf of every member is a
-    /// `ty` construction, a failure, or a call to another group that returns
-    /// `ty`.
+    /// `ty` construction or a call to another group that returns `ty`.
     fn compute_returns_ty(&mut self, ty: &str) {
         let program = self.program;
         loop {
@@ -494,9 +478,7 @@ impl<'a> Analysis<'a> {
     }
 
     /// A group returns `ty` when some arm's tail produces an actual `ty` value
-    /// (a construction or a call to another `ty`-returning group) — not merely a
-    /// failure. `err(...)`/`none` arms are propagation, not `ty` production, so
-    /// they must not pull a function that returns json-or-failure into the set.
+    /// (a construction or a call to another `ty`-returning group).
     fn tail_returns_ty(&self, ty: &str, body: &[Stmt]) -> bool {
         match body.last() {
             Some(Stmt::Expr(e)) => self.produces_ty(ty, e),
@@ -656,9 +638,8 @@ impl<'a> Analysis<'a> {
         }
     }
 
-    /// Does every branch of `e` end in a ty value or a failure? A failure is
-    /// an `err`, or a call to a group whose every arm answers only failures,
-    /// such as json's `fail`. `produces_ty` asks whether one branch is a ty.
+    /// Does every branch of `e` end in a ty value, or in a call that never
+    /// answers? `produces_ty` asks whether one branch is a ty.
     fn ends_in_ty(&self, ty: &str, e: &Expr, inference: &crate::infer::Inference) -> bool {
         match e {
             Expr::Guard { early, rest, .. } => {
@@ -671,9 +652,8 @@ impl<'a> Analysis<'a> {
                     self.ends_in_ty(ty, &args[1], inference)
                         && self.ends_in_ty(ty, &args[2], inference)
                 }
-                Expr::Ident(name, _, _) if name == "err" => true,
                 Expr::Ident(name, _, _) => {
-                    self.produces_ty(ty, e) || self.fails_only(name, args.len(), inference)
+                    self.produces_ty(ty, e) || self.never_answers(name, args.len(), inference)
                 }
                 _ => false,
             },
@@ -681,7 +661,7 @@ impl<'a> Analysis<'a> {
         }
     }
 
-    fn fails_only(&self, name: &str, arity: usize, inference: &crate::infer::Inference) -> bool {
+    fn never_answers(&self, name: &str, arity: usize, inference: &crate::infer::Inference) -> bool {
         let mut arms = self
             .program
             .fns
@@ -690,9 +670,7 @@ impl<'a> Analysis<'a> {
             .filter(|(_, f)| f.name == name && f.params.len() == arity)
             .peekable();
         arms.peek().is_some()
-            && arms.all(|(i, _)| {
-                inference.returns.get(i).is_some_and(|set| set & !crate::infer::FAIL == 0)
-            })
+            && arms.all(|(i, _)| inference.returns.get(i).is_some_and(|set| *set == 0))
     }
 
     /// Does `e` evaluate to a ty value (a construction or a ty-returning call)?

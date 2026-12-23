@@ -1,9 +1,5 @@
 import "std/regexp"
 
-# a match can fail, so its answer is dispatched on before it is read
-fn report (err e)
-  print "{e}"
-
 fn report found
   one = span found[1]
   two = span found[2]

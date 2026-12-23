@@ -117,7 +117,7 @@ KValue k_caf_complete(KValue built, KValue seeded) {
    which on the fixtures below is a pointer rendered as a double. `K_THUNK` is
    spelled out at that call site rather than here because a thunk is a promise
    and not a value; every other pointer tag belongs in this list. */
-/* Every tag whose payload is a pointer — K_ERR K_STR K_REC K_DESC K_LIST
+/* Every tag whose payload is a pointer — K_REFUSED K_STR K_REC K_DESC K_LIST
    K_MAP K_CLOSURE K_BYTES K_SUB — as bit positions in the enum above. `tag`
    is masked to the enum's width so the shift is defined for any input; every
    tag a value can carry is already in range.
@@ -138,9 +138,8 @@ KValue k_caf_complete(KValue built, KValue seeded) {
    and giving `k_slots_survive` its own copy of the switch reads exactly what
    the shared switch does. */
 static int k_is_heap(long long tag) {
-    /* bit 17 is K_BIG, whose limbs sit in the arena like bytes do, and bit 18
-       K_ERRV, an err out of its box */
-    return (int)((0x6AFE0U >> (tag & 31)) & 1U);
+    /* bit 17 is K_BIG, whose limbs sit in the arena like bytes do */
+    return (int)((0x2AFE0U >> (tag & 31)) & 1U);
 }
 
 /* stdout is written through stdio's buffer and stderr is not. Text a program
@@ -186,9 +185,8 @@ __attribute__((noreturn, noinline)) static void k_die_got(const char* msg, KValu
 static long long k_itoa(char* buf, long long v);
 
 /* The site compiled code stamped before its last call that can stop the
-   program: the "<hako>\0<fn> at <file>:<line>" literal an err's origin uses,
-   so the place prints the way `born in` does (ruled on #1975). A death prints
-   the second half under its message; NULL is a death nothing stamped. */
+   program, "<fn> at <file>:<line>" (ruled on #1975). A death prints it under
+   its message; NULL is a death nothing stamped. */
 const char* k_site;
 int k_site_id;
 const char* k_deep_site;
@@ -198,7 +196,7 @@ const char* k_from;
 
 /* Whether "<fn> at <file>:<line>" names a library's file: the standard
    library's `std/` or a hako fetched under `.hako/`, as
-   provenance::is_library_file says. */
+   library::is_library_file says. */
 static int k_library_place(const char* spelled) {
     const char* at = NULL;
     for (const char* p = strstr(spelled, " at "); p; p = strstr(p + 1, " at ")) at = p;
@@ -210,9 +208,8 @@ static int k_library_place(const char* spelled) {
 __attribute__((noreturn, noinline)) void k_died(void) {
     const char* site = k_site_now();
     if (site) {
-        const char* spelled = site + strlen(site) + 1;
-        fprintf(stderr, "%s  failed in %s%s\n", k_c_dim(), spelled, k_c_off());
-        if (k_from && k_library_place(spelled))
+        fprintf(stderr, "%s  failed in %s%s\n", k_c_dim(), site, k_c_off());
+        if (k_from && k_library_place(site))
             fprintf(stderr, "%s  called from %s%s\n", k_c_dim(), k_from, k_c_off());
     }
     exit(1);
@@ -317,7 +314,7 @@ static inline __attribute__((always_inline)) void k_digits_into(char* end, uint6
 
 /* Returns the number of digits written, not counting the terminator, so a
    caller that turns the buffer into a string does not walk it again to find
-   out how long it is. `k_render_at` did exactly that on every number it
+   out how long it is. `k_render` did exactly that on every number it
    rendered: k_str is k_str_n behind a strlen, and the length was already here.
 
    Digits come out in pairs, straight into place. This used to fill a scratch

@@ -1,9 +1,17 @@
 import "std/regexp"
 
-pub play = print "after colon:  {regexp/find (regexp/to_pattern "(?<=:)[a-z]+") "x:abc"}"
-  .> (_ -> print "not after:    {regexp/find (regexp/to_pattern "(?<!:)[a-z]+") "x:abc"}")
-  .> (_ -> print "at the front: {regexp/find (regexp/to_pattern "(?<=:)[a-z]+") "abc"}")
-  .> (_ -> print "class back:   {regexp/find (regexp/to_pattern "(?<=[ (])[0-9]+") "a1 (2"}")
+pub play = print "after colon:  {after_colon}"
+  .> (_ -> print "not after:    {not_after}")
+  .> (_ -> print "at the front: {at_the_front}")
+  .> (_ -> print "class back:   {class_back}")
   .> (_ -> print "with ahead:   {regexp/find both_sides "x:abc! y:de"}")
 
 both_sides = regexp/to_pattern "(?<=:)[a-z]+(?=!)"
+
+after_colon = regexp/find (regexp/to_pattern "(?<=:)[a-z]+") "x:abc"
+
+not_after = regexp/find (regexp/to_pattern "(?<!:)[a-z]+") "x:abc"
+
+at_the_front = regexp/find (regexp/to_pattern "(?<=:)[a-z]+") "abc"
+
+class_back = regexp/find (regexp/to_pattern "(?<=[ (])[0-9]+") "a1 (2"

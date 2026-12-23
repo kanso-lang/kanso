@@ -1,19 +1,13 @@
 use crate::ast::*;
 use crate::diag::Span;
 use crate::hash::Map as HashMap;
-use crate::infer::{self, Set, BYTES, DESC, ERR, FAIL, FLOAT, INT, LIST, MAP, NONE, REC, STR, TOP};
+use crate::infer::{self, Set, BYTES, DESC, FLOAT, INT, LIST, MAP, NONE, REC, STR, TOP};
 use crate::name::Name;
 use std::fmt::Write as _;
 
 // The runtime's tags and doors, read from its C by build.rs.
 include!(concat!(env!("OUT_DIR"), "/runtime_abi.rs"));
 
-/// What an `if`'s condition left behind: the blocks that branched straight to
-/// the merge because the condition was a failure, each with the value it
-/// carried. A comparison on two ints leaves none, which is the point.
-struct Cond {
-    failed: Vec<(String, String)>,
-}
 /// What an arm's discriminating pattern tests, when a switch on the value's tag
 /// can express it. Records are `Rec` rather than a tag because they all carry
 /// tag 7 and are told apart by the id and field count inside.
@@ -73,7 +67,7 @@ fn ties(program: &Program) -> bool {
     program.fns.iter().filter(|d| !d.name.starts_with("list/")).any(|d| d.body.iter().any(stmt))
 }
 
-pub(crate) const BUILTIN_CALLS: [&str; 85] = [
+pub(crate) const BUILTIN_CALLS: [&str; 83] = [
     "effect",
     "built_text",
     "net_port",
@@ -99,8 +93,6 @@ pub(crate) const BUILTIN_CALLS: [&str; 85] = [
     "base64_read",
     "replace",
     "bind",
-    "rescue",
-    "annotate",
     "read_file",
     "read_bytes",
     "random_bytes",
@@ -180,7 +172,7 @@ fn covered(arms: &[&[Pattern]], sets: &[Set], records: &[Option<&str>], budget: 
     *budget -= 1;
     let Some((&set, rest)) = sets.split_first() else { return !arms.is_empty() };
     let (record, records) = (records[0], &records[1..]);
-    let kinds = set & !FAIL;
+    let kinds = set;
     if let Some(record) = record {
         let simple = |p: &Pattern| matches!(p, Pattern::Var(..) | Pattern::Wildcard(_));
         let after: Vec<&[Pattern]> = arms
@@ -585,12 +577,11 @@ fn emit_written_as(
     // The prune also answers the positions a group read as written and no
     // longer reads. A thunk handed to such a position is forced by
     // the interpreter, whose dispatcher still holds the dropped arm and has to
-    // look at the value to rule it out; an err the thunk turns into then answers
-    // at that group, with its name in the trace. `list/find` loses its arm for a
-    // sorted list in a program that sorts nothing, and a lazy list handed to it
-    // went on to fail in `list/next`, two frames later and under other names.
-    // Forcing where the program as written would have looked keeps the trace
-    // the interpreter's.
+    // look at the value to rule it out, so a death in the thunk happens at that
+    // group. `list/find` loses its arm for a sorted list in a program that
+    // sorts nothing, and a lazy list handed to it went on to die in
+    // `list/next`, two frames later. Forcing where the program as written
+    // would have looked keeps the place a death names the interpreter's.
     let program = match crate::ahead::lifts(&program) || crate::ahead::pools(&program) {
         true => {
             let mut owned = match program {
@@ -767,21 +758,20 @@ fn emit_with(
     let mut escape = crate::escape::analyze(program, &inference);
     // The by-value `%parsed` is three i64s, so it only fits a record shaped
     // like the scanner's `_parsed`: exactly two fields, an int position whose
-    // tag shares the first word with the value's, and a non-failure value.
+    // tag shares the first word with the value's, and a value.
     // Any other register-returnable record keeps the heap representation.
     let type_index: HashMap<&str, usize> =
         program.types.iter().enumerate().map(|(i, t)| (t.name.as_str(), i)).collect();
     let int_last: crate::hash::Set<String> =
         escape.field_count.keys().filter(|ty| escape.int_last(ty)).cloned().collect();
     escape.field_count.retain(|ty, n| {
-        let (int, value) = if int_last.contains(ty) { (1, 0) } else { (0, 1) };
+        let int = usize::from(int_last.contains(ty));
         *n == 2
             && type_index.get(ty.as_str()).is_some_and(|&i| {
                 inference.type_fields.get(i).is_some_and(|fields| {
                     fields.len() == 2
                         && fields[int] & INT != 0
                         && fields[int] & !infer::ANY_INT == 0
-                        && fields[value] & FAIL == 0
                 })
             })
     });
@@ -1736,9 +1726,7 @@ impl<'a> Backend<'a> {
             }
             // a boxed record reached a by-value slot (a construction bound or
             // passed outside tail position, or a carry take): unpack it into
-            // the convention. A failure in the slot is its own two words, and
-            // the runtime hands them over unread rather than reading fields
-            // off a value that has none.
+            // the convention
             let (w0, w1, w2) = self.words_of(f, e, ty);
             let p = parsed_of(f, &w0, &w1, &w2);
             format!("%parsed {p}")
@@ -1763,10 +1751,6 @@ impl<'a> Backend<'a> {
     /// test. Three of the decoder's four hot groups are switch-shaped, and
     /// jsonbench carried 16,017,450 instructions of tag test on that account.
     ///
-    /// The set keeps its failure bits. A ladder's `Var` arm can drop them
-    /// because the pattern it just emitted checked them off; a switch's
-    /// default arm is reached BY a failing discriminator, so here they stay.
-    ///
     /// Called from both dispatchers. On the ladder it moves no emitted line
     /// in today's corpus — every parameter a body indexes there is a bare
     /// `Var`, which already recorded — and it is called anyway so the two
@@ -1782,9 +1766,8 @@ impl<'a> Backend<'a> {
     /// What one arm's body knows beyond its group: an arm above it took some
     /// of what callers hand the group, so the text below a
     /// `_:os/file_not_found` arm is a string, though the group is handed a
-    /// string or that record. A failure is left in, because it can reach a
-    /// default arm whatever arms stand above. The group's sets come back, for
-    /// the caller to restore once the body is emitted.
+    /// string or that record. The group's sets come back, for the caller to
+    /// restore once the body is emitted.
     fn record_arm_sets(
         &self,
         f: &mut FnEmit,
@@ -1802,8 +1785,8 @@ impl<'a> Backend<'a> {
         for i in 0..arity {
             let slot = format!("%x{i}");
             let group = self.own_param_set(name, arity, i);
-            let own = group & (self.inference.param(at, i) | FAIL);
-            if own & !FAIL != 0 && own != group {
+            let own = group & self.inference.param(at, i);
+            if own != 0 && own != group {
                 f.record(&slot, own);
                 restore.push((slot, group));
             }
@@ -2031,65 +2014,25 @@ impl<'a> Backend<'a> {
         f.set_of(value) & (REC | NONE | infer::DONE | DESC) != 0 && self.declares(RENDER_GROUP)
     }
 
-    /// The string an interpolated `value` renders to, and the fail set it
-    /// adds: only an err propagates out of an interpolation (a none renders
-    /// `<none>`, so it is not a fail), and a dispatched arm may fail on its
-    /// own.
-    fn render_interp(&self, f: &mut FnEmit, value: &str) -> (String, Set) {
-        let mut fails = f.set_of(value) & ERR;
+    /// The string an interpolated `value` renders to.
+    fn render_interp(&self, f: &mut FnEmit, value: &str) -> String {
         let dispatchable = self.render_dispatchable(f, value);
         let value = self.as_value(f, value);
-        let value = match dispatchable {
-            true => self.maybe_force(f, value),
-            false => value,
-        };
-        match dispatchable {
-            true => {
-                let rendered = self.render_through_group(f, &value, fails != 0);
-                fails |= ERR;
-                (rendered, fails)
-            }
-            false => {
-                let t = f.tmp();
-                f.line_fmt(format_args!("{t} = call %KValue @k_render(%KValue {value}, i64 0)"));
-                (t.to_string(), fails)
-            }
+        if dispatchable {
+            let value = self.maybe_force(f, value);
+            return self.render_through_group(f, &value);
         }
+        let t = f.tmp();
+        f.line_fmt(format_args!("{t} = call %KValue @k_render(%KValue {value}, i64 0)"));
+        t.to_string()
     }
 
-    /// `value` rendered by the ambient `render/to_string` group. An err is
-    /// handed on as it is, without the call: the interpreter returns it from
-    /// an interpolation or a `print` before anything renders, and handed to
-    /// the group it came back carrying `render/to_string` as a hop the
-    /// program never wrote.
-    fn render_through_group(&self, f: &mut FnEmit, value: &str, may_be_err: bool) -> String {
-        let call = |f: &mut FnEmit| {
-            let t = f.tmp();
-            f.line_fmt(format_args!(
-                "{t} = call tailcc %KValue @{}(%KValue {value})",
-                dsym(RENDER_GROUP, 1)
-            ));
-            t
-        };
-        if !may_be_err {
-            return call(f).to_string();
-        }
-        let tag = f.tmp();
-        f.line_fmt(format_args!("{tag} = extractvalue %KValue {value}, 0"));
-        let failing = f.tmp();
-        f.line_fmt(format_args!("{failing} = icmp eq i64 {tag}, 5"));
-        let render = f.label();
-        let merge = f.label();
-        let from = f.cur_label.clone();
-        f.line_fmt(format_args!("br i1 {failing}, label %{merge}, label %{render}"));
-        f.start_block(&render);
-        let rendered = call(f);
-        let rendered_from = f.cur_label.clone();
-        f.line_fmt(format_args!("br label %{merge}"));
-        f.start_block(&merge);
+    /// `value` rendered by the ambient `render/to_string` group.
+    fn render_through_group(&self, f: &mut FnEmit, value: &str) -> String {
         let t = f.tmp();
         f.line_fmt(format_args!(
-            "{t} = phi %KValue [ {value}, %{from} ], [ {rendered}, %{rendered_from} ]"
+            "{t} = call tailcc %KValue @{}(%KValue {value})",
+            dsym(RENDER_GROUP, 1)
         ));
         t.to_string()
     }
@@ -2125,8 +2068,8 @@ impl<'a> Backend<'a> {
         if f.set_of(&value) & crate::infer::THUNK == 0 {
             return value;
         }
-        // A record held by value is its words, a record's or a failure's, and
-        // neither is a cell to force. Asked anyway, the words were built into
+        // A record held by value is its words, and those are no
+        // cell to force. Asked anyway, the words were built into
         // a record for the asking and read back out of it.
         if f.is_parsed(&value) {
             return value;
@@ -2187,8 +2130,6 @@ impl<'a> Backend<'a> {
     ) -> Result<(), String> {
         let mut f = FnEmit::new(!self.inline_helpers);
         f.origin_prefix = outer.origin_prefix.clone();
-        f.hako = outer.hako.clone();
-        f.hako = outer.hako.clone();
         f.file = outer.file.clone();
         f.deep_from = outer.deep_from.clone();
         f.lifted = true;
@@ -2271,21 +2212,6 @@ impl<'a> Backend<'a> {
                                 false => 2000 + depth_of(ty),
                             }
                         }
-                        // an err arm ranks as its reason pattern does: a
-                        // named leaf with the concretes, a typeset with the
-                        // typesets, a bare binder just above the generics
-                        Pattern::Ctor { ty, fields, .. } if ty == "err" && fields.len() == 1 => {
-                            match &fields[0] {
-                                Pattern::Annotated { ty: rty, .. } => {
-                                    match self.typesets.contains_key(rty.as_str()) {
-                                        true => 1000,
-                                        false => 2000 + depth_of(rty),
-                                    }
-                                }
-                                Pattern::Var(..) | Pattern::Wildcard(..) => 1,
-                                _ => 2000,
-                            }
-                        }
                         // a constructor pattern ranks by the same chain the
                         // annotations use: naming the subtype is nearer than
                         // naming what it wraps
@@ -2350,10 +2276,8 @@ impl<'a> Backend<'a> {
             // value was called, so the wrapper records as a call from outside
             // does (see `crate::deep`)
             let deep = self.deep.entering(None, (name, arity)).map(|(decl, span)| {
-                let d = &self.program.fns[decl];
-                let hako = crate::provenance::package_of(&d.file);
                 let spelled = crate::deep::spelled(self.program, (decl, span));
-                self.intern(&format!("{hako}\0{spelled}\0")).0
+                self.intern(&format!("{spelled}\0")).0
             });
             if let Some(lit) = &deep {
                 let _ = writeln!(conv, "  %deep = load ptr, ptr @k_deep_site");
@@ -2673,13 +2597,10 @@ impl<'a> Backend<'a> {
         t.to_string()
     }
 
-    /// The interned literal for an err construction site: the package that
-    /// raises here, then the trace line, each NUL-terminated. The runtime
-    /// reads the first for the match rule and the second for the report —
-    /// one argument instead of a second threaded through nineteen runtime
-    /// signatures to carry a package name.
+    /// The interned literal for a site that can stop the program: the
+    /// function, the file and the line, as a death prints them.
     fn origin_arg(&mut self, f: &FnEmit, span: Span) -> String {
-        let (name, _) = self.intern(&format!("{}\0{}:{}\0", f.hako, f.origin_prefix, span.line));
+        let (name, _) = self.intern(&format!("{}:{}\0", f.origin_prefix, span.line));
         format!("ptr @{name}")
     }
 
@@ -2701,8 +2622,7 @@ impl<'a> Backend<'a> {
     /// alone (`int`, `float64`, `string`, `bool`, `none`, `done`, `some`, a
     /// list or a map) takes those kinds, and `true`, `false`, `none` and
     /// `done` take themselves. So `f x true` and
-    /// `f x false` together take a proven boolean. A failure is handed on
-    /// rather than matched, so it never misses.
+    /// `f x false` together take a proven boolean.
     fn can_miss_with(&self, f: &FnEmit, name: &str, arity: usize, emitted: &[String]) -> bool {
         if !self.can_miss(name, arity) {
             return false;
@@ -2723,8 +2643,8 @@ impl<'a> Backend<'a> {
         !covered(&arms, &sets, &records, &mut budget)
     }
 
-    /// Records this site as the place a runtime death names: the same
-    /// literal an err born here would carry, stored where `k_died` reads it
+    /// Records this site as the place a runtime death names,
+    /// stored where `k_died` reads it
     /// (ruled on #1975). One store, before a call that can stop the program.
     fn stamp_site(&mut self, f: &mut FnEmit, span: Span) {
         let site = self.origin_arg(f, span);
@@ -2866,7 +2786,6 @@ impl<'a> Backend<'a> {
     ) -> Result<(), String> {
         let mut f = FnEmit::new(!self.inline_helpers);
         f.origin_prefix = outer.origin_prefix.clone();
-        f.hako = outer.hako.clone();
         f.deep_from = outer.deep_from.clone();
         f.lifted = true;
         // A lifted lambda is still code from the file it was written in, and

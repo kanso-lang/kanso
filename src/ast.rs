@@ -473,20 +473,14 @@ pub fn getter_field(name: &str) -> Option<&str> {
     name.strip_prefix("Get_")
 }
 
-/// The three fields an err answers to: `.reason`, `.cause` and `.origin`.
-/// Reading one is the second deliberate hole in an err's infectiousness —
-/// `wrap_err`'s second argument is the first — so the getter hands back the
-/// piece instead of passing the failure through. Ruled 2026-08-29.
-pub const ERR_READERS: [&str; 3] = ["cause", "origin", "reason"];
+/// The type an effect's refusal has: the one a shipped library arm takes apart
+/// to name what the system would not do. A builtin cannot name a type declared
+/// in kanso, and no program can write this one.
+pub const REFUSED: &str = "builtin_refused";
 
 /// The two fields of the `entry` a map's `entries` answers, read by name on
 /// every engine like any record's. Ruled 2026-10-26 on #2163.
 pub const ENTRY_FIELDS: [&str; 2] = ["key", "value"];
-
-/// The err field a getter reads, when it is one of the three.
-pub fn err_reader(name: &str) -> Option<&str> {
-    getter_field(name).filter(|field| ERR_READERS.contains(field))
-}
 
 /// The file a declaration has before `stamp_file` gives it a real one. An
 /// `Arc<str>` always allocates, even for the empty string, and the parser

@@ -513,9 +513,10 @@ fn walk_kid path names at acc after kid false
 fn merged a b
   list/to_list (list/concat a b)
 
-# A read the code around it has bounded, so a none here is a bug.
+# A read the code around it has bounded, so the none arm is never
+# taken.
 fn present none
-  err "a bounded read answered none"
+  ""
 
 fn present x
   x

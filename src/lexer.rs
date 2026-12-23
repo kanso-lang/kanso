@@ -24,10 +24,8 @@ pub enum Tok {
     Bind,
     Arrow,
     Pipe,
-    /// The chain dot fused with one character of channel: `.>` is `bind`,
-    /// `.!` is `annotate`, `.?` is `rescue`. The token carries the word it
-    /// desugars to, so the parser learns three operators and no meanings.
-    Fused(&'static str),
+    /// `.>`: run the effect on the left, then hand its answer on.
+    Chain,
     Op(&'static str),
     Underscore,
     /// The as-pattern's sigil: `r@(rect w h)` binds the whole while its
@@ -238,20 +236,16 @@ pub fn lex(source: &str) -> Result<Lexed, Vec<Diagnostic>> {
             lines.push(Line { number, indent, tokens });
             continue;
         }
-        // A continuation line starts with a chain operator (`.` or a fused
-        // `.>` `.!` `.?`) at the parent statement's indent plus two; its
+        // A continuation line starts with a chain operator (`.` or `.>`) at the parent statement's indent plus two; its
         // tokens splice into the parent so the parser sees one wrapped
         // statement. Spans keep the source line, so diagnostics still point
         // home. Wrapping never changes how many statements there are — width
         // only breaks a statement's line.
         let cont_indent_ok = lines.last().is_some_and(|p: &Line| indent == p.indent + 2)
             && blank_lines.last() != Some(&(number - 1));
-        // a fused chain operator leads a continuation line the way the bare
-        // dot does: `.> f`, `.! f`, `.? f`
-        let fused_cont = content.starts_with('.')
-            && content.chars().nth(1).is_some_and(|c| fused_word(c).is_some())
-            && content.chars().nth(2) == Some(' ');
-        let dot_cont = content.starts_with(". ") || fused_cont;
+        // A retired `.!` or `.?` leads one too, so that the line is lexed and
+        // refused by name.
+        let dot_cont = [". ", ".> ", ".! ", ".? "].iter().any(|op| content.starts_with(op));
         if dot_cont {
             if !cont_indent_ok {
                 diags.push(Diagnostic::new(
@@ -997,33 +991,24 @@ fn kanso_form_for(head: &str) -> Option<&'static str> {
             Some("dispatch is one arm per shape, written as separate `fn` clauses")
         }
         "try" | "catch" | "except" | "rescue" => {
-            Some("a failure rides the same rails as a value; an arm names the err")
+            Some("what went wrong is a value like any other, and an arm takes it")
         }
         _ => None,
     }
 }
 
-/// The word a fused chain operator stands for. `x .> f` IS `bind x f`; the
-/// other two are `annotate` and `rescue`, each one character of channel
-/// after the chain dot.
-pub fn fused_word(channel: char) -> Option<&'static str> {
-    match channel {
-        '>' => Some("bind"),
-        '!' => Some("annotate"),
-        '?' => Some("rescue"),
-        _ => None,
-    }
-}
-
-/// The fused spelling of a chain word, which is its only spelling in chain
-/// position.
-pub fn fused_sigil(word: &str) -> Option<&'static str> {
-    match word {
-        "bind" => Some(".>"),
-        "annotate" => Some(".!"),
-        "rescue" => Some(".?"),
-        _ => None,
-    }
+/// `.?` caught a failure and `.!` said more about one. Failures were a second
+/// way out of a function, and there are none now (#2570).
+#[cold]
+fn retired_chain(mark: char, span: Span) -> Diagnostic {
+    Diagnostic::new(
+        "syntax",
+        format!(
+            "there is no `.{mark}`: what went wrong is a value, so hand the answer on with \
+             `.>` and give the function an arm for it"
+        ),
+        span,
+    )
 }
 
 struct Scanner<'a> {
@@ -1200,10 +1185,14 @@ fn lex_line(content: &str, line: usize, col_offset: usize) -> Result<LexedLine, 
             ));
         }
         if c == '.' {
-            if let Some(word) = s.peek(1).and_then(fused_word) {
-                s.pos += 2;
-                tokens.push((Tok::Fused(word), span, s.span().col));
-                continue;
+            match s.peek(1) {
+                Some('>') => {
+                    s.pos += 2;
+                    tokens.push((Tok::Chain, span, s.span().col));
+                    continue;
+                }
+                Some(retired @ ('!' | '?')) => return Err(retired_chain(retired, span)),
+                _ => {}
             }
         }
         let tok = match c {

@@ -2,10 +2,7 @@
 # admit the same kind. the native backend answers a group shaped like this
 # with one switch on the value's tag instead of a cascade of checks, so this
 # is where a case wired to the wrong arm shows up: each line below has to
-# reach the arm the interpreter reaches. An err is a kind too, and the
-# checker refuses a raised one at a position no arm names it at, so the
-# group has an arm for it and the switch a case.
-import "std/regexp"
+# reach the arm the interpreter reaches.
 
 type marks
 
@@ -41,9 +38,6 @@ fn kind xs:[]some
 fn kind m:map[string some]
   "map {length (entries m)}"
 
-fn kind (err r)
-  "err {r}"
-
 pub play = print (kind true)
   .> (_ -> print (kind false))
   .> (_ -> print (kind none))
@@ -54,4 +48,3 @@ pub play = print (kind true)
   .> (_ -> print (kind "hi"))
   .> (_ -> print (kind [1 2 3]))
   .> (_ -> print (kind { "a":1 "b":2 }))
-  .> (_ -> print (regexp/split (regexp/to_pattern "(") "x" .? kind))

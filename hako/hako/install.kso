@@ -148,6 +148,9 @@ fn held_by _ _ _ f:os/unreadable
 fn held_by dir wanted names t
   settled_for dir wanted names (parse t)
 
+fn settled_for _ _ _ b:bad_row
+  refused (unreadable_row b)
+
 fn settled_for dir wanted names held
   cache_root .> (root -> from_where dir wanted names held root)
 

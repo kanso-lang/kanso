@@ -273,11 +273,6 @@ impl Session {
 
 fn execute(interp: &Interp, desc: &Desc, executor: &mut dyn Executor) -> Result<Outcome, String> {
     match interp.execute(desc, executor) {
-        Ok(Value::ErrV(info)) => Err(format!(
-            "error[endpoint]: unhandled err reached the executor: {}\n{}",
-            render(interp, &info.reason, true),
-            crate::eval::trace_lines(interp, &info)
-        )),
         Ok(Value::NoneV) => Ok(Outcome::Executed(String::new())),
         Ok(other) => Ok(Outcome::Executed(render(interp, &other, true))),
         Err(runtime) => Err(format!("error[runtime]: {}\n{}", runtime.message, runtime.place())),

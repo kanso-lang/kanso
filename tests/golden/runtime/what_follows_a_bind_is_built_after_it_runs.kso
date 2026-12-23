@@ -1,6 +1,0 @@
-# What follows a bind is built when the bind reaches it, so a failure in the
-# callback's body arrives after the left side has run and printed. The left
-# side runs, then the callback is called, and what it builds fails.
-import "std/regexp"
-
-pub play = print "a" .> (_ -> regexp/split (regexp/to_pattern "(") "x" .> (v -> print "{v}"))

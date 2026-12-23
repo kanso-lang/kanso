@@ -22,7 +22,6 @@ long long k_routes_to_arms(KValue v) {
 }
 
 KValue k_sub_wrap(long long type_id, KValue inner) {
-    if (!k_not_failure(inner)) return inner;
     KSub* s = k_alloc(sizeof(KSub));
     s->type_id = type_id;
     s->inner = inner;
@@ -30,7 +29,7 @@ KValue k_sub_wrap(long long type_id, KValue inner) {
 }
 
 /* Two parents that are not one tag: `bool` is either of two, and `some` is
-   any value that is neither none nor a failure. They sit below every
+   any value that is not none. They sit below every
    -(tag + 1), which is what the other primitives are. */
 #define K_WANT_BOOL (-100)
 #define K_WANT_SOME (-101)
@@ -39,7 +38,7 @@ KValue k_sub_wrap(long long type_id, KValue inner) {
    names. */
 static int k_want_prim(KValue v, long long want_id) {
     if (want_id == K_WANT_BOOL) return v.tag == K_TRUE || v.tag == K_FALSE;
-    if (want_id == K_WANT_SOME) return v.tag != K_NONE && k_not_failure(v);
+    if (want_id == K_WANT_SOME) return v.tag != K_NONE;
     if (want_id == -(K_INT + 1)) return K_IS_INT(v);
     return v.tag == -(want_id + 1);
 }
@@ -98,7 +97,6 @@ static const char* k_article(const char* word) {
 /* Construction: `post_body s` — the inner value must be (or reach) the
    parent; want encodes a type id, or -(tag+1) for a primitive. */
 KValue k_sub_ctor(long long type_id, long long want, KValue inner, const char* tyname, const char* parent) {
-    if (!k_not_failure(inner)) return inner;
     if (k_sub_depth(inner, want) < 0) {
         fprintf(stderr, "%serror[runtime]:%s `%s` wraps %s %s\n", k_c_err(), k_c_off(), tyname,
                 k_article(parent), parent);
@@ -110,7 +108,6 @@ KValue k_sub_ctor(long long type_id, long long want, KValue inner, const char* t
 /* The upcast: strip to the named ancestor; widening only. */
 KValue k_upcast(KValue v, long long want, const char* tyname) {
     KValue cur = v;
-    if (!k_not_failure(cur)) return cur;
     for (;;) {
         if (cur.tag == K_SUB) {
             KSub* sb = (KSub*)(intptr_t)cur.payload;
@@ -139,19 +136,8 @@ long long k_render_dispatchable(KValue v) {
     return v.tag == K_REC || v.tag == K_NONE || v.tag == K_DESC || v.tag == K_SUB;
 }
 
-/* Rendering a value that IS a failure hands the failure back, because the
-   interpolation asked for a failing value and infectiousness carries it. That
-   is a property of the top of a render, not of every err it reaches: an err
-   held INSIDE a list or a record is a thing the container holds, and the
-   switch below renders it `err <reason>` the way the oracle does.
-
-   The two used to be one function, and the early return shadowed the switch
-   case, so printing a list of results handed the merged failure to the
-   endpoint and took the successes with it. Native was alone in that: the
-   interpreter and wasm both answer through `eval::render`, which has only the
-   nested case. */
 /* The digits of an int or a float, written into `buf` (64 bytes is enough
-   for either) with the length returned and no string built. k_render_at is
+   for either) with the length returned and no string built. k_render is
    one reader; `append acc "{n}"` is the other, since 2026-09-09, and it
    copies the digits into the accumulator straight from here rather than
    through a KStr it would drop on the next line. */
@@ -206,8 +192,6 @@ static inline __attribute__((always_inline)) long long k_render_number(KValue v,
     return nlen;
 }
 
-KValue k_render(KValue v, long long quote) { return k_render_at(v, quote, 0); }
-
 /* A rendering is written into one buffer and made a string once. The
    containers used to join each element's text onto everything before it, and
    a join copies both halves into a fresh string, so a list's text was copied
@@ -232,7 +216,7 @@ static void k_rb_put(KRenderBuf* b, const char* s, long long n) {
 
 static void k_rb_lit(KRenderBuf* b, const char* s) { k_rb_put(b, s, (long long)strlen(s)); }
 
-/* Everything k_render_at answers for a value inside a container, in the same
+/* Everything k_render answers for a value inside a container, in the same
    order and with the same cycle path, appended rather than returned. */
 static void k_render_into(KRenderBuf* b, KValue v, long long quote) {
     if (v.tag == K_SUB) { k_render_into(b, k_sub_base(v), quote); return; }
@@ -260,11 +244,6 @@ static void k_render_into(KRenderBuf* b, KValue v, long long quote) {
         case K_FALSE: k_rb_lit(b, "false"); return;
         case K_NONE: k_rb_lit(b, "<none>"); return;
         case K_DONE: k_rb_lit(b, "<done>"); return;
-        case K_ERR:
-        case K_ERRV:
-            k_rb_lit(b, "err ");
-            k_render_into(b, k_err_inner(v), 1);
-            return;
         case K_STR: {
             KStr* s = k_as_str(v);
             if (quote) k_rb_lit(b, "\"");
@@ -348,9 +327,8 @@ static __attribute__((noinline)) KValue k_render_whole(KValue v) {
 }
 
 
-static KValue k_render_at(KValue v, long long quote, int held) {
-    if (v.tag == K_ERR && !held) return v;
-    if (v.tag == K_SUB) return k_render_at(k_sub_base(v), quote, held);
+KValue k_render(KValue v, long long quote) {
+    if (v.tag == K_SUB) return k_render(k_sub_base(v), quote);
     /* Output is the demand, so rendering forces what it prints. The oracle
        answers the same way. */
     if (v.tag == K_THUNK) {
@@ -360,7 +338,7 @@ static KValue k_render_at(KValue v, long long quote, int held) {
         if (k_render_depth < K_RENDER_PATH_MAX) k_render_path[k_render_depth++] = cell;
         /* the wire is the demand: output forces what it prints, and the path
            above is what stops a knot walking round */
-        KValue out = k_render_at(k_force(v), quote, held);
+        KValue out = k_render(k_force(v), quote);
         if (k_render_depth > 0) k_render_depth--;
         return out;
     }
@@ -380,8 +358,6 @@ static KValue k_render_at(KValue v, long long quote, int held) {
         case K_FALSE: return k_str("false");
         case K_NONE: return k_str("<none>");
         case K_DONE: return k_str("<done>");
-        case K_ERR: return k_render_whole(v);
-        case K_ERRV: return k_render_whole(v);
         case K_STR:
             if (!quote) return v;
             return k_concat(k_concat(k_str("\""), v), k_str("\""));
@@ -556,9 +532,6 @@ static long long k_eq_rec(KValue a, KValue b) {
         KBytes* x = k_as_bytes(a); KBytes* y = k_as_bytes(b);
         return x->len == y->len && memcmp(x->data, y->data, x->len) == 0;
     }
-    /* an err out of its box equals another with an equal reason */
-    if (a.tag == K_ERRV && b.tag == K_ERRV)
-        return k_eq_rec(k_err_box(a)->reason, k_err_box(b)->reason);
     /* One numeric domain, which `<=` and `>=` already assert: both answer
        true for 1 and 1.0, and `<` answers false either way round because
        neither is strictly less. Equality was the one operator dissenting. A
@@ -626,7 +599,6 @@ long long k_check_str(KValue v, const char* data, long long len) {
 KValue k_add(KValue a, KValue b) {
     if (a.tag == K_SUB) a = k_sub_base(a);
     if (b.tag == K_SUB) b = k_sub_base(b);
-    if (!k_not_failure(a) || !k_not_failure(b)) return k_both_or_either(a, b);
     if (a.tag == K_INT && b.tag == K_INT) {
         long long r;
         if (__builtin_add_overflow(a.payload, b.payload, &r)) return k_int_add(a, b);
@@ -643,7 +615,6 @@ KValue k_add(KValue a, KValue b) {
 KValue k_sub(KValue a, KValue b) {
     if (a.tag == K_SUB) a = k_sub_base(a);
     if (b.tag == K_SUB) b = k_sub_base(b);
-    if (!k_not_failure(a) || !k_not_failure(b)) return k_both_or_either(a, b);
     if (a.tag == K_INT && b.tag == K_INT) {
         long long r;
         if (__builtin_sub_overflow(a.payload, b.payload, &r)) return k_int_sub(a, b);
@@ -660,7 +631,6 @@ KValue k_sub(KValue a, KValue b) {
 KValue k_mul(KValue a, KValue b) {
     if (a.tag == K_SUB) a = k_sub_base(a);
     if (b.tag == K_SUB) b = k_sub_base(b);
-    if (!k_not_failure(a) || !k_not_failure(b)) return k_both_or_either(a, b);
     if (a.tag == K_INT && b.tag == K_INT) {
         long long r;
         if (__builtin_mul_overflow(a.payload, b.payload, &r)) return k_int_mul(a, b);
@@ -699,7 +669,6 @@ static KValue k_math_failure(const char* reason) {
 KValue k_div(KValue a, KValue b, const char* origin) {
     if (a.tag == K_SUB) a = k_sub_base(a);
     if (b.tag == K_SUB) b = k_sub_base(b);
-    if (!k_not_failure(a) || !k_not_failure(b)) return k_both_or_either(a, b);
     if (a.tag == K_INT && b.tag == K_INT) {
         if (b.payload == 0) return k_math_failure("division by zero");
         /* the one signed division that overflows: the least integer over -1
@@ -729,7 +698,6 @@ KValue k_div(KValue a, KValue b, const char* origin) {
 KValue k_mod(KValue a, KValue b, const char* origin) {
     if (a.tag == K_SUB) a = k_sub_base(a);
     if (b.tag == K_SUB) b = k_sub_base(b);
-    if (!k_not_failure(a) || !k_not_failure(b)) return k_both_or_either(a, b);
     if (a.tag == K_INT && b.tag == K_INT) {
         if (b.payload == 0) return k_math_failure("modulo by zero");
         /* the least integer modulo -1 is zero, and zero fits — but the
@@ -788,7 +756,6 @@ KValue k_cmp(KValue a, KValue b, long long op) {
     }
     if (a.tag == K_SUB) a = k_sub_base(a);
     if (b.tag == K_SUB) b = k_sub_base(b);
-    if (!k_not_failure(a) || !k_not_failure(b)) return k_both_or_either(a, b);
     if (op == 0) return k_bool(k_eq(a, b));
     if (op == 1) return k_bool(!k_eq(a, b));
     int c = k_order(a, b);

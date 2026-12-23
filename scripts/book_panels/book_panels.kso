@@ -936,9 +936,10 @@ fn ending false
 
 pub play = os/args .> (given -> over_chapters (writing? given))
 
-# A read the code around it has bounded, so a none here is a bug.
+# A read the code around it has bounded, so the none arm is never
+# taken.
 fn present none
-  err "a bounded read answered none"
+  ""
 
 fn present x
   x

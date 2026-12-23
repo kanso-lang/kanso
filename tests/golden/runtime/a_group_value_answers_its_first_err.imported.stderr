@@ -1,3 +1,0 @@
-error[endpoint]: unhandled err reached the entry: "the pattern ends inside a group, class, count or escape"
-  born in regexp/ended at std/regexp/regexp.kso:509
-  passed through a_group_value_answers_its_first_err/f1 ← regexp/replaced

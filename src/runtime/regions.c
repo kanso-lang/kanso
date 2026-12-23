@@ -237,10 +237,6 @@ static void k_pend_revisit(KMark* m, KCopy* cp) {
 __attribute__((noinline)) void k_beat_iter_carry(void) {
     if (K_COUNTING) k_stat_beat_iters++;
     if (k_beat_depth <= 0 || k_beat_depth > K_BEAT_MAX) return;
-    for (long long i = 0; i < k_carry_n; i++) {
-        long long tag = k_carry_slots[i].tag;
-        if (tag == 4 || tag == 5) return; /* failure: the callee propagates it */
-    }
     KMark* m = &k_beat_stack[k_beat_depth - 1];
     KCarry* c = &k_carries[k_beat_depth - 1];
     size_t need = 0;

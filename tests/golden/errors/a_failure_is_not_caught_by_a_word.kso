@@ -1,0 +1,8 @@
+# `.?` gave a function the failure in a chain and nothing else. A failure is a
+# value like any other now, so `.>` hands it on and an arm takes it.
+import "std/os"
+
+fn missing _
+  print "nothing there"
+
+pub play = os/read_file "gone" .? missing

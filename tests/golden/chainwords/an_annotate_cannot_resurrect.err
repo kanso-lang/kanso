@@ -1,4 +1,0 @@
-error[endpoint]: unhandled err reached the executor: "config: invalid utf-8"
-  born in an_annotate_cannot_resurrect/play at an_annotate_cannot_resurrect.kso:15
-  caused by: "invalid utf-8"
-  born in text/utf8 at std/text/text.kso:93

@@ -1,9 +1,23 @@
 import "std/regexp"
 
-pub play = print "class:     {regexp/find (regexp/to_pattern "[a-z]+") "xabcde 12"}"
-  .> (_ -> print "bounded:   {regexp/find (regexp/to_pattern "[a-z]\{3,5}") "xabcde 12"}")
-  .> (_ -> print "exact:     {regexp/find (regexp/to_pattern "[0-9]\{4}") "12 3456"}")
-  .> (_ -> print "at least:  {regexp/find (regexp/to_pattern "a\{2,}") "baaad"}")
-  .> (_ -> print "noncap:    {regexp/find (regexp/to_pattern "(?:ab)+") "xababy"}")
-  .> (_ -> print "ahead yes: {regexp/find (regexp/to_pattern "foo(?=bar)") "foobar foobaz"}")
-  .> (_ -> print "ahead no:  {regexp/find (regexp/to_pattern "foo(?!bar)") "foobar foobaz"}")
+pub play = print "class:     {class}"
+  .> (_ -> print "bounded:   {bounded}")
+  .> (_ -> print "exact:     {exact}")
+  .> (_ -> print "at least:  {at_least}")
+  .> (_ -> print "noncap:    {noncap}")
+  .> (_ -> print "ahead yes: {ahead_yes}")
+  .> (_ -> print "ahead no:  {ahead_no}")
+
+class = regexp/find (regexp/to_pattern "[a-z]+") "xabcde 12"
+
+bounded = regexp/find (regexp/to_pattern "[a-z]\{3,5}") "xabcde 12"
+
+exact = regexp/find (regexp/to_pattern "[0-9]\{4}") "12 3456"
+
+at_least = regexp/find (regexp/to_pattern "a\{2,}") "baaad"
+
+noncap = regexp/find (regexp/to_pattern "(?:ab)+") "xababy"
+
+ahead_yes = regexp/find (regexp/to_pattern "foo(?=bar)") "foobar foobaz"
+
+ahead_no = regexp/find (regexp/to_pattern "foo(?!bar)") "foobar foobaz"

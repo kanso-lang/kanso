@@ -1,26 +1,22 @@
-# `half` answers a two-field record or an err, and a record of that shape is
+# `half` answers a two-field record or a none, and a record of that shape is
 # returned by value, as three words. `.>` hands it to `shown`, which takes it
-# apart with a pattern, and a failure passes by. The failure is this file's own,
-# so std/testing's `when_failed` is the one that reads it. The join after the
-# two paths wanted the three words boxed and was handed them bare, and the
-# native build stopped in clang. mustache's port wrote it this way.
-import "std/testing"
-
+# apart with a pattern, and the none takes an arm of its own. A join of the
+# two paths once wanted the three words boxed and was handed them bare, and
+# the native build stopped in clang. mustache's port wrote it this way.
 type pair
   a
   b
 
 fn half 0
-  err "zero"
+  none
 
 fn half n
   pair n (n / 2)
 
+fn shown none
+  "nothing to halve"
+
 fn shown (pair a b)
   "{a}/{b}"
 
-fn said r
-  "failed: {r}"
-
-pub play = print (half 4 .> shown)
-  .> (_ -> print (testing/when_failed (half 0 .> shown) said))
+pub play = print (half 4 .> shown) .> (_ -> print (half 0 .> shown))

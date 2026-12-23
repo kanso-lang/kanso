@@ -24,7 +24,7 @@ fn size_at m k
   sized m[k]
 
 fn sized none
-  err "a key of the map answered none"
+  0
 
 fn sized inner
   length inner

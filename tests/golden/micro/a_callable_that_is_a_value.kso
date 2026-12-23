@@ -5,31 +5,10 @@
 # dispatcher answered, and the shapes it declines must reach the dispatcher
 # unchanged. Both halves are here.
 #
-# The failing arguments come from inside a body rather than from a caller.
-# A declared group refuses a failing argument before its body runs, so
-# `apply1 lam1 (boom "arg")` never reaches the dispatch at all — the whole
-# family was written that way first and could not fail under any mutation.
-#
-# A failing callable answers before a failing argument, and both failing
-# arguments merge. The wasm backend agreed with neither until this fixture
-# asked: `call_closure` in wasm_rt.rs read the arguments first and handed back
-# the first of them, where `k_call2` and the interpreter both name the callable
-# and both merge two failing arguments into one err. Fixed in the same change.
-#
-# Four mutations, four verdicts. Dropping the argument failure test: red,
-# because a lambda that ignores its argument then answers 42 where the
-# dispatcher answered the failure. Reading the env or the fn pointer from the
+# Three mutations, three verdicts. Reading the env or the fn pointer from the
 # wrong slot: red, and loudly — the closures that capture jump somewhere else.
 # Reading arity from the capture count: green here and caught instead by
 # bench/instructions_golden.txt, where oneshot rises 641,234.
-import "std/testing"
-
-fn as_text reason
-  "{reason}"
-
-fn boom what
-  err what
-
 fn twice x
   x + x
 
@@ -41,34 +20,6 @@ fn apply1 g v
 
 fn apply2 g a b
   g a b
-
-fn one_failing g what
-  g (boom what)
-
-fn two_failing_a g what b
-  g (boom what) b
-
-fn two_failing_b g a what
-  g a (boom what)
-
-fn two_failing_ab g wa wb
-  g (boom wa) (boom wb)
-
-fn dead_head1 what v
-  bad = boom what
-  bad v
-
-fn dead_head2 what a b
-  bad = boom what
-  bad a b
-
-fn dead_and_bad1 wc wa
-  bad = boom wc
-  bad (boom wa)
-
-fn dead_and_bad2 wc wa wb
-  bad = boom wc
-  bad (boom wa) (boom wb)
 
 fn adder n
   (x -> x + n)
@@ -106,33 +57,9 @@ two_ref = apply2 plus 3 4
 
 two_closed = apply2 closed2 4 5
 
-one_lam_bad = one_failing lam1 "arg"
+one_drop = apply1 drop1 3
 
-one_drop_bad = one_failing drop1 "arg"
-
-one_kept_bad = one_failing kept1 "arg"
-
-one_ref_bad = one_failing twice "arg"
-
-one_closed_bad = one_failing closed1 "arg"
-
-two_drop_bad_a = two_failing_a drop2 "a" 4
-
-two_drop_bad_b = two_failing_b drop2 3 "b"
-
-two_drop_bad_ab = two_failing_ab drop2 "a" "b"
-
-two_ref_bad_b = two_failing_b plus 3 "b"
-
-two_closed_bad_b = two_failing_b closed2 4 "b"
-
-one_dead = dead_head1 "callee" 3
-
-two_dead = dead_head2 "callee" 3 4
-
-one_both = dead_and_bad1 "callee" "arg"
-
-two_both = dead_and_bad2 "callee" "a" "b"
+two_drop = apply2 drop2 3 4
 
 pub play = print "one lam: {one_lam}"
   .> (_ -> print "one ref: {one_ref}")
@@ -141,21 +68,5 @@ pub play = print "one lam: {one_lam}"
   .> (_ -> print "two lam: {two_lam}")
   .> (_ -> print "two ref: {two_ref}")
   .> (_ -> print "two closed: {two_closed}")
-  .> (_ -> print "one lam bad: {testing/when_failed one_lam_bad as_text}")
-  .> (_ -> print "one drop bad: {testing/when_failed one_drop_bad as_text}")
-  .> (_ -> print "one kept bad: {testing/when_failed one_kept_bad as_text}")
-  .> (_ -> print "one ref bad: {testing/when_failed one_ref_bad as_text}")
-  .> (_ -> print "one closed bad: {testing/when_failed one_closed_bad as_text}")
-  .> (_ -> print "two drop bad a: {testing/when_failed two_drop_bad_a as_text}")
-  .> (_ -> print "two drop bad b: {testing/when_failed two_drop_bad_b as_text}")
-  .> (_ -> print "two drop bad ab: {drop_bad_ab}")
-  .> (_ -> print "two ref bad b: {testing/when_failed two_ref_bad_b as_text}")
-  .> (_ -> print "two closed bad b: {closed_bad_b}")
-  .> (_ -> print "one dead: {testing/when_failed one_dead as_text}")
-  .> (_ -> print "two dead: {testing/when_failed two_dead as_text}")
-  .> (_ -> print "one both: {testing/when_failed one_both as_text}")
-  .> (_ -> print "two both: {testing/when_failed two_both as_text}")
-
-drop_bad_ab = testing/when_failed two_drop_bad_ab as_text
-
-closed_bad_b = testing/when_failed two_closed_bad_b as_text
+  .> (_ -> print "one drop: {one_drop}")
+  .> (_ -> print "two drop: {two_drop}")

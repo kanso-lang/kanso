@@ -270,6 +270,20 @@ fn shape(decl: &ast::FnDecl, origins: &crate::hash::Map<&str, &str>) -> Vec<Opti
     decl.params.iter().map(|p| parameter_type(p, origins)).collect()
 }
 
+/// An arm's parameters with each type spelled as the declaration it copies.
+fn canonical(decl: &ast::FnDecl, origins: &crate::hash::Map<&str, &str>) -> Vec<ast::Pattern> {
+    let mut params = decl.params.clone();
+    for p in &mut params {
+        let (ast::Pattern::Ctor { ty, .. } | ast::Pattern::Annotated { ty, .. }) = p else {
+            continue;
+        };
+        if let Some(origin) = origins.get(ty.as_str()) {
+            *ty = (*origin).into();
+        }
+    }
+    params
+}
+
 /// Whether a parameter names a type the declaring module owns: one of its
 /// own records, subtypes or nullary values, spelled `qual/name` once the
 /// module is qualified.
@@ -288,7 +302,9 @@ fn owned_parameter(param: &ast::Pattern, qual: &str, owned: &crate::hash::Set<&s
 /// (rule 4 of the gavel, so a value's arms come from one owner). A shaded
 /// call, of a function its module declares too, goes to a group of its own
 /// when an owner's arm of a shape none of the module's has would join it, and
-/// otherwise stays where it is. Answers the calls whose group stayed empty,
+/// otherwise stays where it is. An owner's arm that would tie with one of the
+/// module's stays out, as one of the same shape does: neither author could
+/// write the arm that settles the two. Answers the calls whose group stayed empty,
 /// rendered for the file that wrote each.
 fn enroll_travelers(program: &mut ast::Program) -> Result<(), String> {
     let calls = traveling_calls(&program.fns);
@@ -366,16 +382,20 @@ fn enroll_travelers(program: &mut ast::Program) -> Result<(), String> {
                     arms.push(j);
                 }
             }
+            let order = check::ArmOrder::of(program);
             let mut decided: crate::hash::Map<&str, Option<Name>> = crate::hash::Map::default();
             for (i, span, qual, short, local) in &located {
                 let group = decided.entry(local.as_str()).or_insert_with(|| {
                     let own = &mine[local.as_str()];
                     let taken: Vec<Vec<Option<String>>> =
                         own.iter().map(|&j| shape(&fns[j], &origins)).collect();
+                    let own_arms: Vec<Vec<ast::Pattern>> =
+                        own.iter().map(|&j| canonical(&fns[j], &origins)).collect();
                     let joining: Vec<usize> = owners[short]
                         .iter()
                         .copied()
                         .filter(|&j| !taken.contains(&shape(&fns[j], &origins)))
+                        .filter(|&j| !order.ties_with(&canonical(&fns[j], &origins), &own_arms))
                         .collect();
                     if own.is_empty() || joining.is_empty() {
                         return None;

@@ -19,7 +19,7 @@ fn report text
 
 # escapes.json is a document the test writes
 fn size_of _:json/parse_failure
-  err "escapes.json is not json"
+  0
 
 fn size_of v
   length v

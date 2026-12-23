@@ -70,21 +70,14 @@ fn a_record_returned_in_registers_survives_every_consumer() {
     }
 }
 
-/// The same words also encode a failure, so nothing downstream may treat
-/// one as a record. Native used to read fields off it and print a number.
+/// The same words also encode a none, so nothing downstream may treat one as a
+/// record. Native used to read fields off what was not one and print a number.
 #[test]
-fn a_failure_in_the_register_convention_stays_a_failure() {
-    let mut answers = Vec::new();
+fn a_none_in_the_register_convention_stays_a_none() {
     for engine in ENGINES {
-        let (out, err) = run("failed", engine);
-        assert!(out.is_empty(), "{engine:?} printed something for a failure: {out:?}");
-        assert!(
-            err.contains("unhandled err reached the entry: \"empty\""),
-            "{engine:?} lost the failure: {err:?}"
-        );
-        answers.push(err);
+        let (out, err) = run("missed", engine);
+        assert_eq!(out, "nothing to join\n", "{engine:?} lost the none: {err}");
     }
-    assert_eq!(answers[0], answers[1], "the engines disagree on the failure");
 }
 
 /// The corpus had no program that read a field across a module boundary, so
@@ -97,7 +90,7 @@ fn neither_engine_shows_the_getter_its_internal_name() {
         let name = kanso::ast::getter_name("x");
         name.strip_suffix('x').expect("a getter is named from its field").to_string()
     };
-    for fixture in ["reads", "missing", "returned", "failed"] {
+    for fixture in ["reads", "missing", "returned", "missed"] {
         for engine in ENGINES {
             let (out, err) = run(fixture, engine);
             assert!(

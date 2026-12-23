@@ -82,6 +82,10 @@ pub type splice
 # no row to splice onto, so the run term is left as the rows have it
 type no_anchor
 
+# What the tool will not score, and why.
+type refused
+  why
+
 # a side nothing was measured for, which the meta leaves out
 type unmeasured
 
@@ -90,13 +94,50 @@ type side_part
   score
   portion
 
-pub play = io/stdin .> (model -> with_model model)
+pub play = io/stdin .> with_model
+
+fn with_model u:os/unreadable
+  complained "{u}"
 
 fn with_model model
+  checked_model model (garbled_model model)
+
+# Every number a model line carries is read before anything is scored, so the
+# reads below never meet one that is not there.
+fn garbled_model model
+  lines = model_lines model
+  metas = garbled lines "meta " "|" [1 2 3 4]
+  list/to_list (list/concat (garbled lines "term " "|" [2 3]) metas)
+
+fn garbled lines kind sep places
+  ours = list/select lines (l -> text/slice l 1 (length kind) == kind)
+  list/to_list (list/select ours (l -> numberless? l kind sep places))
+
+fn numberless? line kind sep places
+  rest = or_empty (text/slice line (length kind + 1) (length line))
+  parts = text/split rest sep
+  list/any? places (n -> no_number? parts n)
+
+fn no_number? parts n
+  length parts >= n and text/to_float (or_empty parts[n]) == none
+
+fn checked_model model bad
+  read_or_not model bad (length bad == 0)
+
+fn read_or_not _ bad false
+  complained "a line of the model has no number where one belongs: {bad[1]}"
+
+fn read_or_not model _ true
   os/args .> (given -> scoring_rows (read model) given)
 
 fn scoring_rows m given
+  scoring_from m given (m.formula == none)
+
+fn scoring_from m given false
   over_rows m given
+
+fn scoring_from _ _ true
+  complained "the model has no formula line; it wants welfare -- --model"
 
 # The model in one value, so the walk below takes an argument rather than
 # three that have to stay in step.
@@ -183,7 +224,7 @@ fn formula_line? l
 # welfare than this tool, and guessing a date would tag five hundred rows with
 # a definition nobody can check them against.
 fn named _ true
-  err "the model has no formula line; it wants welfare -- --model"
+  none
 
 fn named rows false
   return named rows true if length rows < 1
@@ -262,9 +303,7 @@ fn one_phase line shares
   [parts[2] (share_of shares parts[1])]
 
 fn share_of shares name
-  found = shares[name]
-  return err "runbench's header gives no share for {name}" if found == none
-  found
+  shares[name]
 
 # The header's phase table, as phase name to per cent: each row is a comment
 # whose words end in a share such as `34.54%`. Other tables in the header end
@@ -328,7 +367,7 @@ fn calibrated eights runs phases false
   checked last first (length agreed == length both)
 
 fn checked _ _ false
-  err "the splice rows disagree on a phase they share"
+  refused "the splice rows disagree on a phase they share"
 
 fn checked last first true
   splice last (counted first["run_instructions"])
@@ -398,9 +437,10 @@ fn weighed_ratio p tot row anchored
   return 0.0 if tot == 0 or held == 0
   counted p[2] / tot * (1.0 * counted row[p[1]] / held)
 
-# A read the history's own shape bounds, so a none here is a broken row.
+# A read whose number the checks above have made sure of, or a counter the
+# row was picked for carrying, so the none arm is never taken.
 fn counted none
-  err "a row lacks a number the score reads"
+  0
 
 fn counted n
   n
@@ -516,7 +556,7 @@ fn added acc c false
   push acc c
 
 fn divisors _ _ false _
-  err "a compile epoch names a commit no history row carries"
+  refused "a compile epoch names a commit no history row carries"
 
 # Every row on an empty divisor map, which `epoch_value` reads as the identity.
 fn no_epochs rows
@@ -588,11 +628,33 @@ fn with_header m map path
   needed/text header .> (h -> with_shares m map (header_shares h) path)
 
 fn with_shares m map shares path
-  with_phases m (phase_map map shares) path
+  phases = phase_map map shares
+  bare = list/to_list (list/select phases (p -> p[2] == none))
+  every_share m phases bare path (length bare == 0)
+
+fn every_share m phases _ path true
+  with_phases m phases path
+
+fn every_share _ _ bare _ false
+  names = text/join (list/to_list (list/map bare (p -> p[1]))) " "
+  complained "runbench's header gives no share for {names}"
 
 fn with_phases m phases path
   epochs = "bench/compile_epochs.txt"
-  needed/text epochs .> (t -> with_epochs m phases (epoch_map t) path)
+  needed/text epochs .> (t -> with_epoch_text m phases t path)
+
+fn with_epoch_text m phases t path
+  lines = list/select (text/split t "\n") phase_line?
+  epochs_or_not m phases t path (garbled lines "" " " [3])
+
+fn epochs_or_not m phases t path bad
+  epoched m phases t path bad (length bad == 0)
+
+fn epoched _ _ _ _ bad false
+  complained "a compile epoch has no factor: {bad[1]}"
+
+fn epoched m phases t path _ true
+  with_epochs m phases (epoch_map t) path
 
 fn with_epochs m phases epochs path
   needed/text path .> (raw -> written m phases epochs raw)
@@ -610,7 +672,8 @@ fn written m phases epochs raw
   lines = list/select (text/split raw "\n") (l -> length l > 0)
   decoded = list/to_list (list/map lines (l -> json/decode l))
   bad = list/to_list (list/select decoded unread?)
-  if (length bad > 0) (complained bad[1]) (rewritten m phases epochs decoded)
+  told = "a row of the perf record is not json: {bad[1]}"
+  if (length bad > 0) (complained told) (rewritten m phases epochs decoded)
 
 fn unread? _:json/parse_failure
   true
@@ -618,12 +681,20 @@ fn unread? _:json/parse_failure
 fn unread? _
   false
 
-fn complained f
-  io/write_err "a row of the perf record is not json: {f}\n" .> (_ -> os/exit 1)
+fn complained why
+  io/write_err "welfare_rescore: {why}\n" .> (_ -> os/exit 1)
 
 fn rewritten m phases epochs decoded
-  a = anchor decoded phases
+  based m phases epochs decoded (anchor decoded phases)
+
+fn based _ _ _ _ r:refused
+  complained r.why
+
+fn based m phases epochs decoded a
   scored_rows m phases decoded a (epoch_divisors decoded epochs)
+
+fn scored_rows _ _ _ _ r:refused
+  complained r.why
 
 fn scored_rows m phases decoded a epoch_divs
   divs = bounded epoch_divs[2]
@@ -814,9 +885,10 @@ fn fixed x places
   units = bounded (math/round (x * scale))
   fixed_of units scale places
 
-# A read the code around it has bounded, so a none here is a bug.
+# A read the code around it has bounded, so the none arm is never
+# taken.
 fn bounded none
-  err "a reading the rescore needs is missing"
+  ""
 
 fn bounded x
   x

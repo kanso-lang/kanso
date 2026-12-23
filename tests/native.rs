@@ -8,7 +8,7 @@ use std::process::Command;
 const SLICE_ONE: [&str; 7] = [
     "dispatch_int",
     "arity_overload",
-    "err_trap_leaf",
+    "a_leaf_type_outranks_the_typeset_that_holds_it",
     "bare_field",
     "accessor_value",
     "a_text_block",

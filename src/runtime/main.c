@@ -1,37 +1,5 @@
 extern KValue k_user_main(void);
 
-static void k_report_trace(KErrBox* box) {
-    if (box->origin) {
-        fprintf(stderr, "%s  born in %s%s\n", k_c_dim(), box->origin, k_c_off());
-    }
-    if (box->hops) {
-        fprintf(stderr, "%s  passed through ", k_c_dim());
-        for (KHop* hop = box->hops; hop; hop = hop->prev) {
-            fprintf(stderr, hop->prev ? "%s \xe2\x86\x90 " : "%s", hop->fn);
-        }
-        fprintf(stderr, "%s\n", k_c_off());
-    }
-    if (box->cause) {
-        KStr* cs = k_as_str(k_render(box->cause->reason, 1));
-        fprintf(stderr, "%s  caused by: ", k_c_dim());
-        fwrite(cs->data, 1, cs->len, stderr);
-        fprintf(stderr, "%s\n", k_c_off());
-        k_report_trace(box->cause);
-    }
-}
-
-static void k_report_err(KValue e, const char* reached) {
-    KValue r = k_render(k_err_inner(e), 1);
-    /* The reason is written by its length: a reason can hold a NUL, as
-       `text/to_int (text/from_code 0)`'s does, and %s stopped there. */
-    KStr* why = k_as_str(r);
-    fprintf(stderr, "%serror[endpoint]:%s unhandled err reached %s: ",
-            k_c_err(), k_c_off(), reached);
-    fwrite(why->data, 1, why->len, stderr);
-    fputc('\n', stderr);
-    k_report_trace(k_err_box(e));
-}
-
 void k_caf_init(void);
 
 #ifndef __wasm__
@@ -108,16 +76,8 @@ int main(int argc, char** argv) {
     }
     KValue v = k_user_main();
     if (v.tag == K_DESC) {
-        KValue y = k_exec(k_as_desc(v));
-        if (y.tag == K_ERR) {
-            k_report_err(y, "the executor");
-            return 1;
-        }
+        k_exec(k_as_desc(v));
         return 0;
-    }
-    if (v.tag == K_ERR) {
-        k_report_err(v, "the entry");
-        return 1;
     }
     if (v.tag == K_NONE) {
         fprintf(stderr, "%serror[endpoint]:%s unhandled none reached the entry\n", k_c_err(), k_c_off());

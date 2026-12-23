@@ -3,13 +3,16 @@
 //! in a file that imports it, as the 2026-08-29 ruling says. xsv's module had
 //! a private `matches` in one file and std/regexp imported by another, and
 //! std/regexp's arms joined the private group in the file that never imported
-//! it: the check refused `matches index k != []` because one of regexp's arms
-//! can answer an err.
+//! it.
 
 use std::process::Command;
 
-/// Watched red: "this can be an err and `!=` wants a value" in m/join.kso,
-/// on both engines.
+/// Watched red twice. With the import's bare name left in the module's group,
+/// m/join.kso was refused for what one of regexp's arms could answer. And once
+/// `regexp/matches` took a `pattern` by name, that arm traveled into the
+/// group with the value `hits?` is handed, tied with `matches _ none`, and the
+/// program was refused at a line of std/regexp. The module's own arms win a
+/// tie with an arm that traveled.
 #[test]
 fn a_private_function_keeps_its_arms_beside_a_siblings_import() {
     for engine in [&["run", "main.kso"][..], &["run", "main.kso", "--interp"][..]] {

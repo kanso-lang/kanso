@@ -1,5 +1,0 @@
-error[endpoint]: unhandled err reached the entry: wrap_cause/config_bad "app.conf"
-  born in wrap_cause/relabel at wrap_cause.kso:17
-  caused by: "the pattern ends inside a group, class, count or escape"
-  born in regexp/ended at std/regexp/regexp.kso:509
-  passed through regexp/replaced

@@ -317,26 +317,8 @@ KValue k_fnref(void* described) {
 
 KValue k_env_get(void* env, long long i) { return ((KValue*)env)[i]; }
 
-/* A group handed out as a value is entered with its failing arguments, as a
-   direct call is. The group's own guard propagates the leftmost failure and
-   names the group in the trace, and an `(err _)` arm takes the failure it was
-   written for. A group mentioned as a value has every parameter widened to
-   any value (infer.rs), so its wrapper unboxes nothing and the guard sees
-   every argument as the program passed it. The dispatchers below used to
-   answer for the group before entering it, which merged two failures a
-   direct call reports one of and never reached an err arm at all. A builtin
-   handed out as a value merges every failing argument, as the builtin itself
-   does. */
-static int k_any_failure(int n, const KValue* xs) {
-    for (int i = 0; i < n; i++) {
-        if (!k_not_failure(xs[i])) return 1;
-    }
-    return 0;
-}
-
 /* `foo()` runs a value that was waiting to be called — what `&` leaves when it
-   has supplied every argument an arm takes. No arguments arrive, so there is
-   nothing to propagate but the callable itself. */
+   has supplied every argument an arm takes. */
 /* The wrapper a group value is entered by for `n` arguments: the first one
    on most calls, and a later one for a group whose arms take several
    counts. None at all is the wrong count, named as the first one names it. */
@@ -350,7 +332,6 @@ static inline KFnref* k_ref_at(KFnref* r, long long n) {
 }
 
 KValue k_call0(KValue f) {
-    if (!k_not_failure(f)) return f;
     if (f.tag == K_CLOSURE) {
         KClosure* c = (KClosure*)(intptr_t)f.payload;
         if (c->arity < 0) return k_partial_run(c);
@@ -367,12 +348,10 @@ KValue k_call0(KValue f) {
 }
 
 KValue k_call1(KValue f, KValue a) {
-    if (!k_not_failure(f)) return f;
     if (f.tag == K_CLOSURE) {
         KClosure* c = (KClosure*)(intptr_t)f.payload;
         if (c->arity < 0) return k_partial_apply(c, 1, &a);
         if (c->arity != 1) k_die_arity(c->arity, 1);
-        if (!k_not_failure(a)) return a;
         return c->fn(c->env, a);
     }
     if (f.tag == K_FNREF) {
@@ -388,32 +367,17 @@ KValue k_call1(KValue f, KValue a) {
    is stored generically; cast it to the arity the call site knows, which is
    only sound once the value agrees it takes that many — a cast through the
    wrong signature leaves the extra argument in a register the callee never
-   reads, and the call answers as though it were never written.
-
-   The ORDER is the interpreter's, and it took a fixture to get right. A
-   failing callable answers first, then the callable is asked whether it is
-   callable at all and whether its arity matches, and only then do failing
-   arguments propagate. Testing the arguments first — which these did until
-   2026-09-03 — makes a wrong-arity call answer with the failure and exit 0
-   where the oracle dies, and a call on a value that is not callable do the
-   same. A wrong-arity call is a broken program, and a value that happens to
-   fail must not be what hides the break. `eval.rs` refuses the callable in
-   `call` and the count in `call_closure`, both above its argument test;
-   tests/golden/runtime/a_wrong_arity_call_carrying_a_failing_argument.kso is
-   the program that reaches it. */
+   reads, and the call answers as though it were never written. */
 KValue k_call2(KValue f, KValue a, KValue b) {
-    if (!k_not_failure(f)) return f;
     if (f.tag == K_CLOSURE) {
         KClosure* c = (KClosure*)(intptr_t)f.payload;
         if (c->arity < 0) { KValue fresh[2] = { a, b }; return k_partial_apply(c, 2, fresh); }
         if (c->arity != 2) k_die_arity(c->arity, 2);
-        if (!k_not_failure(a) || !k_not_failure(b)) return k_both_or_either(a, b);
         return ((KValue(K_CLOSCC *)(void*, KValue, KValue))c->fn)(c->env, a, b);
     }
     if (f.tag == K_FNREF) {
         KFnref* r = (KFnref*)(intptr_t)f.payload;
         r = k_ref_at(r, 2);
-        if (r->builtin && (!k_not_failure(a) || !k_not_failure(b))) return k_both_or_either(a, b);
         return ((KValue(*)(KValue, KValue))r->fn)(a, b);
     }
     k_die_not_callable(f);
@@ -421,13 +385,10 @@ KValue k_call2(KValue f, KValue a, KValue b) {
 }
 
 KValue k_call3(KValue f, KValue a, KValue b, KValue c) {
-    if (!k_not_failure(f)) return f;
     if (f.tag == K_CLOSURE) {
         KClosure* cl = (KClosure*)(intptr_t)f.payload;
         if (cl->arity < 0) { KValue fresh[3] = { a, b, c }; return k_partial_apply(cl, 3, fresh); }
         if (cl->arity != 3) k_die_arity(cl->arity, 3);
-        KValue xs[3] = { a, b, c };
-        if (k_any_failure(3, xs)) return k_failed_of(3, xs);
         /* In words, not as three KValues. C hands a struct that no longer
            fits the argument registers to the stack whole, and the emitted
            body, which takes its arguments as words, reads the first half of
@@ -440,8 +401,6 @@ KValue k_call3(KValue f, KValue a, KValue b, KValue c) {
     if (f.tag == K_FNREF) {
         KFnref* r = (KFnref*)(intptr_t)f.payload;
         r = k_ref_at(r, 3);
-        KValue xs[3] = { a, b, c };
-        if (r->builtin && k_any_failure(3, xs)) return k_failed_of(3, xs);
         return ((KValue(*)(KValue, KValue, KValue))r->fn)(a, b, c);
     }
     k_die_not_callable(f);
@@ -449,13 +408,10 @@ KValue k_call3(KValue f, KValue a, KValue b, KValue c) {
 }
 
 KValue k_call4(KValue f, KValue a, KValue b, KValue c, KValue d) {
-    if (!k_not_failure(f)) return f;
     if (f.tag == K_CLOSURE) {
         KClosure* cl = (KClosure*)(intptr_t)f.payload;
         if (cl->arity < 0) { KValue fresh[4] = { a, b, c, d }; return k_partial_apply(cl, 4, fresh); }
         if (cl->arity != 4) k_die_arity(cl->arity, 4);
-        KValue xs[4] = { a, b, c, d };
-        if (k_any_failure(4, xs)) return k_failed_of(4, xs);
         typedef long long W;
         return ((KValue(K_CLOSCC *)(void*, W, W, W, W, W, W, W, W))cl->fn)(
             cl->env, a.tag, a.payload, b.tag, b.payload, c.tag, c.payload, d.tag, d.payload);
@@ -463,8 +419,6 @@ KValue k_call4(KValue f, KValue a, KValue b, KValue c, KValue d) {
     if (f.tag == K_FNREF) {
         KFnref* r = (KFnref*)(intptr_t)f.payload;
         r = k_ref_at(r, 4);
-        KValue xs[4] = { a, b, c, d };
-        if (r->builtin && k_any_failure(4, xs)) return k_failed_of(4, xs);
         return ((KValue(*)(KValue, KValue, KValue, KValue))r->fn)(a, b, c, d);
     }
     k_die_not_callable(f);
@@ -485,9 +439,8 @@ KValue k_call4(KValue f, KValue a, KValue b, KValue c, KValue d) {
    closure's is its field, a fnref's its field, a partial's its callee's less
    what it holds, and a value that is not callable answers nothing, which is
    what the interpreter's arities_of answers, and the partial grows. Equal
-   dispatches through k_callN, which orders the failure tests the way the
-   oracle does; short grows; past it dies naming the arity, in the oracle's
-   words. `()` on one runs it or says how many it is short by. */
+   dispatches through k_callN; short grows; past it dies naming the arity, in
+   the oracle's words. `()` on one runs it or says how many it is short by. */
 static KValue k_partial_build(KValue callee, long long n, KValue* args) {
     KClosure* c = k_alloc(sizeof(KClosure));
     KValue* env = k_alloc(sizeof(KValue) * (1 + n));
@@ -497,37 +450,21 @@ static KValue k_partial_build(KValue callee, long long n, KValue* args) {
     KValue v; v.tag = K_CLOSURE; v.payload = k_ptr(c); return v;
 }
 
-/* `&f a b` evaluates the callee and then each argument, and the first
-   failure among them is the answer, callee first — the interpreter's order
-   in its App-with-Partial arm. A bare `&f` wraps whatever `f` holds. */
+/* `&f a b`. A bare `&f` wraps whatever `f` holds. */
 KValue k_partial0(KValue f) { return k_partial_build(f, 0, 0); }
 KValue k_partial1(KValue f, KValue a) {
-    if (!k_not_failure(f)) return f;
-    if (!k_not_failure(a)) return a;
     KValue args[1] = { a };
     return k_partial_build(f, 1, args);
 }
 KValue k_partial2(KValue f, KValue a, KValue b) {
-    if (!k_not_failure(f)) return f;
-    if (!k_not_failure(a)) return a;
-    if (!k_not_failure(b)) return b;
     KValue args[2] = { a, b };
     return k_partial_build(f, 2, args);
 }
 KValue k_partial3(KValue f, KValue a, KValue b, KValue c) {
-    if (!k_not_failure(f)) return f;
-    if (!k_not_failure(a)) return a;
-    if (!k_not_failure(b)) return b;
-    if (!k_not_failure(c)) return c;
     KValue args[3] = { a, b, c };
     return k_partial_build(f, 3, args);
 }
 KValue k_partial4(KValue f, KValue a, KValue b, KValue c, KValue d) {
-    if (!k_not_failure(f)) return f;
-    if (!k_not_failure(a)) return a;
-    if (!k_not_failure(b)) return b;
-    if (!k_not_failure(c)) return c;
-    if (!k_not_failure(d)) return d;
     KValue args[4] = { a, b, c, d };
     return k_partial_build(f, 4, args);
 }
@@ -555,7 +492,6 @@ static long long k_callee_arity(KValue callee) {
 static KValue k_call_ref_wide(KFnref* r, long long n, KValue* a) {
     typedef KValue V;
     r = k_ref_at(r, n);
-    if (r->builtin && k_any_failure((int)n, a)) return k_failed_of((int)n, a);
     switch (n) {
         case 5: return ((V(*)(V, V, V, V, V))r->fn)(a[0], a[1], a[2], a[3], a[4]);
         case 6: return ((V(*)(V, V, V, V, V, V))r->fn)(a[0], a[1], a[2], a[3], a[4], a[5]);
@@ -576,9 +512,7 @@ static KValue k_dispatch_n(KValue callee, long long n, KValue* args) {
     /* Past four the arguments come from a partial: a call site hands a value
        at most four, so a count this high is a partial's held arguments and
        its fresh ones together. A partial over a declared group of five or
-       more is held over the group's value, which names the group when it
-       turns down a failure, as k_call4 does. */
-    if (!k_not_failure(callee)) return callee;
+       more is held over the group's value. */
     if (callee.tag == K_CLOSURE) {
         KClosure* c = (KClosure*)(intptr_t)callee.payload;
         if (c->arity < 0) return k_partial_apply(c, n, args);
@@ -1215,7 +1149,6 @@ static __attribute__((noinline)) KValue k_list_put(KValue lv, KValue at, KValue 
 }
 
 KValue k_b_put_mut(KValue mv, KValue key, KValue val) {
-    if (__builtin_expect(!k_not_failure(mv) || !k_not_failure(key) || !k_not_failure(val), 0)) return k_failed3(mv, key, val);
     if (mv.tag == K_LIST) return k_list_put(mv, key, val, 1);
     if (mv.tag != K_MAP) k_die("put writes a map at a key or a list at a position");
     k_check_map_key(key);
@@ -1296,7 +1229,6 @@ KValue k_b_put_mut(KValue mv, KValue key, KValue val) {
 }
 
 KValue k_b_put(KValue mv, KValue key, KValue val) {
-    if (__builtin_expect(!k_not_failure(mv) || !k_not_failure(key) || !k_not_failure(val), 0)) return k_failed3(mv, key, val);
     if (mv.tag == K_LIST) return k_list_put(mv, key, val, 0);
     if (mv.tag != K_MAP) k_die("put writes a map at a key or a list at a position");
     k_check_map_key(key);
@@ -1354,7 +1286,6 @@ KValue k_b_put(KValue mv, KValue key, KValue val) {
    sorted, so the key is found by a search and the pairs either side of it go
    across in two copies. */
 KValue k_b_delete(KValue mv, KValue key) {
-    if (__builtin_expect(!k_not_failure(mv) || !k_not_failure(key), 0)) return k_failed2(mv, key);
     if (mv.tag != K_MAP) k_die("delete takes a map and a key");
     k_check_map_key(key);
     long long n;
@@ -1407,7 +1338,6 @@ static KValue* k_delete_restart(KMap* m, KValue key) {
    loop that drained a map by `delete` copied the whole map on every call:
    half of 20,000 keys took 27.9 billion instructions. */
 KValue k_b_delete_mut(KValue mv, KValue key) {
-    if (__builtin_expect(!k_not_failure(mv) || !k_not_failure(key), 0)) return k_failed2(mv, key);
     if (mv.tag != K_MAP) k_die("delete takes a map and a key");
     k_check_map_key(key);
     KMap* m = k_as_map(mv);
@@ -1433,7 +1363,6 @@ KValue k_b_delete_mut(KValue mv, KValue key) {
    a list by `list/to_list (list/drop xs 1)` built each rest a step record and
    an advanced cursor per element: 5,000 elements took 6.5 seconds. */
 KValue k_b_rest_from(KValue coll, KValue atv) {
-    if (__builtin_expect(!k_not_failure(coll) || !k_not_failure(atv), 0)) return k_failed2(coll, atv);
     if (coll.tag != K_LIST || atv.tag != K_INT || atv.payload < 1) return k_none();
     KList* l = k_as_list(coll);
     long long at = atv.payload;
@@ -1441,14 +1370,7 @@ KValue k_b_rest_from(KValue coll, KValue atv) {
     return k_mklist(l->len - at + 1, l->items + (at - 1));
 }
 
-/* A failing field is the rare arm of `entries`, and k_rec is a plain call
-   that would cost the hot arm its frame. */
-static __attribute__((noinline, cold, preserve_most)) KValue k_rec_cold(long long t, long long n, KValue* f) {
-    return k_rec(t, n, f);
-}
-
 K_DOORCC KValue k_b_entries(KValue mv) {
-    if (!k_not_failure(mv)) return mv;
     if (mv.tag != K_MAP) k_die("entries takes a map");
     KMap* m = k_as_map(mv);
     long long n;
@@ -1495,16 +1417,6 @@ K_DOORCC KValue k_b_entries(KValue mv) {
     for (long long i = 0; i < n; i++) {
         KValue key = s[i * 2];
         KValue val = s[i * 2 + 1];
-        if (__builtin_expect(!k_not_failure(key) || !k_not_failure(val), 0)) {
-            /* A failing field makes a record that is the failure, not a
-               record: the slot reserved for it above goes unused, and the
-               merge stays where every other construction site finds it. */
-            KValue fields[2];
-            fields[0] = key;
-            fields[1] = val;
-            items[i] = k_rec_cold(0, 2, fields);
-            continue;
-        }
         if (__builtin_expect(K_COUNTING && k_stats_on > 0, 0)) k_stat_sh_rec += (long long)slot;
         KRec* r = (KRec*)(block + slot * (size_t)i);
         r->type_id = 0;
@@ -1527,8 +1439,7 @@ K_DOORCC KValue k_b_entries(KValue mv) {
    sorted view, so position i of each is the pair at position i of `entries`.
    Each is one list and no record, which is the point of them: a walk that
    wants both sides indexes two lists instead of building and taking apart a
-   record per pair. A value may be a failure, the way an element of any list
-   may be; a key never is.
+   record per pair.
 
    The buffer and the list header come from one allocation, the way
    `entries` takes its records, buffer and header, unless the free list holds
@@ -1549,7 +1460,6 @@ static inline __attribute__((always_inline)) void k_column_into(KValue* items, K
 }
 
 static inline __attribute__((always_inline)) KValue k_map_column(KValue mv, int side, const char* refusal) {
-    if (!k_not_failure(mv)) return mv;
     if (mv.tag != K_MAP) k_die(refusal);
     KMap* m = k_as_map(mv);
     long long n;
@@ -1596,7 +1506,6 @@ KValue k_b_values(KValue mv) { return k_map_column(mv, 1, "values takes a map");
    building the two columns allocated a buffer for each per map. A position
    past either end answers none. */
 static KValue k_entry_at(KValue mv, KValue iv, int side, const char* refusal) {
-    if (!k_not_failure(mv) || !k_not_failure(iv)) return k_failed2(mv, iv);
     if (mv.tag != K_MAP || !K_IS_INT(iv)) k_die(refusal);
     if (iv.tag == K_BIG) return k_none();
     long long n;
@@ -1611,7 +1520,6 @@ static KValue k_entry_at(KValue mv, KValue iv, int side, const char* refusal) {
    so the encoder asks once per map and the analysis that scopes regions sees
    it there rather than at every pair. */
 KValue k_b_entry_count(KValue mv) {
-    if (!k_not_failure(mv)) return mv;
     if (mv.tag != K_MAP) k_die("entry_count takes a map");
     long long n;
     k_map_sorted(k_as_map(mv), &n);
@@ -1623,7 +1531,6 @@ KValue k_b_key_at(KValue mv, KValue iv) { return k_entry_at(mv, iv, 0, "key_at t
 KValue k_b_value_at(KValue mv, KValue iv) { return k_entry_at(mv, iv, 1, "value_at takes a map and a position"); }
 
 KValue k_b_columns(KValue mv, KValue* values) {
-    if (!k_not_failure(mv)) { *values = mv; return mv; }
     if (mv.tag != K_MAP) k_die("keys takes a map");
     KMap* m = k_as_map(mv);
     long long n;

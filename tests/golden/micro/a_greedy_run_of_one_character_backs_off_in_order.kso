@@ -11,26 +11,45 @@ import "std/regexp"
 fn shown none
   "none"
 
-fn shown (err reason)
-  "err {reason}"
-
 fn shown found
   "[{found}]"
 
 pub play =
   print "a+ab on aaab: {shown (regexp/find (regexp/to_pattern "a+ab") "aaab")}"
-  print "[ab]*b on abab: {shown (regexp/find (regexp/to_pattern "[ab]*b") "ababc")}"
-  print "x\{2,3}x on xxxxx: {shown (regexp/find (regexp/to_pattern "x\{2,3}x") "xxxxx")}"
-  print "x\{2,3}x on xx: {shown (regexp/find (regexp/to_pattern "x\{2,3}x") "xx")}"
-  print "a\{0,2}a on aaaa: {shown (regexp/find (regexp/to_pattern "a\{0,2}a") "aaaa")}"
-  print ".*c on ab\\ncd: {shown (regexp/find (regexp/to_pattern ".*c") "ab\ncd")}"
-  print "[^c]+c on xyzc: {shown (regexp/find (regexp/to_pattern "[^c]+c") "xyzcc")}"
-  print "[a-z]+zzq on abc: {shown (regexp/find (regexp/to_pattern "[a-z]+zzq") "abcabc")}"
+  print "[ab]*b on abab: {line0}"
+  print "x\{2,3}x on xxxxx: {line1}"
+  print "x\{2,3}x on xx: {line2}"
+  print "a\{0,2}a on aaaa: {line3}"
+  print ".*c on ab\\ncd: {line4}"
+  print "[^c]+c on xyzc: {line5}"
+  print "[a-z]+zzq on abc: {line6}"
   print "b* on aaa: {shown (regexp/find (regexp/to_pattern "b*") "aaa")}"
   print "(a+)(a) on aaaa: {regexp/groups (regexp/to_pattern "(a+)(a)") "aaaa"}"
-  print "(a*)b(a*) on aab: {regexp/groups (regexp/to_pattern "(a*)b(a*)") "aab"}"
-  print "[0-9]+$ on a12b34: {shown (regexp/find (regexp/to_pattern "[0-9]+$") "a12b34")}"
+  print "(a*)b(a*) on aab: {line7}"
+  print "[0-9]+$ on a12b34: {line8}"
   print "a+? on aaa: {shown (regexp/find (regexp/to_pattern "a+?") "aaa")}"
   print "a*?b on aab: {shown (regexp/find (regexp/to_pattern "a*?b") "aab")}"
-  print "(ab)+ on ababx: {shown (regexp/find (regexp/to_pattern "(ab)+") "ababx")}"
-  print "find_all [a-c]+ on abxbcya: {regexp/find_all (regexp/to_pattern "[a-c]+") "abxbcya"}"
+  print "(ab)+ on ababx: {line9}"
+  print "find_all [a-c]+ on abxbcya: {line10}"
+
+line0 = shown (regexp/find (regexp/to_pattern "[ab]*b") "ababc")
+
+line1 = shown (regexp/find (regexp/to_pattern "x\{2,3}x") "xxxxx")
+
+line2 = shown (regexp/find (regexp/to_pattern "x\{2,3}x") "xx")
+
+line3 = shown (regexp/find (regexp/to_pattern "a\{0,2}a") "aaaa")
+
+line4 = shown (regexp/find (regexp/to_pattern ".*c") "ab\ncd")
+
+line5 = shown (regexp/find (regexp/to_pattern "[^c]+c") "xyzcc")
+
+line6 = shown (regexp/find (regexp/to_pattern "[a-z]+zzq") "abcabc")
+
+line7 = regexp/groups (regexp/to_pattern "(a*)b(a*)") "aab"
+
+line8 = shown (regexp/find (regexp/to_pattern "[0-9]+$") "a12b34")
+
+line9 = shown (regexp/find (regexp/to_pattern "(ab)+") "ababx")
+
+line10 = regexp/find_all (regexp/to_pattern "[a-c]+") "abxbcya"

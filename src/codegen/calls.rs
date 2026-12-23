@@ -45,60 +45,22 @@ impl<'a> Backend<'a> {
                 f.record(&t, TOP);
                 return Ok(t.to_string());
             }
-            // a pipe hands its value on; a failure short-circuits before the
-            // call (no dispatch, no hop) on every engine
-            if f.set_of(&piped_value) & FAIL != 0 {
-                let ok = inline_not_failure(f, &piped_value);
-                // A record returned by value is three words, and the phi
-                // below joins `%KValue`s. The call takes it as it is, since
-                // the callee may take it by value too; the failure edge
-                // carries it boxed. mustache's `half 4 .> shown` handed the
-                // three words to the phi and clang refused the module.
-                let failed = match f.is_parsed(&piped_value) {
-                    true => f.box_parsed(&piped_value),
-                    false => piped_value.clone(),
-                };
-                let docall = f.label();
-                let merge = f.label();
-                let fail_from = f.cur_label.clone();
-                f.line_fmt(format_args!("br i1 {ok}, label %{docall}, label %{merge}"));
-                f.start_block(&docall);
-                let called = self.emit_call_rest(f, head, args, Some(piped_value.clone()), span)?;
-                let called = match f.is_parsed(&called) {
-                    true => f.box_parsed(&called),
-                    false => called,
-                };
-                let call_from = f.cur_label.clone();
-                f.line_fmt(format_args!("br label %{merge}"));
-                f.start_block(&merge);
-                let t = f.tmp();
-                f.line_fmt(format_args!(
-                    "{t} = phi %KValue [ {failed}, %{fail_from} ], [ {called}, %{call_from} ]"
-                ));
-                f.record(&t, f.set_of(&called) | (f.set_of(&piped_value) & FAIL));
-                return Ok(t.to_string());
-            }
-            // no description or failure can flow here: an ordinary call
+            // no description can flow here: an ordinary call
             return self.emit_call_rest(f, head, args, Some(piped_value), span);
         }
         self.emit_call_rest(f, head, args, None, span)
     }
 
-    /// The origin an err would carry had it been born inside the wrapper
-    /// rather than at this call site. Fusing past a wrapper skips the frame
-    /// whose file and line name the birthplace, and the oracle still calls it.
+    /// The site a death inside the wrapper names. Fusing past a wrapper skips
+    /// the frame whose file and line the oracle would report.
     fn forwarder_origin(&mut self, name: &str, arity: usize) -> Option<String> {
         let decl = self.decls_named(name).find(|d| d.params.len() == arity)?;
         let line = match decl.body.first()? {
             Stmt::Expr(Expr::App { span, .. }) => span.line,
             _ => return None,
         };
-        // The same two-halves literal `origin_arg` builds, and for the same
-        // reason: this stamps a wrapper's own frame on an err the builtin
-        // raised, so the package it names is the WRAPPER's, not the caller's.
-        let hako = crate::provenance::package_of(&decl.file);
         let prefix = format!("{} at {}", crate::ast::frame_name(&decl.name), decl.file);
-        let (interned, _) = self.intern(&format!("{hako}\0{prefix}:{line}\0"));
+        let (interned, _) = self.intern(&format!("{prefix}:{line}\0"));
         Some(format!("ptr @{interned}"))
     }
 
@@ -236,7 +198,7 @@ impl<'a> Backend<'a> {
         // closure and dispatching through k_callN. The fusion pass composes
         // adapter chains out of exactly these redexes, so without this step
         // a fused reducer pays two closures and two dynamic calls per
-        // element. Failing arguments short-circuit first, as k_callN would.
+        // element.
         if let Expr::Lambda { params, body, .. } = head {
             if params.len() == call_arity {
                 let mut vals: Vec<String> = Vec::new();
@@ -247,19 +209,6 @@ impl<'a> Backend<'a> {
                 }
                 for a in rest {
                     vals.push(self.emit_expr(f, a)?);
-                }
-                let mut bails: Vec<(String, String)> = Vec::new();
-                let merge = f.label();
-                for v in &vals {
-                    if f.set_of(v) & FAIL == 0 {
-                        continue;
-                    }
-                    let ok = inline_not_failure(f, v);
-                    let bail_from = f.cur_label.clone();
-                    let cont = f.label();
-                    f.line_fmt(format_args!("br i1 {ok}, label %{cont}, label %{merge}"));
-                    bails.push((v.clone(), bail_from));
-                    f.start_block(&cont);
                 }
                 let saved: Vec<(String, Option<String>)> =
                     params.iter().map(|(p, _)| (p.clone(), f.lookup(p))).collect();
@@ -275,22 +224,7 @@ impl<'a> Backend<'a> {
                         }
                     }
                 }
-                if bails.is_empty() {
-                    return Ok(out);
-                }
-                let out = self.as_value(f, &out);
-                let body_from = f.cur_label.clone();
-                let out_set = f.set_of(&out);
-                let fail_bits: Set = bails.iter().fold(0, |acc, (v, _)| acc | (f.set_of(v) & FAIL));
-                f.line_fmt(format_args!("br label %{merge}"));
-                f.start_block(&merge);
-                let t = f.tmp();
-                let mut sources: Vec<String> =
-                    bails.iter().map(|(v, from)| format!("[ {v}, %{from} ]")).collect();
-                sources.push(format!("[ {out}, %{body_from} ]"));
-                f.line_fmt(format_args!("{t} = phi %KValue {}", sources.join(", ")));
-                f.record(&t, out_set | fail_bits);
-                return Ok(t.to_string());
+                return Ok(out);
             }
         }
         let computed_head = match head {
@@ -412,14 +346,8 @@ impl<'a> Backend<'a> {
         let name: &str = name.strip_prefix("builtin_").unwrap_or(name);
 
         // Every builtin's count, before anything reads an argument by index.
-        // The block below emits `wrap_err` inline and takes `emitted[1]`, and
-        // the guard further down covers only the names this file emits a
-        // direct C call for — `wrap_err` is not one of them. So
-        // `print (wrap_err 1)` walked off the end of a one-element vector and
-        // aborted the process: exit 101 with a Rust backtrace, on a two-word
-        // program. The front door refuses that program now, and this stays
-        // because a backend that indexes an argument it never counted is one
-        // front-end regression from doing it again.
+        // The front door refuses a wrong count, and a backend that indexed an
+        // argument it never counted would abort on one that got past it.
         // A declaration of the same name is that declaration — the bail
         // further down says so, and this has to say it too, because it runs
         // first. lib/sha256 declares `bytes`, and a guard that skipped this
@@ -453,63 +381,28 @@ impl<'a> Backend<'a> {
                 *e = t.to_string();
             }
         }
-        if name == "err" {
-            let origin = self.origin_arg(f, span);
-            let t = f.tmp();
-            f.line_fmt(format_args!("{t} = call %KValue @k_err(%KValue {}, {origin})", emitted[0]));
-            f.record(&t, ERR);
-            return Ok(t.to_string());
-        }
-        // `rescue` and `annotate` are handed the site they were written at,
-        // like `err` and `wrap_err`: `annotate` because it raises an err of
-        // its own, `rescue` because its licence is foreign-only and the
-        // site's package is what the failure's raiser is compared against.
-        // The runtime wraps the callback in a closure holding both and hands
-        // the result to the one worded node.
-        if name == "rescue" || name == "annotate" {
-            let origin = self.origin_arg(f, span);
-            let t = f.tmp();
-            f.line_fmt(format_args!(
-                "{t} = call %KValue @k_b_{name}(%KValue {}, %KValue {}, {origin})",
-                emitted[0], emitted[1]
-            ));
-            f.record(&t, TOP);
-            return Ok(t.to_string());
-        }
-        if name == "wrap_err" {
-            let origin = self.origin_arg(f, span);
-            let t = f.tmp();
-            self.stamp_site(f, span);
-            f.line_fmt(format_args!(
-                "{t} = call %KValue @k_b_wrap_err(%KValue {}, %KValue {}, {origin})",
-                emitted[0], emitted[1]
-            ));
-            f.record(&t, ERR);
-            return Ok(t.to_string());
-        }
         if name == "print" {
             // a non-string argument renders through the same ambient
             // to_string dispatch interpolation uses, so user arms win
-            let arg = match f.set_of(&emitted[0]) & !FAIL & !STR {
+            let arg = match f.set_of(&emitted[0]) & !STR {
                 0 => emitted[0].clone(),
                 _ => {
                     let forced = self.maybe_force(f, emitted[0].clone());
-                    let may_be_err = f.set_of(&emitted[0]) & ERR != 0;
-                    let r = self.render_through_group(f, &forced, may_be_err);
-                    f.record(&r, STR | (f.set_of(&forced) & FAIL) | ERR);
+                    let r = self.render_through_group(f, &forced);
+                    f.record(&r, STR);
                     r
                 }
             };
             let t = f.tmp();
             f.line_fmt(format_args!("{t} = call %KValue @k_desc_print(%KValue {arg})"));
-            f.record(&t, DESC | (f.set_of(&arg) & FAIL));
+            f.record(&t, DESC);
             return Ok(t.to_string());
         }
         if name == "sleep" || name == "random" {
             let t = f.tmp();
             self.stamp_site(f, span);
             f.line_fmt(format_args!("{t} = call %KValue @k_desc_{name}(%KValue {})", emitted[0]));
-            f.record(&t, DESC | (f.set_of(&emitted[0]) & FAIL));
+            f.record(&t, DESC);
             return Ok(t.to_string());
         }
         if let Some(id) = self.constructs(name) {
@@ -566,8 +459,7 @@ impl<'a> Backend<'a> {
                     "{t} = call %KValue @k_rec(i64 {id}, i64 {n}, ptr {arr})"
                 )),
             }
-            let fails: Set = emitted.iter().fold(0, |acc, e| acc | (f.set_of(e) & FAIL));
-            f.record(&t, REC | fails);
+            f.record(&t, REC);
             return Ok(t.to_string());
         }
         // The arity has to match a real declaration. Matching on the name
@@ -668,9 +560,9 @@ impl<'a> Backend<'a> {
             let sym = if name == "push" && in_place {
                 // the twin claims the frontier slot itself; a grow, a full
                 // buffer or anything that is not a list falls to the C. An
-                // item the sets prove is no failure and no bignum skips the
+                // item the sets prove is no bignum skips the
                 // item test.
-                match f.set_of(&emitted[1]) & (FAIL | infer::BIG) == 0 {
+                match f.set_of(&emitted[1]) & infer::BIG == 0 {
                     true => "push_mut_known",
                     false => "push_mut_fast",
                 }
@@ -713,7 +605,7 @@ impl<'a> Backend<'a> {
                 bit_twin(name)
             } else if name == "slice" {
                 // the bytes arm is a header read and four compares, and the
-                // three failure guards plus two tag tests in front of it cost
+                // two tag tests in front of it cost
                 // more than the view it builds. The twin tests the tags and
                 // hands the arithmetic a pointer, a length and two integers.
                 "slice_fast"
@@ -734,7 +626,7 @@ impl<'a> Backend<'a> {
                 // nothing spills.
                 "find2_below_fast"
             } else if name == "number_span" {
-                // the scan is the work; the two failure guards and the two
+                // the scan is the work; the two
                 // tag tests in front of it were paid on every number a
                 // decode reads, 417,483 on the run program. The twin tests
                 // the tags and hands the scan a pointer, a length and a
@@ -778,13 +670,7 @@ impl<'a> Backend<'a> {
             }
             f.line_fmt(format_args!("{t} = call %KValue @k_b_{sym}({})", args_ir.join(", ")));
             let arg_sets: Vec<Set> = emitted.iter().map(|e| f.set_of(e)).collect();
-            // `join` answers the first item that fails, and a list literal is
-            // where an item can: inference admits it the same way.
-            let read = match name {
-                "join" if arg_sets[0] & LIST != 0 => self.inference.stored_fails,
-                _ => 0,
-            };
-            f.record(&t, infer::builtin_set(name, &arg_sets) | read);
+            f.record(&t, infer::builtin_set(name, &arg_sets));
             return Ok(t.to_string());
         }
         Err(format!("native backend: `{name}` is not yet supported"))
@@ -879,8 +765,7 @@ impl<'a> Backend<'a> {
         // content is a pointer and a length the accumulator's copy needs
         // anyway, so the fused door reads the range out of `cs` and never
         // boxes it. Same wrapper-spelling rule as the pair above: only the
-        // builtin spelling is fused, and `append` never gives birth to an err,
-        // so no origin has to move with it.
+        // builtin spelling is fused.
         if first.is_none() && args.len() == 2 && self.builtin_named(name, 2) == "append" {
             if let Expr::App { head: inner_head, args: inner_args, piped: false, .. } = &args[1] {
                 if let Expr::Ident(inner, _, _) = &**inner_head {
@@ -1043,7 +928,6 @@ impl<'a> Backend<'a> {
                     let t = f.tmp();
                     let rendered_set = match fuse_render {
                         true => {
-                            let fails = f.set_of(&value) & ERR;
                             let value = self.as_value(f, &value);
                             // only an accumulator that is not bytes stops the program
                             if f.set_of(&acc) != BYTES {
@@ -1053,7 +937,7 @@ impl<'a> Backend<'a> {
                                 "{t} = call %KValue @k_b_append_rendered(%KValue {acc}, %KValue {value}, i64 {})",
                                 i64::from(mutate)
                             ));
-                            STR | fails
+                            STR
                         }
                         false => {
                             // both operands are already emitted, so the call
@@ -1061,7 +945,7 @@ impl<'a> Backend<'a> {
                             // the byte twin, whose string arm copies inline.
                             // The first cut called k_b_append_mut instead and
                             // paid 22,789,710 in k_b_append_wide on runbench.
-                            let (rendered, fails) = self.render_interp(f, &value);
+                            let rendered = self.render_interp(f, &value);
                             let sym = match mutate {
                                 true => "k_b_append_mut_byte",
                                 false => "k_b_append_byte",
@@ -1070,7 +954,7 @@ impl<'a> Backend<'a> {
                             f.line_fmt(format_args!(
                                 "{t} = call %KValue @{sym}(%KValue {acc}, %KValue {rendered}, {site})"
                             ));
-                            STR | fails
+                            STR
                         }
                     };
                     f.record(&t, infer::builtin_set("append", &[f.set_of(&acc), rendered_set]));
@@ -1220,7 +1104,6 @@ impl<'a> Backend<'a> {
             }
         };
         self.left_library(f, from);
-        let fails: Set = emitted.iter().fold(0, |acc, e| acc | (f.set_of(e) & FAIL));
         let result = if region {
             let p = f.tmp();
             f.line_fmt(format_args!("{p} = call %KValue @k_region_pop(%KValue {t})"));
@@ -1244,7 +1127,7 @@ impl<'a> Backend<'a> {
         if let Some(ty) = self.escape.answers_built(name, n) {
             f.note_built(&result, self.escape.int_last(ty));
         }
-        let returned = self.group_return_set(name, n) | fails;
+        let returned = self.group_return_set(name, n);
         f.record(&result, returned);
         if callee_ret == "%KValue" && self.sub_parents.is_empty() {
             self.assume_tag(f, &result, returned);

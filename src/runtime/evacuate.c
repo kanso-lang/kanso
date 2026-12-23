@@ -81,6 +81,7 @@ static int k_interior_survives(KValue v, const void* p, KMark* m) {
            it, and a positive cap is what says so. Copying one would strip the
            cap and the next append would find a plain string where it left a
            builder. */
+        case K_REFUSED:
         case K_STR: {
             KStr* st = (KStr*)p;
             return st->cap > 0 || k_survives_x(st->data, m);
@@ -192,6 +193,7 @@ static size_t k_copy_size(KValue v, KMark* m) {
     if (k_copy_seen_check(p)) return 0;
     size_t n = 0;
     switch (v.tag) {
+        case K_REFUSED:
         case K_STR: {
             KStr* s = (KStr*)p;
             n += k_copy_size_ptr(s, sizeof(KStr), m);
@@ -264,15 +266,6 @@ static size_t k_copy_size(KValue v, KMark* m) {
             if (k_worth_sizing(d->y)) n += k_copy_size(d->y, m);
             break;
         }
-        case K_ERR:
-        case K_ERRV: {
-            KErrBox* e = (KErrBox*)p;
-            n += k_copy_size_ptr(e, sizeof(KErrBox), m);
-            n += k_copy_size(e->reason, m);
-            for (KHop* h = e->hops; h && !k_survives_x(h, m); h = h->prev)
-                n += k_copy_size_ptr(h, sizeof(KHop), m);
-            break;
-        }
         default: break;
     }
     return n;
@@ -292,6 +285,7 @@ static size_t k_copy_size(KValue v, KMark* m) {
 static size_t k_repair_size(KValue v, const void* p, KMark* m) {
     size_t n = 0;
     switch (v.tag) {
+        case K_REFUSED:
         case K_STR: {
             KStr* st = (KStr*)p;
             if (!k_survives_x(st->data, m)) n += k_copy_size_ptr(st->data, (size_t)st->len + 1, m);
@@ -586,6 +580,7 @@ static KValue k_deep_copy(KValue v, KCopy* cp) {
     }
     KValue out = v;
     switch (v.tag) {
+        case K_REFUSED:
         case K_STR: {
             KStr* s = (KStr*)p;
             KStr* ns = k_copy_alloc(cp, sizeof(KStr));
@@ -701,31 +696,6 @@ static KValue k_deep_copy(KValue v, KCopy* cp) {
             out.payload = k_ptr(nd);
             break;
         }
-        case K_ERR:
-        case K_ERRV: {
-            KErrBox* e = (KErrBox*)p;
-            KErrBox* ne = k_copy_alloc(cp, sizeof(KErrBox));
-            k_copy_map_put(p, ne);
-            ne->reason = k_deep_copy(e->reason, cp);
-            ne->origin = e->origin;
-            /* the copy allocator does not zero either, and an err that
-               survives an evacuation keeps what it was told and what it
-               wrapped */
-            ne->cause = e->cause;
-            ne->merged = e->merged;
-            ne->hako = e->hako;
-            KHop** tail = &ne->hops;
-            KHop* h = e->hops;
-            for (; h && !k_survives_x(h, cp->mark); h = h->prev) {
-                KHop* nh = k_copy_alloc(cp, sizeof(KHop));
-                nh->fn = h->fn;
-                *tail = nh;
-                tail = &nh->prev;
-            }
-            *tail = h;
-            out.payload = k_ptr(ne);
-            break;
-        }
         default: break;
     }
     return out;
@@ -742,6 +712,7 @@ static void k_repair_interior(KValue v, void* p, KCopy* cp) {
            deep walk comes here without asking it, and copying the storage
            into the arena would turn a builder into a plain string that the
            next append copies again. */
+        case K_REFUSED:
         case K_STR: {
             KStr* st = (KStr*)p;
             if (st->cap > 0 || k_survives_x(st->data, cp->mark)) break;

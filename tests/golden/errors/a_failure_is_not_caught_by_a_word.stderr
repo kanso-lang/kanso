@@ -1,0 +1,4 @@
+error[syntax]: there is no `.?`: what went wrong is a value, so hand the answer on with `.>` and give the function an arm for it
+  --> a_failure_is_not_caught_by_a_word.kso:8:32
+   8 | pub play = os/read_file "gone" .? missing
+                                      ^

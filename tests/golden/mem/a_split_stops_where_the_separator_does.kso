@@ -13,16 +13,12 @@ fn grow 0 acc
 fn grow n acc
   grow (n - 1) (text/append acc "xyz")
 
-# a split can fail, so its answer is dispatched on before it is read
-fn report (err e)
-  print "{e}"
-
 fn report pieces
   print "{length pieces} pieces, the last {width pieces[3]} long"
 
 # the split answers three pieces
 fn width none
-  err "the third piece answered none"
+  0
 
 fn width x
   length x

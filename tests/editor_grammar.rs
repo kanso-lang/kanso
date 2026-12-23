@@ -34,7 +34,6 @@ fn lexed(line: &str) -> Vec<Tok> {
 fn the_grammar_colours_every_name_in_scope_without_an_import() {
     let mut want: Vec<String> =
         kanso::check::AMBIENT.iter().filter(|w| **w != "if").map(|w| w.to_string()).collect();
-    want.push("err".to_string());
     want.sort();
     assert_eq!(words(&grammar(), "support.function.builtin.kanso"), want);
 }

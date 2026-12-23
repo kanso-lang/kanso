@@ -454,19 +454,6 @@ kept_box = row
 
 rows_d1zzzzzzy2 = list/concat rows_d1zzzzzzy3 [kept_box]
 
-# A runtime diagnostic names an err it was handed (2026-10-12). The mutation
-# renders it the way a program does, which hands the err back unrendered,
-# and native crashes and reports running out of stack.
-err_shown = row
-  "a diagnostic handed an unrendered err"
-  true
-  "cargo test --release --test golden runtime_corpus"
-  "specs (unit, golden, differential)"
-  (breaking "a_diagnostic_handed_an_unrendered_err")
-  release
-
-rows_d1zzzzzzyd = list/concat rows_d1zzzzzzy2 [err_shown]
-
 # A native build emits only the groups its entry reaches, the walk the tab
 # has made since 2026-10-08 (2026-10-09). The mutation empties the walk's
 # answer, every imported group is emitted and pruned afterwards, and the emit
@@ -479,7 +466,7 @@ native_reached = row
   (breaking "a_native_build_emits_every_group")
   release
 
-rows_d1zzzzzzy1 = list/concat rows_d1zzzzzzyd [native_reached]
+rows_d1zzzzzzy1 = list/concat rows_d1zzzzzzy2 [native_reached]
 
 # kanso test runs its tests on the deep thread `run --interp` uses, so a test
 # that recurses too far fails with the depth diagnostic and the rest still
@@ -1895,14 +1882,6 @@ index_unasked = row
 
 rows_dq74 = list/concat rows_dq73 [index_unasked]
 
-fused_boxed = row
-  "a folded lambda's record joined in registers"
-  true
-  "cargo test --release --test golden micro_corpus_agrees_across_engines"
-  "specs (unit, golden, differential)"
-  (breaking "a_fused_lambda_joins_a_record_in_registers")
-  release
-
 aside_field = row
   "a field read off another record's words"
   true
@@ -1919,7 +1898,7 @@ step_boxed = row
   (breaking "a_step_that_may_refuse_is_boxed")
   release
 
-rows_dq75 = list/concat rows_dq74 [fused_boxed aside_field step_boxed]
+rows_dq75 = list/concat rows_dq74 [aside_field step_boxed]
 
 cohort_whole = row
   "a cohort that counts a new block whole"
@@ -1947,4 +1926,16 @@ settled_walked = row
 
 rows_dq76 = list/concat rows_dq75 [cohort_whole lap_block settled_walked]
 
-rows_d = list/concat rows_dq76 [itself]
+# An owner's arm that would tie with one of the module's own stays out of the
+# group a value's arms travel into.
+travel_tie = row
+  "a traveling arm that ties with the module's own"
+  true
+  "cargo test --release --test an_import_stays_in_its_file"
+  "specs (unit, golden, differential)"
+  (breaking "a_traveling_arm_ties_with_the_modules_own")
+  no_setup
+
+rows_dq77 = list/concat rows_dq76 [travel_tie]
+
+rows_d = list/concat rows_dq77 [itself]

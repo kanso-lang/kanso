@@ -14,7 +14,7 @@ fn shown s
 
 # the whole of a string is inside it, so a none here is a bug
 fn whole none
-  err "the whole of a string answered none"
+  0
 
 fn whole s
   length s

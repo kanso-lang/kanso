@@ -120,7 +120,7 @@ fn lazy_where_a_list_goes(
     shadow: &dyn Fn(&str) -> bool,
     diags: &mut Vec<Diagnostic>,
 ) {
-    use crate::infer::{FAIL, REC};
+    use crate::infer::REC;
     let Expr::App { head, args, piped: false, .. } = e else { return };
     let Expr::Ident(name, _, _) = head.as_ref() else { return };
     // THE CHEAP TEST FIRST: an argument that calls a std/list group, read off
@@ -153,7 +153,7 @@ fn lazy_where_a_list_goes(
             continue;
         }
         let Some(&answers) = returns.get(&(maker.as_str(), inner_args.len())) else { continue };
-        if answers & !FAIL != REC {
+        if answers != REC {
             continue;
         }
         let want = describe_demand(demand);
@@ -183,7 +183,7 @@ fn string_where_a_list_goes(
     shadow: &dyn Fn(&str) -> bool,
     diags: &mut Vec<Diagnostic>,
 ) {
-    use crate::infer::{FAIL, STR};
+    use crate::infer::STR;
     let Expr::App { head, args, piped: false, .. } = e else { return };
     let Expr::Ident(name, _, _) = head.as_ref() else { return };
     if args.len() != 2 || shadow(name.as_str()) {
@@ -204,7 +204,7 @@ fn string_where_a_list_goes(
             Expr::App { head: inner, args: inner_args, piped: false, .. } => match inner.as_ref() {
                 Expr::Ident(maker, _, _) if !shadow(maker.as_str()) => returns
                     .get(&(maker.as_str(), inner_args.len()))
-                    .is_some_and(|answers| answers & !FAIL == STR),
+                    .is_some_and(|&answers| answers == STR),
                 _ => false,
             },
             _ => false,
@@ -236,7 +236,7 @@ fn list_where_a_map_goes(
     decl: &crate::ast::FnDecl,
     diags: &mut Vec<Diagnostic>,
 ) {
-    use crate::infer::{FAIL, LIST};
+    use crate::infer::LIST;
     let Expr::App { head, args, piped: false, .. } = e else { return };
     let Expr::Ident(name, _, _) = head.as_ref() else { return };
     // THE CHEAP TEST FIRST: the callee's last segment, compared in place.
@@ -271,7 +271,7 @@ fn list_where_a_map_goes(
         Expr::Ident(n, _, _) => list_names(decl).contains(&n.as_str()),
         Expr::App { head: inner, args: inner_args, piped: false, .. } => match inner.as_ref() {
             Expr::Ident(maker, _, _) => {
-                returns.get(&(maker.as_str(), inner_args.len())).is_some_and(|&s| s & !FAIL == LIST)
+                returns.get(&(maker.as_str(), inner_args.len())).is_some_and(|&s| s == LIST)
             }
             _ => false,
         },
@@ -308,8 +308,7 @@ fn answered_argument_at(
     if !args.iter().any(|a| matches!(a, Expr::App { piped: false, .. })) {
         return;
     }
-    // A field read is a getter whose arms do not say what it takes or
-    // answers: on an err it reads the err's own reason, cause or origin.
+    // A field read is a getter whose arms do not say what it takes.
     if crate::ast::getter_field(name).is_some() {
         return;
     }
@@ -336,7 +335,7 @@ fn answered_argument_at(
             continue;
         };
         // A thunk is forced before it is matched, so it is the value it forces to.
-        let Some(kind) = sole_kind(set & !crate::infer::FAIL & !crate::infer::THUNK) else {
+        let Some(kind) = sole_kind(set & !crate::infer::THUNK) else {
             continue;
         };
         // The group's arms, threaded through `next` from its first; the
@@ -444,10 +443,8 @@ fn list_names(decl: &crate::ast::FnDecl) -> Vec<&str> {
 /// `*`, `/` and `%` take numbers, and an operator arm routes only a record, so
 /// a string, a list or a map stops the run on every engine (ruled on #1975,
 /// "a run-time failure names the line it happened on"). The operand is known
-/// to be one only when it cannot hold an err, since an operator hands an err
-/// on rather than refusing it: a literal with nothing interpolated, or a call
-/// of such literals into a group whose every arm answers one and none fails.
-/// A group with no err arm hands an err argument on, so a call over a name is
+/// to be one when it is a literal with nothing interpolated, or a call of such
+/// literals into a group whose every arm answers one. A call over a name is
 /// left to the run, which names the line.
 fn wrong_kind_at_an_operator(
     e: &Expr,
@@ -456,7 +453,7 @@ fn wrong_kind_at_an_operator(
     diags: &mut Vec<Diagnostic>,
 ) {
     use crate::infer::{LIST, MAP, STR};
-    // written whole, with no part that could be an err
+    // written whole
     fn plain(e: &Expr) -> bool {
         match e {
             Expr::Int(..) | Expr::Float(..) => true,
@@ -775,29 +772,20 @@ fn outcome_at(
             for (pos, side) in [lhs, rhs].into_iter().enumerate() {
                 if let Some((what, _, way_out)) = untaken(op, *span, pos) {
                     let this = this(side, &what);
-                    refuse(
-                        format!("{this} and `{op}` does not take one — {way_out}"),
-                        side.span(),
-                    );
+                    refuse(format!("{this} and `{op}` does not take one — {way_out}"), side.span());
                 }
             }
         }
         Expr::Field { base, name, span } => {
             if let Some((what, _, way_out)) = untaken(name, *span, 0) {
                 let this = this(base, &what);
-                refuse(
-                    format!("{this}, which has no field `{name}` — {way_out}"),
-                    base.span(),
-                );
+                refuse(format!("{this}, which has no field `{name}` — {way_out}"), base.span());
             }
         }
         Expr::Index { base, span, .. } => {
             if let Some((what, _, way_out)) = untaken(crate::infer::INDEXED, *span, 0) {
                 let this = this(base, &what);
-                refuse(
-                    format!("{this}, which has nothing to index — {way_out}"),
-                    base.span(),
-                );
+                refuse(format!("{this}, which has nothing to index — {way_out}"), base.span());
             }
         }
         Expr::Join { lhs, rhs, .. } => {
@@ -863,7 +851,7 @@ fn check_after_infer<'p>(
     box_diags: &mut Vec<Diagnostic>,
     none_diags: &mut Vec<Diagnostic>,
 ) {
-    use crate::infer::{Set, DESC, FAIL, THUNK, TOP};
+    use crate::infer::{Set, DESC, THUNK, TOP};
     // ONE MAP. Every fact below is about a group, keyed by its name and
     // arity, so they are gathered in one pass and a call site reads them all
     // with one hash of the name (see `Group`). The member list threads each
@@ -943,9 +931,8 @@ fn check_after_infer<'p>(
         outcomes,
         told: &inference.told,
     };
-    // a failure is a box too, since `err` makes one (#2087)
-    let values = TOP & !FAIL & !THUNK & !DESC;
-    let boxed = |s: Set| s & (DESC | FAIL) != 0 && s & values == 0;
+    let values = TOP & !THUNK & !DESC;
+    let boxed = |s: Set| s & DESC != 0 && s & values == 0;
     // WHETHER ANY NAME IN THE PROGRAM COULD ANSWER A BOX. When none could, a
     // name and a call can never be one, so the two arms below that ask the
     // table answer no without asking -- and the binder set those arms consult
@@ -959,7 +946,7 @@ fn check_after_infer<'p>(
     // walk on `boxed` would hide every such group behind the short circuit.
     // Asking for the bit alone admits a superset of what `boxed` admits, so no
     // refusal is lost, and a program with no io at all still pays nothing.
-    let any_boxed = groups.values().any(|g| g.returns & (DESC | FAIL) != 0);
+    let any_boxed = groups.values().any(|g| g.returns & DESC != 0);
     // a name the declaration binds itself — a parameter, a binding, a
     // lambda's parameter — is that binding, whatever declaration shares
     // its spelling; `fn either ... args` reads its own list, not `os/args`
@@ -990,7 +977,7 @@ fn check_after_infer<'p>(
             Expr::App { head, args, piped: false, .. }
                 if args.len() == 1
                     && matches!(head.as_ref(), Expr::Ident(name, _, _)
-                        if name == "effect" || name == "print" || name == "err") =>
+                        if name == "effect" || name == "print") =>
             {
                 matches!(head.as_ref(), Expr::Ident(name, _, _) if !shadows(name.as_str()))
             }
@@ -1158,25 +1145,13 @@ fn check_after_infer<'p>(
     let boxed_group = |name: &str, arity: usize| tails.group(name, arity);
     // the builtins that read a value. The words take the box; `print` and an
     // interpolation render it; `is_desc` asks about it; `push` and `put`
-    // store it, which is holding; `err` and `wrap_err` carry it as a reason.
+    // store it, which is holding.
     // A std wrapper calls its builtin under the `builtin_` prefix, and a box a
     // program hands the wrapper reaches the builtin under that spelling.
     let reads_value = |name: &str| {
         let name = name.strip_prefix("builtin_").unwrap_or(name);
         BUILTINS.contains(&name)
-            && !matches!(
-                name,
-                "annotate"
-                    | "bind"
-                    | "rescue"
-                    | "print"
-                    | "is_desc"
-                    | "push"
-                    | "put"
-                    | "err"
-                    | "wrap_err"
-                    | "effect"
-            )
+            && !matches!(name, "bind" | "print" | "is_desc" | "push" | "put" | "effect")
     };
     let refuse = |diags: &mut Vec<Diagnostic>, who: &str, at: Span| {
         diags.push(Diagnostic::new(

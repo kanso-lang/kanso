@@ -12,7 +12,7 @@ fn walk s i n acc
 
 # `walk` stops at the subject's length
 fn width none
-  err "a character inside the subject answered none"
+  0
 
 fn width x
   length x

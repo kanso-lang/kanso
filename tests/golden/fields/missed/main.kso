@@ -1,0 +1,7 @@
+import "./lib"
+
+# The two words of a register-returned answer can hold a none, and the arm
+# that destructures a `pair` must not take one.
+made = lib/make 0
+
+print (lib/joined made)

@@ -25,11 +25,6 @@ pub homeless = "set HOME or KANSO_HAKO, so there is a place to keep a hako"
 pub fn at root name sha
   path/join root "{name}@{sha}"
 
-# a name that is not owner/repo has no url to clone from, and the failure is
-# the user's to read
-pub fn fetched _ _ _ _ (err why)
-  refused why
-
 # A tree already in the cache is the tree that sha names, so fetching again
 # would answer the same bytes at the cost of a network round trip.
 pub fn fetched root name tag sha from
@@ -54,4 +49,4 @@ fn stripped into
     .> (_ -> io/write "")
 
 fn unreachable p
-  err "cannot fetch: {p.stderr}"
+  refused "cannot fetch: {p.stderr}"

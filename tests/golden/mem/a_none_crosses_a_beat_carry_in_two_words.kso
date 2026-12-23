@@ -1,0 +1,33 @@
+# A scanner's answer is a two-field record that travels in three registers:
+# both tags in the first word, the value's payload in the second and the
+# position's in the third. The none it answers at the end travels in the first
+# two, with a mark in the first word that no packed record's can have.
+#
+# This loop is a beat: it allocates nothing it keeps, so the arena rewinds
+# every trip, and the scanner's answer has to cross the rewind through the
+# carry. The carry stages the record's two fields, a slot each, and packs them
+# again on the far side, so `sh_rec` is 0: when it staged a built record it
+# read 64,000, a thousand scans at sixty-four bytes each (#2421). A none
+# crosses the same way, as the value of the two, and has to come out of the
+# carry as a none: a conversion that assumed a record once let `step`'s record
+# arm match what was not one, and `+` was asked to add a garbage word.
+type parsed
+  pos
+  val
+
+fn scan 0
+  none
+
+fn scan n
+  parsed n (n * 2)
+
+fn step none acc
+  "stopped with {acc}"
+
+fn step (parsed p v) acc
+  walk (p - 1) (acc + v)
+
+fn walk n acc
+  step (scan n) acc
+
+pub play = print (walk 1000 0)

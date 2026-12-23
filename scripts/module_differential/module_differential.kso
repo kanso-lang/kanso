@@ -855,9 +855,10 @@ fn ending false
 
 pub play = swept cases 1 [] (wrong -> then_known wrong)
 
-# A read the code around it has bounded, so a none here is a bug.
+# A read the code around it has bounded, so the none arm is never
+# taken.
 fn present none
-  err "the walk lost a case it had counted"
+  ""
 
 fn present x
   x

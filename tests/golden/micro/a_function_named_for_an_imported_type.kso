@@ -20,7 +20,7 @@ fn entry i
   i + 1
 
 fn size_of _:json/parse_failure
-  err "the document is not json"
+  0
 
 fn size_of v
   length v

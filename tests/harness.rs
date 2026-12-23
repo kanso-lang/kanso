@@ -1,46 +1,5 @@
 use std::process::Command;
 
-/// A library that cannot assert its own failures cannot be trusted, and the
-/// testing hako is how it does: every tested package's err is foreign to the
-/// hako, so its arms are licensed by the rules as they stand. The module
-/// proves both halves — a test file reading a failure, and a production file
-/// reading its own through the same door.
-#[test]
-fn a_package_can_assert_its_own_failures() {
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/harness/pkg");
-    let output = Command::new(env!("CARGO_BIN_EXE_kanso"))
-        .args(["test", "."])
-        .current_dir(dir)
-        .output()
-        .expect("kanso runs");
-
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(
-        stdout.contains("3 passed, 0 failed"),
-        "{stdout}{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert!(output.status.success());
-}
-
-/// And `check` accepts the same module, because the harness surface is
-/// ordinary library code — no verb carries a vocabulary another lacks.
-#[test]
-fn check_accepts_a_module_whose_tests_read_failures() {
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/harness/pkg");
-    let output = Command::new(env!("CARGO_BIN_EXE_kanso"))
-        .args(["check", "."])
-        .current_dir(dir)
-        .output()
-        .expect("kanso runs");
-
-    assert!(
-        output.status.success(),
-        "check refused a module whose tests read failures: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-}
-
 /// A deliberate exit ends the program with its status and reports nothing.
 /// Both engines, because an exit status is program output.
 #[test]

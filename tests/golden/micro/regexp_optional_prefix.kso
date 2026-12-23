@@ -8,4 +8,6 @@ pub play = print "starred:  {regexp/find (regexp/to_pattern "a*b") "aab"}"
   .> (_ -> print "optional: {regexp/find (regexp/to_pattern "(a)?(b)") "ab"}")
   .> (_ -> print "both:     {regexp/groups (regexp/to_pattern "(a)?(b)") "ab"}")
   .> (_ -> print "skipped:  {regexp/groups (regexp/to_pattern "(a)?(b)") "b"}")
-  .> (_ -> print "anchored: {regexp/find (regexp/to_pattern "^(pub )?(fn) x") "fn x"}")
+  .> (_ -> print "anchored: {anchored}")
+
+anchored = regexp/find (regexp/to_pattern "^(pub )?(fn) x") "fn x"

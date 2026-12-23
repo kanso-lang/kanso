@@ -1,5 +1,7 @@
 import "./m"
+import "std/regexp"
 
 hit = m/hits? { "a":[1] } "a"
+a = regexp/to_pattern "a"
 
-print "{hit} {m/found? "a" "cat"} {m/whole "a" "a"}"
+print "{hit} {m/found? a "cat"} {m/whole a "a"}"

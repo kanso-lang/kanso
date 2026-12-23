@@ -5,7 +5,7 @@ impl<'a> Interp<'a> {
         match callee {
             Value::FnRef(name, at) => self.call_ref(&name, at, args, span, frame),
             Value::Closure(closure) => self.call_closure(&closure, args, span),
-            Value::TableFn(handle) => foreign_call(handle, args, span, false),
+            Value::TableFn(handle) => foreign_call(handle, args, span),
             Value::Partial(callee, supplied) => {
                 // `()` runs a partial rather than supplying more to it, so an
                 // empty argument list is the call form and never an
@@ -22,7 +22,6 @@ impl<'a> Interp<'a> {
                     }
                 }
             }
-            bad if is_failure(&bad) => Ok(bad),
             other => Err(RuntimeError {
                 at: None,
                 message: format!("`{}` is not callable", render(self, &other, false)),
@@ -50,7 +49,6 @@ impl<'a> Interp<'a> {
                 Callee::Constructor(ty) if ty.members.is_empty() => vec![ty.fields.len()],
                 Callee::Constructor(_) => Vec::new(),
                 Callee::EntryType => vec![self.entry_decl.fields.len()],
-                Callee::Err => vec![1],
                 // `if` is the one builtin the checker's table leaves out, since
                 // its count is checked where its branches are; held, it takes
                 // the condition and both branches like any call of it.
@@ -157,9 +155,6 @@ impl<'a> Interp<'a> {
                 ),
                 span,
             });
-        }
-        if args.iter().any(is_failure) {
-            return Ok(Flow::Done(merged_failures(&args)));
         }
         let mut env = closure.env.clone();
         for (name, value) in closure.params.iter().zip(args) {
@@ -271,14 +266,6 @@ impl<'a> Interp<'a> {
         span: Span,
         frame: &Frame,
     ) -> EvalResult {
-        if let Callee::Err = callee {
-            let [reason] = arity(args, name, span)?;
-            let reason = self.force_thunk(reason)?;
-            if is_failure(&reason) {
-                return Ok(reason);
-            }
-            return Ok(err_value(reason, origin_at(frame, span)));
-        }
         let constructed = match callee {
             Callee::EntryType => Some(&self.entry_decl),
             Callee::Constructor(ty) => Some(ty),
@@ -325,11 +312,8 @@ impl<'a> Interp<'a> {
 
     /// The ladder `call_named` used to walk, walked once per name per run.
     /// The arms are in the order they were in, because the order decides the
-    /// answer: `err` beats a type, and a type beats a group.
+    /// answer: a type beats a group.
     fn callee(&self, name: &str) -> Callee<'a> {
-        if name == "err" {
-            return Callee::Err;
-        }
         if name == "entry" {
             return Callee::EntryType;
         }
@@ -363,9 +347,6 @@ impl<'a> Interp<'a> {
                 });
             }
             let inner = args.into_iter().next().expect("one arg");
-            if is_failure(&inner) {
-                return Ok(inner);
-            }
             if !type_matches(parent, &inner) {
                 return Err(RuntimeError {
                     at: None,
@@ -388,9 +369,6 @@ impl<'a> Interp<'a> {
                 ),
                 span,
             });
-        }
-        if args.iter().any(is_failure) {
-            return Ok(merged_failures(&args));
         }
         for ((field, tys, _), arg) in ty.fields.iter().zip(&args) {
             if tys.len() >= 2 && !tys.iter().any(|t| type_matches(t, arg)) {
@@ -535,18 +513,6 @@ impl<'a> Interp<'a> {
         // after it was written in the body that handed it here.
         let mut caller = Caller::Outside;
         loop {
-            // The second hole in an err's infectiousness: a reader's getter
-            // answers the piece before any arm is tried, so an own-hako err
-            // and a foreign one read alike, and a getter arm never sees one.
-            if let Some(field) = crate::ast::err_reader(&name) {
-                if let [arg] = args.as_mut_slice() {
-                    let taken = std::mem::replace(arg, Value::NoneV);
-                    *arg = self.force_thunk(taken)?;
-                    if let Value::Unboxed(info) = arg {
-                        return Ok(err_read(info, field));
-                    }
-                }
-            }
             let args_len = args.len();
             // A position is scrutinized when any arity-matching arm inspects
             // it (anything but a bare Var/Wildcard); thunks force before
@@ -634,17 +600,15 @@ impl<'a> Interp<'a> {
             // frame's vector.
             let mut pair: [Bindings; 2] = [held_binds, Vec::new()];
             let mut best: Option<&FnDecl> = None;
-            // ONE ARM OF BARE NAMES HAS NOTHING TO CHOOSE. A name refuses a
-            // failure and takes anything else, so such an arm wins exactly
-            // when no argument is a failure, and with no rival its score is
+            // ONE ARM OF BARE NAMES HAS NOTHING TO CHOOSE. A name takes
+            // anything, so such an arm wins, and with no rival its score is
             // never read. Its bindings are the names in order, each holding
             // `none` until `bind_moved` puts the argument there, which is
             // what `match_params_into` would have pushed.
             let lone = match overloads.as_slice() {
                 [decl]
                     if decl.params.len() == args_len
-                        && decl.params.iter().all(|p| matches!(p, Pattern::Var(..)))
-                        && !args.iter().any(is_failure) =>
+                        && decl.params.iter().all(|p| matches!(p, Pattern::Var(..))) =>
                 {
                     Some(*decl)
                 }
@@ -809,86 +773,36 @@ impl<'a> Interp<'a> {
                     // a getter that matched nothing is a field error, in the
                     // reader's words: they wrote `x.name`, not `Get_name x`
                     let subject = args.first().cloned();
-                    return match args.into_iter().find(is_failure) {
-                        Some(bad) => Ok(hop(bad, &name)),
-                        None => Err(RuntimeError {
-                            at: match &caller {
-                                Caller::Outside => None,
-                                Caller::Decl(d) => origin_at(&self.frame_for(d), span).at,
-                                Caller::Lambda(c) => origin_at(&c.frame, span).at,
-                            },
-                            message: match (crate::ast::getter_field(&name), subject) {
-                                (Some(field), Some(Value::Record { ty, .. })) => {
-                                    format!("`{ty}` has no field `{field}`")
-                                }
-                                (Some(_), Some(value)) => format!(
-                                    "`.` reads a field of a record, not {}",
-                                    render(self, &value, true)
-                                ),
-                                _ => format!(
-                                    "no overload of `{}` matches these arguments",
-                                    crate::ast::spoken(&name)
-                                ),
-                            },
-                            span,
-                        }),
-                    };
+                    return Err(RuntimeError {
+                        at: match &caller {
+                            Caller::Outside => None,
+                            Caller::Decl(d) => place_at(&self.frame_for(d), span),
+                            Caller::Lambda(c) => place_at(&c.frame, span),
+                        },
+                        message: match (crate::ast::getter_field(&name), subject) {
+                            (Some(field), Some(Value::Record { ty, .. })) => {
+                                format!("`{ty}` has no field `{field}`")
+                            }
+                            (Some(_), Some(value)) => format!(
+                                "`.` reads a field of a record, not {}",
+                                render(self, &value, true)
+                            ),
+                            _ => format!(
+                                "no overload of `{}` matches these arguments",
+                                crate::ast::spoken(&name)
+                            ),
+                        },
+                        span,
+                    });
                 }
             }
         }
     }
 
-    /// What a worded chain step answers once its subject has settled. This
-    /// is the whole difference between the three: `bind` calls the callback
-    /// on a value and lets a failure past, `rescue` calls it on a failure and
-    /// lets a value past, and `annotate` reads the same channel as `rescue`
-    /// but re-wraps the answer as an err with the original as cause — which
-    /// is why it cannot resurrect, with nothing checking that it doesn't.
-    fn worded_step(
-        &self,
-        word: Word,
-        yielded: Value,
-        callee: &Value,
-        raised: &Raised,
-        span: Span,
-    ) -> EvalResult {
-        // A callback may answer a lazy binding it was handed, which is an
-        // effect to run only once forced.
-        let Value::ErrV(cause) = yielded.clone() else {
-            return match word {
-                Word::Bind => self.force_thunk(self.call_decided(callee, yielded, span)?),
-                Word::Rescue | Word::Annotate => Ok(yielded),
-            };
-        };
-        match word {
-            Word::Bind => Ok(yielded),
-            // The foreign-only licence, at the word. A rescue written in the
-            // package that raised the failure hands it on without entering
-            // the callback; a failure nobody can be held responsible for —
-            // no frame, or merged out of several — passes the test.
-            Word::Rescue if own_failure(&cause, raised) => Ok(yielded),
-            // the callback is handed the err out of its box, an ordinary
-            // value from here on (#2087)
-            Word::Rescue => {
-                self.force_thunk(self.call_decided(callee, Value::Unboxed(cause), span)?)
-            }
-            Word::Annotate => {
-                let told = self.call_decided(callee, Value::Unboxed(cause.clone()), span)?;
-                match self.force_thunk(told)? {
-                    // the callback failed on its own account, and that err
-                    // already carries what it was told; wrapping it again would
-                    // report the same failure twice
-                    answer if is_failure(&answer) => Ok(answer),
-                    reason => Ok(Value::ErrV(Rc::new(ErrInfo {
-                        reason,
-                        origin: raised.at.clone(),
-                        hako: raised.hako.clone(),
-                        hops: Vec::new(),
-                        cause: Some(cause),
-                        merged: false,
-                    }))),
-                }
-            }
-        }
+    /// What `.>` answers once its subject has settled: the function's answer.
+    /// It may hand back a lazy binding it was handed, which is an effect to
+    /// run only once forced.
+    fn bound(&self, yielded: Value, callee: &Value, span: Span) -> EvalResult {
+        self.force_thunk(self.call(callee.clone(), vec![yielded], span, &None)?)
     }
 }

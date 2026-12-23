@@ -146,13 +146,10 @@ pub enum Value {
     /// What a succeeded effect yields. `none` is absence and nothing else,
     /// so a print, a write or a sleep that finished answers this instead.
     Done,
-    /// A boxed failure: what `err` makes, or a failed effect. It passes every arm and every operator untouched until a
-    /// chain word opens its box or it reaches the endpoint.
-    ErrV(Rc<ErrInfo>),
-    /// An err taken out of its box by `rescue` or `annotate`'s callback. It
-    /// is an ordinary value: arms written `(err r)` take it, a catch-all
-    /// binds it, and `effect` puts it back in a box. Ruled on #2087.
-    Unboxed(Rc<ErrInfo>),
+    /// What an effect answers when the system would not do what it was asked:
+    /// the reason. `std/os` and `std/net` turn it into the types they declare,
+    /// with a `builtin_refused` pattern only the shipped library may write.
+    Refused(Text),
     List(Rc<Vec<Value>>),
     /// Byte data, as `text/bytes` and the scanner produce it. Distinct from
     /// a list of small ints on every engine: native has had the tag since it
@@ -258,19 +255,8 @@ pub enum Desc {
     Run(String, Vec<String>),
     Start(String, Vec<String>),
     Kill(i64),
-    /// The three worded chain steps of the 2026-08-26 gavel. Each runs its
-    /// subject and then decides which channel the callback sees: `bind` hands
-    /// over the value and lets a failure past untouched, `rescue` hands over
-    /// the err and lets a value past. `annotate` reads the same channel as
-    /// `rescue` and re-wraps whatever comes back, so it can say more about a
-    /// failure and can never clear one. `rescue` and `annotate` carry the site
-    /// they were written at: `annotate` because the err it builds is a raise,
-    /// and a raise records where it happened; `rescue` because its licence is
-    /// foreign-only, and the site's package is what the failure's raiser is
-    /// compared against.
+    /// `.>` on an effect: run it, then call the function on what it answered.
     Bind(Rc<Desc>, Value),
-    Rescue(Rc<Desc>, Value, Raised),
-    Annotate(Rc<Desc>, Value, Raised),
     Await(i64),
     Listen(i64),
     SocketPort(i64),
@@ -295,8 +281,8 @@ pub enum Desc {
     PoolTake(i64),
     PoolGive(i64, Value),
     Nil,
-    /// A box whose outcome is already known: the value, or the err, that
-    /// `effect v` was handed. The box is only ever explicit (ruled
+    /// A box whose outcome is already known: the value that `effect v` was
+    /// handed. The box is only ever explicit (ruled
     /// 2026-09-15), and this is the hand-applied one; nothing about it is
     /// deferred, so it holds its answer from the moment it is built and
     /// running it hands the answer over.
@@ -410,8 +396,7 @@ include!("eval/env.rs");
 pub struct RuntimeError {
     pub message: String,
     pub span: Span,
-    /// Where it happened, as "{fn} at {file}:{line}", the trace line an err
-    /// born there would carry. The innermost expression the failure passes
+    /// Where it happened, as "{fn} at {file}:{line}". The innermost expression the failure passes
     /// out of fills it in, since that expression's frame is the one whose
     /// file the span is in (ruled on #1975).
     pub at: Option<Rc<str>>,
@@ -471,11 +456,7 @@ impl Score {
 type EvalResult = Result<Value, RuntimeError>;
 
 /// Calling a closure that lives in another engine's table, by handle.
-/// Reaching a closure that belongs to another engine. The flag says which
-/// call rule to use: `false` guards the arguments against failure the way
-/// ordinary application does, `true` is the decided call the worded chain
-/// steps need — see `call_decided`.
-pub type ForeignCall = fn(u32, Vec<Value>, bool) -> EvalResult;
+pub type ForeignCall = fn(u32, Vec<Value>) -> EvalResult;
 
 /// What the browser answers when render reaches one of its cells. `None`
 /// where the handle names an ordinary function, which renders as one.
@@ -567,9 +548,9 @@ fn deferral_key(handle: u32) -> usize {
     ((handle as usize) << 1) | 1
 }
 
-fn foreign_call(handle: u32, args: Vec<Value>, span: Span, decided: bool) -> EvalResult {
+fn foreign_call(handle: u32, args: Vec<Value>, span: Span) -> EvalResult {
     match FOREIGN_CALL.with(|slot| *slot.borrow()) {
-        Some(call) => call(handle, args, decided),
+        Some(call) => call(handle, args),
         None => Err(RuntimeError {
             at: None,
             message: "a compiled closure escaped the engine that owns it".to_string(),
@@ -583,8 +564,8 @@ include!("eval/executor.rs");
 /// Call sites keyed as the linearity analysis keys them: file, line, column.
 type Sites = crate::hash::Set<(std::sync::Arc<str>, usize, usize)>;
 
-/// What a CALL on a name does. `call_named` asked `err`, then the types map,
-/// then the function map, on every call; `group_of` inside `eval_tail` probed
+/// What a CALL on a name does. `call_named` asked the types map, then the
+/// function map, on every call; `group_of` inside `eval_tail` probed
 /// the same two maps to decide one bit. Neither map changes during a run, so
 /// the answer is remembered the first time it is worked out -- the same
 /// bargain `Named` makes for what a name is WORTH, at the sites that ask what
@@ -595,7 +576,6 @@ type Sites = crate::hash::Set<(std::sync::Arc<str>, usize, usize)>;
 /// carrying both would size every row of both tables by the pair.
 #[derive(Clone)]
 enum Callee<'a> {
-    Err,
     /// `entry` names a declaration the interpreter owns rather than one the
     /// program holds, so it cannot be stored as a borrow of the program and
     /// gets an arm of its own.
@@ -705,7 +685,6 @@ pub struct Interp<'a> {
     pool_moved: Cell<bool>,
     /// Set when the scheduler found every fiber parked on a pool, and cleared
     /// by the next take or give that goes through.
-    pool_failing: Cell<bool>,
     /// The status a program ended itself with. Running `os/exit` sets it and
     /// answers an error, which is what unwinds the run, so an endpoint asks
     /// here before it reports one.
@@ -787,8 +766,8 @@ pub struct Interp<'a> {
     references: Cell<u32>,
     /// The frame of each declaration this run has ENTERED, at the
     /// declaration's place in `program.fns`; see `frame_for`. `frame_of`
-    /// formats a trace line and asks which package a file belongs to, for a
-    /// string only read when an err is raised, and the answer depends on the
+    /// formats a place and asks whether a file is a library's, for a string
+    /// only read when the program stops, and the answer depends on the
     /// declaration alone. As long as the furthest declaration entered.
     frames: RefCell<Vec<Frame>>,
     program: &'a Program,
@@ -887,7 +866,6 @@ impl<'a> Interp<'a> {
             entries_at: RefCell::new(None),
             pools: RefCell::new(Vec::new()),
             pool_moved: Cell::new(false),
-            pool_failing: Cell::new(false),
             exited: Cell::new(None),
             sock_waiting: Cell::new(false),
             sock_waits: Cell::new(0),
@@ -1041,7 +1019,6 @@ impl<'a> Interp<'a> {
             return match c {
                 Value::True => self.eval_tail(early, env, frame),
                 Value::False => self.eval_stmts_flow(rest, env, frame),
-                bad if is_failure(&bad) => Ok(Flow::Done(bad)),
                 other => match self.wrapped_condition(other, *span)? {
                     true => self.eval_tail(early, env, frame),
                     false => self.eval_stmts_flow(rest, env, frame),
@@ -1073,9 +1050,6 @@ impl<'a> Interp<'a> {
             // A lazy binding handed on unread arrives as its cell, and is an
             // effect only once forced, so the chain asks after forcing it.
             let piped_value = self.force_thunk(self.eval(&args[0], env, frame)?)?;
-            if is_failure(&piped_value) {
-                return Ok(Flow::Done(piped_value));
-            }
             if let Value::Desc(inner) = piped_value {
                 let mut body_args: Vec<Expr> = vec![Expr::Ident(
                     Name::new("__piped"),
@@ -1120,7 +1094,6 @@ impl<'a> Interp<'a> {
             return match cond {
                 Value::True => self.eval_tail(&args[1], env, frame),
                 Value::False => self.eval_tail(&args[2], env, frame),
-                bad if is_failure(&bad) => Ok(Flow::Done(bad)),
                 other => match self.wrapped_condition(other, *span)? {
                     true => self.eval_tail(&args[1], env, frame),
                     false => self.eval_tail(&args[2], env, frame),
@@ -1160,7 +1133,7 @@ impl<'a> Interp<'a> {
         self.fns
             .get(name.as_str())
             .and_then(|group| group.first())
-            .is_some_and(|d| crate::provenance::is_library_file(&d.file))
+            .is_some_and(|d| crate::library::is_library_file(&d.file))
     }
 
     /// Whether a tail call from `frame` crosses from the program into the
@@ -1425,9 +1398,6 @@ impl<'a> Interp<'a> {
             Expr::Int(n, _) => Ok(Value::int(n)),
             Expr::Upcast { expr: inner, ty, span } => {
                 let v = self.force_thunk(self.eval(inner, env, frame)?)?;
-                if is_failure(&v) {
-                    return Ok(v);
-                }
                 let mut cur = v;
                 loop {
                     if type_matches_exact(ty, &cur) {
@@ -1455,9 +1425,6 @@ impl<'a> Interp<'a> {
                 for (key_expr, value_expr) in pairs {
                     let key = self.eval(key_expr, env, frame)?;
                     let value = self.eval(value_expr, env, frame)?;
-                    if is_failure(&key) {
-                        return Ok(key);
-                    }
                     let key = map_key(key, *span)?;
                     entries.insert(key, value);
                 }
@@ -1478,9 +1445,6 @@ impl<'a> Interp<'a> {
             }
             Expr::Field { base, name, span } => {
                 let value = self.eval(base, env, frame)?;
-                if is_failure(&value) {
-                    return Ok(value);
-                }
                 // a getter is a constructor pattern, so it reads through a
                 // subtype for the same reason one matches
                 let value = match value {
@@ -1519,23 +1483,14 @@ impl<'a> Interp<'a> {
             Expr::App { head, args, span, .. } if matches!(head.as_ref(), Expr::Partial(..)) => {
                 let Expr::Partial(name, name_span) = head.as_ref() else { unreachable!() };
                 let callee = self.eval_ident(name, *name_span, env)?;
-                if is_failure(&callee) {
-                    return Ok(callee);
-                }
                 let supplied =
                     args.iter().map(|a| self.eval(a, env, frame)).collect::<Result<Vec<_>, _>>()?;
-                if let Some(bad) = supplied.iter().find(|v| is_failure(v)) {
-                    return Ok(bad.clone());
-                }
                 let _ = span;
                 Ok(Value::Partial(Rc::new(callee), Rc::new(supplied)))
             }
             Expr::App { head, args, span, piped } => {
                 if *piped && !args.is_empty() {
                     let piped_value = self.force_thunk(self.eval(&args[0], env, frame)?)?;
-                    if is_failure(&piped_value) {
-                        return Ok(piped_value);
-                    }
                     if let Value::Desc(inner) = piped_value {
                         let mut body_args: Vec<Expr> = vec![Expr::Ident(
                             Name::new("__piped"),
@@ -1586,14 +1541,12 @@ impl<'a> Interp<'a> {
                 //
                 // `force` matches what `builtin_if` did: it opens a nullary
                 // closure and then reaches through a thunk, so `force_thunk` on
-                // the branch is the second half of that. A failure VALUE is
-                // still the answer rather than a fault, as it was there.
+                // the branch is the second half of that.
                 if matches!(&callee, Value::FnRef(n, _) if &**n == "if") && args.len() == 3 {
                     let cond = self.force(self.eval(&args[0], env, frame)?)?;
                     return match cond {
                         Value::True => self.force_thunk(self.eval(&args[1], env, frame)?),
                         Value::False => self.force_thunk(self.eval(&args[2], env, frame)?),
-                        bad if is_failure(&bad) => Ok(bad),
                         other => match self.wrapped_condition(other, *span)? {
                             true => self.force_thunk(self.eval(&args[1], env, frame)?),
                             false => self.force_thunk(self.eval(&args[2], env, frame)?),
@@ -1656,7 +1609,6 @@ impl<'a> Interp<'a> {
                 match c {
                     Value::True => self.eval(early, env, frame),
                     Value::False => self.eval_stmts(rest, env, frame),
-                    bad if is_failure(&bad) => Ok(bad),
                     other => match self.wrapped_condition(other, *span)? {
                         true => self.eval(early, env, frame),
                         false => self.eval_stmts(rest, env, frame),
@@ -1911,7 +1863,6 @@ impl<'a> Interp<'a> {
             "done" => Ok(Named::Done),
             _ if self.fns.contains_key(name)
                 || self.types.contains_key(name)
-                || name == "err"
                 || crate::check::BUILTINS.contains(&name)
                 || name
                     .strip_prefix("builtin_")
@@ -1940,38 +1891,28 @@ impl<'a> Interp<'a> {
             }
         }
         let mut out = String::new();
-        self.render_parts(parts, env, frame, &mut out).map(|failed| match failed {
-            Some(err) => err,
-            None => Value::Str(Text::from(out)),
-        })
+        self.render_parts(parts, env, frame, &mut out)?;
+        Ok(Value::Str(Text::from(out)))
     }
 
-    /// Each part rendered onto `out`, or the err a part answered.
+    /// Each part rendered onto `out`.
     fn render_parts(
         &self,
         parts: &[TemplatePart],
         env: &Option<Rc<Env>>,
         frame: &Frame,
         out: &mut String,
-    ) -> Result<Option<Value>, RuntimeError> {
+    ) -> Result<(), RuntimeError> {
         for part in parts {
             match part {
                 TemplatePart::Lit(s) => out.push_str(s),
                 TemplatePart::Interp(expr) => {
                     let value = self.force_thunk(self.eval(expr, env, frame)?)?;
-                    // an err propagates (the whole string returns the err); a
-                    // none is a value and renders its sentinel
-                    if matches!(value, Value::ErrV(_)) {
-                        return Ok(Some(value));
-                    }
-                    match self.render_interpolated(value)? {
-                        Ok(rendered) => out.push_str(&rendered),
-                        Err(err) => return Ok(Some(err)),
-                    }
+                    out.push_str(&self.render_interpolated(value)?);
                 }
             }
         }
-        Ok(None)
+        Ok(())
     }
 
     /// `"{s}..."` where `linear::string_builders` proved nothing reads `s`
@@ -2000,9 +1941,7 @@ impl<'a> Interp<'a> {
         // The rest first: a later piece may read `s` as well, `"{s}{s}"`, and
         // has to read the whole of it.
         let mut tail = String::new();
-        if let Some(err) = self.render_parts(rest, env, frame, &mut tail)? {
-            return Ok(Some(err));
-        }
+        self.render_parts(rest, env, frame, &mut tail)?;
         // SAFETY: as `written_in_place`. The analysis proved no later read of
         // the binding exists, and nothing else refers into the slot across
         // the replace. A string some other holder shares is copied once by
@@ -2017,35 +1956,6 @@ impl<'a> Interp<'a> {
 include!("eval/calls.rs");
 
 impl<'a> Interp<'a> {
-    /// Ordinary application without its argument guard, for the callers that
-    /// have already decided about the argument themselves.
-    ///
-    /// `rescue` and `annotate` are two: a failure handed to a lambda
-    /// propagates instead of entering the body, which is what threads failures
-    /// through a chain for free, and they are the steps that must get past it.
-    /// A group needs no help; dispatch already routes an err to the arm
-    /// written for it.
-    ///
-    /// `bind` is the third, and it is there because the guard is redundant
-    /// rather than in the way: the chain step has already tested the yielded
-    /// value for failure — that test IS the difference between the worded
-    /// steps — so `call_closure`'s copy is work nobody needs. The C twin
-    /// carries the same name and the same two reasons.
-    fn call_decided(&self, callee: &Value, arg: Value, span: Span) -> EvalResult {
-        match callee {
-            Value::Closure(c) if c.params.len() == 1 => {
-                let env = bind(c.env.clone(), c.params[0].clone(), arg);
-                self.eval(&c.body, &env, &c.frame).map_err(|e| placed(e, &c.frame))
-            }
-            // a callback compiled into another engine's table. Without this
-            // arm the argument goes through that engine's guarded call and a
-            // failure comes straight back, so a rescue scheduled as a green
-            // thread would skip its callback — which is what the page did.
-            Value::TableFn(handle) => foreign_call(*handle, vec![arg], span, true),
-            other => self.call(other.clone(), vec![arg], span, &None),
-        }
-    }
-
     /// Whether the linearity analysis proved this call site extends a
     /// container nothing else will read.
     ///
@@ -2228,7 +2138,6 @@ impl<'a> Interp<'a> {
         match cond {
             Value::True => self.force(then_branch),
             Value::False => self.force(else_branch),
-            bad if is_failure(&bad) => Ok(bad),
             other => match self.wrapped_condition(other, span)? {
                 true => self.force(then_branch),
                 false => self.force(else_branch),
@@ -2239,9 +2148,8 @@ impl<'a> Interp<'a> {
     /// One rendering rule for every engine's template path: records, none,
     /// and io route through the ambient render/to_string group so user arms
     /// win; primitives keep the direct renderer (coherence licenses it — no
-    /// arm can exist for them). The outer Err is a runtime fault; the inner
-    /// Err is an err value the whole template must return.
-    pub fn render_interpolated(&self, value: Value) -> Result<Result<String, Value>, RuntimeError> {
+    /// arm can exist for them).
+    pub fn render_interpolated(&self, value: Value) -> Result<String, RuntimeError> {
         let rendered = match (&value, self.fns.get("render/to_string")) {
             // a subtype is user-owned, so an arm can exist for it — the
             // coherence licence that keeps primitives on the direct path
@@ -2257,9 +2165,6 @@ impl<'a> Interp<'a> {
                 let overloads = overloads.clone();
                 let result =
                     self.dispatch("render/to_string", &overloads, vec![value], Span::at(0, 0))?;
-                if matches!(result, Value::ErrV(_)) {
-                    return Ok(Err(result));
-                }
                 match result {
                     Value::Str(s) => s.into_string(),
                     other => render(self, &other, false),
@@ -2267,7 +2172,7 @@ impl<'a> Interp<'a> {
             }
             _ => render(self, &value, false),
         };
-        Ok(Ok(rendered))
+        Ok(rendered)
     }
 
     fn force(&self, value: Value) -> EvalResult {
@@ -2293,8 +2198,7 @@ impl<'a> Interp<'a> {
     /// A list only stores what it is given, so an element naming a constant
     /// still being computed waits rather than demanding a value that does not
     /// exist yet.
-    /// Runs a tie's maker over its keys and answers the map of what it made,
-    /// or the first failure a maker answered.
+    /// Runs a tie's maker over its keys and answers the map of what it made.
     fn make_tied(
         &self,
         serial: i64,
@@ -2309,9 +2213,6 @@ impl<'a> Interp<'a> {
             let r = Value::Partial(Rc::new(Value::unnumbered("builtin_tie_ref")), Rc::new(held));
             let node = self.call(maker.clone(), vec![key.clone(), r], span, frame)?;
             let node = self.force_thunk(node)?;
-            if is_failure(&node) {
-                return Ok(node);
-            }
             nodes.insert(map_key(key.clone(), span)?, node);
         }
         Ok(Value::Map(Rc::new(nodes)))
@@ -2422,7 +2323,10 @@ impl<'a> Interp<'a> {
         if !ignored {
             return None;
         }
-        match self.call_decided(callee, Value::Done, Span::at(0, 0)).and_then(|v| self.demand(&v)) {
+        match self
+            .call(callee.clone(), vec![Value::Done], Span::at(0, 0), &None)
+            .and_then(|v| self.demand(&v))
+        {
             Ok(Value::Desc(d)) => Some(d),
             _ => None,
         }
@@ -2480,18 +2384,14 @@ fn pending_knot(value: &Value) -> bool {
     matches!(&*cell.borrow(), ThunkState::Blackhole)
 }
 
-/// A bitwise operand. Failures travel through as themselves, the way every
-/// builtin lets them; anything else is the type complaint native prints, in
-/// the same words. Bits are counted over a machine word, so a bignum is
-/// refused on every engine.
-fn whole(v: Value, name: &str, span: Span) -> Result<Result<i64, Value>, RuntimeError> {
-    if is_failure(&v) {
-        return Ok(Err(v));
-    }
+/// A bitwise operand. Anything but an int is the type complaint native
+/// prints, in the same words. Bits are counted over a machine word, so a
+/// bignum is refused on every engine.
+fn whole(v: Value, name: &str, span: Span) -> Result<i64, RuntimeError> {
     let said = spelled(name);
     match &v {
         Value::Int(n) => match n.to_i64() {
-            Some(w) => Ok(Ok(w)),
+            Some(w) => Ok(w),
             None => Err(RuntimeError {
                 at: None,
                 message: format!("{said} takes whole numbers that fit 64 bits"),
@@ -2511,17 +2411,6 @@ fn spelled(name: &str) -> &str {
     name.strip_prefix("bit_").unwrap_or(name)
 }
 
-/// The name of a chain word, or nothing. One table so the builtin, the
-/// checker's ambient list and a reader all read the same three.
-pub fn chain_word(name: &str) -> Option<Word> {
-    match name {
-        "bind" => Some(Word::Bind),
-        "rescue" => Some(Word::Rescue),
-        "annotate" => Some(Word::Annotate),
-        _ => None,
-    }
-}
-
 fn arity<const N: usize>(
     args: Vec<Value>,
     name: &str,
@@ -2534,20 +2423,6 @@ fn arity<const N: usize>(
             message: format!("`{name}` takes {N} argument(s), got {}", actual.len()),
             span,
         }),
-    }
-}
-
-/// Whether a failure was raised by the package a rescue is written in. The
-/// 2026-09-15 ruling made a bare err data — an `(err _)` arm matches it
-/// anywhere — and kept the 2026-08-29 gavel's foreign-only rescue licence,
-/// so the one place provenance is still asked is the word. `None` on either
-/// side always passes: an err with no frame (the wasm host) or merged out of
-/// several belongs to no single package, and a site with no frame holds
-/// nobody responsible.
-fn own_failure(cause: &ErrInfo, site: &Raised) -> bool {
-    match (&cause.hako, &site.hako) {
-        (Some(raiser), Some(here)) => raiser == here,
-        _ => false,
     }
 }
 
@@ -2595,12 +2470,6 @@ fn taken_to_grow<T: Clone>(rc: Rc<Vec<T>>, extra: usize) -> Vec<T> {
 include!("eval/patterns.rs");
 
 pub fn index_value(container: Value, index: Value, span: Span) -> EvalResult {
-    if is_failure(&container) {
-        return Ok(container);
-    }
-    if is_failure(&index) {
-        return Ok(index);
-    }
     match (&container, &index) {
         (Value::List(items), Value::Int(i)) => {
             let idx = usize::try_from(i).ok();
@@ -2677,14 +2546,8 @@ fn map_key(value: Value, span: Span) -> Result<MapKey, RuntimeError> {
     }
 }
 
-pub fn is_failure(value: &Value) -> bool {
-    matches!(value, Value::ErrV(_))
-}
-
 /// Whether an operand sends an operator to its user arms. A record does, and
 /// so does a subtype of one, which is the same value wearing a narrower name.
-/// An err does not: it carries the operation's failure past the operator
-/// rather than answering it.
 pub fn routes_to_arms(value: &Value) -> bool {
     match value {
         Value::Record { .. } => true,
@@ -2734,8 +2597,7 @@ fn type_match_depth(ty: &str, arg: &Value) -> Option<u8> {
         return type_match_depth(ty, inner).map(|d| d.saturating_add(1));
     }
     if crate::ast::is_effect_type(ty) {
-        // `err` makes a box (#2087), so a failure is one as much as an io is
-        return matches!(arg, Value::Desc(_) | Value::ErrV(_)).then_some(0);
+        return matches!(arg, Value::Desc(_)).then_some(0);
     }
     if ty.ends_with("[]") {
         return matches!(arg, Value::List(_)).then_some(0);
@@ -2745,11 +2607,6 @@ fn type_match_depth(ty: &str, arg: &Value) -> Option<u8> {
     }
     let ok = match (ty, arg) {
         ("some", Value::NoneV) => false,
-        // a failure is not "some value", it is the absence of one. Answering
-        // true here made `_:some` an unmarked rescue: an arm that names no
-        // err at all took a foreign failure and returned whatever it liked,
-        // which is the one door the two-universe rule exists to watch.
-        ("some", Value::ErrV(_)) => false,
         ("some", _) => true,
         ("int", Value::Int(_)) => true,
         ("float64", Value::Float(_)) => true,
@@ -2759,7 +2616,7 @@ fn type_match_depth(ty: &str, arg: &Value) -> Option<u8> {
         ("false", Value::False) => true,
         ("none", Value::NoneV) => true,
         ("done", Value::Done) => true,
-        ("err", Value::Unboxed(_)) => true,
+        (crate::ast::REFUSED, Value::Refused(_)) => true,
         (name, Value::Record { ty, .. }) => name == &**ty,
         _ => false,
     };
@@ -2869,31 +2726,5 @@ mod tests {
         let value = run_main("main = 1 + 2\n");
 
         assert!(matches!(value, Value::Int(ref n) if *n == num_bigint::BigInt::from(3)));
-    }
-
-    #[test]
-    fn err_propagates_through_a_generic_function_unhandled() {
-        // Raised rather than divided: division by zero answers a math failure
-        // value now, and a generic function is meant to pass it through the
-        // way it passes anything else. What this pins is the err path.
-        let source = "fn double x\n  x * 2\n\nmain = double (err \"no\")\n";
-
-        assert!(matches!(run_main(source), Value::ErrV(_)));
-    }
-
-    #[test]
-    fn errs_carry_their_origin_and_dispatcher_hops() {
-        let source = "fn grade outcome\n  \"grade {outcome}\"\n\nmain = grade (err \"no\")\n";
-        let program = crate::compile("spec.kso", source, false).expect("compiles");
-        let interp = Interp::new(&program);
-        let value = interp
-            .run_named("main")
-            .expect("a constant named main")
-            .map_err(|e| e.message)
-            .expect("runs");
-
-        let Value::ErrV(info) = value else { panic!("expected an err") };
-        assert_eq!(info.origin.as_deref(), Some("main at spec.kso:4"));
-        assert_eq!(info.hops.iter().map(|h| &**h).collect::<Vec<_>>(), ["grade"]);
     }
 }

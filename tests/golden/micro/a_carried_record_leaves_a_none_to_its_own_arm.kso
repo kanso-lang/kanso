@@ -1,0 +1,27 @@
+# A record small enough to travel in registers shares those words with a
+# value that is not the record.
+#
+# `read` hands back a `step` in two words, or a none in two words marked as
+# standing aside. `take`'s record arm ignores the value field, so nothing
+# after the pattern would notice a none let through as a step: it would print
+# a position read out of the none's own words.
+type step
+  at
+  got
+
+fn read 0
+  none
+
+fn read n
+  step n (n * 2)
+
+fn take none
+  "nothing to read"
+
+fn take (step p _)
+  "read up to {p}"
+
+fn go n
+  take (read n)
+
+pub play = print "{go 3}" .> (_ -> print (go 0))

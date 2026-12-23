@@ -4,9 +4,7 @@
 # the two could part: a short read that answers a kept constant, a guard
 # that answers early, a field read off a bound name, the record handed
 # whole to a function and kept in a list, a string carried round a loop
-# that rewinds, a position too wide for a word, and a failure where the
-# record was expected.
-import "std/testing"
+# that rewinds, and a position too wide for a word.
 import "std/text"
 
 type read
@@ -40,15 +38,6 @@ fn cut s from to
 
 fn spaced? s to
   to > length s or text/slice s to to == " "
-
-fn strict bs p
-  must bs[p] p
-
-fn must none _
-  err "past the end"
-
-fn must b p
-  read b (p + 1)
 
 fn far n
   read "far" (n + 1)
@@ -96,20 +85,6 @@ fn kept bs p
   r = at bs p
   [r r]
 
-fn reasoned bs p
-  r = strict bs p
-  "{shown r.value} then {r.next}"
-
-fn strictly _ _ 0 acc
-  acc
-
-fn strictly bs p n acc
-  r = strict bs p
-  strictly bs r.next (n - 1) (acc + worth r.value)
-
-fn report reason
-  "failed: {reason}"
-
 fn octets none
   text/bytes ""
 
@@ -124,10 +99,6 @@ told =
   b = "{both bs 1} | {both bs 2} | {both bs 5} | {both bs 6}"
   c = "{whole (at bs 4)} {whole (at bs 9)} {length (kept bs 1)}"
   d = "{words s 1 9 ""} | {e.value} {e.next}"
-  g = reasoned bs 2
-  h = testing/when_failed (reasoned bs 6) report
-  i = strictly bs 1 5 0
-  j = testing/when_failed (strictly bs 1 9 0) report
-  "{a}\n{b}\n{c}\n{d}\n{g} | {h}\n{i} | {j}"
+  "{a}\n{b}\n{c}\n{d}"
 
 pub play = print told

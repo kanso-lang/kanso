@@ -1,0 +1,5 @@
+# `.!` put a sentence in front of a failure in a chain. A failure is a value of
+# a type its owner names now, and an arm says what it likes about it.
+import "std/os"
+
+pub play = os/read_file "gone" .! "reading the notes"

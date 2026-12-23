@@ -27,7 +27,9 @@ pub const FLOAT: Set = 1 << 1;
 pub const TRUE: Set = 1 << 2;
 pub const FALSE: Set = 1 << 3;
 pub const NONE: Set = 1 << 4;
-pub const ERR: Set = 1 << 5;
+/// What an effect of the system's hands over when the system would not do it:
+/// the bare reason, which a shipped arm names (#2570). Only `std/` sees one.
+pub const REFUSED: Set = 1 << 5;
 pub const STR: Set = 1 << 6;
 pub const REC: Set = 1 << 7;
 pub const DESC: Set = 1 << 8;
@@ -47,9 +49,6 @@ pub const DONE: Set = 1 << 14;
 pub const BIG: Set = 1 << 16;
 /// Every int, of either kind: what an `int` annotation admits.
 pub const ANY_INT: Set = INT | BIG;
-/// An err out of its box (#2087): what a rescue or an annotate hands its
-/// callback, an ordinary value that `(err r)` arms take. ERR is the box.
-pub const UNBOXED: Set = 1 << 17;
 /// Beside `NONE`, where the none is known to have come from somewhere: a read
 /// nothing bounds, a conversion that can miss, an unset variable. `NONE`
 /// alone may only mean that inference does not know, since `TOP` holds it, so
@@ -75,11 +74,7 @@ pub const NAMED_FROM: u32 = 25;
 pub const NAMED: Set = !0 << NAMED_FROM;
 /// Any record.
 const RECS: Set = REC | NAMED;
-pub const TOP: Set = ((1 << 15) - 1) | BIG | UNBOXED | WIDTHS;
-/// What propagates on its own. A none is a value and stays where it is put;
-/// only a failure, the box `err` makes (#2087), abandons the computation
-/// that produced it.
-pub const FAIL: Set = ERR;
+pub const TOP: Set = ((1 << 15) - 1) | BIG | WIDTHS;
 pub const BOOL: Set = TRUE | FALSE;
 
 /// A parameter's, a return's or a field's set with another arrival joined
@@ -110,10 +105,10 @@ pub fn word(s: Set) -> bool {
 
 /// The width bits of the ints in `s`. Only a word int carries a bound: a
 /// bignum has none, and neither has anything else an operator may be handed,
-/// such as a subtype of int, so a set holding more than words and failures
-/// is unbounded.
+/// such as a subtype of int, so a set holding more than words is
+/// unbounded.
 pub fn widths(s: Set) -> Set {
-    match s & !(WORD | WIDTHS | FAIL) {
+    match s & !(WORD | WIDTHS) {
         0 => s & WIDTHS,
         _ => WIDTHS,
     }
@@ -145,7 +140,7 @@ pub fn bitwise_widths(op: &str, a: Set, b: Set) -> Set {
 /// word it could not leave would only delay its bignum by a round of the
 /// fixpoint, so it keeps the overflow test.
 pub fn sum_widths(op: &str, a: Set, b: Set) -> Option<Set> {
-    let ints = |s: Set| s & WORD != 0 && s & !(WORD | WIDTHS | FAIL) == 0 && s & PAST62 == 0;
+    let ints = |s: Set| s & WORD != 0 && s & !(WORD | WIDTHS) == 0 && s & PAST62 == 0;
     if !(ints(a) && ints(b)) {
         return None;
     }
@@ -171,9 +166,6 @@ pub struct Inference {
     pub returns: Vec<Set>,
     /// per type index, per field: joined set seen at construction sites
     pub type_fields: Vec<Vec<Set>>,
-    /// ERR when some list or map literal holds a failure as an element, which
-    /// every read of an item then has to admit. See `Ctx::stored_fails`.
-    pub stored_fails: Set,
     /// Where a none or a zero divisor's answer is known to arrive; see
     /// `MISS` and `ZERO`.
     pub arrivals: crate::hash::Set<Arrival>,
@@ -247,12 +239,6 @@ struct Ctx<'a> {
     /// is emitted as a thunk in a storing position, so every container read
     /// has to admit one; no other program does, and none pays for it.
     defers_into_containers: bool,
-    /// ERR when some list or map literal holds a failure as an element. A
-    /// literal keeps a failing item in place, where `push`, `put` and a
-    /// constructor hand the failure on instead, so a literal is the one way
-    /// an err gets inside a container and every element read has to admit
-    /// what one holds. A program whose literals never fail keeps this empty.
-    stored_fails: Set,
     /// What the body of the lambda walked last can answer. A call reads it
     /// straight after its arguments, so for a lambda written as the last
     /// argument it is that lambda's answer; see `folded`.
@@ -293,17 +279,10 @@ struct Ctx<'a> {
     /// every call the pass inferred, 2,693 heap blocks on `lib/json`.
     groups: HashMap<(&'a str, usize), (u32, u32, u32)>,
     group_members: Vec<usize>,
-    /// For each dispatch group and each parameter position, the union of what
-    /// that position's patterns CATCH -- `pattern_catches` folded over the
-    /// group's arms. It depends on the declarations and on nothing the
-    /// fixpoint changes, so it was the same answer every visit: `eval_call`
-    /// re-folded it once per argument of every call, on every round. The
-    /// third word of a `groups` value is where this group's row starts.
-    caught: Vec<Set>,
     /// By position in `group_members`: whether a call never reaches that arm.
     /// Dispatch takes the first arm that matches, so once an arm whose every
     /// parameter is a binder has been passed, a later arm runs only for a
-    /// failure it names. A module's own arms stand ahead of an import's of
+    /// none or a `done` it names. A module's own arms stand ahead of an import's of
     /// the same name in a bare call, and the import's arm behind the module's
     /// own `fn id_of n` never answers (#2473). It depends on the declarations
     /// alone, so it is worked out once here rather than per call per round.
@@ -358,7 +337,9 @@ struct Ctx<'a> {
     settled: HashMap<(usize, crate::diag::Span), Option<Set>>,
     oracle: Option<crate::eval::Interp<'a>>,
     told: HashMap<(usize, crate::diag::Span), String>,
-    /// Beside `caught`, the outcomes nothing in the group handles there.
+    /// By group and parameter position, the outcomes nothing in the group
+    /// handles there. The third word of a `groups` value is where a group's
+    /// row starts.
     turned_down: Vec<Set>,
 }
 
@@ -668,18 +649,6 @@ pub fn infer(program: &Program) -> Inference {
                 params.iter().all(|p| matches!(p, Pattern::Var(..) | Pattern::Wildcard(_)));
         }
     }
-    // Fold `pattern_catches` over each group's arms, once. The fixpoint reads
-    // this where it used to walk the arms per argument of every call.
-    let mut caught: Vec<Set> = vec![0; caught_at as usize];
-    for (key, &(start, end, base)) in groups.iter() {
-        for pos in 0..key.1 {
-            let mut acc = 0;
-            for &i in &group_members[start as usize..end as usize] {
-                acc |= program.fns[i].params.get(pos).map_or(0, pattern_catches);
-            }
-            caught[base as usize + pos] = acc;
-        }
-    }
     let type_names = type_names(program, &groups);
     let type_name_slots = type_name_slots(type_names.keys().copied());
     let outcomes = crate::outcomes::Outcomes::of(program, &type_names, &groups, &group_members);
@@ -806,7 +775,6 @@ pub fn infer(program: &Program) -> Inference {
     let mut ctx = Ctx {
         consts: literal_consts(program),
         defers_into_containers,
-        stored_fails: 0,
         lambda_answer: TOP,
         program,
         demand: crate::phase::watched("infer/demand", || crate::demand::analyze(program)),
@@ -820,7 +788,6 @@ pub fn infer(program: &Program) -> Inference {
         field_readers,
         groups,
         group_members,
-        caught,
         passed_over,
         yields: HashMap::default(),
         boxed: HashMap::default(),
@@ -852,7 +819,6 @@ pub fn infer(program: &Program) -> Inference {
     let fns = &program.fns;
     let mut env = Env::default();
     let mut param_sets: Vec<Set> = Vec::new();
-    let cells = cell_params(program, &ctx.demand, &ctx.groups, &ctx.group_members);
     // Every function is visited the first round; after that only the ones a
     // change can reach. Four fifths of the visits in a settled fixpoint find
     // nothing, and a visit costs a walk of the whole body.
@@ -871,15 +837,14 @@ pub fn infer(program: &Program) -> Inference {
     // every kind a value can be. Read from the explicit calls alone, a
     // `render/to_string 11` elsewhere proved the parameter an int, the
     // backend passed it as a raw word, and an interpolated record arrived as
-    // its tag. A failure is left out: an interpolation hands its err on
-    // rather than rendering it, so no frame of the group's joins its trace.
-    // So is a lazy cell, which the interpolation site forces before the call:
+    // its tag. A lazy cell is left
+    // out, which the interpolation site forces before the call:
     // forcing in the dispatcher instead cost every render a call.
     for (i, decl) in fns.iter().enumerate() {
         if decl.name == "render/to_string" {
             for p in 0..decl.params.len() {
                 let at = ctx.param_starts[i] as usize + p;
-                ctx.params[at] |= TOP & !FAIL & !THUNK & !ctx.shadow[at];
+                ctx.params[at] |= TOP & !THUNK & !ctx.shadow[at];
             }
         }
     }
@@ -914,16 +879,8 @@ pub fn infer(program: &Program) -> Inference {
                 Some(_) => !0,
                 None => !KNOWN,
             };
-            for (at, (pattern, joined)) in decl.params.iter().zip(&param_sets).enumerate() {
+            for (pattern, joined) in decl.params.iter().zip(&param_sets) {
                 bind_pattern(pattern, *joined, &ctx.types(), &mut env, known);
-                // A parameter can hold a cell nobody has forced, and the
-                // guard ahead of the arm sees the cell rather than what is
-                // in it, so a failure the cell holds survives the guard.
-                if let Pattern::Var(name, _) = pattern {
-                    if joined & FAIL != 0 && cells.contains(&(i, at)) {
-                        env.insert(name, (joined & !FAIL) | ERR);
-                    }
-                }
             }
             let mark = ctx.facts.len();
             ctx.facts.extend(floors[i].iter().map(|&(name, k)| Fact::NamedLower(name, k)));
@@ -966,9 +923,9 @@ pub fn infer(program: &Program) -> Inference {
             // Asked only of a description whose yield can still move: the walk
             // is not free, and a yield that has reached the top of its lattice
             // cannot grow again.
-            if ret & DESC != 0 && ctx.decl_yields[i] != (TOP & !FAIL) {
+            if ret & DESC != 0 && ctx.decl_yields[i] != TOP {
                 if let Some(Stmt::Expr(tail)) = decl.body.last() {
-                    let y = desc_yield_of(&mut ctx, tail) & !FAIL;
+                    let y = desc_yield_of(&mut ctx, tail);
                     if y | ctx.decl_yields[i] != ctx.decl_yields[i] {
                         ctx.decl_yields[i] = joined(ctx.decl_yields[i], y);
                         ctx.changed = true;
@@ -1012,7 +969,6 @@ pub fn infer(program: &Program) -> Inference {
         untaken: ctx.untaken,
         named: ctx.outcomes.named,
         told: ctx.told,
-        stored_fails: ctx.stored_fails,
     }
 }
 
@@ -1927,9 +1883,8 @@ fn bind_pattern<'a>(
     known: Set,
 ) {
     match pattern {
-        // generics never bind failures
         Pattern::Var(name, _) => {
-            env.insert(name, joined & !FAIL & known);
+            env.insert(name, joined & known);
         }
         Pattern::Wildcard(_) | Pattern::IntLit(..) | Pattern::StrLit(..) | Pattern::Nullary(..) => {
         }
@@ -1944,22 +1899,20 @@ fn bind_pattern<'a>(
         // construction sites stored there — so `_parsed p v` gives p its real
         // int-ness instead of TOP, which is what unblocks the scanner's hot path
         Pattern::Ctor { ty, fields, whole } => {
-            // the as-pattern's name is the value that matched, so it carries
-            // the set the pattern caught: `e@(err _)` binds an err out of
-            // its box, the only kind an arm sees (#2087)
+            // the as-pattern's name is the value that matched
             if let Some(whole) = whole {
-                let matched = if ty == "err" { UNBOXED } else { types.matched(ty) };
+                let matched = if ty == crate::ast::REFUSED { REFUSED } else { types.matched(ty) };
                 env.insert(&whole.0, matched);
             }
             let field_sets = types.names.get(ty.as_str()).map(|i| &types.fields[*i]);
             for (fi, field) in fields.iter().enumerate() {
-                let s = field_sets.and_then(|fs| fs.get(fi)).copied().unwrap_or(TOP & !FAIL);
+                let s = field_sets.and_then(|fs| fs.get(fi)).copied().unwrap_or(TOP);
                 bind_pattern(field, s, types, env, known);
             }
         }
         Pattern::Keyed { entries, .. } => {
             for entry in entries {
-                env.insert(&entry.bind_name, TOP & !FAIL);
+                env.insert(&entry.bind_name, TOP);
             }
         }
     }
@@ -1969,9 +1922,7 @@ fn pattern_catches(pat: &Pattern) -> Set {
     match pat {
         Pattern::Nullary(name, _) if name == "none" => MISSING,
         Pattern::Nullary(name, _) if name == "done" => DONE,
-        Pattern::Ctor { ty, .. } if ty == "err" => UNBOXED,
-        // a box is what the annotation takes, and `err` makes one (#2087)
-        Pattern::Annotated { ty, .. } if is_effect_type(ty) => ERR,
+        Pattern::Ctor { ty, .. } if ty == crate::ast::REFUSED => REFUSED,
         _ => 0,
     }
 }
@@ -2079,13 +2030,12 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
         }
         Expr::Float(..) => FLOAT,
         Expr::Str(parts, _) => {
-            let mut fails: Set = 0;
             for part in parts {
                 if let TemplatePart::Interp(inner) = part {
-                    fails |= eval_expr(ctx, inner, env) & FAIL;
+                    let _ = eval_expr(ctx, inner, env);
                 }
             }
-            STR | fails
+            STR
         }
         Expr::Ident(name, _, _) => {
             let set = ident_set(ctx, name, env);
@@ -2093,22 +2043,20 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
         }
         Expr::List(items, _) => {
             for item in items {
-                let s = eval_expr(ctx, item, env);
-                store_fails(ctx, s);
+                let _ = eval_expr(ctx, item, env);
             }
             LIST
         }
         Expr::MapLit(pairs, _) => {
             for (k, v) in pairs {
                 let _ = eval_expr(ctx, k, env);
-                let s = eval_expr(ctx, v, env);
-                store_fails(ctx, s);
+                let _ = eval_expr(ctx, v, env);
             }
             MAP
         }
         Expr::Index { base, index, span } => {
             let b = eval_expr(ctx, base, env);
-            let k = eval_expr(ctx, index, env);
+            let _ = eval_expr(ctx, index, env);
             // What is indexed has to be a container, so an outcome among it
             // has arrived where nothing takes one, as under a field read. The
             // index itself is any value a map can hold for a key.
@@ -2128,10 +2076,7 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
                 }
                 _ => false,
             };
-            let mut out = (b & FAIL) | (k & FAIL);
-            if !proven {
-                out |= MISSING;
-            }
+            let mut out = if proven { 0 } else { MISSING };
             if b & BYTES != 0 {
                 out |= INT;
             }
@@ -2143,14 +2088,14 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
                     true => THUNK,
                     false => 0,
                 };
-                out |= (TOP & !FAIL & !THUNK) | deferred | ctx.stored_fails;
+                out |= (TOP & !THUNK) | deferred;
             }
             out
         }
         Expr::Lambda { body, params, .. } => {
             let mut inner = env.child(params.len());
             for (p, _) in params {
-                inner.insert(p, TOP & !FAIL);
+                inner.insert(p, TOP);
             }
             // a parameter may shadow a name a fact is about
             let outer = std::mem::take(&mut ctx.facts);
@@ -2171,7 +2116,6 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
                     note_named(ctx, op, *span, pos, set & down, set);
                 }
             }
-            let fails = (a & FAIL) | (b & FAIL);
             // A record on either side goes to the operator's own arms, as
             // native's `emit_binop` and the interpreter both send it, so the
             // arms see these operands and their answers are this one's too.
@@ -2195,30 +2139,30 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
                 // int op int stays int; any float operand widens the other,
                 // so the result is float
                 "+" | "-" => match sum_widths(op, a, b) {
-                    Some(w) => fails | WORD | w,
-                    None => fails | numeric_result(op, a, b),
+                    Some(w) => WORD | w,
+                    None => numeric_result(op, a, b),
                 },
-                "*" => fails | numeric_result(op, a, b),
-                // A zero divisor answers a value, not a failure (ruled
+                "*" => numeric_result(op, a, b),
+                // A zero divisor answers a value (ruled
                 // 2026-08-10): `divide_by_zero` over a string where some arm
                 // names the math failure types, the bare string where none
                 // does. One written as a nonzero literal cannot be zero.
-                "/" | "%" if nonzero_literal(rhs) => fails | numeric_result(op, a, b),
+                "/" | "%" if nonzero_literal(rhs) => numeric_result(op, a, b),
                 "/" | "%" => {
                     let numbers = |s: Set| s & (ANY_INT | FLOAT) != 0;
                     let zero = numbers(a) && numbers(b) && !never_zero(ctx, rhs, env);
                     let known = if zero { ZERO } else { 0 };
-                    fails | STR | REC | known | numeric_result(op, a, b)
+                    STR | REC | known | numeric_result(op, a, b)
                 }
                 // the bitwise three answer a whole number; every remaining
                 // operator compares, and a comparison answers true or false
-                "&" | "|" | "^" => fails | WORD | bitwise_widths(op, a, b),
-                _ => BOOL | fails,
+                "&" | "|" | "^" => WORD | bitwise_widths(op, a, b),
+                _ => BOOL,
             };
             builtin | armed
         }
         Expr::Guard { cond, early, rest, .. } => {
-            let c = eval_expr(ctx, cond, env);
+            let _ = eval_expr(ctx, cond, env);
             let mut benv = env.child(rest.len());
             let mark = ctx.facts.len();
             facts_when(cond, true, &mut ctx.facts);
@@ -2227,17 +2171,15 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
             facts_when(cond, false, &mut ctx.facts);
             let not_taken = eval_body(ctx, rest, &mut benv);
             ctx.facts.truncate(mark);
-            (c & FAIL) | taken | not_taken
+            taken | not_taken
         }
-        // the join yields a description, a lone propagated failure, or an
-        // accumulated err merged from both sides
         Expr::Join { lhs, rhs, .. } => {
-            let a = eval_expr(ctx, lhs, env);
-            let b = eval_expr(ctx, rhs, env);
+            let _ = eval_expr(ctx, lhs, env);
+            let _ = eval_expr(ctx, rhs, env);
             for side in [lhs, rhs] {
                 note_dropped(ctx, side);
             }
-            DESC | ((a | b) & FAIL) | ERR
+            DESC
         }
         // an `if` is walked here rather than as a call so its condition's
         // facts can hold in the arm they hold in (see `Fact`); the answer is
@@ -2245,7 +2187,7 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
         Expr::App { head, args, piped: false, .. }
             if args.len() == 3 && matches!(head.as_ref(), Expr::Ident(n, _, _) if n == "if") =>
         {
-            let c = eval_expr(ctx, &args[0], env);
+            let _ = eval_expr(ctx, &args[0], env);
             let mark = ctx.facts.len();
             facts_when(&args[0], true, &mut ctx.facts);
             let taken = eval_expr(ctx, &args[1], env);
@@ -2253,7 +2195,7 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
             facts_when(&args[0], false, &mut ctx.facts);
             let other = eval_expr(ctx, &args[2], env);
             ctx.facts.truncate(mark);
-            taken | other | (c & FAIL)
+            taken | other
         }
         Expr::App { head, args, piped, .. } => {
             let answer = eval_call(ctx, head, args, env, *piped);
@@ -2464,104 +2406,6 @@ pub fn literal_consts(program: &Program) -> Consts<'_> {
     consts
 }
 
-/// A literal item that can fail widens what every element read answers. Which
-/// declarations read an element is not tracked, so the widening wakes them
-/// all; it can happen at most twice in a program, once per failure bit.
-fn store_fails(ctx: &mut Ctx<'_>, item: Set) {
-    // Read back out, the item is the failure the literal kept.
-    let fails = match item & FAIL {
-        0 => 0,
-        _ => ERR,
-    };
-    if ctx.stored_fails | fails != ctx.stored_fails {
-        ctx.stored_fails |= fails;
-        ctx.changed = true;
-        ctx.dirty.fill(true);
-        ctx.dirty_next.fill(true);
-    }
-}
-
-/// The (declaration, position) pairs a cell nobody has forced can arrive at.
-/// A lazy binding handed to a call by name puts its cell at that position of
-/// every arm of the callee, and a parameter holding a cell hands it on the
-/// same way, so the set is closed over calls that pass a name through. The
-/// set bit alone cannot say this: every parameter widened to any value
-/// carries it, and keeping an err on all of those cost runbench 10,912 bytes
-/// of code for cells it never holds. Only the declarations that hold a cell
-/// are walked, and nothing is allocated for the rest.
-fn cell_params(
-    program: &Program,
-    demand: &crate::demand::DemandInfo<'_>,
-    groups: &HashMap<(&str, usize), (u32, u32, u32)>,
-    members: &[usize],
-) -> crate::hash::Set<(usize, usize)> {
-    let mut marked: crate::hash::Set<(usize, usize)> = crate::hash::Set::default();
-    if demand.lazy_bind_count() == 0 {
-        return marked;
-    }
-    struct Walk<'g, 'a> {
-        groups: &'g HashMap<(&'a str, usize), (u32, u32, u32)>,
-        members: &'g [usize],
-        marked: &'g mut crate::hash::Set<(usize, usize)>,
-        changed: bool,
-    }
-    fn walk(e: &Expr, holders: &[&str], w: &mut Walk<'_, '_>) {
-        if let Expr::App { head, args, .. } = e {
-            if let Expr::Ident(callee, _, _) = head.as_ref() {
-                for (pos, arg) in args.iter().enumerate() {
-                    let Expr::Ident(name, _, _) = arg else { continue };
-                    if !holders.contains(&name.as_str()) {
-                        continue;
-                    }
-                    let Some(&(start, end, _)) = w.groups.get(&(callee.as_str(), args.len()))
-                    else {
-                        continue;
-                    };
-                    for &j in &w.members[start as usize..end as usize] {
-                        w.changed |= w.marked.insert((j, pos));
-                    }
-                }
-            }
-        }
-        crate::any_child(e, |c| {
-            walk(c, holders, w);
-            false
-        });
-    }
-    let mut w = Walk { groups, members, marked: &mut marked, changed: true };
-    let mut holders: Vec<&str> = Vec::new();
-    while w.changed {
-        w.changed = false;
-        for (i, d) in program.fns.iter().enumerate() {
-            let arity = d.params.len();
-            holders.clear();
-            for (k, stmt) in d.body.iter().enumerate() {
-                if let Stmt::Bind { pattern: Pattern::Var(name, _), .. } = stmt {
-                    if demand.is_lazy_bind(&d.name, arity, k) {
-                        holders.push(name);
-                    }
-                }
-            }
-            for (p, pat) in d.params.iter().enumerate() {
-                if let Pattern::Var(name, _) = pat {
-                    if w.marked.contains(&(i, p)) {
-                        holders.push(name);
-                    }
-                }
-            }
-            if holders.is_empty() {
-                continue;
-            }
-            for stmt in &d.body {
-                match stmt {
-                    Stmt::Bind { expr, .. } | Stmt::Expr(expr) => walk(expr, &holders, &mut w),
-                }
-            }
-        }
-    }
-    marked
-}
-
 fn widen_param(ctx: &mut Ctx<'_>, decl: usize, param: usize, set: Set) {
     let at = ctx.param_starts[decl] as usize + param;
     // The call is asked where it is written, so a parameter carries neither
@@ -2579,25 +2423,6 @@ fn widen_param(ctx: &mut Ctx<'_>, decl: usize, param: usize, set: Set) {
     }
 }
 
-/// A chain word's callback, walked with its parameter holding the failure
-/// the word hands it. The Lambda arm of `eval_expr` seeds every parameter
-/// as never failing, because an ordinary call refuses to hand a closure a
-/// failure; `rescue` and `annotate` are the two callers that hand it the
-/// failure on purpose, out of its box (#2087), so their callback's parameter
-/// can be anything, an unboxed err included.
-/// A callback that is not a lambda literal is a value, walked as one.
-fn eval_callback<'a>(ctx: &mut Ctx<'a>, callee: &'a Expr, env: &mut Env<'a>) -> Set {
-    let Expr::Lambda { body, params, .. } = callee else {
-        return eval_expr(ctx, callee, env);
-    };
-    let mut inner = env.child(params.len());
-    for (p, _) in params {
-        inner.insert(p, TOP);
-    }
-    let _ = eval_expr(ctx, body, &mut inner);
-    FN
-}
-
 fn eval_call<'a>(
     ctx: &mut Ctx<'a>,
     head: &'a Expr,
@@ -2611,23 +2436,13 @@ fn eval_call<'a>(
     // vectors holding one to three sixteen-bit values.
     let mut inline = [0 as Set; 8];
     let mut spill: Vec<Set> = Vec::new();
-    // `rescue` and `annotate` are the two callers that hand a closure the
-    // failure itself, so a lambda written as their callback is entered with
-    // an err in its parameter where every other lambda never is. The Lambda
-    // arm of `eval_expr` seeds a parameter as never failing, which is right
-    // for every other call and wrong here: native trusted that seed, left
-    // the entry guard out of a group the callback handed the err on to, and
-    // let the err into its body while the interpreter refused it.
-    let hands_err = matches!(head, Expr::Ident(n, _, _)
-        if (n == "rescue" || n == "annotate") && !env.contains_key(n.as_str()));
     let folds = calls_shipped_fold(ctx, head, args, env);
     let arg_sets: &mut [Set] = match args.len() <= inline.len() {
         true => {
             for (i, a) in args.iter().enumerate() {
-                inline[i] = match (hands_err && i == 1, folds && i == 2) {
-                    (true, _) => eval_callback(ctx, a, env),
-                    (_, true) => eval_fold_step(ctx, a, inline[1], env),
-                    _ => eval_expr(ctx, a, env),
+                inline[i] = match folds && i == 2 {
+                    true => eval_fold_step(ctx, a, inline[1], env),
+                    false => eval_expr(ctx, a, env),
                 };
             }
             &mut inline[..args.len()]
@@ -2640,15 +2455,13 @@ fn eval_call<'a>(
     let mut piped_bits: Set = 0;
     if piped && !arg_sets.is_empty() && arg_sets[0] & DESC != 0 {
         // a description piped into a continuation: the executor runs it and
-        // hands the continuation its YIELD, never the description itself —
-        // and never a failure, which the bind skips before the call. the
-        // piped value's own failure bits short-circuit at the call site, so
-        // they reach the result directly. and the pipe expression's own value
+        // hands the continuation its YIELD, never the description itself.
+        // the pipe expression's own value
         // is then a description (the bind chain the executor later runs), so
         // DESC rides along too — dropping it once let a downstream pipe
         // direct-apply a real description as if it were the yield.
-        piped_bits = (arg_sets[0] & FAIL) | DESC;
-        arg_sets[0] = (arg_sets[0] & !DESC & !FAIL) | desc_yield_of(ctx, &args[0]);
+        piped_bits = DESC;
+        arg_sets[0] = (arg_sets[0] & !DESC) | desc_yield_of(ctx, &args[0]);
     }
     let piped_bits = piped_bits;
     // an applied lambda is a binding in disguise — the fusion pass emits
@@ -2664,14 +2477,13 @@ fn eval_call<'a>(
             }
         }
         for ((p, _), set) in params.iter().zip(arg_sets.iter()) {
-            inner.insert(p, *set & !FAIL);
+            inner.insert(p, *set);
         }
-        let fails: Set = arg_sets.iter().fold(0, |acc, s| acc | (s & FAIL));
         let answer = eval_expr(ctx, body, &mut inner);
         if piped_bits & DESC != 0 {
             *ctx.boxed.entry((ctx.current_index, *span)).or_insert(0) |= answer;
         }
-        return answer | fails | piped_bits;
+        return answer | piped_bits;
     }
     let Expr::Ident(name, name_span, _) = head else {
         let _ = eval_expr(ctx, head, env);
@@ -2680,30 +2492,24 @@ fn eval_call<'a>(
     if env.contains_key(name.as_str()) {
         // a local function value: what it does when it is run is as unknown as
         // what it answers, whatever the program calls by the same name
-        ctx.boxed.insert((ctx.current_index, *name_span), TOP & !FAIL);
+        ctx.boxed.insert((ctx.current_index, *name_span), TOP);
         return TOP | piped_bits;
     }
     note_arrivals(ctx, name, *name_span, arg_sets);
     if name == "if" {
-        let cond_fail = arg_sets[0] & FAIL;
-        return arg_sets[1] | arg_sets[2] | cond_fail | piped_bits;
-    }
-    if name == "err" {
-        return ERR | piped_bits;
+        return arg_sets[1] | arg_sets[2] | piped_bits;
     }
     if name == "print" {
-        return DESC | (arg_sets[0] & FAIL) | piped_bits;
+        return DESC | piped_bits;
     }
     if let Some(&idx) = may_be_type(&ctx.type_name_slots, name.as_str())
         .then(|| ctx.type_names.get(name.as_str()))
         .flatten()
     {
-        // constructing a declared type: grow each field's set by this arg's,
-        // dropping failures (a failing arg makes construction propagate, so the
-        // field itself only ever holds the successful value's type)
+        // constructing a declared type: grow each field's set by this arg's
         for (fi, argset) in arg_sets.iter().enumerate() {
             if let Some(slot) = ctx.type_fields[idx].get_mut(fi) {
-                let refined = joined(*slot, *argset & !FAIL);
+                let refined = joined(*slot, *argset);
                 if refined != *slot {
                     *slot = refined;
                     ctx.changed = true;
@@ -2714,12 +2520,10 @@ fn eval_call<'a>(
                 }
             }
         }
-        let fails: Set = arg_sets.iter().fold(0, |acc, s| acc | (s & FAIL));
-        return ctx.outcomes.built(idx) | fails | piped_bits;
+        return ctx.outcomes.built(idx) | piped_bits;
     }
     if name == "entry" {
-        let fails: Set = arg_sets.iter().fold(0, |acc, s| acc | (s & FAIL));
-        return REC | fails | piped_bits;
+        return REC | piped_bits;
     }
     if let Some(&(start, end, caught_at)) = ctx.groups.get(&(name.as_str(), args.len())) {
         let (start, end, caught_at) = (start as usize, end as usize, caught_at as usize);
@@ -2733,13 +2537,6 @@ fn eval_call<'a>(
                 };
                 note_named(ctx, name, *name_span, pos, left, set);
             }
-        }
-        // pass-through: a failure in arg `pos` reaches the result only when no arm
-        // catches it there. an arm whose pattern is `none`/`(err _)` handles that
-        // failure (e.g. `_is_ws none -> false`), so it must not contaminate the
-        // result — that spurious `none` is what kept scanner positions off `int`.
-        for (pos, arg) in arg_sets.iter().enumerate() {
-            out |= (arg & FAIL) & !ctx.caught[caught_at + pos];
         }
         let folded = folded(args, arg_sets, ctx.lambda_answer);
         let receiver = pinned_receiver(name, args, env);
@@ -2791,19 +2588,10 @@ fn eval_call<'a>(
         }
         return out | piped_bits;
     }
-    // `join` reads every item and answers the first that fails, so like an
-    // element read it answers what a literal can have kept.
-    let read = match name.strip_prefix("builtin_").unwrap_or(name) {
-        "at" if arg_sets.first().is_some_and(|s| s & (LIST | MAP) != 0) => ctx.stored_fails,
-        "join" if arg_sets.first().is_some_and(|s| s & LIST != 0) => ctx.stored_fails,
-        // what the box was made around is what running it hands over
-        "effect" => {
-            let held = ctx.boxed.entry((ctx.current_index, *name_span)).or_insert(0);
-            *held |= arg_sets[0];
-            0
-        }
-        _ => 0,
-    };
+    // what the box was made around is what running it hands over
+    if name.strip_prefix("builtin_").unwrap_or(name) == "effect" {
+        *ctx.boxed.entry((ctx.current_index, *name_span)).or_insert(0) |= arg_sets[0];
+    }
     for (pos, &set) in arg_sets.iter().enumerate().filter(|(_, s)| *s & NAMED != 0) {
         if builtin_checked(name, pos).is_some_and(|takes| takes & REC == 0) {
             note_named(ctx, name, *name_span, pos, set, set);
@@ -2813,7 +2601,7 @@ fn eval_call<'a>(
     if answer & KNOWN != 0 && !piped {
         answer = settled(ctx, head, *name_span, args, env).unwrap_or(answer);
     }
-    answer | read | piped_bits
+    answer | piped_bits
 }
 
 /// What a call to the shipped library answers when every argument is written
@@ -2839,8 +2627,7 @@ fn settled(
     };
     let program = ctx.program;
     let oracle = ctx.oracle.get_or_insert_with(|| crate::eval::Interp::copying(program));
-    let call =
-        Expr::App { piped: false, head: Box::new(head.clone()), args, span: at };
+    let call = Expr::App { piped: false, head: Box::new(head.clone()), args, span: at };
     let answer = oracle.answer(&call);
     if let Some(value @ crate::eval::Value::Record { .. }) = &answer {
         ctx.told.insert(site, crate::eval::render(oracle, value, true));
@@ -2955,9 +2742,8 @@ fn reads_type(params: &[Pattern], ty: &str) -> bool {
 }
 
 /// What a description's execution hands a bound continuation, syntactically:
-/// the yield of the lexical description expression, failures stripped (the
-/// bind skips them before the continuation runs). Anything unrecognized is
-/// conservatively any-non-failure.
+/// the yield of the lexical description expression. Anything unrecognized is
+/// conservatively any value.
 /// desc_yield with one level of binding lookthrough: an ident that names a
 /// tracked desc-valued local answers with that local's recorded yield.
 fn desc_yield_of<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
@@ -2975,8 +2761,8 @@ fn desc_yield_of<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
 fn call_yield(ctx: &Ctx<'_>, i: usize) -> Set {
     let r = ctx.returns[i];
     match r & DESC != 0 {
-        true => (r & !DESC & !FAIL) | ctx.decl_yields[i],
-        false => r & !FAIL,
+        true => (r & !DESC) | ctx.decl_yields[i],
+        false => r,
     }
 }
 
@@ -3021,8 +2807,8 @@ fn desc_yield<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
         Expr::App { head: h, piped: true, .. } if matches!(h.as_ref(), Expr::Lambda { .. }) => {
             let Expr::Lambda { body, span, .. } = h.as_ref() else { unreachable!() };
             match ctx.boxed.get(&(ctx.current_index, *span)) {
-                Some(&held) if held & (DESC | UNBOXED | FAIL) == 0 => held,
-                Some(&held) => (held & !DESC & !FAIL) | desc_yield_of(ctx, body),
+                Some(&held) if held & (DESC | REFUSED) == 0 => held,
+                Some(&held) => (held & !DESC) | desc_yield_of(ctx, body),
                 None => desc_yield_of(ctx, body),
             }
         }
@@ -3038,7 +2824,7 @@ fn desc_yield<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
         // why the table is checked against the set of builtins that answer a
         // description, in tests/every_effect_builtin_says_what_it_yields.rs.
         //
-        // `UNBOXED` beside an answer is the reason the system gave for not
+        // `REFUSED` beside an answer is the reason the system gave for not
         // doing the work, which `std/os` and `std/net` name.
         Expr::App { head, args, piped, .. } => {
             if let Expr::Ident(n, span, _) = head.as_ref() {
@@ -3047,14 +2833,14 @@ fn desc_yield<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
                 // the importer's functions sit in the table under bare names,
                 // and an imported module's parameter may share one's.
                 if base(n) != "effect" && ctx.boxed.contains_key(&(ctx.current_index, *span)) {
-                    return TOP & !FAIL;
+                    return TOP;
                 }
                 if let Some(y) = group_yield(ctx, n.as_str(), args.len()) {
                     return y;
                 }
             }
             if *piped {
-                return TOP & !FAIL;
+                return TOP;
             }
             match head.as_ref() {
                 // `effect x` hands over what `x` is. An `x` that is itself an
@@ -3062,22 +2848,22 @@ fn desc_yield<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
                 // known here.
                 Expr::Ident(n, span, _) if base(n) == "effect" => {
                     match ctx.boxed.get(&(ctx.current_index, *span)) {
-                        Some(&held) if held & (DESC | UNBOXED | FAIL) == 0 => held,
-                        _ => TOP & !FAIL,
+                        Some(&held) if held & (DESC | REFUSED) == 0 => held,
+                        _ => TOP,
                     }
                 }
                 // a file that is not there yields none, which os/read_file names
                 // `file_not_found`; the text arm keeps its type, which the loop
                 // analyses read
-                Expr::Ident(n, _, _) if base(n) == "read_file" => STR | MISSING | UNBOXED,
+                Expr::Ident(n, _, _) if base(n) == "read_file" => STR | MISSING | REFUSED,
                 // the same absence, and the bytes as they are
-                Expr::Ident(n, _, _) if base(n) == "read_bytes" => BYTES | MISSING | UNBOXED,
+                Expr::Ident(n, _, _) if base(n) == "read_bytes" => BYTES | MISSING | REFUSED,
                 // the operating system's secure bytes, which cannot be absent
                 Expr::Ident(n, _, _) if base(n) == "random_bytes" => BYTES,
                 Expr::Ident(n, _, _) if base(n) == "stdin" => STR,
                 Expr::Ident(n, _, _) if base(n) == "read_line" => STR | DONE,
                 // status, stdout, stderr — the std wrapper reads them into a record
-                Expr::Ident(n, _, _) if base(n) == "run" => LIST | UNBOXED,
+                Expr::Ident(n, _, _) if base(n) == "run" => LIST | REFUSED,
                 // the handle a later kill names, a listener's port, and the
                 // socket handles the net wrappers read into their records
                 Expr::Ident(n, _, _)
@@ -3086,33 +2872,32 @@ fn desc_yield<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
                         "start" | "listen" | "accept" | "net_port" | "dial" | "net_secure"
                     ) =>
                 {
-                    INT | UNBOXED
+                    INT | REFUSED
                 }
                 Expr::Ident(n, _, _) if base(n) == "pool_make" => INT,
                 Expr::Ident(n, _, _) if base(n) == "args" => LIST,
                 Expr::Ident(n, _, _) if base(n) == "random" => INT,
                 // the address at the other end of a connection
-                Expr::Ident(n, _, _) if base(n) == "net_peer" => STR | UNBOXED,
+                Expr::Ident(n, _, _) if base(n) == "net_peer" => STR | REFUSED,
                 // the bytes a connection had waiting, as text
-                Expr::Ident(n, _, _) if base(n) == "net_read" => STR | UNBOXED,
+                Expr::Ident(n, _, _) if base(n) == "net_read" => STR | REFUSED,
                 // the same read, as the bytes they are
-                Expr::Ident(n, _, _) if base(n) == "net_read_bytes" => BYTES | UNBOXED,
+                Expr::Ident(n, _, _) if base(n) == "net_read_bytes" => BYTES | REFUSED,
                 // an unset variable yields none, which is a value the consumer
-                // dispatches on rather than a failure it has to trap
+                // dispatches on
                 Expr::Ident(n, _, _) if base(n) == "env" => STR | MISSING,
                 Expr::Ident(n, _, _) if matches!(base(n), "exists" | "is_dir") => TRUE | FALSE,
                 // milliseconds since the epoch, or none for a file that is not
                 // there, which os/modified names `file_not_found`
-                Expr::Ident(n, _, _) if base(n) == "modified" => INT | MISSING | UNBOXED,
-                Expr::Ident(n, _, _) if base(n) == "list_dir" => LIST | MISSING | UNBOXED,
+                Expr::Ident(n, _, _) if base(n) == "modified" => INT | MISSING | REFUSED,
+                Expr::Ident(n, _, _) if base(n) == "list_dir" => LIST | MISSING | REFUSED,
                 Expr::Ident(n, _, _) if base(n) == "now" => INT,
                 // the program ends there, so nothing is ever handed over
                 Expr::Ident(n, _, _) if base(n) == "exit" => 0,
                 // whatever some fiber gave the pool, which may be anything
-                Expr::Ident(n, _, _) if base(n) == "pool_take" => TOP & !FAIL,
+                Expr::Ident(n, _, _) if base(n) == "pool_take" => TOP,
                 // an unset variable yields none, which is a value the consumer
-                // dispatches on rather than a failure it has to trap; an
-                // effect with nothing to answer yields `done` when it finished
+                // dispatches on; an effect with nothing to answer yields `done` when it finished
                 Expr::Ident(n, _, _)
                     if matches!(
                         base(n),
@@ -3130,9 +2915,9 @@ fn desc_yield<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
                 Expr::Ident(n, _, _)
                     if matches!(base(n), "write_file" | "make_dir" | "net_write") =>
                 {
-                    DONE | UNBOXED
+                    DONE | REFUSED
                 }
-                _ => TOP & !FAIL,
+                _ => TOP,
             }
         }
         // `a >> b` yields what its right side yields
@@ -3141,11 +2926,11 @@ fn desc_yield<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
         Expr::Guard { early, rest, .. } => {
             let rest_yield = match rest.last() {
                 Some(Stmt::Expr(e)) => desc_yield_of(ctx, e),
-                _ => TOP & !FAIL,
+                _ => TOP,
             };
             desc_yield_of(ctx, early) | rest_yield
         }
-        _ => TOP & !FAIL,
+        _ => TOP,
     }
 }
 
@@ -3197,14 +2982,14 @@ fn eval_fold_step<'a>(ctx: &mut Ctx<'a>, f: &'a Expr, init: Set, env: &mut Env<'
     let Expr::Lambda { params, body, .. } = f else { return eval_expr(ctx, f, env) };
     let outer = std::mem::take(&mut ctx.facts);
     ctx.facts.extend(outer.iter().copied().filter(|f| outlives(f, params)));
-    let mut acc = (init & !FAIL) | THUNK;
+    let mut acc = init | THUNK;
     loop {
         let mut inner = env.child(params.len());
         inner.insert(&params[0].0, acc);
-        inner.insert(&params[1].0, TOP & !FAIL);
+        inner.insert(&params[1].0, TOP);
         let answer = eval_expr(ctx, body, &mut inner);
         ctx.lambda_answer = answer;
-        let next = acc | (answer & !FAIL);
+        let next = acc | answer;
         if next == acc {
             break;
         }
@@ -3214,9 +2999,8 @@ fn eval_fold_step<'a>(ctx: &mut Ctx<'a>, f: &'a Expr, init: Set, env: &mut Env<'
     FN
 }
 
-/// An arm of the shipped `list/fold`. Every one answers its `init`, an
-/// answer of its `f`, or a failure (lib/list/list.kso says so above them),
-/// which is what lets a call read its own answer from what it passes.
+/// An arm of the shipped `list/fold`. Every one answers its `init` or an
+/// answer of its `f` (lib/list/list.kso says so above them), which is what lets a call read its own answer from what it passes.
 fn is_shipped_fold(decl: &FnDecl) -> bool {
     decl.params.len() == 3
         && (decl.name == "fold" || decl.name.ends_with("/fold"))
@@ -3224,8 +3008,8 @@ fn is_shipped_fold(decl: &FnDecl) -> bool {
 }
 
 /// What a call to the shipped `list/fold` can answer, given the sets it
-/// passes and the answer of the lambda it hands as `f`: the init, the
-/// lambda's answer, or a failure. The arms answer by calling `f`, a value
+/// passes and the answer of the lambda it hands as `f`: the init or
+/// the lambda's answer. The arms answer by calling `f`, a value
 /// they were handed, and such a call reads as any value at all, so without
 /// this every fold answered anything, and a loop that carried a fold's
 /// answer kept every iteration (#2302). A `THUNK` stays, because the
@@ -3234,7 +3018,7 @@ fn is_shipped_fold(decl: &FnDecl) -> bool {
 fn folded(args: &[Expr], arg_sets: &[Set], lambda_answer: Set) -> Set {
     match args {
         [_, _, Expr::Lambda { params, .. }] if params.len() == 2 => {
-            arg_sets[1] | lambda_answer | FAIL | THUNK
+            arg_sets[1] | lambda_answer | THUNK
         }
         _ => TOP,
     }
@@ -3387,8 +3171,7 @@ pub fn annotated_set(ty: &str) -> Set {
         "float64" => FLOAT,
         "string" => STR,
         "bool" => BOOL,
-        "err" => UNBOXED,
-        t if is_effect_type(t) => DESC | ERR,
+        t if is_effect_type(t) => DESC,
         t if t.ends_with("[]") => LIST,
         t if t.contains('[') => MAP,
         _ => REC,
@@ -3402,65 +3185,58 @@ pub fn builtin_set(name: &str, args: &[Set]) -> Set {
 /// `builtin_set`, with a none the builtin can answer marked as known.
 fn builtin_answer(name: &str, args: &[Set]) -> Set {
     let name = name.strip_prefix("builtin_").unwrap_or(name);
-    let fails: Set = args.iter().fold(0, |acc, s| acc | (s & FAIL));
     let arg = |at: usize| args.get(at).copied().unwrap_or(TOP);
     match name {
-        // the box built by hand. What goes in is the box's content, value or
-        // err, so the argument's failure bits are held rather than carried
-        // an err out of its box goes back into one, and a failure is a box
-        // already (#2087)
-        "effect" => match args[0] & (UNBOXED | FAIL) != 0 {
-            true => DESC | ERR,
-            false => DESC,
-        },
+        // the box built by hand
+        "effect" => DESC,
         "at" => {
-            let mut out = fails | MISSING;
+            let mut out = MISSING;
             if args[0] & BYTES != 0 {
                 out |= INT;
             }
             if args[0] & (LIST | MAP) != 0 {
-                out |= TOP & !FAIL;
+                out |= TOP;
             }
             if args[0] & STR != 0 {
                 out |= STR;
             }
             out
         }
-        "append" => BYTES | fails,
-        "is_desc" => BOOL | fails,
-        "bytes" => BYTES | fails,
-        "to_bytes" => BYTES | MISSING | fails,
-        "base64_spell" => STR | fails,
-        "base64_read" => LIST | MISSING | fails,
-        "find2" => INT | fails,
-        "find2_below" => INT | fails,
-        "number_span" => INT | fails,
-        "plain_string" => STR | INT | MISSING | fails,
-        "unescape" => STR | MISSING | fails,
-        "append_escaped" => BYTES | fails,
-        "append_key" => BYTES | fails,
-        "append_string" => BYTES | fails,
+        "append" => BYTES,
+        "is_desc" => BOOL,
+        "bytes" => BYTES,
+        "to_bytes" => BYTES | MISSING,
+        "base64_spell" => STR,
+        "base64_read" => LIST | MISSING,
+        "find2" => INT,
+        "find2_below" => INT,
+        "number_span" => INT,
+        "plain_string" => STR | INT | MISSING,
+        "unescape" => STR | MISSING,
+        "append_escaped" => BYTES,
+        "append_key" => BYTES,
+        "append_string" => BYTES,
         // a map's entry at a position: its key, an int or a string, or
         // what it holds; past the last entry, none
-        "entry_count" => INT | fails,
+        "entry_count" => INT,
         // Only std reaches these two, at positions it has counted, so the
         // none past the end is possible and never known to arrive.
-        "key_at" => ANY_INT | STR | NONE | fails,
-        "value_at" => (TOP & !FAIL) | NONE | fails,
-        "slice" => (args[0] & (BYTES | LIST | STR)) | MISSING | fails,
+        "key_at" => ANY_INT | STR | NONE,
+        "value_at" => TOP | NONE,
+        "slice" => (args[0] & (BYTES | LIST | STR)) | MISSING,
         // std/list's rest after a drop: a list from a position on, or none
         // for anything that is not a list
-        "rest_from" => LIST | MISSING | fails,
+        "rest_from" => LIST | MISSING,
         // std's own measured ranges (#1890): a range the library took from a
         // scan of the same value never leaves it, so it answers no none.
-        "slice_in" => (args[0] & (BYTES | LIST | STR)) | fails,
-        "utf8" => STR | MISSING | fails,
-        "built_text" => STR | fails,
-        "render_value" => STR | fails,
-        "length" => INT | fails,
+        "slice_in" => args[0] & (BYTES | LIST | STR),
+        "utf8" => STR | MISSING,
+        "built_text" => STR,
+        "render_value" => STR,
+        "length" => INT,
         "push" | "concat" | "chars" | "split" | "entries" | "keys" | "values" | "sort"
-        | "filter" => LIST | fails,
-        "map" => LIST | fails,
+        | "filter" => LIST,
+        "map" => LIST,
         // a list written at a position answers none outside it (kanso#2086),
         // and only an int is a position: a list handed any other key is
         // refused at run time on every engine, so it never answers none
@@ -3470,39 +3246,39 @@ fn builtin_answer(name: &str, args: &[Set]) -> Set {
                 false => 0,
             };
             match args[0] & (MAP | LIST) {
-                LIST => LIST | outside | fails,
-                0 | MAP => MAP | fails,
+                LIST => LIST | outside,
+                0 | MAP => MAP,
                 // Which of the two it is, nobody knows, and a map holds any
                 // key: the none is possible and not known to arrive.
-                _ => MAP | LIST | (outside & !MISS) | fails,
+                _ => MAP | LIST | (outside & !MISS),
             }
         }
-        "delete" => MAP | fails,
-        "merge" => REC | fails,
-        "join" => STR | fails,
-        "replace" => STR | fails,
-        "to_int" => ANY_INT | MISSING | fails,
-        "to_float" => FLOAT | MISSING | fails,
-        "from_code" => STR | MISSING | fails,
-        "char_code" => INT | fails,
-        "sum" => ANY_INT | fails,
+        "delete" => MAP,
+        "merge" => REC,
+        "join" => STR,
+        "replace" => STR,
+        "to_int" => ANY_INT | MISSING,
+        "to_float" => FLOAT | MISSING,
+        "from_code" => STR | MISSING,
+        "char_code" => INT,
+        "sum" => ANY_INT,
         // A right shift by the zero to sixty-three places the runtime allows
         // makes a non-negative word no larger, so it keeps its bound.
-        "bit_shr" => WORD | widths(arg(0)) | fails,
-        "bit_and" => WORD | bitwise_widths("&", arg(0), arg(1)) | fails,
-        "bit_or" | "bit_xor" => WORD | bitwise_widths("|", arg(0), arg(1)) | fails,
-        "bit_not" | "bit_shl" => INT | fails,
-        "sqrt" => FLOAT | fails,
+        "bit_shr" => WORD | widths(arg(0)),
+        "bit_and" => WORD | bitwise_widths("&", arg(0), arg(1)),
+        "bit_or" | "bit_xor" => WORD | bitwise_widths("|", arg(0), arg(1)),
+        "bit_not" | "bit_shl" => INT,
+        "sqrt" => FLOAT,
         // a float may be NaN or infinite, which rounds to `none`; an int
         // passes through as itself
         "round" => match args[0] & FLOAT != 0 {
-            true => ANY_INT | MISSING | fails,
-            false => (args[0] & ANY_INT) | fails,
+            true => ANY_INT | MISSING,
+            false => args[0] & ANY_INT,
         },
         // a worded chain step answers a description when its subject is one,
         // and whatever its callback answers when the subject has settled
-        "bind" | "rescue" | "annotate" => TOP,
-        n if is_effect_builtin(n) => DESC | fails,
+        "bind" => TOP,
+        n if is_effect_builtin(n) => DESC,
         _ => TOP,
     }
 }

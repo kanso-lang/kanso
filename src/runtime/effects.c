@@ -8,29 +8,21 @@ static KValue k_mkdesc(long long dtag, KValue x, KValue y) {
 }
 
 KValue k_desc_print(KValue text) {
-    if (!k_not_failure(text)) return text;
     if (text.tag != K_STR) k_die("print takes a string; interpolate instead");
     return k_mkdesc(0, text, k_none());
 }
 
 KValue k_desc_args(void) { return k_mkdesc(2, k_none(), k_none()); }
 /* The box built by hand (ruled 2026-09-15). Nothing about it is deferred, so
-   it is built holding what it was handed, value or err, and running it hands
-   that over. An err arrives as content, never as a failure to propagate. */
+   it is built holding what it was handed, and running it hands that over. */
 KValue k_settled(KValue v) { return k_mkdesc(31, v, k_none()); }
-/* an err out of its box goes back into one, and a failure is a box already
-   (#2087) */
-KValue k_b_effect(KValue v) {
-    if (v.tag == K_ERRV || v.tag == K_ERR) { v.tag = K_ERR; return v; }
-    return k_settled(v);
-}
+KValue k_b_effect(KValue v) { return k_settled(v); }
 KValue k_desc_stdin(void) { return k_mkdesc(3, k_none(), k_none()); }
 /* The next line of standard input, or done at its end (ruled 2026-10-13). */
 KValue k_desc_read_line(void) { return k_mkdesc(32, k_none(), k_none()); }
 KValue k_desc_now(void) { return k_mkdesc(16, k_none(), k_none()); }
 
 KValue k_b_read_file(KValue path) {
-    if (!k_not_failure(path)) return path;
     if (path.tag != K_STR) k_die("read_file takes a path string");
     return k_mkdesc(4, path, k_none());
 }
@@ -40,7 +32,6 @@ KValue k_b_read_file(KValue path) {
    Rust ships fs::read beside fs::read_to_string and Go os.ReadFile beside an
    explicit conversion; two readers, each naming what it reads. */
 KValue k_b_read_bytes(KValue path) {
-    if (!k_not_failure(path)) return path;
     if (path.tag != K_STR) k_die("read_bytes takes a path string");
     return k_mkdesc(30, path, k_none());
 }
@@ -49,7 +40,6 @@ KValue k_b_read_bytes(KValue path) {
    seeded stream that KANSO_SEED replays; these bytes are for salts and tokens,
    so nothing replays them. */
 KValue k_b_random_bytes(KValue n) {
-    if (!k_not_failure(n)) return n;
     if (n.tag != K_INT || n.payload < 0) k_die_got("random_bytes takes a count (an int)", n);
     return k_mkdesc(40, n, k_none());
 }
@@ -89,13 +79,9 @@ static int k_absent(void) {
     return errno == ENOENT || errno == ENOTDIR;
 }
 
-/* What an effect answers when the system would not do it: an err out of its
-   box holding the reason, which `std/os` and `std/net` turn into the types
-   they declare. A builtin cannot name a type a program declares. */
 static __attribute__((noinline, cold)) KValue k_refused(const char* why) {
-    KValue v;
-    v.tag = K_ERRV;
-    v.payload = k_ptr(k_err_box_new(k_str(why), NULL, NULL, NULL, NULL, 0));
+    KValue v = k_str(why);
+    v.tag = K_REFUSED;
     return v;
 }
 
@@ -274,7 +260,6 @@ static int k_socket_of(long long h) {
 }
 
 KValue k_b_listen(KValue port) {
-    if (!k_not_failure(port)) return port;
     if (port.tag != K_INT) k_die("listen takes a port number");
     return k_mkdesc(20, port, k_none());
 }
@@ -284,7 +269,6 @@ KValue k_b_listen(KValue port) {
    drops, and hands the number to something that binds it again — anything that
    binds in that gap takes it. */
 KValue k_b_net_port(KValue listener) {
-    if (!k_not_failure(listener)) return listener;
     if (listener.tag != K_INT) k_die("port takes a listener");
     return k_mkdesc(28, listener, k_none());
 }
@@ -292,50 +276,42 @@ KValue k_b_net_port(KValue listener) {
 /* The address of the machine at the other end of a connection, which a
    server reads to tell one client from another. */
 KValue k_b_net_peer(KValue conn) {
-    if (!k_not_failure(conn)) return conn;
     if (conn.tag != K_INT) k_die("peer takes a connection");
     return k_mkdesc(41, conn, k_none());
 }
 
 KValue k_b_accept(KValue listener) {
-    if (!k_not_failure(listener)) return listener;
     if (listener.tag != K_INT) k_die("accept takes a listener");
     return k_mkdesc(21, listener, k_none());
 }
 
 KValue k_b_net_read(KValue conn) {
-    if (!k_not_failure(conn)) return conn;
     if (conn.tag != K_INT) k_die("net_read takes a connection");
     return k_mkdesc(22, conn, k_none());
 }
 
 KValue k_b_net_read_bytes(KValue conn) {
-    if (!k_not_failure(conn)) return conn;
     if (conn.tag != K_INT) k_die("net_read_bytes takes a connection");
     return k_mkdesc(35, conn, k_none());
 }
 
 KValue k_b_dial(KValue host, KValue port) {
-    if (__builtin_expect(!k_not_failure(host) || !k_not_failure(port), 0)) return k_failed2(host, port);
     if (host.tag != K_STR || port.tag != K_INT) k_die("dial takes a host string and a port number");
     return k_mkdesc(34, host, port);
 }
 
 KValue k_b_net_secure(KValue conn, KValue host) {
-    if (__builtin_expect(!k_not_failure(conn) || !k_not_failure(host), 0)) return k_failed2(conn, host);
     if (conn.tag != K_INT || host.tag != K_STR) k_die("net_secure takes a connection and a host string");
     return k_mkdesc(36, conn, host);
 }
 
 KValue k_b_net_write(KValue conn, KValue text) {
-    if (__builtin_expect(!k_not_failure(conn) || !k_not_failure(text), 0)) return k_failed2(conn, text);
     if (conn.tag != K_INT || (text.tag != K_STR && text.tag != K_BYTES))
         k_die("net_write takes a connection and a string");
     return k_mkdesc(23, conn, text);
 }
 
 KValue k_b_net_close(KValue handle) {
-    if (!k_not_failure(handle)) return handle;
     if (handle.tag != K_INT) k_die("net_close takes a listener or a connection");
     return k_mkdesc(24, handle, k_none());
 }
@@ -356,16 +332,18 @@ static KPool* k_pools = NULL;
 static long long k_npools = 0;
 static long long k_pools_cap = 0;
 /* Set by a take or give that went through, so the scheduler tries again the
-   fibers parked on a pool; and set by the scheduler when every fiber is
-   parked, so each parked operation answers that it never will. */
+   fibers parked on a pool. */
 static int k_pool_moved = 0;
-static int k_pool_failing = 0;
 #define K_PARKED (~0ULL)
 
-static KValue k_pool_stuck(int giving) {
-    return k_err(k_str(giving ? "a give to a full pool that no fiber is left to take from"
-                              : "a take from an empty pool that no fiber is left to give to"),
-                 NULL);
+/* Every fiber waits on a pool, so none of them would ever run again. `d` is
+   the work of the one that has waited longest. The last line a fiber ran is
+   not where the program stopped, so no place is printed. */
+static __attribute__((noreturn, noinline, cold)) void k_pool_stuck(KDesc* d) {
+    while (d->dtag == 6) d = k_as_desc(d->x);
+    k_site = 0; k_site_id = 0;
+    k_die(d->dtag == 39 ? "a give to a full pool that no fiber is left to take from"
+                        : "a take from an empty pool that no fiber is left to give to");
 }
 
 static KPool* k_pool_at(KValue handle) {
@@ -374,7 +352,6 @@ static KPool* k_pool_at(KValue handle) {
 }
 
 static KValue k_pool_make(KValue n) {
-    if (n.payload < 1) return k_err(k_str("a pool holds at least one value"), NULL);
     if (k_npools == k_pools_cap) {
         k_pools_cap = k_pools_cap ? 2 * k_pools_cap : 4;
         k_pools = realloc(k_pools, sizeof(KPool) * (size_t)k_pools_cap);
@@ -383,8 +360,9 @@ static KValue k_pool_make(KValue n) {
     KPool* pool = &k_pools[k_npools];
     pool->cap = n.payload;
     pool->n = 0;
-    pool->items = malloc(sizeof(KValue) * (size_t)n.payload);
-    pool->bufs = malloc(sizeof(KCarryBuf*) * (size_t)n.payload);
+    size_t room = n.payload > 0 ? (size_t)n.payload : 1;
+    pool->items = malloc(sizeof(KValue) * room);
+    pool->bufs = malloc(sizeof(KCarryBuf*) * room);
     if (!pool->items || !pool->bufs) k_die("out of memory making a pool");
     return k_int(k_npools++);
 }
@@ -428,7 +406,7 @@ static KValue k_pool_handed(KValue v, KCarryBuf* held) {
 static KValue k_pool_take(KValue handle, int* waits) {
     *waits = 0;
     KPool* pool = k_pool_at(handle);
-    if (!pool) return k_err(k_str("that is not a pool"), NULL);
+    if (!pool) k_die("that is not a pool");
     if (pool->n == 0) {
         *waits = 1;
         return k_none();
@@ -441,7 +419,7 @@ static KValue k_pool_take(KValue handle, int* waits) {
 static KValue k_pool_give(KValue handle, KValue v, int* waits) {
     *waits = 0;
     KPool* pool = k_pool_at(handle);
-    if (!pool) return k_err(k_str("that is not a pool"), NULL);
+    if (!pool) k_die("that is not a pool");
     if (pool->n >= pool->cap) {
         *waits = 1;
         return k_none();
@@ -453,52 +431,43 @@ static KValue k_pool_give(KValue handle, KValue v, int* waits) {
 }
 
 KValue k_b_pool_make(KValue n) {
-    if (!k_not_failure(n)) return n;
     if (n.tag != K_INT) k_die("a pool's size is a number");
     return k_mkdesc(37, n, k_none());
 }
 
 KValue k_b_pool_take(KValue handle) {
-    if (!k_not_failure(handle)) return handle;
     if (handle.tag != K_INT) k_die("take takes a pool");
     return k_mkdesc(38, handle, k_none());
 }
 
 KValue k_b_pool_give(KValue handle, KValue v) {
-    if (!k_not_failure(handle)) return handle;
-    if (!k_not_failure(v)) return v;
     if (handle.tag != K_INT) k_die("give takes a pool");
     return k_mkdesc(39, handle, v);
 }
 
 KValue k_b_run(KValue cmd, KValue argv) {
-    if (__builtin_expect(!k_not_failure(cmd) || !k_not_failure(argv), 0)) return k_failed2(cmd, argv);
     if (cmd.tag != K_STR) k_die("run takes a command string");
     if (cmd.tag == K_STR && argv.tag != K_LIST) k_die("run takes a list of argument strings");
     return k_mkdesc(17, cmd, argv);
 }
 
 KValue k_b_start(KValue cmd, KValue argv) {
-    if (__builtin_expect(!k_not_failure(cmd) || !k_not_failure(argv), 0)) return k_failed2(cmd, argv);
     if (cmd.tag != K_STR) k_die("start takes a command string");
     if (cmd.tag == K_STR && argv.tag != K_LIST) k_die("start takes a list of argument strings");
     return k_mkdesc(26, cmd, argv);
 }
 
 KValue k_b_kill(KValue handle) {
-    if (!k_not_failure(handle)) return handle;
     if (handle.tag != K_INT) k_die("kill takes a started process");
     return k_mkdesc(27, handle, k_none());
 }
 
 KValue k_b_write(KValue content) {
-    if (!k_not_failure(content)) return content;
     if (content.tag != K_STR) k_die("write takes a string");
     return k_mkdesc(11, content, k_none());
 }
 
 KValue k_b_write_err(KValue content) {
-    if (!k_not_failure(content)) return content;
     if (content.tag != K_STR) k_die("write_err takes a string");
     return k_mkdesc(12, content, k_none());
 }
@@ -506,26 +475,17 @@ KValue k_b_write_err(KValue content) {
 /* A shell keeps eight bits of a status, so `exit 256` would read as success.
    One it cannot carry is refused. */
 KValue k_b_exit(KValue status) {
-    if (!k_not_failure(status)) return status;
     if (status.tag != K_INT || status.payload < 0 || status.payload > 255)
         k_die_got("exit takes a status from 0 to 255", status);
     return k_mkdesc(43, status, k_none());
 }
 
-/* The harness's hole in infectiousness: this is the one builtin that must
-   look at a failure rather than propagate it. */
-KValue k_b_failed(KValue v) {
-    return k_bool(!k_not_failure(v));
-}
-
 KValue k_b_env(KValue name) {
-    if (!k_not_failure(name)) return name;
     if (name.tag != K_STR) k_die("env takes a string");
     return k_mkdesc(13, name, k_none());
 }
 
 KValue k_b_is_dir(KValue path) {
-    if (!k_not_failure(path)) return path;
     if (path.tag != K_STR) k_die("is_dir takes a string");
     return k_mkdesc(18, path, k_none());
 }
@@ -534,87 +494,39 @@ KValue k_b_is_dir(KValue path) {
    file that is not there, which os/modified names file_not_found the way
    os/read_file names it (ruled 2026-10-13). */
 KValue k_b_modified(KValue path) {
-    if (!k_not_failure(path)) return path;
     if (path.tag != K_STR) k_die("modified takes a string");
     return k_mkdesc(33, path, k_none());
 }
 
 KValue k_b_exists(KValue path) {
-    if (!k_not_failure(path)) return path;
     if (path.tag != K_STR) k_die("exists takes a string");
     return k_mkdesc(14, path, k_none());
 }
 
 KValue k_b_list_dir(KValue path) {
-    if (!k_not_failure(path)) return path;
     if (path.tag != K_STR) k_die("list_dir takes a string");
     return k_mkdesc(15, path, k_none());
 }
 
 KValue k_b_make_dir(KValue path) {
-    if (!k_not_failure(path)) return path;
     if (path.tag != K_STR) k_die("make_dir takes a path string");
     return k_mkdesc(19, path, k_none());
 }
 
 KValue k_b_write_file(KValue path, KValue content) {
-    if (__builtin_expect(!k_not_failure(path) || !k_not_failure(content), 0)) return k_failed2(path, content);
     if (path.tag != K_STR || (content.tag != K_STR && content.tag != K_BYTES))
         k_die("write_file takes a path and content strings");
     return k_mkdesc(5, path, content);
 }
 
-/* Merge two failures: err + err becomes one err whose reason lists both
-   reasons (origin-less: the merge has no single birthplace); a none adds
-   nothing to an err; two nones stay none. Mirrors eval.rs exactly. */
-/* What an err contributes to a merge: the reasons it already carries when it
-   was itself merged, and otherwise itself, whatever shape its reason has. */
-static long long k_reason_count(KValue e) {
-    KErrBox* box = k_err_box(e);
-    if (!box->merged) return 1;
-    return k_as_list(box->reason)->len;
-}
-
-static long long k_spill_reasons(KValue e, KValue* into, long long at) {
-    KErrBox* box = k_err_box(e);
-    if (!box->merged) {
-        into[at] = box->reason;
-        return at + 1;
-    }
-    KList* held = k_as_list(box->reason);
-    for (long long i = 0; i < held->len; i++) into[at + i] = held->items[i];
-    return at + held->len;
-}
-
-static KValue k_accumulate_failures(KValue l, KValue r) {
-    if (l.tag == K_ERR && r.tag == K_ERR) {
-        long long n = k_reason_count(l) + k_reason_count(r);
-        KValue* items = k_buf(n);
-        long long at = k_spill_reasons(l, items, 0);
-        k_spill_reasons(r, items, at);
-        KValue merged = k_err(k_list_own(items, n), NULL);
-        k_err_box(merged)->merged = 1;
-        return merged;
-    }
-    if (l.tag == K_ERR) return l;
-    if (r.tag == K_ERR) return r;
-    return l;
-}
-
-/* a & b: join two descriptions to run with no order between them. Both sides
-   are already evaluated; failures accumulate instead of short-circuiting. */
+/* a & b: join two descriptions to run with no order between them. */
 KValue k_desc_join(KValue a, KValue b) {
-    int lf = !k_not_failure(a);
-    int rf = !k_not_failure(b);
-    if (lf && rf) return k_accumulate_failures(a, b);
-    if (lf) return a;
-    if (rf) return b;
     if (a.tag != K_DESC || b.tag != K_DESC) k_die("a group joins descriptions");
     return k_mkdesc(7, a, b);
 }
 
 /* A lazy binding handed on unread arrives as its cell, and is an effect only
-   once forced, so each chain word forces what it is given before asking.
+   once forced, so the word forces what it is given before asking.
    Codegen calls k_bind_settled where inference rules a cell out. */
 KValue k_bind_settled(KValue piped, KValue closure) {
     if (piped.tag == K_DESC) return k_mkdesc(6, piped, closure);
@@ -626,116 +538,13 @@ KValue k_maybe_bind(KValue piped, KValue closure) {
     return k_bind_settled(piped, closure);
 }
 
-/* k_call1 without its argument guard, for the two callers that have already
-   decided about the argument themselves.
-
-   `rescue` is one: k_call1 refuses to hand a failure to a closure — a failure
-   propagates instead of entering the body, which is what threads failures
-   through a chain for free — and rescue is the step that must get past it. A
-   group needs no help; dispatch already routes an err to the arm written for
-   it.
-
-   `bind` is the other, and it is there for speed rather than meaning. The
-   chain loop tests the yielded value for failure before deciding whether the
-   callback runs at all — that test IS the difference between the worded steps
-   — so k_call1's copy of it is redundant work on the hottest path in the
-   language. Measured: dropping it takes deepbench back under its pre-gavel
-   count. */
-KValue k_call_decided(KValue f, KValue a) {
-    if (!k_not_failure(f)) return f;
-    if (f.tag == K_CLOSURE) {
-        KClosure* c = (KClosure*)(intptr_t)f.payload;
-        if (c->arity < 0) return k_call1(f, a);
-        if (c->arity != 1) k_die_arity(c->arity, 1);
-        return c->fn(c->env, a);
-    }
-    return k_call1(f, a);
-}
-
-/* What a worded chain step answers once its subject has settled — the whole
-   difference between the words of the 2026-08-26 gavel. `bind` (dtag 6) reads
-   the value channel and lets a failure past untouched; `rescue` (dtag 29)
-   reads the failure channel and lets a value past. The interpreter's
-   `worded_step` is the oracle for both. */
-/* Inlined into the two chain walks (k_exec, k_step): out of line it cost
-   deepbench 2%. */
-static inline __attribute__((always_inline)) KValue k_worded_step(long long dtag, KValue yielded,
-                                                                 KValue callee) {
-    int failed = !k_not_failure(yielded);
-    if (dtag == 29) {
-        return failed ? k_call_decided(callee, yielded) : yielded;
-    }
-    return failed ? yielded : k_call_decided(callee, yielded);
-}
-
-/* An effect defers and becomes a chain node; a value that has already settled
-   decides here, which is what makes a word mean the same thing called
-   prefix-style outside a chain. */
+/* An effect defers and becomes a chain node; a value goes to the callback
+   here, which is what makes `bind` mean the same thing called prefix-style
+   outside a chain. */
 KValue k_b_bind(KValue subject, KValue callback) {
     if (subject.tag == K_DESC) return k_mkdesc(6, subject, callback);
     if (subject.tag == K_THUNK) return k_b_bind(k_force(subject), callback);
-    return k_worded_step(6, subject, callback);
-}
-
-/* `rescue` and `annotate` are both a wrapper around their callback on the one
-   description shape, so neither needs a description of its own — which
-   matters, because both are written at a site and a description's two slots
-   are already the subject and the callback. The runtime builds the wrapper
-   here instead: a closure over the callback and the site, standing where the
-   user's callback would.
-
-   `rescue` needs the site for its licence. The 2026-08-29 gavel's rescue is
-   foreign-only, and the 2026-09-15 ruling moved that test from the arm to
-   the word: a rescue written in the package that raised the failure hands it
-   on without entering the callback. The compare is the raise's package
-   against the site's, both the first field of an origin literal, and a
-   failure nobody can be held responsible for — merged, or raised by a host
-   with no frame — carries no package and passes.
-
-   `annotate` needs it because the err it builds is a raise, and a raise
-   records where it happened.
-
-   The site rides as an int payload. It is a static literal the collector
-   never owns and never traces, and a raw pointer in a payload is already how
-   `k_fnref` carries what it carries. */
-static int k_own_failure(KValue failure, const char* site) {
-    const char* raiser = k_err_box(failure)->hako;
-    return raiser && strcmp(raiser, site) == 0;
-}
-
-static K_CLOSCC KValue k_rescue_wrap(void* env, KValue failure) {
-    KValue callback = k_env_get(env, 0);
-    KValue site = k_env_get(env, 1);
-    if (k_own_failure(failure, (const char*)(intptr_t)site.payload)) return failure;
-    /* the callback is handed the err out of its box (#2087) */
-    KValue unboxed = failure; unboxed.tag = K_ERRV;
-    return k_call_decided(callback, unboxed);
-}
-
-static K_CLOSCC KValue k_annotate_wrap(void* env, KValue failure) {
-    KValue callback = k_env_get(env, 0);
-    KValue site = k_env_get(env, 1);
-    KValue unboxed = failure; unboxed.tag = K_ERRV;
-    return k_b_wrap_err(k_call_decided(callback, unboxed), failure,
-                        (const char*)(intptr_t)site.payload);
-}
-
-static KValue k_sited_word(KValue subject, KValue callback, const char* origin,
-                           K_CLOSCC KValue (*wrap)(void*, KValue)) {
-    KValue site; site.tag = K_INT; site.payload = (long long)(intptr_t)origin;
-    KValue caps[2]; caps[0] = callback; caps[1] = site;
-    if (subject.tag == K_THUNK) subject = k_force(subject);
-    KValue wrapped = k_closure(wrap, 1, 2, caps, 0);
-    if (subject.tag == K_DESC) return k_mkdesc(29, subject, wrapped);
-    return k_worded_step(29, subject, wrapped);
-}
-
-KValue k_b_rescue(KValue subject, KValue callback, const char* origin) {
-    return k_sited_word(subject, callback, origin, k_rescue_wrap);
-}
-
-KValue k_b_annotate(KValue subject, KValue callback, const char* origin) {
-    return k_sited_word(subject, callback, origin, k_annotate_wrap);
+    return k_call1(callback, subject);
 }
 
 /* The work-ahead pool (#1856): the compiler defines it. At the first park it
@@ -874,7 +683,6 @@ static long long k_ahead_now_ms(void) {
 }
 
 KValue k_desc_sleep(KValue ms) {
-    if (!k_not_failure(ms)) return ms;
     /* a count past a word reads as none at all, as the interpreter reads it */
     if (ms.tag == K_BIG) ms = k_int(0);
     if (ms.tag != K_INT) k_die_got("sleep takes milliseconds (an int)", ms);
@@ -882,7 +690,6 @@ KValue k_desc_sleep(KValue ms) {
 }
 
 KValue k_desc_random(KValue n) {
-    if (!k_not_failure(n)) return n;
     if (n.tag == K_BIG) n = k_int(0);
     if (n.tag != K_INT) k_die_got("random takes a bound (an int)", n);
     return k_mkdesc(9, n, k_none());
@@ -1279,9 +1086,9 @@ static __attribute__((noinline)) KValue k_exec_unmarked(KDesc* d) {
     cur.payload = k_ptr(d);
     for (;;) {
         KDesc* dd = k_as_desc(cur);
-        if (dd->dtag != 6 && dd->dtag != 29) return k_beat_pop(k_exec(dd));
+        if (dd->dtag != 6) return k_beat_pop(k_exec(dd));
         KValue yielded = k_exec(k_as_desc(dd->x));
-        KValue next = k_worded_step(dd->dtag, yielded, dd->y);
+        KValue next = k_call1(dd->y, yielded);
         if (next.tag != K_DESC) {
             if (__builtin_expect(next.tag != K_THUNK, 1)) return k_beat_pop(next);
             next = k_settled_answer(next);
@@ -1315,7 +1122,13 @@ static KValue k_exec(KDesc* d) {
                 len += got;
                 if (len == cap) { cap *= 2; data = realloc(data, cap); }
             }
+            long long chars;
+            if (k_utf8_bad(data, (long long)len, &chars)) {
+                free(data);
+                return k_refused("the bytes are not text");
+            }
             KValue out = k_str_n(data, (long long)len);
+            k_str_seed_count(k_as_str(out), chars);
             free(data);
             return out;
         }
@@ -1507,10 +1320,8 @@ static KValue k_exec(KDesc* d) {
             return shut == 0 ? k_done() : k_refused_by(errno);
         }
         case 7: {
-            /* no order between the sides, and both always run — a failure on
-               one never abandons the other; failures accumulate. each side is
-               a beat: its yield is discarded on success, so only a failing
-               side keeps its region. */
+            /* no order between the sides, and both always run. each side is
+               a beat: its yield is discarded. */
             return k_schedule(d);
         }
         case 8: {
@@ -1726,7 +1537,7 @@ static KValue k_exec(KDesc* d) {
             long long chars;
             if (k_utf8_bad(data, (long long)len, &chars)) {
                 free(data);
-                return k_err(k_str("cannot read standard input: the bytes are not text"), NULL);
+                return k_refused("the bytes are not text");
             }
             KValue out = k_str_n(data, (long long)len);
             k_str_seed_count(k_as_str(out), chars);
@@ -1768,12 +1579,14 @@ static KValue k_exec(KDesc* d) {
         case 38: {
             int waits;
             KValue v = k_pool_take(d->x, &waits);
-            return waits ? k_pool_stuck(0) : v;
+            if (waits) k_pool_stuck(d);
+            return v;
         }
         case 39: {
             int waits;
             KValue v = k_pool_give(d->x, d->y, &waits);
-            return waits ? k_pool_stuck(1) : v;
+            if (waits) k_pool_stuck(d);
+            return v;
         }
         default: {
             /* a bind chain is the program's outer pulse, so it runs as one
@@ -1794,11 +1607,11 @@ static KValue k_exec(KDesc* d) {
             cur.payload = k_ptr(d);
             for (;;) {
                 KDesc* dd = k_as_desc(cur);
-                if (dd->dtag != 6 && dd->dtag != 29) {
+                if (dd->dtag != 6) {
                     return k_beat_pop(k_exec(dd));
                 }
                 KValue yielded = k_exec(k_as_desc(dd->x));
-                KValue next = k_worded_step(dd->dtag, yielded, dd->y);
+                KValue next = k_call1(dd->y, yielded);
                 if (next.tag != K_DESC) {
                     if (__builtin_expect(next.tag != K_THUNK, 1)) return k_beat_pop(next);
                     next = k_settled_answer(next);
@@ -2143,14 +1956,13 @@ static KStep k_step(KDesc* d) {
             KStep s = {1, (unsigned long long)(ms < 0 ? 0 : ms), k_desc_nil(), k_none()};
             return s;
         }
-        case 6:
-        case 29: {
+        case 6: {
             KStep in = k_step(k_as_desc(d->x));
             if (in.blocked) {
-                in.cont = k_mkdesc(d->dtag, in.cont, d->y);
+                in.cont = k_mkdesc(6, in.cont, d->y);
                 return in;
             }
-            KValue next = k_worded_step(d->dtag, in.value, d->y);
+            KValue next = k_call1(d->y, in.value);
             if (next.tag != K_DESC) {
                 if (__builtin_expect(next.tag == K_THUNK, 0)) next = k_settled_answer(next);
                 if (next.tag != K_DESC) {
@@ -2175,16 +1987,13 @@ static KStep k_step(KDesc* d) {
             return s;
         }
         /* A take from an empty pool, or a give to a full one, parks the
-           fiber until another fiber gives or takes. When every fiber is
-           parked the scheduler sets k_pool_failing, and each parked
-           operation answers a failure that names it. */
+           fiber until another fiber gives or takes. */
         case 38:
         case 39: {
             int waits;
             KValue v = d->dtag == 38 ? k_pool_take(d->x, &waits)
                                      : k_pool_give(d->x, d->y, &waits);
-            if (waits && k_pool_failing) v = k_pool_stuck(d->dtag == 39);
-            else if (waits) {
+            if (waits) {
                 KStep s = {4, 0, k_mkdesc(d->dtag, d->x, d->y), k_none()};
                 return s;
             }
@@ -2254,13 +2063,13 @@ static void k_fibers_remove(KFibers* f, int at) {
 /* The socket a fiber is waiting on, by its handle, or 0: a listener nobody
    has called (21), a connection nothing has arrived on (22, 35), or one with
    no room for the rest of a write (42, which sets `writing`), found under
-   the chain words (6, 29) around it. A fiber the scheduler holds with one of
+   the binds (6) around it. A fiber the scheduler holds with one of
    these at the bottom of its work asked it and was told not yet. An accept
    the system refused for another reason carries an int and is left to its
    tick. */
 static long long k_waited_socket(KValue work, int* writing) {
     KDesc* d = k_as_desc(work);
-    while (d->dtag == 6 || d->dtag == 29) d = k_as_desc(d->x);
+    while (d->dtag == 6) d = k_as_desc(d->x);
     *writing = d->dtag == 42;
     if (d->dtag == 42) return k_as_desc(d->x)->x.payload;
     if (d->dtag == 22 || d->dtag == 35) return d->x.payload;
@@ -2348,29 +2157,22 @@ static int k_sched_await(KFibers* f, unsigned long long* now, struct timespec* t
 }
 #endif
 
-/* A parallel group: members still running, the failures the finished ones
-   yielded, and for a join a fiber reached, the work after it, the settled
-   node the result goes into, and the group that fiber counted toward. The
+/* A parallel group: members still running, and for a join a fiber reached, the work after it, the settled
+   node its none goes into, and the group that fiber counted toward. The
    group a scheduler starts with has no parent (-1), and so does a slot whose
    group has finished, which the next join takes. A tail group's join was all
    its fiber had left, so its continuation is the settled node alone. */
 typedef struct {
     int remaining;
-    KValue result;
     KValue cont;
     KDesc* hole;
     int parent;
     int tail;
 } KGroup;
 
-static KValue k_failed_too(KValue so_far, KValue v) {
-    if (k_not_failure(v)) return so_far;
-    return so_far.tag == K_ERR ? k_accumulate_failures(so_far, v) : v;
-}
-
 /* Run a parallel group as cooperative green threads: each member a fiber,
    deterministic earliest-wake scheduling (ties by spawn order), `sleep`
-   yields. Values are discarded (a group yields none); failures accumulate.
+   yields. Values are discarded (a group yields none).
    The whole group runs under one beat — grow-only inside, everything the
    fibers allocate reclaimed at the end (their yields are garbage), which
    sidesteps any interaction between suspension and the beat mark-stack. */
@@ -2383,12 +2185,12 @@ static long long k_ms_since(const struct timespec* t0) {
         + (long long)(tn.tv_nsec - t0->tv_nsec) / 1000000LL;
 }
 
-/* The settled node a join's continuation was built around. Only binds and
-   rescues wrap one (k_step's cases 6 and 29), and each keeps what it wraps in
-   x, so the walk down x ends there. */
+/* The settled node a join's continuation was built around. Only binds
+   wrap one (k_step's case 6), and each keeps what it wraps in x, so the walk
+   down x ends there. */
 static KDesc* k_hole_of(KValue cont) {
     KDesc* d = k_as_desc(cont);
-    while (d->dtag == 6 || d->dtag == 29) d = k_as_desc(d->x);
+    while (d->dtag == 6) d = k_as_desc(d->x);
     return d;
 }
 
@@ -2396,7 +2198,7 @@ static KDesc* k_hole_of(KValue cont) {
    inside one scheduler for its whole life, and everything its requests
    allocated stayed in the arena until the scheduler returned. Once the arena
    has drifted as far past the last stage as the bind chain waits, the fibers'
-   work and the live groups' continuations and results are copied out through
+   work and the live groups' continuations are copied out through
    the carry pair as one list, the beat is rewound, and the copies are read
    back. A continuation's settled node is found again by walking the copy
    rather than carried as a root of its own, so the copy cannot split it from
@@ -2419,18 +2221,12 @@ static void k_sched_stage(KFibers* f, KGroup* groups, int ngroups) {
     long long d = k_beat_depth - 1;
     KCarry* kc = &k_carries[d];
     long long n = f->n;
-    for (int g = 0; g < ngroups; g++) {
-        if (g > 0 && groups[g].parent < 0) continue;
-        n += 1 + (g > 0);
-    }
+    for (int g = 1; g < ngroups; g++) n += groups[g].parent >= 0;
     KValue* items = k_buf(n);
     long long at = 0;
     for (int i = 0; i < f->n; i++) items[at++] = f->at[i].work;
-    for (int g = 0; g < ngroups; g++) {
-        if (g > 0 && groups[g].parent < 0) continue;
-        items[at++] = groups[g].result;
-        if (g > 0) items[at++] = groups[g].cont;
-    }
+    for (int g = 1; g < ngroups; g++)
+        if (groups[g].parent >= 0) items[at++] = groups[g].cont;
     k_carry_reset();
     k_carry_stage(k_list_own(items, n));
     k_beat_iter_carry();
@@ -2439,13 +2235,10 @@ static void k_sched_stage(KFibers* f, KGroup* groups, int ngroups) {
     KValue* back = ((KList*)(intptr_t)held.payload)->items;
     at = 0;
     for (int i = 0; i < f->n; i++) f->at[i].work = back[at++];
-    for (int g = 0; g < ngroups; g++) {
-        if (g > 0 && groups[g].parent < 0) continue;
-        groups[g].result = back[at++];
-        if (g > 0) {
-            groups[g].cont = back[at++];
-            groups[g].hole = k_hole_of(groups[g].cont);
-        }
+    for (int g = 1; g < ngroups; g++) {
+        if (groups[g].parent < 0) continue;
+        groups[g].cont = back[at++];
+        groups[g].hole = k_hole_of(groups[g].cont);
     }
     kc->at_arena = k_arena;
     kc->at_blocks = (const void*)k_blocks;
@@ -2474,7 +2267,6 @@ static __attribute__((noinline)) KValue k_schedule(KDesc* join) {
     KGroup* groups = malloc(sizeof(KGroup) * (size_t)gcap);
     if (!groups) k_die("out of memory growing a parallel group");
     groups[0].remaining = n;
-    groups[0].result = k_none();
     groups[0].cont = k_none();
     groups[0].hole = NULL;
     groups[0].parent = -1;
@@ -2497,10 +2289,9 @@ static __attribute__((noinline)) KValue k_schedule(KDesc* join) {
     while (f.n > 0) {
         k_sched_stage(&f, groups, ngroups);
         /* A take or give went through: the fibers parked on a pool try
-           again, in spawn order, and nothing is stuck any more. */
+           again, in spawn order. */
         if (__builtin_expect(k_pool_moved, 0) && !resuming) {
             k_pool_moved = 0;
-            k_pool_failing = 0;
             for (int i = 0; i < f.n; i++)
                 if (f.at[i].wake == K_PARKED) f.at[i].wake = now;
         }
@@ -2510,15 +2301,10 @@ static __attribute__((noinline)) KValue k_schedule(KDesc* join) {
             if (f.at[i].wake < f.at[pick].wake) pick = i;
         }
         if (f.at[pick].wake > now) {
-            /* Every fiber is parked on a pool: nothing can give or take, so
-               each parked operation is woken to answer that it never will.
-               The parked mark is later than any clock, so this is only ever
-               asked on the way to a wait. */
-            if (f.at[pick].wake == K_PARKED) {
-                k_pool_failing = 1;
-                for (int i = 0; i < f.n; i++) f.at[i].wake = now;
-                continue;
-            }
+            /* Every fiber is parked on a pool: nothing can give or take. The
+               parked mark is later than any clock, so this is only ever asked
+               on the way to a wait. */
+            if (f.at[pick].wake == K_PARKED) k_pool_stuck(k_as_desc(f.at[pick].work));
             if (getenv("KANSO_SCHED_DEBUG")) {
                 fprintf(stderr, "[sched] pick=%d wake=%llu elapsed=%lld\n",
                         pick, f.at[pick].wake, k_ms_since(&sched_t0));
@@ -2583,7 +2369,6 @@ static __attribute__((noinline)) KValue k_schedule(KDesc* join) {
             int m = 0, mcap = 0;
             k_flatten_join(s.join, &members, &m, &mcap);
             groups[g].remaining = m;
-            groups[g].result = k_none();
             groups[g].cont = s.cont;
             groups[g].hole = s.hole;
             groups[g].parent = f.at[pick].group;
@@ -2594,7 +2379,6 @@ static __attribute__((noinline)) KValue k_schedule(KDesc* join) {
         } else {
             int g = f.at[pick].group;
             k_fibers_remove(&f, pick);
-            groups[g].result = k_failed_too(groups[g].result, s.value);
             groups[g].remaining--;
             /* The member that finishes a group hands its place to the work
                after the join, in the group the fiber that reached the join
@@ -2602,16 +2386,12 @@ static __attribute__((noinline)) KValue k_schedule(KDesc* join) {
             int parent = groups[g].parent;
             if (parent < 0) continue;
             int done = groups[g].remaining == 0;
-            /* One member left, nothing failed and nothing after the join:
-               what the group will yield is what that member yields, so the
-               member counts toward the parent from here and the group goes. A
+            /* One member left and nothing after the join: the member counts toward the parent from here and the group goes. A
                server's loop is this shape, each request a group the next
                request is a member of, and keeping the groups kept every
                request it had answered. */
-            int passes = groups[g].remaining == 1 && groups[g].tail
-                && k_not_failure(groups[g].result);
+            int passes = groups[g].remaining == 1 && groups[g].tail;
             if (done) {
-                groups[g].hole->x = groups[g].result;
                 k_fibers_insert(&f, pick, now, groups[g].cont, parent);
             } else if (passes) {
                 int moved = 0;
@@ -2640,9 +2420,8 @@ static __attribute__((noinline)) KValue k_schedule(KDesc* join) {
             }
         }
     }
-    KValue result = groups[0].result;
     free(f.at); free(groups); free(spare);
-    return k_beat_pop(result);
+    return k_beat_pop(k_none());
 }
 
 /* Exported (not static): the codegen prelude's inline k_truthy calls this on

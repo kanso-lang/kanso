@@ -32,19 +32,6 @@ goldens = row
   (breaking "drifted_micro_golden")
   no_setup
 
-# The foreign-only rescue licence, at the word: a `.?` written in the package
-# that raised the failure hands it on without entering its callback. The
-# mutation deletes the interpreter's licence arm, and the micro fixture that
-# pins the licence prints the callback's answer where the golden says the
-# failure went by.
-rescue_licence = row
-  "a rescue that enters the callback on its own package's failure"
-  true
-  "cargo test --test golden micro_corpus_agrees_across_engines"
-  "specs (unit, golden, differential)"
-  (breaking "a_rescue_that_enters_its_own_packages_callback")
-  no_setup
-
 # A measured decision that goes to Clay must name where it went: the ledger
 # before 2026-10-10, a `needs-clay` issue since. Two sends were found sitting
 # in the log with neither, two days apart, so the spec reads the log for the
@@ -58,29 +45,17 @@ clay_send_filed = row
   (breaking "a_send_to_clay_with_no_ledger_entry")
   no_setup
 
-# A failure is a box (#2087), and a proven one where a value is read does not
-# compile. The mutation stops counting a failure as a box, and the error
-# fixture a_failure_where_a_value_is_expected then compiles clean, which the
-# error corpus reports as a golden holding a diagnostic nobody raised.
-raised_err = row
-  "a proven failure reaching a value site that compiles"
-  true
-  "cargo test --release --test golden error_corpus"
-  "specs (unit, golden, differential)"
-  (breaking "a_raised_err_reaching_a_value_site_compiles")
-  no_setup
-
-# A failure crossing a beat carry in the two-word record convention was boxed
-# as a record and read back out of one. The read asks first wherever a built
-# record is unpacked; the mutation takes the ask out and the mem fixture
-# a_failure_handed_back_by_a_boxed_group_stays_a_failure dies on native where
-# the interpreter answers.
-carry_failure = row
-  "a failure read as a record on the far side of a carry"
+# A none crossing a call in the two-word record convention keeps its own two
+# words. The read asks first wherever a built record is unpacked; the mutation
+# takes the ask out and the mem fixture
+# a_none_handed_back_by_a_boxed_group_stays_a_none dies on native where the
+# interpreter answers.
+carry_none = row
+  "a none read as a record on the far side of a carry"
   true
   "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
   "specs (unit, golden, differential)"
-  (breaking "a_failure_read_as_a_record_at_a_carry_take")
+  (breaking "a_none_read_as_a_record_at_a_carry_take")
   release
 
 # A repair raises the mark over what it copied below it, and the mark's room
@@ -92,17 +67,6 @@ repaired_mark = row
   "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
   "specs (unit, golden, differential)"
   (breaking "a_repaired_mark_left_without_its_room")
-  release
-
-# An `e@(err _)` arm at a carried slot needs no record, and the mutation makes
-# it ask for one: the fixture an_err_as_pattern_keeps_a_carried_slot_unboxed
-# reads sh_rec=64000 against its 0.
-err_as_pattern = row
-  "an err as-pattern that boxes a carried slot"
-  true
-  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
-  "specs (unit, golden, differential)"
-  (breaking "an_err_as_pattern_boxes_a_carried_slot")
   release
 
 # A cell can evaluate to a cell: `rest = names_any? ...` deferred in every
@@ -481,10 +445,10 @@ rare_door = row
   (breaking "the_slice_door_calls_the_validators_directly")
   benchmarks
 
-# The third cold-frame sweep, 2026-09-15: nine rare arms of hot runtime
+# The third cold-frame sweep, 2026-09-15: eight rare arms of hot runtime
 # functions are preserve_most helpers, so k_b_at, k_b_entries, k_b_push_grow,
 # k_b_append_grow, k_closure and k_copy_alloc open with one push or none. The
-# mutation strips the attribute from the nine and leaves kanso#1429's six.
+# mutation strips the attribute from the eight and leaves kanso#1429's six.
 # Every value out is identical, so the work vein is the only thing that can
 # see it.
 sweep_helpers = row
@@ -1057,19 +1021,6 @@ thunk_set = row
   (gating "emitted_code")
   "cost goldens (deterministic ratchet, no clocks)"
   (breaking "a_comparison_that_might_be_a_thunk")
-  benches
-
-# The same vein, one bit apart. ERR is outside BOOL, so putting it back stops
-# `inline_not_failure` proving the value is a boolean and the tag test is
-# written again -- 51 of them in runbench. Two rows rather than one because
-# the thunk row mutates to TOP, which takes out both facts at once and could
-# not tell a reader which of them had gone.
-failure_set = row
-  "a comparison the emitter could not prove is not a failure"
-  false
-  (gating "emitted_code")
-  "cost goldens (deterministic ratchet, no clocks)"
-  (breaking "a_comparison_that_might_be_a_failure")
   benches
 
 pop_deep = row

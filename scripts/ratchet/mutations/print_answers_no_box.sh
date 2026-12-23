@@ -8,10 +8,10 @@
 set -e
 f=src/check/after_infer.rs
 grep -q 'name == "print"' src/check/after_infer.rs
-line='                        if name == "effect" || name == "print" || name == "err") =>'
+line='                        if name == "effect" || name == "print") =>'
 [ "$(grep -cxF "$line" "$f")" -eq 1 ] || {
   echo "the hand-built box's arm moved; this mutation needs rewriting" >&2
   exit 1
 }
-sed -i 's/^                        if name == "effect" || name == "print" || name == "err") =>$/                        if name == "effect" || name == "err") =>/' "$f"
+sed -i 's/^                        if name == "effect" || name == "print") =>$/                        if name == "effect") =>/' "$f"
 if grep -qxF "$line" "$f"; then exit 1; fi

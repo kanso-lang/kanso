@@ -318,7 +318,7 @@ fn pick xs n
   present xs[n % length xs + 1]
 
 fn present none
-  err "a pick from an empty list"
+  ""
 
 fn present x
   x

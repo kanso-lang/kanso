@@ -30,7 +30,7 @@ message = "the quick brown fox jumps over the lazy dog."
 
 # a digest's hex is 64 characters
 fn present none
-  err "the head of the digest answered none"
+  ""
 
 fn present s
   s

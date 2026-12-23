@@ -843,9 +843,10 @@ fn ended_run bad agreed skipped false
   said = "FAIL  {length bad} disagree ({tally}):\n{text/join bad "\n"}\n"
   io/write said .> (_ -> os/exit 1)
 
-# A read the code around it has bounded, so a none here is a bug.
+# A read the code around it has bounded, so the none arm is never
+# taken.
 fn present none
-  err "a read the run bounded answered none"
+  ""
 
 fn present x
   x

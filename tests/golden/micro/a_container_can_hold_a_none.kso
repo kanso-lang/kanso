@@ -1,0 +1,31 @@
+# A list holding a none is a list: it has a length, it can be indexed, and
+# rendering it shows what it holds. A map is the same, and so is a record with
+# one of those in a field, or with a none in the field itself. Every container
+# is here on purpose, because each renders its items by its own road.
+type held
+  what
+  n
+
+fn missing n
+  [1 2][n + 5]
+
+listed = [(missing 1) (missing 2) 3]
+
+mapped = { "k":(missing 1) "ok":7 }
+
+nested = [{ "inner":(missing 1) }]
+
+fielded = held [(missing 1)] 2
+
+keyed = held { "k":(missing 1) } 3
+
+buried = [(held [(missing 1)] 1)]
+
+pub play = print "length: {length listed}"
+  .> (_ -> print "listed: {listed}")
+  .> (_ -> print "mapped: {mapped}")
+  .> (_ -> print "nested: {nested}")
+  .> (_ -> print "fielded: {fielded}")
+  .> (_ -> print "keyed: {keyed}")
+  .> (_ -> print "buried: {buried}")
+  .> (_ -> print "read back: {fielded.what}")

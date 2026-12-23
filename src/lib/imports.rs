@@ -37,9 +37,6 @@ fn embedded_module(path: &str) -> Option<Embedded> {
         "std/expect" => {
             Some(("expect", &[("expect.kso", include_str!("../../lib/expect/expect.kso"))]))
         }
-        "std/testing" => {
-            Some(("testing", &[("testing.kso", include_str!("../../lib/testing/testing.kso"))]))
-        }
         "std/spec" => Some(("spec", &[("spec.kso", include_str!("../../lib/spec/spec.kso"))])),
         "std/net" => Some(("net", &[("net.kso", include_str!("../../lib/net/net.kso"))])),
         "std/net/http" => {

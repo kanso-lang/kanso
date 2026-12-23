@@ -143,9 +143,9 @@ fn first_of done
 fn first_of (step e _)
   e
 
-# Every arm of `fold` answers its `init`, an answer of `f`, or a failure, and
-# the compiler reads a call's answer from what it passes on that promise
-# (`folded` in src/infer.rs).
+# Every arm of `fold` answers its `init` or an answer of `f`, and the compiler
+# reads a call's answer from what it passes on that promise (`folded` in
+# src/infer.rs).
 #
 # A cap around a cursor is a window over an array, and a window is walked by
 # index the way a bare list is. Pulling it through `next` builds a step and a

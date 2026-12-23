@@ -262,7 +262,6 @@ impl Look<'_, '_> {
                         self.tails(b, above, out);
                     }
                     ("effect", [held]) => self.tails(held, above, out),
-                    ("err", [_]) => {}
                     (name, _) => self.called(name, args.len(), out),
                 },
                 _ => out.push(Tail::Other),

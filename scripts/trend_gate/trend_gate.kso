@@ -1097,9 +1097,10 @@ pure_regression = """
 
 pub play = os/args .> (a -> started (base_of a))
 
-# A read the code around it has bounded, so a none here is a bug.
+# A read the code around it has bounded, so the none arm is never
+# taken.
 fn present none
-  err "a tally the gate built answered none"
+  ""
 
 fn present x
   x

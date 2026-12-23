@@ -1,3 +1,5 @@
+import "std/os"
+
 # Reading and writing, and nothing else.
 #
 # The filesystem, the environment, the arguments and the processes moved to
@@ -5,7 +7,10 @@
 # `io`: the surface a program reads through and writes through. kanso has no
 # reader or writer type to abstract over yet, so the surface is the two ends
 # of the standard streams, and the input the process was handed.
-pub stdin = builtin_stdin
+#
+# Input that is not text answers `os/unreadable`, as a file that is not text
+# does, and `os/or_exit` tells the two of them alike.
+pub stdin = builtin_stdin .> text_in
 
 pub fn write content
   builtin_write content
@@ -18,4 +23,10 @@ pub fn write_err content
 # input has ended. An interactive loop writes a prompt between reads, and each
 # read happens where the program says it does: what was written before it has
 # gone out before the read waits.
-pub read_line = builtin_read_line
+pub read_line = builtin_read_line .> text_in
+
+fn text_in (builtin_refused reason)
+  os/cannot_read "standard input" reason
+
+fn text_in read
+  read

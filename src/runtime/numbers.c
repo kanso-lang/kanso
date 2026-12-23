@@ -27,9 +27,8 @@ __attribute__((noinline, cold, preserve_most)) KValue k_b_to_int_slow(const char
     if (!whole) return k_not_a_number();
     /* strtoll saturates while consuming every digit, and the interpreter
        answers the whole integer, so a value past the word is read again from
-       its digits into a bignum. An err here was a value a program could catch
-       and carry on from, and std/json caught it and answered "invalid number"
-       for a well-formed document. */
+       its digits into a bignum. A none here made std/json
+       answer "invalid number" for a well-formed document. */
     if (range) return k_int_of_digits(data, len);
     return k_int(n);
 }
@@ -40,7 +39,6 @@ static KValue k_to_float_whole(const char* data, long long len);
 KValue k_b_to_float(KValue v);
 
 KValue k_b_to_int(KValue sv) {
-    if (!k_not_failure(sv)) return sv;
     if (K_IS_INT(sv)) return sv;
     if (sv.tag != K_STR && sv.tag != K_BYTES) k_die_value("to_int takes a string, bytes, or int", sv);
     const char* data;
@@ -103,8 +101,8 @@ static KValue k_to_int_text(const char* data, long long len, long long room) {
    and each built a view header in the arena to hand a pointer and a length
    to the parse. These read the range straight out of `cs`. Anything but
    bytes and two positions inside them takes the long way, slice then parse,
-   so the two spellings cannot disagree on a value or on the err a bad range
-   gives. */
+   so the two spellings cannot disagree on a value or on what a bad range
+   answers. */
 KValue k_b_to_int_slice(KValue cs, KValue fromv, KValue tov) {
     if (cs.tag == K_BYTES && fromv.tag == K_INT && tov.tag == K_INT) {
         KBytes* b = k_as_bytes(cs);
@@ -213,7 +211,6 @@ static __attribute__((cold, optnone, noinline)) K_CLOSCC KValue k_tie_ref(void* 
     for (long long i = k_tie_depth - 1; i >= 0 && !t; i--)
         if (k_ties[i].serial == serial) t = &k_ties[i];
     if (!t) k_die("a reference from list/tie was asked for after its tie returned");
-    if (!k_not_failure(id)) return id;
     KValue cell = k_b_at(t->cells, id);
     if (cell.tag == K_THUNK) return cell;
     /* A link to an id the list does not hold. The node under construction
@@ -275,7 +272,6 @@ static __attribute__((cold, optnone, noinline)) void k_tie_resolve(KValue v) {
 }
 
 __attribute__((cold, optnone, noinline)) KValue k_b_tie(KValue ids, KValue maker, KValue broken) {
-    if (!k_not_failure(ids)) return ids;
     if (ids.tag != K_LIST) k_die("tie takes a list of ids and a maker");
     KList* l = k_as_list(ids);
     long long n = l->len;
@@ -301,10 +297,6 @@ __attribute__((cold, optnone, noinline)) KValue k_b_tie(KValue ids, KValue maker
         held[1] = l->items[i];
         KValue ref = k_closure(k_tie_ref, 1, 2, held, 0);
         KValue node = k_force(k_call2(maker, l->items[i], ref));
-        if (!k_not_failure(node)) {
-            k_tie_depth--;
-            return node;
-        }
         nodes = k_b_put(nodes, l->items[i], node);
     }
     KTie done = k_ties[at];
@@ -332,7 +324,6 @@ __attribute__((cold, optnone, noinline)) KValue k_b_tie(KValue ids, KValue maker
 }
 
 KValue k_b_sqrt(KValue v) {
-    if (!k_not_failure(v)) return v;
     if (v.tag == K_INT) return k_float(sqrt((double)v.payload));
     if (v.tag == K_BIG) return k_float(sqrt(k_int_to_f(v)));
     if (v.tag == K_FLOAT) return k_float(sqrt(k_as_f(v)));
@@ -371,27 +362,22 @@ static long long k_shift_of(KValue v, const char* what) {
 }
 
 KValue k_b_bit_and(KValue a, KValue b) {
-    if (!k_not_failure(a) || !k_not_failure(b)) return k_both_or_either(a, b);
     return k_int(k_bits_of(a, "and") & k_bits_of(b, "and"));
 }
 
 KValue k_b_bit_or(KValue a, KValue b) {
-    if (!k_not_failure(a) || !k_not_failure(b)) return k_both_or_either(a, b);
     return k_int(k_bits_of(a, "or") | k_bits_of(b, "or"));
 }
 
 KValue k_b_bit_xor(KValue a, KValue b) {
-    if (!k_not_failure(a) || !k_not_failure(b)) return k_both_or_either(a, b);
     return k_int(k_bits_of(a, "xor") ^ k_bits_of(b, "xor"));
 }
 
 KValue k_b_bit_not(KValue a) {
-    if (!k_not_failure(a)) return a;
     return k_int(~k_bits_of(a, "not"));
 }
 
 KValue k_b_bit_shl(KValue a, KValue b) {
-    if (!k_not_failure(a) || !k_not_failure(b)) return k_both_or_either(a, b);
     /* shifting a signed value left is undefined once it reaches the sign bit,
        so the shift is done on the unsigned twin and cast back */
     unsigned long long bits = (unsigned long long)k_bits_of(a, "shl");
@@ -399,7 +385,6 @@ KValue k_b_bit_shl(KValue a, KValue b) {
 }
 
 KValue k_b_bit_shr(KValue a, KValue b) {
-    if (!k_not_failure(a) || !k_not_failure(b)) return k_both_or_either(a, b);
     long long bits = k_bits_of(a, "shr");
     long long by = k_shift_of(b, "shr");
     /* arithmetic, spelled without relying on the implementation-defined sign
@@ -409,7 +394,6 @@ KValue k_b_bit_shr(KValue a, KValue b) {
 }
 
 KValue k_b_round(KValue v) {
-    if (!k_not_failure(v)) return v;
     if (K_IS_INT(v)) return v;
     if (v.tag == K_FLOAT) {
         double x = k_as_f(v);
@@ -1150,7 +1134,6 @@ static int k_el_parse(unsigned long long w, long long q, double* out) {
 
 
 KValue k_b_to_float(KValue v) {
-    if (!k_not_failure(v)) return v;
     if (v.tag == K_FLOAT) return v;
     if (v.tag == K_INT) return k_float((double)v.payload);
     if (v.tag == K_BIG) return k_float(k_int_to_f(v));

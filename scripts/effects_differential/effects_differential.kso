@@ -344,9 +344,10 @@ fn reported n
 
 pub play = begun (shaped "io/write \"\{1}\"" == sample)
 
-# A read the code around it has bounded, so a none here is a bug.
+# A read the code around it has bounded, so the none arm is never
+# taken.
 fn present none
-  err "the walk lost a probe it had counted"
+  ""
 
 fn present x
   x
