@@ -1395,7 +1395,7 @@ so every later lap found it and walked it again. `pend` leaves 30 cards with an
 unread field, a walk cannot stop at one of those, and 5,000 laps each walked
 all 30. The list now holds the depth a node was settled at. A plain rewind at
 that depth or inside it leaves the node alone, unless something is registered
-to be freed there. That was 131,577,075 of the instructions.
+to be freed there. That was 131,282,815 of the instructions.
 
 **A new block counted at its full size.** `k_cohort_pop` copies a call's
 answer out when the call left half a megabyte behind, and it read that from
@@ -1408,11 +1408,15 @@ quarter megabyte before it stages, except that a loop whose stages copy little
 staged whenever a block opened. The stage puts the arena back at the block's
 end, the next lap opens the block again, and `framed` staged on 96,000 laps in
 a row. The measure that counts a new block by what it holds was already there
-for loops with a large carry. Every loop uses it now. That was 77,395,899.
+for loops with a large carry. Every loop uses it now, unless it has sorted views or
+unread fields registered, which would be held through the wait: letting those
+loops wait too raised the run program's held memory from 384,382 bytes to
+538,030. The staging was 77,395,899 of the instructions.
 
-With all three the program runs in 1,066,913,263, below where it started. The
-cost is memory: a loop that waits across a block boundary holds its garbage
-longer.
+On main, where nothing had moved yet, the run program costs what it did.
+Tenure is not reached in it any more, so `run_ten_frees` goes 1 -> 0 and
+`run_ten_handups` 6 -> 0 with the block they counted. `run_cohort_frees` goes
+12 -> 13.
 
 `mem/a_loop_near_a_blocks_end_stages_by_what_it_wrote` evacuated 859 values and
 freed 30 cohorts before, and 3 and none after.
