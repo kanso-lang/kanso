@@ -1,0 +1,19 @@
+# `a / b` answers a number or a `divide_by_zero`, and the loop meets a zero
+# divisor 142 times. That value is the same one every time, so it is built once
+# before the program starts and a failure costs no allocation. Before #2576
+# each was three: its text, the `math_failure` over it and the
+# `divide_by_zero` over that, and `allocs` read 428.
+fn share a b
+  a / b
+
+fn told _:divide_by_zero
+  0
+
+fn told n
+  n
+
+fn sum i acc
+  return acc if i > 1000
+  sum (i + 1) (acc + told (share i (i % 7)))
+
+pub play = print (sum 1 0)

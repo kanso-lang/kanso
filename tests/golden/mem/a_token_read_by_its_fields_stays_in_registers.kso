@@ -1,0 +1,25 @@
+# A scanner that answers a token or the end, taken by arms that name the token
+# whole and read its fields. The token crosses in registers, as it does for an
+# arm that writes `(token value pos)`, and the one record built is the end.
+# Before #2576 the name put every token on the heap: `sh_rec` read 64,048.
+type token
+  value
+  pos
+
+type ended
+  at
+
+fn next n
+  return ended n if n > 1000
+  token (n * 2) (n + 1)
+
+fn total n acc
+  added (next n) acc
+
+fn added e:ended acc
+  "{acc} at {e.at}"
+
+fn added t:token acc
+  total t.pos (acc + t.value)
+
+pub play = print (total 1 0)

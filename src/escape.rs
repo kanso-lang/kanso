@@ -332,15 +332,22 @@ fn returnable_types(
             aside.push((ty, groups));
         }
     }
-    // The words name one type, so a group that could answer two of these
-    // answers neither by value.
-    let settled: HashSet<String> = aside
-        .iter()
-        .filter(|(ty, groups)| {
-            aside.iter().all(|(other, theirs)| ty == other || groups.is_disjoint(theirs))
-        })
-        .map(|(ty, _)| ty.to_string())
-        .collect();
+    // The words name one type, so of two that some group could answer, one
+    // keeps the registers and the other is what the words are marked for. The
+    // choice costs or saves a record and changes no answer: the type more
+    // groups answer, then the one with more to carry, then the first declared.
+    aside.sort_by_key(|(ty, groups)| {
+        let held = program.types.iter().find(|t| t.name == *ty).map_or(0, |t| t.fields.len());
+        std::cmp::Reverse((groups.len(), held))
+    });
+    let mut taken: HashSet<(&str, usize)> = HashSet::default();
+    let mut settled: HashSet<String> = HashSet::default();
+    for (ty, groups) in &aside {
+        if groups.is_disjoint(&taken) {
+            taken.extend(groups);
+            settled.insert(ty.to_string());
+        }
+    }
     alone.extend(settled.iter().cloned());
     (alone, settled)
 }

@@ -1,0 +1,58 @@
+# `s:spot` whose body only reads `s.x` and `s.y` is the arm `(spot x y)` to the
+# compiler (#2576). Each shape here is one where the two could part: a field
+# read inside a function value, a type with a kind of itself below it, a record
+# named and also handed on whole, one taken and never read, and a field named
+# like another parameter.
+import "std/list"
+
+type spot
+  x
+  y
+
+type gone
+  why
+
+type crate
+  held
+  room
+
+type small_crate crate
+
+fn find n
+  return gone "past {n}" if n > 3
+  spot n (n * n)
+
+fn told g:gone _
+  g.why
+
+fn told s:spot x
+  list/to_list (list/map [1 2] (k -> k * s.x + s.y + x))
+
+fn seen? _:gone
+  false
+
+fn seen? _:spot
+  true
+
+fn kept s:spot
+  moved s s.x
+
+fn kept g:gone
+  g.why
+
+fn moved s by
+  "{s.x + by} {s.y}"
+
+fn packed c:crate
+  length c.held + c.room
+
+fn stowed c:crate thing
+  crate (push c.held thing) (c.room - 1)
+
+pub play =
+  far = stowed (stowed (crate [] 9) "tea") "cup"
+  small = small_crate (crate [1 2 3] 0)
+  print "{told (find 2) 100} {told (find 4) 0}"
+    .> (_ -> print "{seen? (find 1)} {seen? (find 9)}")
+    .> (_ -> print "{kept (find 3)} {kept (find 5)}")
+    .> (_ -> print "{packed far} {packed small} {far.held}")

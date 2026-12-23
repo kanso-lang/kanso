@@ -644,33 +644,40 @@ KValue k_mul(KValue a, KValue b) {
     return k_none();
 }
 
-/* Division answers a value, not a failure, and the value's type is declared
-   like any other — so its id is the compiler's to assign and this has to be
-   told. The emitter calls this once before main. */
-static long long k_math_dz = -1;
-static long long k_math_mf = -1;
+/* What a zero divisor answers: a `divide_by_zero` over a `math_failure` over
+   its text, or the text alone in a program that never names either type and so
+   cannot tell them apart. Both values are always the same, so each is built
+   once, before main, and handed out without an allocation. The types are
+   declared like any other, so their ids are the compiler's to assign and the
+   emitter calls `k_math_ids` with them. */
+typedef struct { KStr text; KSub root; KSub top; KValue whole; } KZeroDivide;
+#define K_ZERO_DIVIDE(says) \
+    { { (char*)(says), sizeof(says) - 1, 0 }, { 0 }, { 0 }, { 0 } }
+static KZeroDivide k_divided = K_ZERO_DIVIDE("division by zero");
+static KZeroDivide k_remaindered = K_ZERO_DIVIDE("modulo by zero");
 
-void k_math_ids(long long divide_by_zero, long long math_failure) {
-    k_math_dz = divide_by_zero;
-    k_math_mf = math_failure;
+static KValue k_zero_divide(KZeroDivide* z) {
+    if (z->whole.payload) return z->whole;
+    KValue text = { K_STR, k_ptr(&z->text) };
+    return text;
 }
 
-KValue k_sub_wrap(long long type_id, KValue inner);
+static void k_zero_divide_ids(KZeroDivide* z, long long top, long long root) {
+    z->root = (KSub){ root, { K_STR, k_ptr(&z->text) } };
+    z->top = (KSub){ top, { K_SUB, k_ptr(&z->root) } };
+    z->whole = (KValue){ K_SUB, k_ptr(&z->top) };
+}
 
-static KValue k_math_failure(const char* reason) {
-    KValue text = k_str(reason);
-    /* A program that never names either type was not given their ids, because
-       it cannot tell the wrapped value from the text it reads as. */
-    if (k_math_dz < 0) return text;
-    KValue root = k_sub_wrap(k_math_mf, text);
-    return k_sub_wrap(k_math_dz, root);
+void k_math_ids(long long divide_by_zero, long long math_failure) {
+    k_zero_divide_ids(&k_divided, divide_by_zero, math_failure);
+    k_zero_divide_ids(&k_remaindered, divide_by_zero, math_failure);
 }
 
 KValue k_div(KValue a, KValue b, const char* origin) {
     if (a.tag == K_SUB) a = k_sub_base(a);
     if (b.tag == K_SUB) b = k_sub_base(b);
     if (a.tag == K_INT && b.tag == K_INT) {
-        if (b.payload == 0) return k_math_failure("division by zero");
+        if (b.payload == 0) return k_zero_divide(&k_divided);
         /* the one signed division that overflows: the least integer over -1
            is one past the greatest, which C leaves undefined and this machine
            answers by wrapping. The answer is a bignum. */
@@ -678,17 +685,17 @@ KValue k_div(KValue a, KValue b, const char* origin) {
         return k_int(a.payload / b.payload);
     }
     if (K_IS_INT(a) && K_IS_INT(b)) {
-        if (b.tag == K_INT && b.payload == 0) return k_math_failure("division by zero");
+        if (b.tag == K_INT && b.payload == 0) return k_zero_divide(&k_divided);
         return k_int_div(a, b);
     }
     if (a.tag == K_FLOAT && b.tag == K_FLOAT) {
-        if (k_as_f(b) == 0.0) return k_math_failure("division by zero");
+        if (k_as_f(b) == 0.0) return k_zero_divide(&k_divided);
         return k_float(k_as_f(a) / k_as_f(b));
     }
     if ((K_IS_INT(a) || a.tag == K_FLOAT) && (K_IS_INT(b) || b.tag == K_FLOAT)) {
         double x = a.tag == K_FLOAT ? k_as_f(a) : k_int_to_f(a);
         double y = b.tag == K_FLOAT ? k_as_f(b) : k_int_to_f(b);
-        if (y == 0.0) return k_math_failure("division by zero");
+        if (y == 0.0) return k_zero_divide(&k_divided);
         return k_float(x / y);
     }
     k_die("`/` is not defined for these values");
@@ -699,7 +706,7 @@ KValue k_mod(KValue a, KValue b, const char* origin) {
     if (a.tag == K_SUB) a = k_sub_base(a);
     if (b.tag == K_SUB) b = k_sub_base(b);
     if (a.tag == K_INT && b.tag == K_INT) {
-        if (b.payload == 0) return k_math_failure("modulo by zero");
+        if (b.payload == 0) return k_zero_divide(&k_remaindered);
         /* the least integer modulo -1 is zero, and zero fits — but the
            quotient it is computed from does not, and x86's division traps
            on the pair. ARM answers without trapping, which is why this
@@ -708,13 +715,13 @@ KValue k_mod(KValue a, KValue b, const char* origin) {
         return k_int(a.payload % b.payload);
     }
     if (K_IS_INT(a) && K_IS_INT(b)) {
-        if (b.tag == K_INT && b.payload == 0) return k_math_failure("modulo by zero");
+        if (b.tag == K_INT && b.payload == 0) return k_zero_divide(&k_remaindered);
         return k_int_rem(a, b);
     }
     if ((K_IS_INT(a) || a.tag == K_FLOAT) && (K_IS_INT(b) || b.tag == K_FLOAT)) {
         double x = a.tag == K_FLOAT ? k_as_f(a) : k_int_to_f(a);
         double y = b.tag == K_FLOAT ? k_as_f(b) : k_int_to_f(b);
-        if (y == 0.0) return k_math_failure("modulo by zero");
+        if (y == 0.0) return k_zero_divide(&k_remaindered);
         return k_float(fmod(x, y));
     }
     k_die("`%` is not defined for these values");

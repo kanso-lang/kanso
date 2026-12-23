@@ -1949,4 +1949,31 @@ page_reads = row
 
 rows_dq78 = list/concat rows_dq77 [page_reads]
 
-rows_d = list/concat rows_dq78 [itself]
+# What a function answers beside its record stays off the heap (#2576).
+named_whole = row
+  "a record its arm names whole and reads by its fields"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_record_named_whole_is_built")
+  release
+
+two_answered = row
+  "two records one group answers"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "two_records_a_group_answers_are_both_built")
+  release
+
+zero_built = row
+  "a zero divisor's answer built each time"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_zero_divisor_builds_its_answer")
+  release
+
+rows_dq79 = list/concat rows_dq78 [named_whole two_answered zero_built]
+
+rows_d = list/concat rows_dq79 [itself]

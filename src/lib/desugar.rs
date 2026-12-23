@@ -20,6 +20,94 @@ pub fn desugar_field_reads(program: &mut ast::Program) {
     }
 }
 
+/// An arm that takes `t:token` and only reads fields off `t` takes the fields:
+/// `(token value pos)`. The two arms take the same values and answer the same,
+/// and the second is the one a record in registers can reach (#2576), so the
+/// spelling stops deciding what a scanner's token costs.
+///
+/// A type another one is a kind of keeps its name, because the two patterns
+/// answer differently for the other one's values. It runs after `flat`, whose
+/// spans ride on the name.
+pub fn take_records_apart(program: &mut ast::Program) {
+    let plain = |t: &&ast::TypeDecl| {
+        !t.fields.is_empty() && t.members.is_empty() && t.parent.is_none() && t.origin.is_none()
+    };
+    let mut fields: crate::hash::Map<Name, Vec<Name>> = program
+        .types
+        .iter()
+        .filter(plain)
+        .map(|t| (Name::new(&t.name), t.fields.iter().map(|(f, _, _)| Name::new(f)).collect()))
+        .collect();
+    for t in &program.types {
+        for above in t.parent.iter().chain(&t.origin) {
+            fields.remove(above.as_str());
+        }
+    }
+    if fields.is_empty() {
+        return;
+    }
+    for decl in program.fns.iter_mut().filter(|d| !d.synthetic) {
+        for at in 0..decl.params.len() {
+            let ast::Pattern::Annotated { name, ty, span } = &decl.params[at] else { continue };
+            let Some(has) = fields.get(ty) else { continue };
+            let mut read = vec![false; has.len()];
+            if !decl.body.iter().all(|s| only_fields_of(name, has, s, &mut read)) {
+                continue;
+            }
+            let (name, ty, span) = (name.clone(), ty.clone(), *span);
+            let field = |f: &str| Name::new(&format!("{name}.{f}"));
+            for stmt in &mut decl.body {
+                let (ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr)) = stmt;
+                name_the_fields(expr, &name, &field);
+            }
+            let taken = has.iter().zip(read).map(|(f, read)| match read {
+                true => ast::Pattern::Var(field(f), span),
+                false => ast::Pattern::Wildcard(span),
+            });
+            decl.params[at] = ast::Pattern::Ctor { ty, fields: taken.collect(), whole: None };
+        }
+    }
+}
+
+/// The field an expression reads off the value held by `name`.
+fn field_read_of<'a>(e: &'a ast::Expr, name: &Name) -> Option<(&'a str, crate::diag::Span)> {
+    let ast::Expr::App { head, args, piped: false, .. } = e else { return None };
+    match (&**head, args.as_slice()) {
+        (ast::Expr::Ident(getter, _, _), [ast::Expr::Ident(held, span, _)]) if held == name => {
+            Some((ast::getter_field(ast::bare_name(getter))?, *span))
+        }
+        _ => None,
+    }
+}
+
+/// Whether every mention of `name` in a statement reads one of its fields,
+/// marking each field read.
+fn only_fields_of(name: &Name, has: &[Name], stmt: &ast::Stmt, read: &mut [bool]) -> bool {
+    fn only(e: &ast::Expr, name: &Name, has: &[Name], read: &mut [bool]) -> bool {
+        if let Some((field, _)) = field_read_of(e, name) {
+            let at = has.iter().position(|f| f.as_str() == field);
+            return at.map(|at| read[at] = true).is_some();
+        }
+        if let ast::Expr::Ident(n, _, _) | ast::Expr::Partial(n, _) = e {
+            return n != name;
+        }
+        let mut all = true;
+        for_each_child(e, |child| all = all && only(child, name, has, read));
+        all
+    }
+    let (ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr)) = stmt;
+    only(expr, name, has, read)
+}
+
+/// Each field read of `name`, as the name its field was taken by.
+fn name_the_fields(e: &mut ast::Expr, name: &Name, field: &impl Fn(&str) -> Name) {
+    if let Some((read, span)) = field_read_of(e, name) {
+        *e = ast::Expr::Ident(field(read), span, ast::Resolution::default());
+        return;
+    }
+    for_each_child_mut(e, &mut |child| name_the_fields(child, name, field));
+}
+
 /// The builtin that copies a record with named fields replaced (#1886).
 pub const MERGE: &str = "merge";
 

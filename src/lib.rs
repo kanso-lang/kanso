@@ -82,6 +82,7 @@ pub fn compile(file: &str, source: &str, require_entry: bool) -> Result<ast::Pro
     desugar_field_reads(&mut program);
     measured_slices_are_slices(&mut program);
     flat::flatten(&mut program);
+    take_records_apart(&mut program);
     prune_unused_getters(&mut program);
     trmc::rewrite(&mut program);
     inline::inline_builtin_wrappers(&mut program);
@@ -317,6 +318,7 @@ fn compile_parsed_entry(
             phase::watched("desugar_field_reads", || desugar_field_reads(&mut merged));
             measured_slices_are_slices(&mut merged);
             flat::flatten(&mut merged);
+            take_records_apart(&mut merged);
             rewrite::pass();
             phase::watched("prune_unused_getters", || prune_unused_getters(&mut merged));
             rewrite::pass();
@@ -525,6 +527,7 @@ fn compile_one(file: &str, source: &str, drop_unused: bool) -> Result<ast::Progr
     desugar_field_reads(&mut program);
     measured_slices_are_slices(&mut program);
     flat::flatten(&mut program);
+    take_records_apart(&mut program);
     prune_unused_getters(&mut program);
     trmc::rewrite(&mut program);
     inline::inline_builtin_wrappers(&mut program);
@@ -855,6 +858,7 @@ fn compile_library_beside(
     desugar_field_reads(&mut program);
     measured_slices_are_slices(&mut program);
     flat::flatten(&mut program);
+    take_records_apart(&mut program);
     prune_unused_getters(&mut program);
     trmc::rewrite(&mut program);
     inline::inline_builtin_wrappers(&mut program);

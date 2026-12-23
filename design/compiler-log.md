@@ -20,26 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-26 — std/net/http names 206 and 416
-
-senro#153 answers Range requests for stored files, so a player can seek in a
-sound, and its golden showed `HTTP/1.1 206 ` and `HTTP/1.1 416 ` with no
-reason, because `reason_of` in `lib/net/http` had no arm for either code.
-HTTP allows an empty reason, so browsers read those lines; they now say
-"Partial Content" and "Range Not Satisfiable".
-`tests/golden/micro/a_partial_answer_names_its_status` pins 200, 206 and 416
-on both engines; before the change it read `"206 "` and `"416 "`.
-
-The phrases were 24 arms of `reason_of`, and two more arms raised
-compile_instructions by 314 and entry and library by 120 each, by layout,
-since neither corpus imports `std/net/http` and `lib/` is compiled into the
-binary. As one map, `reasons`, read by a single `reason_of`,
-compile_instructions is back where main has it, and the other two rise by
-layout: entry_instructions 120,154,854 -> 120,154,980 and
-library_instructions 64,189,624 -> 64,189,750, as CI measured. The
-floor is lowered by that cost under #2280, as it was for `os/random_bytes`
-and `net/peer`, senro's earlier prerequisites.
-
 ## 2026-11-26 — senro 0.5.7: package stylesheets, and files in a bucket
 
 Two more gaps a music app would meet, and the site's guides moved to 0.5.7.
@@ -1645,3 +1625,43 @@ kind of value, whose run-time refusal the page no longer reaches.
 module whose file reading it never calls. The ratchet's
 `a_page_is_not_asked_what_it_reads` takes the check out and turns the first
 red.
+
+## 2026-12-23 — what a function answers beside its record stays off the heap
+
+#2576 asked for `token | ended` and `int | divide_by_zero` to come back in
+registers, now that a failure is an ordinary value beside an answer. The
+parser's `parsed | parse_failure` already did, since the error channel went.
+Two things kept other programs from it.
+
+**The spelling of the arm.** A scanner whose caller wrote `(token value pos)`
+built nothing. One whose caller wrote `t:token` and read `t.pos` built every
+token, because the analysis takes a record that reaches a name for one that
+escapes. An arm that names a record and only reads its fields is the arm that
+takes them apart, so the compiler rewrites one into the other after the checks
+have run. A loop of a thousand tokens goes from `sh_rec=64,048` to 48, which
+is the one record that says where the text ended. A type that has another type
+under it keeps its name, since the two patterns answer differently for the
+values of the one below.
+
+**Two records in one answer.** With both arms taken apart, `token` and `ended`
+each qualified, and the analysis gave the registers to neither where one group
+could answer both. One of them keeps the registers now and the other is what
+the words are marked for: the type more groups answer, then the one with more
+fields, then the first declared. The choice moves cost and no answer.
+
+**A zero divisor.** Its answer was three allocations, the text, the
+`math_failure` over it and the `divide_by_zero` over that, and it is the same
+value every time. Both of them are built once before main. A loop that meets
+142 zero divisors goes from 428 allocations to 2.
+
+No benchmark's counters move, and no memory golden but the two new ones:
+`a_token_read_by_its_fields_stays_in_registers` and
+`a_zero_divisor_answers_without_building`. The benchmarks' decoders were
+already written the way that paid.
+`micro/an_arm_names_a_record_and_reads_its_fields` walks the shapes where the
+two spellings could have parted. Three ratchet rows take each part out and
+turn the memory corpus red.
+
+The first try rewrote the arms before `src/flat.rs` ran, which carries a span
+as its fields by the name it is taken under, and
+`a_span_handed_on_is_never_built` built nine. The rewrite runs after it.
