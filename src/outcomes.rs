@@ -330,21 +330,32 @@ impl<'a> Refusals<'_, 'a> {
             }
         }
         let mut rows: Vec<Set> = self.taken.iter().map(|t| NAMED & !t).collect();
+        // Most names are only stored or handed on, and no row waits on those.
+        let mut asked: Vec<bool> = refused.iter().map(|&r| r != 0).collect();
+        for &(from, _) in &edges {
+            asked[from as usize] = true;
+        }
+        let mut reach: Vec<(u32, u32)> = Vec::new();
+        for (&(_, arity), &(start, end, base)) in self.groups.iter() {
+            for &i in &self.members[start as usize..end as usize] {
+                let first = self.starts[i];
+                reach.extend(
+                    (0..arity as u32)
+                        .filter(|p| asked[(first + p) as usize])
+                        .map(|p| (first + p, base + p)),
+                );
+                // nothing under an arm that takes everything is run
+                if self.program.fns[i].params.iter().all(open) {
+                    break;
+                }
+            }
+        }
         loop {
             let mut moved = false;
-            for (&(_, arity), &(start, end, base)) in self.groups.iter() {
-                for &i in &self.members[start as usize..end as usize] {
-                    for p in 0..arity {
-                        let at = self.starts[i] as usize + p;
-                        let more = refused[at] & !self.shadow[at];
-                        moved |= more & !rows[base as usize + p] != 0;
-                        rows[base as usize + p] |= more;
-                    }
-                    // nothing under an arm that takes everything is run
-                    if self.program.fns[i].params.iter().all(open) {
-                        break;
-                    }
-                }
+            for &(at, row) in &reach {
+                let more = refused[at as usize] & !self.shadow[at as usize];
+                moved |= more & !rows[row as usize] != 0;
+                rows[row as usize] |= more;
             }
             for &(from, to) in &edges {
                 refused[from as usize] |= rows[to as usize];

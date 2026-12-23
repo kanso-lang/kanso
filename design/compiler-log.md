@@ -1226,3 +1226,63 @@ and was red without the sort.
 The refusal of an outcome nobody handles (#2580) found it: senro's
 `migrations_of` is written this way, and the check asked for an arm that is
 there.
+
+## 2026-12-23 — an outcome of the program's own is handled, or it does not compile
+
+The last part of #2580. `os/read_file` answers a string or a
+`file_not_found`, and nothing asked what became of the second:
+`os/read_file "notes.txt" .> (t -> print (length (text/chars t)))` checked
+clean and stopped at run time saying "chars takes a string". Inference had one
+bit for every record, so a value that had been past a `file_not_found` arm
+still read as a string or a record, and a check on it would have refused the
+programs that do handle the file.
+
+A type some declaration answers beside another kind of value is an outcome,
+and each now has a bit of its own. An arm that names one, or a type above it,
+or a typeset it belongs to, takes that bit from the arms below, so what a
+handled outcome leaves behind is only the rest (#2575). Where one still
+arrives at an operator, at a builtin that takes no record, at a field it does
+not have, or at a function with no arm for it, the program is refused: "this
+can be a `os/file_not_found` and `text/chars` has no arm for it".
+
+A bare name takes an outcome, unlike a `none` or a `divide_by_zero`, because
+storing a record or handing it on is ordinary. What the body does with the
+name decides. `fn shout t` over `"{t}!"` is left alone, and over `length t` it
+is refused, at the call that handed it the outcome. A parameter joins the
+values of every caller, so the outcome is held against each call and never
+carried into the body, where one caller's missing file would be read as
+everybody's.
+
+A value nothing is known about is not asked: what comes out of a list or a map,
+a function's argument with no caller in sight, a field two unrelated types
+share. There is room for 103 outcomes. The largest program here has 47 among
+its 675 types, and one past the last bit is read as a plain record, which
+refuses less.
+
+A lazy sequence held by a name is caught by the same question. It had been
+refused only where the call was written out, and `length seq` two lines later
+stopped at run time. The message says what it said there, that a lazy sequence
+becomes a list with `list/to_list`.
+
+**What it found.** senro's page of assets answered a request for a file that
+was not there with a run-time error where it now answers 404. senro's
+generator stopped the same way when the directory it copies from had no such
+file, and says which file is missing (senro#206). `std/regexp` had a parsed
+class reach a step that knew only compiled ones, and a pattern's flags shared
+a type with its parse. Four scripts, a benchmark's build test and one fixture
+read a file with no thought for its absence.
+
+A program that declares a function under the name of one of std/list's types,
+such as `bounded`, had the type read in place of its function. Asking about
+types by name showed it, and the function is what the name means now.
+
+`errors/a_missing_file_nobody_takes`,
+`errors/an_outcome_of_the_programs_own_nobody_takes`,
+`errors/a_lazy_sequence_held_by_name` and `micro/an_outcome_an_arm_takes` pin
+what is refused and what is not. The ratchet's
+`an_outcome_reaches_past_its_arm` forgets what an arm took, and the last of
+those goes red.
+
+#2573 and the rest of #2570 were the other rulings open. This came first
+because #2570 takes the failure channel away, and the check is what takes over
+from it.
