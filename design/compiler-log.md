@@ -20,32 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-12 — the book gains a chapter on derivations, with senro as its case study
-
-Clay asked whether derivations had solid documentation. The book had one
-section in the modules chapter: a routing example and three dense paragraphs.
-Chapter 16, "conventions at compile time", is now the home. It builds a
-command registry from nothing (`docs/book/samples/derive`, run and refused
-by book_check), lists everything a derivation is handed and the five
-declarations it may answer, states the rules it runs under, and reads four of
-senro's derivations (routes, links and aliases through calls, records from
-the schema, templates, job names) from senro's own source. A last section sets
-it beside Haskell's deriving and Template Haskell, Rust's derive and
-procedural macros, F# type providers and Zig's comptime. The modules chapter
-keeps its example and points to the new chapter, so the details have one
-home.
-
-The senro excerpts are titled `senro/<path>`, which no file in this
-repository holds, so book_quotes leaves them alone. senro_quotes now reads
-`docs/book/derive.html` as well as `docs/senro`, checking only its `senro/`
-panels against the pinned senro commit. Watched red with one word changed in
-the `fn refused` excerpt, which it named by page and title.
-
-The idea's origin is the #2186 ruling, 2026-10-28: Clay asked for "some
-language construct that can allow you to do compile time mapping" so that
-senro could place routes and tables by name and the compiler could check the
-result.
-
 ## 2026-11-13 — senro 0.3.0: association readers take the session and are named for the key
 
 Clay asked on #2497 for `has_many`-style associations that read naturally,

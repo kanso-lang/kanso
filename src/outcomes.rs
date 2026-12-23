@@ -330,40 +330,35 @@ impl<'a> Refusals<'_, 'a> {
             }
         }
         let mut rows: Vec<Set> = self.taken.iter().map(|t| NAMED & !t).collect();
-        // Most names are only stored or handed on, and no row waits on those.
-        let mut asked: Vec<bool> = refused.iter().map(|&r| r != 0).collect();
-        for &(from, _) in &edges {
-            asked[from as usize] = true;
-        }
-        let mut reach: Vec<(u32, u32)> = Vec::new();
+        // The row each parameter answers into, where its arm can be reached.
+        let mut into: Vec<u32> = vec![u32::MAX; refused.len()];
         for (&(_, arity), &(start, end, base)) in self.groups.iter() {
             for &i in &self.members[start as usize..end as usize] {
-                let first = self.starts[i];
-                reach.extend(
-                    (0..arity as u32)
-                        .filter(|p| asked[(first + p) as usize])
-                        .map(|p| (first + p, base + p)),
-                );
+                for p in 0..arity as u32 {
+                    let at = (self.starts[i] + p) as usize;
+                    into[at] = base + p;
+                    rows[(base + p) as usize] |= refused[at] & !self.shadow[at];
+                }
                 // nothing under an arm that takes everything is run
                 if self.program.fns[i].params.iter().all(open) {
                     break;
                 }
             }
         }
-        loop {
-            let mut moved = false;
-            for &(at, row) in &reach {
-                let more = refused[at as usize] & !self.shadow[at as usize];
-                moved |= more & !rows[row as usize] != 0;
-                rows[row as usize] |= more;
-            }
-            for &(from, to) in &edges {
-                refused[from as usize] |= rows[to as usize];
-            }
-            if !moved {
-                return rows;
-            }
-        }
+        edges.retain(|&(from, _)| into[from as usize] != u32::MAX);
+        // A caller is as likely written above what it calls as below it, so
+        // the passes go each way in turn.
+        let mut hand_on = |&(from, to): &(u32, u32)| {
+            let more = rows[to as usize] & !self.shadow[from as usize];
+            let row = &mut rows[into[from as usize] as usize];
+            let moved = more & !*row != 0;
+            *row |= more;
+            moved
+        };
+        while edges.iter().rev().fold(false, |moved, edge| hand_on(edge) | moved)
+            && edges.iter().fold(false, |moved, edge| hand_on(edge) | moved)
+        {}
+        rows
     }
 
     fn stmts(
