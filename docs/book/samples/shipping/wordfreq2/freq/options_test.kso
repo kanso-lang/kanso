@@ -1,8 +1,13 @@
 no_number = "--top wants a number after it"
 
-test_defaults = (options_of []).top == 5
+fn said o:freq/options
+  "{o.top} from {o.path}"
 
-test_top_and_path = options_of ["--top" "3" "notes.txt"]
-  . (o -> o.top == 3 and o.path == "notes.txt")
+fn said wrong:freq/bad_usage
+  wrong.reason
 
-test_top_needs_a_number = (options_of ["--top" "many"]).reason == no_number
+test_defaults = said (options_of []) == "5 from <none>"
+
+test_top_and_path = said (options_of ["--top" "3" "a.txt"]) == "3 from a.txt"
+
+test_top_needs_a_number = said (options_of ["--top" "many"]) == no_number
