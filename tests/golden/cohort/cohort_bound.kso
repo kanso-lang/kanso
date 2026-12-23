@@ -6,7 +6,7 @@ import "std/io"
 import "std/json"
 
 fn pick n
-  source = if (n > 0) io/stdin (effect "null")
+  source = if (n > 0) io/stdin io/read_line
   source .> report
 
 fn report text

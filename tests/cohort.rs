@@ -5,37 +5,15 @@ use std::process::Command;
 /// at the pop. Watched red (cohort_frees=0) with the yield tracking
 /// stashed.
 ///
-/// Two cohorts, and until the yield was carried per declaration this read
-/// one. The single was the READ, then written `os/read_file!`, a qualified call
-/// crossing down into `os` with a string argument, which is the license — and
-/// the decode this test is named for was not licensed at all: `desc_yield`
-/// answered the bound `source` with the top set, so `text` was heapish and
-/// the license refused. The comment above claimed the decode and the
-/// measurement was the read.
+/// The document comes from standard input, so the one cohort is the decode's.
+/// Until 2026-12-22 it came from a file through the library's insisting read,
+/// which was a cohort of its own; the readers answer `file_not_found` now, and
+/// a string that has passed that arm still reads as a string or a record, so
+/// the decode after it is not licensed (#2585).
 ///
-/// The two are told apart by what they evacuate, which is why `evac_bytes` is
-/// pinned beside the count. The read's cohort copied 432 bytes; the decode's
-/// copies the decoded string twice, into the side buffer and back. A program
-/// whose source is a plain `io/stdin` on both arms — always a string, so
-/// always licensed — reads `cohort_frees=1` with `evac_bytes=400144`, which
-/// is the decode's alone. Since 2026-09-07 every constant freezes, and the
-/// freeze's copies are evacuations too: the pin carries 272 bytes of frozen
-/// constants over the 400,496 the two cohorts copy, watched red at the old
-/// value the day the widening landed. Since 2026-10-10 a string literal is
-/// allocated in constant storage the carry knows is permanent, so 96 of those
-/// bytes are no longer copied and the pin reads 800,672. Since 2026-10-16
-/// the insisting read handed its effect back inside a second description that
-/// holds the caller's line (#1975), and the cohort copies that description
-/// and its closure too: 800,768. Since 2026-10-19 the description holds the
-/// line itself and no closure is built, so the closure's 48 bytes go: 800,720.
-///
-/// The input doubled to 400,000 escapes on 2026-09-24. An oversize allocation
-/// stopped stranding the block before it that day, so the read's 1.2 MB left
-/// the decode room it had been denied, and at 200,000 the decode grew less
-/// than the half a block the cohort waits for: one cohort, evac_bytes=704 and
-/// a peak a block lower. At 400,000 the decode's garbage crosses the
-/// threshold again and the pin reads what it was written to read, the decoded
-/// string copied twice.
+/// `evac_bytes` is pinned beside the count because it says which cohort fired:
+/// the decoded string is copied twice, into the side buffer and back, and 288
+/// bytes over that are the same whatever the document's length.
 ///
 /// The input is written here rather than committed, because what this needs
 /// is a large text with a small tree and that runs to a megabyte — six times
@@ -57,14 +35,15 @@ fn a_bound_branch_chosen_pipe_still_fires_the_cohort() {
         .arg("cohort_bound.kso")
         .env("KANSO_COUNTERS", "1")
         .current_dir(dir)
+        .stdin(std::fs::File::open(format!("{dir}/escapes.json")).expect("the input reads"))
         .output()
         .expect("kanso binary runs");
 
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(stdout, "held 400000\n", "stdout mismatch: {stderr}");
-    assert!(stderr.contains("cohort_frees=2"), "a cohort never fired: {stderr}");
-    assert!(stderr.contains("evac_bytes=800720"), "the decode's cohort kept its region: {stderr}");
+    assert!(stderr.contains("cohort_frees=1"), "a cohort never fired: {stderr}");
+    assert!(stderr.contains("evac_bytes=800288"), "the decode's cohort kept its region: {stderr}");
     assert!(output.status.success());
 }
 
