@@ -58,8 +58,10 @@ pub fn for_the_emitter(program: &Program) -> EmitterFacts {
 pub fn for_the_interpreter(
     program: &Program,
 ) -> (HashSet<(std::sync::Arc<str>, usize, usize)>, Sites) {
-    let analysis = Analysis::new(program);
-    (in_place_pushes_with(&analysis, program), string_builders_with(&analysis, program).0)
+    crate::versions::over_parted(program, |program| {
+        let analysis = Analysis::new(program);
+        (in_place_pushes_with(&analysis, program), string_builders_with(&analysis, program).0)
+    })
 }
 
 pub fn in_place_pushes(program: &Program) -> HashSet<(std::sync::Arc<str>, usize, usize)> {
@@ -127,6 +129,10 @@ pub fn handed_over_pushes(program: &Program) -> (Sites, Edges) {
 /// No `Analysis` is built: the question is local, and building one is the
 /// fixpoint over the whole program the interpreter otherwise avoids.
 pub fn moved_writes(program: &Program) -> HashSet<(std::sync::Arc<str>, usize, usize)> {
+    crate::versions::over_parted(program, moved_in)
+}
+
+fn moved_in(program: &Program) -> HashSet<(std::sync::Arc<str>, usize, usize)> {
     let mut out = HashSet::default();
     for decl in real_fns(program) {
         for stmt in &decl.body {

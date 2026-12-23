@@ -7,6 +7,10 @@
 //! map with one binding for each name. A loop that rebuilt `s` was therefore
 //! compiled as one that hands `s` on, and the rewind freed what it had built.
 //!
+//! The interpreter writes in place where the linearity analysis says it may,
+//! and that analysis followed names too: `p = q` over a parameter `p` made a
+//! write to `p` a write to `q`.
+//!
 //! So a binder that covers a name still in scope is renamed before anything
 //! reads the program, together with every read of it. Two lambdas side by side
 //! may keep a name each: neither is in the other's scope.
@@ -18,6 +22,17 @@ use crate::name::Name;
 /// lending its program copies it only when there is something to rename.
 pub fn covers(program: &Program) -> bool {
     program.fns.iter().any(covered)
+}
+
+/// What `ask` answers over `program` with its names parted, for an analysis
+/// that answers places in the source and so may read a renamed copy.
+pub fn over_parted<T>(program: &Program, ask: impl FnOnce(&Program) -> T) -> T {
+    if !covers(program) {
+        return ask(program);
+    }
+    let mut own = program.clone();
+    part(&mut own);
+    ask(&own)
 }
 
 /// Renames each binder that covers a name in scope, and the reads of it.

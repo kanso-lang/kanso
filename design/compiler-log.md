@@ -1422,10 +1422,10 @@ it, and each now also asks the module for something.
 ## 2026-12-23 — a name bound again is a binding of its own
 
 A body may bind a name it has bound already, a parameter's included, so long
-as each version is read before the next. The interpreter gives each version its
-own value. The native engine did not always. A loop that rebuilt what it
-carried and read one part of the last turn's value answered wrongly without a
-word: over a list, `s = push [i i] s[1]` ended at `[199999 199999 199999]`
+as each version is read before the next. Each version is a value of its own, and
+the compiler did not always treat it as one. In a native build a loop that
+rebuilt what it carried and read one part of the last turn's value answered
+wrongly without a word: over a list, `s = push [i i] s[1]` ended at `[199999 199999 199999]`
 where the interpreter ends at `[199999 199999 199998]`. Over a record it
 failed on a field the record has. And `y = add y 2` under an earlier `y` sent
 the compiler round forever (#2604).
@@ -1448,6 +1448,15 @@ a destructured name and a binding under a guard.
 failed on main. The new row `bound_again` puts the shared names back. The
 comment over the shadowing check said it refused a name bound twice, which it
 never did, and says now what it refuses.
+
+The interpreter shared one of these mistakes, so the two engines agreed on a
+wrong answer. It writes in place where the linearity analysis says nobody else
+holds the value, and that analysis read names. After `p = q` over a parameter
+`p`, `put p "k" i` wrote into `q` as well: `{ "k":2 } { "k":2 }` where the
+second map was never touched. A native build before this change printed the
+same. The interpreter asks its questions over the parted names now, and the
+last two lines of `micro/a_name_bound_again` hold it. The new row
+`bound_for_both` gives it the shared names back.
 
 This was found by writing senro's code another way for #2574, where a chain of
 steps becomes a run of bindings and one name is bound again at every step.

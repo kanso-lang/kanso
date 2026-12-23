@@ -29,7 +29,20 @@ fn below_a_guard n
   n = n * 100
   n
 
+# `p` becomes another name for `q`'s value, which both engines wrote into.
+fn beside p q i n
+  return "{p} {q}" if i == n
+  p = q
+  beside (push p i) q (i + 1) n
+
+fn mapped p q i n
+  return "{p} {q}" if i == n
+  p = q
+  mapped (put p "k" i) q (i + 1) n
+
 print (rebuilt [7 8] 0 5000)
 print (repaired (pair "q" "z") 0 5000)
 print (under_a_lambda 1)
 print "{below_a_guard 1} {below_a_guard 9}"
+print (beside [] [7] 0 3)
+print (mapped {} {} 0 3)

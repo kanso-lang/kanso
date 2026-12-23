@@ -1991,6 +1991,14 @@ rows_dq77 = list/concat rows_dq76 [local_imported]
 
 rows_dq78 = list/concat rows_dq77 [bound_again]
 
+bound_for_both = row
+  "the interpreter's writes read by shared names"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "the_interpreter_reads_shared_names")
+  release
+
 # A slot named as a string being extended may hold a value a lap has just made
 # (kanso#2606).
 roomless = row
@@ -2001,6 +2009,6 @@ roomless = row
   (breaking "a_string_with_no_room_crosses_by_identity")
   release
 
-rows_dq79 = list/concat rows_dq78 [roomless]
+rows_dq79 = list/concat rows_dq78 [bound_for_both roomless]
 
 rows_d = list/concat rows_dq79 [itself]
