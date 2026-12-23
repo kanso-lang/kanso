@@ -1651,7 +1651,7 @@ as its fields by the name it is taken under, and
 
 senro is about 29,000 lines, written while the language had an error channel,
 and moving it over is the first large test of the checks that replaced it.
-The compiler refused nine things there that were right as written. Each is a
+The compiler refused ten things there that were right as written. Each is a
 micro fixture now, with a ratchet row that takes the fix out and turns the
 fixture red.
 
@@ -1670,6 +1670,8 @@ fixture red.
   dropping a none in its first.
 - What a call hands over when it runs was read off every arm, including the
   ones its literal arguments rule out.
+- A step that hands a none on was read as answering one where none arrives,
+  so a finished process left unread after it looked like a choice of two.
 
 In the other direction, a none printed by a wrapper with no arm for one had
 been let through, and is refused.

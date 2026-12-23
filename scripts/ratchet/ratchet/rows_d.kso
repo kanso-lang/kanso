@@ -2062,6 +2062,14 @@ unreached = row
   (breaking "an_arm_a_call_cannot_reach_handing_over_its_answer")
   release
 
+none_never = row
+  "a none arm answering where no none can arrive"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_none_arm_answering_where_none_can_arrive")
+  release
+
 rows_dq79 = list/concat rows_dq78 [named_whole two_answered zero_built]
 
 rows_dq80 = list/concat rows_dq79 [
@@ -2076,6 +2084,7 @@ rows_dq80 = list/concat rows_dq79 [
   named_as_import
   passed_over
   unreached
+  none_never
 ]
 
 rows_d = list/concat rows_dq80 [itself]

@@ -2582,8 +2582,13 @@ fn eval_call<'a>(
                 widen_param(ctx, i, p, *set);
             }
             // Where nothing says a none arrives, nothing says that what the
-            // arm for one answers does.
+            // arm for one answers does. Where one cannot arrive, the arm
+            // answers nothing.
             if k - start < 64 && params.iter().zip(&*arg_sets).any(|(p, s)| unasked_none(p, *s)) {
+                if params.iter().zip(&*arg_sets).any(|(p, s)| never_none(p, *s)) {
+                    alone |= 1 << (k - start);
+                    continue;
+                }
                 mark_reader(ctx, i);
                 alone |= 1 << (k - start);
                 handed |= call_yield(ctx, i) & !KNOWN;
@@ -2840,6 +2845,11 @@ fn read_off_one(out: Set, every: Set) -> Set {
 /// Whether `pat` is `none` and nothing says one arrives in `set`.
 fn unasked_none(pat: &Pattern, set: Set) -> bool {
     set & MISS == 0 && matches!(pat, Pattern::Nullary(name, _) if name == "none")
+}
+
+/// Whether `pat` is `none` and `set` says that what arrives is not one.
+fn never_none(pat: &Pattern, set: Set) -> bool {
+    set & NONE == 0 && unasked_none(pat, set)
 }
 
 /// What `f:web/refused` with `f` under it answers a call that hands it `set`:
