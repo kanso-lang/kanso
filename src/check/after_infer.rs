@@ -841,11 +841,7 @@ fn check_after_infer<'p>(
         group.restricted &= !bare;
         group.thrown &= wild & !(1u64 << 63);
     }
-    let outcomes = Outcomes {
-        untaken: &inference.untaken,
-        named: &inference.named,
-        program,
-    };
+    let outcomes = Outcomes { untaken: &inference.untaken, named: &inference.named, program };
     let tables = AfterInfer { groups: &groups, returns, arrivals: &inference.arrivals, outcomes };
     // a failure is a box too, since `err` makes one (#2087)
     let values = TOP & !FAIL & !THUNK & !DESC;
