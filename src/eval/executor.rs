@@ -345,8 +345,8 @@ impl Executor for RealExecutor {
     /// answers it — a test that pinned a port would collide with whatever
     /// else is running on the machine.
     fn listen(&mut self, port: i64) -> Result<i64, String> {
-        let socket = std::net::TcpListener::bind(("127.0.0.1", port as u16))
-            .map_err(|e| why_not(&e))?;
+        let socket =
+            std::net::TcpListener::bind(("127.0.0.1", port as u16)).map_err(|e| why_not(&e))?;
         SOCKETS.with(|s| {
             let mut s = s.borrow_mut();
             let handle = s.hand();
@@ -358,13 +358,8 @@ impl Executor for RealExecutor {
     fn socket_port(&mut self, listener: i64) -> Result<i64, String> {
         SOCKETS.with(|s| {
             let s = s.borrow();
-            let found = s
-                .listeners
-                .get(&listener)
-                .ok_or_else(|| "it is closed".to_string())?;
-            let addr = found
-                .local_addr()
-                .map_err(|e| why_not(&e))?;
+            let found = s.listeners.get(&listener).ok_or_else(|| "it is closed".to_string())?;
+            let addr = found.local_addr().map_err(|e| why_not(&e))?;
             Ok(i64::from(addr.port()))
         })
     }
@@ -374,11 +369,8 @@ impl Executor for RealExecutor {
     fn peer(&mut self, conn: i64) -> Result<String, String> {
         SOCKETS.with(|s| {
             let s = s.borrow();
-            let found =
-                s.conns.get(&conn).ok_or_else(|| "it is closed".to_string())?;
-            let addr = found
-                .peer_addr()
-                .map_err(|_| other_end_closed())?;
+            let found = s.conns.get(&conn).ok_or_else(|| "it is closed".to_string())?;
+            let addr = found.peer_addr().map_err(|_| other_end_closed())?;
             Ok(addr.ip().to_string())
         })
     }
@@ -715,10 +707,7 @@ impl Executor for RealExecutor {
     }
 
     fn run(&mut self, cmd: &str, args: &[String]) -> Result<(i64, String, String), String> {
-        let done = std::process::Command::new(cmd)
-            .args(args)
-            .output()
-            .map_err(|e| why_not(&e))?;
+        let done = std::process::Command::new(cmd).args(args).output().map_err(|e| why_not(&e))?;
         // a process killed by a signal carries no status of its own; 128 plus
         // the signal is what a shell reports, and a caller comparing against
         // zero gets the same answer either way

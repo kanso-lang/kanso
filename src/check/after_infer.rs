@@ -31,8 +31,7 @@ impl AfterInfer<'_, '_> {
         pos: usize,
     ) -> Option<(String, usize, &'static str)> {
         let named = crate::infer::Outcome::Named;
-        let names =
-            self.outcomes.untaken(crate::infer::Arrival::new(decl, called, at, pos, named));
+        let names = self.outcomes.untaken(crate::infer::Arrival::new(decl, called, at, pos, named));
         let what = match names.as_slice() {
             [] => return None,
             [one] => format!("`{one}`"),
@@ -1391,7 +1390,8 @@ fn check_after_infer<'p>(
         let only = decl.body.last().filter(|_| missing[i] && decl.name == crate::ast::ENTRY);
         if let Some(Stmt::Expr(line)) = only.filter(|s| !matches!(s, Stmt::Expr(Expr::Join { .. })))
         {
-            if let Some((what, ..)) = tables.untaken(i as u32, crate::infer::DROPPED, line.span(), 0)
+            if let Some((what, ..)) =
+                tables.untaken(i as u32, crate::infer::DROPPED, line.span(), 0)
             {
                 none_diags.push(Diagnostic::new("exhaustive", unread(&what), line.span()));
             }
