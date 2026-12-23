@@ -775,12 +775,14 @@ kanso-json's tests use. The gap is filed as #2592.
 **Rows.** `insist` is a plain loop now, where it was a chain of binds, and the
 run program allocates 45,003 fewer values. The loop's laps count as beats, so
 `run_beat_iters` is 619,802, and its slices are values rather than steps, so
-`run_sh_bytes` is 1,248,192 and `run_sh_rec` 10,866,784. `run_perm_peak_bytes`
-is 1,887,537, `run_sh_buf` 97,301,568, `run_survive_slots` 4,919 and
-`run_cohort_frees` 16. Two more rows rose by less than a tenth of a percent, and
-nobody has isolated why: `browser_run_instructions` to 100,612,994 and
-`work_livebench` to 938,430,885. The other rows CI measured fell, `runbench` by
-5,320,135 instructions and its machine code by 17,056 bytes.
+`run_sh_bytes` is 1,267,392 and `run_sh_rec` 10,866,784. `run_perm_peak_bytes`
+is 1,887,537, `run_survive_slots` 4,919 and `run_cohort_frees` 16. Two more
+rows rose by less than a fifth of a percent, and nobody has isolated why:
+`browser_run_instructions` to 100,635,681 and `work_livebench` to
+938,430,521. The other rows CI measured fell, `runbench` by 5,319,337
+instructions and its machine code by 17,056 bytes. `emit_instructions` is
+5,791,027, which is 16,355 below where the entries of the same day after this
+one left it.
 
 ## 2026-12-23 — a file, a command or a connection that fails answers a named type
 
