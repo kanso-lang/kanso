@@ -1503,7 +1503,7 @@ static void k_chunkreg_migrate(int d) {
 
 static long long k_pend_n;
 static void k_pend_drop_above(KMark* m);
-static int k_pend_holds_below(KMark* m);
+static int k_pend_unsettled(long long d);
 static int k_pend_staging = 0;
 void k_carry_reset(void);
 void k_beat_iter_carry(void);
@@ -1516,7 +1516,7 @@ void k_beat_rewind_slow(KMark* m) {
        back under the mark. The stage's own rewind comes back through here,
        and the flag sends it on to the plain one. */
     if (k_pend_n && !k_pend_staging && k_beat_depth > 0 && k_beat_depth <= K_BEAT_MAX
-        && m == &k_beat_stack[k_beat_depth - 1] && k_pend_holds_below(m)) {
+        && m == &k_beat_stack[k_beat_depth - 1] && k_pend_unsettled(k_beat_depth - 1)) {
         k_carry_reset();
         k_beat_iter_carry();
         if (K_COUNTING) k_stat_beat_iters--; /* the lap's own iteration counted it */

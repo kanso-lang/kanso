@@ -401,18 +401,24 @@ static void k_repaired_note(KValue v) {
    on the list for the outer stage. A rewind frees what lies above its mark,
    and the entries there go with it: while the list holds anything,
    `K_BUF_PEND` in `k_buf_dirty` sends every rewind to the slow path, which
-   drops them. */
+   drops them.
+
+   `settled` is the outermost depth whose mark lies above everything the node
+   points at: the depth of the stage or the pop that last walked it. A rewind
+   at that depth or inside it cannot reach what the node points at, so a loop
+   that carries nothing walks the node on its first lap and not again. */
 #define K_BUF_PEND 2
-static KValue* k_pend = NULL;
+typedef struct { KValue v; long long settled; } KPend;
+static KPend* k_pend = NULL;
 static long long k_pend_n = 0, k_pend_cap = 0;
 
-static void k_pend_push(KValue v) {
+static void k_pend_push(KValue v, long long settled) {
     if (k_pend_n == k_pend_cap) {
         k_pend_cap = k_pend_cap ? k_pend_cap * 2 : 64;
-        k_pend = realloc(k_pend, sizeof(KValue) * (size_t)k_pend_cap);
+        k_pend = realloc(k_pend, sizeof(KPend) * (size_t)k_pend_cap);
         if (!k_pend) { fputs("out of memory\n", stderr); exit(1); }
     }
-    k_pend[k_pend_n++] = v;
+    k_pend[k_pend_n++] = (KPend){ v, settled };
     k_buf_dirty |= K_BUF_PEND;
 }
 
@@ -429,7 +435,18 @@ static int k_pend_below(KValue v, KMark* m) {
    with a heap result does, and the enclosing stage revisits the node. */
 static __attribute__((noinline, cold)) int k_pend_holds_below(KMark* m) {
     for (long long i = 0; i < k_pend_n; i++)
-        if (k_pend_below(k_pend[i], m)) return 1;
+        if (k_pend_below(k_pend[i].v, m)) return 1;
+    return 0;
+}
+
+/* Whether a plain rewind at depth `d` could strand what a node on the list
+   points at. A registry with entries at that depth frees storage at the
+   rewind, and only a walk says which of it a node still holds, so then every
+   node below the mark counts. */
+static __attribute__((noinline, cold)) int k_pend_unsettled(long long d) {
+    KMark* m = &k_beat_stack[d];
+    for (long long i = 0; i < k_pend_n; i++)
+        if ((k_pend[i].settled > d || m->reg_any) && k_pend_below(k_pend[i].v, m)) return 1;
     return 0;
 }
 
@@ -440,7 +457,7 @@ static void k_pend_drop_above(KMark* m) {
     if (m == &k_beat_stack[0]) { k_pend_n = 0; return; }
     long long w = 0;
     for (long long i = 0; i < k_pend_n; i++)
-        if (k_pend_below(k_pend[i], m)) k_pend[w++] = k_pend[i];
+        if (k_pend_below(k_pend[i].v, m)) k_pend[w++] = k_pend[i];
     k_pend_n = w;
 }
 
@@ -450,7 +467,7 @@ static void k_pend_keep_repaired(long long d) {
     if (d <= 0 || d > K_BEAT_MAX) return;
     KMark* outer = &k_beat_stack[d - 1];
     for (long long i = 0; i < k_repaired_n; i++)
-        if (k_pend_below(k_repaired[i], outer)) k_pend_push(k_repaired[i]);
+        if (k_pend_below(k_repaired[i], outer)) k_pend_push(k_repaired[i], d);
 }
 
 /* The slots of each cell this walk met from the pair, as it found them: the
