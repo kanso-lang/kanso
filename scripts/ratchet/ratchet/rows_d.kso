@@ -1921,4 +1921,30 @@ step_boxed = row
 
 rows_dq75 = list/concat rows_dq74 [fused_boxed aside_field step_boxed]
 
-rows_d = list/concat rows_dq75 [itself]
+cohort_whole = row
+  "a cohort that counts a new block whole"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_cohort_counts_a_new_block_whole")
+  release
+
+lap_block = row
+  "a lap that stages because it opened a block"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_lap_that_opens_a_block_stages")
+  release
+
+settled_walked = row
+  "a settled node walked every lap"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_settled_node_is_walked_every_lap")
+  release
+
+rows_dq76 = list/concat rows_dq75 [cohort_whole lap_block settled_walked]
+
+rows_d = list/concat rows_dq76 [itself]

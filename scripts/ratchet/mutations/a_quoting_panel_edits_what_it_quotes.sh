@@ -9,9 +9,9 @@
 # verbatim rule can see it.
 set -e
 page=docs/book/json.html
-if ! grep -q '<span class="f">finish</span> _ <span class="k">none</span>' "$page"; then
-  echo "expected json.kso's \`fn finish _ none\` in $page; the shape moved and" >&2
+if ! grep -q '<span class="f">finish</span> _ f:parse_failure' "$page"; then
+  echo "expected json.kso's \`fn finish _ f:parse_failure\` in $page; the shape moved and" >&2
   echo "this mutation needs rewriting" >&2
   exit 1
 fi
-sed -i 's|<span class="f">finish</span> _ <span class="k">none</span>|<span class="f">_finish</span> _ <span class="k">none</span>|' "$page"
+sed -i 's|<span class="f">finish</span> _ f:parse_failure|<span class="f">_finish</span> _ f:parse_failure|' "$page"

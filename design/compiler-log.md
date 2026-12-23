@@ -20,41 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-18 — the work and codegen rows count from libc's entry
-
-With the image pinned, the cost goldens still refused on two pull requests
-that changed no compiler code, on work, dev codegen and release codegen. One
-re-run drew the same chip and the same three rows. Main's last green run was
-on Intel model 0xcf and image build 20261111.370.1; the red runs were on
-Intel model 0xad and build 20261111.127.1. Every work row read exactly 130
-lower, codegen dev 1,098 lower and release 3,092 lower. The work tables of
-the two runs differ in two functions and no others: `_dl_cache_libcmp` (146
-fewer) and `_dl_load_cache_lookup` (16 more). That is the dynamic loader
-searching `/etc/ld.so.cache` before `main`. The compile rows, anchored at
-`kanso::main`, read the same on both.
-
-The silicon and the image build changed together, so this does not say which
-of them moved the search. Either way the loader's search is the runner's, so
-`instructions.sh` and `codegen_instructions.sh` now pass
-`--toggle-collect='__libc_start_main*'` and count each process from libc's
-entry. `scripts/gates/past_the_loader.sh` runs in the cost-goldens job. It
-counts a three-line C program with and without `LD_LIBRARY_PATH` set: counted
-whole, the program reads 114,160 and 114,600 in CI, and from libc's entry it
-reads 1,680 both times. The gate also checks that both gates pass the flag on
-every callgrind they run. It goes red when the flag is dropped from either
-gate, and red when the flag is weakened so that the loader's work is counted
-again.
-
-Every row moved down, taken from CI on AMD family 0x19 model 0x1. All fifteen
-work rows fell by 149,051, the loader's start-up for one process.
-`codegen_instructions_dev` fell 117,027,866 -> 85,822,279 and
-`codegen_instructions_release` 372,208,799 -> 319,811,536. Those also lose
-the relocation of libLLVM and LLVM's static constructors in every clang
-process, which run before `main` and do not depend on what kanso emits. No row
-rose. The welfare floor is re-based 95.39 -> 95.46 as a measurement that
-stopped reading outside state (#2017). kq's instructions vein had the same
--130 on kq#246 and gets the same flag in kq#248.
-
 ## 2026-11-21 — gavel: a spec binds as every program binds
 
 #2496 asked whether `x = e` in a spec should name what an effect yields, so
@@ -1376,6 +1341,52 @@ browser on `browser_compile_instructions` 434,319,814,
 `browser_compile_peak_bytes` 996,985 and `browser_run_instructions`
 100,558,657. The floor goes down by what this costs, because #2570 asks for
 it.
+
+## 2026-12-23 — a loop near a block's end stages by what it wrote, and walks a settled node once
+
+Taking `!` out of the run program's `insist` made that part cheaper and the
+program 19% dearer: 1,072,532,690 instructions before and 1,275,886,237 after.
+Nothing in `insist` was to blame. It used to run inside a bind and became a
+plain loop, which moved where later parts start in the arena and what was
+waiting when it ran. Three measures in the runtime were wrong for the new
+position, and each is one a program can fall into by changing an unrelated
+line.
+
+**A settled node was walked on every lap.** A pop can repair a record older
+than the loop it runs in, and the record goes on a list so that the loop's
+rewind does not strand what it points at (2026-10-23). The first rewind moves
+that below the loop's mark. The record stayed listed for the enclosing loop,
+so every later lap found it and walked it again. `pend` leaves 30 cards with an
+unread field, a walk cannot stop at one of those, and 5,000 laps each walked
+all 30. The list now holds the depth a node was settled at. A plain rewind at
+that depth or inside it leaves the node alone, unless something is registered
+to be freed there. That was 131,282,815 of the instructions.
+
+**A new block counted at its full size.** `k_cohort_pop` copies a call's
+answer out when the call left half a megabyte behind, and it read that from
+the blocks opened. A call that starts at a block's end opens one for a few
+hundred bytes, and `padded` was evacuated on 62 of its 75 rows. It asks what
+was written now.
+
+**So did a loop that carries its state.** `k_beat_lap_carry` waits for a
+quarter megabyte before it stages, except that a loop whose stages copy little
+staged whenever a block opened. The stage puts the arena back at the block's
+end, the next lap opens the block again, and `framed` staged on 96,000 laps in
+a row. The measure that counts a new block by what it holds was already there
+for loops with a large carry. Every loop uses it now, unless it has sorted views or
+unread fields registered, which would be held through the wait: letting those
+loops wait too raised the run program's held memory from 384,382 bytes to
+538,030. The staging was 77,395,899 of the instructions.
+
+On main, where nothing had moved yet, the run program costs what it did.
+Tenure is not reached in it any more, so `run_ten_frees` goes 1 -> 0 and
+`run_ten_handups` 6 -> 0 with the block they counted. `run_cohort_frees` goes
+12 -> 13.
+
+`mem/a_loop_near_a_blocks_end_stages_by_what_it_wrote` evacuated 859 values and
+freed 30 cohorts before, and 3 and none after.
+`mem/a_settled_node_is_walked_once_by_a_loop` read 55,683 slots and reads
+1,683. Three ratchet rows put the old rules back one at a time.
 
 ## 2026-12-23 — no name takes a `!`
 

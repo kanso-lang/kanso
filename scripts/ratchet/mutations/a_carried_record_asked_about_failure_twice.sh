@@ -7,10 +7,10 @@
 set -e
 f=src/codegen/patterns.rs
 grep -q 'fn emit_parsed_pattern(' src/codegen/patterns.rs
-line='                if !value_refuses {'
+line='                if !value_refuses && !aside {'
 [ "$(grep -cxF "$line" "$f")" -eq 1 ] || {
   echo "the carried record's failure test moved; this mutation needs rewriting" >&2
   exit 1
 }
-sed -i 's/^                if !value_refuses {$/                if true {/' "$f"
+sed -i 's/^                if !value_refuses && !aside {$/                if !aside {/' "$f"
 if grep -qxF "$line" "$f"; then exit 1; fi
