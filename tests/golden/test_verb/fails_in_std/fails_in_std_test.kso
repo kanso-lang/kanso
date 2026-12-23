@@ -1,8 +1,8 @@
-# `parts?` hands text/split a none, a slice that starts past the end, and the
-# split fails inside std/text. The report names std/text's file and line,
+# `parts?` hands text/trim a none, a slice that starts past the end, and the
+# trim fails inside std/text. The report names std/text's file and line,
 # and under it the line of this file that called in. The slice rides in a
 # record's field, whose answer the checker does not know, so the none
-# reaches the split at run time.
+# reaches the trim at run time.
 import "std/list"
 import "std/text"
 
@@ -15,4 +15,4 @@ test_parts = list/all? ["ab" "cd"] parts?
 
 fn parts? s
   h = held (text/slice s 5 (length s))
-  length (text/split h.value ", ") > ident 0
+  length (text/trim h.value) > ident 0

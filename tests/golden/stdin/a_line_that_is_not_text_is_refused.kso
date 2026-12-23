@@ -1,8 +1,11 @@
 # A line is text, as a file `os/read_file` reads is: bytes that are not
-# utf-8 are refused, in the same words on every engine.
+# utf-8 answer `os/unreadable`, in the same words on every engine.
 import "std/io"
+import "std/os"
 
 fn said line
   print "read {line}"
 
-pub play = io/read_line .> said .> (_ -> io/read_line .> said)
+pub play = next .> said .> (_ -> next .> said)
+
+next = io/read_line .> os/or_exit

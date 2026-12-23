@@ -3,12 +3,16 @@
 # shown with its length, so a "\r" left behind is counted rather than
 # hidden in the output.
 import "std/io"
+import "std/os"
 
 fn lines _
   io/read_line .> shown
 
 fn shown done
   print "done"
+
+fn shown f:os/unreadable
+  print "{f}"
 
 fn shown line
   print "{length line}: {line}" .> lines

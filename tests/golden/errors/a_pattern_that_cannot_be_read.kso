@@ -1,0 +1,5 @@
+# A pattern written out in the program is read as the program compiles, so
+# one with a mistake in it is refused where it stands, with what is wrong.
+import "std/regexp"
+
+pub play = print "{regexp/split (regexp/to_pattern "(") "a"}"

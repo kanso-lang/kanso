@@ -1,0 +1,4 @@
+error[exhaustive]: this is `regexp/bad_pattern "the pattern ends inside a group, class, count or escape"` and `regexp/split` has no arm for it — resolve it here, or give `regexp/split` a `_:regexp/bad_pattern` arm (in a_pattern_that_cannot_be_read.kso) (module a_pattern_that_cannot_be_read)
+  --> a_pattern_that_cannot_be_read.kso:5:34
+   5 | pub play = print "{regexp/split (regexp/to_pattern "(") "a"}"
+                                        ^

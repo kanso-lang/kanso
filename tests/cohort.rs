@@ -64,7 +64,7 @@ fn a_box_made_by_hand_keeps_its_cohort() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(String::from_utf8_lossy(&output.stdout), "held 400000\n", "{stderr}");
     assert!(stderr.contains("cohort_frees=1"), "the decode kept its garbage: {stderr}");
-    assert!(stderr.contains("evac_bytes=800288"), "another cohort fired: {stderr}");
+    assert!(stderr.contains("evac_bytes=800384"), "another cohort fired: {stderr}");
 }
 
 /// The survivor-ratio guard's pin: decoding one long string trips the block

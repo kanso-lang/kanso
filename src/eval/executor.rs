@@ -862,8 +862,7 @@ pub fn line_text(mut raw: Vec<u8>) -> Result<String, String> {
             raw.pop();
         }
     }
-    String::from_utf8(raw)
-        .map_err(|_| "cannot read standard input: the bytes are not text".to_string())
+    String::from_utf8(raw).map_err(|_| "the bytes are not text".to_string())
 }
 
 /// A file's last-modified time in milliseconds since the epoch, rounded down
