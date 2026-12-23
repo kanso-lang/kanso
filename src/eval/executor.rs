@@ -73,7 +73,7 @@ pub trait Executor {
     fn now(&mut self) -> i64;
     /// Names within a directory, sorted, so what a program prints does not
     /// depend on the order a filesystem happens to hand them back.
-    fn list_dir(&mut self, path: &str) -> Result<Vec<String>, String>;
+    fn list_dir(&mut self, path: &str) -> Result<Option<Vec<String>>, String>;
     /// Makes a directory and every missing parent, and succeeds where it
     /// already exists — a generator run twice is the ordinary case.
     fn make_dir(&mut self, path: &str) -> Result<(), String>;
@@ -189,7 +189,7 @@ pub fn os_entropy(n: usize) -> Result<Vec<u8>, String> {
     for chunk in out.chunks_mut(256) {
         // SAFETY: the pointer and length name one live, writable chunk.
         if unsafe { getentropy(chunk.as_mut_ptr(), chunk.len()) } != 0 {
-            return Err("cannot read the system's random source".to_string());
+            return Err("the system has no random bytes to give".to_string());
         }
     }
     Ok(out)
@@ -296,7 +296,7 @@ impl Executor for RealExecutor {
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
             .spawn()
-            .map_err(|_| format!("cannot start {cmd}"))?;
+            .map_err(|e| why_not(&e))?;
         KIDS.with(|k| {
             let mut k = k.borrow_mut();
             k.next += 1;
@@ -309,11 +309,9 @@ impl Executor for RealExecutor {
     fn kill(&mut self, handle: i64) -> Result<(), String> {
         KIDS.with(|k| {
             let mut k = k.borrow_mut();
-            let Some(mut child) = k.running.remove(&handle) else {
-                return Err("that is not a running process".to_string());
-            };
+            let Some(mut child) = k.running.remove(&handle) else { return Ok(()) };
             let _ = child.kill();
-            child.wait().map_err(|e| e.to_string())?;
+            child.wait().map_err(|e| why_not(&e))?;
             Ok(())
         })
     }
@@ -323,9 +321,9 @@ impl Executor for RealExecutor {
         KIDS.with(|k| {
             let mut k = k.borrow_mut();
             let Some(child) = k.running.get_mut(&handle) else {
-                return Err("that is not a running process".to_string());
+                return Err("it has ended".to_string());
             };
-            let status = child.try_wait().map_err(|e| e.to_string())?;
+            let status = child.try_wait().map_err(|e| why_not(&e))?;
             let Some(status) = status else { return Ok(None) };
             let mut child = k.running.remove(&handle).expect("just seen");
             let mut out = String::new();
@@ -348,7 +346,7 @@ impl Executor for RealExecutor {
     /// else is running on the machine.
     fn listen(&mut self, port: i64) -> Result<i64, String> {
         let socket = std::net::TcpListener::bind(("127.0.0.1", port as u16))
-            .map_err(|e| format!("cannot listen on port {port}: {e}"))?;
+            .map_err(|e| why_not(&e))?;
         SOCKETS.with(|s| {
             let mut s = s.borrow_mut();
             let handle = s.hand();
@@ -363,10 +361,10 @@ impl Executor for RealExecutor {
             let found = s
                 .listeners
                 .get(&listener)
-                .ok_or_else(|| "that is not an open socket".to_string())?;
+                .ok_or_else(|| "it is closed".to_string())?;
             let addr = found
                 .local_addr()
-                .map_err(|e| format!("cannot read the port of that listener: {e}"))?;
+                .map_err(|e| why_not(&e))?;
             Ok(i64::from(addr.port()))
         })
     }
@@ -377,10 +375,10 @@ impl Executor for RealExecutor {
         SOCKETS.with(|s| {
             let s = s.borrow();
             let found =
-                s.conns.get(&conn).ok_or_else(|| "that is not an open socket".to_string())?;
+                s.conns.get(&conn).ok_or_else(|| "it is closed".to_string())?;
             let addr = found
                 .peer_addr()
-                .map_err(|_| "cannot read the address at the other end".to_string())?;
+                .map_err(|_| other_end_closed())?;
             Ok(addr.ip().to_string())
         })
     }
@@ -389,20 +387,20 @@ impl Executor for RealExecutor {
         let socket = SOCKETS.with(|s| {
             let s = s.borrow();
             let found = s.listeners.get(&listener);
-            found.map(|l| l.try_clone()).transpose().map_err(|e| e.to_string())
+            found.map(|l| l.try_clone()).transpose().map_err(|e| why_not(&e))
         })?;
         let Some(socket) = socket else {
-            return Err("that is not a listener".to_string());
+            return Err("it is closed".to_string());
         };
-        socket.set_nonblocking(true).map_err(|e| e.to_string())?;
+        socket.set_nonblocking(true).map_err(|e| why_not(&e))?;
         let taken = match socket.accept() {
             Ok((stream, _)) => stream,
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => return Ok(None),
-            Err(e) => return Err(format!("cannot accept: {e}")),
+            Err(e) => return Err(why_not(&e)),
         };
         // the connection itself blocks again, which is what a fiber holding
         // one wants: it has work to do and nothing to wait for
-        taken.set_nonblocking(false).map_err(|e| e.to_string())?;
+        taken.set_nonblocking(false).map_err(|e| why_not(&e))?;
         SOCKETS.with(|s| {
             let mut s = s.borrow_mut();
             let handle = s.hand();
@@ -415,13 +413,13 @@ impl Executor for RealExecutor {
         let socket = SOCKETS.with(|s| {
             let s = s.borrow();
             let found = s.listeners.get(&listener);
-            found.map(|l| l.try_clone()).transpose().map_err(|e| e.to_string())
+            found.map(|l| l.try_clone()).transpose().map_err(|e| why_not(&e))
         })?;
         let Some(socket) = socket else {
-            return Err("that is not a listener".to_string());
+            return Err("it is closed".to_string());
         };
-        socket.set_nonblocking(false).map_err(|e| e.to_string())?;
-        let (taken, _) = socket.accept().map_err(|_| "cannot accept".to_string())?;
+        socket.set_nonblocking(false).map_err(|e| why_not(&e))?;
+        let (taken, _) = socket.accept().map_err(|e| why_not(&e))?;
         SOCKETS.with(|s| {
             let mut s = s.borrow_mut();
             let handle = s.hand();
@@ -467,14 +465,14 @@ impl Executor for RealExecutor {
         let stream = SOCKETS.with(|s| {
             let s = s.borrow();
             let found = s.conns.get(&conn);
-            found.map(|c| c.try_clone()).transpose().map_err(|e| e.to_string())
+            found.map(|c| c.try_clone()).transpose().map_err(|e| why_not(&e))
         })?;
         let Some(stream) = stream else {
-            return Err("that is not a connection".to_string());
+            return Err("the connection is closed".to_string());
         };
-        stream.set_nonblocking(true).map_err(|e| e.to_string())?;
+        stream.set_nonblocking(true).map_err(|e| why_not(&e))?;
         let peeked = stream.peek(&mut [0u8; 1]);
-        stream.set_nonblocking(false).map_err(|e| e.to_string())?;
+        stream.set_nonblocking(false).map_err(|e| why_not(&e))?;
         match peeked {
             Ok(_) => Ok(true),
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => Ok(false),
@@ -489,23 +487,34 @@ impl Executor for RealExecutor {
         Ok(String::from_utf8_lossy(&raw).into_owned())
     }
 
-    /// The reason names the address and nothing from the operating system,
-    /// so both engines word a refusal alike.
-    ///
-    /// The connect, and then each read and write, waits on the peer for
+    /// Where a name has several addresses, the reason is the last one's. The
+    /// connect, and then each read and write, waits on the peer for
     /// `net_wait` seconds and no longer, as native code does (#2528).
     fn dial(&mut self, host: &str, port: i64) -> Result<i64, String> {
         use std::net::ToSocketAddrs;
-        let refused = || format!("cannot connect to {host}:{port}");
-        let port = u16::try_from(port).map_err(|_| refused())?;
+        let port = u16::try_from(port)
+            .ok()
+            .filter(|p| *p > 0)
+            .ok_or_else(|| "there is no such port".to_string())?;
         let wait = std::time::Duration::from_secs(net_wait());
-        let addrs = (host, port).to_socket_addrs().map_err(|_| refused())?;
-        let stream = addrs
-            .into_iter()
-            .find_map(|a| std::net::TcpStream::connect_timeout(&a, wait).ok())
-            .ok_or_else(refused)?;
-        stream.set_read_timeout(Some(wait)).map_err(|_| refused())?;
-        stream.set_write_timeout(Some(wait)).map_err(|_| refused())?;
+        let addrs = (host, port)
+            .to_socket_addrs()
+            .map_err(|_| "no address is known for that name".to_string())?;
+        let mut why = "no address is known for that name".to_string();
+        let mut taken = None;
+        for at in addrs {
+            match std::net::TcpStream::connect_timeout(&at, wait) {
+                Ok(stream) => {
+                    taken = Some(stream);
+                    break;
+                }
+                Err(e) if waited_out(&e) => why = no_answer(),
+                Err(e) => why = why_not(&e),
+            }
+        }
+        let Some(stream) = taken else { return Err(why) };
+        stream.set_read_timeout(Some(wait)).map_err(|e| why_not(&e))?;
+        stream.set_write_timeout(Some(wait)).map_err(|e| why_not(&e))?;
         SOCKETS.with(|s| {
             let mut s = s.borrow_mut();
             let handle = s.hand();
@@ -516,14 +525,14 @@ impl Executor for RealExecutor {
 
     /// The handshake checks the certificate against the machine's trusted
     /// roots, which `SSL_CERT_FILE` replaces, as OpenSSL reads them for
-    /// native code. The reason names the host and nothing from the TLS
-    /// library, so both engines word a refusal alike.
+    /// native code. The reason is nothing from the TLS library, so both
+    /// engines word a refusal alike.
     #[cfg(not(target_arch = "wasm32"))]
     fn secure(&mut self, conn: i64, host: &str) -> Result<i64, String> {
-        let refused = || format!("cannot secure the connection to {host}");
+        let refused = || "the secure handshake failed".to_string();
         let stream = SOCKETS.with(|s| s.borrow().conns.get(&conn).map(|c| c.try_clone()));
         let Some(Ok(mut stream)) = stream else {
-            return Err("that is not a connection".to_string());
+            return Err("the connection is closed".to_string());
         };
         let mut roots = rustls::RootCertStore::empty();
         for cert in rustls_native_certs::load_native_certs().certs {
@@ -556,23 +565,23 @@ impl Executor for RealExecutor {
                 Ok(n) => n,
                 Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => 0,
                 Err(e) if waited_out(&e) => return Err(no_answer()),
-                Err(e) => return Err(format!("cannot read: {e}")),
+                Err(e) => return Err(why_not(&e)),
             };
             return Ok(buffer[..read].to_vec());
         }
         let mut stream = SOCKETS.with(|s| {
             let s = s.borrow();
             let found = s.conns.get(&conn);
-            found.map(|c| c.try_clone()).transpose().map_err(|e| e.to_string())
+            found.map(|c| c.try_clone()).transpose().map_err(|e| why_not(&e))
         })?;
         let Some(stream) = stream.as_mut() else {
-            return Err("that is not a connection".to_string());
+            return Err("the connection is closed".to_string());
         };
         let read = stream.read(&mut buffer).map_err(|e| {
             if waited_out(&e) {
                 no_answer()
             } else {
-                format!("cannot read: {e}")
+                why_not(&e)
             }
         })?;
         Ok(buffer[..read].to_vec())
@@ -603,12 +612,10 @@ impl Executor for RealExecutor {
         }
         SOCKETS.with(|s| {
             let mut s = s.borrow_mut();
-            let closed = s.conns.remove(&handle).is_some() || s.listeners.remove(&handle).is_some();
-            match closed {
-                true => Ok(()),
-                false => Err("that is not an open socket".to_string()),
-            }
-        })
+            s.conns.remove(&handle);
+            s.listeners.remove(&handle);
+        });
+        Ok(())
     }
 
     fn write(&mut self, text: &str) {
@@ -644,17 +651,18 @@ impl Executor for RealExecutor {
         })
     }
 
-    fn list_dir(&mut self, path: &str) -> Result<Vec<String>, String> {
-        // the wording matches the native runtime's, since the three engines
-        // are held byte-identical on what a program prints
-        let entries = std::fs::read_dir(path)
-            .map_err(|_| format!("cannot list {path}: no such directory or unreadable"))?;
+    fn list_dir(&mut self, path: &str) -> Result<Option<Vec<String>>, String> {
+        let entries = match std::fs::read_dir(path) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(why_not(&e)),
+        };
         let mut names: Vec<String> = entries
             .filter_map(Result::ok)
             .map(|e| e.file_name().to_string_lossy().into_owned())
             .collect();
         names.sort();
-        Ok(names)
+        Ok(Some(names))
     }
 
     fn sleep(&mut self, ms: u64) {
@@ -677,7 +685,7 @@ impl Executor for RealExecutor {
     fn stdin(&mut self) -> Result<String, String> {
         use std::io::Read;
         let mut buffer = String::new();
-        std::io::stdin().read_to_string(&mut buffer).map_err(|e| e.to_string())?;
+        std::io::stdin().read_to_string(&mut buffer).map_err(|e| why_not(&e))?;
         Ok(buffer)
     }
 
@@ -710,9 +718,7 @@ impl Executor for RealExecutor {
         let done = std::process::Command::new(cmd)
             .args(args)
             .output()
-            // no OS detail: the native engine learns of a failed exec only
-            // through the child's exit code, and the wording has to match
-            .map_err(|_| format!("cannot start {cmd}"))?;
+            .map_err(|e| why_not(&e))?;
         // a process killed by a signal carries no status of its own; 128 plus
         // the signal is what a shell reports, and a caller comparing against
         // zero gets the same answer either way
@@ -723,42 +729,58 @@ impl Executor for RealExecutor {
     }
 
     fn make_dir(&mut self, path: &str) -> Result<(), String> {
-        std::fs::create_dir_all(path).map_err(|_| format!("cannot make {path}"))
+        std::fs::create_dir_all(path).map_err(|e| why_not(&e))
     }
 
     fn write_file(&mut self, path: &str, content: &str) -> Result<(), String> {
-        std::fs::write(path, content).map_err(|_| format!("cannot write {path}"))
+        std::fs::write(path, content).map_err(|e| why_not(&e))
     }
 
     fn write_bytes(&mut self, path: &str, raw: &[u8]) -> Result<(), String> {
-        std::fs::write(path, raw).map_err(|_| format!("cannot write {path}"))
+        std::fs::write(path, raw).map_err(|e| why_not(&e))
     }
 }
 
-/// Reading a file, worded once. The native runtime has a fixed message and
-/// three executors implement this trait, so an OS string interpolated in any
-/// one of them is a divergence waiting to happen — and it was one: the
-/// interpreter said `No such file or directory (os error 2)` where native said
-/// `no such file or unreadable`. The fixed wording is also the only one that
-/// does not change with the host's libc or this compiler's version, which a
-/// reproducible diagnostic cannot afford.
+/// The system's reason in words that are the same on every host, where its
+/// own text changes with the libc. The runtime's `k_refused_by` holds the same
+/// list.
+pub fn why_not(e: &std::io::Error) -> String {
+    use std::io::ErrorKind;
+    match e.kind() {
+        ErrorKind::PermissionDenied => "permission denied",
+        ErrorKind::NotFound => "there is nothing of that name",
+        ErrorKind::IsADirectory => "it is a directory",
+        ErrorKind::NotADirectory => "it is not a directory",
+        ErrorKind::AlreadyExists => "a file of that name is there",
+        ErrorKind::StorageFull => "the disk is full",
+        ErrorKind::ReadOnlyFilesystem => "the disk is read-only",
+        ErrorKind::AddrInUse => "something else is listening there",
+        ErrorKind::ConnectionRefused => "it refused the connection",
+        ErrorKind::NetworkUnreachable | ErrorKind::HostUnreachable => "there is no way to reach it",
+        ErrorKind::ConnectionReset | ErrorKind::BrokenPipe => "the other end closed it",
+        ErrorKind::InvalidData => "the bytes are not text",
+        _ => "the system refused",
+    }
+    .to_string()
+}
+
 /// The bytes on a socket, whichever value they came from: a string writes its
 /// utf-8, a bytes value writes itself, and the socket sees no difference.
 fn send_raw(conn: i64, raw: &[u8]) -> Result<(), String> {
     use std::io::Write;
     if let Some(sent) = through_tls(conn, |tls| tls.write_all(raw).and_then(|()| tls.flush())) {
-        return sent?.map_err(|_| cannot_write());
+        return sent?.map_err(|_| other_end_closed());
     }
     let mut stream = SOCKETS.with(|s| {
         let s = s.borrow();
         let found = s.conns.get(&conn);
-        found.map(|c| c.try_clone()).transpose().map_err(|e| e.to_string())
+        found.map(|c| c.try_clone()).transpose().map_err(|e| why_not(&e))
     })?;
     let Some(stream) = stream.as_mut() else {
-        return Err("that is not a connection".to_string());
+        return Err("the connection is closed".to_string());
     };
-    stream.write_all(raw).map_err(|_| cannot_write())?;
-    stream.flush().map_err(|_| cannot_write())
+    stream.write_all(raw).map_err(|_| other_end_closed())?;
+    stream.flush().map_err(|_| other_end_closed())
 }
 
 /// The most a secured connection is handed at once: one TLS record.
@@ -776,10 +798,10 @@ fn send_some_raw(conn: i64, raw: &[u8]) -> Result<Option<usize>, String> {
     let stream = SOCKETS.with(|s| {
         let s = s.borrow();
         let found = s.conns.get(&conn);
-        found.map(|c| c.try_clone()).transpose().map_err(|e| e.to_string())
+        found.map(|c| c.try_clone()).transpose().map_err(|e| why_not(&e))
     })?;
     let Some(mut stream) = stream else {
-        return Err("that is not a connection".to_string());
+        return Err("the connection is closed".to_string());
     };
     if SOCKETS.with(|s| s.borrow().secured.contains_key(&conn)) {
         let mut room = libc::pollfd { fd: stream.as_raw_fd(), events: libc::POLLOUT, revents: 0 };
@@ -790,27 +812,24 @@ fn send_some_raw(conn: i64, raw: &[u8]) -> Result<Option<usize>, String> {
         let record = &raw[..raw.len().min(TLS_RECORD)];
         return send_raw(conn, record).map(|()| Some(record.len()));
     }
-    stream.set_nonblocking(true).map_err(|e| e.to_string())?;
+    stream.set_nonblocking(true).map_err(|e| why_not(&e))?;
     let taken = loop {
         match stream.write(raw) {
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
             taken => break taken,
         }
     };
-    stream.set_nonblocking(false).map_err(|e| e.to_string())?;
+    stream.set_nonblocking(false).map_err(|e| why_not(&e))?;
     match taken {
-        Ok(0) if !raw.is_empty() => Err(cannot_write()),
+        Ok(0) if !raw.is_empty() => Err(other_end_closed()),
         Ok(n) => Ok(Some(n)),
         Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => Ok(None),
-        Err(_) => Err(cannot_write()),
+        Err(_) => Err(other_end_closed()),
     }
 }
 
-/// What a failed write to a socket says, on both engines. The host's own
-/// text (`Broken pipe (os error 32)`) changes with the platform, and native
-/// code says this.
-fn cannot_write() -> String {
-    "cannot write".to_string()
+fn other_end_closed() -> String {
+    "the other end closed it".to_string()
 }
 
 /// Runs `io` on a connection's TLS stream when `net/secured` upgraded it, and
@@ -829,7 +848,7 @@ fn through_tls<T>(
     })?;
     let tcp = match tcp {
         Some(Ok(tcp)) => tcp,
-        _ => return Some(Err("that is not a connection".to_string())),
+        _ => return Some(Err("the connection is closed".to_string())),
     };
     let mut stream = rustls::StreamOwned::new(tls, tcp);
     let done = io(&mut stream);
@@ -866,9 +885,9 @@ pub fn modified_millis(path: &str) -> Result<Option<i64>, String> {
     let meta = match std::fs::metadata(path) {
         Ok(meta) => meta,
         Err(why) if absent(&why) => return Ok(None),
-        Err(_) => return Err(format!("cannot read {path}: unreadable")),
+        Err(why) => return Err(why_not(&why)),
     };
-    let at = meta.modified().map_err(|_| format!("cannot read {path}: unreadable"))?;
+    let at = meta.modified().map_err(|e| why_not(&e))?;
     Ok(Some(match at.duration_since(std::time::UNIX_EPOCH) {
         Ok(after) => after.as_millis() as i64,
         Err(before) => -(before.duration().as_nanos().div_ceil(1_000_000) as i64),
@@ -887,7 +906,7 @@ pub fn read_file_bytes(path: &str) -> Result<Option<Vec<u8>>, String> {
     match std::fs::read(path) {
         Ok(raw) => Ok(Some(raw)),
         Err(why) if absent(&why) => Ok(None),
-        Err(_) => Err(format!("cannot read {path}: unreadable")),
+        Err(why) => Err(why_not(&why)),
     }
 }
 
@@ -901,27 +920,7 @@ pub fn read_file_text(path: &str) -> Result<Option<String>, String> {
         // stays a failure, because none of them is part of reading's ordinary
         // vocabulary.
         Err(why) if absent(&why) => Ok(None),
-        // A file that is THERE and READABLE and simply is not text was being
-        // reported as absent, because the reason was thrown away. `kanso.wasm`
-        // is the example that found it: the interpreter said the file did not
-        // exist while native read it and printed its bytes back unchanged.
-        //
-        // The two still differ, and the differential law allows that only for
-        // an engine that refuses with a clear diagnostic — which is what this
-        // makes it. Native reads any file; a Rust `String` cannot hold bytes
-        // that are not utf-8, so the interpreter cannot follow it there, and
-        // saying so is the most it can do. Whether `read_file` should be
-        // byte-transparent on every engine is a design question, filed.
-        //
-        // The wording stays fixed rather than interpolating the OS's own
-        // message: `ErrorKind` is Rust's classification and does not move with
-        // the host's libc, where the OS's own text does.
-        Err(why) => Err(match why.kind() {
-            std::io::ErrorKind::InvalidData => {
-                format!("cannot read {path}: the bytes are not text")
-            }
-            _ => format!("cannot read {path}: unreadable"),
-        }),
+        Err(why) => Err(why_not(&why)),
     }
 }
 
@@ -967,9 +966,9 @@ impl Executor for ScriptedExecutor {
         0
     }
 
-    fn list_dir(&mut self, path: &str) -> Result<Vec<String>, String> {
+    fn list_dir(&mut self, path: &str) -> Result<Option<Vec<String>>, String> {
         self.transcript.push(format!("list_dir {path:?}"));
-        Ok(Vec::new())
+        Ok(Some(Vec::new()))
     }
 
     fn random(&mut self, n: u64) -> u64 {

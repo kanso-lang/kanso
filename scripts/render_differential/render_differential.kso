@@ -146,7 +146,7 @@ fn typed expr
 limit = "20"
 
 fn asked argv
-  os/run "timeout" (list/concat [limit kanso] argv)
+  os/run "timeout" (list/concat [limit kanso] argv) .> os/or_exit
 
 fn hung? 124
   true
@@ -157,7 +157,7 @@ fn hung? _
 # The probe is written once and read by both engines, so a difference is the
 # engines and never two different files.
 fn ran source
-  os/write_file probe source .> (_ -> both)
+  os/write_file probe source .> os/or_exit .> (_ -> both)
 
 both = asked ["play" probe] .> matched
 
@@ -237,7 +237,10 @@ fn begun false
   io/write_err complaint .> (_ -> os/exit 2)
 
 fn begun true
-  os/write_file probe sample .> (_ -> asked ["play" probe]) .> ready
+  os/write_file probe sample
+    .> os/or_exit
+    .> (_ -> asked ["play" probe])
+    .> ready
 
 fn reported found
   said found .> (_ -> os/exit (sound (length found)))

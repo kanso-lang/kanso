@@ -112,7 +112,7 @@ fn walk_there _ false after
   after []
 
 fn walk_there path true after
-  os/list_dir path .> (names -> walk_names path names 1 [] after)
+  os/list_dir path .> os/or_exit .> (names -> walk_names path names 1 [] after)
 
 fn walk_names path names at acc after
   walking_names path names at acc after (at > length names)
@@ -152,7 +152,7 @@ fn read_next wanted at acc after path body
 
 fn over_chapters write
   on = (names -> chapter_loop (with_site (only_chapters names)) 1 0 write)
-  os/list_dir chapters .> on
+  os/list_dir chapters .> os/or_exit .> on
 
 # The site's own pages quote programs from examples/, and once said so while
 # five of seven panels had drifted from the files they named.
@@ -347,7 +347,7 @@ fn keeping _ _ true
   io/write ""
 
 fn keeping path text false
-  os/write_file path text
+  os/write_file path text .> os/or_exit
 
 # A python `PANEL.sub(fn, text)` in the small: walk the matches, copy the gap
 # before each, append what the fixer answered, and finish with the tail.

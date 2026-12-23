@@ -332,7 +332,7 @@ fn checking qs at found after false
 # beside it is what that file may name.
 fn as_file qs at found after q true
   on = (names -> beside qs at found after q names)
-  os/list_dir (dir_of q.title) .> on
+  os/list_dir (dir_of q.title) .> os/or_exit .> on
 
 fn beside qs at found after q names
   wanted = paths_in (dir_of q.title) names
@@ -395,7 +395,7 @@ fn rooted qs at found after q roots n false
 fn rooted qs at found after q roots n true
   path = present roots[n]
   on = (names -> beside_root qs at found after q path names)
-  os/list_dir (dir_of path) .> on
+  os/list_dir (dir_of path) .> os/or_exit .> on
 
 fn beside_root qs at found after q path names
   wanted = paths_in (dir_of path) names
@@ -435,7 +435,7 @@ fn chapter? n
 fn only_chapters names
   list/sort (list/to_list (list/select names (n -> chapter? n)))
 
-over_chapters = os/list_dir chapters .> (names -> from_root names)
+over_chapters = os/list_dir chapters .> os/or_exit .> (names -> from_root names)
 
 fn from_root names
   chapter_loop (only_chapters names) 1 []
@@ -486,7 +486,7 @@ fn walk_there _ false after
   after []
 
 fn walk_there path true after
-  os/list_dir path .> (names -> walk_names path names 1 [] after)
+  os/list_dir path .> os/or_exit .> (names -> walk_names path names 1 [] after)
 
 fn walk_names path names at acc after
   walking_names path names at acc after (at > length names)

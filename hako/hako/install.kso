@@ -18,7 +18,9 @@ fn visiting todo found
   return answered found if length todo < 1
   here = todo[1]
   rest = list/to_list (list/drop todo 1)
-  os/list_dir here .> (names -> divided here rest found names [] [])
+  os/list_dir here
+    .> os/or_exit
+    .> (names -> divided here rest found names [] [])
 
 fn divided here rest found names dirs files
   finished = gathered (list/concat rest dirs) (list/concat found files)
@@ -137,8 +139,11 @@ fn unimported unknown
 fn locked_at dir wanted names
   os/read_file "{dir}/hako.lock" .> (t -> held_by dir wanted names t)
 
-fn held_by dir wanted names (file_not_found _)
+fn held_by dir wanted names _:os/file_not_found
   settled_for dir wanted names []
+
+fn held_by _ _ _ f:os/unreadable
+  refused "{f}"
 
 fn held_by dir wanted names t
   settled_for dir wanted names (parse t)
@@ -231,4 +236,4 @@ fn fetched_as n tag sha root origin
 fn recorded dir lines report
   count = length (text/split report "\n") - 1
   said = io/write "installed {count} hako(s):\n{report}"
-  os/write_file "{dir}/hako.lock" lines .> (_ -> said)
+  os/write_file "{dir}/hako.lock" lines .> os/or_exit .> (_ -> said)

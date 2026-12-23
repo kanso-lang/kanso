@@ -496,7 +496,9 @@ fn shorter s n true
 # when a seam moved a function into src/eval/ or src/check/ its refusals left
 # the scan with nothing going red: the gate counts the sites it can see.
 fn sources_of dir found
-  os/list_dir dir .> (names -> over_sources dir (list/to_list names) found)
+  os/list_dir dir
+    .> os/or_exit
+    .> (names -> over_sources dir (list/to_list names) found)
 
 fn over_sources dir names found
   onward_src dir names found (length names == 0)
@@ -561,7 +563,9 @@ fn with_samples every parts
 module_pins = "scripts/module_differential/module_differential.kso"
 
 fn with_tests every parts
-  os/list_dir "tests" .> (names -> test_sources (list/to_list names) [])
+  os/list_dir "tests"
+    .> os/or_exit
+    .> (names -> test_sources (list/to_list names) [])
     .> (rs -> with_module every (text/join parts "") (text/join rs ""))
 
 fn with_module every stderrs rs
@@ -617,7 +621,9 @@ fn code? line
   text/slice (squeezed line) 1 2 != "//"
 
 fn corpus_of dir parts
-  os/list_dir dir .> (names -> in_dir dir (list/to_list names) parts)
+  os/list_dir dir
+    .> os/or_exit
+    .> (names -> in_dir dir (list/to_list names) parts)
 
 fn in_dir dir names parts
   onward_corpus dir names parts (length names == 0)

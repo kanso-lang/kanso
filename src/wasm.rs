@@ -140,8 +140,8 @@ impl Executor for BrowserExecutor {
         0
     }
 
-    fn list_dir(&mut self, path: &str) -> Result<Vec<String>, String> {
-        Err(format!("the playground has no filesystem: cannot list {path}"))
+    fn list_dir(&mut self, _path: &str) -> Result<Option<Vec<String>>, String> {
+        Err("the playground has no filesystem".to_string())
     }
 
     fn random(&mut self, n: u64) -> u64 {
@@ -166,24 +166,24 @@ impl Executor for BrowserExecutor {
         Err("the playground has no stdin".to_string())
     }
 
-    fn read_file(&mut self, path: &str) -> Result<Option<String>, String> {
-        Err(format!("the playground has no filesystem: cannot read {path}"))
+    fn read_file(&mut self, _path: &str) -> Result<Option<String>, String> {
+        Err("the playground has no filesystem".to_string())
     }
 
-    fn read_bytes(&mut self, path: &str) -> Result<Option<Vec<u8>>, String> {
-        Err(format!("the playground has no filesystem: cannot read {path}"))
+    fn read_bytes(&mut self, _path: &str) -> Result<Option<Vec<u8>>, String> {
+        Err("the playground has no filesystem".to_string())
     }
 
-    fn run(&mut self, cmd: &str, _args: &[String]) -> Result<(i64, String, String), String> {
-        Err(format!("the playground cannot start processes: cannot run {cmd}"))
+    fn run(&mut self, _cmd: &str, _args: &[String]) -> Result<(i64, String, String), String> {
+        Err("the playground cannot start processes".to_string())
     }
 
-    fn make_dir(&mut self, path: &str) -> Result<(), String> {
-        Err(format!("the playground has no filesystem: cannot make {path}"))
+    fn make_dir(&mut self, _path: &str) -> Result<(), String> {
+        Err("the playground has no filesystem".to_string())
     }
 
-    fn write_file(&mut self, path: &str, _content: &str) -> Result<(), String> {
-        Err(format!("the playground has no filesystem: cannot write {path}"))
+    fn write_file(&mut self, _path: &str, _content: &str) -> Result<(), String> {
+        Err("the playground has no filesystem".to_string())
     }
 }
 

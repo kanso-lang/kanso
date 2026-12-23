@@ -53,31 +53,28 @@ impl<'a> Interp<'a> {
             // cannot name a type declared in kanso.
             Desc::ReadFile(path) => Ok(match executor.read_file(path) {
                 Ok(found) => read_value(found),
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             Desc::ReadBytes(path) => Ok(match executor.read_bytes(path) {
                 Ok(Some(raw)) => Value::Bytes(Rc::new(raw)),
                 Ok(None) => Value::NoneV,
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
-            Desc::RandomBytes(n) => Ok(match executor.random_bytes(*n) {
-                Ok(raw) => Value::Bytes(Rc::new(raw)),
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
-            }),
+            Desc::RandomBytes(n) => match executor.random_bytes(*n) {
+                Ok(raw) => Ok(Value::Bytes(Rc::new(raw))),
+                Err(message) => Err(RuntimeError { at: None, message, span: Span::at(0, 0) }),
+            },
             // three answers in a list, which the std wrapper turns into a
             // record: a builtin cannot name a type declared in kanso.
             Desc::Run(cmd, argv) => Ok(match executor.run(cmd, argv) {
                 Ok(done) => ran_value(done),
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             // Only reached outside a parallel group; step() starts and awaits.
             Desc::Await(handle) => Ok(match executor.finished(*handle) {
                 Ok(Some(done)) => ran_value(done),
-                Ok(None) => err_value(
-                    Value::Str(Text::from("still running".to_string())),
-                    Raised::default(),
-                ),
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Ok(None) => refused("it is still running".to_string()),
+                Err(reason) => refused(reason),
             }),
             Desc::Write(text) => {
                 executor.write(text);
@@ -113,33 +110,34 @@ impl<'a> Interp<'a> {
             Desc::Modified(path) => Ok(match executor.modified(path) {
                 Ok(Some(ms)) => Value::int(ms),
                 Ok(None) => Value::NoneV,
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             Desc::ListDir(path) => Ok(match executor.list_dir(path) {
-                Ok(names) => Value::List(Rc::new(
+                Ok(Some(names)) => Value::List(Rc::new(
                     names.into_iter().map(|arg: String| Value::Str(Text::from(arg))).collect(),
                 )),
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Ok(None) => Value::NoneV,
+                Err(reason) => refused(reason),
             }),
             Desc::MakeDir(path) => Ok(match executor.make_dir(path) {
                 Ok(()) => Value::Done,
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             Desc::WriteFile(path, content) => Ok(match executor.write_file(path, content) {
                 Ok(()) => Value::Done,
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             Desc::WriteBytes(path, raw) => Ok(match executor.write_bytes(path, raw) {
                 Ok(()) => Value::Done,
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             Desc::Start(cmd, argv) => Ok(match executor.start(cmd, argv) {
                 Ok(handle) => Value::int(handle),
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             Desc::Kill(handle) => Ok(match executor.kill(*handle) {
                 Ok(()) => Value::Done,
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             // Outside a group no other fiber can take or give, so a pool that
             // cannot answer now never will.
@@ -154,46 +152,46 @@ impl<'a> Interp<'a> {
             }),
             Desc::Listen(port) => Ok(match executor.listen(*port) {
                 Ok(handle) => Value::int(handle),
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             Desc::SocketPort(listener) => Ok(match executor.socket_port(*listener) {
                 Ok(port) => Value::int(port),
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             Desc::Peer(conn) => Ok(match executor.peer(*conn) {
                 Ok(address) => Value::Str(Text::from(address)),
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             // Reached only outside a parallel group; step() yields instead of
             // arriving here. No other fiber can connect then, but a client
             // outside the program can, so this waits for one.
             Desc::Accept(listener) => Ok(match executor.accept_waiting(*listener) {
                 Ok(handle) => Value::int(handle),
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             Desc::Receive(conn) => Ok(match executor.receive(*conn) {
                 Ok(text) => Value::Str(Text::from(text)),
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             Desc::ReceiveBytes(conn) => Ok(match executor.receive_bytes(*conn) {
                 Ok(raw) => Value::Bytes(Rc::new(raw)),
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             Desc::Dial(host, port) => Ok(match executor.dial(host, *port) {
                 Ok(handle) => Value::int(handle),
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             Desc::Secure(conn, host) => Ok(match executor.secure(*conn, host) {
                 Ok(handle) => Value::int(handle),
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             Desc::Send(conn, text) => Ok(match executor.send(*conn, text) {
                 Ok(()) => Value::Done,
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             Desc::SendBytes(conn, raw) => Ok(match executor.send_bytes(*conn, raw) {
                 Ok(()) => Value::Done,
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             // Outside the scheduler there is no other fiber to run, so a send
             // it began is finished where it stands.
@@ -201,12 +199,12 @@ impl<'a> Interp<'a> {
                 let (conn, raw) = sent_bytes(whole);
                 Ok(match executor.send_bytes(conn, &raw[(*sent).min(raw.len())..]) {
                     Ok(()) => Value::Done,
-                    Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                    Err(reason) => refused(reason),
                 })
             }
             Desc::CloseSocket(handle) => Ok(match executor.close_socket(*handle) {
                 Ok(()) => Value::Done,
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
         }
     }
@@ -543,10 +541,7 @@ impl<'a> Interp<'a> {
                     self.sock_waiting.set(true);
                     return Ok(Step::Blocked(1, Rc::new(Desc::Sending(whole.clone(), sent))));
                 }
-                Err(reason) => {
-                    let said = Value::Str(Text::from(reason));
-                    return Ok(Step::Done(err_value(said, Raised::default())));
-                }
+                Err(reason) => return Ok(Step::Done(refused(reason))),
             }
             if sent >= raw.len() {
                 return Ok(Step::Done(Value::Done));
@@ -593,9 +588,7 @@ impl<'a> Interp<'a> {
                     self.sock_waiting.set(true);
                     Ok(Step::Blocked(1, desc.clone()))
                 }
-                Err(reason) => {
-                    Ok(Step::Done(err_value(Value::Str(Text::from(reason)), Raised::default())))
-                }
+                Err(reason) => Ok(Step::Done(refused(reason))),
             },
             // A read with nothing arrived yet waits the same way, so a program
             // can be both ends of a connection: the fiber reading yields, and
@@ -606,9 +599,7 @@ impl<'a> Interp<'a> {
                     Ok(Step::Blocked(1, desc.clone()))
                 }
                 Ok(true) => Ok(Step::Done(self.execute(desc, executor)?)),
-                Err(reason) => {
-                    Ok(Step::Done(err_value(Value::Str(Text::from(reason)), Raised::default())))
-                }
+                Err(reason) => Ok(Step::Done(refused(reason))),
             },
             // A send the connection has no room for waits the same way, so
             // one client that has stopped reading holds its own fiber and no
@@ -619,16 +610,12 @@ impl<'a> Interp<'a> {
             // the other statements of the group run while it does.
             Desc::Run(cmd, argv) => match executor.start(cmd, argv) {
                 Ok(handle) => Ok(Step::Blocked(1, Rc::new(Desc::Await(handle)))),
-                Err(reason) => {
-                    Ok(Step::Done(err_value(Value::Str(Text::from(reason)), Raised::default())))
-                }
+                Err(reason) => Ok(Step::Done(refused(reason))),
             },
             Desc::Await(handle) => match executor.finished(*handle) {
                 Ok(Some(done)) => Ok(Step::Done(ran_value(done))),
                 Ok(None) => Ok(Step::Blocked(1, desc.clone())),
-                Err(reason) => {
-                    Ok(Step::Done(err_value(Value::Str(Text::from(reason)), Raised::default())))
-                }
+                Err(reason) => Ok(Step::Done(refused(reason))),
             },
             // leaf effects run to completion synchronously
             _ => Ok(Step::Done(self.execute(desc, executor)?)),
@@ -818,6 +805,17 @@ const PARKED: u64 = u64::MAX;
 
 const TAKE_STUCK: &str = "a take from an empty pool that no fiber is left to give to";
 const GIVE_STUCK: &str = "a give to a full pool that no fiber is left to take from";
+
+/// What an effect answers when the system would not do it: an err out of its
+/// box holding the reason, which `std/os` and `std/net` turn into the types
+/// they declare. A builtin cannot name a type a program declares.
+#[cold]
+fn refused(reason: String) -> Value {
+    match err_value(Value::Str(Text::from(reason)), Raised::default()) {
+        Value::ErrV(info) => Value::Unboxed(info),
+        said => said,
+    }
+}
 
 fn pool_stuck(reason: &str) -> Value {
     err_value(Value::Str(Text::from(reason)), Raised::default())

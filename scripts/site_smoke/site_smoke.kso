@@ -442,7 +442,7 @@ fn flags at url
 
 fn browsing chrome at path
   url = flags at "http://127.0.0.1:{at}{path}"
-  os/start chrome url
+  os/start chrome url .> os/or_exit
 
 # The server listens before `accept` yields, and only then does the browser
 # start, which is what keeps chrome from meeting a closed door.
@@ -455,7 +455,7 @@ fn visiting set chrome at path on
 # serves — nothing carries a value between them. The profile name is unique to
 # this harness, so it is what identifies the browser to stop.
 fn stopping on
-  os/run "pkill" ["-f" "kanso-smoke-profile"] .> on
+  os/run "pkill" ["-f" "kanso-smoke-profile"] .> os/or_exit .> on
 
 fn saw? none _
   false

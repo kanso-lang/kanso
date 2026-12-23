@@ -301,7 +301,7 @@ marker = "\{\"floor\":"
 advice = "movement is fine; silence is not. say why in design/compiler-log.md."
 
 fn asked argv
-  os/run "git" argv
+  os/run "git" argv .> os/or_exit
 
 fn field? f
   length (text/split f "=") == 2
@@ -851,8 +851,10 @@ fn both base theirs ours
     .> (src -> reading base (linkage (baselines theirs) (baselines ours) src))
 
 fn reading base pins
-  os/list_dir "bench"
-    .> (bench -> os/list_dir mem_dir .> (mem -> gathered base bench mem pins))
+  os/list_dir "bench" .> os/or_exit .> (bench -> with_mem base bench pins)
+
+fn with_mem base bench pins
+  os/list_dir mem_dir .> os/or_exit .> (mem -> gathered base bench mem pins)
 
 fn gathered base bench mem pins
   walked base (every_golden bench mem) [] pins .> (ms -> priced base ms pins)

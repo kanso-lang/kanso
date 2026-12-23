@@ -193,7 +193,7 @@ fn flags_for _
 fn built flags
   head = list/concat ["-O2"] flags
   tail = ["-o" binary_path "scripts/utf8/harness.c" "-Itarget"]
-  os/run "clang" (list/concat head tail)
+  os/run "clang" (list/concat head tail) .> os/or_exit
 
 fn trimmed ""
   ""
@@ -216,7 +216,10 @@ fn or_empty piece
   piece
 
 fn written source
-  os/write_file extracted_path source .> (_ -> os/run "uname" ["-m"])
+  os/write_file extracted_path source
+    .> os/or_exit
+    .> (_ -> os/run "uname" ["-m"])
+    .> os/or_exit
     .> (u -> compiled (trimmed u.stdout))
 
 fn compiled arch
@@ -229,7 +232,7 @@ fn ran false trouble
   io/write_err trouble .> (_ -> os/exit 1)
 
 fn ran true _
-  os/run binary_path [] .> reported
+  os/run binary_path [] .> os/or_exit .> reported
 
 fn reported r
   io/write "{trimmed r.stdout}\n" .> (_ -> verdict r.status)

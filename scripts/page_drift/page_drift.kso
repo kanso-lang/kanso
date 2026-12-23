@@ -16,7 +16,7 @@ import "std/text"
 budget = 3
 
 fn asked argv
-  os/run "git" argv
+  os/run "git" argv .> os/or_exit
 
 fn heading? l
   text/slice l 1 4 == "+## "

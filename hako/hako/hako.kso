@@ -12,6 +12,9 @@ pub fn listing dir
 fn shown _:os/file_not_found
   refused unlocked
 
+fn shown f:os/unreadable
+  refused "{f}"
+
 fn shown text
   described (parse text)
 

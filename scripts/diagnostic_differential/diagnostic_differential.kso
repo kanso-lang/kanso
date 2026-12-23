@@ -121,7 +121,9 @@ fn gathered module rest found src
   walked_files module rest (list/concat found (entries_in module src))
 
 fn in_module module found
-  os/list_dir "lib/{module}" .> (names -> only_sources module names found)
+  os/list_dir "lib/{module}"
+    .> os/or_exit
+    .> (names -> only_sources module names found)
 
 fn only_sources module names found
   walked_files module (list/to_list (list/select names source?)) found
@@ -137,7 +139,9 @@ fn onward_module mods found false
   rest = list/to_list (list/drop mods 1)
   in_module mods[1] found .> (grown -> walked_modules rest grown)
 
-surface = os/list_dir "lib" .> (mods -> walked_modules (list/to_list mods) [])
+surface = os/list_dir "lib"
+  .> os/or_exit
+  .> (mods -> walked_modules (list/to_list mods) [])
 
 fn args_for 0
   ""
@@ -364,10 +368,10 @@ fn sound? r
   r.status == 0 and r.stdout == "ok\n"
 
 fn asked argv
-  os/run kanso argv
+  os/run kanso argv .> os/or_exit
 
 fn ran source
-  os/write_file probe source .> (_ -> both)
+  os/write_file probe source .> os/or_exit .> (_ -> both)
 
 both = asked ["play" probe] .> against
 

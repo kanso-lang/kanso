@@ -57,6 +57,7 @@ pub fn written args
   out = arg args 2
   d = "{out}.work"
   os/run "mkdir" ["-p" d]
+    .> os/or_exit
     .> (_ -> keys_made d 1 [])
     .> (ks -> cases_made d ks count [] [])
     .> (m -> saved out m)
@@ -78,7 +79,9 @@ fn keys_made d at acc
   generated = ["ecparam" "-name" "prime256v1" "-genkey" "-noout" "-out" pem]
   public = ["ec" "-in" pem "-pubout" "-outform" "DER" "-out" public_file]
   os/run "openssl" generated
+    .> os/or_exit
     .> (_ -> os/run "openssl" public)
+    .> os/or_exit
     .> (_ -> needed/bytes public_file)
     .> (b -> keys_made d (at + 1) (push acc (key_of pem (list/to_list b))))
 
@@ -100,6 +103,7 @@ fn next d ks count lines wants c v
 
 fn saved out m
   os/write_file "{out}.cases" "{text/join m.lines "\n"}\n"
+    .> os/or_exit
     .> (_ -> os/write_file "{out}.want" "{text/join m.wants "\n"}\n")
 
 # One case: a key, a message of one of the lengths, its signature, and the
@@ -115,7 +119,9 @@ fn signed d k message
   file = "{d}/message"
   sig = "{d}/signature"
   os/write_file file (text/to_bytes message)
+    .> os/or_exit
     .> (_ -> os/run "openssl" ["dgst" "-sha256" "-sign" k.pem "-out" sig file])
+    .> os/or_exit
     .> (_ -> needed/bytes sig)
     .> (s -> effect (case k.x k.y message (list/to_list s)))
 
@@ -196,9 +202,13 @@ fn judged d c
   ]
   point = list/to_list (list/concat spki_head (list/concat c.x c.y))
   os/write_file key_file (text/to_bytes point)
+    .> os/or_exit
     .> (_ -> os/write_file sig_file (text/to_bytes c.signature))
+    .> os/or_exit
     .> (_ -> os/write_file file (text/to_bytes c.message))
+    .> os/or_exit
     .> (_ -> os/run "openssl" asked)
+    .> os/or_exit
     .> (p -> effect (if (p.status == 0) 1 0))
 
 fn below_p? v

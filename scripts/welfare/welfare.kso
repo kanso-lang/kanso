@@ -1033,6 +1033,7 @@ fn paid base held value reason false
 
 fn written held value reason
   os/write_file floor_path "{json/encode held}\n"
+    .> os/or_exit
     .> (_ -> io/write "floor moved to {fixed value 2}: {reason}\n")
 
 fn era_of held

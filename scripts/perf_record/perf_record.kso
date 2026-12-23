@@ -251,7 +251,7 @@ fn compile_work text
   list/to_list (list/zip work_out (list/to_list totals))
 
 fn asked argv
-  os/run "git" argv
+  os/run "git" argv .> os/or_exit
 
 fn head_line r
   present (text/split r.stdout "\n")[1]
@@ -267,10 +267,10 @@ fn described line
 # takes a command and arguments, not an environment.
 fn compiler_cost _
   argv = ["KANSO_COUNTERS=1" "./target/release/kanso" "check" "lib/json"]
-  os/run "/usr/bin/env" argv
+  os/run "/usr/bin/env" argv .> os/or_exit
 
 fn welfare_score _
-  os/run "./target/release/kanso" ["run" "scripts/welfare"]
+  os/run "./target/release/kanso" ["run" "scripts/welfare"] .> os/or_exit
 
 # THE COUNTER SET THE SCORE WAS MADE OF, asked of the objective rather than
 # assembled here a second time.
@@ -287,6 +287,7 @@ fn welfare_score _
 # enters the row in the same commit, because there is no second list to update.
 fn welfare_counters _
   os/run "./target/release/kanso" ["run" "scripts/welfare" "--" "--counters"]
+    .> os/or_exit
 
 # Every `name=value` the objective printed, unfiltered: the set IS the filter.
 fn scored_counters text

@@ -41,7 +41,7 @@ fn nothing _
 
 fn cloned into tag from
   argv = ["clone" "--quiet" "--depth" "1" "--branch" tag from into]
-  os/run "git" argv .> (p -> settled p into)
+  os/run "git" argv .> os/or_exit .> (p -> settled p into)
 
 fn settled p into
   if (p.status == 0) (stripped into) (unreachable p)
@@ -49,7 +49,9 @@ fn settled p into
 # The cache holds source, not history: a shallow clone's .git is the largest
 # thing in it and nothing downstream reads it.
 fn stripped into
-  os/run "rm" ["-rf" (path/join into ".git")] .> (_ -> io/write "")
+  os/run "rm" ["-rf" (path/join into ".git")]
+    .> os/or_exit
+    .> (_ -> io/write "")
 
 fn unreachable p
   err "cannot fetch: {p.stderr}"

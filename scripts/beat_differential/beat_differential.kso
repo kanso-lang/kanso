@@ -87,7 +87,7 @@ fn shaped a b reader
   """
 
 fn asked argv
-  os/run "timeout" (list/concat [limit kanso] argv)
+  os/run "timeout" (list/concat [limit kanso] argv) .> os/or_exit
 
 fn hung? 124
   true
@@ -96,7 +96,7 @@ fn hung? _
   false
 
 fn ran source
-  os/write_file probe source .> (_ -> both)
+  os/write_file probe source .> os/or_exit .> (_ -> both)
 
 both = asked ["play" probe] .> against
 
@@ -224,4 +224,7 @@ fn finished 0
 fn finished n
   io/write "{n} disagree\n" .> (_ -> os/exit 1)
 
-pub play = os/write_file probe sample .> (_ -> asked ["play" probe]) .> ready
+pub play = os/write_file probe sample
+  .> os/or_exit
+  .> (_ -> asked ["play" probe])
+  .> ready

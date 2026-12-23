@@ -309,7 +309,7 @@ fn source_for a
   shaped a (length (text/split a.shown "\n") == 1)
 
 fn asked argv
-  os/run "timeout" (list/concat [limit kanso] argv)
+  os/run "timeout" (list/concat [limit kanso] argv) .> os/or_exit
 
 fn hung? 124
   true
@@ -318,7 +318,7 @@ fn hung? _
   false
 
 fn ran source
-  os/write_file probe source .> (_ -> both)
+  os/write_file probe source .> os/or_exit .> (_ -> both)
 
 both = asked ["play" probe] .> against
 
@@ -431,7 +431,10 @@ fn begun false
   io/write_err complaint .> (_ -> os/exit 2)
 
 fn begun true
-  os/write_file probe sound_src .> (_ -> asked ["play" probe]) .> ready
+  os/write_file probe sound_src
+    .> os/or_exit
+    .> (_ -> asked ["play" probe])
+    .> ready
 
 fn counted _
   io/write banner .> (_ -> swept cases 0)

@@ -49,8 +49,14 @@ ready = "{out} ready (150x runtime-read; run ./jsonbench from repo root)\n"
 
 pub play = built
 
-built = os/make_dir out .> (_ -> os/make_dir module_dir) .> (_ -> written)
+built = os/make_dir out
+  .> os/or_exit
+  .> (_ -> os/make_dir module_dir)
+  .> os/or_exit
+  .> (_ -> written)
 
 written = os/write_file "{module_dir}/jsonbench.kso" bench_text
+  .> os/or_exit
   .> (_ -> os/write_file "{out}/main.kso" main_text)
+  .> os/or_exit
   .> (_ -> io/write ready)

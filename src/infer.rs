@@ -199,6 +199,10 @@ pub enum Outcome {
 /// What an index hands its base to, as an `Arrival` names it.
 pub const INDEXED: &str = "[]";
 
+/// Where an answer goes that nothing reads, as an `Arrival` names it: a line
+/// of a body, and the `_` of a `.>` step.
+pub const DROPPED: &str = "_";
+
 /// A place a value is handed to something: a declaration by index, the
 /// operator or the name called and where it is written, and which operand or
 /// argument. The name is part of it because a pass that fuses two calls gives
@@ -391,6 +395,14 @@ fn note_named(
         let arrival = Arrival::new(decl, called, at, pos, Outcome::Named);
         ctx.arrivals.insert(arrival);
         *ctx.untaken.entry(arrival).or_insert(0) |= left | (whole & DESC);
+    }
+}
+
+/// Notes the outcomes a line of a body answers, which nothing reads.
+fn note_dropped<'a>(ctx: &mut Ctx<'a>, line: &'a Expr) {
+    if !ctx.outcomes.named.is_empty() {
+        let answer = desc_yield_of(ctx, line);
+        note_named(ctx, DROPPED, line.span(), 0, answer, answer);
     }
 }
 
@@ -909,6 +921,11 @@ pub fn infer(program: &Program) -> Inference {
                 }
             }
             let ret = eval_body(&mut ctx, &decl.body, &mut env);
+            if let (crate::ast::ENTRY, Some(Stmt::Expr(line))) =
+                (decl.name.as_str(), decl.body.last())
+            {
+                note_dropped(&mut ctx, line);
+            }
             ctx.facts.truncate(mark);
             let mut widened = false;
             if ret | ctx.returns[i] != ctx.returns[i] {
@@ -2184,6 +2201,9 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
         Expr::Join { lhs, rhs, .. } => {
             let a = eval_expr(ctx, lhs, env);
             let b = eval_expr(ctx, rhs, env);
+            for side in [lhs, rhs] {
+                note_dropped(ctx, side);
+            }
             DESC | ((a | b) & FAIL) | ERR
         }
         // an `if` is walked here rather than as a call so its condition's
@@ -2605,6 +2625,11 @@ fn eval_call<'a>(
     // argument sets and walk the body.
     if let Expr::Lambda { params, body, .. } = head {
         let mut inner = env.child(params.len());
+        if let ([(only, at)], [set, ..]) = (params.as_slice(), &arg_sets[..]) {
+            if only.as_str() == "_" && piped_bits & DESC != 0 {
+                note_named(ctx, DROPPED, *at, 0, *set, *set);
+            }
+        }
         for ((p, _), set) in params.iter().zip(arg_sets.iter()) {
             inner.insert(p, *set & !FAIL);
         }
@@ -2870,6 +2895,9 @@ fn desc_yield<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
         // declaration to ask, and the table below is what answers. Which is
         // why the table is checked against the set of builtins that answer a
         // description, in tests/every_effect_builtin_says_what_it_yields.rs.
+        //
+        // `UNBOXED` beside an answer is the reason the system gave for not
+        // doing the work, which `std/os` and `std/net` name.
         Expr::App { head, args, piped, .. } => {
             if let Expr::Ident(n, _, _) = head.as_ref() {
                 if let Some(y) = group_yield(ctx, n.as_str(), args.len()) {
@@ -2892,47 +2920,42 @@ fn desc_yield<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
                 // a file that is not there yields none, which os/read_file names
                 // `file_not_found`; the text arm keeps its type, which the loop
                 // analyses read
-                Expr::Ident(n, _, _) if base(n) == "read_file" => STR | MISSING,
+                Expr::Ident(n, _, _) if base(n) == "read_file" => STR | MISSING | UNBOXED,
                 // the same absence, and the bytes as they are
-                Expr::Ident(n, _, _) if base(n) == "read_bytes" => BYTES | MISSING,
+                Expr::Ident(n, _, _) if base(n) == "read_bytes" => BYTES | MISSING | UNBOXED,
                 // the operating system's secure bytes, which cannot be absent
                 Expr::Ident(n, _, _) if base(n) == "random_bytes" => BYTES,
                 Expr::Ident(n, _, _) if base(n) == "stdin" => STR,
                 Expr::Ident(n, _, _) if base(n) == "read_line" => STR | DONE,
                 // status, stdout, stderr — the std wrapper reads them into a record
-                Expr::Ident(n, _, _) if base(n) == "run" => LIST,
+                Expr::Ident(n, _, _) if base(n) == "run" => LIST | UNBOXED,
                 // the handle a later kill names, a listener's port, and the
                 // socket handles the net wrappers read into their records
                 Expr::Ident(n, _, _)
                     if matches!(
                         base(n),
-                        "start"
-                            | "listen"
-                            | "accept"
-                            | "net_port"
-                            | "dial"
-                            | "net_secure"
-                            | "pool_make"
+                        "start" | "listen" | "accept" | "net_port" | "dial" | "net_secure"
                     ) =>
                 {
-                    INT
+                    INT | UNBOXED
                 }
+                Expr::Ident(n, _, _) if base(n) == "pool_make" => INT,
                 Expr::Ident(n, _, _) if base(n) == "args" => LIST,
                 Expr::Ident(n, _, _) if base(n) == "random" => INT,
                 // the address at the other end of a connection
-                Expr::Ident(n, _, _) if base(n) == "net_peer" => STR,
+                Expr::Ident(n, _, _) if base(n) == "net_peer" => STR | UNBOXED,
                 // the bytes a connection had waiting, as text
-                Expr::Ident(n, _, _) if base(n) == "net_read" => STR,
+                Expr::Ident(n, _, _) if base(n) == "net_read" => STR | UNBOXED,
                 // the same read, as the bytes they are
-                Expr::Ident(n, _, _) if base(n) == "net_read_bytes" => BYTES,
+                Expr::Ident(n, _, _) if base(n) == "net_read_bytes" => BYTES | UNBOXED,
                 // an unset variable yields none, which is a value the consumer
                 // dispatches on rather than a failure it has to trap
                 Expr::Ident(n, _, _) if base(n) == "env" => STR | MISSING,
                 Expr::Ident(n, _, _) if matches!(base(n), "exists" | "is_dir") => TRUE | FALSE,
                 // milliseconds since the epoch, or none for a file that is not
                 // there, which os/modified names `file_not_found`
-                Expr::Ident(n, _, _) if base(n) == "modified" => INT | MISSING,
-                Expr::Ident(n, _, _) if base(n) == "list_dir" => LIST,
+                Expr::Ident(n, _, _) if base(n) == "modified" => INT | MISSING | UNBOXED,
+                Expr::Ident(n, _, _) if base(n) == "list_dir" => LIST | MISSING | UNBOXED,
                 Expr::Ident(n, _, _) if base(n) == "now" => INT,
                 // the program ends there, so nothing is ever handed over
                 Expr::Ident(n, _, _) if base(n) == "exit" => 0,
@@ -2947,16 +2970,18 @@ fn desc_yield<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
                         "print"
                             | "write"
                             | "write_err"
-                            | "write_file"
-                            | "make_dir"
                             | "sleep"
                             | "kill"
-                            | "net_write"
                             | "net_close"
                             | "pool_give"
                     ) =>
                 {
                     DONE
+                }
+                Expr::Ident(n, _, _)
+                    if matches!(base(n), "write_file" | "make_dir" | "net_write") =>
+                {
+                    DONE | UNBOXED
                 }
                 _ => TOP & !FAIL,
             }

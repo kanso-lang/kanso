@@ -89,8 +89,33 @@ static int k_absent(void) {
     return errno == ENOENT || errno == ENOTDIR;
 }
 
-static KValue k_unreadable(KValue path) {
-    return k_err(k_concat(k_concat(k_str("cannot read "), path), k_str(": unreadable")), NULL);
+/* What an effect answers when the system would not do it: an err out of its
+   box holding the reason, which `std/os` and `std/net` turn into the types
+   they declare. A builtin cannot name a type a program declares. */
+static __attribute__((noinline, cold)) KValue k_refused(const char* why) {
+    KValue v;
+    v.tag = K_ERRV;
+    v.payload = k_ptr(k_err_box_new(k_str(why), NULL, NULL, NULL, NULL, 0));
+    return v;
+}
+
+/* The system's reason in words that are the same on every host: strerror's
+   change with the libc. The interpreter's `why_not` holds the same list. */
+static __attribute__((noinline, cold)) KValue k_refused_by(int why) {
+    switch (why) {
+        case EACCES: case EPERM: return k_refused("permission denied");
+        case ENOENT: return k_refused("there is nothing of that name");
+        case EISDIR: return k_refused("it is a directory");
+        case ENOTDIR: return k_refused("it is not a directory");
+        case EEXIST: return k_refused("a file of that name is there");
+        case ENOSPC: return k_refused("the disk is full");
+        case EROFS: return k_refused("the disk is read-only");
+        case EADDRINUSE: return k_refused("something else is listening there");
+        case ECONNREFUSED: return k_refused("it refused the connection");
+        case ENETUNREACH: case EHOSTUNREACH: return k_refused("there is no way to reach it");
+        case ECONNRESET: case EPIPE: return k_refused("the other end closed it");
+        default: return k_refused("the system refused");
+    }
 }
 
 /* Every byte of a file that could not say how long it is, in a buffer the
@@ -150,7 +175,7 @@ static int k_entropy(unsigned char* at, long long n) {
 typedef struct { long long handle; int fd; void* tls; } KSock;
 static KSock* k_sockets = NULL;
 static long long k_socket_cap = 0;
-static struct { int used; pid_t pid; int out; int err; int started;
+static struct { int used; pid_t pid; int out; int err;
                 char* obuf; long long olen; long long ocap;
                 char* ebuf; long long elen; long long ecap; } k_kids[K_KIDS];
 
@@ -173,11 +198,12 @@ static void k_exec_failed(int wfd) {
     (void)wrote;
 }
 
-static int k_started(int rfd) {
+/* 0 when the command started, and otherwise the errno that says why not. */
+static int k_not_started(int rfd) {
     int why = 0;
     ssize_t got = read(rfd, &why, sizeof why);
     close(rfd);
-    return got <= 0;
+    return got <= 0 ? 0 : why;
 }
 static long long k_handles = 0;
 
@@ -997,13 +1023,12 @@ static int k_ssl_opened(void) {
    certificate's addresses and sent no server name, as rustls does. */
 static __attribute__((noinline)) KValue k_secure(long long h, KValue host) {
     const char* name = k_cstr(k_as_str(host));
-    char said[512];
-    snprintf(said, sizeof said, "cannot secure the connection to %s", name);
+    const char* said = "the secure handshake failed";
     int fd = k_socket_of(h);
-    if (fd < 0) return k_err(k_str("that is not a connection"), NULL);
-    if (!k_ssl_opened()) return k_err(k_str(said), NULL);
+    if (fd < 0) return k_refused("the connection is closed");
+    if (!k_ssl_opened()) return k_refused(said);
     void* ssl = k_ssl.ssl_new(k_ssl.ctx);
-    if (!ssl) return k_err(k_str(said), NULL);
+    if (!ssl) return k_refused(said);
     unsigned char addr[16];
     int literal = inet_pton(AF_INET, name, addr) == 1 || inet_pton(AF_INET6, name, addr) == 1;
     int named = literal ? k_ssl.set1_ip_asc(k_ssl.get0_param(ssl), name)
@@ -1011,7 +1036,7 @@ static __attribute__((noinline)) KValue k_secure(long long h, KValue host) {
     k_out_settle();
     if (!named || k_ssl.set_fd(ssl, fd) != 1 || k_ssl.connect(ssl) != 1) {
         k_ssl.free(ssl);
-        return k_err(k_str(said), NULL);
+        return k_refused(said);
     }
     k_sock(h)->tls = ssl;
     return k_int(h);
@@ -1019,7 +1044,8 @@ static __attribute__((noinline)) KValue k_secure(long long h, KValue host) {
 #else
 static KValue k_secure(long long h, KValue host) {
     (void)h;
-    return k_err(k_concat(k_str("cannot secure the connection to "), host), NULL);
+    (void)host;
+    return k_refused("the secure handshake failed");
 }
 #endif
 
@@ -1044,7 +1070,7 @@ static ssize_t k_conn_take(long long h, int fd, char* buf, size_t n) {
 /* Bytes to a connection, through its TLS session when it has one. A peer
    that has gone makes the write raise SIGPIPE, which ends the program
    without a word, so the signal is ignored for the write: it fails with
-   EPIPE instead, and the program gets an err it can rescue. The runtime runs
+   EPIPE instead, and the program is handed the reason. The runtime runs
    one thread, so the handler it sets around the write is its own. */
 static ssize_t k_conn_give(long long h, int fd, const char* buf, size_t n) {
 #ifndef __wasm__
@@ -1118,22 +1144,26 @@ static const char* k_write_data(KValue v, long long* len) {
 
 static int k_net_wait(void);
 
+static __attribute__((noinline, cold)) KValue k_no_answer(void) {
+    char said[64];
+    snprintf(said, sizeof said, "no answer within %d seconds", k_net_wait());
+    return k_refused(said);
+}
+
 /* A read from a connection, out of line for its 64 KiB buffer. Inside k_exec
    the buffer was part of every k_exec frame, and a bind chain built from the
    left enters k_exec once a link, so each link held 64 KiB of stack it never
    used and 8 MiB ran out near the 120th. */
 static __attribute__((noinline)) KValue k_conn_read(long long h, int raw) {
     int fd = k_socket_of(h);
-    if (fd < 0) return k_err(k_str("that is not a connection"), NULL);
+    if (fd < 0) return k_refused("the connection is closed");
     char buf[65536];
     k_out_settle();
     ssize_t got = k_conn_take(h, fd, buf, sizeof(buf));
     if (got < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
-        char said[64];
-        snprintf(said, sizeof said, "no answer within %d seconds", k_net_wait());
-        return k_err(k_str(said), NULL);
+        return k_no_answer();
     }
-    if (got < 0) return k_err(k_str("cannot read"), NULL);
+    if (got < 0) return k_refused_by(errno);
     if (!raw) return k_str_n(buf, (long long)got);
     unsigned char* data = (unsigned char*)k_alloc((size_t)(got > 0 ? got : 1));
     memcpy(data, buf, (size_t)got);
@@ -1141,7 +1171,7 @@ static __attribute__((noinline)) KValue k_conn_read(long long h, int raw) {
 }
 
 /* How long a connection out waits on its peer, in seconds: to connect, and
-   then for each read and write, after which the call is an err. A peer that
+   then for each read and write, after which the call says so. A peer that
    stops answering would otherwise hold the program forever, and a server
    runs every request and job on one thread, so one silent peer stopped
    every other caller (#2528). KANSO_NET_WAIT names the seconds; without it
@@ -1163,17 +1193,18 @@ static int k_connect_within(int fd, const struct sockaddr* to, socklen_t len) {
     int wait = k_net_wait();
     int flags = fcntl(fd, F_GETFL, 0);
     fcntl(fd, F_SETFL, flags | O_NONBLOCK);
-    int r = connect(fd, to, len);
-    if (r != 0 && errno == EINPROGRESS) {
+    int failed = connect(fd, to, len) == 0 ? 0 : errno;
+    if (failed == EINPROGRESS) {
         struct pollfd out = {fd, POLLOUT, 0};
-        int failed = 0;
         socklen_t sz = sizeof failed;
-        r = poll(&out, 1, wait * 1000) == 1
-                && getsockopt(fd, SOL_SOCKET, SO_ERROR, &failed, &sz) == 0 && failed == 0
-            ? 0 : -1;
+        if (poll(&out, 1, wait * 1000) != 1) failed = ETIMEDOUT;
+        else if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &failed, &sz) != 0) failed = errno;
     }
     fcntl(fd, F_SETFL, flags);
-    if (r != 0) return -1;
+    if (failed) {
+        errno = failed;
+        return -1;
+    }
     struct timeval tv = {wait, 0};
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
@@ -1183,12 +1214,10 @@ static int k_connect_within(int fd, const struct sockaddr* to, socklen_t len) {
 #endif
 }
 
-/* A connection out. The reason names the address and nothing from the
-   operating system, so both engines word a refusal alike. */
+/* A connection out. Where a name has several addresses, the reason is the
+   last one's. */
 static __attribute__((noinline)) KValue k_dial(KValue host, long long port) {
-    char said[512];
-    snprintf(said, sizeof said, "cannot connect to %s:%lld", k_cstr(k_as_str(host)), port);
-    if (port <= 0 || port > 65535) return k_err(k_str(said), NULL);
+    if (port <= 0 || port > 65535) return k_refused("there is no such port");
     char service[8];
     snprintf(service, sizeof service, "%lld", port);
     struct addrinfo hints, *found = NULL;
@@ -1197,17 +1226,22 @@ static __attribute__((noinline)) KValue k_dial(KValue host, long long port) {
     hints.ai_socktype = SOCK_STREAM;
     k_out_settle();
     if (getaddrinfo(k_cstr(k_as_str(host)), service, &hints, &found) != 0)
-        return k_err(k_str(said), NULL);
+        return k_refused("no address is known for that name");
     int fd = -1;
+    int why = 0;
     for (struct addrinfo* a = found; a; a = a->ai_next) {
         fd = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
-        if (fd < 0) continue;
+        if (fd < 0) {
+            why = errno;
+            continue;
+        }
         if (k_connect_within(fd, a->ai_addr, a->ai_addrlen) == 0) break;
+        why = errno;
         close(fd);
         fd = -1;
     }
     freeaddrinfo(found);
-    if (fd < 0) return k_err(k_str(said), NULL);
+    if (fd < 0) return why == ETIMEDOUT ? k_no_answer() : k_refused_by(why);
     return k_int(k_hold_socket(fd));
 }
 
@@ -1221,7 +1255,7 @@ static __attribute__((noinline)) KValue k_accept_waiting(int fd) {
     fcntl(fd, F_SETFL, flags & ~O_NONBLOCK);
     k_out_settle();
     int taken = accept(fd, NULL, NULL);
-    if (taken < 0) return k_err(k_str("cannot accept"), NULL);
+    if (taken < 0) return k_refused_by(errno);
     return k_int(k_hold_socket(taken));
 }
 
@@ -1287,11 +1321,11 @@ static KValue k_exec(KDesc* d) {
         }
         case 4: {
             /* The text, or none, which os/read_file names: the file being
-               absent is DATA, ruled 2026-09-03, and everything else about
-               reading it is still a failure. errno separates them — ENOENT
-               (and ENOTDIR, a path whose parent is a file, which is the same
-               "it is not there") answers none, and any other reason the open
-               failed is an err. The interpreter's read_file_text makes the
+               absent is DATA, ruled 2026-09-03, and so is every other reason
+               it could not be read, ruled 2026-12-22. errno separates them —
+               ENOENT (and ENOTDIR, a path whose parent is a file, which is the
+               same "it is not there") answers none, and any other answers the
+               reason. The interpreter's read_file_text makes the
                identical split on ErrorKind::NotFound.
 
                `none` and not a two-element list, which this was for a day:
@@ -1300,7 +1334,7 @@ static KValue k_exec(KDesc* d) {
                set. jsonbench's decode loop stopped rewinding. */
             KStr* p = k_as_str(d->x);
             FILE* fh = k_open_file(k_cstr(p));
-            if (!fh) return k_absent() ? k_none() : k_unreadable(d->x);
+            if (!fh) return k_absent() ? k_none() : k_refused_by(errno);
             long size = k_told_size(fh);
             size_t got;
             char* data;
@@ -1311,17 +1345,15 @@ static KValue k_exec(KDesc* d) {
                 data = k_read_unsized(fh, &got);
             }
             fclose(fh);
-            /* A file that is there, readable and not text is a failure on
-               every engine, worded as the interpreter's read_file_text words
-               it. Ruled 2026-08-29: read_file is text; the bytes are
+            /* A file that is there, readable and not text is refused on
+               every engine. Ruled 2026-08-29: read_file is text; the bytes are
                read_bytes's to hand back. Until 2026-09-09 native read any
                file and printed its bytes back unchanged, the one divergence
                the differential law let stand only for a refusal. */
             long long chars;
             if (k_utf8_bad(data, (long long)got, NULL, &chars).tag == K_ERR) {
                 free(data);
-                return k_err(k_concat(k_concat(k_str("cannot read "), d->x),
-                                      k_str(": the bytes are not text")), NULL);
+                return k_refused("the bytes are not text");
             }
             KValue out = k_str_n(data, (long long)got);
             k_str_seed_count(k_as_str(out), chars);
@@ -1330,14 +1362,14 @@ static KValue k_exec(KDesc* d) {
         }
         case 30: {
             /* The same three answers as case 4 -- the bytes, none for a file
-               that is not there, an err for anything else -- with no test
+               that is not there, the reason for anything else -- with no test
                of what the bytes are. A file that says how long it is goes
                straight into the arena, the way to_bytes builds a value, so
                nothing is copied twice. One that cannot say is read to its
                end first and copied in once its length is known. */
             KStr* p = k_as_str(d->x);
             FILE* fh = k_open_file(k_cstr(p));
-            if (!fh) return k_absent() ? k_none() : k_unreadable(d->x);
+            if (!fh) return k_absent() ? k_none() : k_refused_by(errno);
             long size = k_told_size(fh);
             if (size > 0) {
                 unsigned char* data = (unsigned char*)k_alloc((size_t)size);
@@ -1357,12 +1389,12 @@ static KValue k_exec(KDesc* d) {
             long long n = d->x.payload;
             unsigned char* data = (unsigned char*)k_alloc((size_t)(n > 0 ? n : 1));
             if (k_entropy(data, n))
-                return k_err(k_str("cannot read the system's random source"), NULL);
+                k_die("the system has no random bytes to give");
             return k_bytes_view(data, n);
         }
         case 20: {
             int fd = socket(AF_INET, SOCK_STREAM, 0);
-            if (fd < 0) return k_err(k_str("cannot open a socket"), NULL);
+            if (fd < 0) return k_refused_by(errno);
             int yes = 1;
             setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
             struct sockaddr_in addr;
@@ -1371,8 +1403,9 @@ static KValue k_exec(KDesc* d) {
             addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
             addr.sin_port = htons((unsigned short)d->x.payload);
             if (bind(fd, (struct sockaddr*)&addr, sizeof(addr)) || listen(fd, SOMAXCONN)) {
+                int why = errno;
                 close(fd);
-                return k_err(k_str("cannot listen on that port"), NULL);
+                return k_refused_by(why);
             }
             return k_int(k_hold_socket(fd));
         }
@@ -1386,7 +1419,7 @@ static KValue k_exec(KDesc* d) {
                same fault: clang folds the two returns together, and a distinct
                wording costs 128 bytes of .text in every binary. */
             int fd = k_socket_of(d->x.payload);
-            if (fd < 0) return k_err(k_str("that is not a listener"), NULL);
+            if (fd < 0) return k_refused("it is closed");
             return k_accept_waiting(fd);
         }
         case 22:
@@ -1399,7 +1432,7 @@ static KValue k_exec(KDesc* d) {
             return k_secure(d->x.payload, d->y);
         case 23: {
             int fd = k_socket_of(d->x.payload);
-            if (fd < 0) return k_err(k_str("that is not a connection"), NULL);
+            if (fd < 0) return k_refused("the connection is closed");
             const char* tdata;
             long long tlen;
             if (d->y.tag == K_BYTES) {
@@ -1414,7 +1447,7 @@ static KValue k_exec(KDesc* d) {
             long long sent = 0;
             while (sent < tlen) {
                 ssize_t n = k_conn_give(d->x.payload, fd, tdata + sent, (size_t)(tlen - sent));
-                if (n <= 0) return k_err(k_str("cannot write"), NULL);
+                if (n <= 0) return k_refused("the other end closed it");
                 sent += n;
             }
             return k_done();
@@ -1422,7 +1455,7 @@ static KValue k_exec(KDesc* d) {
         case 24: {
             long long h = d->x.payload;
             int fd = k_socket_of(h);
-            if (fd < 0) return k_err(k_str("that is not an open socket"), NULL);
+            if (fd < 0) return k_done();
 #ifndef __wasm__
             void* ssl = k_sock(h)->tls;
             if (ssl) {
@@ -1446,9 +1479,12 @@ static KValue k_exec(KDesc* d) {
                 if (work[i] != '/' && work[i] != 0) continue;
                 char held = work[i];
                 work[i] = 0;
-                if (mkdir(work, 0777) != 0 && errno != EEXIST) {
+                struct stat st;
+                if (mkdir(work, 0777) != 0
+                    && !(errno == EEXIST && stat(work, &st) == 0 && S_ISDIR(st.st_mode))) {
+                    int why = errno == EEXIST && i < p->len ? ENOTDIR : errno;
                     free(work);
-                    return k_err(k_concat(k_str("cannot make "), d->x), NULL);
+                    return k_refused_by(why);
                 }
                 work[i] = held;
             }
@@ -1458,20 +1494,17 @@ static KValue k_exec(KDesc* d) {
         case 5: {
             KStr* p = k_as_str(d->x);
             FILE* fh = fopen(k_cstr(p), "wb");
-            if (!fh) {
-                return k_err(k_concat(k_str("cannot write "), d->x), NULL);
-            }
+            if (!fh) return k_refused_by(errno);
             /* text or bytes: what read_bytes handed back writes back as it
                was, which is how the site's wasm module is digested */
-            if (d->y.tag == K_BYTES) {
-                KBytes* b = k_as_bytes(d->y);
-                fwrite(b->data, 1, (size_t)b->len, fh);
-            } else {
-                KStr* c = k_as_str(d->y);
-                fwrite(c->data, 1, c->len, fh);
-            }
-            fclose(fh);
-            return k_done();
+            long long len;
+            const char* data = k_write_data(d->y, &len);
+            size_t put = fwrite(data, 1, (size_t)len, fh);
+            /* a full disk may only be told of when the last bytes go out */
+            int why = errno;
+            int shut = fclose(fh);
+            if (put < (size_t)len) return k_refused_by(why);
+            return shut == 0 ? k_done() : k_refused_by(errno);
         }
         case 7: {
             /* no order between the sides, and both always run — a failure on
@@ -1528,17 +1561,17 @@ static KValue k_exec(KDesc* d) {
         }
         case 26: {
             long long h = k_fork_kid(d->x, d->y);
-            if (h < 0) return k_err(k_concat(k_str("cannot start "), d->x), NULL);
+            if (h < 0) return k_refused_by(errno);
             return k_int(h);
         }
         case 28: {
             long long h = d->x.payload;
             int fd = k_socket_of(h);
-            if (fd < 0) return k_err(k_str("that is not an open socket"), NULL);
+            if (fd < 0) return k_refused("it is closed");
             struct sockaddr_in addr;
             socklen_t len = sizeof addr;
             if (getsockname(fd, (struct sockaddr*)&addr, &len) < 0)
-                return k_err(k_str("cannot read the port of that socket"), NULL);
+                return k_refused_by(errno);
             return k_int(ntohs(addr.sin_port));
         }
         case 41: {
@@ -1546,7 +1579,7 @@ static KValue k_exec(KDesc* d) {
                way inet_ntop writes it, which is how the interpreter's
                IpAddr prints it too. */
             int fd = k_socket_of(d->x.payload);
-            if (fd < 0) return k_err(k_str("that is not an open socket"), NULL);
+            if (fd < 0) return k_refused("it is closed");
 #ifndef __wasm__
             struct sockaddr_storage addr;
             socklen_t len = sizeof addr;
@@ -1558,7 +1591,7 @@ static KValue k_exec(KDesc* d) {
                 if (inet_ntop(addr.ss_family, at, text, sizeof text)) return k_str(text);
             }
 #endif
-            return k_err(k_str("cannot read the address at the other end"), NULL);
+            return k_refused("the other end closed it");
         }
         case 27: return k_kill_kid(d->x);
         case 17: {
@@ -1578,7 +1611,7 @@ static KValue k_exec(KDesc* d) {
             int outp[2], errp[2], gonep[2];
             if (pipe(outp) || pipe(errp) || k_exec_pipe(gonep)) {
                 free(argv);
-                return k_err(k_concat(k_str("cannot start "), d->x), NULL);
+                return k_refused_by(errno);
             }
             k_out_settle();
             pid_t kid = fork();
@@ -1586,7 +1619,7 @@ static KValue k_exec(KDesc* d) {
                 free(argv);
                 close(outp[0]); close(outp[1]); close(errp[0]); close(errp[1]);
                 close(gonep[0]); close(gonep[1]);
-                return k_err(k_concat(k_str("cannot start "), d->x), NULL);
+                return k_refused_by(errno);
             }
             if (kid == 0) {
                 dup2(outp[1], 1);
@@ -1601,7 +1634,7 @@ static KValue k_exec(KDesc* d) {
             close(outp[1]);
             close(errp[1]);
             close(gonep[1]);
-            int started = k_started(gonep[0]);
+            int failed = k_not_started(gonep[0]);
             char* buf[2] = {NULL, NULL};
             long long len[2] = {0, 0}, cap[2] = {0, 0};
             int fds[2] = {outp[0], errp[0]};
@@ -1622,10 +1655,10 @@ static KValue k_exec(KDesc* d) {
             int status = 0;
             waitpid(kid, &status, 0);
             long long code = WIFEXITED(status) ? WEXITSTATUS(status) : 128;
-            if (!started) {
+            if (failed) {
                 free(buf[0]);
                 free(buf[1]);
-                return k_err(k_concat(k_str("cannot start "), d->x), NULL);
+                return k_refused_by(failed);
             }
             KValue triple[3];
             triple[0] = k_int(code);
@@ -1653,11 +1686,11 @@ static KValue k_exec(KDesc* d) {
         }
         case 33: {
             /* The same split case 4 makes: ENOENT and ENOTDIR are the file
-               not being there, which is data, and any other reason is an
-               err worded as reading words it. */
+               not being there, and any other reason is answered as reading
+               answers it. */
             struct stat st;
             if (stat(k_cstr(k_as_str(d->x)), &st) != 0) {
-                return k_absent() ? k_none() : k_unreadable(d->x);
+                return k_absent() ? k_none() : k_refused_by(errno);
             }
 #ifdef __APPLE__
             struct timespec at = st.st_mtimespec;
@@ -1702,10 +1735,7 @@ static KValue k_exec(KDesc* d) {
         }
         case 15: {
             DIR* dh = opendir(k_cstr(k_as_str(d->x)));
-            if (!dh) {
-                return k_err(k_concat(k_concat(k_str("cannot list "), d->x),
-                                      k_str(": no such directory or unreadable")), NULL);
-            }
+            if (!dh) return errno == ENOENT ? k_none() : k_refused_by(errno);
             long long cap = 16, n = 0;
             KValue* items = malloc(sizeof(KValue) * cap);
             struct dirent* e;
@@ -1860,7 +1890,8 @@ static void k_drain(int fd, char** buf, long long* len, long long* cap) {
 }
 
 /* Forks a child with both pipes registered and non-blocking, answering the
-   handle a later await or kill names. -1 is the fork or the pipes failing. */
+   handle a later await or kill names. -1 is the command not starting, with
+   errno saying why. */
 static int k_kid_free(long long slot) { return !k_kids[slot].used; }
 
 static long long k_fork_kid(KValue cmd, KValue argv_list) {
@@ -1900,14 +1931,21 @@ static long long k_fork_kid(KValue cmd, KValue argv_list) {
     close(outp[1]);
     close(errp[1]);
     close(gonep[1]);
-    int started = k_started(gonep[0]);
+    int failed = k_not_started(gonep[0]);
+    if (failed) {
+        int status;
+        waitpid(kid, &status, 0);
+        close(outp[0]);
+        close(errp[0]);
+        errno = failed;
+        return -1;
+    }
     fcntl(outp[0], F_SETFL, fcntl(outp[0], F_GETFL, 0) | O_NONBLOCK);
     fcntl(errp[0], F_SETFL, fcntl(errp[0], F_GETFL, 0) | O_NONBLOCK);
     long long h = k_kid_handle();
     if (h < 0) k_die("too many processes at once");
     long long slot = h % K_KIDS;
     k_kids[slot].used = 1;
-    k_kids[slot].started = started;
     k_kids[slot].pid = kid;
     k_kids[slot].out = outp[0];
     k_kids[slot].err = errp[0];
@@ -1917,11 +1955,12 @@ static long long k_fork_kid(KValue cmd, KValue argv_list) {
 }
 
 /* Ends a process the program is holding and reaps it, so a child that ignores
-   its own exit budget does not outlive the run that started it. */
+   its own exit budget does not outlive the run that started it. One already
+   ended needs nothing done. */
 static KValue k_kill_kid(KValue handle) {
     long long slot = handle.payload % K_KIDS;
     if (!k_kids[slot].used) {
-        return k_err(k_str("that is not a running process"), NULL);
+        return k_done();
     }
     int status = 0;
     kill(k_kids[slot].pid, SIGKILL);
@@ -1951,7 +1990,7 @@ static __attribute__((noinline)) KStep k_step_write(KDesc* d) {
     long long sent = d->dtag == 42 ? d->y.payload : 0;
     int fd = k_socket_of(w->x.payload);
     if (fd < 0) {
-        KStep s = {0, 0, k_none(), k_err(k_str("that is not a connection"), NULL)};
+        KStep s = {0, 0, k_none(), k_refused("the connection is closed")};
         return s;
     }
     long long tlen;
@@ -1959,7 +1998,7 @@ static __attribute__((noinline)) KStep k_step_write(KDesc* d) {
     while (sent < tlen) {
         ssize_t n = k_conn_give_some(w->x.payload, fd, tdata + sent, (size_t)(tlen - sent));
         if (n < 0) {
-            KStep s = {0, 0, k_none(), k_err(k_str("cannot write"), NULL)};
+            KStep s = {0, 0, k_none(), k_refused("the other end closed it")};
             return s;
         }
         if (n == 0) {
@@ -1991,7 +2030,7 @@ static KStep k_step(KDesc* d) {
                anything ever connects to it. */
             int fd = k_socket_of(d->x.payload);
             if (fd < 0) {
-                KStep s = {0, 0, k_none(), k_err(k_str("that is not a listener"), NULL)};
+                KStep s = {0, 0, k_none(), k_refused("it is closed")};
                 return s;
             }
             int flags = fcntl(fd, F_GETFL, 0);
@@ -2042,8 +2081,7 @@ static KStep k_step(KDesc* d) {
                the other statements of the group run while it does. */
             long long h = k_fork_kid(d->x, d->y);
             if (h < 0) {
-                KStep s = {0, 0, k_none(),
-                           k_err(k_concat(k_str("cannot start "), d->x), NULL)};
+                KStep s = {0, 0, k_none(), k_refused_by(errno)};
                 return s;
             }
             KStep s = {1, 1, k_mkdesc(25, k_int(h), k_none()), k_none()};
@@ -2052,8 +2090,7 @@ static KStep k_step(KDesc* d) {
         case 26: {
             long long h = k_fork_kid(d->x, d->y);
             if (h < 0) {
-                KStep s = {0, 0, k_none(),
-                           k_err(k_concat(k_str("cannot start "), d->x), NULL)};
+                KStep s = {0, 0, k_none(), k_refused_by(errno)};
                 return s;
             }
             KStep s = {0, 0, k_none(), k_int(h)};
@@ -2066,8 +2103,7 @@ static KStep k_step(KDesc* d) {
         case 25: {
             long long slot = d->x.payload % K_KIDS;
             if (!k_kids[slot].used) {
-                KStep s = {0, 0, k_none(),
-                           k_err(k_str("that is not a running process"), NULL)};
+                KStep s = {0, 0, k_none(), k_refused("it has ended")};
                 return s;
             }
             k_drain(k_kids[slot].out, &k_kids[slot].obuf, &k_kids[slot].olen,
@@ -2088,12 +2124,6 @@ static KStep k_step(KDesc* d) {
             close(k_kids[slot].err);
             k_kids[slot].used = 0;
             long long code = WIFEXITED(status) ? WEXITSTATUS(status) : 128;
-            if (!k_kids[slot].started) {
-                free(k_kids[slot].obuf);
-                free(k_kids[slot].ebuf);
-                KStep s = {0, 0, k_none(), k_err(k_str("cannot start that"), NULL)};
-                return s;
-            }
             KValue triple[3];
             triple[0] = k_int(code);
             triple[1] = k_str_n(k_kids[slot].obuf ? k_kids[slot].obuf : "",

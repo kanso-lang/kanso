@@ -326,7 +326,9 @@ fn verdict _ _ true
 
 # A mutation script no row names is applied by no run. Four were written on
 # 2026-10-25 and had no row until the 2026-12-15 sweep found them (#2558).
-all_rowed = os/list_dir "scripts/ratchet/mutations" .> (fs -> each_rowed fs)
+all_rowed = os/list_dir "scripts/ratchet/mutations"
+  .> os/or_exit
+  .> (fs -> each_rowed fs)
 
 fn each_rowed files
   scripts = list/to_list (list/select files (f -> text/ends_with? f ".sh"))
@@ -370,13 +372,16 @@ applies_all = borrowed "/tmp/kanso-ratchet-applies"
 
 fn borrowed dir
   os/run "git" ["worktree" "add" "--detach" "--force" dir "HEAD"]
+    .> os/or_exit
     .> (_ -> applying dir rows 1 [])
 
 fn applying dir list at acc
   applied dir list at acc (at > length list)
 
 fn applied dir _ _ acc true
-  os/run "git" ["worktree" "remove" "--force" dir] .> (_ -> intact acc)
+  os/run "git" ["worktree" "remove" "--force" dir]
+    .> os/or_exit
+    .> (_ -> intact acc)
 
 fn applied dir list at acc false
   r = present list[at]
@@ -413,7 +418,7 @@ fn standing acc false
 # browser, or the compiler itself. A mutation can make a program allocate
 # without end, and without the limit the kernel ends the runner with it.
 fn shell dir cmd
-  os/run "sh" ["-c" ". scripts/bounded.sh; cd {dir} && {cmd}"]
+  os/run "sh" ["-c" ". scripts/bounded.sh; cd {dir} && {cmd}"] .> os/or_exit
 
 # A mutation that still applies can still prove nothing. kanso#1157 put an
 # early return above the line compile_allocs_unwatched.sh patches, and the
@@ -463,7 +468,9 @@ fn shell dir cmd
 # from a distance — the guard #1157 added is in the file, but a change to what
 # a gate READS could hollow a row without touching a line any sed matches.
 fn touched base mode
-  os/run "git" ["diff" "--name-only" "{base}...HEAD"] .> (d -> diffed d mode)
+  os/run "git" ["diff" "--name-only" "{base}...HEAD"]
+    .> os/or_exit
+    .> (d -> diffed d mode)
 
 fn diffed d mode
   branch_files d mode (d.status == 0)
@@ -685,7 +692,7 @@ fn kept list at acc r false
 
 fn baselined picked
   made = ["worktree" "add" "--detach" "--force" base_dir "HEAD"]
-  os/run "git" made .> (_ -> base_linked picked)
+  os/run "git" made .> os/or_exit .> (_ -> base_linked picked)
 
 fn base_linked picked
   linking = "mkdir -p {shared_target} && ln -s {shared_target} target"
@@ -697,6 +704,7 @@ fn greening picked pairs at acc
 
 fn greened picked pairs _ acc true
   os/run "git" ["worktree" "remove" "--force" base_dir]
+    .> os/or_exit
     .> (_ -> unmutated picked pairs acc)
 
 fn greened picked pairs at acc false
@@ -862,7 +870,7 @@ fn proven list at acc false
 fn started list at acc r
   dir = "/tmp/kanso-ratchet-{at}"
   made = ["worktree" "add" "--detach" "--force" dir "HEAD"]
-  os/run "git" made .> (_ -> after_worktree list at acc r dir)
+  os/run "git" made .> os/or_exit .> (_ -> after_worktree list at acc r dir)
 
 # Every row's build lands in one directory, so the first is cold and the rest
 # are incremental. A dozen rows each paying a full release build is an hour
@@ -899,7 +907,7 @@ fn after_gate list at acc r dir _
   cleaned dir .> (_ -> proving list (at + 1) (push acc (red r)))
 
 fn cleaned dir
-  os/run "git" ["worktree" "remove" "--force" dir]
+  os/run "git" ["worktree" "remove" "--force" dir] .> os/or_exit
 
 fn red r
   finding "  red   {r.job} — {r.claim}\n" true r.gate

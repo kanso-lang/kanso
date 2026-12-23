@@ -50,5 +50,8 @@ pub fn announce argv
 fn checked _:os/file_not_found path
   print "no version file at {path}"
 
+fn checked f:os/unreadable _
+  print "{f}"
+
 fn checked text _
   check text

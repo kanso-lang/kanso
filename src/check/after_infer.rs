@@ -20,6 +20,32 @@ struct AfterInfer<'a, 'r> {
     outcomes: Outcomes<'r>,
 }
 
+impl AfterInfer<'_, '_> {
+    /// The outcomes nothing takes at a place, as a sentence lists them, how
+    /// many there are, and what to do about them.
+    fn untaken(
+        &self,
+        decl: u32,
+        called: &str,
+        at: Span,
+        pos: usize,
+    ) -> Option<(String, usize, &'static str)> {
+        let named = crate::infer::Outcome::Named;
+        let names =
+            self.outcomes.untaken(crate::infer::Arrival::new(decl, called, at, pos, named));
+        let what = match names.as_slice() {
+            [] => return None,
+            [one] => format!("`{one}`"),
+            [most @ .., last] => format!("`{}` or `{last}`", most.join("`, `")),
+        };
+        let way_out = match names.iter().all(|ty| self.outcomes.lazy(ty)) {
+            true => "a lazy sequence becomes a list with `list/to_list`",
+            false => "resolve it here",
+        };
+        Some((what, names.len(), way_out))
+    }
+}
+
 /// An effect handed to a position every arm throws away never happens.
 fn effect_discarded_at(e: &Expr, tables: &AfterInfer, diags: &mut Vec<Diagnostic>) {
     use crate::infer::DESC;
@@ -682,6 +708,15 @@ impl Outcomes<'_> {
     }
 }
 
+/// What a line of a body is told when its answer can be one of the outcomes
+/// `what` names.
+fn unread(what: &str) -> String {
+    format!(
+        "this can answer a {what}, and nothing reads a line's answer — hand it on with `.>` \
+         to a function with an arm for it"
+    )
+}
+
 /// An outcome of the program's own handed to something with no arm for it: a
 /// type some declaration answers beside another kind of value, as
 /// `os/read_file` answers a string or a `file_not_found`. The same question
@@ -696,22 +731,7 @@ fn outcome_at(
     mark: usize,
     diags: &mut Vec<Diagnostic>,
 ) {
-    // What arrives there, as a sentence lists it, and what to do about it.
-    let untaken = |called: &str, at: Span, pos: usize| {
-        let named = crate::infer::Outcome::Named;
-        let at = crate::infer::Arrival::new(decl, called, at, pos, named);
-        let names = tables.outcomes.untaken(at);
-        let what = match names.as_slice() {
-            [] => return None,
-            [one] => format!("`{one}`"),
-            [most @ .., last] => format!("`{}` or `{last}`", most.join("`, `")),
-        };
-        let way_out = match names.iter().all(|ty| tables.outcomes.lazy(ty)) {
-            true => "a lazy sequence becomes a list with `list/to_list`",
-            false => "resolve it here",
-        };
-        Some((what, names.len(), way_out))
-    };
+    let untaken = |called: &str, at: Span, pos: usize| tables.untaken(decl, called, at, pos);
     // A value another question already refused is reported once, by the one
     // that knows more about it: a lazy sequence is told how to become a list.
     let mut refuse = |message: String, at: Span| {
@@ -746,7 +766,27 @@ fn outcome_at(
                 );
             }
         }
+        Expr::Join { lhs, rhs, .. } => {
+            for line in [lhs, rhs] {
+                if let Some((what, ..)) = untaken(crate::infer::DROPPED, line.span(), 0) {
+                    refuse(unread(&what), line.span());
+                }
+            }
+        }
         Expr::App { head, args, .. } => {
+            if let Expr::Lambda { params, .. } = head.as_ref() {
+                if let [(_, at)] = params.as_slice() {
+                    if let Some((what, ..)) = untaken(crate::infer::DROPPED, *at, 0) {
+                        refuse(
+                            format!(
+                                "this can be a {what}, and `_` drops it — hand it to a \
+                                 function with an arm for it"
+                            ),
+                            *at,
+                        );
+                    }
+                }
+            }
             let Expr::Ident(name, at, _) = head.as_ref() else { return };
             for (pos, arg) in args.iter().enumerate() {
                 let Some((what, many, way_out)) = untaken(name, *at, pos) else { continue };
@@ -1345,6 +1385,15 @@ fn check_after_infer<'p>(
                 }
                 site(cur, &shadow, &[], &mut handed_here, box_diags);
                 crate::for_each_child(cur, |c| stack.push(c));
+            }
+        }
+        // A program of one line has no join to ask about it.
+        let only = decl.body.last().filter(|_| missing[i] && decl.name == crate::ast::ENTRY);
+        if let Some(Stmt::Expr(line)) = only.filter(|s| !matches!(s, Stmt::Expr(Expr::Join { .. })))
+        {
+            if let Some((what, ..)) = tables.untaken(i as u32, crate::infer::DROPPED, line.span(), 0)
+            {
+                none_diags.push(Diagnostic::new("exhaustive", unread(&what), line.span()));
             }
         }
         handed.extend(handed_here.drain(..).map(|h| (h, i as u32)));
