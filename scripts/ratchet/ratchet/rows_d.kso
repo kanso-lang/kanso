@@ -2030,4 +2030,16 @@ handed_along = row
 
 rows_dq79 = list/concat rows_dq78 [roomless read_below lifted_past handed_along]
 
-rows_d = list/concat rows_dq79 [itself]
+# The sanitizer sweep's second pass rewinds at every lap and overwrites what
+# it frees, so a short program shows a value read past its rewind.
+lapped_read = row
+  "a freed value read back by a program too short to rewind"
+  true
+  "sh scripts/asan/sweep.sh stress"
+  "sanitizer sweep (the corpus under AddressSanitizer)"
+  (breaking "a_lap_only_the_stress_pass_rewinds")
+  release
+
+rows_dq80 = list/concat rows_dq79 [lapped_read]
+
+rows_d = list/concat rows_dq80 [itself]

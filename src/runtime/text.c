@@ -1647,8 +1647,18 @@ KValue k_b_length(KValue v) {
    and the vector loop never opened; one load and a mask over the bytes that
    are the string's answers the same question. The bytes past the end are
    loaded and then masked off, so nothing the answer depends on is read from
-   outside the string. */
+   outside the string.
+
+   AddressSanitizer counts such a load as a read past the end. Built under it
+   (scripts/asan/sweep.sh), this answers no when any of the sixteen bytes are
+   ones it guards, and the caller walks the tail a byte at a time. */
 static inline int k_tail_window(const unsigned char* p) {
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+    extern void* __asan_region_is_poisoned(void*, size_t);
+    if (__asan_region_is_poisoned((void*)p, 16)) return 0;
+#endif
+#endif
     return ((uintptr_t)p & 4095) <= 4096 - 16;
 }
 

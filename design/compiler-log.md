@@ -20,25 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-26 — senro 0.5.5: sound that seeks, likes held once, counts
-
-Three gaps a music app would meet, shipped as senro 0.5.3, 0.5.4 and 0.5.5,
-and the site's guides moved to 0.5.5.
-
-- senro#153 (0.5.3). A stored file answers `Range` with 206 and the span, a
-  span past the end with 416, and several spans with the whole file. Sound
-  and video are served inline, where an MP3 went out as a download that an
-  `<audio>` element would not play. The uploads guide quotes the new golden.
-- senro#154 (0.5.4). `models/add_unique_index` takes a list of columns, so a
-  like is held once per handle and track. A refused write puts the problem
-  on the last column, as Rails' `scope` does, and a `schema.sql` dump's
-  index over several columns now counts.
-- senro#155 (0.5.5). `like/count_of db "track_id" id` and `like/counts_by db
-  "track_id"` count what a read would show: Postgres counts when the model
-  has no `visible?`, and otherwise senro counts the rows the policy shows.
-  With the policy check broken in the spec, a visitor's count of likes rose
-  from 2 to 3, eve's hidden one leaking. The models guide covers both.
-
 ## 2026-11-26 — std/net/http names 206 and 416
 
 senro#153 answers Range requests for stored files, so a player can seek in a
@@ -1521,3 +1502,31 @@ hoist mistakes, #2608 and #2609 were in code both engines run. It took an
 interpreter without the analysis to show #2608, and it still shares the hoist
 and fusion, so a mistake there shows only when the answer is worked out by hand
 or a program stops running.
+
+## 2026-12-23 — the sanitizer sweep rewinds at every lap
+
+A native loop holds its garbage until a quarter megabyte has gathered. Most
+programs in the corpora never rewind, and a value read after its storage went
+back usually still reads right. AddressSanitizer sees neither, because the
+arena's blocks stay allocated. kanso#2611 was a read of that kind.
+
+`KANSO_STRESS` builds the runtime with those waits at one byte and with every
+freed span overwritten. Nothing that ships defines it, and the object clang
+makes without it has the same instructions as before. `sweep.sh stress`, a
+second step of the sanitizer job, runs the memory and micro corpora on that
+runtime, under the sanitizer as well. The micro corpus had never been in the sweep.
+
+`micro/a_few_laps_of_a_parameter_handed_along` is #2611's loop stopped after
+five laps. With the mistake put back, an ordinary build still prints the right
+answer and the stress pass does not. The ratchet row `lapped_read` does that.
+
+The sweep had also stopped reading eight programs. #2591 gave seven benchmarks
+and the ratchet an import of `scripts/needed`, the sweep's staging directory
+did not hold it, and a program that would not build was reported as SKIP, which
+fails nothing. The scripts are staged now, and only a play file may be skipped.
+
+It passed one report by name, a sixteen-byte load past the end of a short
+string that stays inside its page. AddressSanitizer stops a program at its
+first report, so whatever that program did next went unread. The guard on that
+load now asks the sanitizer whether the bytes are readable, in a sanitized
+build only, and the sweep expects no report at all.

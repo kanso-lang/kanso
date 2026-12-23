@@ -22,27 +22,21 @@
 #           its golden's, or it has no golden and exited non-zero. This
 #           fails the sweep, because a program that stops at its first
 #           call has shown nothing about the memory it never reached
-#   KNOWN   the one report this tree expects, named below
-#   FOUND   any other AddressSanitizer report — a finding, and the run's
+#   FOUND   an AddressSanitizer report. None is expected, and the run's
 #           stderr is kept
-#   SKIP    could not be built or linked here. A fixture that holds
-#           definitions beside bare statements is one `kanso play` runs and
-#           `kanso build` refuses, and this sweep links what `build` emits,
-#           so those are skipped (the work_ahead_* fixtures, today).
+#   SKIP    a fixture that holds definitions beside bare statements. That is
+#           one `kanso play` runs and `kanso build` refuses, and this sweep
+#           links what `build` emits (the work_ahead_* fixtures, today)
+#   UNBUILT any other program that does not build or link, which fails the
+#           sweep. Seven benchmarks and the ratchet read as SKIP for a day
+#           after they came to import `scripts/needed`, which the staging
+#           directory did not hold
 #
-# THE ONE KNOWN REPORT. `k_b_find2_raw` loads sixteen bytes at a time and takes
-# the last load whole even when fewer than sixteen bytes remain, masking the
-# surplus afterwards. `k_tail_window` permits that load only when the pointer
-# sits at least sixteen bytes below a page boundary, so it cannot reach an
-# unmapped page. AddressSanitizer has no way to know that and reports a
-# heap-buffer-overflow read; the address it names is the LAST byte of the load,
-# not the first, so the report reads as though the access began past the end
-# when it began inside the buffer. It is reported as KNOWN rather than filtered
-# out, because a filter that hides a frame hides every future finding in it.
-#
-# No program reported it on 2026-11-11, and the branch stays: what a
-# benchmark reads its input into decides whether the load crosses a block's
-# end, and that has changed before.
+# NO REPORT IS EXPECTED. `k_b_find2_raw` reads a string's last bytes with a
+# sixteen-byte load that may run past its end inside one page, which the
+# sanitizer calls an overflow. This script used to pass that one by name, and
+# the program stopped there with the rest of it unread. `k_tail_window`
+# (src/runtime/text.c) now declines such a load when built under a sanitizer.
 #
 # A JOB IN CI (`sanitizer` in .github/workflows/ci.yml) since 2026-11-11.
 # Before that it was run by hand, and on that day a hand found it could not
@@ -55,10 +49,18 @@
 # scripts/ratchet/mutations/a_tenure_block_read_after_its_free.sh in a
 # scratch worktree and sweep that.
 #
-# WHAT IT CANNOT SEE. The sanitizer watches what malloc hands out. A beat's
+# WHAT THE SANITIZER CANNOT SEE. It watches what malloc hands out. A beat's
 # arena is made of such blocks, each holding many values, so a read that
 # strays from one value into its neighbour stays inside a live block and is
-# not reported.
+# not reported. Neither is a read of a value the arena has been rewound past,
+# and kanso#2611 was one of those.
+#
+# THE STRESS PASS, `sweep.sh stress`, is for that second kind. It runs the
+# memory and micro corpora again on a runtime built with KANSO_STRESS
+# (src/runtime/core.c), which rewinds at every lap the compiler allows and
+# overwrites what it frees.
+# A program that reads such a value then prints something other than its
+# golden, and is reported as DIED. Its ratchet row is `lapped_read`.
 set -u
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -127,17 +129,23 @@ build_runtime() {
 runtime_for() {
   flags=$(convention_of "$1")
   case "$flags" in
-    "") obj="$work/runtime_asan.o" ;;
-    *) obj="$work/runtime_asan_preserve.o" ;;
+    "") obj="$work/runtime_asan$stress.o" ;;
+    *) obj="$work/runtime_asan_preserve$stress.o" ;;
   esac
   if [ ! -f "$obj" ]; then
     # shellcheck disable=SC2086
-    build_runtime "$root/src/runtime.c" "$obj" $flags || return 1
+    build_runtime "$root/src/runtime.c" "$obj" $flags $stress || return 1
   fi
   echo "$obj"
 }
 
-rm -f "$work/runtime_asan.o" "$work/runtime_asan_preserve.o"
+# Empty for the plain pass and -DKANSO_STRESS for the other.
+case "${1:-}" in
+  "") stress= ;;
+  stress) stress=-DKANSO_STRESS ;;
+  *) die "the only pass with a name is stress, not $1" ;;
+esac
+rm -f "$work"/runtime_asan*.o
 
 # The dice the goldens were written under, read from the suite that pins
 # them: a fixture that rolls prints its golden's bytes only on this seed.
@@ -145,26 +153,35 @@ seed=$(sed -n 's/.*env("KANSO_SEED", "\([0-9]*\)").*/\1/p' "$root/tests/golden.r
 [ -n "$seed" ] || die "tests/golden.rs no longer names the seed its goldens use"
 
 found=0
+unbuilt() {
+  if grep -q 'kanso play' "$2/build.log"; then
+    echo "SKIP  $1 (a play file)"
+    return
+  fi
+  echo "UNBUILT $1"
+  sed -n '1,3p' "$2/build.log"
+  found=1
+}
+
 sweep_one() {
-  label=$1; dir=$2; entry=$3
-  ( cd "$dir" && "$kanso" build "$entry" ) >"$dir/build.log" 2>&1 || { echo "SKIP  $label (build)"; return; }
+  label=$1; dir=$2; entry=$3; want=${4:-}; from=${5:-$root}
+  ( cd "$dir" && "$kanso" build "$entry" ) >"$dir/build.log" 2>&1 || { unbuilt "$label" "$dir"; return; }
   ll=$(ls "$dir"/*.ll 2>/dev/null | head -1)
-  [ -n "$ll" ] || { echo "SKIP  $label (no ir)"; return; }
+  [ -n "$ll" ] || { unbuilt "$label" "$dir"; return; }
   runtime_obj=$(runtime_for "$ll") || die "the runtime does not compile under the sanitizer"
   "$cc" -O0 -Wno-override-module -fsanitize=address -o "$dir/bin" "$ll" "$runtime_obj" -lm >>"$dir/build.log" 2>&1 \
-    || { echo "SKIP  $label (link)"; return; }
-  # FROM THE REPOSITORY ROOT, because the benchmarks open their input by a path
-  # relative to it. Run from the staging directory they die on a missing file,
+    || { unbuilt "$label" "$dir"; return; }
+  # FROM THE REPOSITORY ROOT unless told otherwise, because the benchmarks
+  # open their input by a path relative to it. Run from the staging directory they die on a missing file,
   # and a sweep that reports every benchmark as SKIP looks much like a sweep
   # that found nothing.
-  ( cd "$root" && KANSO_SEED=$seed \
-    ASAN_OPTIONS=detect_leaks=0:fast_unwind_on_fatal=1 "$dir/bin" ) >"$dir/out" 2>"$dir/err"
+  ( cd "$from" && KANSO_SEED=$seed \
+    ASAN_OPTIONS=detect_leaks=0:fast_unwind_on_fatal=1 "$dir/bin" ) </dev/null >"$dir/out" 2>"$dir/err"
   status=$?
   if ! grep -q 'ERROR: AddressSanitizer' "$dir/err"; then
     # The golden beside a fixture says what a whole run prints. A program
     # that stopped early touched less memory than the sweep is claiming for
     # it, so its output is compared before it is called clean.
-    want="$root/tests/golden/mem/${label#mem/}.stdout"
     if [ "$status" -ne 0 ] && [ ! -f "$want" ]; then
       echo "DIED  $label (exit $status)"
       sed -n '1,3p' "$dir/err"
@@ -176,8 +193,6 @@ sweep_one() {
     else
       echo "CLEAN $label"
     fi
-  elif grep -q 'in k_b_find2_raw' "$dir/err"; then
-    echo "KNOWN $label (the guarded sixteen-byte tail read)"
   else
     echo "FOUND $label"
     sed -n 's/^ *//; /#0 /{p;q}' "$dir/err"
@@ -186,36 +201,60 @@ sweep_one() {
   fi
 }
 
-for prog in "$root"/tests/golden/mem/*.kso; do
+sweep_mem() {
+  prog=$1
   name=$(basename "$prog" .kso)
   d="$work/mem/$name"; rm -rf "$d"; mkdir -p "$d"
   cp "$root"/tests/golden/mem/*.kso "$d"/ 2>/dev/null
   if grep -q '^pub play' "$prog"; then
     printf 'import "./%s"\n\n%s/play\n' "$name" "$name" > "$d/run.kso"
-    sweep_one "mem/$name" "$d" run.kso
+    entry=run.kso
   else
-    sweep_one "mem/$name" "$d" "$name.kso"
+    entry=$name.kso
   fi
-done
+  sweep_one "mem$stress/$name" "$d" "$entry" "$root/tests/golden/mem/$name.stdout"
+}
 
-for b in "$root"/bench/*/; do
-  [ -f "$b/main.kso" ] || continue
-  name=$(basename "$b")
-  # The corpora are inputs to the compile-side gates, not programs with a main
-  # worth running here.
-  case "$name" in *_corpus) continue ;; esac
-  d="$work/bench/$name"; rm -rf "$d"; mkdir -p "$(dirname "$d")"
-  # -L: runbench carries the other benchmarks' shapes as links to their
-  # files, and a link copied as a link points nowhere from here.
-  cp -rL "$b" "$d" || continue
-  sweep_one "bench/$name" "$d" main.kso
-done
+for prog in "$root"/tests/golden/mem/*.kso; do sweep_mem "$prog"; done
 
-d="$work/ratchet"; rm -rf "$d"; mkdir -p "$work"
-cp -r "$root/scripts/ratchet" "$d" && sweep_one "scripts/ratchet" "$d" main.kso
+sweep_benchmarks() {
+  # A benchmark reaches the scripts it shares as ../../scripts/, so they are
+  # staged where that finds them.
+  rm -rf "$work/scripts"; cp -rL "$root/scripts" "$work/scripts"
+
+  for b in "$root"/bench/*/; do
+    [ -f "$b/main.kso" ] || continue
+    name=$(basename "$b")
+    # The corpora are inputs to the compile-side gates, not programs with a main
+    # worth running here.
+    case "$name" in *_corpus) continue ;; esac
+    d="$work/bench/$name"; rm -rf "$d"; mkdir -p "$(dirname "$d")"
+    # -L: runbench carries the other benchmarks' shapes as links to their
+    # files, and a link copied as a link points nowhere from here.
+    cp -rL "$b" "$d" || continue
+    sweep_one "bench/$name" "$d" main.kso
+  done
+
+  sweep_one "scripts/ratchet" "$work/scripts/ratchet" main.kso
+}
+
+sweep_micro() {
+  # A micro program reads its fixtures beside itself, so it runs from its stage.
+  for prog in "$root"/tests/golden/micro/*.kso; do
+    grep -q '^pub play' "$prog" || continue
+    name=$(basename "$prog" .kso)
+    d="$work/micro/$name"; rm -rf "$d"; mkdir -p "$d"
+    cp "$prog" "$d/"
+    cp -r "$root"/tests/golden/micro/listing "$root"/tests/golden/micro/*.bin "$d/"
+    printf 'import "./%s"\n\n%s/play\n' "$name" "$name" > "$d/run.kso"
+    sweep_one "micro$stress/$name" "$d" run.kso "${prog%.kso}.out" "$d"
+  done
+}
+
+if [ -n "$stress" ]; then sweep_micro; else sweep_benchmarks; fi
 
 if [ "$found" -ne 0 ]; then
-  echo "asan sweep: a report the tree does not expect — read it."
+  echo "asan sweep: a line above is a finding — read it."
   exit 1
 fi
-echo "asan sweep: nothing beyond the known tail read."
+echo "asan sweep: nothing found."
