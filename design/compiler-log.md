@@ -1481,6 +1481,15 @@ its answer was held to hand on what `os/run` does. Inference has known since
 an effect hands on did not ask. `micro/a_function_named_like_an_imports_typeset`
 and `micro/a_catch_all_of_its_own_hides_an_imports_arm` pin both.
 
+Its `jobs` found a third. It runs a `perform` it is handed and drops the
+answer, and an app that calls `jobs` has a `perform` of its own, so the
+parameter's call was held to answer what the app's function does. That is
+#2553's slip in inference's half of the work, and
+`import_scope/a_parameters_answer_is_not_the_importers` pins it. An answer that
+is only ever of one type may be dropped, because there is nothing in it to tell
+apart. A public arm for `net/failure` on `http/serving` competed with the
+`serving` senro declares, so that arm is on a private function now.
+
 `errors/a_failure_nobody_reads`, three programs in `entryfile/` and the
 runtime corpus pin the refusals. `runtime/list_missing_dir` and
 `runtime/run_cannot_start` were reports at the endpoint and are now a line

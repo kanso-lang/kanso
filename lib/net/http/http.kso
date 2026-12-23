@@ -256,11 +256,14 @@ pub fn serve_until port handler seed
 # The same server, handed a listener rather than a number. A caller that binds
 # port 0 and reads back what it was given never has to drop the listener and
 # name the port again, which is the gap anything else can bind into.
-pub fn serving missed:net/failure _ _
-  missed
-
+#
+# The failure's arm is on `served`: a module that declares a `serving` of its
+# own would have a public one compete for its calls.
 pub fn serving l handler seed
   served l handler seed
+
+fn served missed:net/failure _ _
+  missed
 
 fn served l handler carried
   net/accept l

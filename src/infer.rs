@@ -314,7 +314,8 @@ struct Ctx<'a> {
     /// that description hands on. A step of a chain written as a lambda is here
     /// too, by the place the lambda is written, with what its body answers:
     /// `(_ -> r)` hands on the `r` the body can see, and a yield is asked for
-    /// where nothing in scope can.
+    /// where nothing in scope can. A call to a name the declaration binds is
+    /// here by the place that name is written, for the same reason.
     boxed: HashMap<(usize, crate::diag::Span), Set>,
     type_names: HashMap<&'a str, usize>,
     /// A 256-bit necessary condition for `type_names` holding a name, so the
@@ -405,7 +406,15 @@ fn note_named(
 fn note_dropped<'a>(ctx: &mut Ctx<'a>, line: &'a Expr) {
     if !ctx.outcomes.named.is_empty() {
         let answer = desc_yield_of(ctx, line);
-        note_named(ctx, DROPPED, line.span(), 0, answer, answer);
+        note_unread(ctx, line.span(), answer);
+    }
+}
+
+/// Notes the outcomes in an answer nothing reads. An answer of one type alone
+/// says the same thing every time, so leaving it unread hides nothing.
+fn note_unread(ctx: &mut Ctx<'_>, at: crate::diag::Span, answer: Set) {
+    if (answer & !(DESC | THUNK)).count_ones() > 1 {
+        note_named(ctx, DROPPED, at, 0, answer, answer);
     }
 }
 
@@ -2630,7 +2639,7 @@ fn eval_call<'a>(
         let mut inner = env.child(params.len());
         if let ([(only, at)], [set, ..]) = (params.as_slice(), &arg_sets[..]) {
             if only.as_str() == "_" && piped_bits & DESC != 0 {
-                note_named(ctx, DROPPED, *at, 0, *set, *set);
+                note_unread(ctx, *at, *set);
             }
         }
         for ((p, _), set) in params.iter().zip(arg_sets.iter()) {
@@ -2648,7 +2657,10 @@ fn eval_call<'a>(
         return TOP | piped_bits;
     };
     if env.contains_key(name.as_str()) {
-        return TOP | piped_bits; // calling a local function value
+        // a local function value: what it does when it is run is as unknown as
+        // what it answers, whatever the program calls by the same name
+        ctx.boxed.insert((ctx.current_index, *name_span), TOP & !FAIL);
+        return TOP | piped_bits;
     }
     note_arrivals(ctx, name, *name_span, arg_sets);
     if name == "if" {
@@ -2913,7 +2925,14 @@ fn desc_yield<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
         // `UNBOXED` beside an answer is the reason the system gave for not
         // doing the work, which `std/os` and `std/net` name.
         Expr::App { head, args, piped, .. } => {
-            if let Expr::Ident(n, _, _) = head.as_ref() {
+            if let Expr::Ident(n, span, _) = head.as_ref() {
+                // Called by a name the declaration binds, so no function of the
+                // program's and no builtin says what it hands on. In a module
+                // the importer's functions sit in the table under bare names,
+                // and an imported module's parameter may share one's.
+                if base(n) != "effect" && ctx.boxed.contains_key(&(ctx.current_index, *span)) {
+                    return TOP & !FAIL;
+                }
                 if let Some(y) = group_yield(ctx, n.as_str(), args.len()) {
                     return y;
                 }
