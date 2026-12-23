@@ -1,4 +1,1 @@
-error[naming]: a name takes no `!`: `decode` answers what went wrong as a value, and an arm takes it
-  --> /tmp/tmp.l9g0UtpJaw/kanso-lang/kanso-json@a68bd47d0e8147231b159357736c7f8df95277bf/json.kso:22:14
-  22 | pub fn decode! s
-                    ^
+{"grams":3,"tea":"sencha"}
