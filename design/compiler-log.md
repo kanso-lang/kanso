@@ -1198,10 +1198,10 @@ is nearly all of them, is only looked at.
 and was red without the sort.
 
 Looking at each group costs the compiler a little everywhere:
-`compile_instructions` rises by 6,237 to 23,239,604, `emit_instructions` by
-670 to 5,664,014, `entry_instructions` by 29,910 to 120,960,200,
-`library_instructions` by 17,041 to 64,641,188 and
-`browser_compile_instructions` by 130,392 to 417,025,022. No compiled
+`compile_instructions` rises by 9,175 to 23,242,542, `emit_instructions` by
+872 to 5,664,216, `entry_instructions` by 45,814 to 120,976,104,
+`library_instructions` by 25,231 to 64,649,378 and
+`browser_compile_instructions` by 128,840 to 417,023,470. No compiled
 benchmark moves.
 
 The refusal of an outcome nobody handles (#2580) found it: senro's
