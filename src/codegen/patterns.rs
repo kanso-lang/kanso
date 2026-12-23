@@ -215,9 +215,7 @@ impl<'a> Backend<'a> {
         f.line_fmt(format_args!("br label %{joined}"));
         f.start_block(&joined);
         let read = f.tmp();
-        f.line_fmt(format_args!(
-            "{read} = phi %KValue [ {v}, %{own} ], [ {asked}, %{other} ]"
-        ));
+        f.line_fmt(format_args!("{read} = phi %KValue [ {v}, %{own} ], [ {asked}, %{other} ]"));
         f.record(&read, TOP);
         Some(read.to_string())
     }
@@ -271,9 +269,7 @@ impl<'a> Backend<'a> {
                 return;
             }
             // A value that cannot be the record needs only the mark.
-            if f.another.contains(&value)
-                || set & (REC | infer::NAMED | infer::THUNK) == 0
-            {
+            if f.another.contains(&value) || set & (REC | infer::NAMED | infer::THUNK) == 0 {
                 self.emit_parsed_from_failure(f, &value, true);
                 return;
             }
