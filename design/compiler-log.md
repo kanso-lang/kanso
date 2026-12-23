@@ -1538,9 +1538,16 @@ of its own, and then read the string where the program read its name. It is
 ## 2026-12-23 — what the random programs covered
 
 Three generators, each program checked, then run on both engines and, for the
-last two, on an interpreter with the in-place analysis switched off. The first
+last two, on an interpreter that copies on every write. The first
 writes loops that bind their names again. The second adds helpers with guards,
 records, lists of lists, folds and closures. The third writes short bodies
 that write to a map, read it and branch, in any order.
 
-COUNTS_HERE
+The compiler this branch ends with agreed on 1,200 functions from the first,
+1,344 from the second and 5,676 from the third. The seeds were new to it.
+
+Comparing the two engines finds a mistake one of them makes. #2604's fusion and
+hoist mistakes, #2608 and #2609 were in code both engines run. It took an
+interpreter without the analysis to show #2608, and it still shares the hoist
+and fusion, so a mistake there shows only when the answer is worked out by hand
+or a program stops running.
