@@ -1,0 +1,65 @@
+# A record older than two nested loops, whose field nobody has read yet.
+#
+# The binds that build the cards stage as they go, and the last of them leaves
+# the cards on the list of nodes a pop repaired. `counted` carries two numbers,
+# so its laps end in a plain rewind, and the first one runs as a stage that
+# moves what the cards point at below the loop's mark. The enclosing loop's
+# mark is older, so the cards stay on the list for it.
+#
+# Until 2026-12-23 every later lap found them there and walked them again: 900
+# laps read 55,683 slots, and `survive_slots` below is what one walk for each
+# loop reads. An unread field is why it cost more than a look, since a walk
+# cannot stop at one.
+import "std/io"
+import "std/list"
+import "std/text"
+
+type card
+  label
+  weight
+
+# Enough garbage in each step that the binds stage.
+fn drifted n
+  digits = list/to_list (list/map (list/take list/naturals n) (i -> "{i}"))
+  length (text/join digits " ")
+
+# One arm stores the label and one drops it, so the card holds it unevaluated.
+fn keep 0 _ weight
+  card "even" weight
+
+fn keep _ tag weight
+  card tag weight
+
+fn made i
+  weight = drifted 4000
+  tag = "card {i} weighs {weight}"
+  keep (i - i / 2 * 2) tag weight
+
+fn built 0 acc
+  acc
+
+fn built n acc
+  io/write "" .> (_ -> gathered n acc)
+
+fn gathered n acc
+  built (n - 1) (push acc (made n))
+
+fn counted 0 acc
+  acc
+
+fn counted n acc
+  counted (n - 1) (acc + length "{n} laps that carry two numbers")
+
+fn rounds 0 acc
+  acc
+
+fn rounds n acc
+  rounds (n - 1) (acc + counted 300 0)
+
+fn told n
+  print "{n} {rounds 3 0}"
+
+fn after x
+  built 30 [] .> (cards -> length cards) .> (n -> told (n + x))
+
+pub play = io/write "" .> (_ -> after 1)

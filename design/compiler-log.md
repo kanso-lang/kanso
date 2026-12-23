@@ -20,25 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-18 — the runner image is pinned to ubuntu-24.04
-
-The cost-goldens job on kanso#2503, two sentences of page prose, refused every
-row: `ubuntu-latest` now resolves to ubuntu-26.04 (image 20261111.196.1),
-with glibc 2.43-2ubuntu2.7 and clang 19.1.7 where every measured-on line names
-glibc 2.39-0ubuntu8.12 and clang 19.1.1. Every Linux job on that run and on
-kanso#2504 landed on 26.04. A new release of the OS moves the dynamic loader,
-libc's string routines and the C compiler together, so taking its rows would
-credit the compiler with the image's work.
-
-The image is outside state, and it is now fixed the way rustc was on
-2026-10-04: every Linux job in every workflow names `ubuntu-24.04`, the
-release matrix included, and `tests/the_runner_image_is_pinned.rs` refuses a
-`runs-on:` or matrix `os:` that names another Ubuntu label. The spec fails on
-`ubuntu-latest` in either place. No row is re-measured and the floor does not
-move. The goldens were measured on 24.04, and the patch updates that image
-still takes are re-sat as on 2026-11-12. Moving to 26.04 is a pull request of
-its own that moves every `runs-on` and re-sits every row on the new image.
-
 ## 2026-11-18 — the work and codegen rows count from libc's entry
 
 With the image pinned, the cost goldens still refused on two pull requests
@@ -1395,3 +1376,62 @@ browser on `browser_compile_instructions` 434,319,814,
 `browser_compile_peak_bytes` 996,985 and `browser_run_instructions`
 100,558,657. The floor goes down by what this costs, because #2570 asks for
 it.
+
+## 2026-12-23 — a loop near a block's end stages by what it wrote, and walks a settled node once
+
+Taking `!` out of the run program's `insist` made that part cheaper and the
+program 19% dearer: 1,072,532,690 instructions before and 1,275,886,237 after.
+Nothing in `insist` was to blame. It used to run inside a bind and became a
+plain loop, which moved where later parts start in the arena and what was
+waiting when it ran. Three measures in the runtime were wrong for the new
+position, and each is one a program can fall into by changing an unrelated
+line.
+
+**A settled node was walked on every lap.** A pop can repair a record older
+than the loop it runs in, and the record goes on a list so that the loop's
+rewind does not strand what it points at (2026-10-23). The first rewind moves
+that below the loop's mark. The record stayed listed for the enclosing loop,
+so every later lap found it and walked it again. `pend` leaves 30 cards with an
+unread field, a walk cannot stop at one of those, and 5,000 laps each walked
+all 30. The list now holds the depth a node was settled at. A plain rewind at
+that depth or inside it leaves the node alone, unless something is registered
+to be freed there. That was 131,282,815 of the instructions.
+
+**A new block counted at its full size.** `k_cohort_pop` copies a call's
+answer out when the call left half a megabyte behind, and it read that from
+the blocks opened. A call that starts at a block's end opens one for a few
+hundred bytes, and `padded` was evacuated on 62 of its 75 rows. It asks what
+was written now.
+
+**So did a loop that carries its state.** `k_beat_lap_carry` waits for a
+quarter megabyte before it stages, except that a loop whose stages copy little
+staged whenever a block opened. The stage puts the arena back at the block's
+end, the next lap opens the block again, and `framed` staged on 96,000 laps in
+a row. The measure that counts a new block by what it holds was already there
+for loops with a large carry. Every loop uses it now, unless it has sorted views or
+unread fields registered, which would be held through the wait: letting those
+loops wait too raised the run program's held memory from 384,382 bytes to
+538,030. The staging was 77,395,899 of the instructions. The first lap to end
+in a new block adds up what was written and moves the loop's starting point
+into that block, so the laps after it ask one subtraction as before. The two
+cases that call something left the function a lap runs, which no longer opens a
+frame, and a lap costs less than it did: `basket` spends 40,000 fewer.
+
+On main, where nothing had moved yet, the run program goes from 1,072,243,993
+instructions to 1,070,111,584, most of it the shorter lap. Tenure is not reached in it any more, so `run_ten_frees` goes 1 -> 0 and
+`run_ten_handups` 6 -> 0 with the block they counted. `run_cohort_frees` goes
+12 -> 13.
+
+`mem/a_loop_near_a_blocks_end_stages_by_what_it_wrote` evacuated 859 values and
+freed 30 cohorts before, and 3 and none after.
+`mem/a_settled_node_is_walked_once_by_a_loop` read 55,683 slots and reads
+1,683. Three ratchet rows put the old rules back one at a time.
+
+**Rows.** The runtime is longer by the walk that adds up the blocks and the two
+functions a lap no longer holds, so `text` is 6,063,757. The programs that run
+none of it move by what the longer file does to their layout:
+`work_digestbench` 2,970,102, `work_encodebench` 2,335,231,453,
+`work_escapebench` 40,160,318, `work_indexbench` 1,739,195, `work_pendbench`
+153,909,347, `work_scanbench` 118,312 and `work_widebench` 28,561,223.
+Compiling it takes `codegen_instructions_dev` to 85,881,766 and
+`codegen_instructions_release` to 319,855,635.

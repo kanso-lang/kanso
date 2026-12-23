@@ -118166,3 +118166,22 @@ location. The hot unit's recipe digest, `HOT_RECIPE`, now digests
 `main.rs` and every file under `src/main/` through `tests/support/driver.rs`.
 Each scanning spec went red on a line planted in `execute.rs`. Ten ratchet
 mutations point at the file that now holds their line.
+
+## 2026-11-18 — the runner image is pinned to ubuntu-24.04
+
+The cost-goldens job on kanso#2503, two sentences of page prose, refused every
+row: `ubuntu-latest` now resolves to ubuntu-26.04 (image 20261111.196.1),
+with glibc 2.43-2ubuntu2.7 and clang 19.1.7 where every measured-on line names
+glibc 2.39-0ubuntu8.12 and clang 19.1.1. Every Linux job on that run and on
+kanso#2504 landed on 26.04. A new release of the OS moves the dynamic loader,
+libc's string routines and the C compiler together, so taking its rows would
+credit the compiler with the image's work.
+
+The image is outside state, and it is now fixed the way rustc was on
+2026-10-04: every Linux job in every workflow names `ubuntu-24.04`, the
+release matrix included, and `tests/the_runner_image_is_pinned.rs` refuses a
+`runs-on:` or matrix `os:` that names another Ubuntu label. The spec fails on
+`ubuntu-latest` in either place. No row is re-measured and the floor does not
+move. The goldens were measured on 24.04, and the patch updates that image
+still takes are re-sat as on 2026-11-12. Moving to 26.04 is a pull request of
+its own that moves every `runs-on` and re-sits every row on the new image.

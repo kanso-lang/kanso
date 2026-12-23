@@ -63,6 +63,22 @@ void k_carry_stage(KValue v);
 KValue k_carry_take(long long i);
 void k_beat_iter_carry(void);
 
+/* How far the arena has moved since it stood at `at` in an older block: the
+   rest of that block, every block opened since, and what the newest holds.
+   Counting the newest at its full size takes a block opened near the end of
+   the last for a megabyte of garbage: a loop then stages on every pass that
+   opens one, and a cohort evacuates on every call. A block the chain no longer
+   holds was rewound past, which is as far as a lap can go. */
+static __attribute__((noinline)) size_t k_drift_since(const void* at, const void* block) {
+    size_t n = (size_t)(k_arena - (const char*)(k_blocks + 1));
+    for (const KBlock* b = k_blocks->next; b; b = b->next) {
+        if ((const void*)b == block)
+            return n + (size_t)((const char*)(b + 1) + b->cap - (const char*)at);
+        n += b->cap;
+    }
+    return (size_t)-1;
+}
+
 /* A construction cohort ends here: the call built a value, and everything
    else it allocated is garbage the caller will never see. When enough
    blocks accumulated to be worth the dance, the result is evacuated
@@ -70,8 +86,8 @@ void k_beat_iter_carry(void);
    side buffer sharing everything below the mark, the segment rewound, the
    survivor copied back — and the garbage goes with the rewind. A small
    segment just drops the mark: the bookkeeping stays, the reclaim was not
-   worth a copy. The threshold is block-granular, deterministic, and
-   priced by the one-shot welfare term. */
+   worth a copy. A result that needs no copy is freed as soon as the segment
+   opened a block; one that does is asked how much the segment wrote. */
 KValue k_cohort_pop(KValue r) {
     if (k_beat_depth <= 0 || k_beat_depth > K_BEAT_MAX) {
         if (k_beat_depth > 0) k_beat_set_depth(k_beat_depth - 1);
@@ -93,6 +109,17 @@ KValue k_cohort_pop(KValue r) {
         k_cellreg_end(k_beat_depth);
         k_spare_release(2);
         if (K_COUNTING) k_stat_cohort_frees++;
+        return r;
+    }
+    /* What grew above is whole blocks, and the copy is worth making only for
+       what was written into them. */
+    if (m->block) grown = (long long)k_drift_since(m->ptr, m->block);
+    if (grown < (long long)(1 << 19)) {
+        k_beat_set_depth(k_beat_depth - 1);
+        k_chunkreg_migrate(k_beat_depth);
+        k_viewreg_migrate(k_beat_depth);
+        k_permreg_migrate(k_beat_depth);
+        k_cellreg_migrate(k_beat_depth);
         return r;
     }
     /* the survivor-ratio guard: the threshold above counts what grew, not
@@ -191,13 +218,14 @@ static void k_pend_revisit(KMark* m, KCopy* cp) {
     KMark* outer = d > 0 ? &k_beat_stack[d - 1] : NULL;
     long long n = k_pend_n;
     for (long long i = 0; i < n; i++)
-        if (k_pend_below(k_pend[i], m)) k_deep_copy(k_pend[i], cp);
+        if (k_pend_below(k_pend[i].v, m)) k_deep_copy(k_pend[i].v, cp);
     long long w = 0;
     for (long long i = 0; i < n; i++) {
-        const void* p = (const void*)(intptr_t)k_pend[i].payload;
-        if (!outer || !k_pend_below(k_pend[i], outer)) continue;
+        const void* p = (const void*)(intptr_t)k_pend[i].v.payload;
+        if (!outer || !k_pend_below(k_pend[i].v, outer)) continue;
         KPtrSlot* slot = k_ptrmap_at(&k_copy_map, p, &k_copy_map_live);
         if (slot->gen == k_copy_map.gen && slot->key == p) continue;
+        if (k_pend[i].settled > d) k_pend[i].settled = d;
         k_pend[w++] = k_pend[i];
     }
     k_pend_n = w;
@@ -225,7 +253,7 @@ __attribute__((noinline)) void k_beat_iter_carry(void) {
     for (long long i = 0; i < k_carry_n; i++)
         if (!k_carry_kept[i]) need += k_copy_size(k_carry_slots[i], m);
     for (long long i = 0; i < k_pend_n; i++)
-        if (k_pend_below(k_pend[i], m)) need += k_copy_size(k_pend[i], m);
+        if (k_pend_below(k_pend[i].v, m)) need += k_copy_size(k_pend[i].v, m);
     if (c->to.cap < need) {
         free(c->to.data);
         c->to.data = malloc(need ? need : 16);
@@ -277,21 +305,28 @@ __attribute__((noinline)) void k_beat_iter_carry(void) {
    sorts a map stage at once: 3,200,304 bytes copied where the lap rule copied
    6,224, and mal ran fifteen times slower. The lap rule's figure is 6,128
    since constants stopped being copied. The cohort and the chain still call
-   `k_beat_iter_carry` directly. */
-/* How far the arena has moved since a stage left it at `at_arena` in the block
-   `at_blocks`: the rest of that block, every block opened since, and what the
-   newest holds. Counting the newest at its full size made a stage of every
-   block opened, and a block opens on the first pass after a stage that leaves
-   the mark near a block's end. A block the chain no longer holds was rewound
-   past, which is as far as a lap can go. */
-static size_t k_drift_since(const KCarry* kc) {
-    size_t n = (size_t)(k_arena - (const char*)(k_blocks + 1));
-    for (const KBlock* b = k_blocks->next; b; b = b->next) {
-        if ((const void*)b == kc->at_blocks)
-            return n + (size_t)((const char*)(b + 1) + b->cap - kc->at_arena);
-        n += b->cap;
-    }
-    return (size_t)-1;
+   `k_beat_iter_carry` directly.
+
+   Across a block boundary the views and cells are asked after all: skipping
+   there with either registered held 153,648 bytes more at the run program's
+   peak, and the loop that needs the skip registers neither. */
+static __attribute__((noinline)) void k_lap_stage(KCarry* kc) {
+    k_beat_iter_carry();
+    kc->at_arena = k_arena;
+    kc->at_blocks = (const void*)k_blocks;
+}
+
+/* The first lap to end in a new block adds up what the loop has written since
+   its last stage, and moves the place it measures from into this block, that
+   far back. The laps after it ask one subtraction again. */
+static __attribute__((noinline)) void k_lap_in_a_new_block(KCarry* kc, long long d, size_t wait) {
+    if (!kc->at_arena || k_beat_stack[d].reg_any) { k_lap_stage(kc); return; }
+    size_t n = k_drift_since(kc->at_arena, kc->at_blocks);
+    if (n >= wait) { k_lap_stage(kc); return; }
+    kc->at_arena = k_arena - n;
+    kc->at_blocks = (const void*)k_blocks;
+    if (K_COUNTING) k_stat_beat_iters++;
+    kc->skipped = 1;
 }
 
 /* The wait grows with what the last stage copied. Once a loop's live state
@@ -301,8 +336,9 @@ static size_t k_drift_since(const KCarry* kc) {
    99 s, the evacuations rising from 5.8 million to 139 million. Waiting for
    twice the copy keeps the copying proportional to the garbage it reclaims,
    which is the rule a copying collector sizes its heap by. A loop whose stages
-   copy little waits the quarter megabyte it always did, and only such a loop
-   still stages when the arena opens a block.
+   copy little waits the quarter megabyte it always did, and opening a block is
+   no reason to stage sooner. While it was one, a loop whose mark stood near a
+   block's end staged on every pass, since each stage put the arena back there.
    The size is the depth's, not the loop's. lox's statement loop re-enters
    itself from its own lap, so each entry is a fresh loop carrying the same
    tree, and a size forgotten at entry made each of them stage every quarter
@@ -313,16 +349,13 @@ void k_beat_lap_carry(void) {
     KCarry* kc = &k_carries[d];
     size_t wait = (size_t)1 << 18;
     if (2 * kc->last_copy > wait) wait = 2 * kc->last_copy;
-    if (kc->at_arena && !(k_beat_stack[d].reg_any & ~(K_REG_VIEW | K_REG_CELL))
-        && (kc->at_blocks == (const void*)k_blocks
-                ? (size_t)(k_arena - kc->at_arena) < wait
-                : wait > ((size_t)1 << 18) && k_drift_since(kc) < wait)) {
-        if (K_COUNTING) k_stat_beat_iters++;
-        kc->skipped = 1;
+    if (kc->at_blocks != (const void*)k_blocks) { k_lap_in_a_new_block(kc, d, wait); return; }
+    if (!kc->at_arena || (k_beat_stack[d].reg_any & ~(K_REG_VIEW | K_REG_CELL))
+        || (size_t)(k_arena - kc->at_arena) >= wait) {
+        k_lap_stage(kc);
         return;
     }
-    k_beat_iter_carry();
-    kc->at_arena = k_arena;
-    kc->at_blocks = (const void*)k_blocks;
+    if (K_COUNTING) k_stat_beat_iters++;
+    kc->skipped = 1;
 }
 
