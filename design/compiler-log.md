@@ -20,55 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-12 — directive: legacy route aliases are code
-
-Clay, reading the routing guide: "I would prefer a legacy route aliases to
-use code rather than the strings so that they are analyzed that compile time
-obviously. get, put etc should be methods." An alias was a string map,
-`{ "GET /signbook":"entries/index" }`, so the compiler saw neither the
-action nor the method.
-
-senro#144 makes each alias a call, `(routes/moved "/signbook"
-entries/index)`, in the module's `legacy_route_aliases` list. The action is
-a name, so the compiler resolves it. `routes/rest` reads each call through
-the module's `calls`, as it reads `path_to`, and refuses a mistake at the
-call. The methods are not functions. `put` and `delete` are taken by the
-built-ins (`error[name]: the name put is already taken`), so two of the five
-cannot be written, and an alias's action already fixes its method: the alias
-takes the method of its action's route. The old map form is refused at the
-declaration. senro's `VERSION` goes to 0.2.0 with it, since an app on 0.1.0
-must rewrite its aliases.
-
-The same question asked how senro spells member and collection routes,
-deeper nesting and the rest of a Rails routes file. The routing guide gains
-two sections. "actions beyond the seven" shows a member action as a nested
-singular resource (`publication`, with `create` and `destroy` taking
-`post_id`) and a collection action as a resource of its own (`searches`),
-quoted from senro's new `spec/runs/actions_as_resources`. "what senro's
-routing does not have" lists namespaces, renamed paths, nesting past one
-level, constraints and hand-declared routes. A Readwise article on `derive`
-and the conventions built on it went to Clay's reader.
-
-## 2026-11-12 — the runner image moved to glibc 2.39-0ubuntu8.12
-
-The cost-goldens job on kanso#2493, a docs change, refused every glibc-keyed
-gate: the rows were measured on glibc 2.39-0ubuntu8.9 and the runner now
-carries 8.12, with clang 19.1.1 and rustc 1.98.1 unchanged. main's last run
-was on 8.9 and green, so main would refuse the same way if it ran again, and a
-branch opened to carry the re-measure lands on the same new image. It rides
-here, as the 8.8 -> 8.9 re-measure rode with its PR in September.
-
-CI measured every row on 8.12 and none rose. Of the fifteen work rows six are
-byte-identical and nine fell by one instruction (jsonbench, encodebench,
-oneshot, widebench, digestbench, readbench, livebench, runbench and
-runbench_dev). `codegen_instructions_dev` fell 117,027,868 -> 117,027,866 and
-`codegen_instructions_release` 372,208,803 -> 372,208,799. The compile,
-entry, library, start-up, interpreter, interpreter-memory and emit rows read
-exactly their goldens. The rows are copied from the job log and the ten
-measured-on lines name 8.12. The welfare floor is re-based by the rise the
-revision gives, as a measurement of outside state (#2017), and its history
-says so.
-
 ## 2026-11-12 — the book gains a chapter on derivations, with senro as its case study
 
 Clay asked whether derivations had solid documentation. The book had one
@@ -1200,3 +1151,118 @@ benchmarks drain a map by `i * 7919 % n + 1` and return early where `n` is
 zero. The book's voting programs divide by the spread of a ballot, which is
 zero for a voter who likes every candidate the same, and their `or_zero`
 takes that case now.
+
+## 2026-12-22 — a `none` that nothing takes is refused where it arrives
+
+The first part of #2580. The 2026-07-24 ruling made a value arriving where
+no arm accepts it a compile error, and the check behind it asked only about
+calls written in place: `length (text/slice t 2 9)` was refused, and
+`xs[1] + 1`, `os/env "X" .> greet` and a read bound to a name two lines
+earlier were not. Each stopped the program at run time instead.
+
+Inference now carries the none itself. A bit beside `NONE` says the none is
+known to have come from somewhere: a read nothing bounds, a conversion that
+can miss, an unset variable. It follows the value through a binding, a
+call's answer, a `.>` and a record's field, and it goes where a `none` arm, a
+test against `none`, or a bound on the index has settled it. Where one still
+arrives at an operator, a builtin or a group with no `none` arm, the program
+is refused at the argument. `==`, `!=` and text take one, as before.
+
+Reading a field of the none itself, `u.name` where `u` is a lookup that found
+nothing, is still the runtime's sentence. Refusing it names about 75 more
+places here, in senro and in kq, and it follows as its own change.
+
+Two cases are left to run time, since a none there is possible and not known.
+`put` on a value that may be a map or a list answers none only for the list.
+And a field read off a value whose type nobody wrote is refused when every
+record with a field of that name can hold a none, so another type's empty
+field never refuses the program. A pattern that takes a record apart asks
+nothing, because an arm above it may have taken the none.
+
+What it found, in programs that passed every test they had:
+
+- kq answered `kq .missing` with a runtime error where jq prints `null`, and
+  compared a byte that was not there for a path cut off inside an index
+  (kq#252).
+- senro's sign-in stopped with a runtime error on a stored digest whose
+  rounds were not a number, and on a passkey whose key map had a null key
+  (senro#203).
+- `kanso install` and `kanso update` stopped with a runtime error on a machine
+  that sets neither `HOME` nor `KANSO_HAKO`. They say which to set.
+
+The rest were reads their program had bounded some way the compiler cannot
+see. The library, the scripts, the benchmarks, the book and the examples say
+what each one means, mostly through an `or_zero` or an `or_empty` with two
+arms.
+
+An `or_empty` was wrong in one of those places. `kanso list` read an unset
+`KANSO_HAKO_REMOTE` as an empty address, where the none had meant GitHub, and
+called every pin unreachable. Every test of the listing set the variable, and
+the book's samples in CI caught it.
+`a_name_is_asked_for_at_github_when_no_remote_is_set` now holds the default.
+
+That helper also cost a loop its rewind. `put m "k1" (or_zero m["k1"] + n)` stores
+a number wherever `m["k1"] + n` does, and the licence that rewinds the arena
+between passes could not see through an arm that hands its argument back, so
+sixteen times the passes took four times the arena.
+`tests/accumulator_growth.rs` caught it. The licence now reads such an arm as
+answering what it was given. `a_list_written_in_place_is_not_copied` gained a
+rewind its loop never had, so
+`a_list_written_in_place_is_not_copied_beat_iters` goes from 0 to 4,000, with
+every allocation row where it was.
+
+A module checked alone still holds its field reads as field reads, where a
+whole program holds getter calls, and the two routes gave one program two
+verdicts. Both now ask the records that have the field.
+`check_gives_a_library_and_its_entry_one_verdict_on_a_field_read` holds each
+verdict, the accepting one and the refusing one.
+
+The rows are CI's, and the moves are from the entry above. The compiler
+carries one more bit through every binding, call and field, and
+`compile_instructions` rises by 211,830 to 23,076,938, `emit_instructions` by
+18,497 to 5,655,544, `compile_allocs` by 39 to 13,547 and
+`browser_compile_instructions` by 738,064 to 413,771,540. The two larger
+compiles fall, `entry_instructions` by 205,054 to 120,191,790 and
+`library_instructions` by 74,186 to 64,235,003. The corpus those rows compile
+gained seven lines of arms as well, and nothing here separates its share. The
+benchmark that both
+interpreters run was given its arms, and `interp_instructions` rises by
+1,279,455 to 742,247,188 and `browser_run_instructions` by 24,033 to
+100,369,721. The compiled programs fall: `work_runbench` by 1,080,997 to
+1,058,680,607, `work_runbench_dev` by 7,186,404 to 3,050,155,908 and
+`work_jsonbench` by 1,640,067 to 547,548,840.
+
+The front end visits 30 more declarations on that corpus, `front_end_visits`
+to 6,900, and holds 3,771 bytes more at its widest, `compile_peak_bytes` to
+550,597. The interpreter holds 10,420 fewer, `interp_peak_bytes` to
+1,491,345. The library's arms add machine code to the programs that read
+JSON, 1,344 bytes in each of three, and `runbench` loses 2,064, so `text`
+lands on 6,043,401. The decoder is written in 72 more lines:
+`emitted_lines` 14,308, `emitted_calls` 1,534 and `emitted_branches` 1,314.
+The other programs together come to `emitted_other_lines` 186,469,
+`emitted_other_calls` 22,382 and `emitted_other_branches` 19,908. The score
+rises.
+
+## 2026-12-22 — three ratchet rows watch code that runs again
+
+Three rows of the nightly ratchet had stayed green under their mutations since
+the nightly began finishing (#2577). Each named a gate that no longer runs what
+the mutation breaks.
+
+- `the_whole_module_searched_for_the_closure_jump` and
+  `a_narrowing_that_searches_by_the_word` break the tail-call narrowing, and
+  were read by the browser's compile row. The tab has not narrowed its module
+  since 2026-10-24. The native build still does, so `emit_instructions` is
+  their witness now. In this container the first moves it from 5,636,302 to
+  5,703,484.
+- The second mutation undid one of the narrowing's three byte searches, and
+  that one is worth nothing on its own: 308 instructions fewer without it. It
+  undoes all three now, which costs 29,713.
+- `a_playground_reading_high_pointers_as_negative` breaks how the page reads
+  an answer from the engine's memory. The site's smoke test asked by running a
+  program, and a program's output comes from the runtime's own memory since the
+  tab began running compiled modules. The test calls the interpreter by name,
+  which is what a browser without wasm tail calls runs, and the mutation throws
+  the RangeError it is named for.
+
+No row of any golden moves.
