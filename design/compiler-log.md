@@ -20,26 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-26 — std/net/http names 206 and 416
-
-senro#153 answers Range requests for stored files, so a player can seek in a
-sound, and its golden showed `HTTP/1.1 206 ` and `HTTP/1.1 416 ` with no
-reason, because `reason_of` in `lib/net/http` had no arm for either code.
-HTTP allows an empty reason, so browsers read those lines; they now say
-"Partial Content" and "Range Not Satisfiable".
-`tests/golden/micro/a_partial_answer_names_its_status` pins 200, 206 and 416
-on both engines; before the change it read `"206 "` and `"416 "`.
-
-The phrases were 24 arms of `reason_of`, and two more arms raised
-compile_instructions by 314 and entry and library by 120 each, by layout,
-since neither corpus imports `std/net/http` and `lib/` is compiled into the
-binary. As one map, `reasons`, read by a single `reason_of`,
-compile_instructions is back where main has it, and the other two rise by
-layout: entry_instructions 120,154,854 -> 120,154,980 and
-library_instructions 64,189,624 -> 64,189,750, as CI measured. The
-floor is lowered by that cost under #2280, as it was for `os/random_bytes`
-and `net/peer`, senro's earlier prerequisites.
-
 ## 2026-11-26 — senro 0.5.7: package stylesheets, and files in a bucket
 
 Two more gaps a music app would meet, and the site's guides moved to 0.5.7.
@@ -1530,3 +1510,24 @@ string that stays inside its page. AddressSanitizer stops a program at its
 first report, so whatever that program did next went unread. The guard on that
 load now asks the sanitizer whether the bytes are readable, in a sanitized
 build only, and the sweep expects no report at all.
+
+## 2026-12-23 — the tab's compare is called, not copied
+
+The nightly ratchet found a blind row. `equal_bcmp` gives the tab's `bcmp` the
+same body as its `memcmp`, and used to turn the browser compile row red: the
+compiler kept one of the two bodies and made `memcmp` a call to it. It keeps
+`memcmp`'s now, so two equal bodies cost nothing and the mutation changed no
+count. Making `bcmp` trap changed none either, since the counted compile never
+calls it.
+
+Writing the call out by hand made the compile lighter, which pointed at the
+real cost. The link had been copying the whole compare into its callers. With
+`memcmp` marked `#[inline(never)]` they call it, `docs/kanso.wasm` goes from
+4,524,948 bytes to 4,405,936, and the compile executes 0.23% fewer
+instructions.
+
+`equal_bcmp`'s mutation now writes the call from `memcmp` to `bcmp` itself,
+and the compile reads 434,135,829. The new row `copied_compare` takes the
+attribute away.
+
+**Rows.** `browser_compile_instructions` goes from 433,542,570 to 432,546,704.

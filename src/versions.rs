@@ -24,26 +24,30 @@ use crate::name::Name;
 /// Whether any declaration binds a name over one still in scope. The emitter
 /// asserts in a debug build that no rewrite brought one back.
 pub fn covers(program: &Program) -> bool {
-    program.fns.iter().any(covered)
+    covering(&program.fns).next().is_some()
 }
 
 /// Renames each binder that covers a name in scope, and the reads of it.
 pub fn part(program: &mut Program) {
-    for decl in program.fns.iter_mut() {
-        if covered(decl) {
-            part_decl(decl);
-        }
+    let found: Vec<usize> = covering(&program.fns).collect();
+    for i in found {
+        part_decl(&mut program.fns[i]);
     }
 }
 
-fn covered(decl: &FnDecl) -> bool {
+/// Which declarations bind a name over one in scope. One scope serves them
+/// all, because nearly every declaration is read and left alone.
+fn covering(fns: &[FnDecl]) -> impl Iterator<Item = usize> + '_ {
     let mut scope = Vec::new();
-    let mut found = false;
-    for p in &decl.params {
-        p.each_name(&mut |n| find(n, &mut scope, &mut found));
-    }
-    find_in_body(&decl.body, &mut scope, &mut found);
-    found
+    fns.iter().enumerate().filter_map(move |(i, decl)| {
+        let mut found = false;
+        scope.clear();
+        for p in &decl.params {
+            p.each_name(&mut |n| find(n, &mut scope, &mut found));
+        }
+        find_in_body(&decl.body, &mut scope, &mut found);
+        found.then_some(i)
+    })
 }
 
 fn find<'a>(name: &'a str, scope: &mut Vec<&'a str>, found: &mut bool) {
