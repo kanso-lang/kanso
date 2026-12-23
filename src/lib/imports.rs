@@ -415,9 +415,34 @@ fn mark_bare_quals(
     // declaration and used to keep a `String` per bare identifier OCCURRENCE,
     // for a set that is asked two questions below and dropped.
     let mut bare: crate::hash::Set<&str> = crate::hash::Set::default();
+    //
+    // A name bound where it is said is that binding and no import's, whatever
+    // it is spelled, so `bound` holds the asked names in reach.
+    fn bind<'a>(p: &'a ast::Pattern, asked: &crate::hash::Set<&str>, bound: &mut Vec<&'a str>) {
+        check::for_each_param_name(p, &mut |name| {
+            if asked.contains(name) {
+                bound.push(name);
+            }
+        });
+    }
+    fn stmts<'a>(
+        body: &'a [ast::Stmt],
+        asked: &crate::hash::Set<&str>,
+        bound: &mut Vec<&'a str>,
+        bare: &mut crate::hash::Set<&'a str>,
+    ) {
+        for stmt in body {
+            let (ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr)) = stmt;
+            collect(expr, asked, bound, bare);
+            if let ast::Stmt::Bind { pattern, .. } = stmt {
+                bind(pattern, asked, bound);
+            }
+        }
+    }
     fn collect<'a>(
         e: &'a ast::Expr,
         asked: &crate::hash::Set<&str>,
+        bound: &mut Vec<&'a str>,
         bare: &mut crate::hash::Set<&'a str>,
     ) {
         // `&select` names the import the way `select` does; the sigil holds
@@ -426,20 +451,33 @@ fn mark_bare_quals(
         // import and the name does not resolve, keep it and this reads it as
         // unused.
         if let ast::Expr::Ident(name, _, _) | ast::Expr::Partial(name, _) = e {
-            if !ast::has_slash(name) && asked.contains(name.as_str()) {
-                bare.insert(name.as_str());
+            let name = name.as_str();
+            if !ast::has_slash(name) && asked.contains(name) && !bound.contains(&name) {
+                bare.insert(name);
             }
         }
-        for_each_child(e, |child| collect(child, asked, bare));
+        let outside = bound.len();
+        match e {
+            ast::Expr::Lambda { params, body, .. } => {
+                let names = params.iter().map(|(name, _)| name.as_str());
+                bound.extend(names.filter(|name| asked.contains(name)));
+                collect(body, asked, bound, bare);
+            }
+            ast::Expr::Block(body, _) => stmts(body, asked, bound, bare),
+            ast::Expr::Guard { cond, early, rest, .. } => {
+                collect(cond, asked, bound, bare);
+                collect(early, asked, bound, bare);
+                stmts(rest, asked, bound, bare);
+            }
+            _ => for_each_child(e, |child| collect(child, asked, bound, bare)),
+        }
+        bound.truncate(outside);
     }
+    let mut bound = Vec::new();
     for decl in &program.fns {
-        for stmt in &decl.body {
-            match stmt {
-                ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr) => {
-                    collect(expr, &asked, &mut bare)
-                }
-            }
-        }
+        decl.params.iter().for_each(|p| bind(p, &asked, &mut bound));
+        stmts(&decl.body, &asked, &mut bound, &mut bare);
+        bound.clear();
     }
     // The qualifier is asked for, never parsed out of the name. A re-export
     // keeps the spelling its owner gave it — geo's rename of list's `sort` is

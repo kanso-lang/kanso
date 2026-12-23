@@ -2102,7 +2102,7 @@ fn named_at<'a>(
 /// field and then a second to put the `whole` name in front, so a nested
 /// pattern allocated a vector per level for names nobody kept — the shape
 /// `expr_children` had before it took a callback.
-fn for_each_param_name<'a>(p: &'a Pattern, f: &mut dyn FnMut(&'a str)) {
+pub(crate) fn for_each_param_name<'a>(p: &'a Pattern, f: &mut dyn FnMut(&'a str)) {
     match p {
         Pattern::Var(n, _) => f(n.as_str()),
         Pattern::Annotated { name, .. } => f(name.as_str()),

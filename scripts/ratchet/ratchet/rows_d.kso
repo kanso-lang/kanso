@@ -1967,4 +1967,16 @@ settled_walked = row
 
 rows_dq76 = list/concat rows_dq75 [cohort_whole lap_block settled_walked]
 
-rows_d = list/concat rows_dq76 [itself]
+# A parameter or a binding spelled like a name an import exports is the
+# program's own (kanso#2600).
+local_imported = row
+  "a local name counted as a use of the import that exports it"
+  true
+  "cargo test --test golden error_corpus"
+  "specs (unit, golden, differential)"
+  (breaking "a_local_name_read_as_an_imports")
+  no_setup
+
+rows_dq77 = list/concat rows_dq76 [local_imported]
+
+rows_d = list/concat rows_dq77 [itself]

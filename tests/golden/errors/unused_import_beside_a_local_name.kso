@@ -1,0 +1,16 @@
+import "std/list"
+import "std/net/http"
+
+# `std/net/http` exports a `page`. A parameter, a binding and a lambda's
+# parameter of that name are the program's own, so nothing here asks for it.
+fn shown page
+  list/first [page]
+
+fn bound n
+  page = n + 1
+  page * 2
+
+fn each_of ns
+  list/to_list (list/map ns (page -> page + 1))
+
+print "{shown 1} {bound 2} {each_of [3 4]}"
