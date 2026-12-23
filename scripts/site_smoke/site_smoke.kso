@@ -327,9 +327,10 @@ paint = """
   }
   // The engine answers pointers as wasm i32s, and past two gibibytes the top
   // bit is set: read as signed, an answer the program produced lands at a
-  // negative offset and the page throws. The playground keeps what a run
-  // makes until the next run, so an accumulator loop reaches that line.
-  // Growing the memory first sends the next large allocation above it, and a
+  // negative offset and the page throws. A browser without wasm tail calls
+  // runs every program in the interpreter, whose answers sit in the engine's
+  // own memory, so this calls the interpreter by name. Growing that memory
+  // first sends the next large allocation above the line, and a
   // sixteen-megabyte answer is one.
   async function above() \{
     await window.KansoEngine.ready();
@@ -340,7 +341,7 @@ paint = """
       'fn doubled s n\\n  doubled (text/join [s s] "") (n - 1)\\n\\n' +
       'print (doubled "ab" 23)\\n';
     try \{
-      const ran = await window.KansoEngine.playSource(source);
+      const ran = window.KansoEngine.callKanso('kanso_play', source);
       return \{length: ran.text.length, tail: ran.text.slice(-5)};
     } catch (e) \{
       return \{error: String(e)};

@@ -20,34 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-12 — the dev tier stays at -O0 (measured)
-
-The dev tier compiles a program at `-O0` and links the cached optimized
-runtime. Its run of runbench costs three times the release build's, and
-`dev_run_instructions` has improved least of any term (+13% on its
-baseline). So I measured what optimizing the program module would buy, on
-runbench's dev `.ll` (main at a759d16b, this container, clang 19.1.1). The
-codegen column is the tool's own instructions on that one module.
-
-| pipeline | codegen | run |
-|---|---|---|
-| `clang -O0` (today) | 2,886,553,773 | 3,057,358,794 |
-| `clang -O1` | 14,923,691,533 | 1,847,473,765 |
-| `llc -O0` | 2,891,930,318 | 3,148,019,518 |
-| `opt -O1`, then `llc -O0` | 4,862,823,427 + 4,302,492,751 | 2,782,998,016 |
-| `opt` with sroa, early-cse, instcombine and simplifycfg, then `llc -O0` | 1,103,876,794 + 2,815,114,850 | 3,267,742,793 |
-| `llc -O1` (the same at `-O2`) | 7,474,749,318 | 2,365,328,093 |
-| `llc -O0 -fast-isel=false` | 3,511,909,510 | 3,350,254,256 |
-
-Most of what `-O1` buys comes from the backend: selection DAG and the greedy
-allocator in place of fast instruction selection. A middle-end-only pipeline
-recovers a fraction, and the short pass list makes the run slower. The
-cheapest pipeline that moves the run is the backend at `-O1`: 25% off the run
-for 2.6 times the codegen. At today's ratios that is about +0.007 on the
-development side from `dev run speed` against about -0.017 from `dev
-codegen`, whose satiation is 0.5. Plain `-O1` is worse, at -0.025. Under the
-weights as written the dev tier stays at `-O0`.
-
 ## 2026-11-12 — gavel: senro ships as releases
 
 Asked whether every senro change was on the site, the audit found the guides
@@ -1197,3 +1169,27 @@ lands on 6,043,401. The decoder is written in 72 more lines:
 The other programs together come to `emitted_other_lines` 186,469,
 `emitted_other_calls` 22,382 and `emitted_other_branches` 19,908. The score
 rises.
+
+## 2026-12-22 — three ratchet rows watch code that runs again
+
+Three rows of the nightly ratchet had stayed green under their mutations since
+the nightly began finishing (#2577). Each named a gate that no longer runs what
+the mutation breaks.
+
+- `the_whole_module_searched_for_the_closure_jump` and
+  `a_narrowing_that_searches_by_the_word` break the tail-call narrowing, and
+  were read by the browser's compile row. The tab has not narrowed its module
+  since 2026-10-24. The native build still does, so `emit_instructions` is
+  their witness now. In this container the first moves it from 5,636,302 to
+  5,703,484.
+- The second mutation undid one of the narrowing's three byte searches, and
+  that one is worth nothing on its own: 308 instructions fewer without it. It
+  undoes all three now, which costs 29,713.
+- `a_playground_reading_high_pointers_as_negative` breaks how the page reads
+  an answer from the engine's memory. The site's smoke test asked by running a
+  program, and a program's output comes from the runtime's own memory since the
+  tab began running compiled modules. The test calls the interpreter by name,
+  which is what a browser without wasm tail calls runs, and the mutation throws
+  the RangeError it is named for.
+
+No row of any golden moves.
