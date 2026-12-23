@@ -49,7 +49,7 @@ fn total source n acc
   total source (n - 1) (acc + size_of (json/decode source))
 
 # Text that is not JSON writes nothing.
-fn size_of none
+fn size_of _:json/parse_failure
   0
 
 fn size_of doc

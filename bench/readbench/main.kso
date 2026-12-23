@@ -1,4 +1,4 @@
+import "../../scripts/needed"
 import "./readbench"
-import "std/os"
 
-os/read_file! "bench/large.json" .> go
+needed/text "bench/large.json" .> go

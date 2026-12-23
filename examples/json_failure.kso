@@ -1,0 +1,12 @@
+import "std/json"
+
+# Text that is not json answers a `json/parse_failure`, a value like any other.
+# An arm that names it reads where the decoder stopped and why.
+fn told f:json/parse_failure
+  "failed at {f.position}: {f.reason}"
+
+fn told v
+  "decoded {v}"
+
+print (told (json/decode "[1, 2"))
+print (told (json/decode "[1, 2]"))

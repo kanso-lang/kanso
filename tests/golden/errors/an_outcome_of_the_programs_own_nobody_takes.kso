@@ -1,0 +1,45 @@
+# A type some function answers beside another kind of value is an outcome, and
+# whoever is handed one says what it does with it. A field the outcome has is
+# read without asking, and an arm above takes it from the arm below.
+import "std/os"
+
+type closed
+  at
+
+type withdrawn
+
+type bid
+  amount
+
+fn latest 0
+  closed 9
+
+fn latest 1
+  withdrawn
+
+fn latest n
+  bid n
+
+fn doubled b
+  b.amount * 2
+
+fn shown (closed at)
+  "closed at {at}"
+
+fn shown b
+  "{b.amount}"
+
+fn hour (closed at)
+  at
+
+fn hour _:withdrawn
+  0
+
+fn hour b
+  b.amount
+
+fn told day
+  won = latest day
+  "{won.amount} {doubled won} {shown won} {hour won}"
+
+pub play = os/args .> (a -> print (told (length a)))

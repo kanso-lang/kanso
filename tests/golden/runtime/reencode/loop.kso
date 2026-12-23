@@ -3,7 +3,7 @@ import "std/json"
 pub doc = "[[1,2],[3],[4.5,true,null]]"
 
 # a decode can fail, so its answer is dispatched on before it is encoded
-pub fn start (err e) _
+pub fn start e:json/parse_failure _
   print "failed: {e}"
 
 pub fn start v m

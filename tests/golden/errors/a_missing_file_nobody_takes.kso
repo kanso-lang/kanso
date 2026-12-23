@@ -1,0 +1,33 @@
+# `os/read_file` answers the text or a `file_not_found`, and each of these
+# hands its answer to something that takes only the text: an operator, a
+# builtin, a function with no arm for it, and one whose body does arithmetic on
+# it. `taken` has the arm and `same` hands back whatever it is given, so
+# neither is refused, and neither is `same 3 + 1`: one caller's missing file is
+# not everybody's.
+import "std/os"
+import "std/text"
+
+fn taken _:os/file_not_found
+  0
+
+fn taken text
+  length text
+
+fn same x
+  x
+
+fn next n
+  n + 1
+
+fn onward n
+  next n
+
+fn only s:string
+  s
+
+fn seen t
+  "{taken t} {same t} {same 3 + 1}"
+
+pub play =
+  read = os/read_file "a"
+  read .> (t -> print "{t + 1} {only t} {onward t} {text/chars t} {seen t}")

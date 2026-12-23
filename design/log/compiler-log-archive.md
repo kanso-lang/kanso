@@ -118040,3 +118040,129 @@ exactly their goldens. The rows are copied from the job log and the ten
 measured-on lines name 8.12. The welfare floor is re-based by the rise the
 revision gives, as a measurement of outside state (#2017), and its history
 says so.
+
+## 2026-11-12 — the book gains a chapter on derivations, with senro as its case study
+
+Clay asked whether derivations had solid documentation. The book had one
+section in the modules chapter: a routing example and three dense paragraphs.
+Chapter 16, "conventions at compile time", is now the home. It builds a
+command registry from nothing (`docs/book/samples/derive`, run and refused
+by book_check), lists everything a derivation is handed and the five
+declarations it may answer, states the rules it runs under, and reads four of
+senro's derivations (routes, links and aliases through calls, records from
+the schema, templates, job names) from senro's own source. A last section sets
+it beside Haskell's deriving and Template Haskell, Rust's derive and
+procedural macros, F# type providers and Zig's comptime. The modules chapter
+keeps its example and points to the new chapter, so the details have one
+home.
+
+The senro excerpts are titled `senro/<path>`, which no file in this
+repository holds, so book_quotes leaves them alone. senro_quotes now reads
+`docs/book/derive.html` as well as `docs/senro`, checking only its `senro/`
+panels against the pinned senro commit. Watched red with one word changed in
+the `fn refused` excerpt, which it named by page and title.
+
+The idea's origin is the #2186 ruling, 2026-10-28: Clay asked for "some
+language construct that can allow you to do compile time mapping" so that
+senro could place routes and tables by name and the compiler could check the
+result.
+
+## 2026-11-13 — senro 0.3.0: association readers take the session and are named for the key
+
+Clay asked on #2497 for `has_many`-style associations that read naturally,
+with `has_one` apart from `has_many` and room for legacy names (`owner_id`
+holding a user). The committee's first reading named the readers
+`user/posts` and `post/owner`. That puts a reader in the module that does
+not hold its rows, so each model module would import the other, and kanso
+refuses an import cycle. The decision, recorded on the issue, keeps each
+reader in the module whose rows it answers and names it for the key's
+column without `_id`.
+
+senro#145 builds it, and senro tagged v0.3.0 at its merge. A reader takes
+the session alone, which already names the viewer: `page/of_note db note`.
+`notes.author_id → writers` gives `note/of_author db writer` and
+`writer/author_of_note db note`; the parent's reader names the column
+whenever the column is not named for the parent, so two keys to one table
+read apart with nothing declared. A key column with a unique index answers
+one row or none, as Rails' `has_one`: `cover/of_note db note`. senro's
+`spec/db/associated` pins all of these on both engines against Postgres.
+
+The site pins senro 0.3.0. The models guide teaches the new names and quotes
+the extended spec, and the migrations guide quotes its migrations.
+Declarations for keys the schema cannot describe wait for an app that needs
+one.
+
+## 2026-11-13 — a lambda's body may span lines
+
+Clay, on #2498: "taking an indented body shouldn't be a special function for
+it/context/etc. it's just a standard thing ... and the body would have to be a
+lambda." Until now a lambda's body was one expression, and lines indented
+under `(x ->` were read as continuation lines of that expression, so a binding
+among them was refused as a needless continuation. #2498 had made `it "…"` and
+`context "…"` block headers to get round that. The committee's decision on
+#2495 was to make the body general instead, and this entry builds it.
+
+A lambda whose `->` ends its line takes the lines indented under it as its
+body. The lexer folds them into one `Tok::Body` token on the opening line, and
+the parser reads that token as an `Expr::Block`, the node an `if` block already
+uses, so every pass and both engines run it the way they run a `fn` body:
+bindings, then the answer. A `)` that starts a line at the opening line's
+indent closes the lambda, and the rest of that line continues the statement,
+so `))` and `) .> …` both work. Bodies nest.
+
+A block lambda may also be an element of a list that spans lines, which is
+how a spec file writes `it "…" (s ->` among the items of a `describe`. The
+list gatherer reads raw lines before there are any `Line`s to fold, so it
+lexes the body lines as a file of their own, moved left to the margin, and
+moves their spans back. A body there holds anything a body at the top level
+holds; `a_lambda_body_in_a_list` nests one block lambda inside another and
+puts a comment in the outer one. A body line shallower than two spaces under
+its element is refused with its own error golden.
+
+Three refusals, each with an error golden. An arrow that ends its line with
+nothing indented under it, and a body that is not closed by a `)` at the
+opening indent, are syntax errors. A body of one line that would fit on one
+line with its head and close is refused as formatting, for the same reason a
+short list may not span lines; a comment or blank line inside the body keeps
+the spanning form. The micro golden `a_lambda_body_spans_lines` runs a block
+lambda and a nested one on every engine, and the values chapter teaches the
+form with `long_lambda.kso`.
+
+Building it turned up an older bug. The lexer dropped a comment line only on
+the path for top-level lines, so a comment among the lines of an `if` block
+reached the parser as an empty line and was refused as "expected an
+expression". It now drops a comment wherever an indented line is read. The
+micro golden `a_comment_among_block_lines` puts a comment in an `if` block and
+in a lambda's body; on main it fails at the first.
+
+The lexer and parser grew, and four rows rose with them, all read from CI:
+compile_instructions 22,780,737 -> 22,843,804, entry_instructions
+119,985,418 -> 120,154,980, library_instructions 64,031,825 -> 64,189,750,
+and browser_compile_instructions 412,766,768 -> 412,895,722. The front end
+now looks at the last token of every line and every list element for an
+arrow, which is where the extra work goes; no corpus file holds a block
+lambda yet. No runtime, emitted or codegen row moved. The welfare floor
+drops by that cost, 95.39101637 -> 95.39075120, under the language
+exception. Open: #2498 is rewritten on this, with `it`
+and `context` as ordinary calls taking block lambdas, once Clay says whether a
+context may restate a value that setup above it reads.
+
+## 2026-11-18 — src/main.rs in four files
+
+`src/main.rs` had reached 3,011 lines, holding three groups of functions that
+call each other only at their edges (#2502). Each now has its own file under
+`src/main/`, beside `tail_calls.rs`: `toolchain.rs` probes the host's clang
+and linkers and builds padded temp-path names, `clang.rs` drives the two build
+tiers and caches the runtime objects they link, and `execute.rs` runs a built
+program for `kanso run` and `kanso play`. `main.rs` keeps argument parsing,
+the REPL, `build`, `test` and the dispatch, in 1,184 lines.
+
+The files are read with `include!`, as `tail_calls.rs` has been since
+kanso#1848, so every item stays in the binary's root module in its old order.
+Each test module moved with the code it covers. Two things changed besides
+location. The hot unit's recipe digest, `HOT_RECIPE`, now digests
+`clang.rs`, which holds `hot_source_of`, where it used to digest all of
+`main.rs`. Six specs read the binary's source as text, so they now read
+`main.rs` and every file under `src/main/` through `tests/support/driver.rs`.
+Each scanning spec went red on a line planted in `execute.rs`. Ten ratchet
+mutations point at the file that now holds their line.

@@ -7,7 +7,13 @@ import "std/os"
 # which is the dev-sha discipline made structural. `only` names the one pin to
 # walk, and "" walks them all.
 pub fn updating dir only
-  os/read_file! "{dir}/hako.lock" .> (text -> opened dir only (parse text))
+  os/read_file "{dir}/hako.lock" .> (text -> locked dir only text)
+
+fn locked _ _ _:os/file_not_found
+  refused unlocked
+
+fn locked dir only text
+  opened dir only (parse text)
 
 fn opened dir only pins
   nothing_pinned = refused "hako.lock pins nothing — run `kanso install` first"
@@ -98,6 +104,8 @@ fn written dir lines moved held
   still = "every hako is already at its highest release\n{left}"
   report = if (moved == "") still "updated:\n{moved}{left}"
   os/write_file "{dir}/hako.lock" lines .> (_ -> io/write report)
+
+unlocked = "there is no hako.lock here — run `kanso install`"
 
 fn refused why
   io/write_err "error: {why}\n" .> (_ -> os/exit 2)

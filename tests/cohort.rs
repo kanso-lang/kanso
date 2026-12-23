@@ -5,37 +5,14 @@ use std::process::Command;
 /// at the pop. Watched red (cohort_frees=0) with the yield tracking
 /// stashed.
 ///
-/// Two cohorts, and until the yield was carried per declaration this read
-/// one. The single was the READ — `os/read_file!` is a qualified call
-/// crossing down into `os` with a string argument, which is the license — and
-/// the decode this test is named for was not licensed at all: `desc_yield`
-/// answered the bound `source` with the top set, so `text` was heapish and
-/// the license refused. The comment above claimed the decode and the
-/// measurement was the read.
-///
-/// The two are told apart by what they evacuate, which is why `evac_bytes` is
-/// pinned beside the count. The read's cohort copied 432 bytes; the decode's
-/// copies the decoded string twice, into the side buffer and back. A program
-/// whose source is a plain `io/stdin` on both arms — always a string, so
-/// always licensed — reads `cohort_frees=1` with `evac_bytes=400144`, which
-/// is the decode's alone. Since 2026-09-07 every constant freezes, and the
-/// freeze's copies are evacuations too: the pin carries 272 bytes of frozen
-/// constants over the 400,496 the two cohorts copy, watched red at the old
-/// value the day the widening landed. Since 2026-10-10 a string literal is
-/// allocated in constant storage the carry knows is permanent, so 96 of those
-/// bytes are no longer copied and the pin reads 800,672. Since 2026-10-16
-/// `os/read_file!` hands its effect back inside a second description that
-/// holds the caller's line (#1975), and the cohort copies that description
-/// and its closure too: 800,768. Since 2026-10-19 the description holds the
-/// line itself and no closure is built, so the closure's 48 bytes go: 800,720.
-///
-/// The input doubled to 400,000 escapes on 2026-09-24. An oversize allocation
-/// stopped stranding the block before it that day, so the read's 1.2 MB left
-/// the decode room it had been denied, and at 200,000 the decode grew less
-/// than the half a block the cohort waits for: one cohort, evac_bytes=704 and
-/// a peak a block lower. At 400,000 the decode's garbage crosses the
-/// threshold again and the pin reads what it was written to read, the decoded
-/// string copied twice.
+/// Two cohorts: the read, a qualified call crossing down into `os` with a
+/// string argument, and the decode, which stands under a
+/// `_:os/file_not_found` arm. The arm is why its text is a string. Until
+/// 2026-12-23 every arm of a group was compiled with what the whole group is
+/// handed, a string or that record here, and the decode was not licensed
+/// (#2585). `evac_bytes` tells the two apart: without the decode's cohort it
+/// reads 608, and the decode's copies the decoded string twice, into the side
+/// buffer and back.
 ///
 /// The input is written here rather than committed, because what this needs
 /// is a large text with a small tree and that runs to a megabyte — six times
@@ -64,8 +41,30 @@ fn a_bound_branch_chosen_pipe_still_fires_the_cohort() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(stdout, "held 400000\n", "stdout mismatch: {stderr}");
     assert!(stderr.contains("cohort_frees=2"), "a cohort never fired: {stderr}");
-    assert!(stderr.contains("evac_bytes=800720"), "the decode's cohort kept its region: {stderr}");
+    assert!(stderr.contains("evac_bytes=800672"), "the decode's cohort kept its region: {stderr}");
     assert!(output.status.success());
+}
+
+/// `effect x` hands on what `x` is, so a chain with one on a branch still
+/// proves the decode's text. Until 2026-12-23 it could have been anything, and
+/// `cohort_frees` read 0 here (#2585).
+#[test]
+fn a_box_made_by_hand_keeps_its_cohort() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/cohort");
+    let input = std::env::temp_dir().join(format!("kanso-boxed-{}.json", std::process::id()));
+    std::fs::write(&input, format!("\"{}\"", "\\u0041".repeat(400_000))).expect("it writes");
+    let output = Command::new(env!("CARGO_BIN_EXE_kanso"))
+        .args(["play", "cohort_boxed.kso"])
+        .env("KANSO_COUNTERS", "1")
+        .current_dir(dir)
+        .stdin(std::fs::File::open(&input).expect("the input reads"))
+        .output()
+        .expect("kanso binary runs");
+    let _ = std::fs::remove_file(&input);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "held 400000\n", "{stderr}");
+    assert!(stderr.contains("cohort_frees=1"), "the decode kept its garbage: {stderr}");
+    assert!(stderr.contains("evac_bytes=800288"), "another cohort fired: {stderr}");
 }
 
 /// The survivor-ratio guard's pin: a qualified utf8 over sliced bytes

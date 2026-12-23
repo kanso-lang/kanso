@@ -151,19 +151,22 @@ mochi 250</code></pre>
 
 <div class="code-panel">
   <div class="code-panel-title">lines.kso</div>
-  <pre><code>import "std/list"
-import "std/os"
-import "std/text"
+  <pre><code><span class="k">import</span> <span class="s">"std/list"</span>
+<span class="k">import</span> <span class="s">"std/os"</span>
+<span class="k">import</span> <span class="s">"std/text"</span>
 
-fn priced line
-  parts = text/split line " "
-  "{parts[1]} costs {parts[2]}"
+<span class="k">fn</span> <span class="f">priced</span> line
+  parts <span class="o">=</span> <span class="f">text/split</span> line <span class="s">" "</span>
+  <span class="s">"<span class="i">{parts[1]}</span> costs <span class="i">{parts[2]}</span>"</span>
 
-fn report body
-  lines = list/reject (text/split body "\n") (l -&gt; l == "")
-  text/join (list/to_list (list/map lines priced)) "\n"
+<span class="k">fn</span> <span class="f">report</span> (<span class="f">file_not_found</span> path)
+  <span class="s">"<span class="i">{path}</span> is not there"</span>
 
-os/read_file! "menu.txt" .&gt; report .&gt; print</code></pre>
+<span class="k">fn</span> <span class="f">report</span> body
+  lines <span class="o">=</span> <span class="f">list/reject</span> (<span class="f">text/split</span> body <span class="s">"\n"</span>) (l <span class="o">-&gt;</span> l <span class="o">==</span> <span class="s">""</span>)
+  <span class="f">text/join</span> (<span class="f">list/to_list</span> (<span class="f">list/map</span> lines priced)) <span class="s">"\n"</span>
+
+<span class="f">os/read_file</span> <span class="s">"menu.txt"</span> <span class="o">.&gt;</span> <span class="f">report</span> <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play lines.kso</div>
     <pre><code>dango costs 350
@@ -174,7 +177,7 @@ mochi costs 250</code></pre>
 
 <h3>decode json from a file</h3>
 
-<p><code>json/decode!</code> insists the text is json and answers the decoded value; an object becomes a map. chapter 13 builds this decoder.</p>
+<p><code>json/decode</code> answers the decoded value, and an object becomes a map. text that is not json answers a <code>json/parse_failure</code>, which has an arm of its own. chapter 13 builds this decoder.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">order.json</div>
@@ -183,20 +186,29 @@ mochi costs 250</code></pre>
 
 <div class="code-panel">
   <div class="code-panel-title">order.kso</div>
-  <pre><code>import "std/json"
-import "std/os"
+  <pre><code><span class="k">import</span> <span class="s">"std/json"</span>
+<span class="k">import</span> <span class="s">"std/os"</span>
 
-fn described order
-  "{order["dish"]} for {order["price"]}, tagged {order["tags"]}"
+<span class="k">fn</span> <span class="f">report</span> (<span class="f">file_not_found</span> path)
+  <span class="s">"<span class="i">{path}</span> is not there"</span>
 
-os/read_file! "order.json" .&gt; json/decode! .&gt; described .&gt; print</code></pre>
+<span class="k">fn</span> <span class="f">report</span> text
+  <span class="f">described</span> (<span class="f">json/decode</span> text)
+
+<span class="k">fn</span> <span class="f">described</span> f:json/parse_failure
+  <span class="s">"not json at byte <span class="i">{f.position}</span>: <span class="i">{f.reason}</span>"</span>
+
+<span class="k">fn</span> <span class="f">described</span> order
+  <span class="s">"<span class="i">{order[</span>"</span>dish<span class="s">"]} for <span class="i">{order[</span>"</span>price<span class="s">"]}, tagged <span class="i">{order[</span>"</span>tags<span class="s">"]}"</span>
+
+<span class="f">os/read_file</span> <span class="s">"order.json"</span> <span class="o">.&gt;</span> <span class="f">report</span> <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play order.kso</div>
     <pre><code>ramen for 1200, tagged ["hot" "noodles"]</code></pre>
   </div>
 </div>
 
-<p>when the text is not json, the failure says where the decoder stopped and rides to the endpoint like any other err. to handle it instead, use <code>json/decode</code>, which answers <code>none</code> for text that is not json.</p>
+<p>when the text is not json, the failure says where the decoder stopped and why.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">broken.json</div>
@@ -205,18 +217,25 @@ os/read_file! "order.json" .&gt; json/decode! .&gt; described .&gt; print</code>
 
 <div class="code-panel">
   <div class="code-panel-title">broken_json.kso</div>
-  <pre><code>import "std/json"
-import "std/os"
+  <pre><code><span class="k">import</span> <span class="s">"std/json"</span>
+<span class="k">import</span> <span class="s">"std/os"</span>
 
-fn described order
-  "{order["dish"]} for {order["price"]}, tagged {order["tags"]}"
+<span class="k">fn</span> <span class="f">report</span> (<span class="f">file_not_found</span> path)
+  <span class="s">"<span class="i">{path}</span> is not there"</span>
 
-os/read_file! "broken.json" .&gt; json/decode! .&gt; described .&gt; print</code></pre>
+<span class="k">fn</span> <span class="f">report</span> text
+  <span class="f">described</span> (<span class="f">json/decode</span> text)
+
+<span class="k">fn</span> <span class="f">described</span> f:json/parse_failure
+  <span class="s">"not json at byte <span class="i">{f.position}</span>: <span class="i">{f.reason}</span>"</span>
+
+<span class="k">fn</span> <span class="f">described</span> order
+  <span class="s">"<span class="i">{order[</span>"</span>dish<span class="s">"]} for <span class="i">{order[</span>"</span>price<span class="s">"]}, tagged <span class="i">{order[</span>"</span>tags<span class="s">"]}"</span>
+
+<span class="f">os/read_file</span> <span class="s">"broken.json"</span> <span class="o">.&gt;</span> <span class="f">report</span> <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play broken_json.kso</div>
-    <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the executor: json/parse_failure 10 "unexpected character `r`"
-  born in the entry at broken_json.kso:7
-  passed through json/finish ← json/obj_value</code></pre>
+    <pre><code>not json at byte 10: unexpected character `r`</code></pre>
   </div>
 </div>
 

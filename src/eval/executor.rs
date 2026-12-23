@@ -863,10 +863,9 @@ pub fn line_text(mut raw: Vec<u8>) -> Result<String, String> {
 /// A path that is not there, or that runs through a file, answers `None`:
 /// the two errnos native reads as absence.
 pub fn modified_millis(path: &str) -> Result<Option<i64>, String> {
-    use std::io::ErrorKind::{NotADirectory, NotFound};
     let meta = match std::fs::metadata(path) {
         Ok(meta) => meta,
-        Err(why) if matches!(why.kind(), NotFound | NotADirectory) => return Ok(None),
+        Err(why) if absent(&why) => return Ok(None),
         Err(_) => return Err(format!("cannot read {path}: unreadable")),
     };
     let at = meta.modified().map_err(|_| format!("cannot read {path}: unreadable"))?;
@@ -876,13 +875,18 @@ pub fn modified_millis(path: &str) -> Result<Option<i64>, String> {
     }))
 }
 
+/// A path whose parent is a file is not there either.
+fn absent(why: &std::io::Error) -> bool {
+    matches!(why.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory)
+}
+
 /// The other reader (ruled 2026-08-29): the same three answers as
 /// `read_file_text`, with no test of what the bytes are. There is no
 /// `InvalidData` arm because there is nothing the bytes can fail to be.
 pub fn read_file_bytes(path: &str) -> Result<Option<Vec<u8>>, String> {
     match std::fs::read(path) {
         Ok(raw) => Ok(Some(raw)),
-        Err(why) if why.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(why) if absent(&why) => Ok(None),
         Err(_) => Err(format!("cannot read {path}: unreadable")),
     }
 }
@@ -896,7 +900,7 @@ pub fn read_file_text(path: &str) -> Result<Option<String>, String> {
         // `None` here and `file_not_found` in the language. Every other kind
         // stays a failure, because none of them is part of reading's ordinary
         // vocabulary.
-        Err(why) if why.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(why) if absent(&why) => Ok(None),
         // A file that is THERE and READABLE and simply is not text was being
         // reported as absent, because the reason was thrown away. `kanso.wasm`
         // is the example that found it: the interpreter said the file did not

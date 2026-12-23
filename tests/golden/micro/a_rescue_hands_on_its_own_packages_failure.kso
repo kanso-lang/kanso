@@ -33,7 +33,7 @@ far = text/to_bytes [999] .? (e -> "claimed {e.reason}")
 # The boxed reason is not printed: the playground has no filesystem and
 # says so in its own words, and what this line pins is that a foreign
 # boxed failure enters the callback at all.
-far_boxed = os/read_file! "no_such_file" .? (_ -> "claimed")
+far_boxed = os/list_dir "no_such_dir" .? (_ -> "claimed")
 
 pub play = print "own: {testing/when_failed own still}"
   .> (_ -> print "far: {far}")

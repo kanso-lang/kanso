@@ -1,3 +1,4 @@
+import "../needed"
 import "std/list"
 import "std/os"
 import "std/text"
@@ -78,7 +79,7 @@ fn keys_made d at acc
   public = ["ec" "-in" pem "-pubout" "-outform" "DER" "-out" public_file]
   os/run "openssl" generated
     .> (_ -> os/run "openssl" public)
-    .> (_ -> os/read_bytes public_file)
+    .> (_ -> needed/bytes public_file)
     .> (b -> keys_made d (at + 1) (push acc (key_of pem (list/to_list b))))
 
 fn key_of pem b
@@ -115,7 +116,7 @@ fn signed d k message
   sig = "{d}/signature"
   os/write_file file (text/to_bytes message)
     .> (_ -> os/run "openssl" ["dgst" "-sha256" "-sign" k.pem "-out" sig file])
-    .> (_ -> os/read_bytes sig)
+    .> (_ -> needed/bytes sig)
     .> (s -> effect (case k.x k.y message (list/to_list s)))
 
 fn changed ks r c

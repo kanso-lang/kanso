@@ -7,7 +7,13 @@ import "std/json"
 # takes, a byte it refuses, and the end of the input. A refusal prints its
 # reason and the position it names, which counts the blanks it walked past.
 fn read doc
-  json/decode! doc .? (e -> "{e.reason.reason} at {e.reason.position}") .> print
+  shown (json/decode doc)
+
+fn shown f:json/parse_failure
+  print "{f.reason} at {f.position}"
+
+fn shown v
+  print "{v}"
 
 pub play = read "[ \t]"
   .> (_ -> read "[\n 1]")

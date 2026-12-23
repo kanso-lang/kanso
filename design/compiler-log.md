@@ -20,132 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-12 — the book gains a chapter on derivations, with senro as its case study
-
-Clay asked whether derivations had solid documentation. The book had one
-section in the modules chapter: a routing example and three dense paragraphs.
-Chapter 16, "conventions at compile time", is now the home. It builds a
-command registry from nothing (`docs/book/samples/derive`, run and refused
-by book_check), lists everything a derivation is handed and the five
-declarations it may answer, states the rules it runs under, and reads four of
-senro's derivations (routes, links and aliases through calls, records from
-the schema, templates, job names) from senro's own source. A last section sets
-it beside Haskell's deriving and Template Haskell, Rust's derive and
-procedural macros, F# type providers and Zig's comptime. The modules chapter
-keeps its example and points to the new chapter, so the details have one
-home.
-
-The senro excerpts are titled `senro/<path>`, which no file in this
-repository holds, so book_quotes leaves them alone. senro_quotes now reads
-`docs/book/derive.html` as well as `docs/senro`, checking only its `senro/`
-panels against the pinned senro commit. Watched red with one word changed in
-the `fn refused` excerpt, which it named by page and title.
-
-The idea's origin is the #2186 ruling, 2026-10-28: Clay asked for "some
-language construct that can allow you to do compile time mapping" so that
-senro could place routes and tables by name and the compiler could check the
-result.
-
-## 2026-11-13 — senro 0.3.0: association readers take the session and are named for the key
-
-Clay asked on #2497 for `has_many`-style associations that read naturally,
-with `has_one` apart from `has_many` and room for legacy names (`owner_id`
-holding a user). The committee's first reading named the readers
-`user/posts` and `post/owner`. That puts a reader in the module that does
-not hold its rows, so each model module would import the other, and kanso
-refuses an import cycle. The decision, recorded on the issue, keeps each
-reader in the module whose rows it answers and names it for the key's
-column without `_id`.
-
-senro#145 builds it, and senro tagged v0.3.0 at its merge. A reader takes
-the session alone, which already names the viewer: `page/of_note db note`.
-`notes.author_id → writers` gives `note/of_author db writer` and
-`writer/author_of_note db note`; the parent's reader names the column
-whenever the column is not named for the parent, so two keys to one table
-read apart with nothing declared. A key column with a unique index answers
-one row or none, as Rails' `has_one`: `cover/of_note db note`. senro's
-`spec/db/associated` pins all of these on both engines against Postgres.
-
-The site pins senro 0.3.0. The models guide teaches the new names and quotes
-the extended spec, and the migrations guide quotes its migrations.
-Declarations for keys the schema cannot describe wait for an app that needs
-one.
-
-## 2026-11-13 — a lambda's body may span lines
-
-Clay, on #2498: "taking an indented body shouldn't be a special function for
-it/context/etc. it's just a standard thing ... and the body would have to be a
-lambda." Until now a lambda's body was one expression, and lines indented
-under `(x ->` were read as continuation lines of that expression, so a binding
-among them was refused as a needless continuation. #2498 had made `it "…"` and
-`context "…"` block headers to get round that. The committee's decision on
-#2495 was to make the body general instead, and this entry builds it.
-
-A lambda whose `->` ends its line takes the lines indented under it as its
-body. The lexer folds them into one `Tok::Body` token on the opening line, and
-the parser reads that token as an `Expr::Block`, the node an `if` block already
-uses, so every pass and both engines run it the way they run a `fn` body:
-bindings, then the answer. A `)` that starts a line at the opening line's
-indent closes the lambda, and the rest of that line continues the statement,
-so `))` and `) .> …` both work. Bodies nest.
-
-A block lambda may also be an element of a list that spans lines, which is
-how a spec file writes `it "…" (s ->` among the items of a `describe`. The
-list gatherer reads raw lines before there are any `Line`s to fold, so it
-lexes the body lines as a file of their own, moved left to the margin, and
-moves their spans back. A body there holds anything a body at the top level
-holds; `a_lambda_body_in_a_list` nests one block lambda inside another and
-puts a comment in the outer one. A body line shallower than two spaces under
-its element is refused with its own error golden.
-
-Three refusals, each with an error golden. An arrow that ends its line with
-nothing indented under it, and a body that is not closed by a `)` at the
-opening indent, are syntax errors. A body of one line that would fit on one
-line with its head and close is refused as formatting, for the same reason a
-short list may not span lines; a comment or blank line inside the body keeps
-the spanning form. The micro golden `a_lambda_body_spans_lines` runs a block
-lambda and a nested one on every engine, and the values chapter teaches the
-form with `long_lambda.kso`.
-
-Building it turned up an older bug. The lexer dropped a comment line only on
-the path for top-level lines, so a comment among the lines of an `if` block
-reached the parser as an empty line and was refused as "expected an
-expression". It now drops a comment wherever an indented line is read. The
-micro golden `a_comment_among_block_lines` puts a comment in an `if` block and
-in a lambda's body; on main it fails at the first.
-
-The lexer and parser grew, and four rows rose with them, all read from CI:
-compile_instructions 22,780,737 -> 22,843,804, entry_instructions
-119,985,418 -> 120,154,980, library_instructions 64,031,825 -> 64,189,750,
-and browser_compile_instructions 412,766,768 -> 412,895,722. The front end
-now looks at the last token of every line and every list element for an
-arrow, which is where the extra work goes; no corpus file holds a block
-lambda yet. No runtime, emitted or codegen row moved. The welfare floor
-drops by that cost, 95.39101637 -> 95.39075120, under the language
-exception. Open: #2498 is rewritten on this, with `it`
-and `context` as ordinary calls taking block lambdas, once Clay says whether a
-context may restate a value that setup above it reads.
-
-## 2026-11-18 — src/main.rs in four files
-
-`src/main.rs` had reached 3,011 lines, holding three groups of functions that
-call each other only at their edges (#2502). Each now has its own file under
-`src/main/`, beside `tail_calls.rs`: `toolchain.rs` probes the host's clang
-and linkers and builds padded temp-path names, `clang.rs` drives the two build
-tiers and caches the runtime objects they link, and `execute.rs` runs a built
-program for `kanso run` and `kanso play`. `main.rs` keeps argument parsing,
-the REPL, `build`, `test` and the dispatch, in 1,184 lines.
-
-The files are read with `include!`, as `tail_calls.rs` has been since
-kanso#1848, so every item stays in the binary's root module in its old order.
-Each test module moved with the code it covers. Two things changed besides
-location. The hot unit's recipe digest, `HOT_RECIPE`, now digests
-`clang.rs`, which holds `hot_source_of`, where it used to digest all of
-`main.rs`. Six specs read the binary's source as text, so they now read
-`main.rs` and every file under `src/main/` through `tests/support/driver.rs`.
-Each scanning spec went red on a line planted in `execute.rs`. Ten ratchet
-mutations point at the file that now holds their line.
-
 ## 2026-11-18 — the runner image is pinned to ubuntu-24.04
 
 The cost-goldens job on kanso#2503, two sentences of page prose, refused every
@@ -1233,3 +1107,291 @@ benchmark moves.
 The refusal of an outcome nobody handles (#2580) found it: senro's
 `migrations_of` is written this way, and the check asked for an arm that is
 there.
+
+## 2026-12-23 — an outcome of the program's own is handled, or it does not compile
+
+The last part of #2580. `os/read_file` answers a string or a
+`file_not_found`, and nothing asked what became of the second:
+`os/read_file "notes.txt" .> (t -> print (length (text/chars t)))` checked
+clean and stopped at run time saying "chars takes a string". Inference had one
+bit for every record, so a value that had been past a `file_not_found` arm
+still read as a string or a record, and a check on it would have refused the
+programs that do handle the file.
+
+A type some declaration answers beside another kind of value is an outcome,
+and each now has a bit of its own. An arm that names one, or a type above it,
+or a typeset it belongs to, takes that bit from the arms below, so what a
+handled outcome leaves behind is only the rest (#2575). Where one still
+arrives at an operator, at a builtin that takes no record, at a field it does
+not have, or at a function with no arm for it, the program is refused: "this
+can be a `os/file_not_found` and `text/chars` has no arm for it".
+
+A bare name takes an outcome, unlike a `none` or a `divide_by_zero`, because
+storing a record or handing it on is ordinary. What the body does with the
+name decides. `fn shout t` over `"{t}!"` is left alone, and over `length t` it
+is refused, at the call that handed it the outcome. A parameter joins the
+values of every caller, so the outcome is held against each call and never
+carried into the body, where one caller's missing file would be read as
+everybody's.
+
+A value nothing is known about is not asked: what comes out of a list or a map,
+a function's argument with no caller in sight, a field two unrelated types
+share. There is room for 103 outcomes. The largest program here has 47 among
+its 675 types, and one past the last bit is read as a plain record, which
+refuses less.
+
+A lazy sequence held by a name is caught by the same question. It had been
+refused only where the call was written out, and `length seq` two lines later
+stopped at run time. The message says what it said there, that a lazy sequence
+becomes a list with `list/to_list`.
+
+**What it found.** senro's page of assets answered a request for a file that
+was not there with a run-time error where it now answers 404. senro's
+generator stopped the same way when the directory it copies from had no such
+file, and says which file is missing (senro#206). `std/regexp` had a parsed
+class reach a step that knew only compiled ones, and a pattern's flags shared
+a type with its parse. Four scripts, a benchmark's build test and one fixture
+read a file with no thought for its absence.
+
+A program that declares a function under the name of one of std/list's types,
+such as `bounded`, had the type read in place of its function. Asking about
+types by name showed it, and the function is what the name means now.
+
+`errors/a_missing_file_nobody_takes`,
+`errors/an_outcome_of_the_programs_own_nobody_takes`,
+`errors/a_lazy_sequence_held_by_name` and `micro/an_outcome_an_arm_takes` pin
+what is refused and what is not. The ratchet's
+`an_outcome_reaches_past_its_arm` forgets what an arm took, and the last of
+those goes red.
+
+**Rows.** Following what each body does with a name costs the front end about
+5% on small programs and more on large ones: `compile_instructions` rises by
+1,268,009 to 24,510,551, `entry_instructions` by 8,464,322 to 129,440,426,
+`library_instructions` by 4,364,592 to 69,013,970, `emit_instructions` by
+63,495 to 5,727,711 and `browser_compile_instructions` by 11,325,186 to
+428,348,656. A set of what a value may be is 16 bytes where it was 8, and
+`compile_peak_bytes` rises to 584,158. `compile_allocs` lands on
+13,959, `browser_compile_peak_bytes` on 1,001,184, `front_end_visits` on
+6,913 and `module_visits` on 5,179.
+
+A string that has passed a `file_not_found` arm is known to be a string where
+a function has one arm to give it, and more is freed and shared for it. The
+run program frees one more block it had handed up (`run_ten_blocks` 1) and
+copies a little more to do so: `run_evac_allocs` 2,815, `run_evac_bytes`
+4,631,776, `run_survive_slots` 4,807, `run_allocs` 2,573,635 and
+`run_alloc_bytes` 269,478,819. Its instructions rise by 343,146 to
+1,059,022,495 (`work_runbench`), and by 119,587 to 3,050,277,157 at the dev
+tier. `interp_instructions` rises by 446,296 to 741,787,315. The regular
+expressions' new arms are the emitted rows: `emitted_other_defines` 2,423,
+`emitted_other_calls` 22,396, `emitted_other_branches` 19,919,
+`emitted_other_lines` 186,701 and `text` 6,055,342.
+
+The book's second `wordfreq` shows both sides of that. On its 12.7 KB text the
+allocations go from 3,307 to 8,511, because the words are copied out of what
+`words` built so that it can be freed, and the run costs 15% more
+instructions. On 1.27 MB the peak falls from 244 MB to 154 MB.
+
+#2573 and the rest of #2570 were the other rulings open. This came first
+because #2570 takes the failure channel away, and the check is what takes over
+from it.
+
+## 2026-12-23 — a file that is not there is always an answer, and its text keeps its type
+
+`os/read_file!` and `os/read_bytes!` are gone, as #2570 asks, after the four
+`!` functions of 2026-12-22. They turned a missing file into a failure that
+carried on to the end of the program. `os/read_file` and `os/read_bytes`
+answer `os/file_not_found`, and since the entry above a caller with no arm for
+it does not compile.
+
+A script, a benchmark or a gate that has nothing to do without its file reads
+it through `scripts/needed`, which prints `cannot read <path>: no such file`
+and exits 1. A program that has something to say about the missing file has an
+arm: `hako install` and `update` do, and so do the book's samples, which now
+teach the arm where they taught the bang. The effects chapter shows its failure with `os/list_dir`,
+which still fails with an `err`; that goes when the rest of the channel does.
+kq's three benchmark programs (kq#254) and two of senro's specs (senro#207)
+were the other callers.
+
+**Two disagreements between the engines came out of rewriting the fixtures.**
+The interpreter called a path that runs through a file (`menu.txt/inside`)
+unreadable, where a compiled program answered `file_not_found`; both answer
+`file_not_found`. A compiled program asked to read a directory said it was out
+of memory from `read_file` and answered no bytes at all from `read_bytes`,
+because opening a directory succeeds and only the read fails; both refuse it
+as unreadable, as the interpreter did.
+`micro/a_path_under_a_file_is_not_found` and
+`micro/a_directory_is_not_read_as_a_file` pin them.
+
+**What a wrapper reads kept its type (#2585).** Reading through a wrapper cost
+the compiler what it knew about the text, for two reasons. `effect x` was
+taken to hand on anything at all, where it hands on `x`. And every arm of a
+function was compiled with what the whole function is handed, so the text
+under a `_:os/file_not_found` arm was still "a string or that record" to the
+backend, though inference had already taken the record away. Both are fixed: a
+box made by hand is remembered by the place it is written, and an arm's body
+is compiled with what the arms above it left. In `tests/cohort.rs` a decode of
+400,000 escapes under such an arm frees what it built (`cohort_frees` 2, from
+1) and so does one whose text came from `effect "null"` on one branch (1, from
+0). `an_arm_forgets_the_arms_above_it` joins the ratchet for the first, and
+`a_wrapped_read_loses_its_beat` still turns oneshot red.
+
+Following `effect x` also refuses more. A senro spec encoded a round of
+answers that may be `none`, and says so now (senro#208).
+
+**Rows.** Reading through `needed` rather than through the bang costs a
+benchmark ten allocations and sixteen copies, once, when it starts. That is
+allocs 1,125,024, alloc_bytes 152,572,784, evac_allocs 32 and evac_bytes 1,104
+on the decoder; digest_allocs 6,932, digest_alloc_bytes 674,266,
+digest_evac_allocs 65 and digest_evac_bytes 4,752; encode_allocs 5,332,660,
+encode_alloc_bytes 665,662,896, encode_evac_allocs 41 and encode_evac_bytes
+1,488; live_allocs 8,324, live_alloc_bytes 114,152,640, live_evac_allocs 35
+and live_evac_bytes 1,184; oneshot_allocs 7,527, oneshot_alloc_bytes
+1,487,856, oneshot_evac_allocs 35 and oneshot_evac_bytes 1,200; read_allocs
+424, read_alloc_bytes 199,152, read_evac_allocs 32 and read_evac_bytes 1,104;
+wide_allocs 128,028, wide_alloc_bytes 5,591,264, wide_evac_allocs 142 and
+wide_evac_bytes 516,576. The mixed run went the other way on every counter:
+run_allocs 2,573,581 from 2,573,635, run_evac_allocs 2,633 and run_evac_bytes
+4,625,936, and it no longer promotes a tenured block, so run_ten_frees and
+run_ten_handups read 0.
+
+The emitted decoder grew by `needed`: emitted_calls 1,547, emitted_defines
+167, emitted_lines 14,393, emitted_other_calls 22,482, emitted_other_defines
+2,466, emitted_other_lines 187,139 and text 6,069,842. The work those
+benchmarks do moved with it: work_digestbench 2,970,096, work_encodebench
+2,335,231,024, work_jsonbench 547,558,560, work_livebench 938,504,942,
+work_oneshot 9,829,438, work_readbench 4,442,882, work_widebench 28,561,219,
+work_runbench 1,061,413,961, work_runbench_dev 3,052,935,394, and
+work_basket 18,142,567, work_pendbench 153,909,249 and work_scanbench 118,383
+by under fifty instructions each.
+
+Remembering what a box holds, and settling an arm's sets before its body, is
+work in the compiler: compile_instructions 24,512,899, entry_instructions
+129,456,653, library_instructions 69,022,908, emit_instructions 5,775,339,
+codegen_instructions_dev 85,878,599, codegen_instructions_release 319,745,858,
+browser_compile_instructions 429,592,435, browser_run_instructions
+100,407,690 and interp_allocs 1,067,155.
+
+## 2026-12-23 — an index asks what it was handed
+
+`menu[k][1]` compiled where `menu[k]` may be `none`, and stopped when it ran:
+`indexing takes a list or string with a 1-based position, or a map with a
+key`. A field read of the same value has been refused since 2026-12-22, and so
+has an operator. An index was the read left out, found while moving senro to a
+`json/decode` that answers `json/parse_failure`: `(json/decode raw)["user"]`
+would have gone on compiling with a record where the map should be.
+
+The rule is Clay's of 2026-12-22, that a value with nothing to receive it is a
+compile error, so nothing new was decided. Inference notes a `none`, a
+`divide_by_zero` or a named outcome that reaches the base of an index as it
+notes one that reaches a field read, and a parameter a body indexes is asked
+of whoever handed it the value (`outcomes::Refusals`). The index itself is not
+asked, because a map may hold any value for a key. A lazy sequence is an
+outcome too, so `(list/map xs f)[1]` is told about `list/to_list` when it is
+compiled, where it was told when it ran.
+
+`errors/an_outcome_has_nothing_to_index` holds the four refusals and the four
+reads that are settled, `errors/a_lazy_sequence_has_no_index` the sequence,
+and `an_index_takes_any_outcome` joins the ratchet, watched red.
+
+Read over everything in reach it refused fourteen lines of three scripts,
+eleven of senro's (senro#209) and five fixtures, and nothing in `lib/`, kq,
+vse or kanso-json. One of senro's was live: a stylesheet map that is not JSON
+ended the request with a run-time error. The diff port in
+`entryfile/a_view_left_in_a_carry_buffer` had one too, for a file with no
+lines.
+
+**Rows.** The question costs `library_instructions` 33,491, to 69,056,399, and
+`entry_instructions` 58,756, to 129,515,409. `emit_instructions` lands on
+5,775,621, which is 282 more. Two rows fall: `compile_instructions` by 2,613,
+to 24,510,286, and the browser's compile by 179,652, to 429,412,783. Neither
+fall was traced to a cause.
+
+## 2026-12-23 — json/decode says what was wrong
+
+`json/decode!` is gone, as #2570 asks. `json/decode` answered `none` for text
+that is not JSON and `json/decode!` was the only way to learn why, so taking
+the second away would have taken the reason with it. The committee's decision,
+on #2570: **`json/decode` answers the document or a `json/parse_failure`**,
+the record with the `position` and the `reason` that `json/decode!` raised. A
+caller with something to say about bad input has both in its arm, and one
+without writes `_:json/parse_failure`. Two alternatives were weighed. Keeping
+`none` and adding a second function that explains a refusal would parse the
+text twice, or give the library two answers to one question again. Making the
+reason a string would take the position away from whoever wants to point at it.
+
+Nothing in the decoder raises a failure now. Each step answers a `parsed` or
+the refusal, and hands a refusal on by an arm of its own. The one failure it
+still meets is `std/text`'s, for bytes that are not utf-8.
+
+**A step that may refuse still comes back in registers.** The decoder's
+`parsed` was returned by value because it was the only kind of value any of
+its groups answered, and a failure had words of its own. With a second record
+in the answer the rule gave the convention up, and the decode built a record
+for every value it read. The rule is now per type: when everything a type's
+groups answer beside it is another value, that value crosses in the same three
+words with a bit set above both tags. An arm that takes the type asks for the
+bit and an arm for the rest reads the words as they are. A group that only
+ever answers other records, as `fail` does, sets the bit without asking what
+it holds.
+
+`micro/a_step_answers_its_record_or_says_why_not` takes such an answer apart
+several ways on both engines, and `mem/a_step_that_may_refuse_is_answered_by_value`
+holds a loop of fifty steps to the one record it needs. The two are ratchet
+rows, `a_field_read_off_the_words_of_another_record` and
+`a_step_that_may_refuse_is_boxed`.
+
+**A program that was right did not build.** The first fixture mapped a list
+through a function whose record comes back in registers. A lambda folded into
+its loop joins its answer with a failure passing through, the join holds one
+boxed value, and the record was put into it unbuilt: clang refused the module.
+main does the same with a record and no refusal. The three joins that could do
+it, a folded lambda, an `if` read for its value and a guard read for its value,
+build the record first. `micro/a_record_in_registers_leaves_a_fused_lambda_built`
+and the ratchet's `a_fused_lambda_joins_a_record_in_registers` hold it.
+
+A beat that carries such a record across its rewind builds it, stages it and
+takes it apart again, once a turn. It did before this too, and it is filed as
+#2590.
+
+The library's `test_plain_decode_answers_none` became a test of the reason.
+The fixtures that met a bad document with a `none` arm meet it with the
+record, and two micro fixtures are gone:
+`foreign_err_trap` and `a_field_read_twice_through_an_err` were about an err
+whose reason is a record, and `json/decode!` was the last thing in the library
+that raised one. The fixtures for the chain words read `text/to_bytes`, which
+still raises. The book's json chapter, its unicode sample and two of appendix
+D's recipes are rewritten, and the playground's sample with them. kq, vse
+and kanso-json needed nothing, and senro was moved in #209.
+
+**Rows.** This entry and the three before it land in one pull request, and the
+values here are where every row they share ends up. The decoder's records now
+share their answers with a refusal, and each one asks the bit before it is
+taken apart. That is `work_jsonbench` 548,829,327, up 1,270,767,
+`work_oneshot` 9,837,853, `work_livebench` 938,508,520 and `work_encodebench`
+2,335,231,227. The run program pays most, `work_runbench` 1,072,243,993 and
+`work_runbench_dev` 3,062,271,468. A profile of it before and after puts 8.4
+of the 10.8 million in `array_items`, the state that takes each element's
+answer apart, and 1.7 in the object states. It also hands one block up and
+frees it: `run_allocs` 2,573,640, `run_alloc_bytes` 269,478,963,
+`run_evac_allocs` 2,835, `run_evac_bytes` 4,632,400 and `run_survive_slots`
+4,811.
+
+More types qualify for the registers, so more is written for them:
+`emitted_calls` 1,562, `emitted_defines` 168 and `emitted_lines` 14,399 in the
+decoder, and `emitted_other_branches` 20,309, `emitted_other_calls` 22,747,
+`emitted_other_defines` 2,473 and `emitted_other_lines` 192,274 across the
+others. The machine code is smaller for it where the record used to be built:
+`text` falls in the decoders and in the run program, by 10,864 bytes there.
+
+Working out what each group answers beside its record is the compiler's own
+cost: `emit_instructions` 5,778,283, `compile_instructions` 24,659,161,
+`entry_instructions` 129,518,553, `library_instructions` 69,062,975,
+`compile_allocs` 13,999, `compile_peak_bytes` 589,265,
+`codegen_instructions_dev` 85,880,975 and `codegen_instructions_release`
+319,825,165. The library's new arms take the front end to `front_end_rounds`
+21 over 6,902 `front_end_visits`. The interpreter lands on
+`interp_instructions` 744,067,249 and `interp_peak_bytes` 1,496,324, and the
+browser on `browser_compile_instructions` 434,319,814,
+`browser_compile_peak_bytes` 996,985 and `browser_run_instructions`
+100,558,657. The floor goes down by what this costs, because #2570 asks for
+it.

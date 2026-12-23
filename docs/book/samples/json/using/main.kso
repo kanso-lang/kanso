@@ -1,6 +1,5 @@
 import "./using"
-import "std/testing"
 
 ok = decode "\{\"name\": \"kanso\", \"tags\": [\"fast\", \"simple\"]}"
-bad = decode! "\{\"name\": nope}"
-shown ok .> (_ -> print (testing/when_failed bad told))
+bad = decode "\{\"name\": nope}"
+shown ok .> (_ -> shown bad)

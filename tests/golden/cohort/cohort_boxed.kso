@@ -1,0 +1,20 @@
+# what `effect x` hands on is what `x` is, so the text here is a string
+# whichever branch made it and the decode's garbage dies at its pop.
+import "std/io"
+import "std/json"
+
+fn pick n
+  source = if (n > 0) io/stdin (effect "null")
+  source .> report
+
+fn report text
+  doc = json/decode text
+  print "held {size_of doc}"
+
+fn size_of _:json/parse_failure
+  err "standard input is not json"
+
+fn size_of v
+  length v
+
+pick 1

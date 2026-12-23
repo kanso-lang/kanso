@@ -1,0 +1,67 @@
+# Every way an outcome is handled, none of which the checker may refuse: an arm
+# that names the type, one that names the type above it, and one that names a
+# typeset it belongs to. An arm that took the outcome leaves the arm below
+# with the rest. A bare name that only hands a value on takes anything, and one
+# caller's outcome says nothing about another's call. `bounded` is also a type
+# of std/list, and a function declared here under that name is what it means.
+import "std/list"
+import "std/os"
+
+type settled
+  at
+
+type withdrawn settled
+
+type expired
+  on
+
+type over expired settled
+
+type bid
+  amount
+
+fn latest 0
+  settled 1
+
+fn latest 1
+  withdrawn (settled 2)
+
+fn latest 2
+  expired 3
+
+fn latest n
+  bid n
+
+fn by_parent _:settled
+  "settled"
+
+fn by_parent _:expired
+  "expired"
+
+fn by_parent b
+  "{b.amount + 1}"
+
+fn by_set _:over
+  "over"
+
+fn by_set b
+  "{b.amount + 1}"
+
+fn same x
+  x
+
+fn bounded _:over
+  0
+
+fn bounded b
+  b.amount
+
+fn told n
+  won = latest n
+  "{by_parent won} {by_set (same won)} {bounded won} {same n + 1}"
+
+pub play = os/args .> (a -> print (all (length a)))
+
+fn all none_given
+  text = list/to_list (list/map [0 1 2 3] (n -> told (n + none_given)))
+  "{text}"

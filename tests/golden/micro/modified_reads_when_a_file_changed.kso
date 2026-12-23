@@ -6,9 +6,15 @@
 import "std/os"
 
 fn compared a b
-  print "{a > 0} {a == b}"
+  print "{positive a} {a == b}"
+
+fn positive _:os/file_not_found
+  "nothing there"
+
+fn positive t
+  t > 0
 
 pub play = os/modified "listing/alpha.txt"
   .> (a -> os/modified "listing/alpha.txt" .> (b -> compared a b))
-  .> (_ -> os/modified "listing" .> (d -> print "{d > 0}"))
+  .> (_ -> os/modified "listing" .> (d -> print "{positive d}"))
   .> (_ -> os/modified "listing/alpha.txt/inside" .> (r -> print "{r}"))

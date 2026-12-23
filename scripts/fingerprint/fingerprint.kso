@@ -1,3 +1,4 @@
+import "../needed"
 import "std/io"
 import "std/list"
 import "std/os"
@@ -60,10 +61,10 @@ fn one_asset site at names asset source true
 # The wasm module is bytes and names no asset, so it is read as bytes and
 # digested as it is; a text asset is read as text and may be rewritten first.
 fn reading site at names asset source true
-  os/read_bytes! source .> (raw -> digested site at names asset raw)
+  needed/bytes source .> (raw -> digested site at names asset raw)
 
 fn reading site at names asset source false
-  os/read_file! source .> (raw -> rewritten site at names asset source raw)
+  needed/text source .> (raw -> rewritten site at names asset source raw)
 
 # A javascript asset names the ones digested before it, so its own text is
 # rewritten and written back before the digest is taken.
@@ -106,7 +107,7 @@ fn paging _ _ names _ true
 fn paging pages at names site false
   page = present pages[at]
   on = (raw -> one_page pages at names site page raw)
-  os/read_file! page .> on
+  needed/text page .> on
 
 fn one_page pages at names site page raw
   fixed = references raw names 1

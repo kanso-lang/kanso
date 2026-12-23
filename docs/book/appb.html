@@ -73,7 +73,6 @@ extra_css: /book/book.css
 <a href="#b-random"><code>math/random</code></a>
 <a href="#b-random_bytes"><code>os/random_bytes</code></a>
 <a href="#b-read_file"><code>os/read_file</code></a>
-<a href="#b-read_file-bang"><code>os/read_file!</code></a>
 <a href="#b-read_line"><code>io/read_line</code></a>
 <a href="#b-replace"><code>text/replace</code></a>
 <a href="#b-round"><code>math/round</code></a>
@@ -710,10 +709,6 @@ dee is done</code></pre>
 <p class="builtin-sig"><code>os/read_file string → io (yields string | file_not_found)</code></p>
 <p>a description that yields the contents of a file. a path that is not there yields <code>file_not_found</code>, which carries the path and dispatches like any other value — an absent file is an outcome a program can anticipate, so it is data. anything else that stops the read — a permission, a device, bytes that are not text — fails at execution time, at the executor, when the read is actually attempted rather than when the description is built. pipe the contents into a function with <code>.&gt;</code>.</p>
 
-<h3 id="b-read_file-bang"><code>os/read_file!</code> <span class="desc-tag">description</span></h3>
-<p class="builtin-sig"><code>os/read_file! string → io (yields string)</code></p>
-<p>the caller insisting the file is there. same read, and a path that is not there bubbles as a failure instead of arriving as data — the choice <code>foo[k]</code> and <code>foo[k]!</code> make over a missing key, made over a missing file.</p>
-
 <h3 id="b-write"><code>io/write</code> <span class="desc-tag">description</span></h3>
 <p class="builtin-sig"><code>io/write string → io</code></p>
 <p>a description of writing a string to standard output exactly as given—no newline. <code>print</code> is the whole-line form; <code>write</code> is for assembling a line from pieces, and for streaming: a chain that writes a chunk and <em>binds</em> the rest (<code>io/write chunk .&gt; (_ -&gt; more)</code>) builds each chunk only when the executor reaches it, so output of any size flows in constant memory.</p>
@@ -740,7 +735,7 @@ dee is done</code></pre>
   <pre><code><span class="k">import</span> <span class="s">"std/os"</span>
 
 <span class="f">os/write_file</span> <span class="s">"note.txt"</span> <span class="s">"one taiyaki"</span>
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">os/read_file!</span> <span class="s">"note.txt"</span>)
+  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">os/read_file</span> <span class="s">"note.txt"</span>)
   <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run files.kso</div>

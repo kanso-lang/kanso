@@ -337,12 +337,15 @@ not a flag</code></pre>
 
 <p>every failure so far was born in pure code, and that fact is visible right on the report: a birthplace, file and line. the taxonomy underneath deserves to be explicit, because it decides what fixing a failure even means. the next programs read a file, which makes them a small preview of chapter 05—<code>read_file</code> hands the executor a description of the read, and <code>.&gt;</code> feeds the result to a function. that description is a value with a type of its own, <code>&lt;string&gt;effect</code>, which is what chapter 05 spends its length on. take the plumbing on credit for two pages; the failures are today's subject.</p>
 
-<p>a file named <code>version.txt</code> holds the text <code>7</code>:</p>
+<p>a file that is not there is an answer <code>read_file</code> gives, as the value <code>file_not_found</code>, so <code>announce</code> has an arm for it. a file named <code>version.txt</code> is there, and holds the text <code>7</code>:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">version.kso</div>
   <pre><code><span class="k">import</span> <span class="s">"std/os"</span>
 <span class="k">import</span> <span class="s">"std/text"</span>
+
+<span class="k">fn</span> <span class="f">announce</span> (<span class="f">file_not_found</span> path)
+  <span class="f">print</span> <span class="s">"<span class="i">{path}</span> is not there"</span>
 
 <span class="k">fn</span> <span class="f">announce</span> text
   <span class="f">major_of</span> text <span class="o">.&gt;</span> (n <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"major version <span class="i">{n}</span>"</span>)
@@ -350,7 +353,7 @@ not a flag</code></pre>
 <span class="k">fn</span> <span class="f">major_of</span> text
   <span class="f">text/to_int!</span> text
 
-<span class="f">os/read_file!</span> <span class="s">"version.txt"</span> <span class="o">.&gt;</span> <span class="f">announce</span></code></pre>
+<span class="f">os/read_file</span> <span class="s">"version.txt"</span> <span class="o">.&gt;</span> <span class="f">announce</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">output</div>
     <pre><code>major version 7</code></pre>
@@ -364,26 +367,32 @@ not a flag</code></pre>
   <pre><code><span class="k">import</span> <span class="s">"std/os"</span>
 <span class="k">import</span> <span class="s">"std/text"</span>
 
+<span class="k">fn</span> <span class="f">announce</span> (<span class="f">file_not_found</span> path)
+  <span class="f">print</span> <span class="s">"<span class="i">{path}</span> is not there"</span>
+
 <span class="k">fn</span> <span class="f">announce</span> text
   <span class="f">major_of</span> text <span class="o">.&gt;</span> (n <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"major version <span class="i">{n}</span>"</span>)
 
 <span class="k">fn</span> <span class="f">major_of</span> text
   <span class="f">text/to_int!</span> text
 
-<span class="f">os/read_file!</span> <span class="s">"garbage.txt"</span> <span class="o">.&gt;</span> <span class="f">announce</span></code></pre>
+<span class="f">os/read_file</span> <span class="s">"garbage.txt"</span> <span class="o">.&gt;</span> <span class="f">announce</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play garbage.kso</div>
     <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the executor: ""seven point four" is not an integer"
-  born in major_of at garbage.kso:8</code></pre>
+  born in major_of at garbage.kso:11</code></pre>
   </div>
 </div>
 
-<p>and once more, pointed at a file that does not exist:</p>
+<p>and once more, pointed at <code>.</code>, which is a directory:</p>
 
 <div class="code-panel">
-  <div class="code-panel-title">missing.kso</div>
+  <div class="code-panel-title">directory.kso</div>
   <pre><code><span class="k">import</span> <span class="s">"std/os"</span>
 <span class="k">import</span> <span class="s">"std/text"</span>
+
+<span class="k">fn</span> <span class="f">announce</span> (<span class="f">file_not_found</span> path)
+  <span class="f">print</span> <span class="s">"<span class="i">{path}</span> is not there"</span>
 
 <span class="k">fn</span> <span class="f">announce</span> text
   <span class="f">major_of</span> text <span class="o">.&gt;</span> (n <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"major version <span class="i">{n}</span>"</span>)
@@ -391,15 +400,14 @@ not a flag</code></pre>
 <span class="k">fn</span> <span class="f">major_of</span> text
   <span class="f">text/to_int!</span> text
 
-<span class="f">os/read_file!</span> <span class="s">"no-such-file.txt"</span> <span class="o">.&gt;</span> <span class="f">announce</span></code></pre>
+<span class="f">os/read_file</span> <span class="s">"."</span> <span class="o">.&gt;</span> <span class="f">announce</span></code></pre>
   <div class="code-output">
-    <div class="code-panel-title">kanso play missing.kso</div>
-    <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the executor: "cannot read no-such-file.txt: no such file"
-  born in the entry at missing.kso:10</code></pre>
+    <div class="code-panel-title">kanso play directory.kso</div>
+    <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the executor: "cannot read .: unreadable"</code></pre>
   </div>
 </div>
 
-<p>two failures from the same program shape, and each report names where its err was born. neither report says which kind of failure it is, and the kinds differ. the garbage failure is a <strong>wrong</strong>: <code>text/to_int!</code>, called from <code>major_of</code>, turned a value into a verdict in pure code. <code>to_int! "seven point four"</code> <strong>equals</strong> that err the way <code>2 + 2</code> equals <code>4</code>, and running it again computes the same err at the same line, every time. the missing-file failure is a <strong>not-yet</strong>: an io that could not complete, out in the world. no line of your code is wrong, and the world may have moved by the next attempt. to tell them apart, ask whether the step that failed touched the world.</p>
+<p>two failures from the same program shape. the first report names the line its err was born on, and the second has no line to name, because the read failed out in the runtime. neither report says which kind of failure it is, and the kinds differ. the garbage failure is a <strong>wrong</strong>: <code>text/to_int!</code>, called from <code>major_of</code>, turned a value into a verdict in pure code. <code>to_int! "seven point four"</code> <strong>equals</strong> that err the way <code>2 + 2</code> equals <code>4</code>, and running it again computes the same err at the same line, every time. the directory failure is a <strong>not-yet</strong>: an io that could not complete, out in the world. no line of your code is wrong, and that path may name a file by the next attempt. to tell them apart, ask whether the step that failed touched the world.</p>
 
 <p>a common objection: the garbage <em>came from a file</em>, and files can change, so isn't that failure contingent too? follow it step by step. the read <strong>succeeded</strong>: it delivered <code>seven point four</code> intact, which is why execution reached <code>major_of</code>. the parse then failed in code that never touched the disk. a failure's kind is fixed by where it is <em>born</em>. the part that can change is one step upstream, at the read, and reading again is a new event, not a retry of the parse. that is why retrying belongs at the edge of the program: retrying a not-yet asks the world a question it may answer differently, and retrying a wrong asks the same arithmetic to come out different. the runtime already marks every err with where it was born, which is what a retry vocabulary for effects will rest on.</p>
 

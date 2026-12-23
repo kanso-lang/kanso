@@ -19,7 +19,7 @@ import "std/text"
 pub fn workload s
   written (json/decode s) . (t -> text/append t (text/join (taken 2) ","))
 
-fn written none
+fn written _:json/parse_failure
   ""
 
 fn written v

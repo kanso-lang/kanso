@@ -21,13 +21,13 @@
 //! here would be a check that cannot fail. The block count is pinned where it
 //! is sensitive, in bench/cost_golden.txt.
 //!
-//! `reading_insisted.kso` is the third program and the bang's own case. It
-//! read `beat_iters=1` against the other two's 201 and 801 (200 and 800 since
-//! 2026-10-22): `desc_yield` was
-//! a table keyed on a chain head's BARE name, `os/read_file` hit it because
-//! the name collides with the builtin's, and `os/read_file!` — same body, one
-//! character more — missed and fell to the top set. The yield is carried per
-//! declaration now, so a wrapper answers from its own body.
+//! `reading_needed.kso` is the third program, and reads through a wrapper of
+//! its own. Written over the library's insisting form, it read `beat_iters=1`
+//! against the other two's 200 and 800: `desc_yield` was a table keyed on a
+//! chain head's bare name, `os/read_file` hit it because the name collides
+//! with the builtin's, and a wrapper named anything else missed and fell to
+//! the top set. The yield is carried per declaration now, so a wrapper
+//! answers from its own body.
 //!
 //! That reaches a wrapper whose body pipes through a declaration and no
 //! further. `net/read c` is `builtin_net_read c.handle` with nothing after
@@ -57,7 +57,7 @@ fn the_loop_brackets_every_iteration() {
     for (file, want) in [
         ("reading.kso", "beat_iters=200"),
         ("reading_long.kso", "beat_iters=800"),
-        ("reading_insisted.kso", "beat_iters=200"),
+        ("reading_needed.kso", "beat_iters=200"),
         ("reading_branch.kso", "beat_iters=200"),
     ] {
         let out = Command::new(env!("CARGO_BIN_EXE_kanso"))

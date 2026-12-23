@@ -1,4 +1,6 @@
 import "../chrome"
+import "../decoded"
+import "../needed"
 import "std/io"
 import "std/json"
 import "std/list"
@@ -500,7 +502,7 @@ fn painted_page set chrome failures report
 
 fn read_paint set chrome failures report
   on = (read -> visiting_board set chrome (missing_paint read failures))
-  json/decode! report .> on
+  decoded/document report "the report" .> on
 
 fn visiting_board set chrome failures
   on = (report -> boarded set chrome failures report)
@@ -511,7 +513,8 @@ fn boarded set chrome failures report
   stopping on
 
 fn judged set chrome failures report
-  json/decode! report .> (read -> judged_read set chrome failures read)
+  on = (read -> judged_read set chrome failures read)
+  decoded/document report "the report" .> on
 
 fn judged_read set chrome failures read
   a = missing_first read failures
@@ -531,7 +534,8 @@ fn booked set chrome failures report
   stopping on
 
 fn read_book set chrome failures report
-  json/decode! report .> (read -> book_read set chrome failures read)
+  on = (read -> book_read set chrome failures read)
+  decoded/document report "the report" .> on
 
 fn book_read set chrome failures read
   a = missing_panels read failures
@@ -549,7 +553,8 @@ fn charted failures report
   stopping on
 
 fn read_chart failures report
-  json/decode! report .> (read -> chart_read failures report read)
+  on = (read -> chart_read failures report read)
+  decoded/document report "the report" .> on
 
 fn chart_read failures report read
   a = missing_series read failures
@@ -756,13 +761,13 @@ fn gathered paths at acc false
 # The engine is bytes and everything else is text; read_file refuses bytes
 # that are not text, on every engine, so the module is read as what it is.
 fn read_one "docs/kanso.wasm"
-  os/read_bytes! "docs/kanso.wasm"
+  needed/bytes "docs/kanso.wasm"
 
 fn read_one "docs/kanso-runtime.wasm"
-  os/read_bytes! "docs/kanso-runtime.wasm"
+  needed/bytes "docs/kanso-runtime.wasm"
 
 fn read_one path
-  os/read_file! path
+  needed/text path
 
 fn with_all bodies
   return io/write "site_smoke: fewer than twelve files\n" if length bodies < 12

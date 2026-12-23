@@ -1,8 +1,5 @@
-import "std/testing"
 import "std/text"
 
-# `when_failed` hands back the reason out of the box, so this names a reason
-# type and never an err — json cannot rescue what json raised.
 test_decode_array = decodes? "[1, 2, 3]" [1 2 3]
 
 test_decode_bool = decode "true"
@@ -51,33 +48,43 @@ test_encode_nested =
   value = { "a":true "b":[1 2] }
   encode value == "\{\"a\":true,\"b\":[1,2]}"
 
-test_error_position =
-  decoded = decode! "[1, nope]"
-  testing/when_failed decoded (r -> r.position == 5)
+test_error_position = refused_at (decode "[1, nope]") == 5
 
-test_error_trailing =
-  decoded = decode! "1 x"
-  testing/when_failed decoded (r -> r.position == 3)
+test_error_reason = refused_for (decode "[1, nope]") == "invalid literal"
 
-test_plain_decode_answers_none = decode "[1, nope]" == none
+test_error_trailing = refused_at (decode "1 x") == 3
 
 test_roundtrip =
   text = "\{\"a\":[1,2.5,\"x\"],\"b\":null}"
   encodes_back? (decode text) text
 
-# `decode` answers none for bad input, so a test dispatches on what it
-# decoded before comparing it.
+# `decode` answers a `parse_failure` for bad input, so a test dispatches on
+# what it decoded before comparing it.
 fn decodes? text want
   same? (decode text) want
 
-fn same? none _
+fn same? _:json/parse_failure _
   false
 
 fn same? got want
   got == want
 
-fn encodes_back? none _
+fn encodes_back? _:json/parse_failure _
   false
 
 fn encodes_back? v text
   encode v == text
+
+# the byte a text is refused at, and 0 for one that decodes
+fn refused_at f:json/parse_failure
+  f.position
+
+fn refused_at _
+  0
+
+# why a text is refused, and nothing for one that decodes
+fn refused_for f:json/parse_failure
+  f.reason
+
+fn refused_for _
+  ""

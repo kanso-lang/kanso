@@ -1730,7 +1730,7 @@ impl<'a> Backend<'a> {
             }
             false => e,
         };
-        if self.escape.carries_ty(callee, arity, i).is_some() {
+        if let Some(ty) = self.escape.carries_ty(callee, arity, i) {
             if f.is_parsed(e) {
                 return format!("%parsed {e}");
             }
@@ -1739,9 +1739,7 @@ impl<'a> Backend<'a> {
             // the convention. A failure in the slot is its own two words, and
             // the runtime hands them over unread rather than reading fields
             // off a value that has none.
-            let back =
-                self.escape.carries_ty(callee, arity, i).is_some_and(|ty| self.escape.int_last(ty));
-            let (w0, w1, w2) = boxed_words(f, e, back);
+            let (w0, w1, w2) = self.words_of(f, e, ty);
             let p = parsed_of(f, &w0, &w1, &w2);
             format!("%parsed {p}")
         } else if self.unboxed_param(callee, arity, i) {
@@ -1779,6 +1777,38 @@ impl<'a> Backend<'a> {
             f.record(&format!("%x{i}"), set);
             self.assume_param_tag(f, name, arity, i, set);
         }
+    }
+
+    /// What one arm's body knows beyond its group: an arm above it took some
+    /// of what callers hand the group, so the text below a
+    /// `_:os/file_not_found` arm is a string, though the group is handed a
+    /// string or that record. A failure is left in, because it can reach a
+    /// default arm whatever arms stand above. The group's sets come back, for
+    /// the caller to restore once the body is emitted.
+    fn record_arm_sets(
+        &self,
+        f: &mut FnEmit,
+        name: &str,
+        arity: usize,
+        arm: &FnDecl,
+    ) -> Vec<(String, Set)> {
+        let mut restore = Vec::new();
+        let program = self.program;
+        let Some(at) =
+            self.group_indices(name, arity).find(|&i| std::ptr::eq(&program.fns[i], arm))
+        else {
+            return restore;
+        };
+        for i in 0..arity {
+            let slot = format!("%x{i}");
+            let group = self.own_param_set(name, arity, i);
+            let own = group & (self.inference.param(at, i) | FAIL);
+            if own & !FAIL != 0 && own != group {
+                f.record(&slot, own);
+                restore.push((slot, group));
+            }
+        }
+        restore
     }
 
     /// A boxed parameter inference proves is one kind of heap value says so

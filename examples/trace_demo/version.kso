@@ -41,4 +41,11 @@ fn or_empty chars
   chars
 
 pub fn announce argv
-  os/read_file! (chosen argv) .> check
+  path = chosen argv
+  os/read_file path .> (text -> checked text path)
+
+fn checked _:os/file_not_found path
+  print "no version file at {path}"
+
+fn checked text _
+  check text

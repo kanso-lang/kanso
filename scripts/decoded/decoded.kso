@@ -1,0 +1,14 @@
+import "std/io"
+import "std/json"
+import "std/os"
+
+# JSON a script cannot do its work without. Text that is not JSON is named with
+# the place the decoder stopped, and the script ends with status 1.
+pub fn document text name
+  held (json/decode text) name
+
+fn held f:json/parse_failure name
+  io/write_err "{name} is not json: {f}\n" .> (_ -> os/exit 1)
+
+fn held doc _
+  effect doc

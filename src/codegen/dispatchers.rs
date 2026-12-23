@@ -502,15 +502,16 @@ impl<'a> Backend<'a> {
             // to_string arm could claim it, and took the generic door on
             // every builtin it handed `n` to. The case that reached this arm
             // is the proof, so the set inside it is the case's tags.
+            let mut restore = self.record_arm_sets(&mut f, name, arity, decl);
             let narrowed = self.arm_tags_set(&decl.params[disc], by_tag);
             let whole = f.set_of(&format!("%x{disc}"));
             if let Some(set) = narrowed {
                 f.record(&format!("%x{disc}"), set);
             }
-            let restore = self.read_positions(&mut f, name, arity, decls, k);
+            restore.extend(self.read_positions(&mut f, name, arity, decls, k));
             self.emit_fn_body(&mut f, &decl.body)?;
             f.record(&format!("%x{disc}"), whole);
-            for (at, set) in restore {
+            for (at, set) in restore.into_iter().rev() {
                 f.record(&at, set);
             }
         }
@@ -799,10 +800,12 @@ impl<'a> Backend<'a> {
         arity: usize,
         decls: &[&FnDecl],
     ) -> Result<(), String> {
-        if let Some(disc) = Self::switch_shape(decls) {
+        // A slot held by value has words to test, and a switch reads a tag.
+        let by_value = (0..arity).any(|i| self.escape.carries_ty(name, arity, i).is_some());
+        if let Some(disc) = Self::switch_shape(decls).filter(|_| !by_value) {
             return self.emit_switch_dispatcher(name, arity, decls, disc, false);
         }
-        if let Some(disc) = self.tag_switch_shape(decls) {
+        if let Some(disc) = self.tag_switch_shape(decls).filter(|_| !by_value) {
             return self.emit_switch_dispatcher(name, arity, decls, disc, true);
         }
         let params = self.abi_params(name, arity);
@@ -867,9 +870,10 @@ impl<'a> Backend<'a> {
                     }
                 }
             }
-            let restore = self.read_positions(&mut f, name, arity, decls, k);
+            let mut restore = self.record_arm_sets(&mut f, name, arity, decl);
+            restore.extend(self.read_positions(&mut f, name, arity, decls, k));
             self.emit_fn_body(&mut f, &decl.body)?;
-            for (at, set) in restore {
+            for (at, set) in restore.into_iter().rev() {
                 f.record(&at, set);
             }
             if !branches_to(&f.out[arm_at..], &fail) {
@@ -887,9 +891,10 @@ impl<'a> Backend<'a> {
             return Ok(());
         }
         for i in 0..arity {
-            let val = match self.escape.carries_ty(name, arity, i).is_some() {
-                true => format!("%x{i}s"),
-                false => format!("%x{i}"),
+            let val = match self.escape.carries_ty(name, arity, i) {
+                Some(ty) if self.escape.aside(ty) => self.set_aside(&mut f, &format!("%x{i}s")),
+                Some(_) => format!("%x{i}s"),
+                None => format!("%x{i}"),
             };
             let ok = inline_not_failure(&mut f, &val);
             let ret_label = f.label();

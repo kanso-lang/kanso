@@ -1,3 +1,4 @@
+import "../needed"
 import "std/io"
 import "std/list"
 import "std/os"
@@ -54,7 +55,7 @@ fn entered dir rest found path false
 fn read_all files quoted root
   return judged quoted if length files == 0
   rest = list/to_list (list/drop files 1)
-  os/read_file! files[1]
+  needed/text files[1]
     .> (html -> panels_in files[1] html root)
     .> (found -> read_all rest (list/concat quoted found) root)
 
@@ -78,7 +79,7 @@ fn checked_panels page parts root found
   rest = list/to_list (list/drop parts 1)
   title = or_empty (text/split part "</div>")[1]
   code = plain (between part "<code>" "</code>")
-  os/read_file! "{root}/{in_senro title}"
+  needed/text "{root}/{in_senro title}"
     .> (file -> missing page title code (or_empty file))
     .> (more -> checked_panels page rest root (list/concat found more))
 

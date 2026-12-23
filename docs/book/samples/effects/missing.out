@@ -1,2 +1,1 @@
-error[endpoint]: unhandled err reached the executor: "cannot read yesterday.txt: no such file"
-  born in the entry at missing.kso:3
+error[endpoint]: unhandled err reached the executor: "cannot list yesterday: no such directory or unreadable"

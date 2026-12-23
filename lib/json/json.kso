@@ -10,27 +10,11 @@ type parsed
   pos
   value
 
-# Text that is not JSON answers none, an outcome the caller handles. The
-# decoder's failure is a box, and `plain` takes the box itself rather than
-# opening it, so what went wrong is left to `decode!`.
+# Text that is not JSON answers a `parse_failure`, which says where the decoder
+# stopped and why. Each step below hands one on by an arm of its own.
 pub fn decode s
-  plain (document s)
-
-# `decode!` insists the text is JSON. Like every `!` name it answers a box:
-# the value, or a failure that bubbles carrying a `parse_failure`, which says
-# where the decoder stopped and why.
-pub fn decode! s
-  effect (document s)
-
-fn document s
   cs = text/bytes s
   finish cs (parse_value cs 1)
-
-fn plain _:<some>effect
-  none
-
-fn plain v
-  v
 
 # one byte accumulator threads the whole tree, so every emitted byte is
 # copied once into the builder and once into the final string
@@ -102,8 +86,8 @@ fn pair_onto acc k v
 fn key_onto acc k:string
   builtin_append_key acc k
 
-fn finish _ none
-  err (parse_failure 0 "unexpected end of input")
+fn finish _ f:parse_failure
+  f
 
 fn finish cs (parsed p v)
   p2 = skip_ws cs p

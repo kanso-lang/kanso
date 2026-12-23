@@ -201,17 +201,17 @@ print "20! = {fact 20}"
 `,
   json: `import "std/json"
 
+fn report f:json/parse_failure
+  "did not parse: {f.reason} at byte {f.position}"
+
 fn report doc
   "title {doc["title"]}, {length doc} fields in all"
-
-fn refused e
-  "did not parse: {e.reason.reason} at byte {e.reason.position}"
 
 good = "\\{\\"title\\": \\"kanso\\", \\"stars\\": 3}"
 
 torn = "\\{\\"title\\": \\"kanso\\", \\"stars\\": }"
-json/decode! good .> report .> print
-  .> (_ -> json/decode! torn .> report .? refused .> print)
+print (report (json/decode good))
+print (report (json/decode torn))
 `,
   railway: `fn describe n
   "half is {n}"

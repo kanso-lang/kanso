@@ -1885,4 +1885,60 @@ rows_dq70 = list/concat rows_dq69 [concat_strings kept_by_arm]
 
 rows_dq71 = list/concat rows_dq70 [handed_twice put_elsewhere]
 
-rows_d = list/concat rows_dq71 [itself]
+past_its_arm = row
+  "an outcome that reaches past the arm that took it"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "an_outcome_reaches_past_its_arm")
+  release
+
+rows_dq72 = list/concat rows_dq71 [past_its_arm]
+
+arm_sets = row
+  "an arm's body compiled as if the arms above it took nothing"
+  true
+  "cargo test --release --test cohort"
+  "specs (unit, golden, differential)"
+  (breaking "an_arm_forgets_the_arms_above_it")
+  release
+
+rows_dq73 = list/concat rows_dq72 [arm_sets]
+
+index_unasked = row
+  "an outcome indexed and nobody asked"
+  true
+  "cargo test --release --test golden error_corpus"
+  "specs (unit, golden, differential)"
+  (breaking "an_index_takes_any_outcome")
+  release
+
+rows_dq74 = list/concat rows_dq73 [index_unasked]
+
+fused_boxed = row
+  "a folded lambda's record joined in registers"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_fused_lambda_joins_a_record_in_registers")
+  release
+
+aside_field = row
+  "a field read off another record's words"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_field_read_off_the_words_of_another_record")
+  release
+
+step_boxed = row
+  "a step that may refuse built on the heap"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_step_that_may_refuse_is_boxed")
+  release
+
+rows_dq75 = list/concat rows_dq74 [fused_boxed aside_field step_boxed]
+
+rows_d = list/concat rows_dq75 [itself]

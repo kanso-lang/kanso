@@ -1,0 +1,5 @@
+# either surrogate half alone is a parse failure with a position: the decoder
+# answers before the character machinery is ever asked
+import "std/json"
+
+pub play = print "{json/decode "\"\\ud83c\""}"

@@ -10,6 +10,13 @@ type note
 # count of characters hands back a truncated page.
 yen = ok "650 円"
 
+# What a part of a request holds, or that the bytes were no request.
+fn of r:http/request part
+  part r
+
+fn of _:http/bad_request _
+  "no request"
+
 asked = parsed "POST /report HTTP/1.1\r\nhost: x\r\n\r\nthe body"
 
 test_content_length_counts_bytes = contains? (rendered yen) "content-length: 7"
@@ -38,17 +45,19 @@ page = html_page "<script>report()</script>"
 
 test_html_page_is_html = contains? (rendered page) "content-type: text/html"
 
-test_parsed_reads_the_method = asked.method == "POST"
+test_parsed_reads_the_method = of asked (r -> r.method) == "POST"
 
-test_parsed_reads_the_path = asked.path == "/report"
+test_parsed_reads_the_path = of asked (r -> r.path) == "/report"
 
-test_parsed_keeps_the_body = asked.body == "the body"
+test_parsed_keeps_the_body = of asked (r -> r.body) == "the body"
 
 # A blank line ends the head and nothing else: a body may hold one, as a text
 # file posted whole does.
-spaced = parsed "POST /notes HTTP/1.1\r\nhost: x\r\n\r\none\r\n\r\ntwo"
+halves = "one\r\n\r\ntwo"
 
-test_parsed_keeps_a_blank_line_in_the_body = spaced.body == "one\r\n\r\ntwo"
+spaced = parsed "POST /notes HTTP/1.1\r\nhost: x\r\n\r\n{halves}"
+
+test_parsed_keeps_a_blank_line_in_the_body = of spaced (r -> r.body) == halves
 
 unread = note (text/to_int "not a number")
 
@@ -64,8 +73,11 @@ fn contains? haystack needle
 # colon inside the value is part of the value.
 headed = parsed "GET / HTTP/1.1\r\nHost: x\r\nCookie:  s=a:b \r\n\r\n"
 
-test_a_header_name_is_lowercased = headed.headers["cookie"] == "s=a:b"
+fn header r name
+  of r (q -> q.headers[name])
 
-test_parsed_reads_the_host_header = headed.headers["host"] == "x"
+test_a_header_name_is_lowercased = header headed "cookie" == "s=a:b"
 
-test_a_request_without_headers_has_none = asked.headers["cookie"] == none
+test_parsed_reads_the_host_header = header headed "host" == "x"
+
+test_a_request_without_headers_has_none = header asked "cookie" == none

@@ -44,6 +44,7 @@
 # through the next gavel, which is what the model emitter exists to prevent.
 #
 # Run it again whenever the formula or the baseline moves, in the same PR.
+import "../needed"
 import "../welfare/formula"
 import "std/io"
 import "std/json"
@@ -337,8 +338,11 @@ fn checked last first true
 # was scored against whatever anchor that run picked, and holding it would let
 # one run's arithmetic outlive the reasoning behind it. Recomputing also
 # repairs a file that already carries the rebuilt counts, with no hand edit.
-fn wants_run? row a phases
-  a != no_anchor and carries_all? row phases
+fn reconstructed row _:no_anchor _
+  kept row
+
+fn reconstructed row a phases
+  rebuilt row a phases (carries_all? row phases)
 
 # A row's run count is either this tool's arithmetic or somebody's
 # measurement, and until now the file did not say which. That is not a nicety:
@@ -367,10 +371,10 @@ fn wants_run? row a phases
 # written onto a row that has a count and no claim. With the anchor present the
 # rebuild recomputes anyway (kanso#1350), so the sticky case is the degraded
 # one, and there it degrades to the truth rather than away from it.
-fn reconstructed row a phases
-  rebuilt row a phases (wants_run? row a phases)
-
 fn rebuilt row _ _ false
+  kept row
+
+fn kept row
   sourced row (row["run_instructions"] != none) (row["run_source"] == none)
 
 fn rebuilt row a phases true
@@ -556,6 +560,9 @@ fn at_epoch acc (entry k v) d
 fn epoch_value v none
   v
 
+fn epoch_value v 0
+  v
+
 fn epoch_value v f
   math/round (1.0 * v / f)
 
@@ -574,21 +581,21 @@ fn epoch_scoring m whole found
 fn over_rows m given
   path = where given
   phases = "bench/runbench_phases.txt"
-  os/read_file! phases .> (t -> with_header m t path)
+  needed/text phases .> (t -> with_header m t path)
 
 fn with_header m map path
   header = "bench/runbench/runbench/runbench.kso"
-  os/read_file! header .> (h -> with_shares m map (header_shares h) path)
+  needed/text header .> (h -> with_shares m map (header_shares h) path)
 
 fn with_shares m map shares path
   with_phases m (phase_map map shares) path
 
 fn with_phases m phases path
   epochs = "bench/compile_epochs.txt"
-  os/read_file! epochs .> (t -> with_epochs m phases (epoch_map t) path)
+  needed/text epochs .> (t -> with_epochs m phases (epoch_map t) path)
 
 fn with_epochs m phases epochs path
-  os/read_file! path .> (raw -> written m phases epochs raw)
+  needed/text path .> (raw -> written m phases epochs raw)
 
 fn where given
   chosen given (length given == 0)
@@ -601,7 +608,20 @@ fn chosen given false
 
 fn written m phases epochs raw
   lines = list/select (text/split raw "\n") (l -> length l > 0)
-  decoded = list/to_list (list/map lines row_of)
+  decoded = list/to_list (list/map lines (l -> json/decode l))
+  bad = list/to_list (list/select decoded unread?)
+  if (length bad > 0) (complained bad[1]) (rewritten m phases epochs decoded)
+
+fn unread? _:json/parse_failure
+  true
+
+fn unread? _
+  false
+
+fn complained f
+  io/write_err "a row of the perf record is not json: {f}\n" .> (_ -> os/exit 1)
+
+fn rewritten m phases epochs decoded
   a = anchor decoded phases
   scored_rows m phases decoded a (epoch_divisors decoded epochs)
 
@@ -610,16 +630,6 @@ fn scored_rows m phases decoded a epoch_divs
   built = list/map decoded (r -> scored_row m divs r a phases)
   rows = list/to_list built
   io/write "{text/join rows "\n"}\n"
-
-# The rows are this tool's own output, so a line that is not json is a bug.
-fn row_of line
-  read_row (json/decode line)
-
-fn read_row none
-  err "a row of the perf record is not json"
-
-fn read_row row
-  row
 
 fn scored_row m divs r a phases
   rescored_from m divs r a phases divs[r["commit"]]

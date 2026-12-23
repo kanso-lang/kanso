@@ -1,3 +1,4 @@
+import "../needed"
 import "std/io"
 import "std/list"
 import "std/os"
@@ -240,7 +241,7 @@ fn verdict _
   io/write_err "FAIL  a function and its reference disagree\n"
     .> (_ -> os/exit 1)
 
-pub play = os/read_file! "src/runtime/text.c" .> written_from
+pub play = needed/text "src/runtime/text.c" .> written_from
 
 fn written_from src
   harness = as_harness src

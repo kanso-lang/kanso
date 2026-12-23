@@ -1,0 +1,4 @@
+import "std/io"
+import "std/os"
+
+pub play = os/list_dir "/no/such/dir" .> (_ -> io/write "listed")

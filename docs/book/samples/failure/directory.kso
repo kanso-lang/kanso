@@ -1,10 +1,13 @@
 import "std/os"
 import "std/text"
 
+fn announce (file_not_found path)
+  print "{path} is not there"
+
 fn announce text
   major_of text .> (n -> print "major version {n}")
 
 fn major_of text
   text/to_int! text
 
-os/read_file! "no-such-file.txt" .> announce
+os/read_file "." .> announce

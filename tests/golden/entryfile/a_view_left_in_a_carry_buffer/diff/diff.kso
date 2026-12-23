@@ -55,7 +55,13 @@ type backward
 
 fn parse content
   pieces = text/split content "\n"
-  doc true (text/slice pieces 1 (length pieces - 1))
+  doc true (some_lines (text/slice pieces 1 (length pieces - 1)))
+
+fn some_lines none
+  []
+
+fn some_lines lines
+  lines
 
 fn emit_range out d i stop mark
   return out if i > stop

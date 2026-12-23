@@ -11,23 +11,16 @@ extra_css: /book/book.css
 
 <h2>a program that imports a hako</h2>
 
-<p>kanso-json is the decoder chapter 13 reads closely, published on its own as a hako. (the standard library ships the same decoder as <code>std/json</code>; here it stands in for any library you depend on.) this program reads an order and prints it:</p>
+<p>kanso-json is the decoder chapter 13 reads closely, published on its own as a hako. (the standard library ships the same decoder as <code>std/json</code>; here it stands in for any library you depend on.) this program writes an order out as json:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">teaorder/main.kso</div>
   <pre><code>import json "kanso-lang/kanso-json"
-import "std/os"
 
-os/read_file! "order.json" .&gt; json/decode!
-  .&gt; (order -&gt; print "{order["tea"]}, {order["grams"]} grams")</code></pre>
+print (json/encode { "grams":3 "tea":"sencha" })</code></pre>
 </div>
 
-<div class="code-panel">
-  <div class="code-panel-title">order.json</div>
-  <pre><code>{"tea": "sencha", "grams": 3}</code></pre>
-</div>
-
-<p>an import's last path segment is the qualifier its names are used under, so <code>import "std/os"</code> gives you <code>os/read_file!</code>. the last segment of <code>kanso-lang/kanso-json</code> is <code>kanso-json</code>, and a hyphen cannot appear in a name, so the import gives the module a name of its own: <code>import json "kanso-lang/kanso-json"</code> makes its functions <code>json/decode!</code> and <code>json/encode</code>.</p>
+<p>an import's last path segment is the qualifier its names are used under, so <code>import "std/os"</code> gives you <code>os/read_file</code>. the last segment of <code>kanso-lang/kanso-json</code> is <code>kanso-json</code>, and a hyphen cannot appear in a name, so the import gives the module a name of its own: <code>import json "kanso-lang/kanso-json"</code> makes its functions <code>json/decode</code> and <code>json/encode</code>.</p>
 
 <p>a program that has never been installed cannot build, because nothing has fetched the hako yet. here is the same program in a directory that has not been installed:</p>
 
@@ -57,7 +50,7 @@ os/read_file! "order.json" .&gt; json/decode!
 
 <div class="code-panel">
   <div class="code-panel-title">kanso run teaorder</div>
-  <pre><code>sencha, 3 grams</code></pre>
+  <pre><code>{"grams":3,"tea":"sencha"}</code></pre>
 </div>
 
 <h2>staying current</h2>

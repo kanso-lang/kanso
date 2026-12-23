@@ -1,0 +1,8 @@
+error[exhaustive]: this can be a `list/mapped` and `length` does not take one — a lazy sequence becomes a list with `list/to_list` (module a_lazy_sequence_held_by_name)
+  --> a_lazy_sequence_held_by_name.kso:9:18
+   9 |   print "{length seq} {push seq 9}"
+                        ^
+error[exhaustive]: this can be a `list/mapped` and `push` does not take one — a lazy sequence becomes a list with `list/to_list` (module a_lazy_sequence_held_by_name)
+  --> a_lazy_sequence_held_by_name.kso:9:29
+   9 |   print "{length seq} {push seq 9}"
+                                   ^

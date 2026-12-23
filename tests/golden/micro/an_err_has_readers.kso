@@ -14,7 +14,6 @@
 # import qualifies the raising function's name, so the part after its
 # module's slash. json's failure carries a record whose own field is called
 # `reason`, which is the case where a reader and a record field share a name.
-import "std/json"
 import "std/list"
 import "std/text"
 
@@ -36,7 +35,6 @@ fn origin_of e:err
 pub play = print (boom 1 .? reason_of)
   .> (_ -> print (boom 2 .? cause_of))
   .> (_ -> print (boom 3 .? origin_of))
-  .> (_ -> json/decode! "[1, 2" .? (e -> e.reason.reason) .> print)
 
 fn there none
   ""

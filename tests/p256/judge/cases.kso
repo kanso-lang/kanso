@@ -1,5 +1,6 @@
 import "std/io"
 import "std/list"
+import "std/os"
 import "std/p256"
 import "std/text"
 
@@ -10,7 +11,13 @@ pub fn first_arg a
   return "" if length a < 1
   a[1]
 
-pub fn judged lines at
+pub fn read missing:os/file_not_found
+  io/write_err "cannot read the cases: {missing}\n" .> (_ -> os/exit 1)
+
+pub fn read text
+  judged (text/split text "\n") 1
+
+fn judged lines at
   return effect "" if at < 1 or at > length lines
   line = lines[at]
   return judged lines (at + 1) if line == ""

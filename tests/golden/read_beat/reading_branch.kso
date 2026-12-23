@@ -9,10 +9,13 @@ import "std/os"
 import "std/text"
 
 fn pick n
-  a = os/read_file! "reading_branch.kso"
-  b = os/read_file! "reading_branch.kso"
+  a = os/read_file "reading_branch.kso"
+  b = os/read_file "reading_branch.kso"
   source = if (n > 0) a b
   source .> fed
+
+fn fed _:os/file_not_found
+  print "not there"
 
 fn fed cs
   print "tallied {tally cs 200 0}"

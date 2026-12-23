@@ -1,0 +1,27 @@
+# The same document, the same loop, read through a wrapper of the program's
+# own that ends the program when the file is missing.
+#
+# Exiting hands nothing on, so what the chain hands `fed` is a string and
+# nothing else, and the loop gets the bracket `reading.kso` gets.
+import "std/os"
+import "std/text"
+
+needed "reading_needed.kso" .> fed
+
+fn needed path
+  os/read_file path .> held
+
+fn held _:os/file_not_found
+  os/exit 1
+
+fn held text
+  effect text
+
+fn fed cs
+  print "tallied {tally cs 200 0}"
+
+fn tally _ 0 acc
+  acc
+
+fn tally cs n acc
+  tally cs (n - 1) (acc + length (text/split cs "\n"))

@@ -411,7 +411,19 @@ fn kept_out(program: &Program) -> crate::hash::Set<&str> {
     for (at, decl) in program.fns.iter().enumerate() {
         groups.entry((decl.name.as_str(), decl.params.len())).or_default().push(at);
     }
-    for ((name, _), clauses) in &groups {
+    // An arm that answers the value its annotation took hands a failure on. It
+    // runs once if it runs at all, so it is no call the heavy arms could slow.
+    let hands_on = |c: &usize| {
+        let decl = &program.fns[*c];
+        let [Stmt::Expr(Expr::Ident(answer, _, _))] = decl.body.as_slice() else {
+            return false;
+        };
+        decl.params
+            .iter()
+            .any(|p| matches!(p, crate::ast::Pattern::Annotated { name, .. } if name == answer))
+    };
+    for ((name, _), clauses) in &mut groups {
+        clauses.retain(|c| !hands_on(c));
         if clauses.len() < 2 {
             continue;
         }
@@ -430,7 +442,7 @@ fn kept_out(program: &Program) -> crate::hash::Set<&str> {
         if clauses.iter().all(heavy) || !clauses.iter().any(heavy) {
             continue;
         }
-        for c in clauses {
+        for c in clauses.iter() {
             for &m in &per_decl[*c] {
                 if m != own && loops[m] {
                     out.insert(names[m]);

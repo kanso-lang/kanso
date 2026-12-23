@@ -1,4 +1,6 @@
 import "../chrome"
+import "../decoded"
+import "../needed"
 import "std/io"
 import "std/json"
 import "std/list"
@@ -138,15 +140,15 @@ fn counted progs
 fn with_page progs
   page = page_for progs
   on = (w -> with_runtime progs page w)
-  os/read_bytes! "docs/kanso.wasm" .> on
+  needed/bytes "docs/kanso.wasm" .> on
 
 fn with_runtime progs page w
   on = (r -> with_engine progs page w r)
-  os/read_bytes! "docs/kanso-runtime.wasm" .> on
+  needed/bytes "docs/kanso-runtime.wasm" .> on
 
 fn with_engine progs page w r
   on = (js -> with_script progs page w r js)
-  os/read_file! "docs/kanso-engine.js" .> on
+  needed/text "docs/kanso-engine.js" .> on
 
 fn with_script progs page w r js
   set = served page w r js
@@ -206,14 +208,14 @@ fn more_files _ _ acc book true
 fn more_files paths at acc book false
   return more_files paths at acc book true if at < 1 or length paths < at
   on = (src -> one_file paths at acc book src)
-  os/read_file! paths[at] .> on
+  needed/text paths[at] .> on
 
 fn book_read paths at acc
   more_book_files paths at acc (at > length paths)
 
 fn more_book_files _ _ acc true
   on = (js -> with_playground acc js)
-  os/read_file! "docs/play.js" .> on
+  needed/text "docs/play.js" .> on
 
 fn with_playground acc js
   written = playground_from js
@@ -239,15 +241,15 @@ fn book_maybe paths at acc _ false
 fn book_maybe paths at acc path true
   recorded = recorded_of path
   on = (said -> book_with_out paths at acc path said)
-  os/read_file! recorded .> on
+  needed/text recorded .> on
 
 fn book_with_out paths at acc path said
   on = (src -> book_one paths at acc path said src)
-  os/read_file! path .> on
+  needed/text path .> on
 
 fn book_one paths at acc path said src
   on = (calls -> book_read paths (at + 1) (book_keep acc path src said calls))
-  os/read_file! "docs/book-play.js" .> machine_calls .> on
+  needed/text "docs/book-play.js" .> machine_calls .> on
 
 fn with_names ds at acc names
   here = ds[at]
@@ -640,7 +642,7 @@ fn reported progs raw
   os/run "pkill" ["-f" "kanso-differential-profile"] .> on
 
 fn tallied progs raw
-  json/decode! raw .> (read -> tallied_from progs read)
+  decoded/document raw "the tab's answers" .> (read -> tallied_from progs read)
 
 fn tallied_from progs read
   results = present read["results"]
@@ -689,7 +691,7 @@ fn kept_crash acc _ _
 # the page answers instead.
 fn with_gaps progs seen
   on = (text -> against progs seen (gaps_from text) 1 [] 0 0)
-  os/read_file! "tests/golden/native_route_gaps.txt" .> on
+  needed/text "tests/golden/native_route_gaps.txt" .> on
 
 fn gaps_from text
   lines = text/split text "\n"
@@ -724,6 +726,7 @@ fn more_keys _ _ acc true
   acc
 
 fn more_keys results at acc false
+  return acc if at < 1 or length results < at
   one = results[at]
   named = one["name"]
   keyed results (at + 1) (put acc named one)

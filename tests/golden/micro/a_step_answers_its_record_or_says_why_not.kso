@@ -1,0 +1,112 @@
+# A parser's step answers what it read and where it stopped, or a record of
+# another type saying why it could not. A group whose every answer is one
+# record goes back in registers, and so does this one: what is not the record
+# crosses in the same words with a mark on it. Each line below takes such an
+# answer apart another way, and prints it or hands it on.
+#
+# The step's value may itself be none, a list or an integer past 64 bits, and
+# a refusal has a `pos` of its own, so a read of `.pos` has to know which of
+# the two it holds.
+import "std/list"
+import "std/text"
+
+type step
+  value
+  pos
+
+type refusal
+  pos
+  why
+
+# read off the front: a digit is itself, `n` none, `[` a list, `b` a big one
+fn read text pos
+  kind text (at text pos) pos
+
+fn at text pos
+  cs = text/chars text
+  cs[pos]
+
+fn kind _ none pos
+  refusal pos "the text ran out"
+
+fn kind _ "n" pos
+  step none (pos + 1)
+
+fn kind _ "b" pos
+  step (9223372036854775807 + pos) (pos + 1)
+
+fn kind text "[" pos
+  items text (pos + 1) []
+
+fn kind _ c pos
+  digit (text/to_int c) c pos
+
+fn digit none c pos
+  refusal pos "`{c}` is no digit"
+
+fn digit n _ pos
+  step n (pos + 1)
+
+# a loop that carries the answer from turn to turn
+fn items text pos held
+  return step held (pos + 1) if at text pos == "]"
+  gathered text (read text pos) held
+
+fn gathered _ r:refusal _
+  r
+
+fn gathered text (step value pos) held
+  items text pos (push held value)
+
+# an arm for the refusal, with the record taken apart under it
+fn told r:refusal
+  "refused at {r.pos}: {r.why}"
+
+fn told (step value pos)
+  "{value}, then {pos}"
+
+# an arm for the record, with the refusal under it
+fn stopped (step _ pos)
+  pos
+
+fn stopped (refusal pos _)
+  0 - pos
+
+# neither arm: a field both have, read off whichever it is
+fn place text
+  r = read text 1
+  r.pos
+
+# the same field with something left to do after the read, where it comes off
+# the words that arrived and no record is built
+fn placed text
+  r = read text 1
+  "at {r.pos}"
+
+# the answer is chosen, and not always by the same group
+fn either text flag
+  if flag (read text 1) (refusal 0 "not asked")
+
+# the answer is the caller's own, once it has been looked at
+fn checked text
+  passed (read text 1) text
+
+fn passed r:refusal _
+  r
+
+fn passed (step value pos) text
+  return refusal pos "more follows" if pos <= length text
+  step value pos
+
+texts = ["7" "n" "b" "[12n]" "[1x]" "[1" ""]
+
+read_all = list/to_list (list/map texts (t -> read t 1))
+
+pub play = print (text/join (list/to_list (list/map read_all told)) "\n")
+  .> (_ -> print "{list/to_list (list/map read_all stopped)}")
+  .> (_ -> print "{list/to_list (list/map texts (t -> told (read t 1)))}")
+  .> (_ -> print "{list/to_list (list/map texts place)}")
+  .> (_ -> print "{list/to_list (list/map texts placed)}")
+  .> (_ -> print "{told (either "7" true)} | {told (either "7" false)}")
+  .> (_ -> print "{told (checked "7")} | {told (checked "77")}")
+  .> (_ -> print (told (checked "x")))

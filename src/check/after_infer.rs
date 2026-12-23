@@ -16,6 +16,8 @@ struct AfterInfer<'a, 'r> {
     returns: &'r HashMap<(&'a str, usize), crate::infer::Set>,
     /// Where an outcome is known to arrive; see `Inference::arrivals`.
     arrivals: &'r crate::hash::Set<crate::infer::Arrival>,
+    /// The outcomes of the program's own among them, by name.
+    outcomes: Outcomes<'r>,
 }
 
 /// An effect handed to a position every arm throws away never happens.
@@ -513,6 +515,14 @@ fn none_exhaustive_at(
             }
             return;
         }
+        Expr::Index { base, span, .. } => {
+            if arrives(crate::infer::INDEXED, *span, 0) {
+                let message =
+                    "this can be a none, and a none has nothing to index — resolve it here";
+                diags.push(Diagnostic::new("exhaustive", message.to_string(), base.span()));
+            }
+            return;
+        }
         Expr::App { head, args, .. } => {
             let Expr::Ident(name, at, _) = head.as_ref() else { return };
             if !(0..args.len()).any(|pos| arrives(name, *at, pos)) {
@@ -612,6 +622,9 @@ fn zero_divisor_at(
         Expr::Field { base, name, span } if arrives(name, *span, 0) => {
             refuse(format!("{what}, which has no field `{name}` — resolve it here"), base.span())
         }
+        Expr::Index { base, span, .. } if arrives(crate::infer::INDEXED, *span, 0) => {
+            refuse(format!("{what}, which has nothing to index — resolve it here"), base.span())
+        }
         Expr::App { head, args, .. } => {
             let Expr::Ident(name, at, _) = head.as_ref() else { return };
             let group = tables.groups.get(&(name.as_str(), args.len())).map(|g| g.zero);
@@ -634,6 +647,123 @@ fn zero_divisor_at(
                         }
                         _ => continue,
                     },
+                };
+                refuse(message, arg.span());
+            }
+        }
+        _ => {}
+    }
+}
+
+/// What `outcome_at` reads: the types nothing takes at each arrival.
+struct Outcomes<'r> {
+    untaken: &'r crate::hash::Map<crate::infer::Arrival, crate::infer::Set>,
+    named: &'r [u32],
+    program: &'r Program,
+}
+
+impl Outcomes<'_> {
+    /// The names of the outcomes nothing takes there.
+    fn untaken(&self, at: crate::infer::Arrival) -> Vec<&str> {
+        let left = self.untaken.get(&at).filter(|left| *left & crate::infer::DESC == 0);
+        let Some(left) = left else { return Vec::new() };
+        (self.named.iter().enumerate())
+            .filter(|(bit, _)| left >> (crate::infer::NAMED_FROM + *bit as u32) & 1 == 1)
+            .map(|(_, &ty)| self.program.types[ty as usize].name.as_str())
+            .collect()
+    }
+
+    /// Whether `ty` is one of std/list's lazy sequences: `list/next` walks it.
+    fn lazy(&self, ty: &str) -> bool {
+        self.program.fns.iter().any(|f| {
+            f.name == "list/next"
+                && matches!(f.params.as_slice(), [Pattern::Ctor { ty: of, .. }] if of == ty)
+        })
+    }
+}
+
+/// An outcome of the program's own handed to something with no arm for it: a
+/// type some declaration answers beside another kind of value, as
+/// `os/read_file` answers a string or a `file_not_found`. The same question
+/// as the two above. A bare name does take one, so a declaration that only
+/// stores a value or hands it on is not asked for an arm; one that computes
+/// on it is (`outcomes::Refusals`).
+fn outcome_at(
+    e: &Expr,
+    tables: &AfterInfer,
+    decl: u32,
+    owner: &str,
+    mark: usize,
+    diags: &mut Vec<Diagnostic>,
+) {
+    // What arrives there, as a sentence lists it, and what to do about it.
+    let untaken = |called: &str, at: Span, pos: usize| {
+        let named = crate::infer::Outcome::Named;
+        let at = crate::infer::Arrival::new(decl, called, at, pos, named);
+        let names = tables.outcomes.untaken(at);
+        let what = match names.as_slice() {
+            [] => return None,
+            [one] => format!("`{one}`"),
+            [most @ .., last] => format!("`{}` or `{last}`", most.join("`, `")),
+        };
+        let way_out = match names.iter().all(|ty| tables.outcomes.lazy(ty)) {
+            true => "a lazy sequence becomes a list with `list/to_list`",
+            false => "resolve it here",
+        };
+        Some((what, names.len(), way_out))
+    };
+    // A value another question already refused is reported once, by the one
+    // that knows more about it: a lazy sequence is told how to become a list.
+    let mut refuse = |message: String, at: Span| {
+        if !diags[mark..].iter().any(|d| d.span == at) {
+            diags.push(Diagnostic::new("exhaustive", message, at));
+        }
+    };
+    match e {
+        Expr::BinOp { op, lhs, rhs, span } => {
+            for (pos, side) in [lhs, rhs].into_iter().enumerate() {
+                if let Some((what, _, way_out)) = untaken(op, *span, pos) {
+                    refuse(
+                        format!("this can be a {what} and `{op}` does not take one — {way_out}"),
+                        side.span(),
+                    );
+                }
+            }
+        }
+        Expr::Field { base, name, span } => {
+            if let Some((what, _, way_out)) = untaken(name, *span, 0) {
+                refuse(
+                    format!("this can be a {what}, which has no field `{name}` — {way_out}"),
+                    base.span(),
+                );
+            }
+        }
+        Expr::Index { base, span, .. } => {
+            if let Some((what, _, way_out)) = untaken(crate::infer::INDEXED, *span, 0) {
+                refuse(
+                    format!("this can be a {what}, which has nothing to index — {way_out}"),
+                    base.span(),
+                );
+            }
+        }
+        Expr::App { head, args, .. } => {
+            let Expr::Ident(name, at, _) = head.as_ref() else { return };
+            for (pos, arg) in args.iter().enumerate() {
+                let Some((what, many, way_out)) = untaken(name, *at, pos) else { continue };
+                let message = if let Some(field) = crate::ast::getter_field(name) {
+                    format!("this can be a {what}, which has no field `{field}` — {way_out}")
+                } else if tables.groups.contains_key(&(name.as_str(), args.len())) {
+                    let arm = match many {
+                        1 => format!("a `_:{}` arm", what.trim_matches('`')),
+                        _ => "an arm for each".to_string(),
+                    };
+                    format!(
+                        "this can be a {what} and `{name}` has no arm for it — {way_out}, \
+                         or give `{name}` {arm} (in {})",
+                        short_owner(owner)
+                    )
+                } else {
+                    format!("this can be a {what} and `{name}` does not take one — {way_out}")
                 };
                 refuse(message, arg.span());
             }
@@ -730,7 +860,8 @@ fn check_after_infer<'p>(
         group.restricted &= !bare;
         group.thrown &= wild & !(1u64 << 63);
     }
-    let tables = AfterInfer { groups: &groups, returns, arrivals: &inference.arrivals };
+    let outcomes = Outcomes { untaken: &inference.untaken, named: &inference.named, program };
+    let tables = AfterInfer { groups: &groups, returns, arrivals: &inference.arrivals, outcomes };
     // a failure is a box too, since `err` makes one (#2087)
     let values = TOP & !FAIL & !THUNK & !DESC;
     let boxed = |s: Set| s & (DESC | FAIL) != 0 && s & values == 0;
@@ -1211,6 +1342,9 @@ fn check_after_infer<'p>(
                 list_where_a_map_goes(cur, aliases, returns, &shadow, decl, none_diags);
                 answered_argument_at(cur, &tables, &arms_of, &shadow, none_diags);
                 wrong_kind_at_an_operator(cur, returns, &shadow, none_diags);
+                if missing[i] {
+                    outcome_at(cur, &tables, i as u32, &decl.file, marks.2, none_diags);
+                }
                 site(cur, &shadow, &[], &mut handed_here, box_diags);
                 crate::for_each_child(cur, |c| stack.push(c));
             }

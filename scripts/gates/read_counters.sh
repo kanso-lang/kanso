@@ -1,12 +1,12 @@
 #!/bin/sh
-# The only benchmark in the corpus that reads its input from a file with the
-# bang, and the only one whose arena grows with the number of rounds when the
+# The only benchmark in the corpus that reads its input from a file through a
+# wrapper of its own, and the only one whose arena grows with the number of rounds when the
 # read's yield is unknown.
 #
 # WHY IT EXISTS. bench/make_jsonbench used to write `os/read_file` plus a
-# `file_not_found` arm, and its comment said why: the bang cost the loop its
-# beat, because inference read a chain's yield off the head's bare name and
-# `os/read_file!` fell to the top set. The document then had no type where the
+# `file_not_found` arm in the program itself, because a wrapper cost the loop
+# its beat: inference read a chain's yield off the head's bare name, and a
+# wrapper named anything else fell to the top set. The document then had no type where the
 # loop analysis reads one and the decode ran on a grow-only arena. The corpus
 # was measuring the workaround, so when the yield was fixed every counter in
 # every golden was byte-identical and the objective scored the repair at zero.

@@ -1,0 +1,36 @@
+# `told` takes the pair apart as it arrives, so `mk` answers it in registers.
+# The lambda `list/map` is handed is folded into the loop that fills the list,
+# and what it answers there is joined with a failure passing through. A list
+# holds the built pair, and so does the join. Two of the other lambdas call a
+# group that chooses its pair, with an `if` and with a guard, and the last is
+# handed over without being folded.
+import "std/list"
+
+type pair
+  a
+  b
+
+fn told (pair x y)
+  "{x} at {y}"
+
+fn mk 0
+  pair "zero" 0
+
+fn mk n
+  pair "v" n
+
+fn chosen big
+  if big (mk 3) (mk 4)
+
+fn early n
+  return mk 0 if n > 1
+  mk 5
+
+fn mapped f
+  list/to_list (list/map [1 2] f)
+
+pub play = print (told (mk 1))
+  .> (_ -> print "{list/to_list (list/map [1 2] (_ -> mk 2))}")
+  .> (_ -> print "{list/to_list (list/map [1 2] (n -> chosen (n > 1)))}")
+  .> (_ -> print "{list/to_list (list/map [1 2] (n -> early n))}")
+  .> (_ -> print "{mapped (_ -> mk 7)}")

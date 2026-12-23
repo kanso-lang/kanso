@@ -329,6 +329,7 @@ impl<'a> Backend<'a> {
                 if bails.is_empty() {
                     return Ok(out);
                 }
+                let out = self.as_value(f, &out);
                 let body_from = f.cur_label.clone();
                 let out_set = f.set_of(&out);
                 let fail_bits: Set = bails.iter().fold(0, |acc, (v, _)| acc | (f.set_of(v) & FAIL));

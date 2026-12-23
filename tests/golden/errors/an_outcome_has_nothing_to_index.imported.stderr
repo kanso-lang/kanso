@@ -1,0 +1,16 @@
+error[exhaustive]: this can be a none, and a none has nothing to index — resolve it here (module an_outcome_has_nothing_to_index)
+  --> an_outcome_has_nothing_to_index.kso:12:7
+  12 |   menu[k][1]
+             ^
+error[exhaustive]: this can be a `os/file_not_found`, which has nothing to index — resolve it here (module an_outcome_has_nothing_to_index)
+  --> an_outcome_has_nothing_to_index.kso:24:37
+  24 |   os/read_file path .> (t -> effect t[1])
+                                           ^
+error[exhaustive]: this can be a `os/file_not_found` and `initial` has no arm for it — resolve it here, or give `initial` a `_:os/file_not_found` arm (in an_outcome_has_nothing_to_index.kso) (module an_outcome_has_nothing_to_index)
+  --> an_outcome_has_nothing_to_index.kso:39:46
+  39 |   os/read_file path .> (t -> effect (initial t))
+                                                    ^
+error[exhaustive]: this can be a `divide_by_zero`, which has nothing to index — resolve it here (module an_outcome_has_nothing_to_index)
+  --> an_outcome_has_nothing_to_index.kso:42:6
+  42 |   (n / by)[1]
+            ^

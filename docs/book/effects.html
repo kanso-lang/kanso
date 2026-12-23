@@ -148,11 +148,14 @@ hojicha</code></pre>
 <span class="k">import</span> <span class="s">"std/os"</span>
 <span class="k">import</span> <span class="s">"std/text"</span>
 
+<span class="k">fn</span> <span class="f">count_lines</span> (<span class="f">file_not_found</span> path)
+  <span class="s">"<span class="i">{path}</span> is not there"</span>
+
 <span class="k">fn</span> <span class="f">count_lines</span> text
   newlines <span class="o">=</span> <span class="f">list/count</span> (<span class="f">text/chars</span> text) (c <span class="o">-&gt;</span> c <span class="o">==</span> <span class="s">"\n"</span>)
   <span class="s">"flavors.txt has <span class="i">{newlines}</span> lines"</span>
 
-<span class="k">pub</span> <span class="f">play</span> <span class="o">=</span> <span class="f">os/read_file!</span> <span class="s">"flavors.txt"</span> <span class="o">.&gt;</span> <span class="f">count_lines</span> <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
+<span class="k">pub</span> <span class="f">play</span> <span class="o">=</span> <span class="f">os/read_file</span> <span class="s">"flavors.txt"</span> <span class="o">.&gt;</span> <span class="f">count_lines</span> <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run count.kso</div>
     <pre><code>flavors.txt has 3 lines</code></pre>
@@ -199,6 +202,9 @@ hojicha</code></pre>
 <span class="k">import</span> <span class="s">"std/os"</span>
 <span class="k">import</span> <span class="s">"std/text"</span>
 
+<span class="k">fn</span> <span class="f">count_lines</span> (<span class="f">file_not_found</span> path)
+  <span class="s">"<span class="i">{path}</span> is not there"</span>
+
 <span class="k">fn</span> <span class="f">count_lines</span> text
   newlines <span class="o">=</span> <span class="f">list/count</span> (<span class="f">text/chars</span> text) (c <span class="o">-&gt;</span> c <span class="o">==</span> <span class="s">"\n"</span>)
   <span class="s">"flavors.txt has <span class="i">{newlines}</span> lines"</span>
@@ -206,7 +212,7 @@ hojicha</code></pre>
 <span class="k">fn</span> <span class="f">counted</span> e:<span class="o">&lt;</span>string<span class="o">&gt;</span>effect
   <span class="f">e</span> <span class="o">.&gt;</span> <span class="f">count_lines</span>
 
-<span class="f">counted</span> (<span class="f">os/read_file!</span> <span class="s">"flavors.txt"</span>) <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
+<span class="f">counted</span> (<span class="f">os/read_file</span> <span class="s">"flavors.txt"</span>) <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play counted.kso</div>
     <pre><code>flavors.txt has 3 lines</code></pre>
@@ -221,12 +227,12 @@ hojicha</code></pre>
   <div class="code-panel-title">unopened_check.kso</div>
   <pre><code><span class="k">import</span> <span class="s">"std/os"</span>
 
-<span class="k">pub</span> <span class="f">play</span> <span class="o">=</span> <span class="f">print</span> (<span class="f">length</span> (<span class="f">os/read_file!</span> <span class="s">"flavors.txt"</span>))</code></pre>
+<span class="k">pub</span> <span class="f">play</span> <span class="o">=</span> <span class="f">print</span> (<span class="f">length</span> (<span class="f">os/read_file</span> <span class="s">"flavors.txt"</span>))</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso check unopened_check.kso</div>
     <pre><code><span class="k">error[effect]</span>: this is an effect — a box the words open — and `length` takes a value; open it with `.&gt;`
 <span class="c">  --&gt; unopened_check.kso:3:27</span>
-   3 | pub play = print (length (os/read_file! "flavors.txt"))
+   3 | pub play = print (length (os/read_file "flavors.txt"))
                                  <span class="k">^</span></code></pre>
   </div>
 </div>
@@ -286,7 +292,7 @@ called: 270</code></pre>
   <pre><code><span class="k">import</span> <span class="s">"std/os"</span>
 
 order <span class="o">=</span> <span class="s">"one taiyaki, extra custard"</span>
-<span class="f">os/write_file</span> <span class="s">"order.txt"</span> order <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">os/read_file!</span> <span class="s">"order.txt"</span>) <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
+<span class="f">os/write_file</span> <span class="s">"order.txt"</span> order <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">os/read_file</span> <span class="s">"order.txt"</span>) <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run save.kso --plan</div>
     <pre><code>plan:
@@ -390,21 +396,20 @@ yield == none is false</code></pre>
 
 <p>read the wording against chapter 04. there the message ended "reached the entry," because the entry was where evaluation stopped. here it ends "reached the executor": evaluation finished long ago and handed back a perfectly healthy io, and the failure happened while the runtime was walking it. the err takes the same path, and the report still names where it was born. only the place it was reported has moved, one step later.</p>
 
-<p>a file that isn't there fails the same way:</p>
+<p>a directory that can't be listed fails the same way, with no line to name because no line of the program bore it:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">missing.kso</div>
   <pre><code><span class="k">import</span> <span class="s">"std/os"</span>
 
-<span class="f">os/read_file!</span> <span class="s">"yesterday.txt"</span> <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
+<span class="f">os/list_dir</span> <span class="s">"yesterday"</span> <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run missing.kso</div>
-    <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the executor: "cannot read yesterday.txt: no such file"
-  born in the entry at missing.kso:3</code></pre>
+    <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the executor: "cannot list yesterday: no such directory or unreadable"</code></pre>
   </div>
 </div>
 
-<p>one distinction is worth pinning before you plan for a missing file. a failure born at the edge—the missing file, the absent argument—arrives after evaluation is over, and like any failure it passes every continuation waiting downstream. an outcome the program can anticipate is a value instead, and an arm takes it:</p>
+<p>a file that isn't there is a different case. a failure born at the edge—the missing directory, the absent argument—arrives after evaluation is over, and like any failure it passes every continuation waiting downstream. an outcome the program can anticipate is a value instead, and an arm takes it:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">fallback.kso</div>
@@ -427,9 +432,7 @@ yield == none is false</code></pre>
 
 <p>the failure channel is for what the program did not plan for—a permission it does not have, a device that went away, bytes that are not text. those still go straight to the endpoint, with a message addressed to whoever ran the program, the one party who can do anything about it.</p>
 
-<p>a caller who knows the file is there says so with a bang. <code>os/read_file! path</code> is insisting, and absence comes out of it as a failure like any other. it is the same choice <code>foo[k]</code> and <code>foo[k]!</code> make over a missing key: the <code>!</code> decides whether absence is an answer or a failure.</p>
-
-<p>a chain carries a failure past every step to the endpoint. one step is written to read it instead. <code>rescue</code> takes the effect and a callback, and the callback runs only when the effect failed—so the sample below insists, to have a failure for it to catch:</p>
+<p>a chain carries a failure past every step to the endpoint. one step is written to read it instead. <code>rescue</code> takes the effect and a callback, and the callback runs only when the effect failed, as a listing of a directory that isn't there does:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">rescued.kso</div>
@@ -438,10 +441,10 @@ yield == none is false</code></pre>
 <span class="k">fn</span> <span class="f">orders</span> (<span class="f">err</span> _)
   <span class="s">"no orders yet"</span>
 
-<span class="k">fn</span> <span class="f">orders</span> text
-  <span class="s">"yesterday: <span class="i">{text}</span>"</span>
+<span class="k">fn</span> <span class="f">orders</span> names
+  <span class="s">"yesterday: <span class="i">{length names}</span> orders"</span>
 
-<span class="f">rescue</span> (<span class="f">os/read_file!</span> <span class="s">"yesterday.txt"</span>) orders <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
+<span class="f">rescue</span> (<span class="f">os/list_dir</span> <span class="s">"yesterday"</span>) orders <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play rescued.kso</div>
     <pre><code>no orders yet</code></pre>
@@ -461,23 +464,23 @@ yield == none is false</code></pre>
 <span class="k">fn</span> <span class="f">orders</span> (<span class="f">err</span> _)
   <span class="s">"no orders yet"</span>
 
-<span class="k">fn</span> <span class="f">orders</span> text
-  <span class="s">"yesterday: <span class="i">{text}</span>"</span>
+<span class="k">fn</span> <span class="f">orders</span> names
+  <span class="s">"yesterday: <span class="i">{length names}</span> orders"</span>
 
-<span class="f">os/read_file!</span> <span class="s">"yesterday.txt"</span> <span class="o">.?</span> <span class="f">orders</span> <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
+<span class="f">os/list_dir</span> <span class="s">"yesterday"</span> <span class="o">.?</span> <span class="f">orders</span> <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play fused.kso</div>
     <pre><code>no orders yet</code></pre>
   </div>
 </div>
 
-<p><code>rescue (os/read_file! "yesterday.txt") orders</code> and <code>os/read_file! "yesterday.txt" .? orders</code> are the same call. the fused form reads left to right with the rest of the chain, which is why a chain of several steps usually wears it, and appendix C gives the wrapping rule for a statement that runs past eighty columns.</p>
+<p><code>rescue (os/list_dir "yesterday") orders</code> and <code>os/list_dir "yesterday" .? orders</code> are the same call. the fused form reads left to right with the rest of the chain, which is why a chain of several steps usually wears it, and appendix C gives the wrapping rule for a statement that runs past eighty columns.</p>
 
 <div class="tip">
 <svg class="sprite" viewBox="0 0 44 38" role="img" aria-label="err" shape-rendering="crispEdges"><title>err - always arrives, never uninvited</title><rect x="18" y="3" width="8" height="1" fill="#f03a00"/><rect x="15" y="4" width="14" height="1" fill="#f03a00"/><rect x="13" y="5" width="18" height="1" fill="#f03a00"/><rect x="12" y="6" width="20" height="1" fill="#f03a00"/><rect x="11" y="7" width="3" height="1" fill="#f03a00"/><rect x="14" y="7" width="2" height="1" fill="#ff7a52"/><rect x="16" y="7" width="17" height="1" fill="#f03a00"/><rect x="10" y="8" width="4" height="1" fill="#f03a00"/><rect x="14" y="8" width="2" height="1" fill="#ff7a52"/><rect x="16" y="8" width="18" height="1" fill="#f03a00"/><rect x="9" y="9" width="2" height="1" fill="#f03a00"/><rect x="11" y="9" width="2" height="1" fill="#ff7a52"/><rect x="13" y="9" width="1" height="1" fill="#f03a00"/><rect x="14" y="9" width="2" height="1" fill="#ff7a52"/><rect x="16" y="9" width="19" height="1" fill="#f03a00"/><rect x="9" y="10" width="1" height="1" fill="#f03a00"/><rect x="10" y="10" width="6" height="1" fill="#ff7a52"/><rect x="16" y="10" width="19" height="1" fill="#f03a00"/><rect x="8" y="11" width="2" height="1" fill="#f03a00"/><rect x="10" y="11" width="4" height="1" fill="#ff7a52"/><rect x="14" y="11" width="22" height="1" fill="#f03a00"/><rect x="8" y="12" width="2" height="1" fill="#f03a00"/><rect x="10" y="12" width="4" height="1" fill="#ff7a52"/><rect x="14" y="12" width="22" height="1" fill="#f03a00"/><rect x="7" y="13" width="3" height="1" fill="#f03a00"/><rect x="10" y="13" width="4" height="1" fill="#ff7a52"/><rect x="14" y="13" width="23" height="1" fill="#f03a00"/><rect x="7" y="14" width="4" height="1" fill="#f03a00"/><rect x="11" y="14" width="2" height="1" fill="#ff7a52"/><rect x="13" y="14" width="24" height="1" fill="#f03a00"/><rect x="6" y="15" width="32" height="1" fill="#f03a00"/><rect x="6" y="16" width="32" height="1" fill="#f03a00"/><rect x="5" y="17" width="9" height="1" fill="#f03a00"/><rect x="14" y="17" width="4" height="1" fill="#2b2320"/><rect x="18" y="17" width="9" height="1" fill="#f03a00"/><rect x="27" y="17" width="4" height="1" fill="#2b2320"/><rect x="31" y="17" width="8" height="1" fill="#f03a00"/><rect x="5" y="18" width="9" height="1" fill="#f03a00"/><rect x="14" y="18" width="3" height="1" fill="#2b2320"/><rect x="17" y="18" width="1" height="1" fill="#faf3e3"/><rect x="18" y="18" width="9" height="1" fill="#f03a00"/><rect x="27" y="18" width="3" height="1" fill="#2b2320"/><rect x="30" y="18" width="1" height="1" fill="#faf3e3"/><rect x="31" y="18" width="8" height="1" fill="#f03a00"/><rect x="5" y="19" width="9" height="1" fill="#f03a00"/><rect x="14" y="19" width="4" height="1" fill="#2b2320"/><rect x="18" y="19" width="9" height="1" fill="#f03a00"/><rect x="27" y="19" width="4" height="1" fill="#2b2320"/><rect x="31" y="19" width="8" height="1" fill="#f03a00"/><rect x="5" y="20" width="9" height="1" fill="#f03a00"/><rect x="14" y="20" width="4" height="1" fill="#2b2320"/><rect x="18" y="20" width="9" height="1" fill="#f03a00"/><rect x="27" y="20" width="4" height="1" fill="#2b2320"/><rect x="31" y="20" width="8" height="1" fill="#f03a00"/><rect x="5" y="21" width="9" height="1" fill="#f03a00"/><rect x="14" y="21" width="4" height="1" fill="#2b2320"/><rect x="18" y="21" width="9" height="1" fill="#f03a00"/><rect x="27" y="21" width="4" height="1" fill="#2b2320"/><rect x="31" y="21" width="8" height="1" fill="#f03a00"/><rect x="5" y="22" width="9" height="1" fill="#f03a00"/><rect x="14" y="22" width="4" height="1" fill="#2b2320"/><rect x="18" y="22" width="9" height="1" fill="#f03a00"/><rect x="27" y="22" width="4" height="1" fill="#2b2320"/><rect x="31" y="22" width="8" height="1" fill="#f03a00"/><rect x="5" y="23" width="9" height="1" fill="#f03a00"/><rect x="14" y="23" width="4" height="1" fill="#2b2320"/><rect x="18" y="23" width="9" height="1" fill="#f03a00"/><rect x="27" y="23" width="4" height="1" fill="#2b2320"/><rect x="31" y="23" width="8" height="1" fill="#f03a00"/><rect x="5" y="24" width="34" height="1" fill="#f03a00"/><rect x="6" y="25" width="32" height="1" fill="#f03a00"/><rect x="6" y="26" width="32" height="1" fill="#f03a00"/><rect x="7" y="27" width="12" height="1" fill="#f03a00"/><rect x="19" y="27" width="7" height="1" fill="#2b2320"/><rect x="26" y="27" width="11" height="1" fill="#f03a00"/><rect x="7" y="28" width="13" height="1" fill="#f03a00"/><rect x="20" y="28" width="5" height="1" fill="#2b2320"/><rect x="25" y="28" width="12" height="1" fill="#f03a00"/><rect x="8" y="29" width="28" height="1" fill="#f03a00"/><rect x="9" y="30" width="26" height="1" fill="#f03a00"/><rect x="10" y="31" width="24" height="1" fill="#f03a00"/><rect x="11" y="32" width="22" height="1" fill="#f03a00"/><rect x="10" y="33" width="23" height="1" fill="#f03a00"/><rect x="9" y="34" width="25" height="1" fill="#f03a00"/><rect x="9" y="35" width="6" height="1" fill="#f03a00"/><rect x="18" y="35" width="8" height="1" fill="#f03a00"/><rect x="28" y="35" width="6" height="1" fill="#f03a00"/><rect x="10" y="36" width="4" height="1" fill="#f03a00"/><rect x="29" y="36" width="4" height="1" fill="#f03a00"/></svg>
 <div class="tip-bubble">
 <span class="tip-who">err</span>
-<p>i work execution time too. a file that isn't there, an argument that wasn't passed—same me, same box, same railway. i ride past every step to the endpoint and name the line that bore me, unless a <code>.?</code> from another package takes me out first. you do not need a second error model for i/o, and kanso declines to sell you one.</p>
+<p>i work execution time too. a directory that isn't there, an argument that wasn't passed—same me, same box, same railway. i ride past every step to the endpoint and name the line that bore me, unless a <code>.?</code> from another package takes me out first. you do not need a second error model for i/o, and kanso declines to sell you one.</p>
 </div>
 </div>
 

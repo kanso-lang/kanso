@@ -247,15 +247,20 @@ test_top_two <span class="o">=</span> <span class="f">words</span> sample
   <div class="code-panel-title">wordfreq/freq/options_test.kso</div>
   <pre><code>no_number <span class="o">=</span> <span class="s">"--top wants a number after it"</span>
 
-test_defaults <span class="o">=</span> (<span class="f">options_of</span> [])<span class="o">.</span>top <span class="o">==</span> <span class="n">5</span>
+<span class="k">fn</span> <span class="f">said</span> o:freq/options
+  <span class="s">"{o.top} from {o.path}"</span>
 
-test_top_and_path <span class="o">=</span> <span class="f">options_of</span> [<span class="s">"--top"</span> <span class="s">"3"</span> <span class="s">"notes.txt"</span>]
-  <span class="o">.</span> (o <span class="o">-&gt;</span> <span class="f">o</span><span class="o">.</span>top <span class="o">==</span> <span class="n">3</span> and o<span class="o">.</span>path <span class="o">==</span> <span class="s">"notes.txt"</span>)
+<span class="k">fn</span> <span class="f">said</span> wrong:freq/bad_usage
+  wrong<span class="o">.</span>reason
 
-test_top_needs_a_number <span class="o">=</span> (<span class="f">options_of</span> [<span class="s">"--top"</span> <span class="s">"many"</span>])<span class="o">.</span>reason <span class="o">==</span> no_number</code></pre>
+test_defaults <span class="o">=</span> <span class="f">said</span> (<span class="f">options_of</span> []) <span class="o">==</span> <span class="s">"5 from &lt;none&gt;"</span>
+
+test_top_and_path <span class="o">=</span> <span class="f">said</span> (<span class="f">options_of</span> [<span class="s">"--top"</span> <span class="s">"3"</span> <span class="s">"a.txt"</span>]) <span class="o">==</span> <span class="s">"3 from a.txt"</span>
+
+test_top_needs_a_number <span class="o">=</span> <span class="f">said</span> (<span class="f">options_of</span> [<span class="s">"--top"</span> <span class="s">"many"</span>]) <span class="o">==</span> no_number</code></pre>
 </div>
 
-<p>a test may read a record's fields, so <code>options_test.kso</code> checks what the parser answered field by field. <code>kanso test</code> pointed at the project runs every test file in its modules:</p>
+<p>the parser answers <code>options</code> or <code>bad_usage</code>, so <code>options_test.kso</code> has an arm for each and compares the text they make. reading <code>.top</code> straight off the answer does not compile, because a <code>bad_usage</code> has no such field. <code>kanso test</code> pointed at the project runs every test file in its modules:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">kanso test wordfreq</div>
