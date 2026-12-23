@@ -126,7 +126,9 @@ rows_c1m0 = list/concat rows_c1k [beat_cursor]
 
 rows_c1m = list/concat rows_c1m0 [clay_send_filed]
 
-rows_c1m2 = list/concat rows_c1m [carry_none repaired_mark]
+rows_c1m1 = list/concat rows_c1m [carry_none repaired_mark]
+
+rows_c1m2 = list/concat rows_c1m1 [carried_none crossed_apart]
 
 rows_c1n = list/concat rows_c1m2 [force_chain]
 

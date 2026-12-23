@@ -58,6 +58,26 @@ carry_none = row
   (breaking "a_none_read_as_a_record_at_a_carry_take")
   release
 
+# A lap that carries a none rewinds like any other. The mutation skips it, and
+# a_loop_carrying_a_none_gives_its_garbage_back holds all its laps built.
+carried_none = row
+  "a lap carrying a none that never rewinds"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_lap_carrying_a_none_left_unrewound")
+  release
+
+# A record in registers crosses a rewind as its fields, whatever else its slot
+# may hold. The mutation builds it, once a lap.
+crossed_apart = row
+  "a scanner's record built to cross a loop's rewind"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "an_outcome_built_to_cross_a_rewind")
+  release
+
 # A repair raises the mark over what it copied below it, and the mark's room
 # has to move with its pointer. The mutation leaves the room behind, and
 # a_node_repaired_by_an_inner_pop_outlives_the_outer_stage exits non-zero.
