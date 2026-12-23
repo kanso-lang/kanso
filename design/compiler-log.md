@@ -20,32 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-21 — senro 0.4.0 and 0.5.0: JavaScript through the page
-
-The committee's reading on #2284 chose the boundary Clay proposed: an app's
-own JavaScript reads the data attributes its views render and drives the
-library, and the language gains nothing. senro built it in three pull
-requests, and the site gains a guide, `docs/senro/guides/javascript.html`.
-
-- senro#146 (0.4.0) manages packages as Clay's jspm-rails does. `senro js
-  install` traces `javascript/application.js` with jspm's generator, which
-  the app pins in its own `package.json`, vendors what the trace reaches into
-  `vendor/javascript/`, and writes `importmap.json`. `senro js check` traces
-  and downloads again and fails on any drift. `/senro.js` carries the map,
-  so a layout needs no tag. The morph keeps the children of an element
-  marked `data-owned-by`. The pantry draws its counts with Chartist, and its
-  browser spec went red at "counted" with the morph's rule taken out.
-- senro#147 pinned senro's runner to ubuntu-24.04. `ubuntu-latest` had moved
-  to 26.04, where Playwright 1.56.1 will not install browsers, so every job
-  failed before a spec ran.
-- senro#148 (0.5.0) is the way back. The page script listens for every event
-  a `data-on-*` binding names, and an action that names `value` is handed the
-  event's value as text. It is pinned on native, the interpreter and wasm,
-  for a server action, and in the browser, where the spec went red at the
-  CustomEvent step with the detail dropped. The browser module pays for the
-  value line: senro's `bench/pages` reads `browser_act_instructions` 119,357
-  -> 119,782 and `browser_page_instructions` 3,670,780 -> 3,670,822, from CI.
-
 ## 2026-11-25 — senro 0.5.1, and the guides catch up with it
 
 Three senro pull requests followed the JavaScript work.
@@ -1601,3 +1575,26 @@ encodebench runs 1.6% more and the threshold does not reach it: LLVM calls
 The ratchet loses the mutations that broke only the channel. The rest that
 named its lines break the lines that do the work now, some of them under new
 names, and `a_traveling_arm_ties_with_the_modules_own` is new.
+
+## 2026-12-23 — an outcome beside a value from a map is asked about
+
+A function that looks a dish up in a map and names the miss answers a price
+or an `unlisted`. The checker let that answer into arithmetic, and the
+program stopped at run time (#2597).
+
+The issue blamed the outcomes' bits, on the reading that an unknown value
+holds all of them. It holds none. What an unknown value holds is the bit for
+an effect, and an outcome beside that bit is passed over, because an effect's
+set carries what the effect will hand over and that has not arrived. So every
+outcome joined with a value from a map, a list or a function value read as
+one still inside an effect.
+
+A known effect has a bit of its own now, set where one is made: `print`, a
+`.>`, a join, `effect`, and the builtins that answer one. `MISS` sits beside
+`NONE` the same way, and for the same reason. An outcome is passed over
+beside that bit and refused without it.
+
+No program in the repository, nor kq or vse, held the mistake. The code the
+compiler writes for nine benchmarks is the same to the byte, and `kanso check`
+of the compile corpus reads 26,108,172 instructions here where it read
+26,110,828.

@@ -62,6 +62,14 @@ const MISSING: Set = NONE | MISS;
 /// It is set at a division whose divisor nothing proves to be other than
 /// zero, travels as `MISS` does, and is taken out in the same places.
 const ZERO: Set = 1 << 24;
+/// Beside `DESC`, where the value is known to be an effect. `DESC` alone may
+/// only mean that inference does not know, since `TOP` holds it. An outcome
+/// beside this bit is what the effect hands over and has not arrived; one
+/// beside `DESC` alone is a value of the call, such as a miss named beside
+/// what a map held (#2597). It is taken out of everything `infer` hands back.
+pub const RUN: Set = 1 << 15;
+/// An effect that is known to be one.
+const EFFECT: Set = DESC | RUN;
 /// The two bits that say an outcome is known to arrive.
 const KNOWN: Set = MISS | ZERO;
 /// One bit for each type some declaration answers beside another kind of
@@ -170,7 +178,7 @@ pub struct Inference {
     /// `MISS` and `ZERO`.
     pub arrivals: crate::hash::Set<Arrival>,
     /// Beside each `Outcome::Named` arrival, the bits nothing there takes, and
-    /// `DESC` where what arrives is an effect nobody opened. That is refused as
+    /// `RUN` where what arrives is an effect nobody opened. That is refused as
     /// one, and what it would hand over has not arrived.
     pub untaken: HashMap<Arrival, Set>,
     /// The type each of those bits names, by its index in the program.
@@ -388,7 +396,7 @@ fn note_named(
         let decl = ctx.current_index as u32;
         let arrival = Arrival::new(decl, called, at, pos, Outcome::Named);
         ctx.arrivals.insert(arrival);
-        *ctx.untaken.entry(arrival).or_insert(0) |= left | (whole & DESC);
+        *ctx.untaken.entry(arrival).or_insert(0) |= left | (whole & RUN);
     }
 }
 
@@ -403,7 +411,7 @@ fn note_dropped<'a>(ctx: &mut Ctx<'a>, line: &'a Expr) {
 /// Notes the outcomes in an answer nothing reads. An answer of one type alone
 /// says the same thing every time, so leaving it unread hides nothing.
 fn note_unread(ctx: &mut Ctx<'_>, at: crate::diag::Span, answer: Set) {
-    if (answer & !(DESC | THUNK)).count_ones() > 1 {
+    if (answer & !(EFFECT | THUNK)).count_ones() > 1 {
         note_named(ctx, DROPPED, at, 0, answer, answer);
     }
 }
@@ -947,19 +955,13 @@ pub fn infer(program: &Program) -> Inference {
         ctx.dirty = std::mem::take(&mut ctx.dirty_next);
     }
     let folded = |set: &mut Set| {
-        *set &= !KNOWN;
+        *set &= !(KNOWN | RUN);
         if *set & NAMED != 0 {
             *set = (*set & !NAMED) | REC;
         }
     };
     ctx.returns.iter_mut().for_each(folded);
-    if !ctx.outcomes.named.is_empty() {
-        ctx.type_fields.iter_mut().flatten().for_each(|set| {
-            if *set & NAMED != 0 {
-                *set = (*set & !NAMED) | REC;
-            }
-        });
-    }
+    ctx.type_fields.iter_mut().flatten().for_each(folded);
     Inference {
         params: ctx.params,
         param_starts: ctx.param_starts,
@@ -2179,7 +2181,7 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
             for side in [lhs, rhs] {
                 note_dropped(ctx, side);
             }
-            DESC
+            EFFECT
         }
         // an `if` is walked here rather than as a call so its condition's
         // facts can hold in the arm they hold in (see `Fact`); the answer is
@@ -2235,7 +2237,7 @@ fn ident_set<'a>(ctx: &mut Ctx<'a>, name: &'a str, env: &mut Env<'a>) -> Set {
         "false" => FALSE,
         "none" => MISSING,
         "done" => DONE,
-        "args" | "stdin" | "read_line" | "now" => DESC,
+        "args" | "stdin" | "read_line" | "now" => EFFECT,
         _ => {
             // a zero-field type's bare mention is its marker value
             if let Some(i) =
@@ -2410,7 +2412,7 @@ fn widen_param(ctx: &mut Ctx<'_>, decl: usize, param: usize, set: Set) {
     let at = ctx.param_starts[decl] as usize + param;
     // The call is asked where it is written, so a parameter carries neither
     // `MISS` nor `ZERO`: the arm it reaches is not where either came from.
-    let mut set = set & !ctx.shadow[at] & !KNOWN;
+    let mut set = set & !ctx.shadow[at] & !(KNOWN | RUN);
     // An outcome is held against what the body does with the name, at the call
     // (`outcomes::Refusals`); inside, it is some record.
     if set & NAMED != 0 {
@@ -2460,8 +2462,8 @@ fn eval_call<'a>(
         // is then a description (the bind chain the executor later runs), so
         // DESC rides along too — dropping it once let a downstream pipe
         // direct-apply a real description as if it were the yield.
-        piped_bits = DESC;
-        arg_sets[0] = (arg_sets[0] & !DESC) | desc_yield_of(ctx, &args[0]);
+        piped_bits = EFFECT;
+        arg_sets[0] = (arg_sets[0] & !EFFECT) | desc_yield_of(ctx, &args[0]);
     }
     let piped_bits = piped_bits;
     // an applied lambda is a binding in disguise — the fusion pass emits
@@ -2500,7 +2502,7 @@ fn eval_call<'a>(
         return arg_sets[1] | arg_sets[2] | piped_bits;
     }
     if name == "print" {
-        return DESC | piped_bits;
+        return EFFECT | piped_bits;
     }
     if let Some(&idx) = may_be_type(&ctx.type_name_slots, name.as_str())
         .then(|| ctx.type_names.get(name.as_str()))
@@ -2761,7 +2763,7 @@ fn desc_yield_of<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
 fn call_yield(ctx: &Ctx<'_>, i: usize) -> Set {
     let r = ctx.returns[i];
     match r & DESC != 0 {
-        true => (r & !DESC) | ctx.decl_yields[i],
+        true => (r & !EFFECT) | ctx.decl_yields[i],
         false => r,
     }
 }
@@ -2808,7 +2810,7 @@ fn desc_yield<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
             let Expr::Lambda { body, span, .. } = h.as_ref() else { unreachable!() };
             match ctx.boxed.get(&(ctx.current_index, *span)) {
                 Some(&held) if held & (DESC | REFUSED) == 0 => held,
-                Some(&held) => (held & !DESC) | desc_yield_of(ctx, body),
+                Some(&held) => (held & !EFFECT) | desc_yield_of(ctx, body),
                 None => desc_yield_of(ctx, body),
             }
         }
@@ -3179,7 +3181,7 @@ pub fn annotated_set(ty: &str) -> Set {
 }
 
 pub fn builtin_set(name: &str, args: &[Set]) -> Set {
-    builtin_answer(name, args) & !KNOWN
+    builtin_answer(name, args) & !(KNOWN | RUN)
 }
 
 /// `builtin_set`, with a none the builtin can answer marked as known.
@@ -3188,7 +3190,7 @@ fn builtin_answer(name: &str, args: &[Set]) -> Set {
     let arg = |at: usize| args.get(at).copied().unwrap_or(TOP);
     match name {
         // the box built by hand
-        "effect" => DESC,
+        "effect" => EFFECT,
         "at" => {
             let mut out = MISSING;
             if args[0] & BYTES != 0 {
@@ -3278,7 +3280,7 @@ fn builtin_answer(name: &str, args: &[Set]) -> Set {
         // a worded chain step answers a description when its subject is one,
         // and whatever its callback answers when the subject has settled
         "bind" => TOP,
-        n if is_effect_builtin(n) => DESC,
+        n if is_effect_builtin(n) => EFFECT,
         _ => TOP,
     }
 }

@@ -1,0 +1,4 @@
+error[exhaustive]: this can be a `unlisted` and `with_tax` has no arm for it — resolve it here, or give `with_tax` a `_:unlisted` arm (in an_outcome_beside_what_a_map_held.kso) (module an_outcome_beside_what_a_map_held)
+  --> an_outcome_beside_what_a_map_held.kso:17:30
+  17 | pub play = print "{with_tax (listed board["flan"] "flan")} cents"
+                                    ^

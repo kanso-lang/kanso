@@ -1,0 +1,17 @@
+# A miss is named beside a price the board held, and a price read from a map
+# is of no kind the checker knows. The miss is still one nobody took.
+type unlisted
+  dish
+
+fn listed none dish
+  unlisted dish
+
+fn listed cents _
+  cents
+
+fn with_tax cents
+  cents + cents / 10
+
+board = { "soup":450 }
+
+pub play = print "{with_tax (listed board["flan"] "flan")} cents"

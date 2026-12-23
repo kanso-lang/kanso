@@ -118295,3 +118295,29 @@ and interpreted, to one golden. Watched red with a restated given appended
 instead of put in its parent's place: the admin was greeted as "hello, ada".
 The book's modules chapter gains `seating_test.kso`. Laziness, `super` and
 injection by parameter name are declined on the issue, with reasons.
+
+## 2026-11-21 — senro 0.4.0 and 0.5.0: JavaScript through the page
+
+The committee's reading on #2284 chose the boundary Clay proposed: an app's
+own JavaScript reads the data attributes its views render and drives the
+library, and the language gains nothing. senro built it in three pull
+requests, and the site gains a guide, `docs/senro/guides/javascript.html`.
+
+- senro#146 (0.4.0) manages packages as Clay's jspm-rails does. `senro js
+  install` traces `javascript/application.js` with jspm's generator, which
+  the app pins in its own `package.json`, vendors what the trace reaches into
+  `vendor/javascript/`, and writes `importmap.json`. `senro js check` traces
+  and downloads again and fails on any drift. `/senro.js` carries the map,
+  so a layout needs no tag. The morph keeps the children of an element
+  marked `data-owned-by`. The pantry draws its counts with Chartist, and its
+  browser spec went red at "counted" with the morph's rule taken out.
+- senro#147 pinned senro's runner to ubuntu-24.04. `ubuntu-latest` had moved
+  to 26.04, where Playwright 1.56.1 will not install browsers, so every job
+  failed before a spec ran.
+- senro#148 (0.5.0) is the way back. The page script listens for every event
+  a `data-on-*` binding names, and an action that names `value` is handed the
+  event's value as text. It is pinned on native, the interpreter and wasm,
+  for a server action, and in the browser, where the spec went red at the
+  CustomEvent step with the detail dropped. The browser module pays for the
+  value line: senro's `bench/pages` reads `browser_act_instructions` 119,357
+  -> 119,782 and `browser_page_instructions` 3,670,780 -> 3,670,822, from CI.

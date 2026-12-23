@@ -715,7 +715,7 @@ struct Outcomes<'r> {
 impl Outcomes<'_> {
     /// The names of the outcomes nothing takes there.
     fn untaken(&self, at: crate::infer::Arrival) -> Vec<&str> {
-        let left = self.untaken.get(&at).filter(|left| *left & crate::infer::DESC == 0);
+        let left = self.untaken.get(&at).filter(|left| *left & crate::infer::RUN == 0);
         let Some(left) = left else { return Vec::new() };
         (self.named.iter().enumerate())
             .filter(|(bit, _)| left >> (crate::infer::NAMED_FROM + *bit as u32) & 1 == 1)
