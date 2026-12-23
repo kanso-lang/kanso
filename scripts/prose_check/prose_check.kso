@@ -40,7 +40,9 @@ f2a = "(?i)\\b(is|are|was|were)\\s+not\\s+{span}\{3,70}[;,]"
 
 f2 = to_pattern "{f2a}\\s+(it|they|that)\\s+(is|are)\\b"
 
-f3 = to_pattern "(?i)\\bnot\\s+{span}\{3,60}—\\s*(it|they|that)\\s+(is|are|does)\\b"
+f3a = "(?i)\\bnot\\s+{span}\{3,60}—\\s*"
+
+f3 = to_pattern "{f3a}(it|they|that)\\s+(is|are|does)\\b"
 
 f4 = to_pattern "(?i)\\bnot\\s+(a|an|the)\\s+{span}\{3,50},\\s+but\\b"
 
