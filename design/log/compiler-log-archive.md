@@ -118220,3 +118220,18 @@ process, which run before `main` and do not depend on what kanso emits. No row
 rose. The welfare floor is re-based 95.39 -> 95.46 as a measurement that
 stopped reading outside state (#2017). kq's instructions vein had the same
 -130 on kq#246 and gets the same flag in kq#248.
+
+## 2026-11-21 — gavel: a spec binds as every program binds
+
+#2496 asked whether `x = e` in a spec should name what an effect yields, so
+that setup reading a database could be written without `.>`. Clay ruled no:
+"there is certainly no reason to treat things differently in specs ... if
+you think there's a better way to deal with our monadic properties certainly
+suggest it but there's nothing magical about tests that means we should just
+throw out our principles."
+
+The 2026-08-29 gavel, "effects are types, and the words are the only doors",
+holds in spec files as everywhere else. `x = e` binds what `e` is, and only
+`.>` and its kin take a value out of an effect. If binding an effect's value
+reads badly in a spec, it reads badly in every program, and an improvement
+goes to the language through the committee.

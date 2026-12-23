@@ -20,21 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-21 — gavel: a spec binds as every program binds
-
-#2496 asked whether `x = e` in a spec should name what an effect yields, so
-that setup reading a database could be written without `.>`. Clay ruled no:
-"there is certainly no reason to treat things differently in specs ... if
-you think there's a better way to deal with our monadic properties certainly
-suggest it but there's nothing magical about tests that means we should just
-throw out our principles."
-
-The 2026-08-29 gavel, "effects are types, and the words are the only doors",
-holds in spec files as everywhere else. `x = e` binds what `e` is, and only
-`.>` and its kin take a value out of an effect. If binding an effect's value
-reads badly in a spec, it reads badly in every program, and an improvement
-goes to the language through the committee.
-
 ## 2026-11-21 — gavel: the committee designs `let` for specs
 
 #2495 builds specs as blocks, and a spec needs RSpec's `let`: a value named
@@ -1401,6 +1386,38 @@ none of it move by what the longer file does to their layout:
 Compiling it takes `codegen_instructions_dev` to 85,881,766 and
 `codegen_instructions_release` to 319,855,635.
 
+## 2026-12-23 — `base64/decode` answers bytes
+
+`base64/decode` read a string's bytes and then built a list with a boxed
+number for each. Every caller in senro turned that list back into bytes: a
+session cookie, a passkey's fields, and the state a page holds, which with the
+next senro is a whole page's data. `browser_page_instructions` in senro's page
+benchmark, which reads a page that way, went from 3,671,083 to 4,717,044, and
+reading the code for the reason found the list.
+
+It answers bytes now, on both engines, over the same readings. Bytes answer
+an index, a length, `==` against a list of numbers and the pipeline functions
+as the list did. What changes for a caller is that `text/append` and
+`text/utf8` take the answer as it comes, and that it can be sent or written.
+`text/append` refused the list, and the last line of
+`micro/base64_spells_and_reads_on_every_engine` holds that.
+
+The kernel asked what a character was with a chain of comparisons, and looks
+it up in a table of 256 now. The harness that holds both decoders to a
+reference written apart from them passes on the new one. On senro's page the
+bytes took the row to 4,191,616 and the table took it to 3,998,382. The rest
+of the rise is work the old count never held: the module used to be handed its
+page as bytes by the host.
+
+**Rows.** The run program holds a cookie's trip there and back.
+`run_alloc_bytes` goes from 269,465,043 to 268,660,371 and `run_allocs` from
+2,573,374 to 2,572,574. `run_sh_bytes` rises to 907,392, from 888,192: a bytes
+value's own record is 24 bytes, for each of 800 trips.
+`work_runbench` goes from 1,070,111,584 to 1,069,439,891, and the shorter
+kernel takes 832 bytes out of every program's text. The machine code moved
+with it, so `work_oneshot` reads 9,759,210, from 9,759,084, and
+`compile_instructions` 24,659,339, from 24,659,161.
+
 ## 2026-12-23 — a name a file binds is no use of the import that exports it
 
 `std/net/http` exports a `page`. A file whose function took a parameter called
@@ -1413,8 +1430,8 @@ a function's parameters, a binding for the lines under it, and a lambda's
 parameters for its body. It keeps only the ones an import exports, which are
 few.
 
-That cost the front end up to 0.7% on its first CI run, so the walk is asked
-for less. A file that writes `list/map` has used `std/list` already, and only
+That cost the front end up to 0.7% on its first CI run, so the walk does
+less. A file that writes `list/map` has used `std/list` already, and only
 an import with no such use sends anyone to look for bare names. The module
 loader also counted the uses of a whole module after counting each file's, and
 asked each file the same question over the larger count. A file that passed
