@@ -1432,3 +1432,7 @@ value's own record is 24 bytes, for each of 800 trips.
 kernel takes 832 bytes out of every program's text. The machine code moved
 with it, so `work_oneshot` reads 9,759,210, from 9,759,084, and
 `compile_instructions` 24,659,339, from 24,659,161.
+
+One ratchet mutation had stopped building. It gave inference's maps std's
+hasher by changing that file's import, and #2584 hands those maps to other
+files, so the types no longer met. It changes the alias in `src/hash.rs` now.
