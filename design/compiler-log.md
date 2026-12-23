@@ -1326,8 +1326,8 @@ it, and each now also asks the module for something.
 24,659,339 to 23,966,877, `entry_instructions` from 129,518,365 to
 127,512,678, `library_instructions` from 69,062,787 to 67,320,298,
 `browser_compile_instructions` from 434,319,598 to 432,541,614,
-`compile_allocs` from 13,999 to 13,871 and `interp_allocs` from 1,060,900 to
-1,060,729.
+`compile_allocs` from 13,999 to 13,871, `interp_allocs` from 1,060,900 to
+1,060,729 and `compile_peak_bytes` from 589,265 to 589,030.
 
 ## 2026-12-23 — a name bound again is a binding of its own
 
@@ -1521,3 +1521,21 @@ hoist mistakes, #2608 and #2609 were in code both engines run. It took an
 interpreter without the analysis to show #2608, and it still shares the hoist
 and fusion, so a mistake there shows only when the answer is worked out by hand
 or a program stops running.
+
+**Rows.** The five entries before this one land together, so their rows are
+read together. The front end parts the bound names of every body, and
+the beat analysis asks more before it lets a value cross:
+`compile_instructions` goes from 23,966,877 to 24,310,842,
+`entry_instructions` from 127,512,678 to 129,449,221, `library_instructions`
+from 67,320,298 to 68,563,666, `compile_allocs` from 13,871 to 13,880,
+`emit_instructions` from 5,778,283 to 5,807,382 and
+`browser_compile_instructions` from 432,541,614 to 433,542,570. The interpreted
+program goes from 744,036,223 `interp_instructions` to 744,915,236 and from
+1,060,729 `interp_allocs` to 1,060,795.
+
+The runtime is 32 bytes longer in every program, which is `text` at 6,052,557,
+and the programs' own rows move both ways: `work_basket` falls to 18,078,567,
+`work_runbench` to 1,069,363,833 and `work_runbench_dev` to 3,059,371,181,
+while `work_livebench` rises to 938,429,968 and `browser_run_instructions` from
+100,399,074 to 100,459,084. `codegen_instructions_release` reads 319,848,544,
+970 more than before.
