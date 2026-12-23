@@ -173,15 +173,16 @@ per_page <span class="o">=</span> 25</code></pre>
 
 <h2>what a module can say about its actions</h2>
 
-<p>three declarations in a module change how its actions are reached, and each has its own guide.</p>
+<p>four declarations in a module change how its actions are reached, and each has its own guide.</p>
 
 <ul>
   <li><code>rate_limits</code> maps an action to how often one client may call it, such as <code>{ "create":"10 per 3 minutes" }</code>. a call past the limit is answered 429 without reaching the action. see <a href="sessions.html">sessions and sign-in</a>.</li>
+  <li><code>everyone_limits</code> is written the same way and counts every client together, for an action that costs the app something each time, such as a letter.</li>
   <li><code>without_sign_in</code> lists the actions a visitor may reach before signing in, in an app whose entry asks for a sign-in everywhere else. see <a href="sessions.html">sessions and sign-in</a>.</li>
   <li><code>admits action viewer db</code> says who may reach each action, and is asked once for a page and the data it loads. see <a href="authorization.html">authorization</a>.</li>
 </ul>
 
-<p>the notebook's password resets use two of them. a visitor who has lost a password cannot sign in, so all four actions are open without a sign-in, and asking for a link is limited by client:</p>
+<p>the notebook's password resets use three of them. a visitor who has lost a password cannot sign in, so all four actions are open without a sign-in, and asking for a link is limited both by client and for every client together:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">examples/notebook/resets.kso</div>
@@ -190,11 +191,14 @@ per_page <span class="o">=</span> 25</code></pre>
 <span class="c"># The link carries a token `tokens/made` signs over the account and the</span>
 <span class="c"># digest it keeps, so nothing is stored, and a link works once and for</span>
 <span class="c"># fifteen minutes.</span>
-<span class="k">pub</span> without_sign_in <span class="o">=</span> [<span class="s">"create"</span> <span class="s">"edit"</span> <span class="s">"new"</span> <span class="s">"update"</span>]
+<span class="k">pub</span> <span class="f">without_sign_in</span> <span class="o">=</span> [<span class="s">"create"</span> <span class="s">"edit"</span> <span class="s">"new"</span> <span class="s">"update"</span>]
 
-<span class="c"># Asking is limited as signing in is, so the form cannot be used to fill</span>
-<span class="c"># someone's inbox.</span>
-<span class="k">pub</span> rate_limits <span class="o">=</span> { <span class="s">"create"</span>:<span class="s">"10 per 3 minutes"</span> }</code></pre>
+<span class="c"># Each request sends a letter, so one client asks at most ten times an</span>
+<span class="c"># hour, and the form cannot be used to fill someone's inbox.</span>
+<span class="k">pub</span> <span class="f">rate_limits</span> <span class="o">=</span> { <span class="s">"create"</span>:<span class="s">"10 per hour"</span> }
+
+<span class="c"># And every client together asks at most a hundred times a day.</span>
+<span class="k">pub</span> <span class="f">everyone_limits</span> <span class="o">=</span> { <span class="s">"create"</span>:<span class="s">"100 per day"</span> }</code></pre>
 </div>
 
 <h2>what the server does around an action</h2>

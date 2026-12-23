@@ -20,25 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-26 — senro 0.5.7: package stylesheets, and files in a bucket
-
-Two more gaps a music app would meet, and the site's guides moved to 0.5.7.
-
-- senro#156 (0.5.6). An app's stylesheets live in `stylesheets/` and may
-  import a package's by name, `@import "bootstrap/dist/css/bootstrap.min.css";`.
-  `senro js install` vendors the file with its source map, fonts and images,
-  and the map's `stylesheets` holds where it came from; senro rewrites the
-  import to the vendored copy as it serves the stylesheet. The pantry's
-  chart takes chartist's stylesheet this way. The JavaScript guide covers it.
-- senro#157 (0.5.7). `SENRO_STORAGE=s3://<bucket>` keeps uploads in an
-  S3-compatible store such as Cloudflare R2: an upload is a presigned PUT,
-  and a download a redirect to a presigned GET, so the store sends the bytes
-  and answers a `Range`. senro's new `objects` module signs with AWS's
-  Signature Version 4. It reproduces AWS's published example and agreed
-  with botocore on 220,000 random cases; `spec/buckets/kept` runs against
-  moto's S3 server, which senro's CI now installs. The uploads guide covers
-  it.
-
 ## 2026-11-27 — a derived import into a hako names the hako
 
 The first app built on a released senro, shirabe, failed to check:
@@ -1531,3 +1512,19 @@ and the compile reads 434,135,829. The new row `copied_compare` takes the
 attribute away.
 
 **Rows.** `browser_compile_instructions` goes from 433,542,570 to 432,546,704.
+
+## 2026-12-23 — an argument that may be an effect is not one thrown away
+
+A call whose every arm ignores a position is refused when it is handed an
+effect there, because the effect can never happen (#646). The check asked
+whether the argument might be an effect. A field filled from a list may be
+anything as far as inference knows, so `same q.x q.y` was refused with a number
+in `q.y` (kanso#2612). An argument that may be every kind of value is let
+through now. Asking for a set that holds nothing but an effect would have been
+too much: `os/read_file` answers an effect, and its set also carries the text
+or the record the effect hands over.
+
+`micro/a_value_that_may_be_an_effect_is_ignored` holds the program, and the
+ratchet row `maybe_effect` puts the old question back. Random programs found it
+the first time they were compiled as modules. The same text run as a play file
+was never refused, so the runs before that could not have shown it.

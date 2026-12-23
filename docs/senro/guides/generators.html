@@ -28,10 +28,13 @@ description: "how senro's generators write an app and a resource, and what each 
   <pre><code>$ senro new notebook
   create notebook/main.kso
   create notebook/home.kso
+  create notebook/browser.kso
   create notebook/home_test.kso
   create notebook/migrations/.keep
   create notebook/views/layout.kata
   create notebook/views/home.kata
+  create notebook/views/not_found.html
+  create notebook/views/server_error.html
   create notebook/.gitignore
   create notebook/package.json
   create notebook/javascript/application.js
@@ -54,8 +57,8 @@ $ senro generate scaffold page body:text note:references
   create ./page.kso
   create ./pages.kso
   create ./views/pages_index.kata
-  create ./views/page_shown.kata
-  create ./views/page_form.kata
+  create ./views/pages_show.kata
+  create ./views/pages_form.kata
   create ./pages_test.kso
   change ./given.kso
   create ./migrations/20261111180513_create_pages.kso
@@ -88,7 +91,11 @@ generate: cannot read `title:words`: a field is name:text, name:int, name:refere
 connected <span class="o">=</span> <span class="f">pg/from_env</span></code></pre>
 </div>
 
-<p>the rest of the entry <code>new</code> writes is two lines. <code>derive app/conventions</code> runs every convention senro has an app follow: the views, the tables and their models, the routes, the jobs and the data providers. <code>app/run</code> runs the migrations, compares the database with the schema the app derives, and serves on the port <code>PORT</code> names, 3000 when it is unset. a worker runs beside the server for the app's jobs once it has one, and another sends its mail once it has a mailer. each <code>scaffold</code> adds the imports of the two modules it made, among the app's own imports and in order, so the entry reads as if it had been written by hand. the whole entry, as it stands after accounts are added, is shown below under accounts and signing in.</p>
+<p>an app starts with two error pages, <code>views/not_found.html</code> and <code>views/server_error.html</code>, which are plain HTML for you to change. the entry names them, and <code>web/error_pages</code> draws the first in the layout for a path no route matches or an action that answers <code>http/not_found</code>, and the second for an action that fails, whose reason goes to standard error. an action that draws its own 404, or answers JSON, is left alone.</p>
+
+<p><code>browser.kso</code> is the app's browser module. <code>senro server</code> builds it to WebAssembly, and the server then answers a page with the layout and the page's data, for the module to draw from the same views. the server draws every page itself where the module cannot be built, or in a browser that cannot run it.</p>
+
+<p>the entry ends in two lines. <code>derive app/conventions</code> runs every convention senro has an app follow: the views, the tables and their models, the routes, the jobs and the data providers. <code>app/run</code> runs the migrations, compares the database with the schema the app derives, and serves on the port <code>PORT</code> names, 3000 when it is unset. a worker runs beside the server for the app's jobs once it has one, and another sends its mail once it has a mailer. each <code>scaffold</code> adds the imports of the two modules it made, among the app's own imports and in order, so the entry reads as if it had been written by hand. the whole entry, as it stands after accounts are added, is shown below under accounts and signing in.</p>
 
 <h2>the migration</h2>
 
@@ -352,36 +359,32 @@ div.row
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">index</span> req db note_id:int
   number <span class="o">=</span> <span class="f">models/page_number</span> (<span class="f">web/value</span> (<span class="f">web/query</span> req) <span class="s">"page"</span>)
   asked <span class="o">=</span> <span class="f">page/paged</span> db <span class="s">"note_id"</span> note_id number per_page
-  listing_of <span class="o">=</span> (p <span class="o">-&gt;</span> effect (listing req note_id p))
-  within db note_id (asked <span class="o">.&gt;</span> listing_of)
+  <span class="f">note/find</span> db note_id <span class="o">.&gt;</span> (found <span class="o">-&gt;</span> <span class="f">listed</span> req found asked)
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">show</span> req db note_id:int id:int
-  under db note_id id <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> effect (shown req r))
+  <span class="f">under</span> db note_id id <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> <span class="f">effect</span> (<span class="f">shown</span> req r))
 
-<span class="c"># `then` when the note is there, and a 404 when it is not.</span>
-<span class="k">fn</span> <span class="f">within</span> db id then
-  <span class="f">note/find</span> db id <span class="o">.&gt;</span> (found <span class="o">-&gt;</span> held found then)
+<span class="c"># A page of the note's rows, or a 404 when it is not there.</span>
+<span class="k">fn</span> <span class="f">listed</span> _ none _
+  <span class="f">effect</span> http/not_found
 
-<span class="k">fn</span> <span class="f">held</span> none _
-  effect <span class="f">http/not_found</span>
-
-<span class="k">fn</span> <span class="f">held</span> _ then
-  then
+<span class="k">fn</span> <span class="f">listed</span> req parent asked
+  <span class="f">asked</span> <span class="o">.&gt;</span> (p <span class="o">-&gt;</span> <span class="f">effect</span> (<span class="f">listing</span> req parent p))
 
 <span class="c"># The row with this id under this note, or none.</span>
 <span class="k">fn</span> <span class="f">under</span> db note_id id
-  <span class="f">page/find</span> db id <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> effect (owned note_id r))
+  <span class="f">page/find</span> db id <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> <span class="f">effect</span> (<span class="f">owned</span> note_id r))
 
 <span class="k">fn</span> <span class="f">owned</span> _ none
-  none
+  <span class="f">none</span>
 
 <span class="k">fn</span> <span class="f">owned</span> note_id r
-  <span class="k">if</span> (<span class="s">"{r.note_id}"</span> <span class="o">==</span> <span class="s">"{note_id}"</span>) r none</code></pre>
+  <span class="f">if</span> (<span class="s">"<span class="i">{r.note_id}</span>"</span> <span class="o">==</span> <span class="s">"<span class="i">{note_id}</span>"</span>) r none</code></pre>
 </div>
 
 <p><code>page/paged db "note_id" note_id number per_page</code> reads one page of the pages whose <code>note_id</code> is the note's. <code>under</code> finds a page by its id and keeps it only when it belongs to the note the path names, so <code>/notes/1/pages/7</code> finds nothing when page 7 belongs to note 2. listing a note's pages and making one first ask <code>note/find</code> whether the note is there, and answer 404 when it is not.</p>
 
-<p>the note's resource must be there before the pages are generated, a resource nests under one parent, and a reference's name is at most 12 characters, so the lines the scaffold writes still fit in 80 columns.</p>
+<p>the notebook has one more: <code>scaffold line words:text page:references</code> gives a page lines, at /pages/:page_id/lines, and removing a note removes its pages and their lines. the parent's resource must be there before the child is generated, a resource nests under one parent, and a reference's name is at most 12 characters, so the lines the scaffold writes still fit in 80 columns.</p>
 
 <div class="code-output">
   <div class="code-panel-title">shell</div>
@@ -402,7 +405,7 @@ generate: cannot read `page:references`: a resource nests under one parent</code
   create ./readings.kso
   create ./readings_test.kso
   change ./given.kso
-  create ./migrations/20261111180515_create_readings.kso
+  create ./migrations/20261111180517_create_readings.kso
   change ./main.kso</code></pre>
 </div>
 
@@ -484,25 +487,34 @@ read again: 404</code></pre>
 
 <h2>accounts and signing in</h2>
 
-<p><code>generate authentication</code> adds accounts to an app, as Rails 8's authentication generator does, with a sign-up page as Devise's registerable adds. it writes seven modules and five views, the migration that makes a <code>users</code> table, and changes the entry.</p>
+<p><code>generate authentication</code> adds accounts to an app, as Rails 8's authentication generator does, with a sign-up page as Devise's registerable adds. a visitor signs up and signs in with a passkey, or with a password the app chooses for them. the generator writes twelve modules, a spec and eight views, two migrations that make the <code>users</code> and <code>credentials</code> tables, and changes the entry.</p>
 
 <div class="code-output">
   <div class="code-panel-title">shell</div>
   <pre><code>$ senro generate authentication
+  create ./account.kso
   create ./account_mailer.kso
+  create ./address.kso
   create ./confirmations.kso
+  create ./credential.kso
+  create ./credentials.kso
   create ./registration.kso
   create ./resets.kso
   create ./session.kso
   create ./session_test.kso
+  create ./unconfirmed_job.kso
   create ./unlocks.kso
   create ./user.kso
+  create ./views/account_made.kata
+  create ./views/account_shown.kata
   create ./views/confirm_offered.kata
   create ./views/door.kata
+  create ./views/password_shown.kata
   create ./views/reset_asked.kata
   create ./views/reset_chosen.kata
   create ./views/unlock_offered.kata
-  create ./migrations/20261111180514_create_users.kso
+  create ./migrations/20261111180515_create_users.kso
+  create ./migrations/20261111180516_create_credentials.kso
   change ./main.kso</code></pre>
 </div>
 
@@ -522,7 +534,7 @@ read again: 404</code></pre>
   true</code></pre>
 </div>
 
-<p>five resources work on the model. <code>registration</code> makes a user, at /registration/new, and mails a link that confirms its address. <code>session</code> signs in at /session/new and out with DELETE /session. <code>resets</code> mails a link that sets a new password, <code>confirmations</code> follows the link that confirms an address, and <code>unlocks</code> follows the one that unlocks an account. <code>account_mailer</code> writes the three letters. the resources read and write through <code>user</code> by name, with <code>user/find_by</code>, <code>user/find</code> and <code>user/create</code>, and hold no SQL. nobody is signed in when a mailed link is followed, so the resource behind it writes as the app: <code>user/update (models/as_app db) id { "digest":d }</code> sets a new password. these are the guestbook's modules with less in them: an account is known by its address alone, and there is no page for changing a password. the <a href="sessions.html">sessions guide</a> explains each part, and the files are the app's own to change.</p>
+<p>the resources work on the model. <code>registration</code> makes a user, at /registration/new, and mails a link that confirms its address. <code>session</code> signs in at /session/new and out with DELETE /session. <code>account</code> is the signed-in visitor's own page, at /account, where <code>credentials</code> adds and removes their passkeys and <code>address</code> changes their address. <code>resets</code> mails a link that sets a new password, <code>confirmations</code> follows the link that confirms an address, and <code>unlocks</code> follows the one that unlocks an account. <code>account_mailer</code> writes the letters. the resources read and write through <code>user</code> by name, with <code>user/find_by</code>, <code>user/find</code> and <code>user/create</code>, and hold no SQL. nobody is signed in when a mailed link is followed, so the resource behind it writes as the app: <code>user/update (models/as_app db) id { "digest":d }</code> sets a new password. the <a href="sessions.html">sessions guide</a> explains sessions, passwords and links with the guestbook's modules, which these resemble, and the files are the app's own to change.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">examples/notebook/session.kso</div>
@@ -536,10 +548,45 @@ read again: 404</code></pre>
 
 <span class="c"># What a sign-in rests on: the digest the account keeps now. A new password</span>
 <span class="c"># changes it, so a password reset signs out every session made before it.</span>
-<span class="k">pub</span> <span class="f">signed_against</span> <span class="o">=</span> (db email <span class="o">-&gt;</span> <span class="f">user/find_by</span> db <span class="s">"email"</span> email <span class="o">.&gt;</span> kept_of)</code></pre>
+<span class="c"># The session names its account by id, which never changes, so a new</span>
+<span class="c"># address leaves the sign-in standing (kanso#2523).</span>
+<span class="k">pub</span> <span class="f">signed_against</span> <span class="o">=</span> (<span class="f">db</span> id <span class="o">-&gt;</span> <span class="f">user/find</span> db id <span class="o">.&gt;</span> kept_of)</code></pre>
 </div>
 
 <p>the secret that signs every session is 32 random bytes the generator made when it ran, so two apps never share one. keep it out of any repository the public can read; changing it signs every visitor out.</p>
+
+<p>a session names its account by id. an address can change, and an id does not, so a visitor who changes theirs stays signed in and still owns what they made.</p>
+
+<h2>passkeys</h2>
+
+<p>a passkey is a key pair the visitor's device makes and keeps. the app stores the public half, and signing in is the device signing a challenge the app has just made up, so the app holds nothing a thief could type. the sign-up page asks for an address and has the browser make a key, <code>passkeys/registered</code> checks what the device answers, and the account is made with the key kept in <code>credentials</code>. the sign-in page has a button that signs in with one press, since the key names its own account, and its address field offers the visitor's saved passkeys in its autofill, in a browser that can.</p>
+
+<p>the browser signs for the site it is visiting, so a passkey made on one site is no use to another that copies its pages. senro takes the app's own address from <code>SENRO_URL</code>, or from the request's host when that is unset. browsers ask for a name there and refuse a bare address, so an app tried on your own machine is visited at localhost.</p>
+
+<p>senro's spec drives the pages in Chrome with an authenticator the browser provides for tests. these are lines of its golden:</p>
+
+<div class="code-output">
+  <div class="code-panel-title">spec/generate/passkey.out</div>
+  <pre><code>the sign-up form asks for: email
+making the account: Your account is made; We have mailed you a link to confirm your address. Follow it, then sign in with your passkey.
+the authenticator holds: 1 key, resident: true
+signing in before confirming: Confirm your address first. We have sent the link again.
+confirming: Your address is confirmed. Sign in with it.
+signing in with the passkey: / nothing
+a page that asks for a sign-in: /notes
+signing in again: / nothing
+its count rose: true</code></pre>
+</div>
+
+<h2>passwords the app chooses</h2>
+
+<p>a visitor whose device keeps no passkeys follows "Use a password instead". nobody chooses their own password: the app makes one of three words, a number and two symbols, and shows it in a form with a Save password button. the browser sends that form itself, which is what a password manager watches for to offer to save it. the account takes the password when the form is sent, and refuses any other value, so a password that was never saved is never the account's. a reset link and the account page give a new one the same way, and the old password signs in until the new one is saved.</p>
+
+<h2>programs that sign up</h2>
+
+<p>each account made sends a letter, so sign-up and the reset form are where a program does harm. one client may ask ten times an hour, and every client together a hundred times a day, which <code>everyone_limits</code> says beside <code>rate_limits</code>. the sign-up form also holds a field a person never sees. a program that fills every field fills it, and is answered as if its account had been made, with nothing made and nothing mailed. an app given Cloudflare Turnstile's keys shows its check on both forms. an account nobody confirms is removed a day after the last link to confirm it was mailed, by <code>unconfirmed_job</code>, so an address someone else signed up with is free again for the person who holds it.</p>
+
+<h2>wrong passwords, and the entry</h2>
 
 <p>an account signs in once its address is confirmed, as Devise's <code>confirmable</code> asks. the sign-in locks an account after five wrong passwords in a row, for an hour or until the link mailed to its address unlocks it, as Devise's <code>lockable</code> does, and counts and stamps each sign-in, as its <code>trackable</code> does. the counting is senro's, in the <code>accounts</code> module; the generated file holds the two numbers and says what each outcome answers.</p>
 
@@ -549,9 +596,9 @@ read again: 404</code></pre>
 <span class="c"># link mailed to its address unlocks it, as Devise's `lockable` does. A</span>
 <span class="c"># right password ends the run of wrong ones, and each sign-in is counted</span>
 <span class="c"># and stamped, as its `trackable` does (`accounts`).</span>
-<span class="k">pub</span> <span class="f">locks_after</span> <span class="o">=</span> 5
+<span class="k">pub</span> <span class="f">locks_after</span> <span class="o">=</span> <span class="n">5</span>
 
-<span class="k">pub</span> <span class="f">locked_minutes</span> <span class="o">=</span> 60
+<span class="k">pub</span> <span class="f">locked_minutes</span> <span class="o">=</span> <span class="n">60</span>
 
 <span class="c"># What a sign-in comes to is `accounts`' to decide: the password checked,</span>
 <span class="c"># the lock kept, and a right password counted and stamped. A locked account</span>
@@ -561,19 +608,19 @@ read again: 404</code></pre>
 <span class="k">fn</span> <span class="f">entered</span> req db email a password t
   model <span class="o">=</span> <span class="f">user/user_model</span>
   <span class="f">accounts/attempt</span> req db model a password locks_after locked_minutes t
-    <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> answered req db email a v)
+    <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> <span class="f">answered</span> req db email a v)
 
 <span class="k">fn</span> <span class="f">answered</span> req db email a v
-  <span class="k">return</span> signed req a <span class="k">if</span> v.outcome <span class="o">==</span> <span class="s">"signed"</span>
-  <span class="k">return</span> unconfirmed req db email a <span class="k">if</span> v.outcome <span class="o">==</span> <span class="s">"inactive"</span>
-  <span class="k">return</span> shut req email <span class="k">if</span> v.outcome <span class="o">==</span> <span class="s">"locked"</span>
-  <span class="k">return</span> effect (refused req email) <span class="k">if</span> v.stamp <span class="o">==</span> <span class="s">""</span>
-  <span class="f">account_mailer/unlock</span> req db a.id a.email v.stamp
-    <span class="o">.?</span> (u <span class="o">-&gt;</span> <span class="f">io/write_err</span> <span class="s">"no unlock mail: {u.reason}\n"</span>)
-    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> effect (refused req email))</code></pre>
+  <span class="f">return</span> signed req a if v<span class="o">.</span>outcome <span class="o">==</span> <span class="s">"signed"</span>
+  <span class="f">return</span> unconfirmed req db email a if v<span class="o">.</span>outcome <span class="o">==</span> <span class="s">"inactive"</span>
+  <span class="f">return</span> shut req email if v<span class="o">.</span>outcome <span class="o">==</span> <span class="s">"locked"</span>
+  <span class="f">return</span> refused req email if v<span class="o">.</span>stamp <span class="o">==</span> <span class="s">""</span>
+  <span class="f">account_mailer/unlock</span> req db a<span class="o">.</span><span class="f">id</span> a<span class="o">.</span><span class="f">email</span> v<span class="o">.</span><span class="f">stamp</span>
+    <span class="o">.?</span> (u <span class="o">-&gt;</span> <span class="f">io/write_err</span> <span class="s">"no unlock mail: <span class="i">{u.reason}</span>\n"</span>)
+    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">refused</span> req email)</code></pre>
 </div>
 
-<p>a locked account answers a wrong password with the same 422 as ever, and tells only the holder of the right one that it is locked. the migration the generator writes for <code>users</code> holds the columns <code>accounts/attempt</code> keeps, which <code>accounts/columns</code> lists, <code>confirmed</code> among them. senro's spec drives the generated app to a lock and follows the mailed link that opens it:</p>
+<p>a locked account answers a wrong password with the same 422 as ever, and tells only the holder of the right one that it is locked. a wrong password does not lock an account out of its passkey. the migration the generator writes for <code>users</code> holds the columns <code>accounts/attempt</code> keeps, which <code>accounts/columns</code> lists, <code>confirmed</code> among them. senro's spec drives the generated app to a lock and follows the mailed link that opens it:</p>
 
 <div class="code-output">
   <div class="code-panel-title">four wrong passwords, then five, then the unlock link</div>
@@ -592,8 +639,14 @@ the right one after: 303 to /</code></pre>
   <pre><code><span class="k">import</span> <span class="s">"../../app"</span>
 <span class="k">import</span> <span class="s">"../../pg"</span>
 <span class="k">import</span> <span class="s">"../../web"</span>
+<span class="k">import</span> <span class="s">"./account"</span>
+<span class="k">import</span> <span class="s">"./address"</span>
 <span class="k">import</span> <span class="s">"./confirmations"</span>
+<span class="k">import</span> <span class="s">"./credential"</span>
+<span class="k">import</span> <span class="s">"./credentials"</span>
 <span class="k">import</span> <span class="s">"./home"</span>
+<span class="k">import</span> <span class="s">"./line"</span>
+<span class="k">import</span> <span class="s">"./lines"</span>
 <span class="k">import</span> <span class="s">"./migrations"</span>
 <span class="k">import</span> <span class="s">"./note"</span>
 <span class="k">import</span> <span class="s">"./notes"</span>
@@ -604,31 +657,42 @@ the right one after: 303 to /</code></pre>
 <span class="k">import</span> <span class="s">"./registration"</span>
 <span class="k">import</span> <span class="s">"./resets"</span>
 <span class="k">import</span> <span class="s">"./session"</span>
+<span class="k">import</span> <span class="s">"./unconfirmed_job"</span>
 <span class="k">import</span> <span class="s">"./unlocks"</span>
 <span class="k">import</span> <span class="s">"./user"</span>
 <span class="k">import</span> <span class="s">"./views"</span>
 
-<span class="k">derive</span> <span class="f">app/conventions</span>
+<span class="k">derive</span> app/conventions
 
 <span class="c"># The database comes from PGHOST, PGPORT, PGUSER, PGDATABASE and</span>
 <span class="c"># PGPASSWORD, as libpq reads them, so the app runs wherever its host</span>
 <span class="c"># sets them.</span>
 connected <span class="o">=</span> <span class="f">pg/from_env</span>
 
+<span class="c"># A path no route matches, or an action's `http/not_found`, is answered</span>
+<span class="c"># with views/not_found.html in the layout, and an action that fails with</span>
+<span class="c"># views/server_error.html.</span>
+not_found_page <span class="o">=</span> (req <span class="o">-&gt;</span> <span class="f">views/answer</span> req <span class="n">404</span> <span class="s">"Not found"</span> views/not_found)
+went_wrong <span class="o">=</span> <span class="s">"Something went wrong"</span>
+failed_page <span class="o">=</span> (req <span class="o">-&gt;</span> <span class="f">views/answer</span> req <span class="n">500</span> went_wrong views/server_error)
 <span class="c"># Every action asks for a sign-in unless its module lists it in</span>
 <span class="c"># `without_sign_in`.</span>
-signed <span class="o">=</span> <span class="f">web/requiring_sign_in</span> routes <span class="f">session/signed_against</span>
+signed <span class="o">=</span> <span class="f">web/requiring_sign_in</span> routes session/signed_against
 
-<span class="f">app/run</span> <span class="s">"notebook"</span> signed connected derived</code></pre>
+error_paged <span class="o">=</span> <span class="f">web/error_pages</span> signed not_found_page failed_page
+
+<span class="f">app/run</span> <span class="s">"notebook"</span> error_paged connected derived</code></pre>
 </div>
 
 <p>the entry now serves its routes through <code>web/requiring_sign_in</code>, so every action asks for a sign-in unless its module lists it in <code>without_sign_in</code>. that includes the home page and the notes, as in a Rails 8 app after the generator runs. a visitor who has not signed in is sent to /session/new, and back to the page they asked for once they have. the mail worker <code>new</code> set beside the server sends the letters <code>account_mailer</code> queues; the <a href="jobs.html">background jobs guide</a> covers it.</p>
 
-<p>senro's spec serves the generated app on both engines and uses it as a visitor would. it makes an account, is refused until it confirms the address through the mail the app writes, and follows the used link again to see it refused:</p>
+<p>senro's spec serves the generated app on both engines and uses it as a visitor would. it makes an account with a password, is refused until it confirms the address through the mail the app writes, and follows the used link again to see it refused:</p>
 
 <div class="code-output">
   <div class="code-panel-title">making an account and confirming its address</div>
-  <pre><code>making an account: 303 to /session/new
+  <pre><code>making an account: a password is shown, of the chosen shape: yes
+saving another: 303 to /registration/new
+saving it: 303 to /session/new Your password is saved. Confirm your address, then sign in.
 the same address again: That address has an account.
 signing in before confirming: 403 Confirm your address first. We have sent the link again.
 its confirmation page: 200
