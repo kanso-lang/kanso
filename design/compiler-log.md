@@ -1452,5 +1452,5 @@ it, and each now also asks the module for something.
 24,659,339 to 23,966,877, `entry_instructions` from 129,518,365 to
 127,512,678, `library_instructions` from 69,062,787 to 67,320,298,
 `browser_compile_instructions` from 434,319,598 to 432,541,614,
-`compile_allocs` from 13,999 to 13,871 and `interp_allocs` from 1,060,900 to
-1,060,729.
+`compile_allocs` from 13,999 to 13,871, `interp_allocs` from 1,060,900 to
+1,060,729 and `compile_peak_bytes` from 589,265 to 589,030.
