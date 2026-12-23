@@ -1,0 +1,4 @@
+error[derive]: `conventions/routing` failed: shl shifts by 0 to 63 places, got 100
+  --> tests/golden/derive/a_derivation_that_stops_part_way/main.kso:4:1
+   4 | derive conventions/routing
+       ^

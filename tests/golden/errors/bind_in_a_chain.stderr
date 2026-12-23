@@ -1,0 +1,4 @@
+error[syntax]: in a chain `bind` is spelled `.>`: write `.> f`
+  --> bind_in_a_chain.kso:2:14
+   2 | print ([1 2] . bind length)
+                    ^

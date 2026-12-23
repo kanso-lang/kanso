@@ -17,7 +17,8 @@ extra_css: /book/book.css
   <div class="code-panel-title">teaorder/main.kso</div>
   <pre><code>import json "kanso-lang/kanso-json"
 
-print (json/encode { "grams":3 "tea":"sencha" })</code></pre>
+order = json/encode { "grams":3 "tea":"sencha" }
+print "order: {order}"</code></pre>
 </div>
 
 <p>an import's last path segment is the qualifier its names are used under, so <code>import "std/os"</code> gives you <code>os/read_file</code>. the last segment of <code>kanso-lang/kanso-json</code> is <code>kanso-json</code>, and a hyphen cannot appear in a name, so the import gives the module a name of its own: <code>import json "kanso-lang/kanso-json"</code> makes its functions <code>json/decode</code> and <code>json/encode</code>.</p>
@@ -50,7 +51,7 @@ print (json/encode { "grams":3 "tea":"sencha" })</code></pre>
 
 <div class="code-panel">
   <div class="code-panel-title">kanso run teaorder</div>
-  <pre><code>{"grams":3,"tea":"sencha"}</code></pre>
+  <pre><code>order: {"grams":3,"tea":"sencha"}</code></pre>
 </div>
 
 <h2>staying current</h2>

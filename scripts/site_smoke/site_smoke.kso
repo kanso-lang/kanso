@@ -644,9 +644,12 @@ fn any_live? none
 fn any_live? live
   live > 0
 
+# The first panel is refused by the checker, and the recorded refusal names
+# `ratio.kso`. The tab calls the same text `playground`, so its name in the
+# answer says the panel was compiled here.
 fn missing_run read acc
   why = "the chapter's first panel did not run"
-  said = said_in? read "ran" "is not a whole number"
+  said = said_in? read "ran" "playground:4:18"
   noted acc why said
 
 fn missing_reader read acc

@@ -39,6 +39,23 @@ fail=0
 # in name order, and a program's run sorts ahead of its install.
 KANSO_HAKO=$(mktemp -d)
 export KANSO_HAKO
+# So is what a hako's owner has tagged since. `kanso list` says a release is
+# out, and a tag nobody here pushed would turn every pull request red on the
+# day it was published. The verbs read a mirror instead, with no release past
+# the one the sample's lock names.
+mirrors=$(mktemp -d)
+find docs/book/samples -name hako.lock -exec cat {} + | sort -u > "$mirrors.locked"
+while read -r name tag _; do
+  git clone --quiet --bare "https://github.com/$name" "$mirrors/$name"
+  git -C "$mirrors/$name" tag | sort -V \
+    | awk -v pinned="$tag" 'past { print } $0 == pinned { past = 1 }' \
+    | while read -r newer; do
+        git -C "$mirrors/$name" tag -d "$newer" >/dev/null
+      done
+done < "$mirrors.locked"
+rm -f "$mirrors.locked"
+KANSO_HAKO_REMOTE="file://$mirrors/"
+export KANSO_HAKO_REMOTE
 for lock in $(find docs/book/samples -name hako.lock | sort); do
   dir=$(dirname "$lock")
   stage=$(mktemp -d)

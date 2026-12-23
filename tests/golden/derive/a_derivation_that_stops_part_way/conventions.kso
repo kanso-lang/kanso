@@ -1,0 +1,7 @@
+import "std/bits"
+import "std/list"
+
+# A shift is at most 63 places. The sum is worked out while the program
+# compiles, so the complaint names the derivation that asked for it.
+pub fn routing _
+  [(bits/shl 1 (list/sum [60 40]))]
