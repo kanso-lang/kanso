@@ -1413,6 +1413,13 @@ a function's parameters, a binding for the lines under it, and a lambda's
 parameters for its body. It keeps only the ones an import exports, which are
 few.
 
+That cost the front end up to 0.7% on its first CI run, so the walk is asked
+for less. A file that writes `list/map` has used `std/list` already, and only
+an import with no such use sends anyone to look for bare names. The module
+loader also counted the uses of a whole module after counting each file's, and
+asked each file the same question over the larger count. A file that passed
+its own count cannot fail that one, so the second is gone.
+
 `errors/unused_import_beside_a_local_name` holds all three, and checked clean
 before. The new row `local_imported` takes the question out again. Five
 imports in the tree were unused by this reading. One was in

@@ -397,14 +397,22 @@ fn mark_bare_quals(
     surfaced: &Surfaced,
     quals: &mut crate::hash::Set<String>,
 ) {
-    // The two loops below are the only readers, and between them they ask
-    // about exactly the surfaced names and the targets of import renames.
-    // A bare name outside that set can never be the answer to either
-    // question, so the walk skips it — the same necessary condition the
-    // getter walk tests, applied to a different question.
+    // An import the program already names by its qualifier needs no second
+    // use, and in most files every import is one.
+    let qual_of =
+        |i: &ast::Import| i.alias.clone().unwrap_or_else(|| short_name(&i.path).to_string());
+    let open: crate::hash::Set<String> =
+        program.imports.iter().map(qual_of).filter(|qual| !quals.contains(qual)).collect();
+    if open.is_empty() {
+        return;
+    }
+    // The walk marks the names one of those imports exports and its renames,
+    // and skips every other name it meets.
     let mut asked: crate::hash::Set<&str> = crate::hash::Set::default();
-    for name in surfaced.keys() {
-        asked.insert(name.as_str());
+    for (name, quals_for) in surfaced {
+        if quals_for.keys().any(|qual| open.contains(qual)) {
+            asked.insert(name.as_str());
+        }
     }
     for import in &program.imports {
         for (_, yours) in &import.renames {
@@ -415,7 +423,6 @@ fn mark_bare_quals(
     // declaration and used to keep a `String` per bare identifier OCCURRENCE,
     // for a set that is asked two questions below and dropped.
     let mut bare: crate::hash::Set<&str> = crate::hash::Set::default();
-    //
     // A name bound where it is said is that binding and no import's, whatever
     // it is spelled, so `bound` holds the asked names in reach.
     fn bind<'a>(p: &'a ast::Pattern, asked: &crate::hash::Set<&str>, bound: &mut Vec<&'a str>) {
@@ -489,9 +496,8 @@ fn mark_bare_quals(
         }
     }
     for import in &program.imports {
-        let qual = import.alias.clone().unwrap_or_else(|| short_name(&import.path).to_string());
         if import.renames.iter().any(|(_, yours)| bare.contains(yours.as_str())) {
-            quals.insert(qual);
+            quals.insert(qual_of(import));
         }
     }
 }
