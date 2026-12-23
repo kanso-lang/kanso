@@ -1,6 +1,6 @@
-import "std/text"
+import "std/regexp"
 
-broken = text/split "a" ""
+broken = regexp/split "(" "a"
 
 effect 5 .> (n -> print "got {n}")
   .> (_ -> effect broken .? (e -> "rescued {e.reason}") .> print)

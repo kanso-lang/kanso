@@ -3,13 +3,13 @@
 # cause. So a callback that returns a perfectly good string still leaves a
 # failure, and the endpoint prints both halves — the new reason and what it
 # was told.
-import "std/text"
+import "std/regexp"
 import "std/time"
 
 fn said (err reason)
   "config: {reason}"
 
 fn read _
-  text/utf8 (text/to_bytes [255])
+  regexp/replace_all "(" "x" ""
 
 pub play = annotate (time/sleep 0 .> read) said

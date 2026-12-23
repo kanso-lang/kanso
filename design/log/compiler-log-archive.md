@@ -118235,3 +118235,15 @@ holds in spec files as everywhere else. `x = e` binds what `e` is, and only
 `.>` and its kin take a value out of an effect. If binding an effect's value
 reads badly in a spec, it reads badly in every program, and an improvement
 goes to the language through the committee.
+
+## 2026-11-21 — gavel: the committee designs `let` for specs
+
+#2495 builds specs as blocks, and a spec needs RSpec's `let`: a value named
+once for an example, which a nested context may restate. Clay left the design
+to the committee, with two conditions. It uses no spec-only syntax or
+binding, which the ruling above already requires. And it should be as plain
+as derivations made convention over configuration. His lead: a context
+answers a map of its givens, merged over its parent's, since a nested example
+is the parent's context with some names restated. The committee weighs that
+lead first and records its design on #2495 before anything is built through
+`std/spec`.

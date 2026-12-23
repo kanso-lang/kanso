@@ -131,7 +131,7 @@ fn a_map_held_twice_is_not_written_through() {
 fn a_fresh_builder_each_iteration_is_not_licensed() {
     let (interpreted, native) = both_engines(
         "fresh_builder",
-        "import \"std/text\"\n\nfn churn acc 0\n  text/utf8 acc\n\nfn churn acc n\n  pad = \"{n}-{n}-{n}-{n}-{n}-{n}-{n}-{n}\"\n  churn (text/append (text/bytes (text/utf8 acc)) pad) (n - 1)\n\nseed = text/bytes \"go\"\nprint \"{length (churn seed 40)}\"\n",
+        "import \"std/text\"\n\nfn said none\n  \"\"\n\nfn said s\n  s\n\nfn churn acc 0\n  said (text/utf8 acc)\n\nfn churn acc n\n  pad = \"{n}-{n}-{n}-{n}-{n}-{n}-{n}-{n}\"\n  churn (text/append (text/bytes (said (text/utf8 acc))) pad) (n - 1)\n\nseed = text/bytes \"go\"\nprint \"{length (churn seed 40)}\"\n",
     );
 
     assert_eq!(native, interpreted);

@@ -4,8 +4,8 @@
 # the unboxed err a rescue hands its callback, here to `:err` arms used as
 # callbacks.
 #
-# A rescue's licence is foreign-only, so the failures are std/text's: a byte
-# value too large for `to_bytes`. A cause is read on an err another package
+# A rescue's licence is foreign-only, so the failures are std/regexp's: a
+# pattern whose group never closes. A cause is read on an err another package
 # annotated, which takes two modules: `tests/golden/cause`.
 #
 # Settled failures only, so every engine including the page runs this one.
@@ -15,10 +15,11 @@
 # module's slash. json's failure carries a record whose own field is called
 # `reason`, which is the case where a reader and a record field share a name.
 import "std/list"
+import "std/regexp"
 import "std/text"
 
 fn boom n
-  text/to_bytes [(n + 300)]
+  regexp/split "(" "{n}"
 
 fn raised_in origin
   list/last (text/split (there (list/first (text/split origin " at "))) "/")

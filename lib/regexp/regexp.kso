@@ -772,10 +772,10 @@ fn folded s at acc false
   c = text/slice s at at
   folding s (at + 1) "{acc}{c}{swapped c}"
 
-# `folded` reads `c` at a position its caller has checked, so a none here is a
-# bug in this file.
+# `folded` reads `c` at a position its caller has checked, so the none arm is
+# never taken.
 fn swapped none
-  err "a character inside the class answered none"
+  ""
 
 fn swapped c
   code = text/char_code c
@@ -791,13 +791,21 @@ fn upper_or_neither code
   if (code >= 65 and code <= 90) "upper" ""
 
 fn other code "lower"
-  text/from_code (code - 32)
+  spelled (text/from_code (code - 32))
 
 fn other code "upper"
-  text/from_code (code + 32)
+  spelled (text/from_code (code + 32))
 
 fn other _ _
   ""
+
+# A number with no character of its own adds nothing to a class. The numbers
+# from 55296 to 57343 are the only ones a range can cross.
+fn spelled none
+  ""
+
+fn spelled c
+  c
 
 fn numbered (group node _) at
   inner = numbered node (at + 1)
@@ -983,10 +991,6 @@ fn past after false
   after
 
 no_ceiling = 0 - 1
-
-# `braced` reads the mark at a position it has checked, so a none is a bug
-fn spans none
-  err "a quantifier's mark answered none"
 
 fn spans "*"
   bounds 0 no_ceiling
@@ -1220,7 +1224,7 @@ fn fill _ _ acc true
   acc
 
 fn fill at stop acc false
-  filling (at + 1) stop "{acc}{text/from_code at}"
+  filling (at + 1) stop "{acc}{spelled (text/from_code at)}"
 
 # Every node answers the same question: starting at `at`, can you match, and
 # can `k` accept what is left? The answer is a position or none.

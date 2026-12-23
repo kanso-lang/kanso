@@ -9,6 +9,12 @@ fn stamp_all acc 0
 fn stamp_all acc n
   stamp_row acc n
 
+fn size none
+  0
+
+fn size s
+  length s
+
 pub play =
   seed = text/bytes ""
-  print "{length (text/utf8 (stamp_all seed 200))}"
+  print "{size (text/utf8 (stamp_all seed 200))}"

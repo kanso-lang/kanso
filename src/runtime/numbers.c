@@ -4,11 +4,11 @@ static KValue k_not_a_number(void) { return k_none(); }
 
 /* Everything past the bare digit loop: libc's strtoll and the two refusals.
    It is a separate function so the fast path above carries no frame -- with
-   the calls in the same body the compiler pinned the string's data, length
-   and origin in callee-saved registers and paid five pushes and five pops on
+   the calls in the same body the compiler pinned the string's data and
+   length in callee-saved registers and paid five pushes and five pops on
    every call, for a path no call in either benchmark takes. preserve_most
    takes the last push with it, for the reason k_alloc_refill gives. */
-__attribute__((noinline, cold, preserve_most)) KValue k_b_to_int_slow(const char* data, long long len, const char* origin) {
+__attribute__((noinline, cold, preserve_most)) KValue k_b_to_int_slow(const char* data, long long len) {
     char* end = NULL;
     errno = 0;
     /* strtoll reads until a byte stops it, and a range read out of the
@@ -34,14 +34,12 @@ __attribute__((noinline, cold, preserve_most)) KValue k_b_to_int_slow(const char
     return k_int(n);
 }
 
-static KValue k_to_int_text(const char* data, long long len, long long room,
-                            const char* origin);
-static KValue k_to_float_text(const char* data, long long len, long long room,
-                              const char* origin);
-static KValue k_to_float_whole(const char* data, long long len, const char* origin);
-KValue k_b_to_float(KValue v, const char* origin);
+static KValue k_to_int_text(const char* data, long long len, long long room);
+static KValue k_to_float_text(const char* data, long long len, long long room);
+static KValue k_to_float_whole(const char* data, long long len);
+KValue k_b_to_float(KValue v);
 
-KValue k_b_to_int(KValue sv, const char* origin) {
+KValue k_b_to_int(KValue sv) {
     if (!k_not_failure(sv)) return sv;
     if (K_IS_INT(sv)) return sv;
     if (sv.tag != K_STR && sv.tag != K_BYTES) k_die_value("to_int takes a string, bytes, or int", sv);
@@ -49,7 +47,7 @@ KValue k_b_to_int(KValue sv, const char* origin) {
     long long len;
     if (sv.tag == K_STR) { KStr* s = k_as_str(sv); data = s->data; len = s->len; }
     else { KBytes* b = k_as_bytes(sv); data = (const char*)b->data; len = b->len; }
-    return k_to_int_text(data, len, len, origin);
+    return k_to_int_text(data, len, len);
 }
 
 /* The top `n` bytes of `w` read as decimal digits, 1 <= n <= 8, most
@@ -78,8 +76,7 @@ static inline int k_digits_back8(const char* end, long long n, long long* out) {
    eight digits is read as one word when there are eight to read. A json
    number's slice ends inside the document, so it nearly always has room; a
    short string on its own does not, and takes the loop. */
-static KValue k_to_int_text(const char* data, long long len, long long room,
-                            const char* origin) {
+static KValue k_to_int_text(const char* data, long long len, long long room) {
     /* Strict [-]?digits{1,18} parses in a bare loop (18 digits cannot
        overflow i64); every other shape — longer runs, leading space or '+',
        junk — falls through to strtoll so behavior stays exactly libc's. */
@@ -97,7 +94,7 @@ static KValue k_to_int_text(const char* data, long long len, long long room,
         }
         if (j == len) return k_int(start ? -acc : acc);
     }
-    return k_b_to_int_slow(data, len, origin);
+    return k_b_to_int_slow(data, len);
 }
 
 /* `to_int (slice cs a b)` and `to_float (slice cs a b)`, where the slice is
@@ -108,48 +105,45 @@ static KValue k_to_int_text(const char* data, long long len, long long room,
    bytes and two positions inside them takes the long way, slice then parse,
    so the two spellings cannot disagree on a value or on the err a bad range
    gives. */
-KValue k_b_to_int_slice(KValue cs, KValue fromv, KValue tov, const char* origin) {
+KValue k_b_to_int_slice(KValue cs, KValue fromv, KValue tov) {
     if (cs.tag == K_BYTES && fromv.tag == K_INT && tov.tag == K_INT) {
         KBytes* b = k_as_bytes(cs);
         long long from = fromv.payload, to = tov.payload;
         if (k_span_in(from, to, b->len)) {
-            return k_to_int_text((const char*)b->data + (from - 1), to - from + 1, to,
-                                 origin);
+            return k_to_int_text((const char*)b->data + (from - 1), to - from + 1, to);
         }
     }
-    return k_b_to_int(k_b_slice(cs, fromv, tov), origin);
+    return k_b_to_int(k_b_slice(cs, fromv, tov));
 }
 
-K_DOORCC KValue k_b_to_float_slice(KValue cs, KValue fromv, KValue tov, const char* origin) {
+K_DOORCC KValue k_b_to_float_slice(KValue cs, KValue fromv, KValue tov) {
     if (cs.tag == K_BYTES && fromv.tag == K_INT && tov.tag == K_INT) {
         KBytes* b = k_as_bytes(cs);
         long long from = fromv.payload, to = tov.payload;
         if (k_span_in(from, to, b->len)) {
-            return k_to_float_text((const char*)b->data + (from - 1), to - from + 1, to,
-                                   origin);
+            return k_to_float_text((const char*)b->data + (from - 1), to - from + 1, to);
         }
     }
-    return k_b_to_float(k_b_slice(cs, fromv, tov), origin);
+    return k_b_to_float(k_b_slice(cs, fromv, tov));
 }
 
 /* The two doors with the KValue convention taken off their inputs, for the
-   `_fast` twins the emitter calls: three KValues and the origin want seven
-   of the six integer registers the abi has, so the last one spilled at every
-   number the decoder read. The twin tests the three tags inline and hands
-   these a pointer, a length, two positions and the origin. A range outside
+   `_fast` twins the emitter calls: three KValues fill the six integer
+   registers the abi has. The twin tests the three tags inline and hands
+   these a pointer, a length and two positions. A range outside
    the bytes takes the long way, as the doors above do. The release build's
    hot unit holds a copy of each as an inline definition, so the LTO link
    inlines them into the twins. */
-__attribute__((always_inline)) KValue k_b_to_int_slice_raw(const unsigned char* d, long long len, long long from, long long to, const char* origin) {
+__attribute__((always_inline)) KValue k_b_to_int_slice_raw(const unsigned char* d, long long len, long long from, long long to) {
     if (k_span_in(from, to, len))
-        return k_to_int_text((const char*)d + (from - 1), to - from + 1, to, origin);
-    return k_b_to_int(k_b_slice_raw(d, len, from, to), origin);
+        return k_to_int_text((const char*)d + (from - 1), to - from + 1, to);
+    return k_b_to_int(k_b_slice_raw(d, len, from, to));
 }
 
-__attribute__((always_inline)) KValue k_b_to_float_slice_raw(const unsigned char* d, long long len, long long from, long long to, const char* origin) {
+__attribute__((always_inline)) KValue k_b_to_float_slice_raw(const unsigned char* d, long long len, long long from, long long to) {
     if (k_span_in(from, to, len))
-        return k_to_float_text((const char*)d + (from - 1), to - from + 1, to, origin);
-    return k_b_to_float(k_b_slice_raw(d, len, from, to), origin);
+        return k_to_float_text((const char*)d + (from - 1), to - from + 1, to);
+    return k_b_to_float(k_b_slice_raw(d, len, from, to));
 }
 
 /* Ruled 2026-10-04: `list/tie ids maker` calls the maker once per id with
@@ -1155,7 +1149,7 @@ static int k_el_parse(unsigned long long w, long long q, double* out) {
 }
 
 
-KValue k_b_to_float(KValue v, const char* origin) {
+KValue k_b_to_float(KValue v) {
     if (!k_not_failure(v)) return v;
     if (v.tag == K_FLOAT) return v;
     if (v.tag == K_INT) return k_float((double)v.payload);
@@ -1165,7 +1159,7 @@ KValue k_b_to_float(KValue v, const char* origin) {
     long long len;
     if (v.tag == K_STR) { KStr* s = k_as_str(v); data = s->data; len = s->len; }
     else { KBytes* b = k_as_bytes(v); data = (const char*)b->data; len = b->len; }
-    return k_to_float_whole(data, len, origin);
+    return k_to_float_whole(data, len);
 }
 
 static const unsigned long long k_pow10_small[8] = {
@@ -1204,21 +1198,20 @@ static inline int k_float_shape8(const char* data, long long len, long long room
 }
 
 static inline __attribute__((always_inline)) KValue
-k_to_float_scan(const char* data, long long len, const char* origin);
+k_to_float_scan(const char* data, long long len);
 
 /* The scan out of line, for the slice doors: its fallback's buffer and the
    registers its loops want made every call build a frame, and a slice of a
    document nearly always has the room the `[-]I.F` shape needs. */
-__attribute__((noinline)) KValue k_to_float_scan_out(const char* data, long long len,
-                                                     const char* origin) {
-    return k_to_float_scan(data, len, origin);
+__attribute__((noinline)) KValue k_to_float_scan_out(const char* data, long long len) {
+    return k_to_float_scan(data, len);
 }
 
 static inline __attribute__((always_inline)) KValue
-k_to_float_text(const char* data, long long len, long long room, const char* origin) {
+k_to_float_text(const char* data, long long len, long long room) {
     double shaped;
     if (k_float_shape8(data, len, room, &shaped)) return k_float(shaped);
-    return k_to_float_scan_out(data, len, origin);
+    return k_to_float_scan_out(data, len);
 }
 
 /* A string's own door keeps the scan inline. A short string has no room for
@@ -1226,14 +1219,14 @@ k_to_float_text(const char* data, long long len, long long room, const char* ori
    widebench's 72,000 parses paid the call: 272,000 instructions the first
    time, and 320,059 when the slice doors moved it out again. */
 static inline __attribute__((always_inline)) KValue
-k_to_float_whole(const char* data, long long len, const char* origin) {
+k_to_float_whole(const char* data, long long len) {
     double shaped;
     if (k_float_shape8(data, len, len, &shaped)) return k_float(shaped);
-    return k_to_float_scan(data, len, origin);
+    return k_to_float_scan(data, len);
 }
 
 static inline __attribute__((always_inline)) KValue
-k_to_float_scan(const char* data, long long len, const char* origin) {
+k_to_float_scan(const char* data, long long len) {
     /* the fast path: a plain decimal scanned into (w, q) and parsed by
        eisel-lemire; anything it can't be certain about — overlong digits,
        exotic forms, halfway cases — falls through to strtod, which stays

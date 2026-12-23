@@ -412,7 +412,7 @@ fn escaped acc 0
 fn escaped acc n
   escaped (text/append (text/append acc 92) 110) (n - 1)
 
-print (text/utf8 (escaped (text/bytes \"\") 3))
+print \"{text/utf8 (escaped (text/bytes \"\") 3)}\"
 ";
 
 /// Two byte appends in a row onto a builder the function owns are one call

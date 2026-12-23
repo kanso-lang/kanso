@@ -7,7 +7,13 @@ fn char_of none
   "four hex digits, please"
 
 fn char_of code
-  text/from_code code
+  whole (text/from_code code)
+
+fn whole none
+  "half a character"
+
+fn whole c
+  c
 
 fn str_hex4 cs p
   hex_from cs p (p + 4) 0
@@ -36,4 +42,5 @@ fn hex_upper c
 print (decode_u "00e9")
 print (decode_u "305f")
 print (decode_u "7b80")
+print (decode_u "d83d")
 print (decode_u "7g80")

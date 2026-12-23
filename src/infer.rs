@@ -3313,7 +3313,7 @@ fn builtin_answer(name: &str, args: &[Set]) -> Set {
         "append" => BYTES | fails,
         "is_desc" => BOOL | fails,
         "bytes" => BYTES | fails,
-        "to_bytes" => BYTES | ERR | fails,
+        "to_bytes" => BYTES | MISSING | fails,
         "base64_spell" => STR | fails,
         "base64_read" => LIST | MISSING | fails,
         "find2" => INT | fails,
@@ -3338,7 +3338,7 @@ fn builtin_answer(name: &str, args: &[Set]) -> Set {
         // std's own measured ranges (#1890): a range the library took from a
         // scan of the same value never leaves it, so it answers no none.
         "slice_in" => (args[0] & (BYTES | LIST | STR)) | fails,
-        "utf8" => STR | ERR | fails,
+        "utf8" => STR | MISSING | fails,
         "built_text" => STR | fails,
         "render_value" => STR | fails,
         "length" => INT | fails,
@@ -3364,10 +3364,10 @@ fn builtin_answer(name: &str, args: &[Set]) -> Set {
         "delete" => MAP | fails,
         "merge" => REC | fails,
         "join" => STR | fails,
-        "replace" => STR | ERR | fails,
+        "replace" => STR | fails,
         "to_int" => ANY_INT | MISSING | fails,
         "to_float" => FLOAT | MISSING | fails,
-        "from_code" => STR | ERR | fails,
+        "from_code" => STR | MISSING | fails,
         "char_code" => INT | fails,
         "sum" => ANY_INT | fails,
         // A right shift by the zero to sixty-three places the runtime allows

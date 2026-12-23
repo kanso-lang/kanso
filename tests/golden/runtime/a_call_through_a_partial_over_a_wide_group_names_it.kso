@@ -3,14 +3,14 @@
 # as it does for a narrower group. Past four parameters native held the
 # partial as a closure over f5, whose dispatcher answered the err before f5
 # ran, and the trace named nothing.
-import "std/text"
+import "std/regexp"
 
 fn f5 _ _ _ _ p
   if (p < "b") 1 0
 
 fn go n
-  bad = text/from_code n
+  bad = regexp/replace_all "(" "{n}" ""
   k = &f5 0 0
   k 0 0 bad
 
-pub play = print "{go 55296}"
+pub play = print "{go 5}"

@@ -5,11 +5,11 @@
 # `size_of` forced the thunk and read the err's payload as a list's length,
 # and the program printed `size 6`.
 #
-# The err is the runtime's: `text/to_bytes` refusing a value past a byte.
-import "std/text"
+# The err is the library's: `std/regexp` refusing a pattern.
+import "std/regexp"
 
 fn checked xs n
-  return text/to_bytes [(n * 100)] if n > 2
+  return regexp/split "(" "{n}" if n > 2
   push xs n
 
 fn pick 125 xs

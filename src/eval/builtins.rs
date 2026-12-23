@@ -653,8 +653,8 @@ impl<'a> Interp<'a> {
             }
             // `text/bytes` covers strings; this covers numbers. Without it the
             // gavel would have taken away the only way to write byte data down
-            // and left nothing in its place. Loud outside 0-255: a number that
-            // is not a byte is a mistake, not a value to truncate.
+            // and left nothing in its place. A number that is not a byte makes
+            // the answer a none, and is never truncated.
             b"to_bytes" => {
                 let [list] = arity(args, name, span)?;
                 if is_failure(&list) {
@@ -672,14 +672,7 @@ impl<'a> Interp<'a> {
                     match item {
                         Value::Int(n) => match u8::try_from(n) {
                             Ok(b) => raw.push(b),
-                            Err(_) => {
-                                return Ok(err_value(
-                                    Value::Str(Text::from(
-                                        "to_bytes takes byte values (0-255)".to_string(),
-                                    )),
-                                    origin_at(frame, span),
-                                ))
-                            }
+                            Err(_) => return Ok(Value::NoneV),
                         },
                         bad if is_failure(bad) => return Ok(bad.clone()),
                         // a subtype of int is an int wherever one goes
@@ -687,14 +680,7 @@ impl<'a> Interp<'a> {
                             Value::Int(n) if u8::try_from(&n).is_ok() => {
                                 raw.push(u8::try_from(&n).expect("asked"))
                             }
-                            _ => {
-                                return Ok(err_value(
-                                    Value::Str(Text::from(
-                                        "to_bytes takes byte values (0-255)".to_string(),
-                                    )),
-                                    origin_at(frame, span),
-                                ))
-                            }
+                            _ => return Ok(Value::NoneV),
                         },
                     }
                 }
@@ -806,24 +792,10 @@ impl<'a> Interp<'a> {
                             match item {
                                 Value::Int(n) => match u8::try_from(n) {
                                     Ok(b) => raw.push(b),
-                                    Err(_) => {
-                                        return Ok(err_value(
-                                            Value::Str(Text::from(
-                                                "utf8 takes byte values (0-255)".to_string(),
-                                            )),
-                                            origin_at(frame, span),
-                                        ))
-                                    }
+                                    Err(_) => return Ok(Value::NoneV),
                                 },
                                 bad if is_failure(bad) => return Ok(bad.clone()),
-                                _ => {
-                                    return Ok(err_value(
-                                        Value::Str(Text::from(
-                                            "utf8 takes byte values (0-255)".to_string(),
-                                        )),
-                                        origin_at(frame, span),
-                                    ))
-                                }
+                                _ => return Ok(Value::NoneV),
                             }
                         }
                         raw
@@ -838,10 +810,7 @@ impl<'a> Interp<'a> {
                 };
                 match String::from_utf8(raw) {
                     Ok(text) => Ok(Value::Str(Text::from(text))),
-                    Err(_) => Ok(err_value(
-                        Value::Str(Text::from("invalid utf-8".to_string())),
-                        origin_at(frame, span),
-                    )),
+                    Err(_) => Ok(Value::NoneV),
                 }
             }
             // Bytes the standard library assembled from text and ascii bytes
@@ -880,11 +849,7 @@ impl<'a> Interp<'a> {
                     });
                 };
                 if sep.is_empty() {
-                    return Err(RuntimeError {
-                        at: None,
-                        message: "split needs a separator".to_string(),
-                        span,
-                    });
+                    return Ok(characters(text));
                 }
                 let list = text
                     .split(sep.as_str())
@@ -894,8 +859,7 @@ impl<'a> Interp<'a> {
             }
             // `text/replace`: what `join (split text from) to` answers,
             // without the list of pieces between. A text that holds no
-            // occurrence is handed back as it came, and an empty text to
-            // find answers an err born here.
+            // occurrence is handed back as it came.
             b"replace" => {
                 let [text, from, to] = arity(args, name, span)?;
                 let (Value::Str(held), Value::Str(from), Value::Str(to)) = (&text, &from, &to)
@@ -906,12 +870,6 @@ impl<'a> Interp<'a> {
                         span,
                     });
                 };
-                if from.is_empty() {
-                    return Ok(err_value(
-                        Value::Str(Text::from("replace needs something to find".to_string())),
-                        origin_at(frame, span),
-                    ));
-                }
                 Ok(match crate::replace::replaced(held.as_str(), from.as_str(), to.as_str()) {
                     Some(out) => Value::Str(Text::from(out)),
                     None => text.clone(),
@@ -926,8 +884,7 @@ impl<'a> Interp<'a> {
                         span,
                     });
                 };
-                let list = text.chars().map(|c| Value::Str(Text::from(c.to_string()))).collect();
-                Ok(Value::List(Rc::new(list)))
+                Ok(characters(text))
             }
             b"char_code" => {
                 let [c] = arity(args, name, span)?;
@@ -957,10 +914,7 @@ impl<'a> Interp<'a> {
                 let scalar = u32::try_from(n).ok().and_then(char::from_u32);
                 match scalar {
                     Some(c) => Ok(Value::Str(Text::from(c.to_string()))),
-                    None => Ok(err_value(
-                        Value::Str(Text::from("not a unicode scalar value".to_string())),
-                        origin_at(frame, span),
-                    )),
+                    None => Ok(Value::NoneV),
                 }
             }
             b"join" => {
@@ -1809,4 +1763,9 @@ impl<'a> Interp<'a> {
             _ => Err(RuntimeError { at: None, message: format!("unknown builtin `{name}`"), span }),
         }
     }
+}
+
+/// The characters of `text`, each a string of one.
+fn characters(text: &Text) -> Value {
+    Value::List(Rc::new(text.chars().map(|c| Value::Str(Text::from(c.to_string()))).collect()))
 }

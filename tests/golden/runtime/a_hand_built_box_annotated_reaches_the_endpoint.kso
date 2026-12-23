@@ -3,8 +3,8 @@
 # same file hands an own failure on rather than entering its callback (the
 # rescue licence is foreign-only), so the annotated failure reaches the
 # endpoint with both links of its chain.
-import "std/text"
+import "std/regexp"
 
-broken = text/split "a" ""
+broken = regexp/split "(" "a"
 
 pub play = effect broken .! (_ -> "worse") .? (e -> "never {e.reason}") .> print

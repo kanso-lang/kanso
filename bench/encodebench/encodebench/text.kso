@@ -138,7 +138,13 @@ fn hex_on n d
   n * 16 + d
 
 fn unicode_at cs p acc code
-  str_chars cs (p + 6) (list/concat acc (text/bytes (text/from_code code)))
+  unicode_on cs p acc (text/from_code code)
+
+fn unicode_on _ p _ none
+  fail p "half a surrogate pair is no character"
+
+fn unicode_on cs p acc c
+  str_chars cs (p + 6) (list/concat acc (text/bytes c))
 
 fn string_at cs 34 start p
   parsed (p + 1) (string_ok p (decoded (text/slice cs start (p - 1))))
@@ -155,7 +161,7 @@ fn string_at cs _ start p
 # A run's ends come from a scan of the same bytes, so its slice is never past
 # the end. If one were, the string reads as invalid.
 fn decoded none
-  err "a run past the end"
+  none
 
 fn decoded run
   text/utf8 run
@@ -168,7 +174,7 @@ fn begun run
 
 # Bytes that are not utf-8 are std/text's failure, a box this arm takes whole
 # and answers with the decoder's own reason.
-fn string_ok p _:<some>effect
+fn string_ok p none
   err (parse_failure p "invalid utf-8 in string")
 
 fn string_ok _ v

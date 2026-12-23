@@ -110,8 +110,14 @@ fn strictly bs p n acc
 fn report reason
   "failed: {reason}"
 
+fn octets none
+  text/bytes ""
+
+fn octets bs
+  bs
+
 told =
-  bs = text/to_bytes [5 200 3 7 250]
+  bs = octets (text/to_bytes [5 200 3 7 250])
   s = "a few words carried round the loop by value"
   e = far (4611686018427387904 * 4)
   a = "{read_out bs 1 3 0} {summed 3 bs (at bs 1) 0}"

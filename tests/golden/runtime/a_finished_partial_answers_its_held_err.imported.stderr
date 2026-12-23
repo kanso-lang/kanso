@@ -1,2 +1,3 @@
-error[endpoint]: unhandled err reached the entry: "to_bytes takes byte values (0-255)"
-  born in text/to_bytes at std/text/text.kso:83
+error[endpoint]: unhandled err reached the entry: "the pattern ends inside a group, class, count or escape"
+  born in regexp/ended at std/regexp/regexp.kso:509
+  passed through regexp/divided

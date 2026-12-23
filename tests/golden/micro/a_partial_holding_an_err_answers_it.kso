@@ -8,7 +8,7 @@
 # of nine and prints the partial itself: the err, where a closure over the
 # group printed as a function.
 import "std/list"
-import "std/text"
+import "std/regexp"
 
 fn g _ _ _
   14
@@ -23,20 +23,20 @@ fn said n
   "{n}"
 
 fn held p
-  v = text/to_bytes [999 19]
+  v = regexp/split "(" "9"
   h = &g p v
   said (h 1 .? (u -> u))
 
 fn over p
-  v = text/to_bytes [999 19]
+  v = regexp/split "(" "9"
   said (list/to_list (list/map [1 2] (&g p v)) .? (u -> u))
 
 fn fine p
-  v = text/to_bytes [9 19]
+  v = regexp/split "a" "9"
   said (list/to_list (list/map [1 2] (&g p v)) .? (u -> u))
 
 fn wide p
-  v = text/to_bytes [999 19]
+  v = regexp/split "(" "9"
   said (&g9 p v 1 2 3 .? (u -> u))
 
 pub play = print "{held 2}\n{over 2}\n{fine 2}\n{wide 2}"

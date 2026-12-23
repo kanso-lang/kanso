@@ -3,5 +3,5 @@ step 3
 step -1
 step x
 step nothing
-the failure passed step: to_bytes takes byte values (0-255)
+the failure passed step: the pattern ends inside a group, class, count or escape
 55

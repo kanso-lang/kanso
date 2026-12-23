@@ -1,7 +1,7 @@
 # A failure an effect meets as it runs rides past every continuation to the
 # endpoint, and an arm waiting downstream never hears about it. `rescue` is the
 # one step that does hear, so this program answers instead of ending.
-import "std/text"
+import "std/regexp"
 import "std/time"
 
 fn orders (err _)
@@ -11,6 +11,6 @@ fn orders text
   "yesterday: {text}"
 
 fn read _
-  text/utf8 (text/to_bytes [255])
+  regexp/replace_all "(" "x" ""
 
 pub play = rescue (time/sleep 0 .> read) orders .> print

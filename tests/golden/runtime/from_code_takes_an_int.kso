@@ -1,3 +1,8 @@
+import "std/os"
 import "std/text"
 
-pub play = print "{text/from_code "a"}"
+fn first_of xs
+  return 0 if length xs < 1
+  xs[1]
+
+pub play = os/args .> (_ -> print "{text/from_code (first_of ["a"])}")

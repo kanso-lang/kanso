@@ -1351,7 +1351,7 @@ static KValue k_exec(KDesc* d) {
                file and printed its bytes back unchanged, the one divergence
                the differential law let stand only for a refusal. */
             long long chars;
-            if (k_utf8_bad(data, (long long)got, NULL, &chars).tag == K_ERR) {
+            if (k_utf8_bad(data, (long long)got, &chars)) {
                 free(data);
                 return k_refused("the bytes are not text");
             }
@@ -1724,7 +1724,7 @@ static KValue k_exec(KDesc* d) {
                 if (len > 0 && data[len - 1] == '\r') len--;
             }
             long long chars;
-            if (k_utf8_bad(data, (long long)len, NULL, &chars).tag == K_ERR) {
+            if (k_utf8_bad(data, (long long)len, &chars)) {
                 free(data);
                 return k_err(k_str("cannot read standard input: the bytes are not text"), NULL);
             }

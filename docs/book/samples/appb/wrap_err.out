@@ -1,4 +1,5 @@
 error[endpoint]: unhandled err reached the entry: wrap_err/config_bad "app.conf"
   born in relabel at wrap_err.kso:10
-  caused by: "invalid utf-8"
-  born in text/utf8 at std/text/text.kso:93
+  caused by: "the pattern ends inside a group, class, count or escape"
+  born in regexp/ended at std/regexp/regexp.kso:509
+  passed through regexp/taken ← regexp/begun

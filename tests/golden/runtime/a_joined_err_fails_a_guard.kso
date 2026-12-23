@@ -4,10 +4,11 @@
 # the interpreter hands the err on. Found by a generated program on
 # 2026-09-28.
 import "std/os"
+import "std/regexp"
 import "std/text"
 
 pub fn shown z
-  bad = text/to_bytes [(z + 300)]
+  bad = regexp/split "(" "{z}"
   j = text/join ["{bad}" "{z}"] ","
   return 7 if length j > 0
   "no"

@@ -13,7 +13,13 @@ type word string
 fn shown z
   joined = text/join [(word "a") "é" (word "b{z}")] "-"
   alone = text/join [(word "q")] ""
-  bytes = text/utf8 (text/to_bytes [(id 65) (id (z + 66)) 67])
+  bytes = spelled (text/to_bytes [(id 65) (id (z + 66)) 67])
   "{joined} {alone} {bytes}"
+
+fn spelled none
+  "not bytes"
+
+fn spelled bs
+  text/utf8 bs
 
 pub play = os/args .> (a -> print (shown (length a)))

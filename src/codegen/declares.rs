@@ -817,7 +817,7 @@ qslow:
   %qf = call %KValue @k_b_append_slice(%KValue %acc, %KValue %cs, %KValue %fv, %KValue %tv, i64 %mut)
   ret %KValue %qf
 }
-define internal %KValue @k_b_utf8_slice_fast(%KValue %c, %KValue %f, %KValue %t, ptr %o) alwaysinline {
+define internal %KValue @k_b_utf8_slice_fast(%KValue %c, %KValue %f, %KValue %t) alwaysinline {
   %ct = extractvalue %KValue %c, 0
   %ft = extractvalue %KValue %f, 0
   %tt = extractvalue %KValue %t, 0
@@ -835,10 +835,10 @@ raw:
   %d = load ptr, ptr %dp
   %fv = extractvalue %KValue %f, 1
   %tv = extractvalue %KValue %t, 1
-  %r = call %KValue @k_b_utf8_slice_raw(ptr %d, i64 %blen, i64 %fv, i64 %tv, ptr %o)
+  %r = call %KValue @k_b_utf8_slice_raw(ptr %d, i64 %blen, i64 %fv, i64 %tv)
   ret %KValue %r
 slow:
-  %s = call %KValue @k_b_utf8_slice(%KValue %c, %KValue %f, %KValue %t, ptr %o)
+  %s = call %KValue @k_b_utf8_slice(%KValue %c, %KValue %f, %KValue %t)
   ret %KValue %s
 }
 define internal %KValue @k_b_slice_fast(%KValue %c, %KValue %f, %KValue %t, ptr %site) alwaysinline {
@@ -902,7 +902,7 @@ slow:
   %f = call %KValue @k_b_find2_below(%KValue %cs, %KValue %from, %KValue %a, %KValue %b, %KValue %lim)
   ret %KValue %f
 }
-define internal %KValue @k_b_to_int_slice_fast(%KValue %cs, %KValue %from, %KValue %to, ptr %origin) alwaysinline {
+define internal %KValue @k_b_to_int_slice_fast(%KValue %cs, %KValue %from, %KValue %to) alwaysinline {
   %cst = extractvalue %KValue %cs, 0
   %ft = extractvalue %KValue %from, 0
   %tt = extractvalue %KValue %to, 0
@@ -920,17 +920,17 @@ read:
   %d = load ptr, ptr %dp
   %fv = extractvalue %KValue %from, 1
   %tv = extractvalue %KValue %to, 1
-  %w = call { i64, i64 } @k_b_to_int_slice_raw(ptr %d, i64 %len, i64 %fv, i64 %tv, ptr %origin)
+  %w = call { i64, i64 } @k_b_to_int_slice_raw(ptr %d, i64 %len, i64 %fv, i64 %tv)
   %wt = extractvalue { i64, i64 } %w, 0
   %wp = extractvalue { i64, i64 } %w, 1
   %rt = insertvalue %KValue undef, i64 %wt, 0
   %r = insertvalue %KValue %rt, i64 %wp, 1
   ret %KValue %r
 slow:
-  %s = call %KValue @k_b_to_int_slice(%KValue %cs, %KValue %from, %KValue %to, ptr %origin)
+  %s = call %KValue @k_b_to_int_slice(%KValue %cs, %KValue %from, %KValue %to)
   ret %KValue %s
 }
-define internal %KValue @k_b_to_float_slice_fast(%KValue %cs, %KValue %from, %KValue %to, ptr %origin) alwaysinline {
+define internal %KValue @k_b_to_float_slice_fast(%KValue %cs, %KValue %from, %KValue %to) alwaysinline {
   %cst = extractvalue %KValue %cs, 0
   %ft = extractvalue %KValue %from, 0
   %tt = extractvalue %KValue %to, 0
@@ -948,14 +948,14 @@ read:
   %d = load ptr, ptr %dp
   %fv = extractvalue %KValue %from, 1
   %tv = extractvalue %KValue %to, 1
-  %w = call { i64, i64 } @k_b_to_float_slice_raw(ptr %d, i64 %len, i64 %fv, i64 %tv, ptr %origin)
+  %w = call { i64, i64 } @k_b_to_float_slice_raw(ptr %d, i64 %len, i64 %fv, i64 %tv)
   %wt = extractvalue { i64, i64 } %w, 0
   %wp = extractvalue { i64, i64 } %w, 1
   %rt = insertvalue %KValue undef, i64 %wt, 0
   %r = insertvalue %KValue %rt, i64 %wp, 1
   ret %KValue %r
 slow:
-  %s = call %KValue @k_b_to_float_slice(%KValue %cs, %KValue %from, %KValue %to, ptr %origin)
+  %s = call %KValue @k_b_to_float_slice(%KValue %cs, %KValue %from, %KValue %to)
   ret %KValue %s
 }
 define internal %KValue @k_b_number_span_fast(%KValue %cs, %KValue %from, ptr %site) alwaysinline {
@@ -1065,11 +1065,7 @@ cached:
   %tcv = load %KValue, ptr %tcp
   ret %KValue %tcv
 general:
-  %s = call %KValue @k_b_utf8_slice_raw(ptr %d, i64 %len, i64 %fv, i64 %qi, ptr %site)
-  %st = extractvalue %KValue %s, 0
-  %bad = icmp eq i64 %st, 5
-  br i1 %bad, label %none, label %done
-done:
+  %s = call %KValue @k_b_utf8_slice_raw(ptr %d, i64 %len, i64 %fv, i64 %qi)
   ret %KValue %s
 none:
   ret %KValue { i64 4, i64 0 }
@@ -1754,7 +1750,7 @@ declare %KValue @k_b_chars(%KValue)
 declare %KValue @k_b_split(%KValue, %KValue)
 declare %KValue @k_b_concat(%KValue, %KValue)
 declare %KValue @k_b_concat_mut(%KValue, %KValue)
-declare %KValue @k_b_utf8(%KValue, ptr)
+declare %KValue @k_b_utf8(%KValue)
 declare %KValue @k_b_built_text(%KValue)
 declare %KValue @k_desc_args()
 declare %KValue @k_desc_stdin()
@@ -1822,7 +1818,7 @@ declare %KValue @k_partial4(%KValue, %KValue, %KValue, %KValue, %KValue)
 declare %KValue @k_b_char_code(%KValue)
 declare %KValue @k_b_entries(%KValue)
 declare %KValue @k_b_filter(%KValue, %KValue)
-declare %KValue @k_b_from_code(%KValue, ptr)
+declare %KValue @k_b_from_code(%KValue)
 declare %KValue @k_b_join(%KValue, %KValue)
 declare %KValue @k_b_keys(%KValue)
 declare %KValue @k_b_values(%KValue)
@@ -1841,8 +1837,8 @@ declare %KValue @k_b_put_mut(%KValue, %KValue, %KValue)
 declare %KValue @k_b_slice(%KValue, %KValue, %KValue)
 declare %KValue @k_b_rest_from(%KValue, %KValue)
 declare %KValue @k_b_slice_raw(ptr, i64, i64, i64)
-declare %KValue @k_b_utf8_slice(%KValue, %KValue, %KValue, ptr)
-declare %KValue @k_b_utf8_slice_raw(ptr, i64, i64, i64, ptr)
+declare %KValue @k_b_utf8_slice(%KValue, %KValue, %KValue)
+declare %KValue @k_b_utf8_slice_raw(ptr, i64, i64, i64)
 declare %KValue @k_b_find2(%KValue, %KValue, %KValue, %KValue)
 declare i64 @k_b_find2_raw(ptr, i64, i64, i64, i64)
 declare %KValue @k_b_find2_below(%KValue, %KValue, %KValue, %KValue, %KValue)
@@ -1863,15 +1859,15 @@ declare %KValue @k_b_append_key_mut(%KValue, %KValue)
 declare i64 @k_b_number_span_raw(ptr, i64, i64)
 declare %KValue @k_b_append(%KValue, %KValue)
 declare %KValue @k_b_append_slice(%KValue, %KValue, %KValue, %KValue, i64)
-declare %KValue @k_b_to_int_slice(%KValue, %KValue, %KValue, ptr)
-declare %KValue @k_b_to_float_slice(%KValue, %KValue, %KValue, ptr)
-declare { i64, i64 } @k_b_to_int_slice_raw(ptr, i64, i64, i64, ptr)
-declare { i64, i64 } @k_b_to_float_slice_raw(ptr, i64, i64, i64, ptr)
+declare %KValue @k_b_to_int_slice(%KValue, %KValue, %KValue)
+declare %KValue @k_b_to_float_slice(%KValue, %KValue, %KValue)
+declare { i64, i64 } @k_b_to_int_slice_raw(ptr, i64, i64, i64)
+declare { i64, i64 } @k_b_to_float_slice_raw(ptr, i64, i64, i64)
 declare i64 @k_json_escaped(ptr, i64, i64, i64)
 declare %KValue @k_b_append_rendered(%KValue, %KValue, i64)
 declare %KValue @k_b_sort(%KValue)
 declare %KValue @k_b_sum(%KValue)
-declare %KValue @k_b_to_float(%KValue, ptr)
+declare %KValue @k_b_to_float(%KValue)
 declare %KValue @k_b_bit_and(%KValue, %KValue)
 declare %KValue @k_b_bit_or(%KValue, %KValue)
 declare %KValue @k_b_bit_xor(%KValue, %KValue)
@@ -1881,11 +1877,11 @@ declare %KValue @k_b_bit_shr(%KValue, %KValue)
 declare %KValue @k_b_sqrt(%KValue)
 declare %KValue @k_b_round(%KValue)
 declare %KValue @k_b_tie(%KValue, %KValue, %KValue)
-declare %KValue @k_b_to_int(%KValue, ptr)
-declare %KValue @k_b_to_bytes(%KValue, ptr)
+declare %KValue @k_b_to_int(%KValue)
+declare %KValue @k_b_to_bytes(%KValue)
 declare %KValue @k_b_base64_spell(%KValue)
 declare %KValue @k_b_base64_read(%KValue)
-declare %KValue @k_b_replace(%KValue, %KValue, %KValue, ptr)
+declare %KValue @k_b_replace(%KValue, %KValue, %KValue)
 declare %KValue @k_b_render_value(%KValue)
 declare i64 @k_check_sub_tag(%KValue, i64)
 declare i64 @k_check_sub_bool(%KValue)

@@ -1,4 +1,4 @@
-err to_bytes takes byte values (0-255)
-err to_bytes takes byte values (0-255)
+err the pattern ends inside a group, class, count or escape
+err the pattern ends inside a group, class, count or escape
 [14 14]
-err to_bytes takes byte values (0-255)
+err the pattern ends inside a group, class, count or escape

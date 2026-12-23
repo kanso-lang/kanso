@@ -1,6 +1,6 @@
 //! `.cause` reads the err an `annotate` wrapped. A rescue opens only a failure
 //! another package raised (#2087), so a cause is read where the annotating
-//! package is foreign: `config` annotates std/text's failure, and the entry
+//! package is foreign: `config` annotates std/regexp's failure, and the entry
 //! rescues config's. The other readers, and `.cause` on a failure with no
 //! cause, are in `tests/golden/micro/an_err_has_readers.kso`.
 
@@ -18,11 +18,11 @@ fn a_cause_is_read_from_another_modules_annotation() {
             .expect("kanso binary runs");
         assert_eq!(
             String::from_utf8_lossy(&output.stdout),
-            "config: to_bytes takes byte values (0-255)\n\
-             to_bytes takes byte values (0-255)\n\
+            "config: the pattern ends inside a group, class, count or escape\n\
+             the pattern ends inside a group, class, count or escape\n\
              <none>\n\
              config/read\n\
-             text/to_bytes\n",
+             regexp/ended\n",
             "engine {engine:?}: {}",
             String::from_utf8_lossy(&output.stderr)
         );

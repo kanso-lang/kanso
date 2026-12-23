@@ -5,7 +5,7 @@
 # leaves them as calls to the runtime's own copies. Same answers, and the work
 # vein reads runbench heavier.
 set -e
-sig='KValue k_b_to_%s_slice_raw(const unsigned char* d, long long len, long long from, long long to, const char* origin) {'
+sig='KValue k_b_to_%s_slice_raw(const unsigned char* d, long long len, long long from, long long to) {'
 for k in int float; do
   t="__attribute__((always_inline)) $(printf "$sig" "$k")"
   [ "$(grep -cxF "$t" src/runtime/numbers.c)" -eq 1 ] || {

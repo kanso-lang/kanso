@@ -1,6 +1,6 @@
-rescued: to_bytes takes byte values (0-255)
-made 2 bytes
-[1 2]
+rescued: the pattern ends inside a group, class, count or escape
+found aa
+aa
 8
-1
-annotated: settled: to_bytes takes byte values (0-255)
+2
+annotated: settled: the pattern ends inside a group, class, count or escape

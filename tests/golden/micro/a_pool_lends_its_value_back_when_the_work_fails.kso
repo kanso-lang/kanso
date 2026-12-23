@@ -1,11 +1,11 @@
 import "std/pool"
-import "std/text"
+import "std/regexp"
 
 # `pool/with` gives the value back even when the work fails, and the failure
-# still rises with its reason. The work here fails inside std/text, so this
+# still rises with its reason. The work here fails inside std/regexp, so this
 # sample may rescue it and then show the value is back in the pool.
 fn counted c
-  text/to_bytes [c]
+  regexp/split "(" "{c}"
 
 fn after p
   pool/take p .> (c -> print "back in the pool: {c}")

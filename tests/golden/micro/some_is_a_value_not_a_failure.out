@@ -1,2 +1,2 @@
-failure: to_bytes takes byte values (0-255)
+failure: the pattern ends inside a group, class, count or escape
 value: the some arm took it

@@ -1,4 +1,4 @@
-import "std/text"
+import "std/regexp"
 import "std/time"
 
 # A binding of an effect is lazy, and a function that hands it back unread
@@ -23,7 +23,7 @@ fn answered n
   effect 1 .> (r -> kept r change) .> (w -> print w)
 
 fn garbled _
-  text/utf8 (text/to_bytes [255])
+  regexp/replace_all "(" "x" ""
 
 fn rescued _
   read = time/sleep 0 .> garbled

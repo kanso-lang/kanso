@@ -23,6 +23,12 @@ fn rounds acc 0 _
 fn rounds acc n xs
   rounds (listed acc xs) (n - 1) xs
 
+fn size none
+  0
+
+fn size s
+  length s
+
 pub play =
   built = rounds (text/bytes "") 1000 [1 2 3 4 5 6 7 8]
-  print "{length (text/utf8 built)}"
+  print "{size (text/utf8 built)}"

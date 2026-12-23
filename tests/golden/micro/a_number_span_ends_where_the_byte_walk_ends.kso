@@ -17,7 +17,7 @@ fn digits n
 fn span s p
   text/number_span (text/bytes s) p
 
-closing = text/from_code 125
+closing = "}"
 
 fn ran n tail
   span "{digits n}{tail}" 1

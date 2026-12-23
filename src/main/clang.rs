@@ -603,10 +603,10 @@ fn hot_source_of(runtime: &str) -> String {
         "__attribute__((preserve_most)) KValue k_b_at_wide_miss(uint32_t q, uint32_t key, unsigned slot, long w);\n",
         "extern long long k_stat_number_spans;\n",
         "long long k_number_span_scan(const unsigned char* d, long long len, long long from);\n",
-        "__attribute__((noinline, cold, preserve_most)) KValue k_b_to_int_slow(const char* data, long long len, const char* origin);\n",
-        "__attribute__((noinline)) KValue k_to_float_scan_out(const char* data, long long len, const char* origin);\n",
-        "KValue k_b_to_int(KValue sv, const char* origin);\n",
-        "KValue k_b_to_float(KValue v, const char* origin);\n",
+        "__attribute__((noinline, cold, preserve_most)) KValue k_b_to_int_slow(const char* data, long long len);\n",
+        "__attribute__((noinline)) KValue k_to_float_scan_out(const char* data, long long len);\n",
+        "KValue k_b_to_int(KValue sv);\n",
+        "KValue k_b_to_float(KValue v);\n",
         "KValue k_b_slice_raw(const unsigned char* data, long long len, long long from, long long to);\n",
         "extern long long k_stat_el_parses;\n",
         "extern const struct { unsigned long long hi, lo; int e2; } k_el_pow10[];\n",
@@ -660,12 +660,12 @@ fn hot_source_of(runtime: &str) -> String {
     }
     out.push_str(hot_text(
         runtime,
-        "static KValue k_to_int_text(const char* data, long long len, long long room,\n                            const char* origin) {",
+        "static KValue k_to_int_text(const char* data, long long len, long long room) {",
         "\n}\n",
     ));
     out.push_str(hot_text(
         runtime,
-        "static inline __attribute__((always_inline)) KValue\nk_to_float_text(const char* data, long long len, long long room, const char* origin) {",
+        "static inline __attribute__((always_inline)) KValue\nk_to_float_text(const char* data, long long len, long long room) {",
         "\n}\n",
     ));
     // The empty list and map, which the decoder makes at every array and
@@ -691,8 +691,8 @@ fn hot_source_of(runtime: &str) -> String {
         out.push_str(hot_line_text(runtime, start, "\n}\n"));
     }
     for start in [
-        "KValue k_b_to_int_slice_raw(const unsigned char* d, long long len, long long from, long long to, const char* origin) {",
-        "KValue k_b_to_float_slice_raw(const unsigned char* d, long long len, long long from, long long to, const char* origin) {",
+        "KValue k_b_to_int_slice_raw(const unsigned char* d, long long len, long long from, long long to) {",
+        "KValue k_b_to_float_slice_raw(const unsigned char* d, long long len, long long from, long long to) {",
     ] {
         out.push_str(inline_only(start));
         out.push_str(hot_line_text(runtime, start, "\n}\n"));

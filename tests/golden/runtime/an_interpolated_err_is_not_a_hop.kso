@@ -7,7 +7,6 @@
 import "std/os"
 import "std/regexp"
 import "std/render"
-import "std/text"
 
 pub type pt
   n
@@ -18,7 +17,7 @@ pub fn to_string (pt _ s)
 
 pub fn shown z
   found = "{regexp/find "a|b" "q"}"
-  bad = text/utf8 (text/to_bytes [169 z])
+  bad = regexp/find "(" "{z}"
   "{render/to_string (pt 19 found)} {pt z bad}"
 
 pub play = os/args .> (a -> print (shown (length a)))

@@ -472,8 +472,7 @@ static inline __attribute__((always_inline)) int k_span_in(long long from, long 
            (unsigned long long)to <= (unsigned long long)len;
 }
 
-static KValue k_utf8_bad(const char* data, long long len, const char* origin,
-                         long long* chars);
+static int k_utf8_bad(const char* data, long long len, long long* chars);
 static inline void k_str_seed_count(KStr* s, long long chars);
 static KValue k_render_at(KValue v, long long quote, int held);
 KValue k_b_render_value(KValue v);

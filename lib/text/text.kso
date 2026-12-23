@@ -16,6 +16,7 @@ pub fn find2 cs p a b
 pub fn find2_below cs p a b lim
   builtin_find2_below cs p a b lim
 
+# The character with this code point, or none for a number that has none.
 pub fn from_code n
   builtin_from_code n
 
@@ -25,27 +26,19 @@ pub fn join parts sep
 pub fn slice s from to
   builtin_slice s from to
 
-# An empty separator occurs everywhere, so the rule below gives no answer for
-# it — it is a mistake rather than a case, and `chars` is what it was reaching
-# for. Saying so beats scanning a string that never advances.
-pub fn split _ ""
-  err "split needs a separator; text/chars answers the characters"
-
 # Every occurrence of `sep` ends a piece, and an empty piece is a piece:
 # splitting "a,,b" answers three parts, and splitting "" answers one empty
-# one. That is what makes split and join inverses of each other.
+# one. That is what makes split and join inverses of each other. An empty
+# `sep` is between every two characters, so it answers the characters.
 pub fn split s sep
   builtin_split s sep
 
 # What a captured line arrives wearing: a process hands back its newline, a
 # file its trailing blank line, and every caller wanted the sentence. The set
 # is written here rather than held as a constant, because a constant is built
-# whether or not a program ever trims anything. The builtin is called direct:
-# `split` raises on an empty separator, and an answer that can be a raised err
-# may not reach `step_in`, which has no arm for one. The separator here is a
-# character, never empty, and the builtin answers a list and nothing else.
+# whether or not a program ever trims anything.
 fn padding? c
-  length (builtin_split " \t\n\r" c) > 1
+  length (split " \t\n\r" c) > 1
 
 # Both ends, by index: shedding one character at a time copies what is left on
 # every step, which on a long string is the difference between a scan and a
@@ -77,8 +70,8 @@ fn step_back s from at true
 fn step_back s from at false
   kept (slice s from at)
 
-# `bytes` covers strings; this covers numbers. It refuses loudly outside 0-255
-# rather than truncating, because a number that is not a byte is a mistake.
+# `bytes` covers strings; this covers numbers. A list holding a number outside
+# 0 to 255 answers none.
 pub fn to_bytes xs
   builtin_to_bytes xs
 
@@ -89,6 +82,7 @@ pub fn to_float x
 pub fn to_int s
   builtin_to_int s
 
+# The text these bytes spell, or none for bytes that are not text.
 pub fn utf8 codes
   builtin_utf8 codes
 
@@ -173,7 +167,6 @@ fn kept piece
 # Every occurrence of `from` becomes `to`. Occurrences are found left to
 # right and the search takes up again after the end of each, so the answer
 # is what `join (split s from) to` gives, in one pass and without the list
-# of pieces between. An empty `from` occurs everywhere, so it is a mistake
-# here as it is for `split`, and the builtin answers the err itself.
+# of pieces between, an empty `from` included.
 pub fn replace s from to
   builtin_replace s from to

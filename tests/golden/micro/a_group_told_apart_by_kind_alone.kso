@@ -5,7 +5,7 @@
 # reach the arm the interpreter reaches. An err is a kind too, and the
 # checker refuses a raised one at a position no arm names it at, so the
 # group has an arm for it and the switch a case.
-import "std/text"
+import "std/regexp"
 
 type marks
 
@@ -54,4 +54,4 @@ pub play = print (kind true)
   .> (_ -> print (kind "hi"))
   .> (_ -> print (kind [1 2 3]))
   .> (_ -> print (kind { "a":1 "b":2 }))
-  .> (_ -> print (text/to_bytes [300] .? kind))
+  .> (_ -> print (regexp/split "(" "x" .? kind))

@@ -17,7 +17,13 @@ fn grow 0 acc
 fn grow n acc
   grow (n - 1) (text/append acc "abcdefghijklm")
 
+fn whole none
+  ""
+
+fn whole s
+  s
+
 pub play =
-  subject = text/utf8 (grow 12 (text/bytes ""))
+  subject = whole (text/utf8 (grow 12 (text/bytes "")))
   hits = regexp/find_all "[a-z]+[x-z]" subject
   print "found {length hits} in {length subject}"

@@ -23,7 +23,14 @@ fn elem_onto acc x
   encode_onto (text/append acc 44) x
 
 pub fn encode v
-  text/utf8 (encode_onto (text/bytes "") v)
+  written (text/utf8 (encode_onto (text/bytes "") v))
+
+# The bytes are text the encoder wrote, so `utf8` never answers none here.
+fn written none
+  ""
+
+fn written s
+  s
 
 fn encode_items acc xs i
   return acc if i < 1 or length xs < i

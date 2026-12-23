@@ -1,2 +1,2 @@
-failed: to_bytes takes byte values (0-255)
+failed: the pattern ends inside a group, class, count or escape
 back in the pool: 700

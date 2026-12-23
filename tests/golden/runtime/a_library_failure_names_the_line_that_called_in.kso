@@ -8,16 +8,10 @@ pub fn opaque x
   x
 
 fn words line
-  text/split line " "
+  text/trim line
 
-fn first_word line
+fn heading line
   ws = words line
-  ws[1]
+  "{ws}:"
 
-pub play = print (there (first_word (opaque 7)))
-
-fn there none
-  ""
-
-fn there v
-  v
+pub play = print (heading (opaque 7))

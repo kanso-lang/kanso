@@ -7,6 +7,6 @@ backwards:
 past the end: none
 wholly past the end: none
 a sequence whole: hé
-a sequence cut: refused
-its tail alone: refused
+a sequence cut: none
+its tail alone: none
 a list falls through: hi

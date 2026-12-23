@@ -1,1 +1,1 @@
-[err "to_bytes takes byte values (0-255)" 5]
+[err "the pattern ends inside a group, class, count or escape" 5]

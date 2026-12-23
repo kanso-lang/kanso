@@ -1,4 +1,4 @@
 6
-rescued split needs a separator; text/chars answers the characters
+rescued the pattern ends inside a group, class, count or escape
 held <io> held <io>
-skipped, split needs a separator; text/chars answers the characters
+skipped, the pattern ends inside a group, class, count or escape

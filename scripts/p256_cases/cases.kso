@@ -115,10 +115,21 @@ fn one d ks r
     .> (m -> signed d k (list/to_list m))
     .> (c -> changed ks r c)
 
+# The numbers a case holds were all read as bytes, so the none arm is never
+# taken.
+fn octets xs
+  held (text/to_bytes xs)
+
+fn held none
+  text/bytes ""
+
+fn held bs
+  bs
+
 fn signed d k message
   file = "{d}/message"
   sig = "{d}/signature"
-  os/write_file file (text/to_bytes message)
+  os/write_file file (octets message)
     .> os/or_exit
     .> (_ -> os/run "openssl" ["dgst" "-sha256" "-sign" k.pem "-out" sig file])
     .> os/or_exit
@@ -201,11 +212,11 @@ fn judged d c
     sig_file
   ]
   point = list/to_list (list/concat spki_head (list/concat c.x c.y))
-  os/write_file key_file (text/to_bytes point)
+  os/write_file key_file (octets point)
     .> os/or_exit
-    .> (_ -> os/write_file sig_file (text/to_bytes c.signature))
+    .> (_ -> os/write_file sig_file (octets c.signature))
     .> os/or_exit
-    .> (_ -> os/write_file file (text/to_bytes c.message))
+    .> (_ -> os/write_file file (octets c.message))
     .> os/or_exit
     .> (_ -> os/run "openssl" asked)
     .> os/or_exit

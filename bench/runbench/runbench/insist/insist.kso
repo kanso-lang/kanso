@@ -29,7 +29,13 @@ fn width none
   0
 
 fn width word
-  length (text/utf8 word)
+  letters (text/utf8 word)
+
+fn letters none
+  0
+
+fn letters s
+  length s
 
 pub fn total n
   lap n 0

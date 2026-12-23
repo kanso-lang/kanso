@@ -1,2 +1,3 @@
-error[endpoint]: unhandled err reached the executor: "invalid utf-8"
-  born in text/utf8 at std/text/text.kso:93
+error[endpoint]: unhandled err reached the executor: "the pattern ends inside a group, class, count or escape"
+  born in regexp/ended at std/regexp/regexp.kso:509
+  passed through regexp/taken ← regexp/begun

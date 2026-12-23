@@ -4,8 +4,8 @@
 # agree: occurrences are found left to right and the search takes up again
 # after each one, an occurrence at either end or two in a row leave nothing
 # between them, and text longer than a byte is found whole. A text that
-# holds no occurrence comes back as it was. An empty text to find is a
-# failure with its own reason, as it is for `split`.
+# holds no occurrence comes back as it was. An empty text to find is between
+# every two characters.
 import "std/io"
 import "std/text"
 
@@ -17,13 +17,6 @@ fn both s from to
 
 fn line s from to
   "{s} | {from} -> {to} | {both s from to}"
-
-fn refused _
-  io/write "an empty text to find was replaced\n"
-
-fn empty s
-  told = (u -> io/write "nothing to find: {u.reason}\n")
-  text/replace s "" "x" .> refused .? told
 
 pub play =
   a = line "a,b,,c" "," ";"
@@ -38,5 +31,8 @@ pub play =
   j = line "<a href=\"x\">it's</a>" "<" "&lt;"
   k = line "short" "longer than the text" "y"
   l = line "one::two::" "::" ":"
-  said = "{a}\n{b}\n{c}\n{d}\n{e}\n{f}\n{g}\n{h}\n{i}\n{j}\n{k}\n{l}\n"
-  io/write said .> (_ -> empty "abc")
+  m = line "añb" "" "-"
+  n = line "a" "" "-"
+  o = line "" "" "-"
+  io/write "{a}\n{b}\n{c}\n{d}\n{e}\n{f}\n{g}\n{h}\n{i}\n{j}\n{k}\n{l}\n"
+    .> (_ -> io/write "{m}\n{n}\n{o}\n")

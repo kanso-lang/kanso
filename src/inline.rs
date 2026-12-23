@@ -15,11 +15,6 @@ use crate::name::Name;
 
 use crate::ast::*;
 
-/// Builtins that can produce an err, which therefore carry the origin of the
-/// site that called them, by bare name. The emitter reads this list to hand
-/// each one its origin, and the inliner below keeps each one's wrapper.
-pub(crate) const BIRTHS_ERR: &[&str] =
-    &["to_int", "to_float", "utf8", "from_code", "to_bytes", "replace"];
 use crate::hash::Map as HashMap;
 
 /// Wrapper name and arity, mapped to the builtin it stands for. An arm
@@ -100,14 +95,6 @@ fn direct_aliases<'a>(
         if args.len() != decl.params.len() {
             continue;
         }
-        // A builtin that can give birth to an err takes the calling site's
-        // origin, and inlining moves that site — an error that said it was
-        // born in `text/to_int` would start saying it was born in whichever
-        // function called it, which is worse for the reader and is a real
-        // change in what the program reports. Those wrappers stay.
-        if target.strip_prefix("builtin_").is_some_and(|bare| BIRTHS_ERR.contains(&bare)) {
-            continue;
-        }
         let mut threads = true;
         for (param, arg) in decl.params.iter().zip(args) {
             let (Pattern::Var(name, _), Expr::Ident(passed, _, _)) = (param, arg) else {
@@ -128,7 +115,7 @@ fn direct_aliases<'a>(
 
 /// Rewrite every call to a qualifying wrapper into the call it stands for.
 /// Only a group whose forwarder is its ONLY arm is rewritten: a second arm
-/// makes the group a dispatch (text/split's empty-separator err arm), and
+/// makes the group a dispatch, and
 /// sending its calls straight to the builtin would delete the dispatch that
 /// reaches the other arm.
 pub fn inline_builtin_wrappers(program: &mut Program) {

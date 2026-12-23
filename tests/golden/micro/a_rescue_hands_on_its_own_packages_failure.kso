@@ -16,8 +16,8 @@
 # endpoint, which is a report on stderr and an exit of 1, so that shape is
 # pinned in the runtime corpus: a_rescue_on_its_own_boxed_failure_reaches_
 # the_endpoint.
+import "std/regexp"
 import "std/testing"
-import "std/text"
 import "std/time"
 
 fn mine _
@@ -28,10 +28,10 @@ fn still r
 
 own = mine 1 .? (e -> "claimed {e.reason}")
 
-far = text/to_bytes [999] .? (e -> "claimed {e.reason}")
+far = regexp/find "a(" "x" .? (e -> "claimed {e.reason}")
 
 fn garbled _
-  text/utf8 (text/to_bytes [255])
+  regexp/find "(" "x"
 
 # A foreign failure met as an effect runs enters the callback too.
 far_boxed = time/sleep 0 .> garbled .? (_ -> "claimed")

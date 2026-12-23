@@ -1,7 +1,7 @@
 # A worded chain step inside a green-thread group. The two members run as
 # fibers, so the rescue's subject is executed by the scheduler rather than by
 # the flat chain loop, and that is a different path on every engine.
-import "std/text"
+import "std/regexp"
 import "std/time"
 
 fn told (err _)
@@ -13,7 +13,7 @@ fn told v
 pub play = print "start" .> (_ -> stage)
 
 fn garbled _
-  text/utf8 (text/to_bytes [255])
+  regexp/find "(" "x"
 
 stage =
   rescue (time/sleep 0 .> garbled) told .> print

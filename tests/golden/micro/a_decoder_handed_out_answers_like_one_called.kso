@@ -84,8 +84,14 @@ fn each_way bs p
 fn report reason
   "failed: {reason}"
 
+fn octets none
+  text/bytes ""
+
+fn octets bs
+  bs
+
 told =
-  bs = text/to_bytes [5 200 3 7 250]
+  bs = octets (text/to_bytes [5 200 3 7 250])
   from = &at bs
   a = "{summed 3 bs (at bs 1) ""}| {listed bs 1 3 at ""}"
   direct = at bs 4

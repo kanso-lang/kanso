@@ -658,10 +658,6 @@ impl<'a> Backend<'a> {
                 }
             }
             let mut args_ir: Vec<String> = emitted.iter().map(|e| format!("%KValue {e}")).collect();
-            // builtins that can give birth to an err take the site's origin
-            if crate::inline::BIRTHS_ERR.contains(&name) {
-                args_ir.push(self.origin_arg(f, span));
-            }
             // A push the linearity analysis proved unique extends its list in
             // place instead of allocating a fresh header.
             let in_place = self.in_place_pushes.contains(&(
@@ -811,12 +807,6 @@ impl<'a> Backend<'a> {
         // above has already turned `text/utf8` and `text/slice` into their
         // builtins, so the pair is visible here as written, before either
         // argument is emitted.
-        // An err's birthplace is the function it is emitted in, so fusing a
-        // call that still names a wrapper would move it out of `text/utf8` and
-        // into the caller — the oracle, which really does call the wrapper,
-        // would then disagree about where an invalid byte was found. The
-        // wrapper inlining above rewrites the call to the builtin wherever it
-        // can, and only that spelling is fused.
         if first.is_none() && args.len() == 1 && self.builtin_named(name, 1) == "utf8" {
             if let Expr::App { head: inner_head, args: inner_args, piped: false, .. } = &args[0] {
                 if let Expr::Ident(inner, _, _) = &**inner_head {
@@ -831,29 +821,26 @@ impl<'a> Backend<'a> {
                         }
                         let sets: Vec<Set> = parts.iter().map(|e| f.set_of(e)).collect();
                         let sliced = infer::builtin_set("slice", &sets);
-                        // the wrapper's own line, where the unfused call
-                        // would have been emitted, or this site when the
-                        // spelling is already the builtin
-                        let origin = match name.as_str() {
-                            "builtin_utf8" => self.origin_arg(f, span),
-                            _ => match self.forwarder_origin(name, 1) {
-                                Some(o) => o,
-                                None => self.origin_arg(f, span),
-                            },
-                        };
-                        // only a value that is not bytes stops the program,
-                        // and the oracle stops it inside the wrapper
+                        // Only a value that is not bytes stops the program,
+                        // and the oracle stops it inside the wrapper: its own
+                        // line, or this site when the spelling is already the
+                        // builtin.
                         if sets[0] != BYTES {
+                            let origin = match name.as_str() {
+                                "builtin_utf8" => self.origin_arg(f, span),
+                                _ => match self.forwarder_origin(name, 1) {
+                                    Some(o) => o,
+                                    None => self.origin_arg(f, span),
+                                },
+                            };
                             self.stamp(f, &origin);
                         }
                         let from = self.entering_library(f, name, span);
                         let t = f.tmp();
-                        // three KValues and the origin pointer want seven of
-                        // the six integer registers the abi has, so the last
-                        // spills and the callee reloads it; the twin tests the
-                        // three tags here and hands the raw door five scalars.
+                        // the twin tests the three tags here and hands the
+                        // raw door four scalars in place of three KValues
                         f.line_fmt(format_args!(
-                            "{t} = call %KValue @k_b_utf8_slice_fast(%KValue {}, %KValue {}, %KValue {}, {origin})",
+                            "{t} = call %KValue @k_b_utf8_slice_fast(%KValue {}, %KValue {}, %KValue {})",
                             parts[0], parts[1], parts[2]
                         ));
                         self.left_library(f, from);
@@ -934,9 +921,7 @@ impl<'a> Backend<'a> {
         // `to_int (slice cs a b)` and `to_float (slice cs a b)` build a view
         // for the one purpose of reading a number out of it, which is every
         // number the JSON decoder meets. The fused doors read the range out
-        // of `cs` in place. Only the builtin spelling is fused, as above, and
-        // the origin moves with the call because both conversions can give
-        // birth to an err.
+        // of `cs` in place.
         if first.is_none() && args.len() == 1 {
             let door = match self.builtin_named(name, 1).as_str() {
                 "to_int" => Some("to_int"),
@@ -960,24 +945,12 @@ impl<'a> Backend<'a> {
                         }
                         let sets: Vec<Set> = parts.iter().map(|e| f.set_of(e)).collect();
                         let sliced = infer::builtin_set("slice", &sets);
-                        // the wrapper's own line, as for `utf8` above: the
-                        // oracle calls the wrapper, and the err is born there
-                        let origin = match name.starts_with("builtin_") {
-                            true => self.origin_arg(f, span),
-                            false => match self.forwarder_origin(name, 1) {
-                                Some(o) => o,
-                                None => self.origin_arg(f, span),
-                            },
-                        };
                         let from = self.entering_library(f, name, span);
                         let t = f.tmp();
-                        // three KValues and the origin want seven of the six
-                        // integer registers, so the last spilled at every
-                        // number; the twin tests the tags and hands the raw
-                        // door a pointer, a length, two positions and the
-                        // origin
+                        // the twin tests the tags and hands the raw door a
+                        // pointer, a length and two positions
                         f.line_fmt(format_args!(
-                            "{t} = call %KValue @k_b_{door}_slice_fast(%KValue {}, %KValue {}, %KValue {}, {origin})",
+                            "{t} = call %KValue @k_b_{door}_slice_fast(%KValue {}, %KValue {}, %KValue {})",
                             parts[0], parts[1], parts[2]
                         ));
                         self.left_library(f, from);

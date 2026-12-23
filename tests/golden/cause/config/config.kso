@@ -1,4 +1,4 @@
-import "std/text"
+import "std/regexp"
 
 pub fn read n
-  annotate (text/to_bytes [(n + 300)]) (e -> "config: {e.reason}")
+  annotate (regexp/split "(" "{n}") (e -> "config: {e.reason}")

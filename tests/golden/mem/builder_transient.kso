@@ -11,6 +11,12 @@ fn run 0 acc
   acc
 
 fn run n acc
-  run (n - 1) (acc + length (once 0))
+  run (n - 1) (acc + size (once 0))
+
+fn size none
+  0
+
+fn size s
+  length s
 
 pub play = print "total {run 40 0}"

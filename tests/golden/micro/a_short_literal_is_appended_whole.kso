@@ -42,11 +42,23 @@ fn mixed 0 acc
 fn mixed n acc
   mixed (n - 1) (text/append (text/append (text/append acc "null") ",") "€")
 
+fn size none
+  0
+
+fn size s
+  length s
+
+fn last_eight none
+  none
+
+fn last_eight s
+  text/slice s 177 184
+
 pub play = print "one:   {text/utf8 (one 23 (text/bytes ""))}"
   .> (_ -> print "three: {text/utf8 (three 23 (text/bytes ""))}")
-  .> (_ -> print "eight: {length (text/utf8 (eight 23 (text/bytes "")))}")
-  .> (_ -> print "nine:  {length (text/utf8 (nine 23 (text/bytes "")))}")
+  .> (_ -> print "eight: {size (text/utf8 (eight 23 (text/bytes "")))}")
+  .> (_ -> print "nine:  {size (text/utf8 (nine 23 (text/bytes "")))}")
   .> (_ -> print "mixed: {text/utf8 (mixed 11 (text/bytes ""))}")
-  .> (_ -> print "ends:  {text/slice eights 177 184}")
+  .> (_ -> print "ends:  {last_eight eights}")
 
 eights = text/utf8 (eight 23 (text/bytes ""))
