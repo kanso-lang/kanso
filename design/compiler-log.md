@@ -20,56 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-27 — std/p256 verifies ES256 signatures
-
-kanso#2515 rules passkeys in, with the password as the fallback, and a
-server that accepts a passkey checks an ECDSA signature over P-256 with
-SHA-256 (ES256). kanso had SHA-256 and nothing for elliptic curves.
-`std/p256` adds `verified? x y message signature`: the key's two
-32-byte coordinates, the message and a DER signature, all byte lists.
-
-The module is kanso over `std/bits`: ten 26-bit limbs per number,
-Montgomery multiplication modulo p and modulo n with constants computed
-from the curve's published values, Jacobian points, Shamir's trick for
-u1 G + u2 Q, and an x comparison against r Z^2 that needs no inversion.
-It refuses a key off the curve, a coordinate of 32 bytes that is not
-below p, non-strict DER, and r or s outside 1..n-1.
-
-Harness first, as the verification rules ask. The first harness was a
-Python script over Python's `cryptography`; CI's python-free gate refused
-it, so scripts/p256_cases does the same in kanso, driving OpenSSL's command
-line: sixteen keys from `openssl ecparam`, signatures from `openssl dgst
--sign`, tamperings made by moving bytes, and the verdict from `openssl
-pkeyutl -verify`. 51,000 of its cases agreed with the library in every
-verdict, 22,358 accepted and 28,642 refused; the Python
-harness had agreed on 52,000 more before it went.
-
-Both harnesses found disagreements, and each was the reference's. A
-coordinate written as x + p: OpenSSL reduces it and accepts the key, SEC 1
-2.3.4 makes a coordinate a field element below p, so the scripts refuse it
-as the library does. And a signature with a byte after its DER: `openssl
-dgst -verify` reads no more of the signature file than the key's longest
-signature, 72 bytes, so it judged the signature without the byte and
-accepted; `pkeyutl` reads the whole file and refuses it.
-
-tests/p256_agrees_with_openssl.rs runs a committed 240-case corpus with
-OpenSSL's verdicts natively and its first twelve on the interpreter.
-Watched red by comparing the point's y with r: every case read 0.
-lib/p256/p256_test.kso holds RFC 6979 A.2.5's two signatures, each checked
-against OpenSSL before it was written, and watched red the same way
-(three of ten failed).
-
-CI moved four rows. Three are compile rows, by layout, for a module more
-in the binary's table: compile_instructions 22,843,804 -> 22,843,810,
-entry_instructions 120,155,020 -> 120,155,062, library_instructions
-64,189,750 -> 64,189,756. The fourth is browser_compile_instructions
-412,896,104 -> 412,896,154, since the compiler built for the tab carries
-the module's text too. Passkeys are ruled in kanso#2515, so the floor is
-lowered by what these cost, as it was for kanso#2514.
-
-Measured in this container, not CI: about 13 ms a verification at the
-release tier, 34 ms at the development tier, 1.4 s on the interpreter.
-
 ## 2026-11-27 — a job's install does not read Microsoft's archive
 
 A hosted runner lists Microsoft's package archive among its apt sources,
@@ -1708,3 +1658,36 @@ page as bytes by the host.
 `run_alloc_bytes` goes from 269,465,043 to 268,660,371 and `run_allocs` from
 2,573,374 to 2,572,574. `run_sh_bytes` rises to 907,392, from 888,192: a bytes
 value's own record is 24 bytes, for each of 800 trips.
+
+## 2026-12-23 — a name bound again is a binding of its own
+
+A body may bind a name it has bound already, a parameter's included, so long
+as each version is read before the next. The interpreter gives each version its
+own value. The native engine did not always. A loop that rebuilt what it
+carried and read one part of the last turn's value answered wrongly without a
+word: over a list, `s = push [i i] s[1]` ended at `[199999 199999 199999]`
+where the interpreter ends at `[199999 199999 199998]`. Over a record it
+failed on a field the record has. And `y = add y 2` under an earlier `y` sent
+the compiler round forever (#2604).
+
+`beat` compares names. A self-tail-call passing `s` read as one passing the
+parameter `s` on unchanged, whose value needs no carrying out of the arena
+before a rewind, so the rewind freed what the turn had just built. And a local
+is followed through a map with one binding for each name, where the second `y`
+found itself.
+
+Two of `beat`'s questions were wrong, and other analyses read names the same
+way, so the names are made to answer. Before anything behind the emitter
+reads the program, `src/versions.rs` renames a binder that covers a name in
+scope, with the reads of it, to a name no program can spell. A body with
+nothing to rename is left as it is.
+
+`micro/a_name_bound_again` holds the loops, a lambda's parameter over a local,
+a destructured name and a binding under a guard.
+`micro/a_name_bound_again_from_itself` holds the compile that never ended. Both
+failed on main. The new row `bound_again` puts the shared names back. The
+comment over the shadowing check said it refused a name bound twice, which it
+never did, and says now what it refuses.
+
+This was found by writing senro's code another way for #2574, where a chain of
+steps becomes a run of bindings and one name is bound again at every step.

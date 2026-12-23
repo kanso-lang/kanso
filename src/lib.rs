@@ -33,6 +33,7 @@ pub mod repl;
 pub mod replace;
 pub mod target;
 pub mod trmc;
+pub mod versions;
 pub mod wasm;
 pub mod wasm_encode;
 

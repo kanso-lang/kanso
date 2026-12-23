@@ -1,9 +1,10 @@
 // The shadowing check: the scopes a function body declares and the resolver
-// that walks them, refusing a name bound twice in one body. check.rs reads
-// this file with include!, so the items stay in the check module and the
-// compiler builds to the same instructions it did when they sat in check.rs
-// (kanso#1867). cargo fmt does not reach an included file, so CI's format job
-// checks the files under src/'s subdirectories itself.
+// that walks them, refusing a binding that takes a declaration's name. A name
+// may be bound again once its last version is read. check.rs reads this file
+// with include!, so the items stay in the check module and the compiler builds
+// to the same instructions it did when they sat in check.rs (kanso#1867). cargo
+// fmt does not reach an included file, so CI's format job checks the files
+// under src/'s subdirectories itself.
 
 struct Local<'a> {
     /// Borrowed from the pattern that bound it. The declaration this walk

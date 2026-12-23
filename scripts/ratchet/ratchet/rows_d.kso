@@ -2091,4 +2091,16 @@ rows_dq83 = list/concat rows_dq82 [named_as_import passed_over unreached]
 
 rows_dq84 = list/concat rows_dq83 [none_never]
 
-rows_d = list/concat rows_dq84 [itself]
+# Each binding of a name is a binding of its own to the analyses behind the
+# emitter (kanso#2604).
+bound_again = row
+  "a name bound twice read as one binding"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_name_bound_twice_keeps_one_name")
+  release
+
+rows_dq85 = list/concat rows_dq84 [bound_again]
+
+rows_d = list/concat rows_dq85 [itself]
