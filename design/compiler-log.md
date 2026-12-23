@@ -20,26 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-21 — gavel: JavaScript is solved now, and senro manages its packages
-
-#2284 had been parked until an app needed a JavaScript library. Clay
-unparked it: senro will need charts, maps and the like, so it is solved now.
-He named a fourth option beside the three on the issue: kanso renders data
-attributes, and the app's own JavaScript initializes the library at that
-boundary. He called it "certainly a defensible argument" and possibly the
-more elegant one. Separately, he asked for JavaScript dependency management
-modelled on his jspm-rails, which traces an app's modules with jspm's
-generator and vendors them under an import map instead of hand-written pins.
-
-The committee chose the fourth option and wrote its reading on #2284. A
-senro component's browser code already never touches the DOM: it answers
-HTML, and the page script morphs it in. Each action also runs in a fresh
-instance of the module, so kanso holds nothing between events that could
-name a chart. senro#146 builds the dependency management (`senro js install`
-and `senro js check`) and a morph that leaves a library's element to the
-library. The way back, a library's event becoming a component's action, is
-designed next under the same issue.
-
 ## 2026-11-21 — std/spec gains givens, and a context overrides them by name
 
 Under the ruling above, the committee designed `let` on #2495 and it is built
@@ -1481,3 +1461,24 @@ No function in `lib`, kq or shirabe binds a parameter's name again. senro has
 three that do, and none of them loops.
 
 The page has a section for this and for the three entries before it.
+
+## 2026-12-23 — a carried slot is asked what it holds
+
+A loop that built each lap's string from the last one's could print bytes
+nothing had written, and exit 0 (#2606). `return "{p}!" if i == n` starts a
+template with `p` and mentions it nowhere else on that path, so the compiler
+names the slot as a string being extended in place. A slot so named crosses the
+loop's rewind by identity, because a copy would strip the room its string grows
+into. The lap below the exit is free to pass something else: a string built by
+a fold, a list, a map. Those are in the arena the rewind hands back.
+
+`k_carry_stage_kept` asks the value now. A string that owns room keeps its
+storage outside the arena, and it alone crosses by identity. Everything else is
+copied out as an ordinary slot is.
+
+`micro/a_carried_slot_filled_afresh` holds a string, a list and a map filled
+afresh, and beside them a string the loop does extend. The first two print
+garbage without the change. The new row `roomless` lets any string cross again.
+
+Random programs found this one too, once they were given helpers with guards,
+lists of records and lists of lists.

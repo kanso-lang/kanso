@@ -118247,3 +118247,23 @@ answers a map of its givens, merged over its parent's, since a nested example
 is the parent's context with some names restated. The committee weighs that
 lead first and records its design on #2495 before anything is built through
 `std/spec`.
+
+## 2026-11-21 — gavel: JavaScript is solved now, and senro manages its packages
+
+#2284 had been parked until an app needed a JavaScript library. Clay
+unparked it: senro will need charts, maps and the like, so it is solved now.
+He named a fourth option beside the three on the issue: kanso renders data
+attributes, and the app's own JavaScript initializes the library at that
+boundary. He called it "certainly a defensible argument" and possibly the
+more elegant one. Separately, he asked for JavaScript dependency management
+modelled on his jspm-rails, which traces an app's modules with jspm's
+generator and vendors them under an import map instead of hand-written pins.
+
+The committee chose the fourth option and wrote its reading on #2284. A
+senro component's browser code already never touches the DOM: it answers
+HTML, and the page script morphs it in. Each action also runs in a fresh
+instance of the module, so kanso holds nothing between events that could
+name a chart. senro#146 builds the dependency management (`senro js install`
+and `senro js check`) and a morph that leaves a library's element to the
+library. The way back, a library's event becoming a component's action, is
+designed next under the same issue.
