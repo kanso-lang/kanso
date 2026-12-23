@@ -131,7 +131,7 @@ impl Deep {
     }
 }
 
-/// The place as an err's origin spells it, "{fn} at {file}:{line}".
+/// The place as a report spells it, "{fn} at {file}:{line}".
 pub fn spelled(program: &Program, (decl, span): (usize, Span)) -> String {
     let d: &FnDecl = &program.fns[decl];
     format!("{} at {}:{}", crate::ast::frame_name(&d.name), d.file, span.line)

@@ -24,15 +24,15 @@ type arm
 #
 # Order matters and is part of the contract — arms are tried as written — so
 # probes deliberately overlap: a literal that a wildcard would also match, a
-# narrow record pattern beside a wide one, an err arm beside a value arm.
+# narrow record pattern beside a wide one, an outcome's arm beside a value arm.
 kanso = "target/release/kanso"
 
 probe = "target/dispatch_probe.kso"
 
 # A legal probe that never returns is a finding, and a louder one than a
 # wording difference — so every run is under `timeout`, which answers 124 when
-# it fires. A box without `timeout` cannot start it, and an err says so rather
-# than the sweep quietly losing the property.
+# it fires. A box without `timeout` cannot start it, and the sweep stops there
+# instead of quietly losing the property.
 limit = "20"
 
 decls0 = """
@@ -141,23 +141,10 @@ decls9 = """
     "any"
 """
 
-# The err comes from somewhere FOREIGN, and a bare twin below raises its own.
-# Until 2026-09-15 an arm could not see an err its own hako raised, so the
-# probe raising its own took neither arm; that rule is retired and the two
-# probes answer alike, which is a fact about provenance rather than about arm
-# order, and this sweep is about arm order. `text/utf8` raises in std/text.
 decls10 = """
-  import "std/text"
+  import "std/regexp"
 
-  fn which (err _)
-    "failed"
-
-  fn which _
-    "fine"
-"""
-
-decls10_bare = """
-  fn which (err _)
+  fn which _:regexp/bad_pattern
     "failed"
 
   fn which _
@@ -228,15 +215,17 @@ pp = arm
   "which (point 0 9)"
   "axis"
 
-# A failure passes every arm (#2087), so the err the arm waits for is one a
-# rescue took out of std/text's box.
-bad_utf8 = "which (text/utf8 [255] .? (e -> e))"
+pq = arm
+  decls10
+  "a named outcome's arm beside a value arm"
+  "which (regexp/to_pattern \"(\")"
+  "failed"
 
-pq = arm decls10 "an err arm beside a value arm" bad_utf8 "failed"
-
-# Same arms without the import, because a probe that never reaches std/text
-# would be refused for carrying an unused one.
-pr = arm decls10_bare "a value where an err arm waits" "which 1" "fine"
+pr = arm
+  decls10
+  "a value where an outcome's arm waits"
+  "which (regexp/to_pattern \"a\")"
+  "fine"
 
 ps = arm decls11 "a bool is not an int" "which true" "any"
 

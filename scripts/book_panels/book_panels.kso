@@ -52,8 +52,8 @@ keywords = ["fn" "pub" "type" "import" "derive"]
 
 ops = ["->" "==" "!=" "<=" ">=" "=" "<" ">" "+" "-" "*" "/" "."]
 
-# The chain dot pressed against its channel: bind, annotate, rescue.
-fused = [".>" ".!" ".?"]
+# The chain dot pressed against the bracket of a bind.
+fused = [".>"]
 
 str_tok = "\"(?:\\\\.|[^\"\\\\])*\""
 

@@ -2661,8 +2661,8 @@ fn ambient_imports(imports: &mut Vec<ast::Import>) {
 /// copies carry the same canonical name and the same source position — so
 /// they are one declaration, and the second is dropped.
 ///
-/// The key uses `canon`, never `file`. `file` is the display path an err
-/// origin prints and the two routes spell it differently; `canon` is the same
+/// The key uses `canon`, never `file`. `file` is the display path a
+/// report prints and the two routes spell it differently; `canon` is the same
 /// file by either route. Leaving the source out of the key altogether was
 /// tried and is UNSOUND: tests/golden/reexports/torn holds two modules that
 /// each declare `strength` on line 1 of their own file, and dropping one as a

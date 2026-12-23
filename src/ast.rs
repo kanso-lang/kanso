@@ -312,7 +312,7 @@ pub const GETTER_BINDER: &str = "Read";
 /// stays an ordinary name a program may use for whatever it likes.
 pub const ENTRY: &str = "Entry";
 
-/// How a declaration names itself in an err's trace. The entry is the
+/// How a declaration names itself in a report. The entry is the
 /// compiler's, so a reader shown its internal name would be shown a
 /// declaration they never wrote.
 pub fn frame_name(name: &str) -> std::borrow::Cow<'_, str> {

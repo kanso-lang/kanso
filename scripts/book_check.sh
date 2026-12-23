@@ -146,7 +146,7 @@ for out in docs/book/samples/*/*.out; do
 done
 # The shipping chapter's own cost golden, held the way the chapter tells a
 # reader to hold theirs, and the panel that shows it. No panel's title runs
-# costs.sh, and costs.txt once sat for a day holding half a line.
+# costs.sh, so nothing noticed when costs.txt was left holding half a line.
 costs=$(mktemp -d)
 cp -R docs/book/samples/shipping/. "$costs/"
 mkdir "$costs/bin"

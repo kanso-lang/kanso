@@ -239,8 +239,8 @@ fn shaped body
 
 # A legal probe that never returns is a finding, and a louder one than a
 # wording difference — so every run is under `timeout`, which answers 124 when
-# it fires. A box without `timeout` cannot start it, and an err says so rather
-# than the sweep quietly losing the property.
+# it fires. A box without `timeout` cannot start it, and the sweep stops there
+# instead of quietly losing the property.
 limit = "20"
 
 fn asked argv

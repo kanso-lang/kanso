@@ -11,7 +11,7 @@ const HERE = document.currentScript ? document.currentScript.src : location.href
 /* ---------- tokenizer (mirrors the site's .k .f .s .i .t .o .c classes) ---------- */
 
 const KEYWORDS = new Set(['fn', 'type']);
-const NULLARY = new Set(['true', 'false', 'none', 'err']);
+const NULLARY = new Set(['true', 'false', 'none']);
 const BUILTINS = new Set([
   'args', 'at', 'bytes', 'char_code', 'chars', 'concat', 'entries', 'filter',
   'from_code', 'if', 'join', 'keys', 'length', 'map', 'print', 'push', 'put',

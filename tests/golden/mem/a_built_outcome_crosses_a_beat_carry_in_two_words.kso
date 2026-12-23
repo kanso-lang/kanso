@@ -1,0 +1,28 @@
+# `a_none_crosses_a_beat_carry_in_two_words`, with an answer that was built on
+# the heap. `stopped` holds a string made on the lap that answers it, in the
+# arena the rewind is about to hand back, so the carry has to copy the record
+# and the string out before it does. The arm names the whole value, and what
+# it is handed is that copy.
+type parsed
+  pos
+  val
+
+type stopped
+  why
+
+fn scan 0
+  stopped "at {length "abc"} of {length "abcdef"}"
+
+fn scan n
+  parsed n (n * 2)
+
+fn step e@(stopped _) acc
+  "{e.why} with {acc}"
+
+fn step (parsed p v) acc
+  walk (p - 1) (acc + v)
+
+fn walk n acc
+  step (scan n) acc
+
+pub play = print (walk 1000 0)

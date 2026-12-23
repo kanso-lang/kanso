@@ -218,7 +218,7 @@ const COMPILER_ROOTS: [&str; 5] = ["fold", "bump", "file_under", "to_string", "t
 ///
 /// A comment's words are left out, from a `#` to the end of its line, and so
 /// is the text of a string outside its `{...}` interpolations. Until #2434
-/// the reach read both, so a comment that said `first` in passing or an err
+/// the reach read both, so a comment that said `first` in passing or a string
 /// that said `nothing to find` kept that group of the shipped library, and
 /// the whole front end then read it. Text holding a `"""` block keeps its
 /// comments' words, because a block's lines are text whatever they open

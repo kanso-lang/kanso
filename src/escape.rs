@@ -199,36 +199,37 @@ fn analyze_inner(program: &Program, inference: &crate::infer::Inference) -> Esca
     // written last. This is the reason a getter is skipped above, generalized:
     // a parameter reachable with more than one record has to be looked at.
     // The convention is a property of the position, not of one arm: if any arm
-    // there names the whole value, every arm at that position is passed boxed,
+    // there names the whole record, every arm at that position is passed boxed,
     // or the arm that named it would be handed two words and no record.
-    carries.retain(|(name, arity, at), _| {
-        let as_bound = program
-            .fns
-            .iter()
-            .filter(|f| f.name == *name && f.params.len() == *arity)
-            .any(|f| matches!(f.params.get(*at), Some(Pattern::Ctor { whole: Some(_), .. })));
-        !as_bound
-    });
-    carries.retain(|(name, arity, at), _| {
-        let mut named = program
-            .fns
-            .iter()
-            .filter(|f| f.name == *name && f.params.len() == *arity && !f.is_getter())
-            .filter_map(|f| match f.params.get(*at) {
-                Some(Pattern::Ctor { ty, whole: None, .. }) => Some(ty.as_str()),
-                _ => None,
-            });
-        let first = named.next();
-        named.all(|ty| Some(ty) == first)
+    //
+    // An arm for another record is no bar where the words say whether they are
+    // this one: it is handed the other value's own two words, whole or not.
+    // Counting `e@(parse_failure _ _)` as an arm that wants the decoder's
+    // record would box every carried slot it has.
+    carries.retain(|(name, arity, at), ty| {
+        program.fns.iter().filter(|f| f.name == *name && f.params.len() == *arity).all(|f| match f
+            .params
+            .get(*at)
+        {
+            Some(Pattern::Ctor { ty: named, whole, .. }) => match named == ty {
+                true => whole.is_none(),
+                false => {
+                    aside.contains(ty)
+                        && !returnable.contains(named.as_str())
+                        && names_another(program, named, ty)
+                }
+            },
+            _ => true,
+        })
     });
     // A by-value slot is handed a record's words, and a caller turns what it
     // holds into them with `k_parsed_words`, which reads two fields off a
-    // record. Nothing else has words to hand over. An arm that takes anything at the position -- `_`, a name, a
-    // literal -- lets a caller pass something else, and `total 5` beside
-    // `total (point x y)` reached the runtime as an int it read fields off,
-    // until the stack ran out. So the slot stays boxed unless every shape the
-    // inference sees reaching it is a record or a thunk forced
-    // before the call.
+    // record. Nothing else has words to hand over. An arm that takes anything
+    // at the position -- `_`, a name, a literal -- lets a caller pass something
+    // else, and `total 5` beside `total (point x y)` reached the runtime as an
+    // int it read fields off, until the stack ran out. So the slot stays boxed
+    // unless every shape the inference sees reaching it is a record or a thunk
+    // forced before the call.
     // An aside type's words say whether they are the record, and the runtime
     // asks a value what it is before it reads two fields off it, so any shape
     // may reach its slots.

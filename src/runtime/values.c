@@ -191,7 +191,6 @@ static inline int k_reuse_above_mark(const KRec* r) {
 }
 
 KValue k_rec_reuse(long long type_id, long long n, KValue* args, KValue victim) {
-    for (long long i = 0; i < n; i++)
     if (n > 0 && victim.tag == K_REC) {
         KRec* r = k_as_rec(victim);
         if (r->nfields == n && k_reuse_above_mark(r)) {
@@ -204,7 +203,6 @@ KValue k_rec_reuse(long long type_id, long long n, KValue* args, KValue victim) 
 }
 
 KValue k_rec(long long type_id, long long n, KValue* args) {
-    for (long long i = 0; i < n; i++)
     if (n == 0 && type_id >= 0 && type_id < K_MARKER_CACHE) {
         if (!k_marker_ready[type_id]) {
             KRec* r = k_alloc_const(sizeof(KRec));

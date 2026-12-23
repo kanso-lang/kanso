@@ -981,8 +981,6 @@ beat_none = row
 
 rows_b1bn = list/concat rows_b1cd [beat_none]
 
-carried_spec = "a_carried_record_is_asked_about_failure_once"
-
 # An index read tells LLVM its container's length is not negative.
 length_assumed = row
   "an index that assumes nothing of its length"

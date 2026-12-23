@@ -1,6 +1,6 @@
 //! A string constant the emitted module never reads is not in the module.
 //!
-//! A string is interned when the emitter reaches a literal or an err site, and
+//! A string is interned when the emitter reaches a literal, and
 //! the function holding it may be pruned afterwards. On the codegen corpus 198
 //! of 270 strings and 264 of their literal cells were named by nothing, 36% of
 //! the module's bytes, and clang parsed and laid out every one.

@@ -1358,14 +1358,14 @@ impl<'a> Backend<'a> {
                                         .iter()
                                         .map(|&j| f.parsed_as(&emitted[j]))
                                         .collect();
-                                    // One that may be another value is staged
-                                    // built too, since it has no fields then.
+                                    //
+                                    // Words set aside cross the same way: the
+                                    // first two are the other value's own once
+                                    // the mark is off, the third is read as an
+                                    // int, and the mark goes back on after.
                                     let apart = positions.len() + held.iter().flatten().count()
-                                        <= CARRY_SLOTS
-                                        && !held
-                                            .iter()
-                                            .flatten()
-                                            .any(|(ty, _, _)| self.escape.aside(ty));
+                                        <= CARRY_SLOTS;
+                                    let mut marks: Vec<Option<String>> = Vec::new();
                                     for ((&j, stage), by_value) in
                                         positions.iter().zip(&stages).zip(&held)
                                     {
@@ -1389,7 +1389,24 @@ impl<'a> Backend<'a> {
                                         f.line_fmt(format_args!(
                                             "{w2} = extractvalue %parsed {p}, 2"
                                         ));
-                                        let (ptag, n, vtag, vpay) = unpack_words(f, &w0, &w1, &w2);
+                                        let aside = by_value
+                                            .as_ref()
+                                            .is_some_and(|(ty, _, _)| self.escape.aside(ty));
+                                        let mut first = w0.to_string();
+                                        marks.push(aside.then(|| {
+                                            let mark = f.tmp();
+                                            f.line_fmt(format_args!(
+                                                "{mark} = and i64 {w0}, {ASIDE}"
+                                            ));
+                                            let bare = f.tmp();
+                                            f.line_fmt(format_args!(
+                                                "{bare} = xor i64 {w0}, {mark}"
+                                            ));
+                                            first = bare.to_string();
+                                            mark.to_string()
+                                        }));
+                                        let (ptag, n, vtag, vpay) =
+                                            unpack_words(f, &first, &w1, &w2);
                                         for (tag, word) in [(vtag, vpay), (ptag, n)] {
                                             let a = f.tmp();
                                             f.line_fmt(format_args!(
@@ -1405,6 +1422,7 @@ impl<'a> Backend<'a> {
                                         }
                                     }
                                     f.line("call void @k_beat_lap_carry()");
+                                    let mut marks = marks.into_iter();
                                     let mut slot = 0;
                                     let mut take = |f: &mut FnEmit| {
                                         let t = f.tmp();
@@ -1427,7 +1445,17 @@ impl<'a> Backend<'a> {
                                             true => {
                                                 let value = take(f);
                                                 let pos = take(f);
-                                                pack_words(f, &pos, &value)
+                                                let (w0, w1, w2) = pack_words(f, &pos, &value);
+                                                match marks.next().flatten() {
+                                                    Some(mark) => {
+                                                        let again = f.tmp();
+                                                        f.line_fmt(format_args!(
+                                                            "{again} = or i64 {w0}, {mark}"
+                                                        ));
+                                                        (again.to_string(), w1, w2)
+                                                    }
+                                                    None => (w0, w1, w2),
+                                                }
                                             }
                                             false => {
                                                 let built = take(f);

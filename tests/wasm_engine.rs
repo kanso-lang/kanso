@@ -387,7 +387,7 @@ fn stage_tree(from: &Path, to: &Path) {
 /// goldens pin stdout alone and the wasm engine has one output area, so
 /// comparing against them would compare two different things.
 fn natively(path: &Path) -> (i32, String) {
-    // from the program's own directory, under its bare name: an err stamps
+    // from the program's own directory, under its bare name: a report names
     // the path it was given, and the wasm side is only ever given a basename
     let (dir, entry, verb) = native_entry(path);
     let done = std::process::Command::new(env!("CARGO_BIN_EXE_kanso"))

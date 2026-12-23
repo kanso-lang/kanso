@@ -20,54 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-21 — gavel: JavaScript is solved now, and senro manages its packages
-
-#2284 had been parked until an app needed a JavaScript library. Clay
-unparked it: senro will need charts, maps and the like, so it is solved now.
-He named a fourth option beside the three on the issue: kanso renders data
-attributes, and the app's own JavaScript initializes the library at that
-boundary. He called it "certainly a defensible argument" and possibly the
-more elegant one. Separately, he asked for JavaScript dependency management
-modelled on his jspm-rails, which traces an app's modules with jspm's
-generator and vendors them under an import map instead of hand-written pins.
-
-The committee chose the fourth option and wrote its reading on #2284. A
-senro component's browser code already never touches the DOM: it answers
-HTML, and the page script morphs it in. Each action also runs in a fresh
-instance of the module, so kanso holds nothing between events that could
-name a chart. senro#146 builds the dependency management (`senro js install`
-and `senro js check`) and a morph that leaves a library's element to the
-library. The way back, a library's event becoming a component's action, is
-designed next under the same issue.
-
-## 2026-11-21 — std/spec gains givens, and a context overrides them by name
-
-Under the ruling above, the committee designed `let` on #2495 and it is built
-in `std/spec`, with nothing added to the compiler. `given name f` is a hook
-that hands `f` a reader for the givens so far and adds `name` with what `f`
-answered. An effect is opened first, so a later given reads its value.
-`around name wrap` puts what its hook hands on among the givens. When a
-group's hooks join the ones around it, a hook naming a given that an outer
-one named takes that one's place in the list. So a given declared below it
-reads the context's value, as a subclass's method reads an override. An
-example under givens is handed the reader.
-
-Two shapes were tried and refused by the language before the reader. A map
-read by field, `g.user`, is refused at check ("no record type has a field
-`user`") or at run time ("`.` reads a field of a record"). A map read by key,
-`g["user"]`, answers a value or `none`, and a function with no `none` arm
-refuses it. A lambda's answer carries no such mark, so `g "user"` reaches
-ordinary functions as a value. The design comment on #2495 said `g.user` at
-first and is corrected there.
-
-`tests/golden/test_verb/givens_spec` pins the override, an effect given made
-once per example, a named `around`, and a context that adds a given reading
-the ones above it. `givens_run` performs the same spec as an entry, natively
-and interpreted, to one golden. Watched red with a restated given appended
-instead of put in its parent's place: the admin was greeted as "hello, ada".
-The book's modules chapter gains `seating_test.kso`. Laziness, `super` and
-injection by parameter name are declined on the issue, with reasons.
-
 ## 2026-11-21 — senro 0.4.0 and 0.5.0: JavaScript through the page
 
 The committee's reading on #2284 chose the boundary Clay proposed: an app's
@@ -1542,3 +1494,92 @@ Sixteen fixtures in the runtime corpus carried a `.stderr` beside the
 `.imported.stderr` that is their golden. No test read the first, and at least
 one still quoted a message that had been reworded. They are gone, and the
 corpus refuses a pair as the error corpus does.
+
+## 2026-12-23 — a pattern is a value, and one written out is read as the program compiles
+
+`std/regexp` was the last of the library that raised. `find`, `split` and
+their neighbours read the pattern's text themselves, so each of them could
+fail, and each answered an effect to carry the failure. A program that split
+a line into words had a box to open for it.
+
+`regexp/to_pattern` reads the text and answers a pattern, or a
+`regexp/bad_pattern` with a reason. The other functions take a pattern and
+answer a plain value. A call whose argument is written out in the program is
+settled while it compiles: `to_pattern "[a-z]+"` is known to be a pattern and
+asks for no other arm, and `to_pattern "("` is refused with what is wrong
+with it, "the pattern ends inside a group, class, count or escape". A pattern
+put together at run time can be bad, and the checker asks for the arm.
+
+The committee took the maker over a literal syntax for patterns. A new
+literal would need its own escapes, and the check it buys comes from reading a
+constant, which the compiler can do for any string.
+
+`errors/a_pattern_that_cannot_be_read` and
+`errors/a_pattern_put_together_at_run_time` pin the two refusals, and
+`micro/an_unclosed_pattern_is_a_bad_pattern` the reasons.
+
+The book's `wordfreq` makes 13,257 allocations on its 12.7 KB text where it
+made 15,856, and splitting alone makes 7,876 where it made 15,677. The chapter
+used to end by dropping the regular expression for speed. Measured again, the
+version without it takes the same time on a 1.27 MB text and holds a third
+more memory, so the chapter now measures the replacement and keeps the
+original. The cost golden that chapter shows a reader was written over with
+half a line by #2591, and nothing said so, because nothing ran the script that
+makes it. `book_check` runs it now.
+
+## 2026-12-23 — the error channel is gone
+
+The rest of #2570. `err`, `.?`, `.!`, `rescue`, `annotate` and `wrap_err` are
+no longer in the language, and neither is `std/testing`, which existed to
+look inside a failure. An effect describes something the runtime will do, and
+what it yields says how that went.
+
+With them went what each engine kept for a failure on its way up: the box,
+the trace of functions it passed, the package that raised it, the licence a
+rescue checked against that package, the merge of two failures at a join, and
+the test a compiled function made of each argument before its first arm. `src`
+is about 2,600 lines shorter than before the pattern work. `src/provenance.rs`
+is `src/library.rs` now and says only which files belong to a library.
+
+**What stops a program.** `os/exit`, and a mistake the checker cannot see: an
+element of a mixed list used as a number, recursion past the stack, memory
+running out. The last three print a line and end with status 1, and nothing in
+the program can catch them. A program whose every fiber waits on an empty pool
+is in the same class, and prints the sentence it always did with no place
+beside it, because no one line is at fault.
+
+**Decisions of the committee**, also on the issue:
+
+- A builtin that is refused by the host answers a value only the library can
+  name, `builtin_refused reason`, and the library's own arm turns it into the
+  type a program sees.
+- Standard input that is not text answers `os/unreadable`, as a file does.
+- The words the channel used are ordinary names again.
+- An arm written for a type another module owns travels with the type. Where
+  one would tie with an arm of the module that is calling, the module's own
+  arm wins. An err used to fall between the two. This extends rule 4 of the
+  2026-10-12 gavel.
+
+**What it found.** The book's appendix of diagnostics had no entry for
+`error[exhaustive]` or `error[effect]`, the two families a reader now meets
+most. Rewriting the failure chapter turned up a hole in the check itself: an
+outcome answered beside a value read from a map is not asked about, because an
+unknown value holds every outcome's bit. That is #2597, and it is next.
+
+**What moved in memory.** A lap that carried a `none` or a failure used to
+skip its rewind, on the ground that the call would only pass the value on. A
+none is a value an arm takes, so a loop that carried one never handed its
+garbage back. `mem/a_loop_carrying_a_none_gives_its_garbage_back` held
+33,554,432 bytes and holds 1,048,576.
+
+A scanner's record travels in registers, and its slot stays unboxed beside an
+arm for another type, `e@(parse_failure _ _)`, where only an err's arm was
+excused before. A value that is not the record crosses a loop's rewind in the
+same two words with its mark kept aside, so the record it stands in for is no
+longer built once a lap.
+`mem/a_built_outcome_crosses_a_beat_carry_in_two_words` pins that for an
+outcome with a string of its own.
+
+The ratchet loses the mutations that broke only the channel. The rest that
+named its lines break the lines that do the work now, some of them under new
+names, and `a_traveling_arm_ties_with_the_modules_own` is new.
