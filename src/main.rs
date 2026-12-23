@@ -61,8 +61,11 @@ mod small {
 
 /// The tab's `memcmp`, eight bytes at a time (`kanso::compare`). The one
 /// wasm32 links by default is compiler-builtins' loop of one byte per pass.
+/// Left to itself the link copies the whole compare into its callers, which
+/// makes the module 119 KB larger and the compile slower.
 #[cfg(target_arch = "wasm32")]
 #[no_mangle]
+#[inline(never)]
 pub unsafe extern "C" fn memcmp(a: *const u8, b: *const u8, n: usize) -> i32 {
     unsafe { kanso::compare::bytes(a, b, n) }
 }

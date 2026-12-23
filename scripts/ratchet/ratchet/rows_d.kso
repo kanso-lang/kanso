@@ -1593,8 +1593,8 @@ pair_leaves = row
 rows_dq52 = list/concat rows_dq51 [pair_leaves]
 
 # The tab's bcmp answers equality alone, from a body of its own (2026-10-24).
-# The mutation makes it the ordering compare again, and the browser compile row
-# reads heavier.
+# The mutation gives it the ordering compare and has memcmp call it, as the
+# compiler once did, and the browser compile row reads heavier.
 equal_bcmp = row
   "a bcmp that orders its bytes"
   true
@@ -2030,4 +2030,15 @@ handed_along = row
 
 rows_dq79 = list/concat rows_dq78 [roomless read_below lifted_past handed_along]
 
-rows_d = list/concat rows_dq79 [itself]
+# The tab's compare is called rather than copied into its callers.
+copied_compare = row
+  "the tab's compare copied into its callers"
+  true
+  (gating "browser_cost")
+  "cost goldens (deterministic ratchet, no clocks)"
+  (breaking "a_compare_copied_into_its_callers")
+  release
+
+rows_dq80 = list/concat rows_dq79 [copied_compare]
+
+rows_d = list/concat rows_dq80 [itself]

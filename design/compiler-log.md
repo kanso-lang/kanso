@@ -20,25 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-26 — senro 0.5.5: sound that seeks, likes held once, counts
-
-Three gaps a music app would meet, shipped as senro 0.5.3, 0.5.4 and 0.5.5,
-and the site's guides moved to 0.5.5.
-
-- senro#153 (0.5.3). A stored file answers `Range` with 206 and the span, a
-  span past the end with 416, and several spans with the whole file. Sound
-  and video are served inline, where an MP3 went out as a download that an
-  `<audio>` element would not play. The uploads guide quotes the new golden.
-- senro#154 (0.5.4). `models/add_unique_index` takes a list of columns, so a
-  like is held once per handle and track. A refused write puts the problem
-  on the last column, as Rails' `scope` does, and a `schema.sql` dump's
-  index over several columns now counts.
-- senro#155 (0.5.5). `like/count_of db "track_id" id` and `like/counts_by db
-  "track_id"` count what a read would show: Postgres counts when the model
-  has no `visible?`, and otherwise senro counts the rows the policy shows.
-  With the policy check broken in the spec, a visitor's count of likes rose
-  from 2 to 3, eve's hidden one leaking. The models guide covers both.
-
 ## 2026-11-26 — std/net/http names 206 and 416
 
 senro#153 answers Range requests for stored files, so a player can seek in a
@@ -1521,3 +1502,24 @@ hoist mistakes, #2608 and #2609 were in code both engines run. It took an
 interpreter without the analysis to show #2608, and it still shares the hoist
 and fusion, so a mistake there shows only when the answer is worked out by hand
 or a program stops running.
+
+## 2026-12-23 — the tab's compare is called, not copied
+
+The nightly ratchet found a blind row. `equal_bcmp` gives the tab's `bcmp` the
+same body as its `memcmp`, and used to turn the browser compile row red: the
+compiler kept one of the two bodies and made `memcmp` a call to it. It keeps
+`memcmp`'s now, so two equal bodies cost nothing and the mutation changed no
+count. Making `bcmp` trap changed none either, since the counted compile never
+calls it.
+
+Writing the call out by hand made the compile lighter, which pointed at the
+real cost. The link had been copying the whole compare into its callers. With
+`memcmp` marked `#[inline(never)]` they call it, `docs/kanso.wasm` goes from
+4,524,948 bytes to 4,405,936, and the compile executes 0.23% fewer
+instructions.
+
+`equal_bcmp`'s mutation now writes the call from `memcmp` to `bcmp` itself,
+and the compile reads 434,135,829. The new row `copied_compare` takes the
+attribute away.
+
+**Rows.** `browser_compile_instructions` goes from 433,542,570 to 432,546,704.
