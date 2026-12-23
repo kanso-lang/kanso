@@ -1,5 +1,5 @@
-allocs=7527
-alloc_bytes=1487856
+allocs=7524
+alloc_bytes=1487760
 arena_blocks=2
 arena_peak_bytes=2097152
 cohort_frees=2

@@ -20,21 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-21 — gavel: a spec binds as every program binds
-
-#2496 asked whether `x = e` in a spec should name what an effect yields, so
-that setup reading a database could be written without `.>`. Clay ruled no:
-"there is certainly no reason to treat things differently in specs ... if
-you think there's a better way to deal with our monadic properties certainly
-suggest it but there's nothing magical about tests that means we should just
-throw out our principles."
-
-The 2026-08-29 gavel, "effects are types, and the words are the only doors",
-holds in spec files as everywhere else. `x = e` binds what `e` is, and only
-`.>` and its kin take a value out of an effect. If binding an effect's value
-reads badly in a spec, it reads badly in every program, and an improvement
-goes to the language through the committee.
-
 ## 2026-11-21 — gavel: the committee designs `let` for specs
 
 #2495 builds specs as blocks, and a spec needs RSpec's `let`: a value named
@@ -1450,3 +1435,57 @@ run program allocates 45,003 fewer values. The loop's laps count as beats, so
 `run_sh_bytes` is 1,248,192 and `run_sh_rec` 10,866,784. `run_perm_peak_bytes`
 is 1,887,537, `run_sh_buf` 97,301,568, `run_survive_slots` 4,919 and
 `run_cohort_frees` 16.
+
+## 2026-12-23 — a file, a command or a connection that fails answers a named type
+
+The outside world's refusals leave the error channel, as #2570 asks. The
+committee's decision, on the issue, is which types they take. `std/os` has
+`file_not_found`, `unreadable`, `unwritable` and `not_started`, and `std/net`
+has `closed`, `unavailable`, `unreachable` and `untrusted`. Each module
+gathers its own in a typeset called `failure`, so `f:os/failure` takes any of
+them and `f:os/unwritable` takes one. A `reason` is a phrase for a person,
+and the three engines give the same one.
+
+A typeset was chosen over a parent type because a type under a parent holds
+only the parent's value, and `unreadable` needs a path and a reason. It is also
+closed, so an arm for `os/failure` is known to have taken everything.
+
+**A write answers too.** `os/write_file` answers `done` or an `os/unwritable`,
+and a line that drops the second does not compile: "this can answer a
+`os/unwritable`, and nothing reads a line's answer". `.> (_ -> …)` is refused
+in the same way. `os/or_exit` and `net/or_exit` are for the program that has
+nothing left to do: they hand any other answer on, and for a failure they
+write it to standard error and end with status 1. `scripts/needed` is written
+over the first, where it had looked only for a missing file.
+
+`http/serve_until` answers `net/unavailable` when it cannot have its port. A
+client that hangs up before its answer is written loses that answer and
+nothing else. Killing a process that has already ended does what was asked.
+Listing a missing directory answers `os/file_not_found`, as reading a
+missing file does.
+
+**What inference had to learn.** A chain step's lambda says what the whole
+chain hands on, and `(_ -> r)` was read as handing on anything, which the
+checker takes to mean nothing is known. The lambda's own answer is recorded
+now, and it is what let `http/serving`'s failures reach the programs that call
+it. A type may sit under a parent from another module, or in a typeset beside
+one, where the declaration is the only place the import is named: the import
+read as unused, and the parent kept a name nothing was called. An outcome a
+function hands straight back is still lost, and is filed as #2595.
+
+`errors/a_failure_nobody_reads`, three programs in `entryfile/` and the
+runtime corpus pin the refusals. `runtime/list_missing_dir` and
+`runtime/run_cannot_start` were reports at the endpoint and are now a line
+that `os/or_exit` writes. The fixtures that used a missing directory as a handy
+failure use bytes that are not text, which the channel still carries.
+
+What is left of #2570 is what pure code gives up on (`text/split` with an empty
+separator, `text/to_bytes`, `text/utf8`, the patterns `std/regexp` refuses),
+the pools and joins, and then `err`, `.?` and `.!` themselves.
+
+**Rows.** `mem/a_reader_waits_on_its_socket` handles its listener's and its
+connection's failures in steps of their own, so it runs a longer program:
+`a_reader_waits_on_its_socket_allocs` 54,
+`a_reader_waits_on_its_socket_alloc_bytes` 2,256,
+`a_reader_waits_on_its_socket_evac_allocs` 18 and
+`a_reader_waits_on_its_socket_evac_bytes` 624.

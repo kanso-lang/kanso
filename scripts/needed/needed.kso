@@ -1,17 +1,10 @@
-import "std/io"
 import "std/os"
 
-# A file the script cannot do its work without. When it is missing the script
-# says which one and ends with status 1, so whatever is bound after the read
+# A file the script cannot do its work without. When it cannot be read the
+# script says so and ends with status 1, so whatever is bound after the read
 # has the contents.
 pub fn text path
-  os/read_file path .> (r -> held r path)
+  os/read_file path .> os/or_exit
 
 pub fn bytes path
-  os/read_bytes path .> (r -> held r path)
-
-fn held _:os/file_not_found path
-  io/write_err "cannot read {path}: no such file\n" .> (_ -> os/exit 1)
-
-fn held r _
-  effect r
+  os/read_bytes path .> os/or_exit
