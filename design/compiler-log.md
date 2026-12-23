@@ -20,41 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-18 — the work and codegen rows count from libc's entry
-
-With the image pinned, the cost goldens still refused on two pull requests
-that changed no compiler code, on work, dev codegen and release codegen. One
-re-run drew the same chip and the same three rows. Main's last green run was
-on Intel model 0xcf and image build 20261111.370.1; the red runs were on
-Intel model 0xad and build 20261111.127.1. Every work row read exactly 130
-lower, codegen dev 1,098 lower and release 3,092 lower. The work tables of
-the two runs differ in two functions and no others: `_dl_cache_libcmp` (146
-fewer) and `_dl_load_cache_lookup` (16 more). That is the dynamic loader
-searching `/etc/ld.so.cache` before `main`. The compile rows, anchored at
-`kanso::main`, read the same on both.
-
-The silicon and the image build changed together, so this does not say which
-of them moved the search. Either way the loader's search is the runner's, so
-`instructions.sh` and `codegen_instructions.sh` now pass
-`--toggle-collect='__libc_start_main*'` and count each process from libc's
-entry. `scripts/gates/past_the_loader.sh` runs in the cost-goldens job. It
-counts a three-line C program with and without `LD_LIBRARY_PATH` set: counted
-whole, the program reads 114,160 and 114,600 in CI, and from libc's entry it
-reads 1,680 both times. The gate also checks that both gates pass the flag on
-every callgrind they run. It goes red when the flag is dropped from either
-gate, and red when the flag is weakened so that the loader's work is counted
-again.
-
-Every row moved down, taken from CI on AMD family 0x19 model 0x1. All fifteen
-work rows fell by 149,051, the loader's start-up for one process.
-`codegen_instructions_dev` fell 117,027,866 -> 85,822,279 and
-`codegen_instructions_release` 372,208,799 -> 319,811,536. Those also lose
-the relocation of libLLVM and LLVM's static constructors in every clang
-process, which run before `main` and do not depend on what kanso emits. No row
-rose. The welfare floor is re-based 95.39 -> 95.46 as a measurement that
-stopped reading outside state (#2017). kq's instructions vein had the same
--130 on kq#246 and gets the same flag in kq#248.
-
 ## 2026-11-21 — gavel: a spec binds as every program binds
 
 #2496 asked whether `x = e` in a spec should name what an effect yields, so
@@ -1435,3 +1400,24 @@ none of it move by what the longer file does to their layout:
 153,909,347, `work_scanbench` 118,312 and `work_widebench` 28,561,223.
 Compiling it takes `codegen_instructions_dev` to 85,881,766 and
 `codegen_instructions_release` to 319,855,635.
+
+## 2026-12-23 — `base64/decode` answers bytes
+
+`base64/decode` read a string's bytes and then built a list with a boxed
+number for each. Every caller in senro turned that list back into bytes: a
+session cookie, a passkey's fields, and the state a page holds, which with the
+next senro is a whole page's data. `browser_page_instructions` in senro's page
+benchmark, which reads a page that way, went from 3,671,083 to 4,717,044, and
+reading the code for the reason found the list.
+
+It answers bytes now, on both engines, over the same readings. Bytes answer
+an index, a length, `==` against a list of numbers and the pipeline functions
+as the list did. What changes for a caller is that `text/append` and
+`text/utf8` take the answer as it comes, and that it can be sent or written.
+`text/append` refused the list, and the last line of
+`micro/base64_spells_and_reads_on_every_engine` holds that.
+
+**Rows.** The run program holds a cookie's trip there and back.
+`run_alloc_bytes` goes from 269,465,043 to 268,660,371 and `run_allocs` from
+2,573,374 to 2,572,574. `run_sh_bytes` rises to 907,392, from 888,192: a bytes
+value's own record is 24 bytes, for each of 800 trips.

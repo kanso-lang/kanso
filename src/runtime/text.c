@@ -171,8 +171,8 @@ KValue k_b_base64_spell(KValue v) {
     KValue out; out.tag = K_STR; out.payload = k_ptr(s); return out;
 }
 
-/* `base64/decode`: the bytes a string spells, as a list of byte values, or
-   none when the string is not base64. */
+/* `base64/decode`: the bytes a string spells, or none when the string is not
+   base64. */
 KValue k_b_base64_read(KValue v) {
     if (!k_not_failure(v)) return v;
     if (v.tag != K_STR) k_die("base64/decode takes a string");
@@ -181,14 +181,8 @@ KValue k_b_base64_read(KValue v) {
     long long room = (long long)s->len / 4 * 3;
     unsigned char* held = (unsigned char*)k_alloc((size_t)(room ? room : 1));
     long long n = k_base64_read((const unsigned char*)s->data, s->len, held);
-    KValue out;
-    if (n < 0) { out.tag = K_NONE; out.payload = 0; return out; }
-    KValue* items = k_buf(n ? n : 4);
-    for (long long i = 0; i < n; i++) {
-        items[i].tag = K_INT;
-        items[i].payload = held[i];
-    }
-    return k_list_own(items, n);
+    if (n < 0) { KValue out; out.tag = K_NONE; out.payload = 0; return out; }
+    return k_bytes_view(held, n);
 }
 
 /* A list or a bytes view, seen as a sequence of values. */
