@@ -1974,6 +1974,72 @@ zero_built = row
   (breaking "a_zero_divisor_builds_its_answer")
   release
 
+joined_yield = row
+  "a field an effect hands on joins every record"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_field_an_effect_hands_on_joins_every_record")
+  release
+
+asked_again = row
+  "a wrapper asked for an arm of its own"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_wrapper_asked_for_an_arm_of_its_own")
+  release
+
+let_through = row
+  "a none a wrapper prints let through"
+  true
+  "cargo test --release --test golden error_corpus"
+  "specs (unit, golden, differential)"
+  (breaking "a_none_printed_by_a_wrapper_let_through")
+  release
+
+read_as_typeset = row
+  "a binding read as an imported typeset"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_binding_read_as_the_typeset_it_shares_a_name_with")
+  release
+
+called_as_import = row
+  "a parameter called as an import of its name"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_parameter_called_as_the_import_of_its_name")
+  release
+
+every_member = row
+  "a typeset's arm answering every member of it"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_typeset_arm_answering_every_member")
+  release
+
+asked_about = row
+  "a comparison with none asked for an arm"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_comparison_with_none_asked_for_an_arm")
+  release
+
 rows_dq79 = list/concat rows_dq78 [named_whole two_answered zero_built]
 
-rows_d = list/concat rows_dq79 [itself]
+rows_dq80 = list/concat rows_dq79 [
+  joined_yield
+  asked_again
+  let_through
+  read_as_typeset
+  called_as_import
+  every_member
+  asked_about
+]
+
+rows_d = list/concat rows_dq80 [itself]

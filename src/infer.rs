@@ -2581,7 +2581,10 @@ fn eval_call<'a>(
             // is left to that set, since what it hands over is not known here.
             let whole = ctx.returned.whole.get(i).copied().flatten().and_then(|(p, inside)| {
                 let at = ctx.param_starts[i] as usize + p as usize;
-                let held = arg_sets[p as usize] & !ctx.shadow[at] & !KNOWN;
+                let held = match ctx.program.fns[i].params[p as usize] {
+                    Pattern::Annotated { .. } => as_named(ctx.returns[i], arg_sets[p as usize]),
+                    _ => arg_sets[p as usize] & !ctx.shadow[at] & !KNOWN,
+                };
                 (held & DESC == 0 && k - start < 64).then_some((held, inside))
             });
             if let Some((held, inside)) = whole {
@@ -2618,15 +2621,8 @@ fn eval_call<'a>(
             let known = ctx.handed.entry(site).or_insert((0, alone));
             *known = (known.0 | handed, known.1 & alone);
         }
-        // Two records may share a field's name, and a read off a value whose
-        // type nobody wrote runs the getter of one of them. Its none is known
-        // to arrive when each of them can hold one.
         if crate::ast::getter_field(name).is_some() {
-            let loose = out & NAMED & !every;
-            out &= !(KNOWN | NAMED) | every;
-            if loose != 0 {
-                out |= REC;
-            }
+            out = read_off_one(out, every);
         }
         if out & (KNOWN | NAMED) != 0 && !piped {
             let shipped = |k: &usize| ctx.program.fns[*k].file.starts_with("std/");
@@ -2814,6 +2810,24 @@ fn call_yield(ctx: &Ctx<'_>, i: usize) -> Set {
     }
 }
 
+/// What a field read answers, of `out`, every record's field joined. Two
+/// records may share a field's name, and a read off a value whose type nobody
+/// wrote runs the getter of one of them. Its none is known to arrive when each
+/// of them can hold one, which is what `every` says.
+fn read_off_one(out: Set, every: Set) -> Set {
+    let known = out & (!(KNOWN | NAMED) | every);
+    match out & NAMED & !every {
+        0 => known,
+        _ => known | REC,
+    }
+}
+
+/// What `f:web/refused` with `f` under it answers a call that hands it `set`:
+/// of the outcomes the typeset lists, the ones the call can be.
+fn as_named(answer: Set, set: Set) -> Set {
+    answer & (set | !NAMED)
+}
+
 /// The declarations `name` dispatches over at this arity, joined. `None` when
 /// the name is a builtin or anything else the program did not declare.
 fn group_yield<'a>(
@@ -2825,6 +2839,7 @@ fn group_yield<'a>(
     let (start, end, _) = *ctx.groups.get(&(name, arity))?;
     let site = (ctx.current_index, at);
     let (mut out, alone) = ctx.handed.get(&site).copied().unwrap_or((0, 0));
+    let mut every = KNOWN | NAMED;
     for k in start as usize..end as usize {
         let nth = k - start as usize;
         if ctx.passed_over[k] || (nth < 64 && alone >> nth & 1 == 1) {
@@ -2832,7 +2847,12 @@ fn group_yield<'a>(
         }
         let i = ctx.group_members[k];
         mark_reader(ctx, i);
-        out |= call_yield(ctx, i);
+        let handed_on = call_yield(ctx, i);
+        out |= handed_on;
+        every &= handed_on;
+    }
+    if crate::ast::getter_field(name).is_some() {
+        out = read_off_one(out, every);
     }
     Some(out)
 }

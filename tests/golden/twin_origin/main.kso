@@ -1,5 +1,4 @@
-import "./kinds"
 import "./steps"
 
-print (kinds/kind (steps/one 4))
-print (kinds/kind 4)
+print (steps/kind (steps/one 4))
+print (steps/kind 4)

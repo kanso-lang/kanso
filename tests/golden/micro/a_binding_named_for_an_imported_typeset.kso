@@ -1,0 +1,20 @@
+# std/os exports a typeset called `failure`. A binding or a parameter of the
+# same name is a value like any other. It was read as the typeset, and refused.
+import "std/os"
+
+fn counted n
+  failure = n + 1
+  [failure n]
+
+fn doubled failure
+  failure * 2
+
+fn said f:os/failure
+  "{f}"
+
+fn said text
+  text
+
+pub play = print "{counted 1} {doubled 4}"
+  .> (_ -> os/read_file "/nowhere/at/all")
+  .> (r -> print (said r))

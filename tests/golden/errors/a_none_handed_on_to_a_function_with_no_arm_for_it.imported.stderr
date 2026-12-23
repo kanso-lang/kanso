@@ -1,0 +1,4 @@
+error[exhaustive]: this can be a none and `told` has no arm for it — resolve it here, or give `told` a `none` arm (in a_none_handed_on_to_a_function_with_no_arm_for_it.kso) (module a_none_handed_on_to_a_function_with_no_arm_for_it)
+  --> a_none_handed_on_to_a_function_with_no_arm_for_it.kso:15:18
+  15 | pub play = told (found 0)
+                        ^

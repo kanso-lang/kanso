@@ -76,6 +76,16 @@ impl AfterInfer<'_, '_> {
         format!(", or give `{name}` {arm} (in {file})")
     }
 
+    /// Whether `name` only hands what it takes at `pos` to calls that take it,
+    /// by what `taken` reads off a group; see `handed_on`.
+    fn handed_on(&self, name: &str, arity: usize, pos: usize, taken: fn(&Group) -> u64) -> bool {
+        let takes = |name: &str, arity: usize, pos: usize| {
+            let group = self.groups.get(&(name, arity));
+            group.is_some_and(|g| taken(g) & (1u64 << pos.min(63)) != 0)
+        };
+        handed_on::handed_on(self.outcomes.program, name, arity, pos, &takes)
+    }
+
     /// The record `e` is, where a call written out in full says so: the call
     /// itself, or a name bound to one in this body or as a constant.
     fn told(&self, decl: usize, e: &Expr) -> Option<&str> {
@@ -635,6 +645,7 @@ fn none_exhaustive_at(
         }
         let message = match named {
             Some(named) if named & (1u64 << pos.min(63)) != 0 => continue,
+            Some(_) if tables.handed_on(name, args.len(), pos, |g| g.named) => continue,
             Some(_) => {
                 let way_out = tables.or_an_arm(name, args.len(), "a `none` arm", owner);
                 format!(
@@ -697,6 +708,9 @@ fn zero_divisor_at(
                         format!("{what}, which has no field `{field}` — resolve it here")
                     }
                     (None, Some(taken)) if taken & (1u64 << pos.min(63)) != 0 => continue,
+                    (None, Some(_)) if tables.handed_on(name, args.len(), pos, |g| g.zero) => {
+                        continue
+                    }
                     (None, Some(_)) => format!(
                         "{what} and `{name}` has no arm for it — resolve it here{}",
                         tables.or_an_arm(name, args.len(), "a `divide_by_zero` arm", owner)

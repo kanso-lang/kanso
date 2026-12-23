@@ -804,6 +804,7 @@ fn call_shaped_at(
     }
 }
 
+mod handed_on;
 include!("check/after_infer.rs");
 
 /// Places diagnostics in the file of the declaration they were raised for,
@@ -2019,7 +2020,12 @@ fn named_at<'a>(
         }
     }
     if own && !named.annotating.is_empty() {
+        let from = diags.len();
         typeset_at(e, &named.annotating, diags);
+        // A local binding of the name is no typeset either.
+        if let (true, Expr::Ident(name, ..) | Expr::Partial(name, _)) = (diags.len() > from, e) {
+            shadowable.push((from, diags.len(), name.as_str()));
+        }
     }
 }
 
@@ -2028,7 +2034,7 @@ fn named_at<'a>(
 /// field and then a second to put the `whole` name in front, so a nested
 /// pattern allocated a vector per level for names nobody kept — the shape
 /// `expr_children` had before it took a callback.
-fn for_each_param_name<'a>(p: &'a Pattern, f: &mut dyn FnMut(&'a str)) {
+pub(crate) fn for_each_param_name<'a>(p: &'a Pattern, f: &mut dyn FnMut(&'a str)) {
     match p {
         Pattern::Var(n, _) => f(n.as_str()),
         Pattern::Annotated { name, .. } => f(name.as_str()),

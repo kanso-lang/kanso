@@ -319,12 +319,17 @@ impl<'a> Refusals<'_, 'a> {
         let mut refused: Vec<Set> = vec![0; self.shadow.len()];
         for (i, d) in self.program.fns.iter().enumerate() {
             let mut held: Vec<(&str, u32)> = Vec::new();
+            let mut asked = false;
             for (p, pat) in d.params.iter().enumerate() {
-                if let Pattern::Var(name, _) = pat {
-                    held.push((name, self.starts[i] + p as u32));
+                match pat {
+                    Pattern::Var(name, _) => {
+                        asked = true;
+                        held.push((name, self.starts[i] + p as u32));
+                    }
+                    _ => local_names(pat, &mut held),
                 }
             }
-            if !held.is_empty() {
+            if asked {
                 self.stmts(&d.body, &mut held, &mut edges, &mut refused);
             }
         }
@@ -371,13 +376,13 @@ impl<'a> Refusals<'_, 'a> {
         for stmt in body {
             match stmt {
                 Stmt::Bind { pattern: Pattern::Var(name, _), expr: Expr::Ident(of, ..) } => {
-                    if let Some(at) = row(held, of) {
-                        held.push((name, at));
-                    }
+                    held.push((name, row(held, of).unwrap_or(LOCAL)));
                 }
-                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => {
+                Stmt::Bind { pattern, expr } => {
                     self.walk(expr, held, edges, refused);
+                    local_names(pattern, held);
                 }
+                Stmt::Expr(expr) => self.walk(expr, held, edges, refused),
             }
         }
         held.truncate(mark);
@@ -399,7 +404,7 @@ impl<'a> Refusals<'_, 'a> {
             }
             Expr::Lambda { params, body, .. } => {
                 let mut inner = held.clone();
-                inner.retain(|(name, _)| params.iter().all(|(p, _)| p != name));
+                inner.extend(params.iter().map(|(p, _)| (p.as_str(), LOCAL)));
                 return self.walk(body, &mut inner, edges, refused);
             }
             Expr::BinOp { op, lhs, rhs, .. } if !matches!(*op, "==" | "!=") => {
@@ -429,6 +434,9 @@ impl<'a> Refusals<'_, 'a> {
                         let Some(at) = named_row(held, arg) else { continue };
                         if let Some(field) = getter_field(name) {
                             refused[at as usize] |= (self.without_field)(NAMED, field);
+                        } else if is_local(held, name) {
+                            // a parameter called as a function is not the
+                            // group an import gave the same name
                         } else if let Some(&(.., base)) = self.groups.get(&(&**name, args.len())) {
                             edges.push((at, base + pos as u32));
                         } else if crate::infer::builtin_checked(name, pos)
@@ -445,8 +453,21 @@ impl<'a> Refusals<'_, 'a> {
     }
 }
 
+/// The row of a name a body binds that is no parameter's value.
+const LOCAL: u32 = u32::MAX;
+
 fn row(held: &[(&str, u32)], name: &str) -> Option<u32> {
-    held.iter().rev().find(|(n, _)| *n == name).map(|&(_, at)| at)
+    held.iter().rev().find(|(n, _)| *n == name).map(|&(_, at)| at).filter(|&at| at != LOCAL)
+}
+
+/// Whether the body binds `name`, so that it is no declaration's.
+fn is_local(held: &[(&str, u32)], name: &str) -> bool {
+    held.iter().any(|(n, _)| *n == name)
+}
+
+/// Puts the names `pat` binds among those a body holds.
+fn local_names<'a>(pat: &'a Pattern, held: &mut Vec<(&'a str, u32)>) {
+    crate::check::for_each_param_name(pat, &mut |name| held.push((name, LOCAL)));
 }
 
 fn named_row(held: &[(&str, u32)], e: &Expr) -> Option<u32> {
@@ -485,7 +506,12 @@ fn whole(d: &FnDecl) -> Option<(u32, bool)> {
         },
         _ => return None,
     };
-    let at = d.params.iter().position(|p| matches!(p, Pattern::Var(n, _) if n == name))?;
+    let at = d.params.iter().position(|p| match p {
+        Pattern::Var(n, _) => n == name,
+        // an effect around one is left to the effect's own yield
+        Pattern::Annotated { name: n, .. } => n == name && !inside,
+        _ => false,
+    })?;
     Some((at as u32, inside))
 }
 
@@ -508,9 +534,11 @@ impl Returned {
                     let at = refusals.starts[i] + p as u32;
                     may[at as usize] = outcomes.taken(pat, types) & !refusals.shadow[at as usize];
                     held.push((name, at));
+                } else {
+                    local_names(pat, &mut held);
                 }
             }
-            if !held.is_empty() {
+            if held.iter().any(|&(_, at)| at != LOCAL) {
                 refusals.back(&d.body, &mut held, false, &mut found);
             }
         }
@@ -560,11 +588,9 @@ impl<'a> Refusals<'_, 'a> {
         for stmt in body {
             match stmt {
                 Stmt::Bind { pattern: Pattern::Var(name, _), expr: Expr::Ident(of, ..) } => {
-                    if let Some(at) = row(held, of) {
-                        held.push((name, at));
-                    }
+                    held.push((name, row(held, of).unwrap_or(LOCAL)));
                 }
-                Stmt::Bind { .. } => {}
+                Stmt::Bind { pattern, .. } => local_names(pattern, held),
                 Stmt::Expr(e) => self.tail_back(e, held, inside, out),
             }
         }
@@ -593,7 +619,7 @@ impl<'a> Refusals<'_, 'a> {
                 // what a step's lambda ends in is what the chain hands over
                 Expr::Lambda { params, body, .. } => {
                     let mut inner = held.clone();
-                    inner.retain(|(name, _)| params.iter().all(|(p, _)| p != name));
+                    inner.extend(params.iter().map(|(p, _)| (p.as_str(), LOCAL)));
                     self.tail_back(body, &mut inner, inside || *piped, out);
                 }
                 Expr::Ident(..) if *piped => {}
@@ -606,6 +632,7 @@ impl<'a> Refusals<'_, 'a> {
                     // an argument written out picks among the arms, and what
                     // the others hand back is not this call's
                     _ if args.iter().any(|a| matches!(a, Expr::Int(..) | Expr::Str(..))) => {}
+                    (name, _) if is_local(held, name) => {}
                     (name, _) => {
                         let Some(&(start, end, _)) = self.groups.get(&(name, args.len())) else {
                             return;

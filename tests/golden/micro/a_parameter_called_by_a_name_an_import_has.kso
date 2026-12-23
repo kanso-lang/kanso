@@ -1,0 +1,33 @@
+# `then` calls the function it is handed, which it names `next`. std/list has a
+# `next` as well, which walks a sequence and takes no `kept`, and the call was
+# read as one of that.
+import "std/list"
+
+type kept
+  n
+
+type lost
+  why
+
+fn found none
+  lost "no number"
+
+fn found 0
+  lost "nothing"
+
+fn found n
+  kept n
+
+fn then l:lost _
+  print l.why
+
+fn then answer next
+  next answer
+
+fn shown k:kept
+  print "{k.n}"
+
+fn shown l:lost
+  print l.why
+
+pub play = then (found (list/first [3 4])) shown

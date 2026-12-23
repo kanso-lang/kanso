@@ -1,0 +1,15 @@
+import "std/list"
+
+# `known` asks whether `n` is a none and does nothing else with it, which is
+# as much as an arm for one would say.
+fn known n name
+  told name (n != none)
+
+fn told name true
+  "{name} is there"
+
+fn told name false
+  "{name} is not there"
+
+pub play = print (known (list/first [7]) "one")
+  .> (_ -> print (known (list/first (list/to_list (list/drop [7] 1))) "two"))

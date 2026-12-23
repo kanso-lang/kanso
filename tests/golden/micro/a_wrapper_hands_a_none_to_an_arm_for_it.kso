@@ -1,0 +1,43 @@
+# `answered` does nothing with the route it is given but hand it to `routed`,
+# which has an arm for none. `halved` does the same with what a zero divisor
+# answers, two calls down. Each was refused for lacking an arm of its own.
+type route
+  n
+
+fn routed none req
+  "nothing at {req}"
+
+fn routed (route n) req
+  "{n} at {req}"
+
+fn answered r req
+  "<{routed r req}>"
+
+fn found 0
+  none
+
+fn found n
+  route n
+
+fn said _:divide_by_zero
+  "no share"
+
+fn said n
+  "{n}"
+
+fn told share
+  said share
+
+fn halved share
+  told share
+
+fn counted 0 seen
+  "{said seen} counted"
+
+fn counted n seen
+  counted (n - 1) seen
+
+pub play = print (answered (found 0) 1)
+  .> (_ -> print (answered (found 4) 2))
+  .> (_ -> print (halved (12 / length "")))
+  .> (_ -> print (counted 3 (12 / length "")))
