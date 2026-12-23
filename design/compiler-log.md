@@ -1319,3 +1319,9 @@ vse or kanso-json. One of senro's was live: a stylesheet map that is not JSON
 ended the request with a run-time error. The diff port in
 `entryfile/a_view_left_in_a_carry_buffer` had one too, for a file with no
 lines.
+
+**Rows.** The question costs `library_instructions` 33,491, to 69,056,399, and
+`entry_instructions` 58,756, to 129,515,409. `emit_instructions` lands on
+5,775,621, which is 282 more. Two rows fall: `compile_instructions` by 2,613,
+to 24,510,286, and the browser's compile by 179,652, to 429,412,783. Neither
+fall was traced to a cause.
