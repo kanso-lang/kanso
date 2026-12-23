@@ -1,0 +1,4 @@
+error[naming]: a name takes no `!`: `text/to_int` answers what went wrong as a value, and an arm takes it
+  --> a_call_takes_no_bang.kso:7:38
+   7 |   print "{n!=4}" .> (_ -> text/to_int! "7" .> print)
+                                            ^

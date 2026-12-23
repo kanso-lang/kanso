@@ -12,7 +12,7 @@
 //! with 248 arena blocks instead of 2 and a 260 MB peak instead of 2 MB.
 //!
 //! Watched red with the list put back in `read_value` (src/eval.rs) and
-//! `found` back to `if r[1]! r[2]!`: both programs report `beat_iters=0`,
+//! `found` back to an `if` on the list's first element: both programs report `beat_iters=0`,
 //! the loop never bracketing at all.
 //!
 //! `beat_iters` and not `arena_blocks`, which is the counter the same failure

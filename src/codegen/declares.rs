@@ -1439,47 +1439,6 @@ slow:
   %s = call %KValue @k_b_bit_not(%KValue %a)
   ret %KValue %s
 }
-; A demanded index into a list is a bounds check and a load, and it costs a
-; call to reach. digestbench spends 21.7% of itself in `k_index`, at forty-one
-; instructions a call. The twin answers the list case where the element is a
-; plain value; a `none` element and a thunk both go to the runtime, the first
-; because `k_index` turns it into the missing-index err and the second because
-; forcing it is the runtime's job.
-define internal %KValue @k_index_fast(%KValue %c, %KValue %k, ptr %o) alwaysinline {
-  %tc = extractvalue %KValue %c, 0
-  %tk = extractvalue %KValue %k, 0
-  %islist = icmp eq i64 %tc, 9
-  %isint = icmp eq i64 %tk, 0
-  %shape = and i1 %islist, %isint
-  br i1 %shape, label %bounds, label %slow
-bounds:
-  %pc = extractvalue %KValue %c, 1
-  %l = inttoptr i64 %pc to ptr
-  %len = load i64, ptr %l
-  %i = extractvalue %KValue %k, 1
-  %lenok = icmp sge i64 %len, 0
-  call void @llvm.assume(i1 %lenok)
-  %lo = icmp sgt i64 %i, 0
-  %hi = icmp sle i64 %i, %len
-  %inr = and i1 %lo, %hi
-  br i1 %inr, label %read, label %slow
-read:
-  %ip = getelementptr i8, ptr %l, i64 8
-  %items = load ptr, ptr %ip
-  %j = add i64 %i, -1
-  %at = getelementptr %KValue, ptr %items, i64 %j
-  %v = load %KValue, ptr %at
-  %tv = extractvalue %KValue %v, 0
-  %isthunk = icmp eq i64 %tv, 14
-  %isnone = icmp eq i64 %tv, 4
-  %defer = or i1 %isthunk, %isnone
-  br i1 %defer, label %slow, label %done
-done:
-  ret %KValue %v
-slow:
-  %s = call %KValue @k_index(%KValue %c, %KValue %k, ptr %o)
-  ret %KValue %s
-}
 ; The in-place list push, the same shape as the map insert below it. The C
 ; opens with six callee-saved pushes and a 168-byte frame on every call --
 ; the growth arm and the buffer bookkeeping share the function -- and behind
@@ -1616,10 +1575,8 @@ pslow:
   ret %KValue %pr
 }
 
-; The non-strict index. `k_index_fast` above is the STRICT form's fallback and
-; only knows lists; everything written without the `!` went to the runtime by
-; call, which is 7,237,200 of them in encodebench at thirty-five instructions
-; apiece. A list slot and a byte are one load each once the bounds are known,
+; The index. By call it is 7,237,200 of them in encodebench at thirty-five
+; instructions apiece. A list slot and a byte are one load each once the bounds are known,
 ; and the two containers keep their length at the same offset. Out of range,
 ; a map, a string, a failure: all of it falls through, so `none` and the
 ; utf-8 seek stay where they were written.
@@ -1777,7 +1734,6 @@ declare %KValue @k_desc_print(%KValue)
 declare void @k_die(ptr) noreturn
 declare void @k_die_arity(i64, i64) noreturn
 declare void @k_die_overload(ptr) noreturn
-declare %KValue @k_b_insisted(%KValue, ptr)
 declare void @k_die_destructure(%KValue, ptr) noreturn
 declare { i64, i1 } @llvm.sadd.with.overflow.i64(i64, i64)
 declare { i64, i1 } @llvm.ssub.with.overflow.i64(i64, i64)
@@ -1792,7 +1748,6 @@ declare %KValue @k_fnref(ptr)
 declare %KValue @k_env_get(ptr, i64)
 declare %KValue @k_b_at(%KValue, %KValue)
 declare %KValue @k_b_is_desc(%KValue)
-declare %KValue @k_index(%KValue, %KValue, ptr)
 declare %KValue @k_b_bytes(%KValue)
 declare %KValue @k_b_bytes_seed()
 declare %KValue @k_b_chars(%KValue)

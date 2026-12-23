@@ -1,2 +1,2 @@
-error[endpoint]: unhandled err reached the entry: "missing index "pocky""
-  born in the entry at pocky.kso:2
+error[endpoint]: unhandled err reached the entry: "pocky is not on the menu"
+  born in listed at pocky.kso:2

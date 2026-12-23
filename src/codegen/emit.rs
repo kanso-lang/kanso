@@ -769,21 +769,12 @@ impl<'a> Backend<'a> {
                 f.record(&t, TOP);
                 Ok(t.to_string())
             }
-            Expr::Index { base, index, strict, span } => {
+            Expr::Index { base, index, span } => {
                 let container = self.emit_expr(f, base)?;
                 let container = self.maybe_force(f, container);
                 let key = self.emit_expr(f, index)?;
                 let key = self.maybe_force(f, key);
-                let read = self.emit_at(f, &container, &key, *strict, *span);
-                if !*strict {
-                    return Ok(read);
-                }
-                // the sigil is the choice of channel (ruled 2026-09-16): the
-                // element, or the missing-index err, settles into a box
-                let boxed = f.tmp();
-                f.line_fmt(format_args!("{boxed} = call %KValue @k_b_effect(%KValue {read})"));
-                f.record(&boxed, DESC | ERR);
-                Ok(boxed.to_string())
+                Ok(self.emit_at(f, &container, &key, *span))
             }
             Expr::Join { lhs, rhs, span } => {
                 let a = self.emit_expr(f, lhs)?;
@@ -1062,13 +1053,11 @@ impl<'a> Backend<'a> {
         if let Expr::App { head, args, piped: false, .. } = expr {
             if let Expr::Ident(name, _, _) = head.as_ref() {
                 let bare = name.strip_prefix("builtin_").unwrap_or(name);
-                // an insisting form is called rather than jumped to, so its
-                // answer can be pointed at this line on the way back; a call
-                // into the library likewise, so the line it was called from
-                // is put back when it returns (#2099)
+                // a call into the library is called rather than jumped to, so
+                // the line it was called from is put back when it returns
+                // (#2099)
                 if self.forwarders.contains(bare, args.len())
                     || self.forwarders.contains(name, args.len())
-                    || name.ends_with('!')
                     || self.crosses_into_library(f, name)
                 {
                     let value = self.emit_expr(f, expr)?;
@@ -2062,28 +2051,14 @@ impl<'a> Backend<'a> {
 
     /// bytes-view indexing inlines to a bounds check and a byte load; every
     /// other container falls back to the runtime call.
-    fn emit_at(
-        &mut self,
-        f: &mut FnEmit,
-        container: &str,
-        key: &str,
-        strict: bool,
-        span: Span,
-    ) -> String {
-        // The strict form's fallback is the twin, which answers a list index
-        // without a call and hands the runtime everything else.
+    fn emit_at(&mut self, f: &mut FnEmit, container: &str, key: &str, span: Span) -> String {
         // A container the inference knows is a string can only take the
         // twin's slow arm — the utf-8 seek does not inline — so those sites
         // keep the direct call and pay no tag test for a decision already
         // made at compile time.
-        let slow_fn = match (strict, f.set_of(container) == STR) {
-            (true, _) => "k_index_fast",
-            (false, true) => "k_b_at",
-            (false, false) => "k_b_at_fast",
-        };
-        let slow_extra = match strict {
-            true => format!(", {}", self.origin_arg(f, span)),
-            false => String::new(),
+        let slow_fn = match f.set_of(container) == STR {
+            true => "k_b_at",
+            false => "k_b_at_fast",
         };
         let proven = f.set_of(container) == BYTES && infer::word(f.set_of(key));
         if proven {
@@ -2120,43 +2095,26 @@ impl<'a> Backend<'a> {
             ));
             f.line_fmt(format_args!("br label %{merge}"));
             f.start_block(&miss);
-            let miss_value = if strict {
-                let mv = f.tmp();
-                self.stamp_site(f, span);
-                f.line_fmt(format_args!(
-                    "{mv} = call %KValue @{slow_fn}(%KValue {container}, %KValue {key}{slow_extra})"
-                ));
-                mv.to_string()
-            } else {
-                "{ i64 4, i64 0 }".to_string()
-            };
-            let miss_from = f.cur_label.clone();
             f.line_fmt(format_args!("br label %{merge}"));
             f.start_block(&merge);
             let t = f.tmp();
             f.line_fmt(format_args!(
-                "{t} = phi %KValue [ {hit}, %{load} ], [ {miss_value}, %{miss_from} ]"
+                "{t} = phi %KValue [ {hit}, %{load} ], [ {{ i64 4, i64 0 }}, %{miss} ]"
             ));
-            f.record(&t, if strict { INT | ERR } else { INT | NONE });
-            if !strict {
-                // The same merge as one i64: the byte, or 256 for none. A byte
-                // discriminator wants exactly this and would otherwise rebuild
-                // it with an extractvalue pair, an icmp and a select. Nothing
-                // else reads it, so it costs nothing where it is unused.
-                let raw = f.tmp();
-                f.line_fmt(format_args!(
-                    "{raw} = phi i64 [ {wide}, %{load} ], [ 256, %{miss_from} ]"
-                ));
-                f.raw_byte.insert(t.to_string(), raw.to_string());
-            }
+            f.record(&t, INT | NONE);
+            // The same merge as one i64: the byte, or 256 for none. A byte
+            // discriminator wants exactly this and would otherwise rebuild
+            // it with an extractvalue pair, an icmp and a select. Nothing
+            // else reads it, so it costs nothing where it is unused.
+            let raw = f.tmp();
+            f.line_fmt(format_args!("{raw} = phi i64 [ {wide}, %{load} ], [ 256, %{miss} ]"));
+            f.raw_byte.insert(t.to_string(), raw.to_string());
             return t.to_string();
         }
         // A plain index of a container the sets prove is a list, read the way
         // the twin's list arm reads it, with no tag test in front. What comes
-        // out is whatever the list holds, so the result carries no set. The
-        // strict form answers a box around the element, which is the runtime's
-        // to build, so it keeps the general path.
-        if !strict && f.set_of(container) == LIST && infer::word(f.set_of(key)) {
+        // out is whatever the list holds, so the result carries no set.
+        if f.set_of(container) == LIST && infer::word(f.set_of(key)) {
             let lp = inline_payload(f, container);
             let lptr = f.tmp();
             f.line_fmt(format_args!("{lptr} = inttoptr i64 {lp} to ptr"));
@@ -2193,7 +2151,7 @@ impl<'a> Backend<'a> {
         // with the pointer and the position: no bytes test in front of it,
         // which a string never passes, and no tag tests behind it. The arm
         // answers a one-character string or `none`, and stops nothing.
-        if !strict && f.set_of(container) == STR && infer::word(f.set_of(key)) {
+        if f.set_of(container) == STR && infer::word(f.set_of(key)) {
             let sp = inline_payload(f, container);
             let sptr = f.tmp();
             f.line_fmt(format_args!("{sptr} = inttoptr i64 {sp} to ptr"));
@@ -2254,7 +2212,7 @@ impl<'a> Backend<'a> {
         let slow_value = f.tmp();
         self.stamp_site(f, span);
         f.line_fmt(format_args!(
-            "{slow_value} = call %KValue @{slow_fn}(%KValue {container}, %KValue {key}{slow_extra})"
+            "{slow_value} = call %KValue @{slow_fn}(%KValue {container}, %KValue {key})"
         ));
         // The same i64 merge the proven path above builds, with the collapse
         // the crossing would otherwise write AFTER the merge sunk into this
@@ -2263,20 +2221,14 @@ impl<'a> Backend<'a> {
         // instructions here are four the hot path does not run. They are an
         // extract pair, an icmp and a select -- all pure, so where no byte
         // discriminator reads the result the whole thing is dead and goes.
-        let slow_raw = match strict {
-            true => String::new(),
-            false => {
-                let stag = f.tmp();
-                f.line_fmt(format_args!("{stag} = extractvalue %KValue {slow_value}, 0"));
-                let spay = f.tmp();
-                f.line_fmt(format_args!("{spay} = extractvalue %KValue {slow_value}, 1"));
-                let sisn = f.tmp();
-                f.line_fmt(format_args!("{sisn} = icmp eq i64 {stag}, 4"));
-                let sraw = f.tmp();
-                f.line_fmt(format_args!("{sraw} = select i1 {sisn}, i64 256, i64 {spay}"));
-                sraw.to_string()
-            }
-        };
+        let stag = f.tmp();
+        f.line_fmt(format_args!("{stag} = extractvalue %KValue {slow_value}, 0"));
+        let spay = f.tmp();
+        f.line_fmt(format_args!("{spay} = extractvalue %KValue {slow_value}, 1"));
+        let sisn = f.tmp();
+        f.line_fmt(format_args!("{sisn} = icmp eq i64 {stag}, 4"));
+        let slow_raw = f.tmp();
+        f.line_fmt(format_args!("{slow_raw} = select i1 {sisn}, i64 256, i64 {spay}"));
         let slow_from = f.cur_label.clone();
         f.line_fmt(format_args!("br label %{merge}"));
         f.start_block(&merge);
@@ -2284,13 +2236,11 @@ impl<'a> Backend<'a> {
         f.line_fmt(format_args!(
             "{t} = phi %KValue [ {fast_value}, %{load} ], [ {slow_value}, %{slow_from} ]"
         ));
-        if !strict {
-            let raw = f.tmp();
-            f.line_fmt(format_args!(
-                "{raw} = phi i64 [ {wide}, %{load} ], [ {slow_raw}, %{slow_from} ]"
-            ));
-            f.raw_byte.insert(t.to_string(), raw.to_string());
-        }
+        let raw = f.tmp();
+        f.line_fmt(format_args!(
+            "{raw} = phi i64 [ {wide}, %{load} ], [ {slow_raw}, %{slow_from} ]"
+        ));
+        f.raw_byte.insert(t.to_string(), raw.to_string());
         // This merge carried no set, so every reader took the default, which
         // is TOP, which contains THUNK -- and `maybe_force` then emitted a
         // `k_force_fast` on a value that reaches it through two arms neither

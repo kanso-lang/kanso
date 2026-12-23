@@ -77,7 +77,6 @@ extra_css: /book/book.css
 <a href="#b-replace"><code>text/replace</code></a>
 <a href="#b-round"><code>math/round</code></a>
 <a href="#b-slice"><code>text/slice</code></a>
-<a href="#b-slice-bang"><code>text/slice!</code></a>
 <a href="#b-sleep"><code>time/sleep</code></a>
 <a href="#b-span"><code>text/span</code></a>
 <a href="#b-span_to"><code>text/span_to</code></a>
@@ -87,7 +86,6 @@ extra_css: /book/book.css
 <a href="#b-stdin"><code>io/stdin</code></a>
 <a href="#b-to_float"><code>text/to_float</code></a>
 <a href="#b-to_int"><code>text/to_int</code></a>
-<a href="#b-to_int-bang"><code>text/to_int!</code></a>
 <a href="#b-to_span"><code>text/to_span</code></a>
 <a href="#b-uppercase"><code>text/uppercase</code></a>
 <a href="#b-utf8"><code>text/utf8</code></a>
@@ -118,10 +116,6 @@ extra_css: /book/book.css
 <p class="builtin-sig"><code>text/to_int (string | int) → int | none</code></p>
 <p>parses text into an integer; an <code>int</code> passes through unchanged. text that is not an integer answers <code>none</code>.</p>
 
-<h3 id="b-to_int-bang"><code>text/to_int!</code></h3>
-<p class="builtin-sig"><code>text/to_int! (string | int) → int effect</code></p>
-<p>the caller insisting the text is an integer. the same parse, answered in a box, with a failure inside it for text that is not one: <code>"seven" is not an integer</code>. the failure rides the railway past every step, so it reaches the endpoint rather than being silently swallowed.</p>
-
 <div class="code-panel">
   <div class="code-panel-title">numbers.kso</div>
   <pre><code><span class="k">import</span> <span class="s">"std/math"</span>
@@ -144,22 +138,6 @@ round-half 3
 to_int 42
 to_float 3.14
 to_float-int 5.0</code></pre>
-  </div>
-</div>
-
-<p>here is the failure on its own. ask <code>to_int!</code> for the number in a word and the failure inside its box goes past the <code>.&gt;</code> step, so the print never happens and the failure surfaces at the endpoint, its birthplace named:</p>
-
-<div class="code-panel">
-  <div class="code-panel-title">parse_fail.kso</div>
-  <pre><code><span class="k">import</span> <span class="s">"std/text"</span>
-
-word <span class="o">=</span> <span class="f">text/trim</span> <span class="s">" seven "</span>
-
-<span class="f">text/to_int!</span> word <span class="o">.&gt;</span> (n <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"parsed <span class="i">{n}</span>"</span>)</code></pre>
-  <div class="code-output">
-    <div class="code-panel-title">kanso run parse_fail.kso</div>
-    <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the entry: ""seven" is not an integer"
-  born in the entry at parse_fail.kso:5</code></pre>
   </div>
 </div>
 
@@ -232,10 +210,6 @@ slice ans</code></pre>
   </div>
 </div>
 
-<h3 id="b-slice-bang"><code>text/slice!</code></h3>
-<p class="builtin-sig"><code>text/slice! (string | list) int int → (string | list) effect</code></p>
-<p>the caller insisting the range is inside the value. the same slice, answered in a box: <code>.&gt;</code> opens it, and a range that leaves the value is a failure inside it, <code>slice! takes a range inside the value</code>, rather than a <code>none</code>. an inverted range is still the empty result. it is the choice <code>math/round!</code> makes over a float with no integer. handed straight to <code>text/utf8</code>, <code>text/append</code>, <code>text/to_int</code> or <code>text/to_float</code> with <code>.&gt;</code>, the range is read where it lies and no slice is built, when the value and both positions are names, integers or arithmetic on them.</p>
-
 <h3 id="b-starts_with"><code>text/starts_with?</code></h3>
 <p class="builtin-sig"><code>text/starts_with? string string → bool</code></p>
 <p>whether the first string begins with the second—<code>starts_with? "kanso" "kan"</code> is <code>true</code>. every string begins with the empty string, and a prefix longer than the string never matches.</p>
@@ -250,7 +224,7 @@ slice ans</code></pre>
 
 <h3 id="b-at"><code>xs[k]</code></h3>
 <p class="builtin-sig"><code>(list | string | map)[index] → value | none</code></p>
-<p>indexing. a list or string is indexed by a 1-based position; a map is indexed by its key. a missing position or absent key returns <code>none</code>—a dispatchable value, not an exception—so the caller decides what "not there" means. the strict form <code>xs[i]!</code> answers an effect, <code>&lt;t&gt;effect</code>, for the position that must be there: <code>.&gt;</code> opens it, and a miss is the failure inside it. there is no bare function spelling; the subscript is the surface.</p>
+<p>indexing. a list or string is indexed by a 1-based position; a map is indexed by its key. a missing position or absent key returns <code>none</code>—a dispatchable value, not an exception—so the caller decides what "not there" means. there is no bare function spelling; the subscript is the surface.</p>
 
 <h3 id="b-concat"><code>list/concat</code></h3>
 <p class="builtin-sig"><code>list/concat list list → list</code></p>
@@ -529,7 +503,7 @@ zero non-positive</code></pre>
 
 <h3 id="b-args"><code>os/args</code> <span class="desc-tag">description</span></h3>
 <p class="builtin-sig"><code>os/args → io (yields string[])</code></p>
-<p>yields the command-line arguments—everything after <code>--</code> on the invocation—as a list of strings. the list exists only at execution time, so an index past its end is answered the way every absent index is: with <code>none</code>, a value the caller dispatches on. <code>told</code> has an arm for it, and without that arm the program does not compile. reach for <code>xs[i]!</code> when the position must be there and its absence should end the run.</p>
+<p>yields the command-line arguments—everything after <code>--</code> on the invocation—as a list of strings. the list exists only at execution time, so an index past its end is answered the way every absent index is: with <code>none</code>, a value the caller dispatches on. <code>told</code> has an arm for it, and without that arm the program does not compile.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">argv.kso</div>
@@ -578,7 +552,7 @@ zero non-positive</code></pre>
     <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the entry: wrap_err/config_bad "app.conf"
   born in relabel at wrap_err.kso:10
   caused by: "invalid utf-8"
-  born in text/utf8 at std/text/text.kso:119</code></pre>
+  born in text/utf8 at std/text/text.kso:93</code></pre>
   </div>
 </div>
 
@@ -779,6 +753,6 @@ dee is done</code></pre>
 <ol>
 <li>write a program that reads a file of numbers, one per line, and prints their sum. you will need <code>os/read_file</code>, <code>text/chars</code> or a split, <code>text/to_int</code>, and <code>list/sum</code>—decide how a non-numeric line should behave, and make that behavior visible in the output.</li>
 <li>using only <code>text/bytes</code>, <code>text/find2</code>, and <code>text/slice</code>, split a string on its first comma into a "before" and an "after". confirm with <code>--plan</code> that no i/o happens until you print the two halves.</li>
-<li>the lenient subscript <code>xs[i]</code> answers a missing index with <code>none</code> while the strict form <code>xs[i]!</code> answers a box whose failure is the miss. write one small program that shows both on the same out-of-range access, and explain in a comment which you would choose for a lookup that is <em>expected</em> to miss.</li>
+<li><code>xs[i]</code> answers a missing index with <code>none</code>. write one small program that prints a list's third element or the words "only two", then take its <code>none</code> arm out and read what <code>kanso check</code> says about the call.</li>
 <li>write a two-overload <code>label</code> function—one arm matching <code>none</code>, one matching a value—and drive it from a <code>math/random</code> roll that indexes into a short list. run it a few times and note that the roll is the same each run.</li>
 </ol>

@@ -1,2 +1,8 @@
+fn listed none dish
+  err "{dish} is not on the menu"
+
+fn listed price _
+  price
+
 menu = { "dango":350 "taiyaki":500 }
-menu["pocky"]! .> (yen -> print "pocky: {yen}")
+print "pocky: {listed menu["pocky"] "pocky"} yen"

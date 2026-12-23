@@ -108,7 +108,6 @@ pub enum Expr {
     Index {
         base: Box<Expr>,
         index: Box<Expr>,
-        strict: bool,
         span: Span,
     },
     Lambda {

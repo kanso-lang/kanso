@@ -1,0 +1,7 @@
+# `!` marked a function that failed where its plain twin answered an outcome.
+# There is no failure left for it to name (#2570), so a name ends in a letter,
+# a digit, an underscore or the `?` of a predicate.
+fn shout! x
+  "{x}!"
+
+pub play = print (shout! "hi")

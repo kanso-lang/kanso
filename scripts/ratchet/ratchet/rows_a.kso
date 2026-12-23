@@ -130,19 +130,6 @@ hand_box = row
   (breaking "the_hand_built_box_answers_its_value_bare")
   release
 
-# `xs[i]!` answers a box, the element or the missing-index err bubbling
-# through it, and the words are what open it (ruled 2026-09-16, reversing
-# the same morning's reading). The site walk refuses the box at an operator,
-# a field read and a builtin the way it refuses any other effect there; this
-# row is the arm of `yields_box` that says a strict index is one.
-bang_box = row
-  "a strict index the words cannot open"
-  true
-  "cargo test --release --test golden error_corpus"
-  "specs (unit, golden, differential)"
-  (breaking "a_strict_index_the_words_cannot_open")
-  release
-
 # The plain read is the element or a none, and the bound written where the
 # read is discharges the none: a guard returning before an out-of-range read
 # leaves the element as the only answer. Two rows because the prover has two

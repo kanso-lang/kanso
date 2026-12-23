@@ -1,2 +1,2 @@
 ages = { "clay":47 }
-ages["nobody"]! .> (age -> print "{age}")
+print "{ages["nobody"]}"

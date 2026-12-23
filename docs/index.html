@@ -296,7 +296,7 @@ doubled: [60 20 40]
 no ninth price</code></pre>
           </div>
         </div>
-        <p>the list functions live in <code>std/list</code> and are called by their module's name. <code>list/map</code> answers a recipe that runs when something consumes it, and <code>list/to_list</code> is the consumer that makes it a list. an index past the end is not a crash: <code>prices[9]</code> answers <code>none</code>, and a <code>describe</code> arm takes it. a program that knows the element is there writes <code>prices[9]!</code>, and a miss is then a failure that reaches the top with where it was born. indexing starts at 1.</p>
+        <p>the list functions live in <code>std/list</code> and are called by their module's name. <code>list/map</code> answers a recipe that runs when something consumes it, and <code>list/to_list</code> is the consumer that makes it a list. an index past the end is not a crash: <code>prices[9]</code> answers <code>none</code>, and a <code>describe</code> arm takes it. indexing starts at 1.</p>
       </div>
 
       <div class="showcase-cell">

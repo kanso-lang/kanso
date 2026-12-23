@@ -18,7 +18,6 @@ __pycache__/
 docs/book/samples/ch05/order.txt
 HN_DRAFT.md
 /imports
-/index_missing
 /main
 bench/naive_json/Cargo.lock
 

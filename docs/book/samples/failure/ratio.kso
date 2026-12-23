@@ -1,4 +1,12 @@
 import "std/text"
 
-word = text/trim " many "
-text/to_int! word .> (ratio -> print "ratio: {ratio}")
+fn ratio_of word
+  whole (text/to_int word) word
+
+fn whole none word
+  err "{word} is not a whole number"
+
+fn whole n _
+  n
+
+print "ratio: {ratio_of "many"}"

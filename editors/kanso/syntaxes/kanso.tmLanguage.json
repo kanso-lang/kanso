@@ -63,9 +63,6 @@
       "include": "#wildcard"
     },
     {
-      "include": "#strict-index"
-    },
-    {
       "include": "#upcast"
     },
     {
@@ -106,7 +103,7 @@
       }
     },
     "fn-declaration": {
-      "match": "^(pub\\s+)?(fn)\\s+([a-z_][a-z0-9_]*(?:/[a-z_][a-z0-9_]*)*[!?]?)",
+      "match": "^(pub\\s+)?(fn)\\s+([a-z_][a-z0-9_]*(?:/[a-z_][a-z0-9_]*)*\\??)",
       "captures": {
         "1": {
           "name": "storage.modifier.pub.kanso"
@@ -137,7 +134,7 @@
       }
     },
     "constant-declaration": {
-      "match": "^(pub\\s+)?([a-z_][a-z0-9_]*[!?]?)(?=\\s*=\\s)",
+      "match": "^(pub\\s+)?([a-z_][a-z0-9_]*\\??)(?=\\s*=\\s)",
       "captures": {
         "1": {
           "name": "storage.modifier.pub.kanso"
@@ -192,7 +189,7 @@
       "name": "constant.language.kanso"
     },
     "qualified": {
-      "match": "\\b[a-z_][a-z0-9_]*/[a-z_][a-z0-9_]*(?:/[a-z_][a-z0-9_]*)*[!?]?",
+      "match": "\\b[a-z_][a-z0-9_]*/[a-z_][a-z0-9_]*(?:/[a-z_][a-z0-9_]*)*\\??",
       "name": "support.function.qualified.kanso"
     },
     "builtin": {
@@ -204,16 +201,12 @@
       "name": "entity.name.type.kanso"
     },
     "sigil-name": {
-      "match": "\\b[a-z_][a-z0-9_]*[!?]",
+      "match": "\\b[a-z_][a-z0-9_]*\\?",
       "name": "entity.name.function.sigil.kanso"
     },
     "wildcard": {
       "match": "\\b_\\b",
       "name": "variable.language.wildcard.kanso"
-    },
-    "strict-index": {
-      "match": "(?<=\\])!",
-      "name": "keyword.operator.strict-index.kanso"
     },
     "operator": {
       "patterns": [

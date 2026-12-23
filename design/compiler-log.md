@@ -20,25 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-18 — the runner image is pinned to ubuntu-24.04
-
-The cost-goldens job on kanso#2503, two sentences of page prose, refused every
-row: `ubuntu-latest` now resolves to ubuntu-26.04 (image 20261111.196.1),
-with glibc 2.43-2ubuntu2.7 and clang 19.1.7 where every measured-on line names
-glibc 2.39-0ubuntu8.12 and clang 19.1.1. Every Linux job on that run and on
-kanso#2504 landed on 26.04. A new release of the OS moves the dynamic loader,
-libc's string routines and the C compiler together, so taking its rows would
-credit the compiler with the image's work.
-
-The image is outside state, and it is now fixed the way rustc was on
-2026-10-04: every Linux job in every workflow names `ubuntu-24.04`, the
-release matrix included, and `tests/the_runner_image_is_pinned.rs` refuses a
-`runs-on:` or matrix `os:` that names another Ubuntu label. The spec fails on
-`ubuntu-latest` in either place. No row is re-measured and the floor does not
-move. The goldens were measured on 24.04, and the patch updates that image
-still takes are re-sat as on 2026-11-12. Moving to 26.04 is a pull request of
-its own that moves every `runs-on` and re-sits every row on the new image.
-
 ## 2026-11-18 — the work and codegen rows count from libc's entry
 
 With the image pinned, the cost goldens still refused on two pull requests
@@ -1362,3 +1343,46 @@ that raised one. The fixtures for the chain words read `text/to_bytes`, which
 still raises. The book's json chapter, its unicode sample and two of appendix
 D's recipes are rewritten, and the playground's sample with them. kq, vse
 and kanso-json needed nothing, and senro was moved in #209.
+
+## 2026-12-23 — no name takes a `!`
+
+The last three forms are gone, as #2570 asks: `xs[i]!`, `text/to_int!` and
+`text/slice!`. The ruling names every `!` in the library, and left open what
+becomes of one a program writes for itself. The committee's reading, on
+#2570: **a `!` ends no name.** It said that a function might end the program
+through the error channel, and with the channel going there is nothing for it
+to say. Leaving it legal as decoration would keep a convention nobody can
+check.
+
+The lexer refuses it in two places, and each refusal says what to write
+instead. After a name: "a name takes no `!`: `to_int` answers what went wrong
+as a value, and an arm takes it". After a subscript: "an index takes no `!`: a
+read that finds nothing answers `none`, and an arm takes it". `n!=4` is still
+a comparison. `errors/a_name_takes_no_bang`, `errors/an_index_takes_no_bang`
+and `errors/a_call_takes_no_bang` hold them.
+
+**What the compiler lost.** `xs[i]!` was an index with a flag, and the flag
+reached the parser, inference, the checker, the three engines and the runtime.
+`text/slice!` had a pass of its own from #1943, which took apart the slice and
+the box when the answer went straight into `to_int` or `utf8`. Its benchmark,
+`insist`, reads the same three ranges with `text/slice` and an arm for the
+range past the end. Built alone, 5,000 laps cost 8,881,862 instructions before
+and 5,066,935 now, against 349,884 for an empty program, so nothing replaces
+the pass. The emitter's own fusion of a conversion written directly over a
+slice is untouched.
+
+The fixtures that used a `!` as a handy failure use another. The ones about
+the form itself are deleted, and three ratchet mutations with them. A golden
+row the welfare script cannot find is named and exits 2, where it was a
+failure at the endpoint. The book's samples say in an arm what they insisted
+on before. The failure chapter keeps its shape until `err` goes, when it is
+rewritten.
+
+kanso-json had a `decode!` too. Its `decode` answers a `parse_failure` as
+`std/json`'s does (kanso-json#33), and v0.2.0 is the release that compiles
+here. kq, vse, senro and shirabe used none of this.
+
+A test file can name a library function bare and cannot name its type bare in
+an annotation, and a hako whose directory has a hyphen has no other spelling
+for it. A pattern that takes the type apart works, and that is what
+kanso-json's tests use. The gap is filed as #2592.

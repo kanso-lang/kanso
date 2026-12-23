@@ -5,9 +5,15 @@ fn announce (file_not_found path)
   print "{path} is not there"
 
 fn announce text
-  major_of text .> (n -> print "major version {n}")
+  print "major version {major_of text}"
 
 fn major_of text
-  text/to_int! text
+  whole (text/to_int text) text
+
+fn whole none text
+  err "{text} is not a whole number"
+
+fn whole n _
+  n
 
 os/read_file "." .> announce

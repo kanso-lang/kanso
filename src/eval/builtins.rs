@@ -1647,8 +1647,7 @@ impl<'a> Interp<'a> {
                     true => None,
                     false => text.parse::<BigInt>().ok(),
                 };
-                // text that is not a number answers none, and `to_int!` is
-                // the insisting form (#2087)
+                // text that is not a number answers none (#2087)
                 Ok(match parsed {
                     Some(n) => Value::int(n),
                     None => Value::NoneV,

@@ -1,2 +1,2 @@
-error[endpoint]: unhandled err reached the entry: ""many" is not an integer"
-  born in the entry at ratio.kso:4
+error[endpoint]: unhandled err reached the entry: "many is not a whole number"
+  born in whole at ratio.kso:7

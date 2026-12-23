@@ -152,9 +152,7 @@ fn walk_body<'a>(body: &'a [Stmt], tail: bool, found: &mut impl FnMut(&'a str, u
 /// Every call by name under `e`, with whether it is in tail position, read
 /// the way the emitter's `emit_tail` reads it: a branch of an `if`, a
 /// guard's early answer and the body after it, and the body of a one-name
-/// lambda a value is piped into all keep tail position. A call of an
-/// insisting form never does, since it is called so that its answer can be
-/// pointed at the line. A lambda's body anywhere else runs somewhere else,
+/// lambda a value is piped into all keep tail position. A lambda's body anywhere else runs somewhere else,
 /// so nothing in it is.
 fn walk<'a>(e: &'a Expr, tail: bool, found: &mut impl FnMut(&'a str, usize, Span, bool)) {
     match e {
@@ -177,7 +175,7 @@ fn walk<'a>(e: &'a Expr, tail: bool, found: &mut impl FnMut(&'a str, usize, Span
                 walk(&args[2], tail, found);
             }
             Expr::Ident(name, _, _) => {
-                found(name.as_str(), args.len(), *span, tail && !name.ends_with('!'));
+                found(name.as_str(), args.len(), *span, tail);
                 for a in args {
                     walk(a, false, found);
                 }

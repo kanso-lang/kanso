@@ -1439,7 +1439,6 @@ fn ends_an_atom(tok: &Tok) -> bool {
             | Tok::RGroup
             | Tok::RBracket
             | Tok::RBrace
-            | Tok::Bang
     )
 }
 
@@ -2231,11 +2230,7 @@ impl<'a> P<'a> {
                 }
                 _ => return Err(self.err("expected `]`".to_string())),
             }
-            let strict = matches!(self.peek(), Some(Tok::Bang));
-            if strict {
-                self.pos += 1;
-            }
-            expr = Expr::Index { base: Box::new(expr), index: Box::new(index), strict, span };
+            expr = Expr::Index { base: Box::new(expr), index: Box::new(index), span };
         }
     }
 

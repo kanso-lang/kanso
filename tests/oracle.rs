@@ -481,7 +481,7 @@ fn interpreter_traces_the_trace_demo_err_to_where_it_was_born() {
     assert_eq!(
         said,
         "error[endpoint]: unhandled err reached the executor: \"no dot in version text\"\n  \
-         born in version/dot_check at examples/trace_demo/version.kso:20\n"
+         born in version/dot_check at examples/trace_demo/version.kso:23\n"
     );
     assert_eq!(run.status, 1);
 }

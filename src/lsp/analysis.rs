@@ -156,7 +156,7 @@ fn word_width(source: &str, line: u32, col: u32) -> u32 {
 }
 
 fn is_word(c: char) -> bool {
-    c.is_alphanumeric() || matches!(c, '_' | '/' | '!' | '?')
+    c.is_alphanumeric() || matches!(c, '_' | '/' | '?')
 }
 
 /// What a parameter accepts, as a tag set and, when records are among the

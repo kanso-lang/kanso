@@ -631,21 +631,13 @@ KValue k_call_decided(KValue f, KValue a) {
    the value channel and lets a failure past untouched; `rescue` (dtag 29)
    reads the failure channel and lets a value past. The interpreter's
    `worded_step` is the oracle for both. */
-static __attribute__((noinline, cold)) KValue k_insisted_step(KValue failure, KValue site);
-
-/* Inlined into the two chain walks (k_exec, k_step), as it was before the
-   insisting branch made it big enough for the inliner to decline: out of
-   line it cost deepbench 2%. */
+/* Inlined into the two chain walks (k_exec, k_step): out of line it cost
+   deepbench 2%. */
 static inline __attribute__((always_inline)) KValue k_worded_step(long long dtag, KValue yielded,
                                                                  KValue callee) {
     int failed = !k_not_failure(yielded);
     if (dtag == 29) {
-        if (!failed) return yielded;
-        /* an insisting form's step holds its site where a rescue holds its
-           function, so it builds no closure (k_b_insisted). The branch is
-           kept out of line: every chain step passes through here. */
-        if (__builtin_expect(callee.tag == K_INT, 0)) return k_insisted_step(yielded, callee);
-        return k_call_decided(callee, yielded);
+        return failed ? k_call_decided(callee, yielded) : yielded;
     }
     return failed ? yielded : k_call_decided(callee, yielded);
 }
@@ -718,38 +710,6 @@ KValue k_b_rescue(KValue subject, KValue callback, const char* origin) {
 
 KValue k_b_annotate(KValue subject, KValue callback, const char* origin) {
     return k_sited_word(subject, callback, origin, k_annotate_wrap);
-}
-
-/* An insisting form names its caller's line (ruled on #1975). A failure the
-   form's own package raised is pointed at the call that insisted: the trace
-   line moves and the package stays, so an arm asking who raised it hears the
-   same answer. `site` is the literal "<form's package>\0<caller> at
-   <file>:<line>\0". A box carries the site as a rescue step's callee, and
-   k_worded_step hands it the failure once the box has run. */
-static KValue k_insisted_err(KValue failure, const char* site) {
-    if (failure.tag != K_ERR) return failure;
-    KErrBox* old = k_err_box(failure);
-    if (!old->hako || strcmp(old->hako, site) != 0) return failure;
-    KErrBox* box = k_err_box_new(old->reason, site + strlen(site) + 1, old->hako, old->hops,
-                                 old->cause, old->merged);
-    KValue v; v.tag = K_ERR; v.payload = k_ptr(box); return v;
-}
-
-static __attribute__((noinline, cold)) KValue k_insisted_step(KValue failure, KValue site) {
-    return k_insisted_err(failure, (const char*)(intptr_t)site.payload);
-}
-
-KValue k_b_insisted(KValue answer, const char* site) {
-    if (answer.tag != K_DESC) return k_insisted_err(answer, site);
-    /* a box that has already settled, as `effect` builds one, is decided
-       here: its value passes, and its failure is pointed now */
-    KDesc* d = k_as_desc(answer);
-    if (d->dtag == 31) {
-        if (k_not_failure(d->x)) return answer;
-        return k_settled(k_insisted_err(d->x, site));
-    }
-    KValue s; s.tag = K_INT; s.payload = (long long)(intptr_t)site;
-    return k_mkdesc(29, answer, s);
 }
 
 /* The work-ahead pool (#1856): the compiler defines it. At the first park it

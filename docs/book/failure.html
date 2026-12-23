@@ -13,18 +13,26 @@ extra_css: /book/book.css
   <div class="code-panel-title">ratio.kso</div>
   <pre><code><span class="k">import</span> <span class="s">"std/text"</span>
 
-word <span class="o">=</span> <span class="f">text/trim</span> <span class="s">" many "</span>
-<span class="f">text/to_int!</span> word <span class="o">.&gt;</span> (ratio <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"ratio: <span class="i">{ratio}</span>"</span>)</code></pre>
+<span class="k">fn</span> <span class="f">ratio_of</span> word
+  <span class="f">whole</span> (<span class="f">text/to_int</span> word) word
+
+<span class="k">fn</span> <span class="f">whole</span> none word
+  <span class="f">err</span> <span class="s">"<span class="i">{word}</span> is not a whole number"</span>
+
+<span class="k">fn</span> <span class="f">whole</span> n _
+  <span class="f">n</span>
+
+<span class="f">print</span> <span class="s">"ratio: <span class="i">{ratio_of </span>"</span>many<span class="s">"}"</span></code></pre>
   <div class="code-output">
-    <div class="code-panel-title">kanso run ratio.kso</div>
-    <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the entry: ""many" is not an integer"
-  born in the entry at ratio.kso:4</code></pre>
+    <div class="code-panel-title">kanso play ratio.kso</div>
+    <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the entry: "many is not a whole number"
+  born in whole at ratio.kso:7</code></pre>
   </div>
 </div>
 
-<p>the program did not crash. <code>to_int!</code> is the conversion for a caller who insists the text is a number. it could not read "many" as one, so it answered a failure. the failure went past the <code>.&gt;</code> step without running it and reached the top of the program, where the <em>endpoint rule</em> applies: an err that reaches the top of the program is reported as an error. nothing was thrown and no stack was unwound. the second line of the report is carried by the err itself: its birthplace, the line that asked for the number.</p>
+<p>the program did not crash. <code>ratio_of</code> could not read "many" as a number, so <code>whole</code> answered a failure with <code>err</code>. the failure went past the <code>print</code> without running it and reached the top of the program, where the endpoint rule applies: an <code>err</code> that reaches the top of the program is reported as an error. nothing was thrown and no stack was unwound. the second line of the report is carried by the err itself: its birthplace, the function and line that made it.</p>
 
-<p>drop the <code>!</code> and the same conversion asks instead of insisting. <code>text/to_int</code> answers <code>none</code> for text that is not a number, and the program prints what it got:</p>
+<p>the conversion itself did not fail. <code>text/to_int</code> answers <code>none</code> for text that is not a number, and <code>ratio.kso</code> chose to make a failure of it. a program can print what it got instead:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">asked.kso</div>
@@ -39,7 +47,7 @@ ratio <span class="o">=</span> <span class="f">text/to_int</span> word
   </div>
 </div>
 
-<p>every conversion in the standard library that can refuse comes in this pair. the plain form answers an outcome for the caller to handle, and the <code>!</code> form answers a failure for nobody to handle. we come back to <code>none</code> below.</p>
+<p>every conversion in the standard library that can refuse does it this way: it answers an outcome, and the caller decides what the outcome means. we come back to <code>none</code> below.</p>
 
 <h2>the railway</h2>
 
@@ -184,22 +192,7 @@ flan <span class="o">=</span> <span class="f">price</span> board <span class="s"
 
 <h2>none is for asking</h2>
 
-<p>the standard library is consistent about where you meet <code>none</code>. indexing with the sigil, <code>xs[i]!</code>, is <em>strict</em>: it means "i know this element exists." the read answers an effect, a box holding the element, and <code>.&gt;</code> opens it. a miss is a broken promise, a failure that reaches the top through the box:</p>
-
-<div class="code-panel">
-  <div class="code-panel-title">ninth.kso</div>
-  <pre><code>flavors <span class="o">=</span> [<span class="s">"matcha"</span> <span class="s">"ube"</span> <span class="s">"hojicha"</span>]
-flavors[<span class="n">9</span>]! <span class="o">.&gt;</span> (f <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"ninth: <span class="i">{f}</span>"</span>)</code></pre>
-  <div class="code-output">
-    <div class="code-panel-title">kanso run ninth.kso</div>
-    <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the entry: "missing index 9"
-  born in the entry at ninth.kso:2</code></pre>
-  </div>
-</div>
-
-<p>(indexing is 1-based, everywhere, no exceptions. the first flavor is <code>flavors[1]</code>. we are at peace with this.)</p>
-
-<p>when absence is <em>expected</em>—you're asking, not promising—drop the sigil: plain <code>xs[i]</code> returns <code>none</code> on a miss. and <code>none</code>, unlike <code>err</code>, is a shape dispatch fully understands. it sits on the marker rung of the specificity ladder, so handling absence is one more arm, written like any other:</p>
+<p>you meet <code>none</code> most often as the answer to a read. <code>xs[i]</code> answers the element, or <code>none</code> when there is no element at that position. (indexing is 1-based, everywhere, no exceptions. the first flavor is <code>flavors[1]</code>. we are at peace with this.) and <code>none</code>, unlike <code>err</code>, is a shape dispatch fully understands. it sits on the marker rung of the specificity ladder, so handling absence is one more arm, written like any other:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">fourth.kso</div>
@@ -220,7 +213,7 @@ no fourth flavor</code></pre>
   </div>
 </div>
 
-<p>the same pair of tools covers maps—literal syntax <code>{ "dango":350 }</code>, strict lookup with <code>m[k]!</code>, polite lookup with plain <code>m[k]</code>:</p>
+<p>a map reads the same way. the literal syntax is <code>{ "dango":350 }</code>, and <code>m[k]</code> answers the value under the key or <code>none</code>:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">menu.kso</div>
@@ -251,24 +244,30 @@ third <span class="o">=</span> flavors[<span class="n">3</span>]
   </div>
 </div>
 
-<p>the plain subscript asked a question, nothing answered it, and the output shows that: <code>&lt;none&gt;</code> is absence printed where a value should be. (a <code>none</code> that is the program's <em>final value</em>, rather than part of a string, still trips the endpoint rule; appendix a has that diagnostic.) so both kinds of value show up. the difference is that an arm can claim a <code>none</code> and no arm can claim an <code>err</code>. asking for something you might not get leaves two honest endings: an arm that claims the <code>none</code>, or a <code>&lt;none&gt;</code> in the output.</p>
+<p>the read found nothing, nothing claimed the answer, and the output shows that: <code>&lt;none&gt;</code> is absence printed where a value should be. (a <code>none</code> that is the program's final value, rather than part of a string, still trips the endpoint rule; appendix a has that diagnostic.) so both kinds of value show up. the difference is that an arm can claim a <code>none</code> and no arm can claim an <code>err</code>.</p>
 
 <h2>access is a decision</h2>
 
-<p>so the same missing key can be a failure that rises or a <code>none</code> you dispatch on, and you choose at each call site with one character. <code>xs[i]!</code> states an invariant: this key exists, and if it does not, that is a bug, so fail here. <code>xs[i]</code> asks a question: this may be absent, and my code handles absence. you cannot assume by accident, and you cannot cope by accident:</p>
+<p>so the same missing key can be a value you dispatch on or a failure that rises, and the arm that takes the <code>none</code> is where you choose. <code>menu.kso</code> answered with text and carried on. an arm that answers an <code>err</code> says the key had to be there:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">pocky.kso</div>
-  <pre><code>menu <span class="o">=</span> { <span class="s">"dango"</span>:<span class="n">350</span> <span class="s">"taiyaki"</span>:<span class="n">500</span> }
-menu[<span class="s">"pocky"</span>]! <span class="o">.&gt;</span> (yen <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"pocky: <span class="i">{yen}</span>"</span>)</code></pre>
+  <pre><code><span class="k">fn</span> <span class="f">listed</span> none dish
+  <span class="f">err</span> <span class="s">"<span class="i">{dish}</span> is not on the menu"</span>
+
+<span class="k">fn</span> <span class="f">listed</span> price _
+  <span class="f">price</span>
+
+menu <span class="o">=</span> { <span class="s">"dango"</span>:<span class="n">350</span> <span class="s">"taiyaki"</span>:<span class="n">500</span> }
+<span class="f">print</span> <span class="s">"pocky: <span class="i">{listed menu[</span>"</span>pocky<span class="s">"] "</span>pocky<span class="s">"} yen"</span></code></pre>
   <div class="code-output">
-    <div class="code-panel-title">kanso run pocky.kso</div>
-    <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the entry: "missing index "pocky""
-  born in the entry at pocky.kso:2</code></pre>
+    <div class="code-panel-title">kanso play pocky.kso</div>
+    <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the entry: "pocky is not on the menu"
+  born in listed at pocky.kso:2</code></pre>
   </div>
 </div>
 
-<p>same map, same missing key as <code>menu.kso</code>, but this call site claimed pocky was on the menu, so the miss is a broken promise and the report says so. what other languages leave to comments and code review is written in the call.</p>
+<p>same map, same missing key as <code>menu.kso</code>, but this program had promised pocky was on the menu, so the miss is a broken promise and the report says so. what other languages leave to comments and code review is written in the arm.</p>
 
 <p>the reasoning behind this is "you aren't gonna need it", applied to errors: by default, do not handle a failure. a handler for a failure that never happens is code paid for up front against something that may never come. so kanso's default is to assume, let the err rise with its report, and add handling one call site at a time when a real failure shows it is needed. the endpoint rule makes sure an unplanned failure is reported loudly the day it happens.</p>
 
@@ -348,10 +347,16 @@ not a flag</code></pre>
   <span class="f">print</span> <span class="s">"<span class="i">{path}</span> is not there"</span>
 
 <span class="k">fn</span> <span class="f">announce</span> text
-  <span class="f">major_of</span> text <span class="o">.&gt;</span> (n <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"major version <span class="i">{n}</span>"</span>)
+  <span class="f">print</span> <span class="s">"major version <span class="i">{major_of text}</span>"</span>
 
 <span class="k">fn</span> <span class="f">major_of</span> text
-  <span class="f">text/to_int!</span> text
+  <span class="f">whole</span> (<span class="f">text/to_int</span> text) text
+
+<span class="k">fn</span> <span class="f">whole</span> none text
+  <span class="f">err</span> <span class="s">"<span class="i">{text}</span> is not a whole number"</span>
+
+<span class="k">fn</span> <span class="f">whole</span> n _
+  <span class="f">n</span>
 
 <span class="f">os/read_file</span> <span class="s">"version.txt"</span> <span class="o">.&gt;</span> <span class="f">announce</span></code></pre>
   <div class="code-output">
@@ -371,16 +376,22 @@ not a flag</code></pre>
   <span class="f">print</span> <span class="s">"<span class="i">{path}</span> is not there"</span>
 
 <span class="k">fn</span> <span class="f">announce</span> text
-  <span class="f">major_of</span> text <span class="o">.&gt;</span> (n <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"major version <span class="i">{n}</span>"</span>)
+  <span class="f">print</span> <span class="s">"major version <span class="i">{major_of text}</span>"</span>
 
 <span class="k">fn</span> <span class="f">major_of</span> text
-  <span class="f">text/to_int!</span> text
+  <span class="f">whole</span> (<span class="f">text/to_int</span> text) text
+
+<span class="k">fn</span> <span class="f">whole</span> none text
+  <span class="f">err</span> <span class="s">"<span class="i">{text}</span> is not a whole number"</span>
+
+<span class="k">fn</span> <span class="f">whole</span> n _
+  <span class="f">n</span>
 
 <span class="f">os/read_file</span> <span class="s">"garbage.txt"</span> <span class="o">.&gt;</span> <span class="f">announce</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play garbage.kso</div>
-    <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the executor: ""seven point four" is not an integer"
-  born in major_of at garbage.kso:11</code></pre>
+    <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the executor: "seven point four is not a whole number"
+  born in whole at garbage.kso:14</code></pre>
   </div>
 </div>
 
@@ -395,10 +406,16 @@ not a flag</code></pre>
   <span class="f">print</span> <span class="s">"<span class="i">{path}</span> is not there"</span>
 
 <span class="k">fn</span> <span class="f">announce</span> text
-  <span class="f">major_of</span> text <span class="o">.&gt;</span> (n <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"major version <span class="i">{n}</span>"</span>)
+  <span class="f">print</span> <span class="s">"major version <span class="i">{major_of text}</span>"</span>
 
 <span class="k">fn</span> <span class="f">major_of</span> text
-  <span class="f">text/to_int!</span> text
+  <span class="f">whole</span> (<span class="f">text/to_int</span> text) text
+
+<span class="k">fn</span> <span class="f">whole</span> none text
+  <span class="f">err</span> <span class="s">"<span class="i">{text}</span> is not a whole number"</span>
+
+<span class="k">fn</span> <span class="f">whole</span> n _
+  <span class="f">n</span>
 
 <span class="f">os/read_file</span> <span class="s">"."</span> <span class="o">.&gt;</span> <span class="f">announce</span></code></pre>
   <div class="code-output">
@@ -407,7 +424,7 @@ not a flag</code></pre>
   </div>
 </div>
 
-<p>two failures from the same program shape. the first report names the line its err was born on, and the second has no line to name, because the read failed out in the runtime. neither report says which kind of failure it is, and the kinds differ. the garbage failure is a <strong>wrong</strong>: <code>text/to_int!</code>, called from <code>major_of</code>, turned a value into a verdict in pure code. <code>to_int! "seven point four"</code> <strong>equals</strong> that err the way <code>2 + 2</code> equals <code>4</code>, and running it again computes the same err at the same line, every time. the directory failure is a <strong>not-yet</strong>: an io that could not complete, out in the world. no line of your code is wrong, and that path may name a file by the next attempt. to tell them apart, ask whether the step that failed touched the world.</p>
+<p>two failures from the same program shape. the first report names the line its err was born on, and the second has no line to name, because the read failed out in the runtime. neither report says which kind of failure it is, and the kinds differ. the garbage failure is a <strong>wrong</strong>: <code>whole</code>, called from <code>major_of</code>, turned a value into a verdict in pure code. <code>major_of "seven point four"</code> <strong>equals</strong> that err the way <code>2 + 2</code> equals <code>4</code>, and running it again computes the same err at the same line, every time. the directory failure is a <strong>not-yet</strong>: an io that could not complete, out in the world. no line of your code is wrong, and that path may name a file by the next attempt. to tell them apart, ask whether the step that failed touched the world.</p>
 
 <p>a common objection: the garbage <em>came from a file</em>, and files can change, so isn't that failure contingent too? follow it step by step. the read <strong>succeeded</strong>: it delivered <code>seven point four</code> intact, which is why execution reached <code>major_of</code>. the parse then failed in code that never touched the disk. a failure's kind is fixed by where it is <em>born</em>. the part that can change is one step upstream, at the read, and reading again is a new event, not a retry of the parse. that is why retrying belongs at the edge of the program: retrying a not-yet asks the world a question it may answer differently, and retrying a wrong asks the same arithmetic to come out different. the runtime already marks every err with where it was born, which is what a retry vocabulary for effects will rest on.</p>
 
@@ -419,13 +436,20 @@ not a flag</code></pre>
   <div class="code-panel-title">teas.kso</div>
   <pre><code><span class="k">import</span> <span class="s">"std/text"</span>
 
-sencha <span class="o">=</span> <span class="f">text/trim</span> <span class="s">" one "</span>
-hojicha <span class="o">=</span> <span class="f">text/trim</span> <span class="s">" two "</span>
-<span class="f">text/to_int!</span> sencha <span class="o">.&gt;</span> (n <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"sencha: <span class="i">{n}</span> steeps left"</span>)
-<span class="f">text/to_int!</span> hojicha <span class="o">.&gt;</span> (n <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"hojicha: <span class="i">{n}</span> steeps left"</span>)</code></pre>
+<span class="k">fn</span> <span class="f">steeps</span> word
+  <span class="f">whole</span> (<span class="f">text/to_int</span> word) word
+
+<span class="k">fn</span> <span class="f">whole</span> none word
+  <span class="f">err</span> <span class="s">"<span class="i">{word}</span> is not a whole number"</span>
+
+<span class="k">fn</span> <span class="f">whole</span> n _
+  <span class="f">n</span>
+
+<span class="f">print</span> <span class="s">"sencha: <span class="i">{steeps </span>"</span>one<span class="s">"} steeps left"</span>
+<span class="f">print</span> <span class="s">"hojicha: <span class="i">{steeps </span>"</span>two<span class="s">"} steeps left"</span></code></pre>
   <div class="code-output">
-    <div class="code-panel-title">kanso run teas.kso</div>
-    <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the entry: [""one" is not an integer" ""two" is not an integer"]</code></pre>
+    <div class="code-panel-title">kanso play teas.kso</div>
+    <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the entry: ["one is not a whole number" "two is not a whole number"]</code></pre>
   </div>
 </div>
 
@@ -435,14 +459,21 @@ hojicha <span class="o">=</span> <span class="f">text/trim</span> <span class="s
   <div class="code-panel-title">seq.kso</div>
   <pre><code><span class="k">import</span> <span class="s">"std/text"</span>
 
-sencha <span class="o">=</span> <span class="f">text/trim</span> <span class="s">" one "</span>
-hojicha <span class="o">=</span> <span class="f">text/trim</span> <span class="s">" two "</span>
-<span class="f">text/to_int!</span> sencha <span class="o">.&gt;</span> (n <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"sencha: <span class="i">{n}</span> steeps left"</span>)
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">text/to_int!</span> hojicha <span class="o">.&gt;</span> (n <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"hojicha: <span class="i">{n}</span> steeps left"</span>))</code></pre>
+<span class="k">fn</span> <span class="f">steeps</span> word
+  <span class="f">whole</span> (<span class="f">text/to_int</span> word) word
+
+<span class="k">fn</span> <span class="f">whole</span> none word
+  <span class="f">err</span> <span class="s">"<span class="i">{word}</span> is not a whole number"</span>
+
+<span class="k">fn</span> <span class="f">whole</span> n _
+  <span class="f">n</span>
+
+<span class="f">print</span> <span class="s">"sencha: <span class="i">{steeps </span>"</span>one<span class="s">"} steeps left"</span>
+  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"hojicha: <span class="i">{steeps </span>"</span>two<span class="s">"} steeps left"</span>)</code></pre>
   <div class="code-output">
-    <div class="code-panel-title">kanso run seq.kso</div>
-    <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the entry: ""one" is not an integer"
-  born in the entry at seq.kso:5</code></pre>
+    <div class="code-panel-title">kanso play seq.kso</div>
+    <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the entry: "one is not a whole number"
+  born in whole at seq.kso:7</code></pre>
   </div>
 </div>
 
@@ -494,13 +525,13 @@ hojicha <span class="o">=</span> <span class="f">text/trim</span> <span class="s
 </div>
 </div>
 
-<p>you now have the whole failure model. an <code>err</code> is for what broke: born in a box, it passes every arm with its birthplace and trace until a rescue in another module takes it out or the top of the program reports it. <code>none</code> is for what was absent: one more shape, claimed by one more arm, and impossible to ignore silently. each access chooses between promising and asking. your own functions choose between a verdict returned as a value and a failure made with <code>err</code>. a failure born in pure code is a wrong, and one born at the edge is a not-yet. and whether failures stop the next step or accumulate follows from whether there is an order between them. chapter 05 turns to the world outside the program: if a failure is a value, so is an effect.</p>
+<p>you now have the whole failure model. an <code>err</code> is for what broke: born in a box, it passes every arm with its birthplace and trace until a rescue in another module takes it out or the top of the program reports it. <code>none</code> is for what was absent: one more shape, claimed by one more arm, and impossible to ignore silently. your own functions choose between a verdict returned as a value and a failure made with <code>err</code>. a failure born in pure code is a wrong, and one born at the edge is a not-yet. and whether failures stop the next step or accumulate follows from whether there is an order between them. chapter 05 turns to the world outside the program: if a failure is a value, so is an effect.</p>
 
 <h2>exercises</h2>
 
 <ol class="exercises">
   <li>add a fourth station to <code>railway.kso</code>—a function between <code>subtotal</code> and <code>with_tip</code>—and write down, before running, the exact report you expect: reason, birthplace, and the full passed-through chain in order. then run it and grade yourself.</li>
   <li><code>escalate.kso</code> turns a none into an err. redesign it the other way: make <code>major_of</code> ship a marker (say <code>unversioned</code>) instead of minting an err, and dispatch on it at the print site. write one sentence on which caller the failure now belongs to, and whether that is an improvement here.</li>
-  <li>take <code>fourth.kso</code> and flip both access decisions—make the first lookup a question and the fourth a promise. predict what each run prints or reports before checking. for each of the two call sites, state in one sentence which meaning the original program actually wanted and why.</li>
+  <li>take <code>fourth.kso</code> and have its <code>none</code> arm answer an <code>err</code>. predict what the run prints or reports before checking, then say in one sentence which of the two programs you would rather hand to someone else and why.</li>
   <li>run <code>version.kso</code> against three worlds: the file holding <code>7</code>, the file holding garbage, and the file absent. before each run, name the failure kind you expect—wrong or not-yet—and say whether the report will carry a birthplace line. explain what retrying would mean, if anything, in each world.</li>
 </ol>

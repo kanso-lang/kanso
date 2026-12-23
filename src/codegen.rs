@@ -2723,20 +2723,6 @@ impl<'a> Backend<'a> {
         !covered(&arms, &sets, &records, &mut budget)
     }
 
-    /// The literal an insisting form's answer is pointed at: the form's own
-    /// package, which a failure it raised names, and then this call's line
-    /// in the frame of the caller.
-    fn insisted_site(&mut self, f: &FnEmit, name: &str, arity: usize, span: Span) -> String {
-        let file = self
-            .decls_named(name)
-            .find(|d| d.params.len() == arity)
-            .map(|d| d.file.clone())
-            .unwrap_or_default();
-        let hako = crate::provenance::package_of(&file);
-        let (lit, _) = self.intern(&format!("{hako}\0{}:{}\0", f.origin_prefix, span.line));
-        format!("ptr @{lit}")
-    }
-
     /// Records this site as the place a runtime death names: the same
     /// literal an err born here would carry, stored where `k_died` reads it
     /// (ruled on #1975). One store, before a call that can stop the program.

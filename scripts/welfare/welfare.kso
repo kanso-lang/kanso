@@ -565,9 +565,9 @@ fn added veins
 # they still fail CI when they move, and they say WHERE a move came from,
 # which one number cannot.
 #
-# The pin is `pinned`, in gauge's chain: it opens both rows' boxes before
-# anything is scored, so a golden that lost one refuses rather than scoring it
-# as nothing.
+# The pin is `pinned`, in gauge's chain: it asks for both rows before anything
+# is scored, so a golden that lost one refuses rather than scoring it as
+# nothing.
 fn worked work
   [
     ["run_instructions" work["runbench"]]
@@ -777,11 +777,26 @@ fn gauge run w ir ca held ent st ii im cd cr em br
   vbr = counters br
   veins = [vir vca vhe ven vst vii vim vcd vcr vem]
   weighed
-    .> (_ -> pinned work vir vca vhe ven)
-    .> (_ -> pinned_new vst vii vim vcd vcr)
-    .> (_ -> vem["emit_instructions"]!)
-    .> (_ -> pinned_browser vbr)
+    .> (_ -> pinned work ["runbench" "runbench_dev"])
+    .> (_ -> pinned vir ["compile_instructions"])
+    .> (_ -> pinned vca ["compile_allocs"])
+    .> (_ -> pinned vhe ["compile_peak_bytes"])
+    .> (_ -> pinned ven ["entry_instructions"])
+    .> (_ -> pinned vst ["startup_instructions"])
+    .> (_ -> pinned vii ["interp_instructions"])
+    .> (_ -> pinned vim ["interp_peak_bytes"])
+    .> (_ -> pinned vcd ["codegen_instructions_dev"])
+    .> (_ -> pinned vcr ["codegen_instructions_release"])
+    .> (_ -> pinned vem ["emit_instructions"])
+    .> (_ -> pinned vbr browser_rows)
     .> (_ -> floored (measured (counters run) work veins vbr))
+
+browser_rows = [
+  "browser_compile_instructions"
+  "browser_compile_peak_bytes"
+  "browser_run_instructions"
+  "browser_run_peak_bytes"
+]
 
 fn floored now
   read = (t -> decoded/document t floor_path)
@@ -790,32 +805,18 @@ fn floored now
 # THE PIN. Every counter the objective weighs is read from a golden by name,
 # and a golden that lost one of those rows would otherwise score as nothing
 # rather than refusing, which is the shape of failure that put three
-# benchmarks in the model at zero weight for weeks. `!` answers a box (ruled
-# 2026-09-16), so the five reads are opened here, in gauge's chain, before
-# anything is scored: a miss ends the run naming the index it could not find.
-fn pinned work ir traffic held ent
-  work["runbench"]!
-    .> (_ -> work["runbench_dev"]!)
-    .> (_ -> ir["compile_instructions"]!)
-    .> (_ -> ent["entry_instructions"]!)
-    .> (_ -> traffic["compile_allocs"]!)
-    .> (_ -> held["compile_peak_bytes"]!)
+# benchmarks in the model at zero weight for weeks. So each row is asked for
+# here, in gauge's chain, before anything is scored, and one that is not there
+# ends the run naming it.
+fn pinned held names
+  lost = list/to_list (list/select names (n -> held[n] == none))
+  pin lost (length lost == 0)
 
-# The gavel's five, pinned the same way and for the same reason: a golden that
-# lost one of these rows refuses here rather than scoring it as nothing.
-fn pinned_new st ii im cd cr
-  st["startup_instructions"]!
-    .> (_ -> ii["interp_instructions"]!)
-    .> (_ -> im["interp_peak_bytes"]!)
-    .> (_ -> cd["codegen_instructions_dev"]!)
-    .> (_ -> cr["codegen_instructions_release"]!)
+fn pin _ true
+  effect true
 
-# The browser side's four, pinned for the same reason.
-fn pinned_browser b
-  b["browser_compile_instructions"]!
-    .> (_ -> b["browser_compile_peak_bytes"]!)
-    .> (_ -> b["browser_run_instructions"]!)
-    .> (_ -> b["browser_run_peak_bytes"]!)
+fn pin lost false
+  io/write_err "no golden row for {text/join lost ", "}\n" .> (_ -> os/exit 2)
 
 # Every counter the objective weighs stands on a measurement of its own.
 #

@@ -358,10 +358,7 @@ fn returnable_types(
 
 /// The groups whose every arm ends in building a record outside `returnable`,
 /// or in a call to such a group.
-fn answers_another(
-    program: &Program,
-    returnable: &HashSet<String>,
-) -> HashMap<String, Vec<usize>> {
+fn answers_another(program: &Program, returnable: &HashSet<String>) -> HashMap<String, Vec<usize>> {
     let another: HashSet<&str> = program
         .types
         .iter()

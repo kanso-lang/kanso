@@ -1,27 +1,35 @@
 import "std/text"
 
-# A range the caller has already bounded, read with `slice!` and handed
-# straight to a door (#1943): a year, a month and a word out of one line.
+# Three ranges out of one line, each read and turned into what it stands for:
+# a year, a month and a word.
 line = text/bytes "2026 10 18 23:59 kanso spans"
 
 fn lap 0 sum
-  effect sum
+  sum
 
 fn lap n sum
-  text/slice! line 1 4 .> text/to_int .> (y -> month n (sum + whole y))
+  year = number (text/slice line 1 4)
+  month = number (text/slice line 6 7)
+  lap (n - 1) (sum + year + month + width (text/slice line 18 22))
 
-fn month n sum
-  text/slice! line 6 7 .> text/to_int .> (m -> word n (sum + whole m))
+# Letters where a number belongs add nothing, and so does a range past the end.
+fn number none
+  0
 
-# Letters where a number belongs add nothing.
+fn number digits
+  whole (text/to_int digits)
+
 fn whole none
   0
 
 fn whole v
   v
 
-fn word n sum
-  text/slice! line 18 22 .> text/utf8 .> (w -> lap (n - 1) (sum + length w))
+fn width none
+  0
+
+fn width word
+  length (text/utf8 word)
 
 pub fn total n
   lap n 0

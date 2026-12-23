@@ -913,8 +913,6 @@ fn check_after_infer<'p>(
             {
                 matches!(head.as_ref(), Expr::Ident(name, _, _) if !shadows(name.as_str()))
             }
-            // `xs[i]!` is the box a miss bubbles through (ruled 2026-09-16)
-            Expr::Index { strict: true, .. } => true,
             Expr::App { head, args, piped: false, .. } if any_boxed => match head.as_ref() {
                 // both branches of an `if` answering a box makes the `if` one
                 Expr::Ident(name, _, _) if name == "if" && args.len() == 3 => {

@@ -1161,16 +1161,6 @@ KValue k_b_at(KValue container, KValue index) {
     return k_b_at_rest(container, index);
 }
 
-KValue k_index(KValue container, KValue key, const char* origin) {
-    KValue found = k_b_at(container, key);
-    if (found.tag == K_NONE) {
-        return k_err(k_concat(k_str("missing index "), k_render(key, 1)), origin);
-    }
-    /* `!` says demand, so the element is forced here rather than at each
-       builtin that later inspects it. */
-    return k_force(found);
-}
-
 /* A header allocated before the current beat mark survives the rewind that
    ends a step of a bind chain; storage allocated after it does not. Writing
    through an older header leaves a surviving list pointing at a buffer the
