@@ -1473,6 +1473,14 @@ one, where the declaration is the only place the import is named: the import
 read as unused, and the parent kept a name nothing was called. An outcome a
 function hands straight back is still lost, and is filed as #2595.
 
+Building senro against it found two refusals of programs with nothing wrong.
+Its `pg` has a function called `failure`, which was taken for the typeset
+`os/failure`. It also has a `run` of its own that takes anything, and running
+its answer was held to hand on what `os/run` does. Inference has known since
+#2473 which of an import's arms a call never reaches, and the lookup for what
+an effect hands on did not ask. `micro/a_function_named_like_an_imports_typeset`
+and `micro/a_catch_all_of_its_own_hides_an_imports_arm` pin both.
+
 `errors/a_failure_nobody_reads`, three programs in `entryfile/` and the
 runtime corpus pin the refusals. `runtime/list_missing_dir` and
 `runtime/run_cannot_start` were reports at the endpoint and are now a line
@@ -1483,8 +1491,8 @@ What is left of #2570 is what pure code gives up on (`text/split` with an empty
 separator, `text/to_bytes`, `text/utf8`, the patterns `std/regexp` refuses),
 the pools and joins, and then `err`, `.?` and `.!` themselves.
 
-**Rows.** `mem/a_reader_waits_on_its_socket` handles its listener's and its
-connection's failures in steps of their own, so it runs a longer program:
+**Rows.** `mem/a_reader_waits_on_its_socket` hands each answer of its sockets
+to `net/or_exit`, so it runs a longer program:
 `a_reader_waits_on_its_socket_allocs` 54,
 `a_reader_waits_on_its_socket_alloc_bytes` 2,256,
 `a_reader_waits_on_its_socket_evac_allocs` 18 and

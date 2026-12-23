@@ -461,11 +461,15 @@ fn check_per_node<'a>(
                     crate::ast::has_slash(origin).then_some((ty.name.as_str(), origin))
                 })
                 .collect(),
+            // An import puts its typesets within reach by their bare names,
+            // and a function the module declares under one of those names is
+            // what the name means in an expression.
             annotating: program
                 .types
                 .iter()
                 .filter(|ty| !ty.members.is_empty())
                 .map(|ty| ty.name.as_str())
+                .filter(|name| !program.fns.iter().any(|f| !f.synthetic && f.name == *name))
                 .collect(),
             rewritten,
         },

@@ -2858,6 +2858,9 @@ fn group_yield<'a>(ctx: &mut Ctx<'a>, name: &'a str, arity: usize) -> Option<Set
     let (start, end, _) = *ctx.groups.get(&(name, arity))?;
     let mut out: Set = 0;
     for k in start as usize..end as usize {
+        if ctx.passed_over[k] {
+            continue;
+        }
         let i = ctx.group_members[k];
         mark_reader(ctx, i);
         out |= call_yield(ctx, i);
