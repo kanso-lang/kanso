@@ -20,6 +20,26 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
+## 2026-11-12 — the runner image moved to glibc 2.39-0ubuntu8.12
+
+The cost-goldens job on kanso#2493, a docs change, refused every glibc-keyed
+gate: the rows were measured on glibc 2.39-0ubuntu8.9 and the runner now
+carries 8.12, with clang 19.1.1 and rustc 1.98.1 unchanged. main's last run
+was on 8.9 and green, so main would refuse the same way if it ran again, and a
+branch opened to carry the re-measure lands on the same new image. It rides
+here, as the 8.8 -> 8.9 re-measure rode with its PR in September.
+
+CI measured every row on 8.12 and none rose. Of the fifteen work rows six are
+byte-identical and nine fell by one instruction (jsonbench, encodebench,
+oneshot, widebench, digestbench, readbench, livebench, runbench and
+runbench_dev). `codegen_instructions_dev` fell 117,027,868 -> 117,027,866 and
+`codegen_instructions_release` 372,208,803 -> 372,208,799. The compile,
+entry, library, start-up, interpreter, interpreter-memory and emit rows read
+exactly their goldens. The rows are copied from the job log and the ten
+measured-on lines name 8.12. The welfare floor is re-based by the rise the
+revision gives, as a measurement of outside state (#2017), and its history
+says so.
+
 ## 2026-11-12 — the book gains a chapter on derivations, with senro as its case study
 
 Clay asked whether derivations had solid documentation. The book had one
