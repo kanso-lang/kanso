@@ -1,9 +1,9 @@
 #!/bin/sh
 # The narrowing learns whether the module defines the closure-jump twin
 # `k_tcall{n}` from the define lines it walks anyway (2026-10-23). It used to
-# search the whole module, every piece of it, for the twin's define first. This mutation puts that
-# search back, and the browser compile row is the witness: 266,884,355 with
-# the walk, 268,297,303 under the mutation.
+# search the whole module, every piece of it, for the twin's define first. This
+# mutation puts that search back, and the emitter's row is the witness: the tab
+# hands its module over in pieces and narrows nothing.
 set -e
 target='    let mut jumps_to_lambdas = false;'
 n=$(grep -cxF "$target" src/codegen/narrow.rs)

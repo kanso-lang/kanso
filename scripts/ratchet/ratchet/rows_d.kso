@@ -1296,12 +1296,12 @@ rows_dq39 = list/concat rows_dq38 [switch_line]
 
 # The narrowing reads whether the module defines the closure-jump twin off
 # the define lines it walks (2026-10-23). One mutation searches the whole
-# module for it again, and the browser compile row is the witness; the other
+# module for it again, and the emitter's row is the witness; the other
 # stops collecting lambdas, and the narrowing's own spec is.
 twin_search = row
   "the whole module searched for the closure jump"
   true
-  (gating "browser_cost")
+  (gating "emit_instructions")
   "cost goldens (deterministic ratchet, no clocks)"
   (breaking "the_whole_module_searched_for_the_closure_jump")
   release
@@ -1455,7 +1455,7 @@ kept_room = row
 narrowing_word = row
   "a narrowing that searches by the word"
   true
-  (gating "browser_cost")
+  (gating "emit_instructions")
   "cost goldens (deterministic ratchet, no clocks)"
   (breaking "a_narrowing_that_searches_by_the_word")
   release

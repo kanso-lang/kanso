@@ -24,4 +24,4 @@
 front_end_rounds=19
 front_end_visits=6900
 
-compile_peak_bytes=550597
+compile_peak_bytes=551254
