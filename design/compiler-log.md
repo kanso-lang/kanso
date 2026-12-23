@@ -20,41 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-12 — gavel: senro's fit, builds 5b to 6 (#2468)
-
-The rulings the committee made on #2468 after the first entry, each built
-and merged in senro.
-
-- **Templates name routes as actions do** (senro#132). A template writes
-  `a href=(path_to "notes/show" r.id)`, and kata writes the path out while
-  it derives the view, from the table `routes` builds, so the browser's
-  views module imports nothing from the server. A name that is no route,
-  or the wrong number of ids, is refused at the template's line. A paging
-  link names only its query, `?page=2`, and `img src=(blob_path e.photo)`
-  is written from `web/blob_path`.
-- **One form of `path_to`** (senro#133). The record form, `path_to note`,
-  found an arm only for a record declared beside a `show` action, and a
-  scaffold keeps its record in the model's module. It goes, with the arms
-  `rest` wrote for it. A path is named by the route's name and its ids.
-- **The secret is found, not passed** (senro#134). An action is handed a
-  `web/request` that carries the app's secret beside the parsed request.
-  The secret is `pub secret` in the session module, which `routes/rest`
-  puts in each row of the route table, and `SENRO_SECRET` replaces it when
-  set. Twelve functions lose the argument. An app that keeps sessions and
-  declares no secret is refused at the call. A secret never rides in a
-  header, where an app that echoes headers would print it.
-- **Signing in is one call** (senro#134). `accounts/attempt` checks the
-  password, keeps the lock, counts wrong and right passwords, and answers
-  `signed`, `inactive`, `locked` or `wrong`. Whether an account may sign in
-  is a field, `active`, on the record the app builds, as Devise asks the
-  model. The pantry writes through `item/update`.
-
-Two fixes in kanso came out of building these: a module's own arm answers
-its bare call ahead of an import's twin (#2473), and a derived file puts
-its record types first (#2472). senro pins kanso d582d16c, which carries
-both (senro#136). PRINCIPLES.md gained the section the review found
-missing, "One way to do each thing" (senro#135).
-
 ## 2026-11-12 — senro answers a component's action as its page (#2455)
 
 The last two items owed on #2455 are built. senro's design is cloud's (#2280), so the shape below is recorded here rather than put to the committee.
@@ -1159,3 +1124,27 @@ shard, near two hours at the slowest pace seen. `a_nightly_that_skips_a_shard`
 anchors on the matrix's text and moves with it. With it applied,
 `the_matrix_numbers_its_shards_one_through_its_length` failed; restored, the
 spec passed.
+
+## 2026-12-22 — three ratchet rows watch code that runs again
+
+Three rows of the nightly ratchet had stayed green under their mutations since
+the nightly began finishing (#2577). Each named a gate that no longer runs what
+the mutation breaks.
+
+- `the_whole_module_searched_for_the_closure_jump` and
+  `a_narrowing_that_searches_by_the_word` break the tail-call narrowing, and
+  were read by the browser's compile row. The tab has not narrowed its module
+  since 2026-10-24. The native build still does, so `emit_instructions` is
+  their witness now. In this container the first moves it from 5,636,302 to
+  5,703,484.
+- The second mutation undid one of the narrowing's three byte searches, and
+  that one is worth nothing on its own: 308 instructions fewer without it. It
+  undoes all three now, which costs 29,713.
+- `a_playground_reading_high_pointers_as_negative` breaks how the page reads
+  an answer from the engine's memory. The site's smoke test asked by running a
+  program, and a program's output comes from the runtime's own memory since the
+  tab began running compiled modules. The test calls the interpreter by name,
+  which is what a browser without wasm tail calls runs, and the mutation throws
+  the RangeError it is named for.
+
+No row of any golden moves.
