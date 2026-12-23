@@ -8,8 +8,8 @@ use std::process::Command;
 /// The document comes from standard input, so the one cohort is the decode's.
 /// Until 2026-12-22 it came from a file through the library's insisting read,
 /// which was a cohort of its own; the readers answer `file_not_found` now, and
-/// a string that has passed that arm still reads as a string or a record, so
-/// the decode after it is not licensed (#2585).
+/// the arm below the one that takes it is still compiled as if the record
+/// might arrive, so the decode there is not licensed (#2585).
 ///
 /// `evac_bytes` is pinned beside the count because it says which cohort fired:
 /// the decoded string is copied twice, into the side buffer and back, and 288

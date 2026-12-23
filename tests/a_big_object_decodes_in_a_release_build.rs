@@ -35,8 +35,15 @@ fn an_object_of_300_000_keys_decodes() {
     json.push('}');
     std::fs::write(dir.join("big.json"), json).expect("the document writes");
     std::fs::write(
+        dir.join("doc.kso"),
+        "import \"std/json\"\nimport \"std/os\"\n\n\
+         pub fn counted _:os/file_not_found\n  print \"missing\"\n\n\
+         pub fn counted text\n  json/decode! text .> (doc -> print \"keys {length doc}\")\n",
+    )
+    .expect("the library writes");
+    std::fs::write(
         dir.join("main.kso"),
-        "import \"std/json\"\nimport \"std/os\"\n\nos/read_file! \"big.json\" .> json/decode! .> (doc -> print \"keys {length doc}\")\n",
+        "import \"./doc\"\nimport \"std/os\"\n\nos/read_file \"big.json\" .> doc/counted\n",
     )
     .expect("the program writes");
     let build = Command::new(env!("CARGO_BIN_EXE_kanso"))

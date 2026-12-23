@@ -24,7 +24,11 @@ const AS_TEXT: &str =
 /// The bytes go out through `write_file`, which the ruling says takes bytes;
 /// the copy is what the spec reads back.
 const AS_BYTES: &str =
-    "import \"std/os\"\n\nos/read_bytes! \"three.bin\" .> (b -> os/write_file \"copy.bin\" b)\n";
+    "import \"./copy\"\nimport \"std/os\"\n\nos/read_bytes \"three.bin\" .> copy/saved\n";
+
+const COPY: &str = "import \"std/os\"\n\n\
+    pub fn saved _:os/file_not_found\n  print \"missing\"\n\n\
+    pub fn saved held\n  os/write_file \"copy.bin\" held\n";
 
 /// One directory per test. They share nothing but the bytes: each writes
 /// `run.kso` and cargo runs them at the same time, so a shared directory let
@@ -44,6 +48,7 @@ fn fixture(who: &str, program: &str) -> PathBuf {
     std::fs::create_dir_all(&dir).expect("a directory to run in");
     let _ = std::fs::remove_file(dir.join("copy.bin"));
     std::fs::write(dir.join("three.bin"), BYTES).expect("the fixture writes");
+    std::fs::write(dir.join("copy.kso"), COPY).expect("the library writes");
     std::fs::write(dir.join("run.kso"), program).expect("the program writes");
     dir
 }
