@@ -648,22 +648,26 @@ fn zero_divisor_at(
 struct Outcomes<'r> {
     untaken: &'r crate::hash::Map<crate::infer::Arrival, crate::infer::Set>,
     named: &'r [u32],
-    types: &'r [TypeDecl],
+    program: &'r Program,
 }
 
 impl Outcomes<'_> {
-    /// The outcomes nothing takes there, as a sentence lists them.
-    fn untaken(&self, at: crate::infer::Arrival) -> Option<String> {
-        let left = self.untaken.get(&at).filter(|left| *left & crate::infer::DESC == 0)?;
-        let names: Vec<String> = (self.named.iter().enumerate())
+    /// The names of the outcomes nothing takes there.
+    fn untaken(&self, at: crate::infer::Arrival) -> Vec<&str> {
+        let left = self.untaken.get(&at).filter(|left| *left & crate::infer::DESC == 0);
+        let Some(left) = left else { return Vec::new() };
+        (self.named.iter().enumerate())
             .filter(|(bit, _)| left >> (crate::infer::NAMED_FROM + *bit as u32) & 1 == 1)
-            .map(|(_, &ty)| format!("`{}`", self.types[ty as usize].name))
-            .collect();
-        match names.as_slice() {
-            [] => None,
-            [one] => Some(one.clone()),
-            [most @ .., last] => Some(format!("{} or {last}", most.join(", "))),
-        }
+            .map(|(_, &ty)| self.program.types[ty as usize].name.as_str())
+            .collect()
+    }
+
+    /// Whether `ty` is one of std/list's lazy sequences: `list/next` walks it.
+    fn lazy(&self, ty: &str) -> bool {
+        self.program.fns.iter().any(|f| {
+            f.name == "list/next"
+                && matches!(f.params.as_slice(), [Pattern::Ctor { ty: of, .. }] if of == ty)
+        })
     }
 }
 
@@ -681,9 +685,21 @@ fn outcome_at(
     mark: usize,
     diags: &mut Vec<Diagnostic>,
 ) {
+    // What arrives there, as a sentence lists it, and what to do about it.
     let untaken = |called: &str, at: Span, pos: usize| {
         let named = crate::infer::Outcome::Named;
-        tables.outcomes.untaken(crate::infer::Arrival::new(decl, called, at, pos, named))
+        let at = crate::infer::Arrival::new(decl, called, at, pos, named);
+        let names = tables.outcomes.untaken(at);
+        let what = match names.as_slice() {
+            [] => return None,
+            [one] => format!("`{one}`"),
+            [most @ .., last] => format!("`{}` or `{last}`", most.join("`, `")),
+        };
+        let way_out = match names.iter().all(|ty| tables.outcomes.lazy(ty)) {
+            true => "a lazy sequence becomes a list with `list/to_list`",
+            false => "resolve it here",
+        };
+        Some((what, names.len(), way_out))
     };
     // A value another question already refused is reported once, by the one
     // that knows more about it: a lazy sequence is told how to become a list.
@@ -695,20 +711,18 @@ fn outcome_at(
     match e {
         Expr::BinOp { op, lhs, rhs, span } => {
             for (pos, side) in [lhs, rhs].into_iter().enumerate() {
-                if let Some(what) = untaken(op, *span, pos) {
+                if let Some((what, _, way_out)) = untaken(op, *span, pos) {
                     refuse(
-                        format!(
-                            "this can be a {what} and `{op}` does not take one — resolve it here"
-                        ),
+                        format!("this can be a {what} and `{op}` does not take one — {way_out}"),
                         side.span(),
                     );
                 }
             }
         }
         Expr::Field { base, name, span } => {
-            if let Some(what) = untaken(name, *span, 0) {
+            if let Some((what, _, way_out)) = untaken(name, *span, 0) {
                 refuse(
-                    format!("this can be a {what}, which has no field `{name}` — resolve it here"),
+                    format!("this can be a {what}, which has no field `{name}` — {way_out}"),
                     base.span(),
                 );
             }
@@ -716,21 +730,21 @@ fn outcome_at(
         Expr::App { head, args, .. } => {
             let Expr::Ident(name, at, _) = head.as_ref() else { return };
             for (pos, arg) in args.iter().enumerate() {
-                let Some(what) = untaken(name, *at, pos) else { continue };
+                let Some((what, many, way_out)) = untaken(name, *at, pos) else { continue };
                 let message = if let Some(field) = crate::ast::getter_field(name) {
-                    format!("this can be a {what}, which has no field `{field}` — resolve it here")
+                    format!("this can be a {what}, which has no field `{field}` — {way_out}")
                 } else if tables.groups.contains_key(&(name.as_str(), args.len())) {
-                    let arm = match what.trim_matches('`') {
-                        one if !one.contains('`') => format!("a `_:{one}` arm"),
+                    let arm = match many {
+                        1 => format!("a `_:{}` arm", what.trim_matches('`')),
                         _ => "an arm for each".to_string(),
                     };
                     format!(
-                        "this can be a {what} and `{name}` has no arm for it — resolve it here, \
+                        "this can be a {what} and `{name}` has no arm for it — {way_out}, \
                          or give `{name}` {arm} (in {})",
                         short_owner(owner)
                     )
                 } else {
-                    format!("this can be a {what} and `{name}` does not take one — resolve it here")
+                    format!("this can be a {what} and `{name}` does not take one — {way_out}")
                 };
                 refuse(message, arg.span());
             }
@@ -830,7 +844,7 @@ fn check_after_infer<'p>(
     let outcomes = Outcomes {
         untaken: &inference.untaken,
         named: &inference.named,
-        types: &program.types,
+        program,
     };
     let tables = AfterInfer { groups: &groups, returns, arrivals: &inference.arrivals, outcomes };
     // a failure is a box too, since `err` makes one (#2087)

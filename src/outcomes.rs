@@ -113,12 +113,10 @@ impl Outcomes {
         match pat {
             Pattern::Annotated { ty, .. } => of(ty),
             Pattern::Nullary(name, _) => of(name),
-            Pattern::Ctor { ty, fields, .. } => {
-                match fields.iter().all(open) {
-                    true => of(ty),
-                    false => 0,
-                }
-            }
+            Pattern::Ctor { ty, fields, .. } => match fields.iter().all(open) {
+                true => of(ty),
+                false => 0,
+            },
             _ => 0,
         }
     }
@@ -270,9 +268,9 @@ impl Look<'_, '_> {
                 _ => out.push(Tail::Other),
             },
             Expr::Ident(name, ..) => {
-                let bound = above.iter().rposition(|s| {
-                    matches!(s, Stmt::Bind { pattern: Pattern::Var(n, _), .. } if n == name)
-                });
+                let bound = above.iter().rposition(
+                    |s| matches!(s, Stmt::Bind { pattern: Pattern::Var(n, _), .. } if n == name),
+                );
                 match bound.map(|at| (&above[at], at)) {
                     Some((Stmt::Bind { expr, .. }, at)) => self.tails(expr, &above[..at], out),
                     _ => self.called(name, 0, out),
