@@ -21,7 +21,7 @@ description: "how senro places an app's routes: a resource's seven actions, ids,
 
 <h2>the routes file you will not find</h2>
 
-<p>a Rails app lists its routes in <code>config/routes.rb</code>, as nested calls to <code>resources</code>. a senro app has no such file. the notebook that the <a href="generators.html">generators guide</a> builds has notes, pages that belong to a note, readings served as JSON, and accounts. in Rails, its routes file would read like this:</p>
+<p>a Rails app lists its routes in <code>config/routes.rb</code>, as nested calls to <code>resources</code>. a senro app has no such file. the notebook that the <a href="generators.html">generators guide</a> builds has notes, pages that belong to a note, lines that belong to a page, readings served as JSON, and accounts. in Rails, its routes file would read like this:</p>
 
 <div class="code-output">
   <div class="code-panel-title">config/routes.rb, as a Rails app would write it</div>
@@ -31,9 +31,15 @@ description: "how senro places an app's routes: a resource's seven actions, ids,
   resources :notes <span class="k">do</span>
     resources :pages
   <span class="k">end</span>
+  resources :pages, only: [] <span class="k">do</span>
+    resources :lines
+  <span class="k">end</span>
   resources :readings, except: [:new, :edit]
 
-  resource :registration, only: [:new, :create]
+  resource :account, only: [:show, :update]
+  resource :address, only: [:update]
+  resources :credentials, only: [:create, :destroy]
+  resource :registration, only: [:new, :create, :update]
   resource :session, only: [:new, :create, :destroy]
   resources :resets, only: [:new, :create, :edit, :update]
   resources :confirmations, only: [:edit, :update]
@@ -41,7 +47,7 @@ description: "how senro places an app's routes: a resource's seven actions, ids,
 <span class="k">end</span></code></pre>
 </div>
 
-<p>senro reads the same table from the app's modules. each module is a resource, named for its file, and each public function in it is an action, named for the function. the notebook's three resource modules declare these actions, bodies left out:</p>
+<p>senro reads the same table from the app's modules. each module is a resource, named for its file, and each public function in it is an action, named for the function. three of the notebook's modules, <code>notes</code>, <code>pages</code> and <code>readings</code>, declare these actions, bodies left out:</p>
 
 <div class="code-output">
   <div class="code-panel-title">examples/notebook/notes.kso</div>
@@ -98,8 +104,13 @@ description: "how senro places an app's routes: a resource's seven actions, ids,
   <div class="code-panel-title">shell, in examples/notebook</div>
   <pre><code>$ senro routes
 GET     /                               home/index
+GET     /account                        account/show
+PATCH   /account                        account/update
+PATCH   /address                        address/update
 PATCH   /confirmations/:id              confirmations/update  open
 GET     /confirmations/:id/edit         confirmations/edit    open
+POST    /credentials                    credentials/create
+DELETE  /credentials/:id                credentials/destroy
 GET     /notes                          notes/index
 POST    /notes                          notes/create
 GET     /notes/new                      notes/new
@@ -114,12 +125,20 @@ GET     /notes/:note_id/pages/:id       pages/show
 PATCH   /notes/:note_id/pages/:id       pages/update
 DELETE  /notes/:note_id/pages/:id       pages/destroy
 GET     /notes/:note_id/pages/:id/edit  pages/edit
+GET     /pages/:page_id/lines           lines/index
+POST    /pages/:page_id/lines           lines/create
+GET     /pages/:page_id/lines/new       lines/new
+GET     /pages/:page_id/lines/:id       lines/show
+PATCH   /pages/:page_id/lines/:id       lines/update
+DELETE  /pages/:page_id/lines/:id       lines/destroy
+GET     /pages/:page_id/lines/:id/edit  lines/edit
 GET     /readings                       readings/index
 POST    /readings                       readings/create
 GET     /readings/:id                   readings/show
 PATCH   /readings/:id                   readings/update
 DELETE  /readings/:id                   readings/destroy
-POST    /registration                   registration/create   open
+POST    /registration                   registration/create   open, limited
+PATCH   /registration                   registration/update   open
 GET     /registration/new               registration/new      open
 POST    /resets                         resets/create         open, limited
 GET     /resets/new                     resets/new            open
@@ -288,7 +307,7 @@ GET     /unlocks/:id/edit               unlocks/edit          open</code></pre>
   effect (<span class="f">http/text_page</span> <span class="s">"comment {id} gone from post {post_id}"</span>)</code></pre>
 </div>
 
-<p>the server hands the action the parent's id first and its own id second. every action of a nested module takes the parent's id in that place, and one that does not is refused where it is declared. nesting goes one level deep, which is what Rails' guides advise: a comment's URL needs its post and nothing above it, so a module nested under <code>comments</code> answers under <code>/comments/:comment_id</code>.</p>
+<p>the server hands the action the parent's id first and its own id second. nesting goes one level deep, which is what Rails' guides advise: a comment's URL needs its post and nothing above it, so a module nested under <code>comments</code> answers under <code>/comments/:comment_id</code>.</p>
 
 <p>a nested route named from code takes the parent's id before its own: <code>path_to "comments/show" 3 4</code> is <code>/posts/3/comments/4</code>, and a call that leaves the parent out is refused with the form it should take.</p>
 
@@ -299,6 +318,30 @@ GET     /unlocks/:id/edit               unlocks/edit          open</code></pre>
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">show</span> _ _ post_id:int id:int
   <span class="s">"comment {id} on post {post_id}"</span></code></pre>
+</div>
+
+<p>a comment has an id of its own, so its URL can leave the post out. an action that takes its own <code>id</code> and no parent's id is shallow, as <code>shallow: true</code> makes it in Rails: <code>comments/show</code> below answers GET /comments/:id, and the list and the form stay under the post. nesting is by one level however deep the resources go, as the notebook's lines are under /pages/:page_id/lines and not under the note as well.</p>
+
+<div class="code-panel">
+  <div class="code-panel-title">spec/runs/shallow_routes/comments.kso</div>
+  <pre><code><span class="c"># A comment's list and form nest under its post, and a comment itself is</span>
+<span class="c"># found by its id alone: shallow, as Rails' `shallow: true` routes are.</span>
+<span class="c"># `show` comes first, so the parent is read from whichever action names it.</span>
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">show</span> _ _ id:int
+  <span class="s">"comment <span class="i">{id}</span>"</span>
+
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">index</span> _ _ post_id:int
+  <span class="s">"the comments on post <span class="i">{post_id}</span>"</span></code></pre>
+</div>
+
+<p>a route that was nested before it went shallow keeps its old address with an alias, which <a href="#keeping-an-old-url">keeping an old URL</a> describes:</p>
+
+<div class="code-panel">
+  <div class="code-panel-title">spec/runs/shallow_routes/legacy.kso</div>
+  <pre><code><span class="c"># The comment's page was nested once, and its old address still reaches it.</span>
+<span class="k">pub</span> <span class="f">legacy_route_aliases</span> <span class="o">=</span> [
+  (<span class="f">routes/moved</span> <span class="s">"/posts/:post_id/comments/:id"</span> comments/show)
+]</code></pre>
 </div>
 
 <h2>naming a route</h2>
@@ -327,7 +370,7 @@ every post: /posts
 
 <p>a template names a route the same way, <code>a href=(path_to "notes/show" r.id)</code>, and the views guide shows it.</p>
 
-<h2>keeping an old URL</h2>
+<h2 id="keeping-an-old-url">keeping an old URL</h2>
 
 <p>an app that must keep an old path working declares <code>legacy_route_aliases</code> in one of its modules: a list of calls to <code>routes/moved</code>, each naming an old path and the action that answers it now. the name says what it is, a measure for compatibility, and each alias answers with a permanent redirect (308) to its action's route, so a resource keeps one URL.</p>
 

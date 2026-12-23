@@ -1560,8 +1560,8 @@ pair_leaves = row
 rows_dq52 = list/concat rows_dq51 [pair_leaves]
 
 # The tab's bcmp answers equality alone, from a body of its own (2026-10-24).
-# The mutation makes it the ordering compare again, and the browser compile row
-# reads heavier.
+# The mutation gives it the ordering compare and has memcmp call it, as the
+# compiler once did, and the browser compile row reads heavier.
 equal_bcmp = row
   "a bcmp that orders its bytes"
   true
@@ -2152,4 +2152,25 @@ handed_along = row
 
 rows_dq86 = list/concat rows_dq85 [roomless read_below lifted_past handed_along]
 
-rows_d = list/concat rows_dq86 [itself]
+# The sanitizer sweep's second pass rewinds at every lap and overwrites what
+# it frees, so a short program shows a value read past its rewind.
+lapped_read = row
+  "a freed value read back by a program too short to rewind"
+  true
+  "sh scripts/asan/sweep.sh stress"
+  "sanitizer sweep (the corpus under AddressSanitizer)"
+  (breaking "a_lap_only_the_stress_pass_rewinds")
+  release
+
+# The tab's compare is called rather than copied into its callers.
+copied_compare = row
+  "the tab's compare copied into its callers"
+  true
+  (gating "browser_cost")
+  "cost goldens (deterministic ratchet, no clocks)"
+  (breaking "a_compare_copied_into_its_callers")
+  release
+
+rows_dq87 = list/concat rows_dq86 [lapped_read copied_compare]
+
+rows_d = list/concat rows_dq87 [itself]

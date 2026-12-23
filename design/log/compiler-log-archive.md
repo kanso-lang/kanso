@@ -118753,3 +118753,75 @@ emit_instructions and browser_compile_instructions. The sum fell by about
 0.0002, and the floor is lowered by that cost under the rule for a change
 that makes the language work: native now runs programs the interpreter
 runs.
+
+## 2026-12-08 — a module built for the browser comes with its runtime
+
+An app's browser module runs on kanso's runtime built for wasm32. That
+runtime came only from `scripts/build_runtime_wasm.sh` in a kanso checkout,
+and senro's `browser/build.sh` took its path as an argument, so an app made
+with `senro new` could not build a module at all (#2533). It was also
+possible for an app's `runtime.wasm` to come from another kanso than its
+`app.wasm`.
+
+`build.rs` now runs that script when the compiler is built and embeds the
+runtime, as it already embeds the dev tier's runtime object. `kanso build
+<file> --wasm` writes it as `runtime.wasm` beside the module, so the two
+always come from one compiler. A compiler built on a machine without a WASI
+sysroot, wasi-libc and `wasm-ld` carries none. It says so in a note and
+still writes the module. A module named `runtime` is refused, because its
+runtime would overwrite it.
+
+`tests/build_wasm.rs` now expects the second line, checks that the runtime
+written is byte for byte the script's, and runs the module linked against
+it. With the write removed, the test fails on the missing line. A second
+test builds `runtime.kso` and asserts the refusal's whole stderr and exit
+2; with the refusal removed it exits 0. The driver corpus does not read
+Rust tests, so the refusal is listed in `unpinned_diagnostics.txt` with
+where its pin lives, and the IO error on writing the runtime is listed
+beside the other host IO errors. The compiler grows by the runtime, 325,760
+bytes as clang 18 builds it here, and building it adds about seven seconds
+to a cargo build that changes the runtime.
+
+## 2026-12-08 — reason phrases are arms again
+
+kanso#2520. On 2026-11-26 the 26 reason phrases in `lib/net/http` became one
+map, `reasons`, because two more arms of `reason_of` had moved the compile
+rows: compile_instructions by 314 and entry and library by 120 each, all by
+layout, since neither corpus imports `std/net/http`. The map was a constant
+built on its first read, so every program that answered a request paid for
+building it. senro's `bench/pages` rose by 36,653 instructions on each server
+row under the commit that made it.
+
+The phrases are arms again, with a last arm answering the empty phrase.
+`tests/golden/mem/a_reason_phrase_builds_no_table` answers one request with
+201 and pins its counters. Recorded with the map, then run with the arms, it
+moved: perm_allocs 30 to 4, allocs 7 to 5, alloc_bytes 1,216 to 336,
+evac_bytes 960 to 80. A layout move in rows that do not import the module
+is a smaller cost than a table every server builds.
+
+CI read the arms as cheaper for the front end too, all three rows falling:
+compile_instructions 22,864,394 -> 22,864,194, entry_instructions
+120,393,907 -> 120,393,793 and library_instructions 64,308,351 ->
+64,308,237. The map's 26 entries were checked as a constant on every compile
+of the library, where an arm with a literal pattern costs less.
+
+## 2026-12-14 — the runner image moved to glibc 2.39-0ubuntu8.13
+
+The cost-goldens job on kanso#2554 refused every glibc-keyed gate, and the
+nightly ratchet has noted the same rows unproven since 2026-12-08: the rows
+were measured on glibc
+2.39-0ubuntu8.12 and the runner now carries 8.13, with clang 19.1.1 and
+rustc 1.98.1 unchanged. kanso#2555 changes nothing but the record, so its
+CI sitting is main's tree on the new image.
+
+CI measured every row on 8.13, and two sittings agree to the instruction
+(kanso#2555's, and kanso#2554's for the rows that branch does not move).
+Three work rows rose: `work_pendbench` 153,944,188 -> 153,944,277,
+`work_runbench` 1,059,762,662 -> 1,059,762,738 and `work_runbench_dev`
+3,057,342,207 -> 3,057,342,283. The nightly ratchet's sittings since 2026-12-10 read the same
+three. Both codegen rows fell: `codegen_instructions_dev` 85,864,263 ->
+85,860,167 and `codegen_instructions_release` 319,821,656 -> 319,821,640.
+The compile, entry, library, start-up, interpreter, interpreter-memory and
+emit rows read exactly their goldens. The rows are copied from the job log,
+the ten measured-on lines name 8.13, and the welfare floor is re-based by the
+small rise the codegen rows give, as a measurement of outside state (#2017).

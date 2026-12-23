@@ -20,78 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-08 — a module built for the browser comes with its runtime
-
-An app's browser module runs on kanso's runtime built for wasm32. That
-runtime came only from `scripts/build_runtime_wasm.sh` in a kanso checkout,
-and senro's `browser/build.sh` took its path as an argument, so an app made
-with `senro new` could not build a module at all (#2533). It was also
-possible for an app's `runtime.wasm` to come from another kanso than its
-`app.wasm`.
-
-`build.rs` now runs that script when the compiler is built and embeds the
-runtime, as it already embeds the dev tier's runtime object. `kanso build
-<file> --wasm` writes it as `runtime.wasm` beside the module, so the two
-always come from one compiler. A compiler built on a machine without a WASI
-sysroot, wasi-libc and `wasm-ld` carries none. It says so in a note and
-still writes the module. A module named `runtime` is refused, because its
-runtime would overwrite it.
-
-`tests/build_wasm.rs` now expects the second line, checks that the runtime
-written is byte for byte the script's, and runs the module linked against
-it. With the write removed, the test fails on the missing line. A second
-test builds `runtime.kso` and asserts the refusal's whole stderr and exit
-2; with the refusal removed it exits 0. The driver corpus does not read
-Rust tests, so the refusal is listed in `unpinned_diagnostics.txt` with
-where its pin lives, and the IO error on writing the runtime is listed
-beside the other host IO errors. The compiler grows by the runtime, 325,760
-bytes as clang 18 builds it here, and building it adds about seven seconds
-to a cargo build that changes the runtime.
-
-## 2026-12-08 — reason phrases are arms again
-
-kanso#2520. On 2026-11-26 the 26 reason phrases in `lib/net/http` became one
-map, `reasons`, because two more arms of `reason_of` had moved the compile
-rows: compile_instructions by 314 and entry and library by 120 each, all by
-layout, since neither corpus imports `std/net/http`. The map was a constant
-built on its first read, so every program that answered a request paid for
-building it. senro's `bench/pages` rose by 36,653 instructions on each server
-row under the commit that made it.
-
-The phrases are arms again, with a last arm answering the empty phrase.
-`tests/golden/mem/a_reason_phrase_builds_no_table` answers one request with
-201 and pins its counters. Recorded with the map, then run with the arms, it
-moved: perm_allocs 30 to 4, allocs 7 to 5, alloc_bytes 1,216 to 336,
-evac_bytes 960 to 80. A layout move in rows that do not import the module
-is a smaller cost than a table every server builds.
-
-CI read the arms as cheaper for the front end too, all three rows falling:
-compile_instructions 22,864,394 -> 22,864,194, entry_instructions
-120,393,907 -> 120,393,793 and library_instructions 64,308,351 ->
-64,308,237. The map's 26 entries were checked as a constant on every compile
-of the library, where an arm with a literal pattern costs less.
-
-## 2026-12-14 — the runner image moved to glibc 2.39-0ubuntu8.13
-
-The cost-goldens job on kanso#2554 refused every glibc-keyed gate, and the
-nightly ratchet has noted the same rows unproven since 2026-12-08: the rows
-were measured on glibc
-2.39-0ubuntu8.12 and the runner now carries 8.13, with clang 19.1.1 and
-rustc 1.98.1 unchanged. kanso#2555 changes nothing but the record, so its
-CI sitting is main's tree on the new image.
-
-CI measured every row on 8.13, and two sittings agree to the instruction
-(kanso#2555's, and kanso#2554's for the rows that branch does not move).
-Three work rows rose: `work_pendbench` 153,944,188 -> 153,944,277,
-`work_runbench` 1,059,762,662 -> 1,059,762,738 and `work_runbench_dev`
-3,057,342,207 -> 3,057,342,283. The nightly ratchet's sittings since 2026-12-10 read the same
-three. Both codegen rows fell: `codegen_instructions_dev` 85,864,263 ->
-85,860,167 and `codegen_instructions_release` 319,821,656 -> 319,821,640.
-The compile, entry, library, start-up, interpreter, interpreter-memory and
-emit rows read exactly their goldens. The rows are copied from the job log,
-the ten measured-on lines name 8.13, and the welfare floor is re-based by the
-small rise the codegen rows give, as a measurement of outside state (#2017).
-
 ## 2026-12-14 — a parameter's call reaches no function of the same name
 
 kanso#2553. The effect check follows a description into the parameter it is
@@ -1635,3 +1563,68 @@ Two slots that only change places are fed by nothing new, and still cross
 uncopied. `micro/a_parameter_handed_to_another_slot` holds a record, a string,
 a list, a map, a value that moves two slots along, and that swap. The new row
 is `handed_along`.
+
+## 2026-12-23 — the sanitizer sweep rewinds at every lap
+
+A native loop holds its garbage until a quarter megabyte has gathered. Most
+programs in the corpora never rewind, and a value read after its storage went
+back usually still reads right. AddressSanitizer sees neither, because the
+arena's blocks stay allocated. kanso#2611 was a read of that kind.
+
+`KANSO_STRESS` builds the runtime with those waits at one byte and with every
+freed span overwritten. Nothing that ships defines it, and the object clang
+makes without it has the same instructions as before. `sweep.sh stress`, a
+second step of the sanitizer job, runs the memory and micro corpora on that
+runtime, under the sanitizer as well. The micro corpus had never been in the sweep.
+
+`micro/a_few_laps_of_a_parameter_handed_along` is #2611's loop stopped after
+five laps. With the mistake put back, an ordinary build still prints the right
+answer and the stress pass does not. The ratchet row `lapped_read` does that.
+
+The sweep had also stopped reading eight programs. #2591 gave seven benchmarks
+and the ratchet an import of `scripts/needed`, the sweep's staging directory
+did not hold it, and a program that would not build was reported as SKIP, which
+fails nothing. The scripts are staged now, and only a play file may be skipped.
+
+It passed one report by name, a sixteen-byte load past the end of a short
+string that stays inside its page. AddressSanitizer stops a program at its
+first report, so whatever that program did next went unread. The guard on that
+load now asks the sanitizer whether the bytes are readable, in a sanitized
+build only, and the sweep expects no report at all.
+
+## 2026-12-23 — the tab's compare is called, not copied
+
+The nightly ratchet found a blind row. `equal_bcmp` gives the tab's `bcmp` the
+same body as its `memcmp`, and used to turn the browser compile row red: the
+compiler kept one of the two bodies and made `memcmp` a call to it. It keeps
+`memcmp`'s now, so two equal bodies cost nothing and the mutation changed no
+count. Making `bcmp` trap changed none either, since the counted compile never
+calls it.
+
+Writing the call out by hand made the compile lighter, which pointed at the
+real cost. The link had been copying the whole compare into its callers. With
+`memcmp` marked `#[inline(never)]` they call it, `docs/kanso.wasm` goes from
+4,524,948 bytes to 4,405,936, and the compile executes 0.23% fewer
+instructions.
+
+`equal_bcmp`'s mutation now writes the call from `memcmp` to `bcmp` itself,
+and the compile reads 434,135,829. The new row `copied_compare` takes the
+attribute away.
+
+**Rows.** `browser_compile_instructions` goes from 433,542,570 to 432,546,704.
+
+## 2026-12-23 — an argument that may be an effect is not one thrown away
+
+A call whose every arm ignores a position is refused when it is handed an
+effect there, because the effect can never happen (#646). The check asked
+whether the argument might be an effect. A field filled from a list may be
+anything as far as inference knows, so `same q.x q.y` was refused with a number
+in `q.y` (kanso#2612). An argument that may be every kind of value is let
+through now. Asking for a set that holds nothing but an effect would have been
+too much: `os/read_file` answers an effect, and its set also carries the text
+or the record the effect hands over.
+
+`micro/a_value_that_may_be_an_effect_is_ignored` holds the program, and the
+ratchet row `maybe_effect` puts the old question back. Random programs found it
+the first time they were compiled as modules. The same text run as a play file
+was never refused, so the runs before that could not have shown it.

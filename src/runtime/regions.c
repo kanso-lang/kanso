@@ -48,6 +48,7 @@ KValue k_region_pop(KValue r) {
                 || (!k_is_heap(r.tag) && r.tag != K_THUNK);
             if (outside) {
                 if (m < k_seek_under) k_seek_str = NULL;
+                K_SCRUB(m->ptr, k_arena - m->ptr);
                 k_arena = m->ptr;
                 k_arena_left = m->left;
                 k_beat_set_depth(d);
@@ -95,7 +96,7 @@ KValue k_cohort_pop(KValue r) {
     }
     KMark* m = &k_beat_stack[k_beat_depth - 1];
     long long grown = k_live_block_bytes - m->bytes;
-    if (grown < (long long)(1 << 19)) {
+    if (grown < K_COHORT_MIN) {
         k_beat_set_depth(k_beat_depth - 1);
         k_chunkreg_migrate(k_beat_depth);
         k_viewreg_migrate(k_beat_depth);
@@ -114,7 +115,7 @@ KValue k_cohort_pop(KValue r) {
     /* What grew above is whole blocks, and the copy is worth making only for
        what was written into them. */
     if (m->block) grown = (long long)k_drift_since(m->ptr, m->block);
-    if (grown < (long long)(1 << 19)) {
+    if (grown < K_COHORT_MIN) {
         k_beat_set_depth(k_beat_depth - 1);
         k_chunkreg_migrate(k_beat_depth);
         k_viewreg_migrate(k_beat_depth);
@@ -282,6 +283,7 @@ __attribute__((noinline)) void k_beat_iter_carry(void) {
     KCarryBuf swap = c->from;
     c->from = c->to;
     c->to = swap;
+    K_SCRUB(swap.data, swap.cap);
     c->used_flag = 1;
     c->skipped = 0;
     k_ten_on = 0;
@@ -352,8 +354,7 @@ void k_beat_lap_carry(void) {
     long long d = k_beat_depth - 1;
     if (d < 0 || d >= K_BEAT_MAX) { k_beat_iter_carry(); return; }
     KCarry* kc = &k_carries[d];
-    size_t wait = (size_t)1 << 18;
-    if (2 * kc->last_copy > wait) wait = 2 * kc->last_copy;
+    size_t wait = K_DRIFT_WAIT(kc);
     if (kc->at_blocks != (const void*)k_blocks) { k_lap_in_a_new_block(kc, d, wait); return; }
     if (!kc->at_arena || (k_beat_stack[d].reg_any & ~(K_REG_VIEW | K_REG_CELL))
         || (size_t)(k_arena - kc->at_arena) >= wait) {

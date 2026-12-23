@@ -1046,4 +1046,15 @@ empty_run_spec = "an_empty_run_appends_nothing"
 
 rows_b1er = list/concat rows_b1ib [empty_run]
 
-rows_b = list/concat rows_b1er [compile_mem compile_mem_host]
+# A value that may be anything is no effect known to be thrown away.
+maybe_effect = row
+  "a value that may be an effect refused as one thrown away"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_maybe_taken_for_an_effect")
+  release
+
+rows_b1me = list/concat rows_b1er [maybe_effect]
+
+rows_b = list/concat rows_b1me [compile_mem compile_mem_host]

@@ -113,9 +113,15 @@ impl AfterInfer<'_, '_> {
     }
 }
 
-/// An effect handed to a position every arm throws away never happens.
+/// An effect handed to a position every arm throws away never happens. The
+/// argument has to be known for one: a field filled from a list may be
+/// anything, an effect included, and is let through (kanso#2612). What an
+/// effect hands over is in its set too, so the set of one that is known holds
+/// more than `DESC`.
 fn effect_discarded_at(e: &Expr, tables: &AfterInfer, diags: &mut Vec<Diagnostic>) {
-    use crate::infer::DESC;
+    use crate::infer::{Set, DESC, FN, LIST, MAP, REC, STR, WORD};
+    // what a set holds when nothing is known of the value
+    const ANYTHING: Set = WORD | STR | REC | LIST | MAP | FN;
     let Expr::App { head, args, piped: false, .. } = e else { return };
     let Expr::Ident(name, _, _) = head.as_ref() else { return };
     // An effect is a call, so a call handing no call has nothing to lose,
@@ -130,7 +136,8 @@ fn effect_discarded_at(e: &Expr, tables: &AfterInfer, diags: &mut Vec<Diagnostic
     let describes = |e: &Expr| -> bool {
         let Expr::App { head, args, piped: false, .. } = e else { return false };
         let Expr::Ident(name, _, _) = head.as_ref() else { return false };
-        tables.returns.get(&(name.as_str(), args.len())).is_some_and(|s| s & DESC != 0)
+        let answers = tables.returns.get(&(name.as_str(), args.len()));
+        answers.is_some_and(|s| s & DESC != 0 && s & ANYTHING != ANYTHING)
     };
     for (pos, arg) in args.iter().enumerate().take(63) {
         if group.thrown & (1u64 << pos) == 0 || !describes(arg) {
