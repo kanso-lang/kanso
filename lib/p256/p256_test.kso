@@ -36,6 +36,7 @@ fn hexit c
 # high bit asks for.
 fn integer h
   b = bytes_of h
+  return b if length b < 1
   padded = if (b[1] > 127) (list_concat [0] b) b
   list_concat [2 (length padded)] padded
 

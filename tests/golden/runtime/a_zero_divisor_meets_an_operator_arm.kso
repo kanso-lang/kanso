@@ -4,6 +4,8 @@
 # `+` refuses it as it refuses any string beside a number. The interpreter
 # wrapped the answer anyway, sent it to the arms of the `+` below, and refused
 # it in other words than native's. Found by a generated program on 2026-09-30.
+# Handed straight to the `+` it does not compile, since nothing there takes it,
+# so it arrives through a list, which forgets what it was told.
 import "std/os"
 
 type pt
@@ -14,6 +16,7 @@ fn + (pt a s) (pt b t)
   pt (a + b) "{s}{t}"
 
 fn shown z
-  "{1 + 7 % z}"
+  held = [(7 % z)]
+  "{1 + held[1]}"
 
 pub play = os/args .> (a -> print (shown (length a)))

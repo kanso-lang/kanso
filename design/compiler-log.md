@@ -20,224 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-12 — senro answers a component's action as its page (#2455)
-
-The last two items owed on #2455 are built. senro's design is cloud's (#2280), so the shape below is recorded here rather than put to the committee.
-
-Auth in the framework: `senro generate authentication` writes confirmation by mail and the unlock link (senro#137, #138, #139). `accounts` signs both links, an account signs in once its address is confirmed, and the wrong password that locks an account mails the link that unlocks it. A test reads the mail its requests queued with `visit/mailed`. The guides followed in #2480.
-
-Authorization at the page: a component's server action is now answered as the page it was posted from, as a provider call already was (senro#140). The page's script sends its path with the action. The server answers only from a page whose module leans on the component's, behind that page's sign-in, and only for a viewer its `admits` lets in. `derive kata/views` writes a `component` record into each server component's module, with the modules that lean on it, and an app lists them: `web/components routes [staple/component]`. That replaces `web/component act view`, which named every component's action and view by hand. The record's type is declared in the component's module, with no import, so a browser build of the module carries nothing of the server's. spec/serve/admitted acts on a tally from each page; with the check removed, its four refusals answer 200.
-
-Rows: senro's bench/pages moved in CI. server_records went from 344,151 to 344,207, server_data from 1,130,160 to 1,130,145, and server_html from 3,087,836 to 3,087,821; the browser rows held. The bench's component runs in the browser, so it gets no record. The likeliest cause is kata/views now importing `data`, which has not been isolated. No kanso row moved.
-
-Open: browser components still go through `browser/component act view`; giving them the same derived record is a small follow-up.
-
-## 2026-11-12 — a literal applied as a function is refused where it is written (#2479)
-
-A list written across lines takes one element per line, so a line holding
-two strings reads as the first string applied to the second. No literal can
-be called, and `kanso check` passed the line; both engines failed with
-"`confirmations` is not callable" when it ran. In senro the same shape, in a
-generator's list of modules, came out natively as an error naming an
-unrelated function.
-
-The checker now refuses a string, number, list or map at the head of an
-application, at the literal's line and column. Inside a list the message
-says the list takes one element per line:
-
-```
-error[type]: this element of the list is a string applied to 2 arguments, and a string cannot be called. A list written across lines takes one element per line
-```
-
-Elsewhere it reads "an int cannot be called, and here it is applied to 1
-argument". A value called through a name, as in the runtime corpus's
-`a_plain_value_is_not_callable`, still checks clean and fails when it runs,
-because its value is not on the page. Two error goldens pin the refusal: the
-issue's list and `x = 3 4`. main's binary checks both as `ok`.
-
-**Rows.** The first cut ran the check as a pass of its own at every node and
-cost the entry corpus's check 184,858 instructions in CI. The list case now
-rides `call_shaped_at`, which already walks a list's elements, and the call
-case rides `literal_argument_at`, which already takes an application apart.
-What is left is the price of the refusal: `compile_instructions`
-22,778,659 -> 22,780,737, `entry_instructions` 119,972,835 -> 119,985,418,
-`library_instructions` 64,026,941 -> 64,031,825 and
-`browser_compile_instructions` 412,743,106 -> 412,766,768. The check
-refuses a program the language says is wrong, so the floor is lowered by
-what it costs, under the rule for the language working as specified, as for
-#2473: 95.39104366 -> 95.39101636. No runtime row moved. The compiler page
-has a section for it, §303.
-
-## 2026-11-12 — a browser component is listed by its record (senro#141)
-
-The follow-up the last entry left open. A server component was listed by
-the record `derive kata/views` writes into its module, and a browser
-component was named by hand, `browser/component planner/act planner/view`,
-under a name typed again in a map. kata now writes the record for every
-component, and a browser module lists them as an entry lists its server
-components: `browser/answer_pages [planner/component] views/rendered`.
-`browser/component` is gone. A browser component's record names no pages,
-since its actions never reach the server.
-
-The record names the one template that draws a component's state, so a
-component with two templates that bind actions is now refused on both
-sides, where only a server component was before.
-`spec/errors/component_drawn_by_two` is a browser counter with two such
-templates; senro's main checks it clean.
-
-Rows: senro's bench/pages moved. The first cut folded the list into a map
-before the module read its event and read about 7,000 instructions more on
-every browser row. Looking the component up when its event arrives, and
-recording no pages for it, brought them to browser_start 13,643 -> 16,873,
-browser_page 3,667,266 -> 3,670,780 and browser_act 115,229 -> 119,357, with
-server_data 1,130,145 -> 1,130,451 and server_html 3,087,821 -> 3,088,133.
-The derived code differs from main's only by the record and its type, and
-taking out `std/list` or `browser`'s own type left start-up where it was, so
-what remains is building a record of five fields where the module built one
-of two and a map. No kanso row moved. The site's views guide quotes the new
-lists, and the pin is d247faa.
-
-## 2026-11-12 — gavel: the analysis, and no lint, carries a handed-out function's types (#2433)
-
-A function handed out as a value has its parameters sent to every type,
-because a value can be called with anything. A decoder whose position is
-then not known to be an int keeps its record on the heap for its direct
-callers too. Today the author's remedy is `p:int`, and nothing says it is
-missing. The issue offered two directions, and the committee took the first.
-
-**The lint is declined.** check.rs says kanso has no linter layer and refuses
-what a linter elsewhere would warn about. A program without the annotation is
-correct and only slower, so a refusal would refuse a program that runs.
-Knowing that an annotation would change the answer also needs inference to
-keep the direct callers' join apart from the value's, which is most of the
-fix.
-
-**Decision.** Inference keeps a handed-out group's types as its direct
-callers prove them, and the value's wrapper takes anything. Under the
-corpus-first gavel, the baseline lands first:
-`a_decoder_handed_out_without_an_annotation_boxes_every_read` is
-`a_decoder_handed_out_still_answers_its_callers_by_value` with `:int` taken
-off `at`. It pins `sh_rec=3200` and `allocs=57` against its twin's 512 and
-15, which is the issue's table. The fix scores as that fixture falling to its
-twin. No other golden moved, and welfare does not read the mem vein. The
-issue stays p3 because no benchmark pays this today (the measurement on
-#2433, 2026-11-11).
-
-**Copying the group does not reach it (measured the same day).** The
-cheapest form of the decision is a source pass beside `flat::flatten`. It
-copies a group that is both handed out and called from elsewhere, and sends
-every mention by value to the copy. Built that way, the pass chose `at` and
-the fixture still read `sh_rec=3200`. Inference joins a record type's fields
-over every place that builds one. The copy builds `read bs[p] (p + 1)` with a
-position of any type, so `read.next` widens, and `summed` hands that position
-back to the direct `at`. No other mem golden moved, so the copy would only add
-compile work, and it was not kept. What the fixture needs is for a function
-value's parameters to hold what is actually passed to it at the calls made
-through values, in place of every type. That is a flow analysis of function
-values.
-
-## 2026-11-12 — the dev tier stays at -O0 (measured)
-
-The dev tier compiles a program at `-O0` and links the cached optimized
-runtime. Its run of runbench costs three times the release build's, and
-`dev_run_instructions` has improved least of any term (+13% on its
-baseline). So I measured what optimizing the program module would buy, on
-runbench's dev `.ll` (main at a759d16b, this container, clang 19.1.1). The
-codegen column is the tool's own instructions on that one module.
-
-| pipeline | codegen | run |
-|---|---|---|
-| `clang -O0` (today) | 2,886,553,773 | 3,057,358,794 |
-| `clang -O1` | 14,923,691,533 | 1,847,473,765 |
-| `llc -O0` | 2,891,930,318 | 3,148,019,518 |
-| `opt -O1`, then `llc -O0` | 4,862,823,427 + 4,302,492,751 | 2,782,998,016 |
-| `opt` with sroa, early-cse, instcombine and simplifycfg, then `llc -O0` | 1,103,876,794 + 2,815,114,850 | 3,267,742,793 |
-| `llc -O1` (the same at `-O2`) | 7,474,749,318 | 2,365,328,093 |
-| `llc -O0 -fast-isel=false` | 3,511,909,510 | 3,350,254,256 |
-
-Most of what `-O1` buys comes from the backend: selection DAG and the greedy
-allocator in place of fast instruction selection. A middle-end-only pipeline
-recovers a fraction, and the short pass list makes the run slower. The
-cheapest pipeline that moves the run is the backend at `-O1`: 25% off the run
-for 2.6 times the codegen. At today's ratios that is about +0.007 on the
-development side from `dev run speed` against about -0.017 from `dev
-codegen`, whose satiation is 0.5. Plain `-O1` is worse, at -0.025. Under the
-weights as written the dev tier stays at `-O0`.
-
-## 2026-11-12 — gavel: senro ships as releases
-
-Asked whether every senro change was on the site, the audit found the guides
-level with senro's main except in one place. senro's README told an app to
-get senro with `kanso install`, and that command refused it:
-`kanso-lang/senro publishes no vX.Y.Z release tag`. `kanso install` resolves
-a hako's highest release tag, and senro had none. Pinning to the branch with
-`--from kanso-lang/senro@main` worked, and the README's example app checked
-clean against what it fetched. Clay, 2026-11-12: "it definitely needs
-release tags."
-
-So senro is released. A session's push of a tag is refused with HTTP 403,
-so senro tags itself: `VERSION` names the release, `0.1.0` to start, and a
-workflow on each push to main tags the commit that first carries a version
-(senro#143). Its first run tagged `v0.1.0` at dba26a72. A plain `kanso
-install .` in a fresh app now prints `kanso-lang/senro v0.1.0`, and the
-README's example app checks clean against it. senro#142's README says
-`kanso install` fetches the newest release.
-
-CLAUDE.md gains the rule that a merge changing what an app writes or runs
-raises `VERSION`, and that the site's `senro-version` names a tagged commit.
-The site now pins dba26a72. The command-line guide gains a section on
-naming senro by repository, and its summary of `authentication` now names
-the confirmation and unlock links senro#139 added.
-
-## 2026-11-12 — directive: legacy route aliases are code
-
-Clay, reading the routing guide: "I would prefer a legacy route aliases to
-use code rather than the strings so that they are analyzed that compile time
-obviously. get, put etc should be methods." An alias was a string map,
-`{ "GET /signbook":"entries/index" }`, so the compiler saw neither the
-action nor the method.
-
-senro#144 makes each alias a call, `(routes/moved "/signbook"
-entries/index)`, in the module's `legacy_route_aliases` list. The action is
-a name, so the compiler resolves it. `routes/rest` reads each call through
-the module's `calls`, as it reads `path_to`, and refuses a mistake at the
-call. The methods are not functions. `put` and `delete` are taken by the
-built-ins (`error[name]: the name put is already taken`), so two of the five
-cannot be written, and an alias's action already fixes its method: the alias
-takes the method of its action's route. The old map form is refused at the
-declaration. senro's `VERSION` goes to 0.2.0 with it, since an app on 0.1.0
-must rewrite its aliases.
-
-The same question asked how senro spells member and collection routes,
-deeper nesting and the rest of a Rails routes file. The routing guide gains
-two sections. "actions beyond the seven" shows a member action as a nested
-singular resource (`publication`, with `create` and `destroy` taking
-`post_id`) and a collection action as a resource of its own (`searches`),
-quoted from senro's new `spec/runs/actions_as_resources`. "what senro's
-routing does not have" lists namespaces, renamed paths, nesting past one
-level, constraints and hand-declared routes. A Readwise article on `derive`
-and the conventions built on it went to Clay's reader.
-
-## 2026-11-12 — the runner image moved to glibc 2.39-0ubuntu8.12
-
-The cost-goldens job on kanso#2493, a docs change, refused every glibc-keyed
-gate: the rows were measured on glibc 2.39-0ubuntu8.9 and the runner now
-carries 8.12, with clang 19.1.1 and rustc 1.98.1 unchanged. main's last run
-was on 8.9 and green, so main would refuse the same way if it ran again, and a
-branch opened to carry the re-measure lands on the same new image. It rides
-here, as the 8.8 -> 8.9 re-measure rode with its PR in September.
-
-CI measured every row on 8.12 and none rose. Of the fifteen work rows six are
-byte-identical and nine fell by one instruction (jsonbench, encodebench,
-oneshot, widebench, digestbench, readbench, livebench, runbench and
-runbench_dev). `codegen_instructions_dev` fell 117,027,868 -> 117,027,866 and
-`codegen_instructions_release` 372,208,803 -> 372,208,799. The compile,
-entry, library, start-up, interpreter, interpreter-memory and emit rows read
-exactly their goldens. The rows are copied from the job log and the ten
-measured-on lines name 8.12. The welfare floor is re-based by the rise the
-revision gives, as a measurement of outside state (#2017), and its history
-says so.
-
 ## 2026-11-12 — the book gains a chapter on derivations, with senro as its case study
 
 Clay asked whether derivations had solid documentation. The book had one
@@ -1125,6 +907,268 @@ anchors on the matrix's text and moves with it. With it applied,
 `the_matrix_numbers_its_shards_one_through_its_length` failed; restored, the
 spec passed.
 
+## 2026-12-22 — gavel: there is no error channel, and no `!`
+
+Ruled on #2570, over two sittings. Clay, 2026-12-15: "the more I think about
+it the more there's not even really any sense in the concept of exceptions",
+and of `!`: "you wouldn't want to have your web server just literally stop".
+On 2026-12-22 he settled it.
+
+**The ruling.** A failure is an ordinary value in a flat union, and dispatch
+handles it, the way `xs[i]` answers `none` and `10 / 0` answers
+`divide_by_zero`. These go, from the checker, every engine and the runtime:
+
+- `err`, the box's failure half, and failures passing through calls,
+  operators and patterns;
+- `.?` (rescue), `.!` (annotate) and the foreign-only rescue licence;
+- `xs[i]!`, `m[k]!` and the nine `pub fn ...!` in lib/.
+
+`os/exit` becomes an ordinary effect. IO failures are named types in the
+return union. A stack overflow and running out of memory stay hard aborts,
+outside the type system. The core has no `Ok`/`Err` or `Some`/`None`; a
+library may define its own.
+
+**Declined, not to be proposed again:** implicit bubbling in any form,
+built-in result wrappers, an operator that forwards a union across calls
+(`foo x y` with a failure in both has no answer that is not invented),
+ranking overlapping unions by size, and algebraic effect handlers.
+
+**Supersedes** 2026-10-26 "an err is born boxed", 2026-09-15 "the box is
+explicit, an err is a value, and a bare err halts where it lands", the bang
+half of 2026-09-03 "failures are for the exceptional", and 2026-11-01 "a
+server rescues its handler's failure in library code". What #2570 owes is
+listed there.
+
+**A correction.** My comments on #2570 said `7 / 0` stops the program, and
+proposed `infinity` and `not_a_number` as its answers. Both engines print
+"division by zero" and go on, as the 2026-08-10 gavel has it. The proposal is
+withdrawn.
+
+## 2026-12-22 — gavel: a build target declares which host effects exist
+
+Ruled on #2573. `native` and `browser` each declare the host capabilities
+they have, and reaching one a target lacks is a compile error. The runtime
+stubs that answer "the playground has no filesystem" go, and no failure union
+carries a member on account of a target. Modules that touch no host
+capability compile unchanged everywhere. Whether the refusal falls on the
+import or on what the entry reaches is open on the issue. It follows #2570.
+
+## 2026-12-22 — `os/exit` is an effect that ends the program
+
+The first step of #2570. `os/exit` was a failure carrying a status, and the
+two endpoints read the reason to tell it from a real one. That made three
+things wrong. A rescue caught it. In a group, `io/write "a"` beside
+`os/exit 3` printed nothing. And `os/exit 256` was a success from a compiled
+program, where the shell sees the low eight bits, and a 1 from the
+interpreter.
+
+It is now an effect like any other, which runs in its turn and ends the
+program there. Whatever ran before it has happened and nothing after it
+does. The status is an int from 0 to 255, and anything else is refused with
+`exit takes a status from 0 to 255, got 256` on both engines. A test that
+exits is reported as failed, with the status it ended on.
+
+The endpoints lose `deliberate_exit` and `k_exit_status`, which picked an
+exit out of the failures. `scripts/effects_differential` compares 26
+arrangements of effects and an exit across the engines, and none differ.
+
+The runtime gains the effect and every benchmark's machine code carries it,
+so `text` rises by 128 bytes in each of the fourteen, 6,039,625 to 6,041,417
+over all of them. The decoder and seven other programs emit three lines
+fewer.
+
+The instruction rows are CI's. The interpreter's corpus falls by 149,950 to
+740,967,733 and the release build by 101,792 to 319,719,848. The compiler
+has one more builtin to know, and its rows rise by thousandths of a percent:
+`compile_instructions` to 22,865,108, `entry_instructions` to 120,396,844,
+`library_instructions` to 64,309,189, `emit_instructions` to 5,637,047,
+`browser_compile_instructions` to 413,033,476 and `browser_run_instructions`
+to 100,345,688. The programs move by a few instructions each way. Those that
+rose are `work_oneshot` by 714 to 9,830,829, `work_livebench` by 77 to
+938,505,485, `work_runbench_dev` by 29 to 3,057,342,312, and by 21 each
+`work_jsonbench` to 549,188,907, `work_widebench` to 28,551,552,
+`work_digestbench` to 2,960,376 and `work_readbench` to 4,434,737. The score
+rises.
+
+## 2026-12-22 — four `!` functions nobody needed are gone
+
+The second step of #2570. `math/round!`, `base64/decode!`, `text/to_float!`
+and `list/tie!` each called a plain function and failed where that one
+answers a value: `none` for the first three, and `list/broken_link` for the
+fourth. The only caller outside the tests was the Postgres sign-in in senro,
+which now takes the `none` in an arm (senro#202).
+
+The specs that covered them keep what they say about the plain forms. A
+fixture that needed a failure from a conversion gets it from `text/to_int!`,
+which stays for now with `text/slice!`, `json/decode!`, `os/read_file!`,
+`os/read_bytes!`, `xs[i]!`, `.?` and `.!`. Those have callers, and
+`text/slice!` a compiled path of its own, so each goes with the rewrite of
+its callers. The ratchet row that broke `math/round!` is removed with it.
+
+## 2026-12-22 — a `none` that nothing takes is refused where it arrives
+
+The first part of #2580. The 2026-07-24 ruling made a value arriving where
+no arm accepts it a compile error, and the check behind it asked only about
+calls written in place: `length (text/slice t 2 9)` was refused, and
+`xs[1] + 1`, `os/env "X" .> greet` and a read bound to a name two lines
+earlier were not. Each stopped the program at run time instead.
+
+Inference now carries the none itself. A bit beside `NONE` says the none is
+known to have come from somewhere: a read nothing bounds, a conversion that
+can miss, an unset variable. It follows the value through a binding, a
+call's answer, a `.>` and a record's field, and it goes where a `none` arm, a
+test against `none`, or a bound on the index has settled it. Where one still
+arrives at an operator, a builtin or a group with no `none` arm, the program
+is refused at the argument. `==`, `!=` and text take one, as before.
+
+Reading a field of the none itself, `u.name` where `u` is a lookup that found
+nothing, is still the runtime's sentence. Refusing it names about 75 more
+places here, in senro and in kq, and it follows as its own change.
+
+Two cases are left to run time, since a none there is possible and not known.
+`put` on a value that may be a map or a list answers none only for the list.
+And a field read off a value whose type nobody wrote is refused when every
+record with a field of that name can hold a none, so another type's empty
+field never refuses the program. A pattern that takes a record apart asks
+nothing, because an arm above it may have taken the none.
+
+What it found, in programs that passed every test they had:
+
+- kq answered `kq .missing` with a runtime error where jq prints `null`, and
+  compared a byte that was not there for a path cut off inside an index
+  (kq#252).
+- senro's sign-in stopped with a runtime error on a stored digest whose
+  rounds were not a number, and on a passkey whose key map had a null key
+  (senro#203).
+- `kanso install` and `kanso update` stopped with a runtime error on a machine
+  that sets neither `HOME` nor `KANSO_HAKO`. They say which to set.
+
+The rest were reads their program had bounded some way the compiler cannot
+see. The library, the scripts, the benchmarks, the book and the examples say
+what each one means, mostly through an `or_zero` or an `or_empty` with two
+arms.
+
+An `or_empty` was wrong in one of those places. `kanso list` read an unset
+`KANSO_HAKO_REMOTE` as an empty address, where the none had meant GitHub, and
+called every pin unreachable. Every test of the listing set the variable, and
+the book's samples in CI caught it.
+`a_name_is_asked_for_at_github_when_no_remote_is_set` now holds the default.
+
+That helper also cost a loop its rewind. `put m "k1" (or_zero m["k1"] + n)` stores
+a number wherever `m["k1"] + n` does, and the licence that rewinds the arena
+between passes could not see through an arm that hands its argument back, so
+sixteen times the passes took four times the arena.
+`tests/accumulator_growth.rs` caught it. The licence now reads such an arm as
+answering what it was given. `a_list_written_in_place_is_not_copied` gained a
+rewind its loop never had, so
+`a_list_written_in_place_is_not_copied_beat_iters` goes from 0 to 4,000, with
+every allocation row where it was.
+
+A module checked alone still holds its field reads as field reads, where a
+whole program holds getter calls, and the two routes gave one program two
+verdicts. Both now ask the records that have the field.
+`check_gives_a_library_and_its_entry_one_verdict_on_a_field_read` holds each
+verdict, the accepting one and the refusing one.
+
+The rows are CI's, and the moves are from the entry above. The compiler
+carries one more bit through every binding, call and field, and
+`compile_instructions` rises by 211,830 to 23,076,938, `emit_instructions` by
+18,497 to 5,655,544, `compile_allocs` by 39 to 13,547 and
+`browser_compile_instructions` by 738,064 to 413,771,540. The two larger
+compiles fall, `entry_instructions` by 205,054 to 120,191,790 and
+`library_instructions` by 74,186 to 64,235,003. The corpus those rows compile
+gained seven lines of arms as well, and nothing here separates its share. The
+benchmark that both
+interpreters run was given its arms, and `interp_instructions` rises by
+1,279,455 to 742,247,188 and `browser_run_instructions` by 24,033 to
+100,369,721. The compiled programs fall: `work_runbench` by 1,080,997 to
+1,058,680,607, `work_runbench_dev` by 7,186,404 to 3,050,155,908 and
+`work_jsonbench` by 1,640,067 to 547,548,840.
+
+The front end visits 30 more declarations on that corpus, `front_end_visits`
+to 6,900, and holds 3,771 bytes more at its widest, `compile_peak_bytes` to
+550,597. The interpreter holds 10,420 fewer, `interp_peak_bytes` to
+1,491,345. The library's arms add machine code to the programs that read
+JSON, 1,344 bytes in each of three, and `runbench` loses 2,064, so `text`
+lands on 6,043,401. The decoder is written in 72 more lines:
+`emitted_lines` 14,308, `emitted_calls` 1,534 and `emitted_branches` 1,314.
+The other programs together come to `emitted_other_lines` 186,469,
+`emitted_other_calls` 22,382 and `emitted_other_branches` 19,908. The score
+rises.
+
+## 2026-12-22 — a field read off a none is refused
+
+`u.name`, where `u` is a lookup that found nothing, checked clean and stopped
+the program at run time. The check had left it out on purpose: a program run
+directly was asked before its field reads became getter calls and an imported
+one after, so the same line would have been refused through an import and run
+direct. #2582 made both routes read a field alike, and that reason went with
+it.
+
+A none known to arrive at a field read is refused at the value being read:
+"this can be a none, and a none has no field `name`". An index a guard
+bounds, or a name tested against `none` first, is settled as it is before an
+operator. A read off a parameter is not asked, because the call that hands
+the parameter a none has to answer for it.
+
+About 75 reads here and in senro's `pg` needed an answer, and none was a bug
+on its own. Most were loops that dispatched on `at > length xs` as a bool and
+indexed in the second arm. They return early on the bound instead, and lose
+an arm apiece. `list/find`, which answers the element or a none, replaced a
+select, a copy and an index in two places.
+
+## 2026-12-22 — gavel: a division by zero is handled, or it does not compile
+
+Clay, 2026-12-22: "of course something today makes you deal with division by
+zero. if you get back that value and there's not any handler that receives it,
+that would be a compiler error." It had been put to him as an open question
+and was not one: it is the ruling of 2026-07-24, that a value arriving where
+no arm accepts it is a compile error, asked of what `/` answers. The compiler
+did not enforce it. `share 100 0 + 1` checked clean and stopped at run time.
+
+A division whose divisor may be zero now carries that fact the way a lookup
+carries its none, through bindings, calls, fields and `.>`. Handed to an
+operator, a field read, a function or a builtin that takes no text, it is
+refused: "this can be a `divide_by_zero` and `+` does not take one". An arm
+for `divide_by_zero`, for `math_failure` above it or for `string` above that
+takes it. A bare name and `_` do not, as they do not take a none. Printing one,
+comparing it with `==` and returning it are all left alone.
+
+The compiler leaves out a division whose divisor it can show is not zero: a
+number worked out from literals and constants, a length plus one, the length
+of a constant list, a value a guard or an `if` tested, or a parameter whose
+zero an arm above takes. A literal `0` takes no `0.0`, so a parameter written
+`b:float64` is not excused by that arm. A bare `b` is, and a `0.0` that
+reaches it still stops at run time: an arm that divides there has to say
+`b == 0`, which holds of both. Two floats that are each not zero
+can still multiply to `0.0`, so a product is excused only where one side is
+one or more.
+
+Thirty-one places in the tree needed an answer: twenty-four in scripts, two in
+benchmarks, one in an example and four in fixtures. No library module was
+among them. Three of the fixtures pinned the run-time failure this refuses.
+Two reach it through a list now, which forgets what it was handed, and one
+through a field that two records share. The two benchmarks drain a map by `i * 7919 % n + 1` and return early where `n` is
+zero. The book's voting programs divide by the spread of a ballot, which is
+zero for a voter who likes every candidate the same, and their `or_zero`
+takes that case now.
+
+**Rows**, this entry's and the field read's together, since they are one
+change. The front end carries a second outcome and asks about it at each
+operator, call and field read: `compile_instructions` rises to 23,233,367,
+`entry_instructions` to 120,930,290, `library_instructions` to 64,624,147,
+`emit_instructions` to 5,663,344, `browser_compile_instructions` to
+416,894,630, `browser_compile_peak_bytes` to 985,208, `compile_allocs` to
+13,550 and `compile_peak_bytes` to 551,254. The benchmarks' early returns
+write `emitted_other_lines` 186,480, `emitted_other_calls` 22,383 and
+`emitted_other_branches` 19,910, a `text` of 6,043,545 and a
+`work_runbench_dev` of 3,050,157,570, where the release build reads 1,258
+fewer. The interpreter's corpus lands on `interp_allocs` 1,065,797,
+`interp_peak_bytes` 1,491,792 and `browser_run_instructions` 100,372,464, with
+`interp_instructions` at 741,341,019, which is 906,169 below the stage before
+this one. The floor goes down by what this costs, because the ruling asks for
+it.
+
 ## 2026-12-22 — three ratchet rows watch code that runs again
 
 Three rows of the nightly ratchet had stayed green under their mutations since
@@ -1148,3 +1192,44 @@ the mutation breaks.
   the RangeError it is named for.
 
 No row of any golden moves.
+
+## 2026-12-23 — inference reads a group's arms in the order dispatch tries them
+
+A function's arms may sit apart in a file, and dispatch tries the most
+specific one first wherever it is written. Inference read them in the order
+they are written. A `string` arm under a catch-all looked like an arm nothing
+reaches, so the string it answers was left out of what the group can answer.
+Codegen then read the answer as a number and multiplied the text's address:
+
+```
+fn sized _
+  7
+
+fn doubled n
+  n * 2
+
+fn sized s:string
+  "size {s}"
+```
+
+`doubled (sized "x")` printed `280536532705856` from a compiled build, where
+the interpreter refuses it, "`*` is not defined for these values". The check
+that asks arms to appear most specific first compares neighbours, and these
+two have another function between them.
+
+The members of each group are sorted once, most specific first, by what
+`Pattern::rank` says of each parameter. A group already in that order, which
+is nearly all of them, is only looked at.
+`runtime/an_arm_written_under_the_catch_all` pins the refusal on both engines
+and was red without the sort.
+
+Looking at each group costs the compiler a little everywhere:
+`compile_instructions` rises by 9,175 to 23,242,542, `emit_instructions` by
+872 to 5,664,216, `entry_instructions` by 45,814 to 120,976,104,
+`library_instructions` by 25,231 to 64,649,378 and
+`browser_compile_instructions` by 128,840 to 417,023,470. No compiled
+benchmark moves.
+
+The refusal of an outcome nobody handles (#2580) found it: senro's
+`migrations_of` is written this way, and the check asked for an arm that is
+there.

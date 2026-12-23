@@ -4,5 +4,11 @@ import "std/list"
 # cannot see, here an element read out of a list, still stops at run time
 # with the same sentence on every engine.
 pub play =
-  joined = list/concat (list/first ["a"]) (list/first ["b"])
+  joined = list/concat (there (list/first ["a"])) (there (list/first ["b"]))
   print "{joined}"
+
+fn there none
+  []
+
+fn there v
+  v

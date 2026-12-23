@@ -18,10 +18,17 @@ fn noted acc why false
   list/concat acc [why]
 
 fn gathered acc at
+  return acc if at < 1 or at > length wants
   one = wants[at]
   why = "did not paint {one.why}"
   noted acc why false
 
-first = (gathered [] 1)[1]
+first = text_of (gathered [] 1)[1]
 
 pub play = print first
+
+fn text_of none
+  ""
+
+fn text_of v
+  v

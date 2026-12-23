@@ -135,12 +135,7 @@ fn named label line
 # One probe at a time, by recursion rather than a fold: each step is an
 # effect whose answer the next step needs.
 fn swept todo count
-  onward todo count (length todo == 0)
-
-fn onward _ count true
-  io/write "" .> (_ -> count)
-
-fn onward todo count false
+  return io/write "" .> (_ -> count) if length todo < 1
   rest = list/to_list (list/drop todo 1)
   c = todo[1]
   ran (shaped c.a c.b c.reader) .> (v -> reported rest count c v)
@@ -152,9 +147,16 @@ fn reported rest count c v
   told (named c.label v) .> (n -> swept rest (count + n))
 
 fn cased ai bi ri
-  a = layouts[ai]
-  b = layouts[bi]
-  probe_case a b "layout {ai} then {bi}, hand {ri}" readers[ri]
+  a = held layouts[ai]
+  b = held layouts[bi]
+  probe_case a b "layout {ai} then {bi}, hand {ri}" (held readers[ri])
+
+# Every index here is one a loop counted.
+fn held none
+  ""
+
+fn held text
+  text
 
 fn over_readers ai bi ri acc
   gathering ai bi ri acc (ri > length readers)

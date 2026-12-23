@@ -89,14 +89,11 @@ pub fn to_float x
 pub fn to_int s
   builtin_to_int s
 
-# `to_int!` and `to_float!` are the conversions from a caller that insists the
-# text is a number. Like every `!` name they answer a box: the number, or a
-# failure that bubbles and says what the text was.
+# `to_int!` is the conversion from a caller that insists the text is a number.
+# Like every `!` name it answers a box: the number, or a failure that bubbles
+# and says what the text was.
 pub fn to_int! s
   number_kept (to_int s) s "an integer"
-
-pub fn to_float! x
-  number_kept (to_float x) x "a number"
 
 fn number_kept none s kind
   err (not_a s kind)

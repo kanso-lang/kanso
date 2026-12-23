@@ -86,6 +86,7 @@ fn list_sum 0 xs acc
   acc + length xs
 
 fn list_sum n xs acc
+  return acc if n < 1 or n > length xs
   list_sum (n - 1) xs (acc + xs[n])
 
 # Integer and float arithmetic in a tight loop.

@@ -14,13 +14,8 @@ struct AfterInfer<'a, 'r> {
     /// What a dispatch group answers, built once by the caller and handed
     /// round, for the checks that ask it of a call's argument.
     returns: &'r HashMap<(&'a str, usize), crate::infer::Set>,
-    /// The plain index reads inference proved in range, by span: a read
-    /// its `if`s bound cannot miss, so it is not a none the caller owes an
-    /// arm for.
-    proven: &'r crate::hash::Set<crate::diag::Span>,
-    /// The calls inference typed by their own arguments and found cannot
-    /// answer `none`, by the called name's span: `math/round 7`.
-    none_free: &'r crate::hash::Set<crate::diag::Span>,
+    /// Where an outcome is known to arrive; see `Inference::arrivals`.
+    arrivals: &'r crate::hash::Set<crate::infer::Arrival>,
 }
 
 /// An effect handed to a position every arm throws away never happens.
@@ -345,6 +340,8 @@ struct Group {
     binds: u64,
     /// positions at which some arm names a none
     named: u64,
+    /// positions at which some arm takes what a zero divisor answers
+    zero: u64,
     /// positions at which no arm binds bare, for `answered_argument_at`
     restricted: u64,
     /// positions every arm throws away with `_`
@@ -446,219 +443,202 @@ fn wrong_kind_at_an_operator(
     }
 }
 
-/// Every name `decl` binds, in order, with where and to what for a plain
-/// `name = expr` binding. A parameter, a destructured name and a lambda's
-/// parameter carry no expression.
-type Binds<'a> = Vec<(&'a str, Option<(crate::diag::Span, &'a Expr)>)>;
-
-fn binds_in_stmts<'a>(body: &'a [Stmt], out: &mut Binds<'a>) {
-    for stmt in body {
-        match stmt {
-            Stmt::Bind { pattern: Pattern::Var(n, at), expr } => {
-                out.push((n.as_str(), Some((*at, expr))));
-                binds_in_expr(expr, out);
-            }
-            Stmt::Bind { pattern, expr } => {
-                for_each_param_name(pattern, &mut |n| out.push((n, None)));
-                binds_in_expr(expr, out);
-            }
-            Stmt::Expr(expr) => binds_in_expr(expr, out),
+/// Whether an arm's pattern names what a zero divisor answers: the type
+/// itself, a type above it, or a typeset with one of those in it. A bare name
+/// and `_` are no more an arm for it than they are for a none.
+fn takes_a_zero_divisor(param: &Pattern, program: &Program) -> bool {
+    fn admits(ty: &str, program: &Program) -> bool {
+        matches!(ty, crate::DIVIDE_BY_ZERO | crate::MATH_FAILURE | "string" | "some" | "any")
+            || program
+                .types
+                .iter()
+                .find(|t| t.name == ty)
+                .is_some_and(|t| t.members.iter().any(|m| admits(m, program)))
+    }
+    match param {
+        Pattern::Annotated { ty, .. } => admits(ty, program),
+        Pattern::Ctor { ty, .. } => {
+            matches!(ty.as_str(), crate::DIVIDE_BY_ZERO | crate::MATH_FAILURE)
         }
-    }
-}
-
-fn binds_in_expr<'a>(e: &'a Expr, out: &mut Binds<'a>) {
-    if let Expr::Lambda { params, .. } = e {
-        out.extend(params.iter().map(|(n, _)| (n.as_str(), None)));
-    }
-    if let Expr::Guard { rest, .. } = e {
-        binds_in_stmts(rest, out);
-    }
-    // a branch of an `if` is a block with bindings of its own
-    if let Expr::Block(stmts, _) = e {
-        return binds_in_stmts(stmts, out);
-    }
-    crate::for_each_child(e, |c| binds_in_expr(c, out));
-}
-
-fn binds_of(decl: &crate::ast::FnDecl) -> Binds<'_> {
-    let mut binds = Vec::new();
-    for param in &decl.params {
-        for_each_param_name(param, &mut |n| binds.push((n, None)));
-    }
-    binds_in_stmts(&decl.body, &mut binds);
-    binds
-}
-
-/// Whether `e` provably answers a none: a lenient read, a literal none, a
-/// call whose group's return set carries one, or a name bound to one of
-/// these. A set holding every value bit is the unknown, and the unknown
-/// carries the none bit with the rest: a field read through a variable (`m.to`
-/// is TOP in infer) and a strict index (`xs[i]!` is every value but a thunk)
-/// both answer it, so a group that hands either back would read as proof of a
-/// none it never produces. Unknown is not proof.
-///
-/// A name carries its none into the check (#2088): `s = text/slice t 2 9` and
-/// then `length s` is refused as `length (text/slice t 2 9)` is, so binding a
-/// value never changes what compiles.
-fn yields_none(e: &Expr, tables: &AfterInfer, named: &BoundNones<'_>) -> bool {
-    use crate::infer::NONE;
-    let values = crate::infer::TOP & !crate::infer::FAIL & !crate::infer::THUNK;
-    let unknown = |s: crate::infer::Set| s & values == values;
-    match e {
-        Expr::Index { strict: false, span, .. } => !tables.proven.contains(span),
-        Expr::Ident(name, at, _) if named.local.contains(name.as_str()) => named
-            .none
-            .iter()
-            .any(|(n, bound)| *n == name.as_str() && (bound.line, bound.col) < (at.line, at.col)),
-        Expr::Ident(name, _, _) => name == "none",
-        Expr::App { head, args, piped: false, .. } => match head.as_ref() {
-            Expr::Ident(_, span, _) if tables.none_free.contains(span) => false,
-            // A field read is a getter call on the routes that check after
-            // the rewrite and a field expression on the others, which this
-            // match answers no. `kanso test` refused a module `kanso check`
-            // passed over `os/read_bytes r.path`.
-            Expr::Ident(name, _, _) if crate::ast::getter_field(name).is_some() => false,
-            Expr::Ident(name, _, _) => tables
-                .groups
-                .get(&(name.as_str(), args.len()))
-                .is_some_and(|g| g.returns & NONE != 0 && !unknown(g.returns)),
-            _ => false,
-        },
         _ => false,
     }
 }
 
-/// The names one declaration binds once to something that provably answers
-/// a none, with where, and every name it binds at all. A name bound twice is
-/// left out, and a name bound to such a name carries the none too.
-#[derive(Default)]
-struct BoundNones<'a> {
-    none: Vec<(&'a str, crate::diag::Span)>,
-    local: crate::hash::Set<&'a str>,
-}
-
-fn none_names<'a>(decl: &'a crate::ast::FnDecl, tables: &AfterInfer) -> BoundNones<'a> {
-    // A name can only carry a none some binding was handed directly, so a
-    // declaration with no such binding answers empty without collecting.
-    fn direct(body: &[Stmt], tables: &AfterInfer, empty: &BoundNones<'_>) -> bool {
-        body.iter().any(|stmt| match stmt {
-            Stmt::Bind { pattern: Pattern::Var(..), expr } => {
-                yields_none(expr, tables, empty) || nested(expr, tables, empty)
-            }
-            Stmt::Bind { expr, .. } | Stmt::Expr(expr) => nested(expr, tables, empty),
-        })
-    }
-    fn nested(e: &Expr, tables: &AfterInfer, empty: &BoundNones<'_>) -> bool {
-        if let Expr::Guard { rest, .. } = e {
-            if direct(rest, tables, empty) {
-                return true;
-            }
-        }
-        if let Expr::Block(stmts, _) = e {
-            return direct(stmts, tables, empty);
-        }
-        let mut found = false;
-        crate::for_each_child(e, |c| found = found || nested(c, tables, empty));
-        found
-    }
-    let empty = BoundNones::default();
-    if !direct(&decl.body, tables, &empty) {
-        return empty;
-    }
-    let binds = binds_of(decl);
-    let mut named = BoundNones { none: Vec::new(), local: binds.iter().map(|(n, _)| *n).collect() };
-    for (i, (name, at)) in binds.iter().enumerate() {
-        let Some((at, expr)) = at else { continue };
-        if binds.iter().enumerate().any(|(j, (other, _))| j != i && other == name) {
-            continue;
-        }
-        if yields_none(expr, tables, &named) {
-            named.none.push((name, *at));
-        }
-    }
-    named
+fn field_of_none(field: &str, at: Span) -> Diagnostic {
+    let message =
+        format!("this can be a none, and a none has no field `{field}` — resolve it here");
+    Diagnostic::new("exhaustive", message, at)
 }
 
 /// The gavel makes a receiver responsible for a none it can be handed, and
-/// lets the caller discharge that by resolving first. The report belongs at
+/// lets the caller discharge that by resolving first: an operator is a group
+/// like any other, and a builtin has no arms at all. The report belongs at
 /// the argument, because that is the line an author edits.
+///
+/// Inference says where a none is known to arrive (`Inference::arrivals`), after
+/// the arms and the `!= none` tests around it have taken theirs out. Nothing
+/// here looks at the shape of an argument, so a none reads the same written
+/// in place, bound to a name, answered by a call or handed over by a `.>`.
 fn none_exhaustive_at(
     e: &Expr,
     tables: &AfterInfer,
-    named: &BoundNones<'_>,
-    shadow: &dyn Fn(&str) -> bool,
+    decl: u32,
     owner: &str,
     diags: &mut Vec<Diagnostic>,
 ) {
-    let Expr::App { head, args, piped: false, .. } = e else { return };
-    let Expr::Ident(name, _, _) = head.as_ref() else { return };
-    // A getter is synthesized from a field read, so nobody can give it
-    // an arm, and the play route checks before the read is rewritten
-    // into one while the module route checks after: `xs[i].x` would be
-    // refused through an import and run direct. A field read of a none
-    // stays the runtime's sentence on every route.
-    if crate::ast::getter_field(name).is_some() {
-        return;
-    }
-    let yields_none = |e: &Expr| yields_none(e, tables, named);
-    // THE CHEAP TESTS COME FIRST, and asking the table is not one of
-    // them: the lookup hashes the callee's name, where a none question
-    // about an argument is a match on the argument's own shape. A call
-    // whose arguments are literals, arithmetic or field reads answers no
-    // on the match alone and never touches the table, which is most of
-    // them. The second walk over the arguments below costs a few compares
-    // on the sites that reach it, and those are the rare ones.
-    if !args.iter().any(&yields_none) {
-        return;
-    }
-    // A builtin has no arms to give a none to. The positions its demand table
-    // constrains take the kinds it lists and never a none, which is checked
-    // there by running each wrong kind, so a none reaching one is refused as
-    // a group's would be. sat's `push` and kv's `length` of a slice past the
-    // end passed check and stopped at run time.
-    let group = tables.groups.get(&(name.as_str(), args.len())).map(|g| g.named);
-    let builtin = group.is_none() && crate::check::BUILTINS.contains(&name.as_str());
-    if group.is_none() && !builtin {
-        return;
-    }
-    // A name this declaration binds is the value bound to it, whatever group
-    // shares its spelling. The table is keyed by name and arity alone, so
-    // std/list's sort, which calls its `key` parameter, read as a call to a
-    // program's own `key` and was refused inside the library.
-    if shadow(name.as_str()) {
-        return;
-    }
-    for (pos, arg) in args.iter().enumerate() {
-        if !yields_none(arg) {
-            continue;
-        }
-        if let Some(named) = group {
-            if named & (1u64 << pos.min(63)) != 0 {
-                continue;
+    zero_divisor_at(e, tables, decl, owner, diags);
+    let arrives = |called: &str, at: Span, pos: usize| {
+        let missing = crate::infer::Outcome::Missing;
+        tables.arrivals.contains(&crate::infer::Arrival::new(decl, called, at, pos, missing))
+    };
+    let (name, at, args, named) = match e {
+        Expr::BinOp { op, lhs, rhs, span } if !matches!(*op, "==" | "!=") => {
+            let named = tables.groups.get(&(*op, 2)).map_or(0, |g| g.named);
+            for (pos, side) in [lhs, rhs].into_iter().enumerate() {
+                if arrives(op, *span, pos) && named & (1u64 << pos) == 0 {
+                    diags.push(Diagnostic::new(
+                        "exhaustive",
+                        format!(
+                            "this can be a none and `{op}` does not take one — resolve it here"
+                        ),
+                        side.span(),
+                    ));
+                }
             }
-        } else if builtin_demand(name, pos).is_none() {
+            return;
+        }
+        Expr::Field { base, name, span } => {
+            if arrives(name, *span, 0) {
+                diags.push(field_of_none(name, base.span()));
+            }
+            return;
+        }
+        Expr::App { head, args, .. } => {
+            let Expr::Ident(name, at, _) = head.as_ref() else { return };
+            if !(0..args.len()).any(|pos| arrives(name, *at, pos)) {
+                return;
+            }
+            // Nobody can give a getter an arm, since it is synthesized from
+            // the field read. A module checked alone is asked before the read
+            // is rewritten into one, which is the arm below.
+            if let Some(field) = crate::ast::getter_field(name) {
+                diags.push(field_of_none(field, args[0].span()));
+                return;
+            }
+            let group = tables.groups.get(&(name.as_str(), args.len())).map(|g| g.named);
+            // A builtin has no arms to give a none to. The positions its demand
+            // table constrains take the kinds it lists and never a none, which
+            // is checked there by running each wrong kind, so a none reaching
+            // one is refused as a group's would be. sat's `push` and kv's
+            // `length` of a slice past the end passed check and stopped at run
+            // time.
+            if group.is_none() && !crate::check::BUILTINS.contains(&name.as_str()) {
+                return;
+            }
+            (name, *at, args, group)
+        }
+        _ => return,
+    };
+    for (pos, arg) in args.iter().enumerate() {
+        if !arrives(name, at, pos) {
             continue;
         }
-        // an absolute path built from the binary's location tells a
-        // reader nothing; the module name is what they searched for. A
-        // file outside lib/ is named by its own name: the corpus stages
-        // a fixture into a temporary directory before it runs, and a
-        // golden that quoted the staging path would pin that run's
-        // temporary directory rather than the diagnostic.
-        let short = owner
-            .rsplit_once("/lib/")
-            .map(|(_, m)| m)
-            .or_else(|| owner.rsplit_once('/').map(|(_, f)| f))
-            .unwrap_or(owner);
-        let message = match builtin {
-            true => format!("this can be a none and `{name}` does not take one — resolve it here"),
-            false => format!(
-                "this can be a none and `{name}` has no arm for it — resolve it \
-                 here, or give `{name}` a `none` arm (in {short})"
-            ),
+        let message = match named {
+            Some(named) if named & (1u64 << pos.min(63)) != 0 => continue,
+            // an absolute path built from the binary's location tells a
+            // reader nothing; the module name is what they searched for. A
+            // file outside lib/ is named by its own name: the corpus stages
+            // a fixture into a temporary directory before it runs, and a
+            // golden that quoted the staging path would pin that run's
+            // temporary directory rather than the diagnostic.
+            Some(_) => {
+                let short = short_owner(owner);
+                format!(
+                    "this can be a none and `{name}` has no arm for it — resolve it \
+                     here, or give `{name}` a `none` arm (in {short})"
+                )
+            }
+            None if builtin_demand(name, pos).is_none() => continue,
+            None => {
+                format!("this can be a none and `{name}` does not take one — resolve it here")
+            }
         };
         diags.push(Diagnostic::new("exhaustive", message, arg.span()));
+    }
+}
+
+/// A file as a diagnostic names it: from `lib/` down for the library's, and
+/// the last segment for anyone else's.
+fn short_owner(owner: &str) -> &str {
+    owner
+        .rsplit_once("/lib/")
+        .map(|(_, m)| m)
+        .or_else(|| owner.rsplit_once('/').map(|(_, f)| f))
+        .unwrap_or(owner)
+}
+
+/// What a zero divisor answers, handed to something with no arm for it
+/// (ruled 2026-12-22). Division answers a `divide_by_zero` where the divisor
+/// is zero, and a value that arrives where nothing takes it is a compile
+/// error, so this is `none_exhaustive_at` asked of the other outcome a
+/// builtin answers. Inference leaves out a division whose divisor it can show
+/// is never zero.
+fn zero_divisor_at(
+    e: &Expr,
+    tables: &AfterInfer,
+    decl: u32,
+    owner: &str,
+    diags: &mut Vec<Diagnostic>,
+) {
+    let arrives = |called: &str, at: Span, pos: usize| {
+        let zero = crate::infer::Outcome::ZeroDivisor;
+        tables.arrivals.contains(&crate::infer::Arrival::new(decl, called, at, pos, zero))
+    };
+    let what = "this can be a `divide_by_zero`";
+    let mut refuse =
+        |message: String, at: Span| diags.push(Diagnostic::new("exhaustive", message, at));
+    match e {
+        Expr::BinOp { op, lhs, rhs, span } if !matches!(*op, "==" | "!=") => {
+            let taken = tables.groups.get(&(*op, 2)).map_or(0, |g| g.zero);
+            for (pos, side) in [lhs, rhs].into_iter().enumerate() {
+                if arrives(op, *span, pos) && taken & (1u64 << pos) == 0 {
+                    refuse(
+                        format!("{what} and `{op}` does not take one — resolve it here"),
+                        side.span(),
+                    );
+                }
+            }
+        }
+        Expr::Field { base, name, span } if arrives(name, *span, 0) => {
+            refuse(format!("{what}, which has no field `{name}` — resolve it here"), base.span())
+        }
+        Expr::App { head, args, .. } => {
+            let Expr::Ident(name, at, _) = head.as_ref() else { return };
+            let group = tables.groups.get(&(name.as_str(), args.len())).map(|g| g.zero);
+            for (pos, arg) in args.iter().enumerate().filter(|(pos, _)| arrives(name, *at, *pos)) {
+                let message = match (crate::ast::getter_field(name), group) {
+                    (Some(field), _) => {
+                        format!("{what}, which has no field `{field}` — resolve it here")
+                    }
+                    (None, Some(taken)) if taken & (1u64 << pos.min(63)) != 0 => continue,
+                    (None, Some(_)) => format!(
+                        "{what} and `{name}` has no arm for it — resolve it here, or give \
+                         `{name}` a `divide_by_zero` arm (in {})",
+                        short_owner(owner)
+                    ),
+                    // It is a string too, so a builtin that takes one takes it.
+                    (None, None) if !crate::check::BUILTINS.contains(&name.as_str()) => continue,
+                    (None, None) => match builtin_demand(name, pos) {
+                        Some(takes) if takes & crate::infer::STR == 0 => {
+                            format!("{what} and `{name}` does not take one — resolve it here")
+                        }
+                        _ => continue,
+                    },
+                };
+                refuse(message, arg.span());
+            }
+        }
+        _ => {}
     }
 }
 
@@ -687,6 +667,7 @@ fn check_after_infer<'p>(
     let mut groups: Groups =
         crate::hash::Map::with_capacity_and_hasher(program.fns.len(), Default::default());
     let mut next: Vec<u32> = vec![u32::MAX; program.fns.len()];
+    let zeros = inference.arrivals.iter().any(|a| a.outcome == crate::infer::Outcome::ZeroDivisor);
     for (i, d) in program.fns.iter().enumerate() {
         let key = (d.name.as_str(), d.params.len());
         let group = groups.entry(key).or_insert(Group {
@@ -694,6 +675,7 @@ fn check_after_infer<'p>(
             last: u32::MAX,
             binds: 0,
             named: 0,
+            zero: 0,
             restricted: u64::MAX,
             thrown: u64::MAX,
         });
@@ -728,6 +710,9 @@ fn check_after_infer<'p>(
             if names_none {
                 group.named |= bit;
             }
+            if zeros && takes_a_zero_divisor(param, program) {
+                group.zero |= bit;
+            }
             if matches!(param, Pattern::Var(..) | Pattern::Wildcard(..) | Pattern::Keyed { .. }) {
                 bare |= bit;
             }
@@ -740,16 +725,12 @@ fn check_after_infer<'p>(
         if d.params.len() > 64 {
             bare |= 1u64 << 63;
             group.named |= 1u64 << 63;
+            group.zero |= 1u64 << 63;
         }
         group.restricted &= !bare;
         group.thrown &= wild & !(1u64 << 63);
     }
-    let tables = AfterInfer {
-        groups: &groups,
-        returns,
-        proven: &inference.proven,
-        none_free: &inference.none_free,
-    };
+    let tables = AfterInfer { groups: &groups, returns, arrivals: &inference.arrivals };
     // a failure is a box too, since `err` makes one (#2087)
     let values = TOP & !FAIL & !THUNK & !DESC;
     let boxed = |s: Set| s & (DESC | FAIL) != 0 && s & values == 0;
@@ -1203,13 +1184,17 @@ fn check_after_infer<'p>(
     let mut handed: Vec<(Handed<'p>, u32)> = Vec::new();
     let mut handed_here: Vec<Handed<'p>> = Vec::new();
     let arms_of = ArmsOf { program, next: &next, types: Default::default() };
+    // Most declarations are never handed a none, and those are asked nothing.
+    let mut missing = vec![false; program.fns.len()];
+    for arrival in &inference.arrivals {
+        missing[arrival.decl as usize] = true;
+    }
     for (i, decl) in program.fns.iter().enumerate() {
         // The box question's shadowing test is asked of THIS declaration, and
         // the set behind it is filled on the first ask — so the closure has to
         // be rebuilt per declaration even though nothing else here is.
         let shadow = |n: &str| shadows(i, n);
         let marks = (effect_diags.len(), box_diags.len(), none_diags.len());
-        let nones = none_names(decl, &tables);
         for stmt in &decl.body {
             let e = match stmt {
                 Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
@@ -1218,7 +1203,9 @@ fn check_after_infer<'p>(
             stack.push(e);
             while let Some(cur) = stack.pop() {
                 effect_discarded_at(cur, &tables, effect_diags);
-                none_exhaustive_at(cur, &tables, &nones, &shadow, &decl.file, none_diags);
+                if missing[i] {
+                    none_exhaustive_at(cur, &tables, i as u32, &decl.file, none_diags);
+                }
                 lazy_where_a_list_goes(cur, aliases, returns, &shadow, none_diags);
                 string_where_a_list_goes(cur, aliases, returns, &shadow, none_diags);
                 list_where_a_map_goes(cur, aliases, returns, &shadow, decl, none_diags);
@@ -1233,6 +1220,9 @@ fn check_after_infer<'p>(
         // the program holds every file's, so each is placed in its file.
         place_in(&mut effect_diags[marks.0..], &decl.file);
         place_in(&mut box_diags[marks.1..], &decl.file);
+        // The walk takes a statement's last piece first, and a reader fixes
+        // a line from its start.
+        none_diags[marks.2..].sort_by_key(|d| (d.span.line, d.span.col));
         place_in(&mut none_diags[marks.2..], &decl.file);
     }
     if handed.is_empty() {

@@ -5,8 +5,14 @@
 import "std/io"
 
 pub fn opaque v
-  (push [] v)[1]
+  there (push [] v)[1]
 
 d = io/write "a\n" .> (_ -> io/write "b\n")
 
 pub play = print "{1 < opaque d}"
+
+fn there none
+  0
+
+fn there v
+  v

@@ -6,7 +6,7 @@
 import "std/text"
 
 fn opaque v
-  (push [] v)[1]
+  there (push [] v)[1]
 
 bs = text/bytes "abc"
 
@@ -15,3 +15,9 @@ pub play = print "{text/find2 bs (opaque 18446744073709551616) 98 99}"
   .> (_ -> print "{text/find2 bs 1 0 (opaque -18446744073709551715)}")
   .> (_ -> print "{text/find2_below bs 2 0 0 (opaque 18446744073709551616)}")
   .> (_ -> print "{text/find2_below bs 1 0 0 (opaque -18446744073709551616)}")
+
+fn there none
+  0
+
+fn there v
+  v

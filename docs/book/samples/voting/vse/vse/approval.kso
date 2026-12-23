@@ -7,4 +7,4 @@ fn approval_winner voters
   argmax (to_list (list/map (range ncand) (c -> approval_col voters c)))
 
 fn approves v c
-  if (mean v < v[c]) 1 0
+  if (or_zero (mean v) < at v c) 1 0

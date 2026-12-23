@@ -3,4 +3,5 @@ pub fn by p
   "{p.title} by {p.author.name}"
 
 pub fn first_by ps
+  return "nobody" if length ps < 1
   ps[1].author.name

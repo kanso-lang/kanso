@@ -1,0 +1,4 @@
+error[exhaustive]: this can be a none and `+` does not take one — resolve it here (module a_none_answered_by_a_function_reaches_an_operator)
+  --> a_none_answered_by_a_function_reaches_an_operator.kso:6:3
+   6 |   first_of xs + 1
+         ^

@@ -52,18 +52,18 @@ pub const STATS_GATE_SITES: usize = 12;
 
 include!("codegen/declares.rs");
 
-/// Whether a program of the user's calls `list/tie` or `list/tie!`. Their
-/// makers store a reference still being made in a constructor's field, which
-/// is the same deferral a knotted constant needs, so a constructor in such a
-/// program keeps a blackhole rather than demanding it. Asked of the user's
-/// declarations only: std/list's `tie!` calls `tie`, and every program that
-/// imports the module would otherwise pay for a feature it never calls. The
-/// module is known by its names rather than its file, because a module
-/// loaded from the checkout is stamped `lib/` rather than `std/`.
+/// Whether a program of the user's calls `list/tie`. Its makers store a
+/// reference still being made in a constructor's field, which is the same
+/// deferral a knotted constant needs, so a constructor in such a program
+/// keeps a blackhole rather than demanding it. Asked of the user's
+/// declarations only, so a program that imports the module and never calls
+/// it pays nothing. The module is known by its names rather than its file,
+/// because a module loaded from the checkout is stamped `lib/` rather than
+/// `std/`.
 fn ties(program: &Program) -> bool {
     fn mentions(e: &Expr) -> bool {
         match e {
-            Expr::Ident(n, _, _) | Expr::Partial(n, _) => n == "list/tie" || n == "list/tie!",
+            Expr::Ident(n, _, _) | Expr::Partial(n, _) => n == "list/tie",
             _ => crate::any_child(e, mentions),
         }
     }
@@ -73,7 +73,7 @@ fn ties(program: &Program) -> bool {
     program.fns.iter().filter(|d| !d.name.starts_with("list/")).any(|d| d.body.iter().any(stmt))
 }
 
-pub(crate) const BUILTIN_CALLS: [&str; 84] = [
+pub(crate) const BUILTIN_CALLS: [&str; 85] = [
     "effect",
     "built_text",
     "net_port",
@@ -106,6 +106,7 @@ pub(crate) const BUILTIN_CALLS: [&str; 84] = [
     "random_bytes",
     "write",
     "write_err",
+    "exit",
     "env",
     "exists",
     "is_dir",

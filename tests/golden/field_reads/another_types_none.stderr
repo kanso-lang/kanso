@@ -1,4 +1,4 @@
-error[exhaustive]: this can be a none and `length` does not take one — resolve it here
-  --> another_types_none/letters/letters.kso:31:11
+error[exhaustive]: this can be a none and `as_bytes` has no arm for it — resolve it here, or give `as_bytes` a `none` arm (in letters.kso) (module another_types_none/letters)
+  --> another_types_none/letters/letters.kso:31:21
   31 |   length (as_bytes n.body)
-                 ^
+                           ^

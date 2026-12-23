@@ -1,16 +1,29 @@
 # A zero divisor answers a value, the text "modulo by zero" for `%`, and `*`
 # is not defined on text. A remainder by a word is typed as a word, so an
-# inference that called the zero divisor's answer an err left `p` below an int
-# and nothing else: a compiled build multiplied the string's address and
+# inference that called the zero divisor's answer an err left `p` below
+# an int and nothing else: a compiled build multiplied the string's address and
 # printed the number. The `/` fixture beside this one no longer shows it,
-# because a quotient may be a bignum and its arithmetic tests the tag.
+# because a quotient may be a bignum and its arithmetic tests the tag. The
+# value arrives through a field that two records share, because a read that may
+# be of either is not known to hold a zero divisor and is left for the run.
 import "std/os"
+
+type rest
+  left
+
+type whole
+  left
+
+fn picked 1 _
+  whole 1
+
+fn picked _ z
+  rest (4 % z)
 
 fn scaled _ p
   p * 9
 
-fn shown z
-  rest = 4 % z
-  "{scaled 10 rest}"
+fn shown r
+  "{scaled 10 r.left}"
 
-pub play = os/args .> (a -> print (shown (length a)))
+pub play = os/args .> (a -> print (shown (picked (length a) (length a))))

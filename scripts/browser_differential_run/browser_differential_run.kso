@@ -221,12 +221,8 @@ fn with_playground acc js
   shell "mkdir -p target/playground-corpus" .> on
 
 fn laid_out written at acc
-  more_written written at acc (at > length written)
-
-fn more_written written _ acc true
-  counted (list/concat acc written)
-
-fn more_written written at acc false
+  whole = list/concat acc written
+  return counted whole if at < 1 or at > length written
   one = written[at]
   on = (_ -> laid_out written (at + 1) acc)
   os/write_file one.path one.src .> on
@@ -366,7 +362,7 @@ fn put_unless acc path src false
 # ship uncovered.
 fn examples_body js
   parts = text/split js "const EXAMPLES = \{"
-  parts[length parts]
+  present parts[length parts]
 
 # What the browser receives, not what the file holds: a template literal's
 # backslash escapes are resolved by JavaScript before the source reaches the
@@ -421,11 +417,11 @@ fn dir_of path
 
 fn file_of path
   parts = text/split path "/"
-  parts[length parts]
+  present parts[length parts]
 
 fn stem_of path
   parts = text/split (file_of path) ".kso"
-  parts[1]
+  present parts[1]
 
 # The shell starts where the harness was run from, which is the repo, so it
 # can name the toolchain absolutely before it changes directory. A path

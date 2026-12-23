@@ -1,0 +1,7 @@
+# An operator takes no none, so a read that can miss is refused where it meets
+# one, whichever side it is on (#2580). `==` and `!=` ask whether it is there.
+pub play =
+  xs = [1 2]
+  print "{xs[9] + 1} {1 - xs[9]} {xs[9] * 1} {xs[9] / 1} {xs[9] % 1}"
+  print "{xs[9] < 1} {1 <= xs[9]} {xs[9] > 1} {1 >= xs[9]} {xs[9] & 1}"
+  print "{xs[9] == 1} {xs[9] != none}"

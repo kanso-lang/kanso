@@ -1,0 +1,31 @@
+# Dividing answers a `divide_by_zero` when the divisor is zero, and a value
+# that arrives where nothing takes it is a compile error (ruled 2026-12-22).
+# Each line of `shown` compiled before, and with a zero divisor each stopped at
+# run time, in the function the answer had got to rather than at the division.
+type part
+  size
+
+fn share total people
+  total / people
+
+fn doubled n
+  n * 2
+
+fn left total people
+  total % people - 1
+
+fn told n:int
+  "{n} each"
+
+fn whole a b
+  part (a / b)
+
+fn shown a b
+  each = a / b
+  print "{doubled (share a b)}"
+    .> (_ -> print "{share a b + 1} {left a b} {each < 3}")
+    .> (_ -> print (told each))
+    .> (_ -> print "{doubled (whole a b).size}")
+    .> (_ -> print "{(a / b).size}")
+
+pub play = shown 100 0

@@ -1,0 +1,8 @@
+# A function that hands on what it read answers a none too (#2580).
+fn first_of xs
+  xs[1]
+
+fn next xs
+  first_of xs + 1
+
+pub play = print "{next []}"

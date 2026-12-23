@@ -2,4 +2,8 @@
 # does not have is refused like any record's.
 m = { 1:2 }
 
-pub play = print (entries m)[1].size
+fn sized es
+  return 0 if length es < 1
+  es[1].size
+
+pub play = print (sized (entries m))

@@ -241,6 +241,8 @@ pub enum Desc {
     RandomBytes(usize),
     Write(String),
     WriteErr(String),
+    /// Ends the program with a status from 0 to 255 (ruled 2026-12-22).
+    Exit(u8),
     Env(String),
     Exists(String),
     IsDir(String),
@@ -710,6 +712,10 @@ pub struct Interp<'a> {
     /// Set when the scheduler found every fiber parked on a pool, and cleared
     /// by the next take or give that goes through.
     pool_failing: Cell<bool>,
+    /// The status a program ended itself with. Running `os/exit` sets it and
+    /// answers an error, which is what unwinds the run, so an endpoint asks
+    /// here before it reports one.
+    exited: Cell<Option<u8>>,
     /// Set when an accept found nobody calling or a read found nothing
     /// arrived, and cleared when the scheduler next looks and finds no fiber
     /// waiting on a socket. While it is clear the scheduler has no reason to
@@ -888,6 +894,7 @@ impl<'a> Interp<'a> {
             pools: RefCell::new(Vec::new()),
             pool_moved: Cell::new(false),
             pool_failing: Cell::new(false),
+            exited: Cell::new(None),
             sock_waiting: Cell::new(false),
             sock_waits: Cell::new(0),
             callee_lookups: Cell::new(0),

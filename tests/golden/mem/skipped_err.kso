@@ -2,8 +2,8 @@
 # values and effects are inert, so skipping it is observably invisible —
 # the .mem golden pins the deeper fact: the err is never even born
 # (thunk_evals=0), on both engines, with identical stdout. The err is a zero
-# divisor's: a raised one handed to `pick`, which has no arm for it, does not
-# compile, bound to a name or not (#1884).
+# divisor's, read out of a list, which forgets what it was told: handed to
+# `pick` by name it does not compile, since no arm there takes it.
 fn pick false _
   0
 
@@ -15,4 +15,5 @@ pub play =
   print "picked: {pick false danger}"
 
 fn risky n
-  n / (n - n)
+  held = [(n / (n - n))]
+  held[1]

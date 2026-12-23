@@ -266,11 +266,19 @@ fn evaluate_on_stack(program: &kanso::ast::Program, program_args: Vec<String>) -
             thunk_stats,
         },
         Ok(_) => Evaluation { status: 0, stderr: wrote, stdout: executor.stdout, thunk_stats },
-        Err(runtime) => Evaluation {
-            status: 1,
-            stderr: format!("error[runtime]: {}\n{}", runtime.message, runtime.place()),
-            stdout: executor.stdout,
-            thunk_stats,
+        Err(runtime) => match interp.exited() {
+            Some(status) => Evaluation {
+                status: status.into(),
+                stderr: wrote,
+                stdout: executor.stdout,
+                thunk_stats,
+            },
+            None => Evaluation {
+                status: 1,
+                stderr: format!("error[runtime]: {}\n{}", runtime.message, runtime.place()),
+                stdout: executor.stdout,
+                thunk_stats,
+            },
         },
     }
 }

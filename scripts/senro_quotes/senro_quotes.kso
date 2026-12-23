@@ -101,7 +101,7 @@ fn has? s part
 fn between s open shut
   after = text/split s open
   return "" if length after < 2
-  (text/split after[2] shut)[1]
+  or_empty (text/split after[2] shut)[1]
 
 # The panel's text as the file writes it: tags dropped, entities read back.
 fn plain html

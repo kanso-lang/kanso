@@ -77,7 +77,6 @@ extra_css: /book/book.css
 <a href="#b-read_line"><code>io/read_line</code></a>
 <a href="#b-replace"><code>text/replace</code></a>
 <a href="#b-round"><code>math/round</code></a>
-<a href="#b-round-bang"><code>math/round!</code></a>
 <a href="#b-slice"><code>text/slice</code></a>
 <a href="#b-slice-bang"><code>text/slice!</code></a>
 <a href="#b-sleep"><code>time/sleep</code></a>
@@ -88,7 +87,6 @@ extra_css: /book/book.css
 <a href="#b-starts_with"><code>text/starts_with?</code></a>
 <a href="#b-stdin"><code>io/stdin</code></a>
 <a href="#b-to_float"><code>text/to_float</code></a>
-<a href="#b-to_float-bang"><code>text/to_float!</code></a>
 <a href="#b-to_int"><code>text/to_int</code></a>
 <a href="#b-to_int-bang"><code>text/to_int!</code></a>
 <a href="#b-to_span"><code>text/to_span</code></a>
@@ -109,10 +107,6 @@ extra_css: /book/book.css
 <p class="builtin-sig"><code>math/round number → int | none</code></p>
 <p>rounds a float to the nearest integer, ties away from zero (<code>2.5</code> becomes <code>3</code>). NaN and the two infinities have no integer to round to, and ordinary arithmetic produces them, so for those three the answer is <code>none</code> and the caller's arm decides what it means. an <code>int</code> passes through unchanged and the checker types the call as <code>int</code> alone, so rounding a value you already know is whole owes no <code>none</code> arm. a non-number argument is a runtime error.</p>
 
-<h3 id="b-round-bang"><code>math/round!</code></h3>
-<p class="builtin-sig"><code>math/round! number → int effect</code></p>
-<p>the caller insisting the float is finite. the same rounding, answered in a box: <code>.&gt;</code> opens it, and a NaN or an infinity is a failure inside it, <code>round! takes a finite number</code>, rather than a <code>none</code>. it is the choice <code>xs[i]</code> and <code>xs[i]!</code> make over a missing position, made over a float with no integer.</p>
-
 <h3 id="b-sqrt"><code>math/sqrt</code></h3>
 <p class="builtin-sig"><code>math/sqrt number → float64</code></p>
 <p>the square root, always a float—an <code>int</code> argument widens before the root is taken, so <code>math/sqrt 9</code> is <code>3.0</code>, not <code>3</code>. a non-number argument is a runtime error.</p>
@@ -120,10 +114,6 @@ extra_css: /book/book.css
 <h3 id="b-to_float"><code>text/to_float</code></h3>
 <p class="builtin-sig"><code>text/to_float (string | int | float) → float64 | none</code></p>
 <p>parses text into a float. an <code>int</code> widens and a <code>float</code> passes through, so the one function covers both parsing and numeric widening. text that is not a number answers <code>none</code>, and the caller's arm decides what that means.</p>
-
-<h3 id="b-to_float-bang"><code>text/to_float!</code></h3>
-<p class="builtin-sig"><code>text/to_float! (string | int | float) → float64 effect</code></p>
-<p>the caller insisting the text is a number. the same parse, answered in a box: <code>.&gt;</code> opens it, and text that is not a number is a failure inside it whose reason quotes the text, <code>"seven" is not a number</code>.</p>
 
 <h3 id="b-to_int"><code>text/to_int</code></h3>
 <p class="builtin-sig"><code>text/to_int (string | int) → int | none</code></p>
@@ -540,7 +530,7 @@ zero non-positive</code></pre>
 
 <h3 id="b-args"><code>os/args</code> <span class="desc-tag">description</span></h3>
 <p class="builtin-sig"><code>os/args → io (yields string[])</code></p>
-<p>yields the command-line arguments—everything after <code>--</code> on the invocation—as a list of strings. the list exists only at execution time, so an index past its end is answered the way every absent index is: with <code>none</code>, a value the caller dispatches on. reach for <code>xs[i]!</code> when the position must be there and its absence should end the run.</p>
+<p>yields the command-line arguments—everything after <code>--</code> on the invocation—as a list of strings. the list exists only at execution time, so an index past its end is answered the way every absent index is: with <code>none</code>, a value the caller dispatches on. <code>told</code> has an arm for it, and without that arm the program does not compile. reach for <code>xs[i]!</code> when the position must be there and its absence should end the run.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">argv.kso</div>
@@ -549,14 +539,20 @@ zero non-positive</code></pre>
 <span class="k">fn</span> <span class="f">first</span> xs
   xs[<span class="n">1</span>]
 
-<span class="f">os/args</span> <span class="o">.&gt;</span> <span class="f">first</span> <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
+<span class="k">fn</span> <span class="f">told</span> none
+  <span class="f">print</span> <span class="s">"no argument"</span>
+
+<span class="k">fn</span> <span class="f">told</span> arg
+  <span class="f">print</span> arg
+
+<span class="f">os/args</span> <span class="o">.&gt;</span> <span class="f">first</span> <span class="o">.&gt;</span> <span class="f">told</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play argv.kso -- clay</div>
     <pre><code>clay</code></pre>
   </div>
   <div class="code-output">
     <div class="code-panel-title">kanso play argv.kso</div>
-    <pre><code>&lt;none&gt;</code></pre>
+    <pre><code>no argument</code></pre>
   </div>
 </div>
 
@@ -583,7 +579,7 @@ zero non-positive</code></pre>
     <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the entry: wrap_err/config_bad "app.conf"
   born in relabel at wrap_err.kso:10
   caused by: "invalid utf-8"
-  born in text/utf8 at std/text/text.kso:122</code></pre>
+  born in text/utf8 at std/text/text.kso:119</code></pre>
   </div>
 </div>
 

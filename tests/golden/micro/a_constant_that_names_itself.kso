@@ -4,4 +4,16 @@ type node
 
 graph = { "a":(node "a" [graph["b"]]) "b":(node "b" [graph["a"]]) }
 
-pub play = print "{graph["a"].peers[1].name} {graph["b"].peers[1].name}"
+fn first_peer none
+  "nobody"
+
+fn first_peer n
+  named n.peers[1]
+
+fn named none
+  "nobody"
+
+fn named n
+  n.name
+
+pub play = print "{first_peer graph["a"]} {first_peer graph["b"]}"

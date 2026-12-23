@@ -14,10 +14,17 @@ fn noted acc one false
   list/concat acc [one]
 
 fn gathered acc at
+  return acc if at < 1 or at > length wants
   seen = wants[at]
   made = want "did not paint {seen.why}"
   noted acc made false
 
 first = (gathered [] 1)[1]
 
-pub play = print first.why
+pub play = print (why_of first)
+
+fn why_of none
+  ""
+
+fn why_of w
+  w.why

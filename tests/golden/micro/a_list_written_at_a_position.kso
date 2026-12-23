@@ -5,7 +5,7 @@
 # was made from, and a literal a function writes into on every call.
 fn squares xs i n
   return xs if i > n
-  squares (put xs i (i * i)) (i + 1) n
+  squares (there (put xs i (i * i))) (i + 1) n
 
 fn zeros 0 xs
   xs
@@ -15,7 +15,7 @@ fn zeros n xs
 
 fn twice xs i
   return xs if i > 2
-  twice (put xs i 0) (i + 1)
+  twice (there (put xs i 0)) (i + 1)
 
 fn row n
   put [0 0 0] n 1
@@ -35,3 +35,9 @@ pub play =
   print "{squares (zeros 6 []) 1 6} {shared 1}"
   print "{row 1} {row 2} {row 3}"
   print "{put { "a":1 } "b" 2}"
+
+fn there none
+  []
+
+fn there v
+  v

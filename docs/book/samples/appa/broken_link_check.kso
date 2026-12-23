@@ -6,5 +6,4 @@ type person
 
 pub play =
   people = list/tie ["ada" "bob"] (name ref -> person name (ref "cy"))
-  ada = people["ada"]
-  print "{ada.name}"
+  print (length people)

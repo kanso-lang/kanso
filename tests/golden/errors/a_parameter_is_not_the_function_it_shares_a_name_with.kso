@@ -9,10 +9,16 @@ import "std/list"
 fn key r
   r + 1
 
+fn known none
+  0
+
+fn known n
+  n
+
 fn t 1 _
   1
 
 fn t _ 2
   2
 
-pub play = print (key (t 1 (list/first [3])))
+pub play = print (key (t 1 (known (list/first [3]))))

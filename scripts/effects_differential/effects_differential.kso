@@ -124,7 +124,7 @@ exit_before = shape
 exit_in_group = shape
   "io/write \"a\"\n  os/exit 3"
   "exit in a parallel group"
-  ""
+  "a"
 
 read_fails = shape
   "os/read_file! \"/no/such/file\" .> (_ -> io/write \"read\")"

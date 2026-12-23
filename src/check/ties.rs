@@ -65,15 +65,14 @@ fn check_tie_references(program: &Program, diags: &mut Vec<Diagnostic>) {
     diags.append(&mut tie.diags);
 }
 
-/// Every `list/tie` and `list/tie!` call under `e`, a maker's own included.
+/// Every `list/tie` call under `e`, a maker's own included.
 fn tie_calls<'a>(
     e: &'a Expr,
     file: &'a std::sync::Arc<str>,
     sites: &mut Vec<(&'a Expr, &'a std::sync::Arc<str>)>,
 ) {
     if let Expr::App { head, args, .. } = e {
-        let tied =
-            matches!(head.as_ref(), Expr::Ident(n, _, _) if n == "list/tie" || n == "list/tie!");
+        let tied = matches!(head.as_ref(), Expr::Ident(n, _, _) if n == "list/tie");
         if tied && args.len() == 2 {
             sites.push((e, file));
         }

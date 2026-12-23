@@ -15,6 +15,7 @@ fn noted acc why false
   list/concat acc [why]
 
 fn gathered acc at
+  return acc if at < 1 or at > length wants
   one = wants[at]
   why = "the site did not paint {one.why}"
   noted acc why false

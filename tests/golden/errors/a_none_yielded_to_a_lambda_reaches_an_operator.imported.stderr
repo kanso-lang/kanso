@@ -1,0 +1,4 @@
+error[exhaustive]: this can be a none and `+` does not take one — resolve it here (module a_none_yielded_to_a_lambda_reaches_an_operator)
+  --> a_none_yielded_to_a_lambda_reaches_an_operator.kso:5:45
+   5 | pub play = os/env "PORT" .> (port -> print (port + 1))
+                                                   ^

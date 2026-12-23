@@ -14,4 +14,10 @@ fn first_word line
   ws = words line
   ws[1]
 
-pub play = print (first_word (opaque 7))
+pub play = print (there (first_word (opaque 7)))
+
+fn there none
+  ""
+
+fn there v
+  v

@@ -1,2 +1,2 @@
 error[runtime]: `*` is not defined for these values
-  failed in none_times_one/play at none_times_one.kso:3
+  failed in none_times_one/stepped at none_times_one.kso:8

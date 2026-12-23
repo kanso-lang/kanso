@@ -2,14 +2,16 @@
 # 2026-08-10), and `*` is not defined on text. Inference still typed the
 # answer as an err, so a compiled build took the function below to be skipped
 # for it and treated `p` as an integer: it multiplied the string's address and
-# printed the number. Found by a generated program on 2026-09-28.
+# printed the number. Found by a generated program on 2026-09-28. Handed to
+# `scaled` by name it does not compile, since nothing there takes it, so it
+# arrives through a list, which forgets what it was told.
 import "std/os"
 
 fn scaled _ p
   p * 9 + 1
 
 fn shown z
-  quotient = 4 / z
-  "{scaled 10 quotient}"
+  quotients = [(4 / z)]
+  "{scaled 10 quotients[1]}"
 
 pub play = os/args .> (a -> print (shown (length a)))

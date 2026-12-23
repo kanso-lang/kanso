@@ -8,7 +8,7 @@
 import "std/text"
 
 fn first_of bs
-  bs[1]
+  byte bs[1]
 
 fn measure s
   bs = text/bytes s
@@ -21,3 +21,9 @@ fn walk n acc
   walk (n - 1) (acc + measure "ab\"c")
 
 pub play = walk 1000 0
+
+fn byte none
+  0
+
+fn byte v
+  v

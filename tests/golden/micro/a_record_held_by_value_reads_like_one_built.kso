@@ -105,7 +105,7 @@ fn strictly _ _ 0 acc
 
 fn strictly bs p n acc
   r = strict bs p
-  strictly bs r.next (n - 1) (acc + r.value)
+  strictly bs r.next (n - 1) (acc + worth r.value)
 
 fn report reason
   "failed: {reason}"

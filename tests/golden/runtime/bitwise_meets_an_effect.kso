@@ -2,8 +2,14 @@
 # provable box here now, `print` among them (the errors corpus pins that
 # sentence), so each box travels through a list, where nothing can prove it.
 pub fn opaque v
-  (push [] v)[1]
+  there (push [] v)[1]
 
 pub play =
   a = opaque (print "x") & opaque (print "y")
   a
+
+fn there none
+  0
+
+fn there v
+  v

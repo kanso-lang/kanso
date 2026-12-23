@@ -117822,3 +117822,221 @@ its bare call ahead of an import's twin (#2473), and a derived file puts
 its record types first (#2472). senro pins kanso d582d16c, which carries
 both (senro#136). PRINCIPLES.md gained the section the review found
 missing, "One way to do each thing" (senro#135).
+
+## 2026-11-12 — senro answers a component's action as its page (#2455)
+
+The last two items owed on #2455 are built. senro's design is cloud's (#2280), so the shape below is recorded here rather than put to the committee.
+
+Auth in the framework: `senro generate authentication` writes confirmation by mail and the unlock link (senro#137, #138, #139). `accounts` signs both links, an account signs in once its address is confirmed, and the wrong password that locks an account mails the link that unlocks it. A test reads the mail its requests queued with `visit/mailed`. The guides followed in #2480.
+
+Authorization at the page: a component's server action is now answered as the page it was posted from, as a provider call already was (senro#140). The page's script sends its path with the action. The server answers only from a page whose module leans on the component's, behind that page's sign-in, and only for a viewer its `admits` lets in. `derive kata/views` writes a `component` record into each server component's module, with the modules that lean on it, and an app lists them: `web/components routes [staple/component]`. That replaces `web/component act view`, which named every component's action and view by hand. The record's type is declared in the component's module, with no import, so a browser build of the module carries nothing of the server's. spec/serve/admitted acts on a tally from each page; with the check removed, its four refusals answer 200.
+
+Rows: senro's bench/pages moved in CI. server_records went from 344,151 to 344,207, server_data from 1,130,160 to 1,130,145, and server_html from 3,087,836 to 3,087,821; the browser rows held. The bench's component runs in the browser, so it gets no record. The likeliest cause is kata/views now importing `data`, which has not been isolated. No kanso row moved.
+
+Open: browser components still go through `browser/component act view`; giving them the same derived record is a small follow-up.
+
+## 2026-11-12 — a literal applied as a function is refused where it is written (#2479)
+
+A list written across lines takes one element per line, so a line holding
+two strings reads as the first string applied to the second. No literal can
+be called, and `kanso check` passed the line; both engines failed with
+"`confirmations` is not callable" when it ran. In senro the same shape, in a
+generator's list of modules, came out natively as an error naming an
+unrelated function.
+
+The checker now refuses a string, number, list or map at the head of an
+application, at the literal's line and column. Inside a list the message
+says the list takes one element per line:
+
+```
+error[type]: this element of the list is a string applied to 2 arguments, and a string cannot be called. A list written across lines takes one element per line
+```
+
+Elsewhere it reads "an int cannot be called, and here it is applied to 1
+argument". A value called through a name, as in the runtime corpus's
+`a_plain_value_is_not_callable`, still checks clean and fails when it runs,
+because its value is not on the page. Two error goldens pin the refusal: the
+issue's list and `x = 3 4`. main's binary checks both as `ok`.
+
+**Rows.** The first cut ran the check as a pass of its own at every node and
+cost the entry corpus's check 184,858 instructions in CI. The list case now
+rides `call_shaped_at`, which already walks a list's elements, and the call
+case rides `literal_argument_at`, which already takes an application apart.
+What is left is the price of the refusal: `compile_instructions`
+22,778,659 -> 22,780,737, `entry_instructions` 119,972,835 -> 119,985,418,
+`library_instructions` 64,026,941 -> 64,031,825 and
+`browser_compile_instructions` 412,743,106 -> 412,766,768. The check
+refuses a program the language says is wrong, so the floor is lowered by
+what it costs, under the rule for the language working as specified, as for
+#2473: 95.39104366 -> 95.39101636. No runtime row moved. The compiler page
+has a section for it, §303.
+
+## 2026-11-12 — a browser component is listed by its record (senro#141)
+
+The follow-up the last entry left open. A server component was listed by
+the record `derive kata/views` writes into its module, and a browser
+component was named by hand, `browser/component planner/act planner/view`,
+under a name typed again in a map. kata now writes the record for every
+component, and a browser module lists them as an entry lists its server
+components: `browser/answer_pages [planner/component] views/rendered`.
+`browser/component` is gone. A browser component's record names no pages,
+since its actions never reach the server.
+
+The record names the one template that draws a component's state, so a
+component with two templates that bind actions is now refused on both
+sides, where only a server component was before.
+`spec/errors/component_drawn_by_two` is a browser counter with two such
+templates; senro's main checks it clean.
+
+Rows: senro's bench/pages moved. The first cut folded the list into a map
+before the module read its event and read about 7,000 instructions more on
+every browser row. Looking the component up when its event arrives, and
+recording no pages for it, brought them to browser_start 13,643 -> 16,873,
+browser_page 3,667,266 -> 3,670,780 and browser_act 115,229 -> 119,357, with
+server_data 1,130,145 -> 1,130,451 and server_html 3,087,821 -> 3,088,133.
+The derived code differs from main's only by the record and its type, and
+taking out `std/list` or `browser`'s own type left start-up where it was, so
+what remains is building a record of five fields where the module built one
+of two and a map. No kanso row moved. The site's views guide quotes the new
+lists, and the pin is d247faa.
+
+## 2026-11-12 — gavel: the analysis, and no lint, carries a handed-out function's types (#2433)
+
+A function handed out as a value has its parameters sent to every type,
+because a value can be called with anything. A decoder whose position is
+then not known to be an int keeps its record on the heap for its direct
+callers too. Today the author's remedy is `p:int`, and nothing says it is
+missing. The issue offered two directions, and the committee took the first.
+
+**The lint is declined.** check.rs says kanso has no linter layer and refuses
+what a linter elsewhere would warn about. A program without the annotation is
+correct and only slower, so a refusal would refuse a program that runs.
+Knowing that an annotation would change the answer also needs inference to
+keep the direct callers' join apart from the value's, which is most of the
+fix.
+
+**Decision.** Inference keeps a handed-out group's types as its direct
+callers prove them, and the value's wrapper takes anything. Under the
+corpus-first gavel, the baseline lands first:
+`a_decoder_handed_out_without_an_annotation_boxes_every_read` is
+`a_decoder_handed_out_still_answers_its_callers_by_value` with `:int` taken
+off `at`. It pins `sh_rec=3200` and `allocs=57` against its twin's 512 and
+15, which is the issue's table. The fix scores as that fixture falling to its
+twin. No other golden moved, and welfare does not read the mem vein. The
+issue stays p3 because no benchmark pays this today (the measurement on
+#2433, 2026-11-11).
+
+**Copying the group does not reach it (measured the same day).** The
+cheapest form of the decision is a source pass beside `flat::flatten`. It
+copies a group that is both handed out and called from elsewhere, and sends
+every mention by value to the copy. Built that way, the pass chose `at` and
+the fixture still read `sh_rec=3200`. Inference joins a record type's fields
+over every place that builds one. The copy builds `read bs[p] (p + 1)` with a
+position of any type, so `read.next` widens, and `summed` hands that position
+back to the direct `at`. No other mem golden moved, so the copy would only add
+compile work, and it was not kept. What the fixture needs is for a function
+value's parameters to hold what is actually passed to it at the calls made
+through values, in place of every type. That is a flow analysis of function
+values.
+
+## 2026-11-12 — the dev tier stays at -O0 (measured)
+
+The dev tier compiles a program at `-O0` and links the cached optimized
+runtime. Its run of runbench costs three times the release build's, and
+`dev_run_instructions` has improved least of any term (+13% on its
+baseline). So I measured what optimizing the program module would buy, on
+runbench's dev `.ll` (main at a759d16b, this container, clang 19.1.1). The
+codegen column is the tool's own instructions on that one module.
+
+| pipeline | codegen | run |
+|---|---|---|
+| `clang -O0` (today) | 2,886,553,773 | 3,057,358,794 |
+| `clang -O1` | 14,923,691,533 | 1,847,473,765 |
+| `llc -O0` | 2,891,930,318 | 3,148,019,518 |
+| `opt -O1`, then `llc -O0` | 4,862,823,427 + 4,302,492,751 | 2,782,998,016 |
+| `opt` with sroa, early-cse, instcombine and simplifycfg, then `llc -O0` | 1,103,876,794 + 2,815,114,850 | 3,267,742,793 |
+| `llc -O1` (the same at `-O2`) | 7,474,749,318 | 2,365,328,093 |
+| `llc -O0 -fast-isel=false` | 3,511,909,510 | 3,350,254,256 |
+
+Most of what `-O1` buys comes from the backend: selection DAG and the greedy
+allocator in place of fast instruction selection. A middle-end-only pipeline
+recovers a fraction, and the short pass list makes the run slower. The
+cheapest pipeline that moves the run is the backend at `-O1`: 25% off the run
+for 2.6 times the codegen. At today's ratios that is about +0.007 on the
+development side from `dev run speed` against about -0.017 from `dev
+codegen`, whose satiation is 0.5. Plain `-O1` is worse, at -0.025. Under the
+weights as written the dev tier stays at `-O0`.
+
+## 2026-11-12 — gavel: senro ships as releases
+
+Asked whether every senro change was on the site, the audit found the guides
+level with senro's main except in one place. senro's README told an app to
+get senro with `kanso install`, and that command refused it:
+`kanso-lang/senro publishes no vX.Y.Z release tag`. `kanso install` resolves
+a hako's highest release tag, and senro had none. Pinning to the branch with
+`--from kanso-lang/senro@main` worked, and the README's example app checked
+clean against what it fetched. Clay, 2026-11-12: "it definitely needs
+release tags."
+
+So senro is released. A session's push of a tag is refused with HTTP 403,
+so senro tags itself: `VERSION` names the release, `0.1.0` to start, and a
+workflow on each push to main tags the commit that first carries a version
+(senro#143). Its first run tagged `v0.1.0` at dba26a72. A plain `kanso
+install .` in a fresh app now prints `kanso-lang/senro v0.1.0`, and the
+README's example app checks clean against it. senro#142's README says
+`kanso install` fetches the newest release.
+
+CLAUDE.md gains the rule that a merge changing what an app writes or runs
+raises `VERSION`, and that the site's `senro-version` names a tagged commit.
+The site now pins dba26a72. The command-line guide gains a section on
+naming senro by repository, and its summary of `authentication` now names
+the confirmation and unlock links senro#139 added.
+
+## 2026-11-12 — directive: legacy route aliases are code
+
+Clay, reading the routing guide: "I would prefer a legacy route aliases to
+use code rather than the strings so that they are analyzed that compile time
+obviously. get, put etc should be methods." An alias was a string map,
+`{ "GET /signbook":"entries/index" }`, so the compiler saw neither the
+action nor the method.
+
+senro#144 makes each alias a call, `(routes/moved "/signbook"
+entries/index)`, in the module's `legacy_route_aliases` list. The action is
+a name, so the compiler resolves it. `routes/rest` reads each call through
+the module's `calls`, as it reads `path_to`, and refuses a mistake at the
+call. The methods are not functions. `put` and `delete` are taken by the
+built-ins (`error[name]: the name put is already taken`), so two of the five
+cannot be written, and an alias's action already fixes its method: the alias
+takes the method of its action's route. The old map form is refused at the
+declaration. senro's `VERSION` goes to 0.2.0 with it, since an app on 0.1.0
+must rewrite its aliases.
+
+The same question asked how senro spells member and collection routes,
+deeper nesting and the rest of a Rails routes file. The routing guide gains
+two sections. "actions beyond the seven" shows a member action as a nested
+singular resource (`publication`, with `create` and `destroy` taking
+`post_id`) and a collection action as a resource of its own (`searches`),
+quoted from senro's new `spec/runs/actions_as_resources`. "what senro's
+routing does not have" lists namespaces, renamed paths, nesting past one
+level, constraints and hand-declared routes. A Readwise article on `derive`
+and the conventions built on it went to Clay's reader.
+
+## 2026-11-12 — the runner image moved to glibc 2.39-0ubuntu8.12
+
+The cost-goldens job on kanso#2493, a docs change, refused every glibc-keyed
+gate: the rows were measured on glibc 2.39-0ubuntu8.9 and the runner now
+carries 8.12, with clang 19.1.1 and rustc 1.98.1 unchanged. main's last run
+was on 8.9 and green, so main would refuse the same way if it ran again, and a
+branch opened to carry the re-measure lands on the same new image. It rides
+here, as the 8.8 -> 8.9 re-measure rode with its PR in September.
+
+CI measured every row on 8.12 and none rose. Of the fifteen work rows six are
+byte-identical and nine fell by one instruction (jsonbench, encodebench,
+oneshot, widebench, digestbench, readbench, livebench, runbench and
+runbench_dev). `codegen_instructions_dev` fell 117,027,868 -> 117,027,866 and
+`codegen_instructions_release` 372,208,803 -> 372,208,799. The compile,
+entry, library, start-up, interpreter, interpreter-memory and emit rows read
+exactly their goldens. The rows are copied from the job log and the ten
+measured-on lines name 8.12. The welfare floor is re-based by the rise the
+revision gives, as a measurement of outside state (#2017), and its history
+says so.

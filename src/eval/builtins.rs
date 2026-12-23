@@ -240,6 +240,25 @@ impl<'a> Interp<'a> {
                 };
                 Ok(Value::Desc(Rc::new(Desc::WriteErr(content.to_string()))))
             }
+            b"exit" => {
+                let [status] = arity(args, name, span)?;
+                let said = match &status {
+                    Value::Int(n) => n.to_u64().and_then(|n| u8::try_from(n).ok()),
+                    other if is_failure(other) => return Ok(status),
+                    _ => None,
+                };
+                match said {
+                    Some(status) => Ok(Value::Desc(Rc::new(Desc::Exit(status)))),
+                    None => Err(RuntimeError {
+                        at: None,
+                        message: format!(
+                            "exit takes a status from 0 to 255, got {}",
+                            render(self, &status, false)
+                        ),
+                        span,
+                    }),
+                }
+            }
             b"make_dir" => {
                 let [path] = arity(args, name, span)?;
                 let Value::Str(path) = &path else {
@@ -1588,8 +1607,7 @@ impl<'a> Interp<'a> {
                     }
                     // NaN and the infinities have no integer to round to, and
                     // ordinary arithmetic makes them, so the answer is `none`
-                    // for an arm to handle (ruled 2026-09-29). `math/round!`
-                    // is the caller insisting the float is finite.
+                    // for an arm to handle (ruled 2026-09-29).
                     Value::Float(_) => Ok(Value::NoneV),
                     other if is_failure(&other) => Ok(other),
                     other => Err(RuntimeError {

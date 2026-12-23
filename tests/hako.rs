@@ -349,6 +349,40 @@ fn list_marks_staleness_and_update_walks_the_lock_forward() {
     assert!(offline.contains("unreachable"), "list should still answer: {offline}");
 }
 
+/// With no remote set, a name is asked for at GitHub. The other tests all point
+/// somewhere else, so this one stands a `git` on the path that answers only
+/// that address.
+#[test]
+fn a_name_is_asked_for_at_github_when_no_remote_is_set() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = std::env::temp_dir().join("kanso-hako-default-remote");
+    let _ = std::fs::remove_dir_all(&root);
+    let (app, bin) = (root.join("app"), root.join("bin"));
+    std::fs::create_dir_all(&app).expect("mkdir");
+    std::fs::create_dir_all(&bin).expect("mkdir");
+    let sha = "a".repeat(40);
+    let lock = format!("acme/widgets v0.1.0 {sha} git\n");
+    std::fs::write(app.join("hako.lock"), lock).expect("writes");
+    let asked = "ls-remote --tags https://github.com/acme/widgets";
+    let git = format!(
+        "#!/bin/sh\n[ \"$*\" = \"{asked}\" ] || exit 1\nprintf '%s\\trefs/tags/v0.2.0\\n' {sha}\n"
+    );
+    std::fs::write(bin.join("git"), git).expect("writes");
+    let mode = std::fs::Permissions::from_mode(0o755);
+    std::fs::set_permissions(bin.join("git"), mode).expect("chmod");
+
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH").expect("a path"));
+    let listed = Command::new(env!("CARGO_BIN_EXE_kanso"))
+        .args(["list", "."])
+        .env("PATH", path)
+        .env_remove("KANSO_HAKO_REMOTE")
+        .current_dir(&app)
+        .output()
+        .expect("kanso runs");
+    let listed = String::from_utf8_lossy(&listed.stdout).into_owned();
+    assert!(listed.contains("stale: v0.2.0 is out"), "GitHub was not asked: {listed}");
+}
+
 /// The protocol says how content is obtained from wherever the name lives.
 /// It is derived by convention, written into the lock, and refused by name
 /// when this toolchain cannot speak it — so a lock from a newer toolchain
@@ -651,6 +685,37 @@ fn the_kanso_update_refuses_for_the_stated_reasons() {
             Some(2)
         )
     );
+}
+
+/// A machine that sets neither variable names no place to keep a hako, and both
+/// verbs that would write there say so instead of picking the working directory.
+#[test]
+fn a_verb_that_writes_the_cache_needs_a_place_to_keep_it() {
+    let root = std::env::temp_dir().join("kanso-hako-homeless");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).expect("a directory of its own");
+    std::fs::write(root.join("hako.lock"), "a/b v0.1.0 abc123def4567890 git\n")
+        .expect("the lock writes");
+    std::fs::write(root.join("main.kso"), "import \"a/b\"\n\nprint \"{b/greet 0}\"\n")
+        .expect("the entry writes");
+    for verb in ["install", "update"] {
+        let done = Command::new(env!("CARGO_BIN_EXE_kanso"))
+            .arg(verb)
+            .arg(&root)
+            .env_remove("HOME")
+            .env_remove("KANSO_HAKO")
+            .env("KANSO_HAKO_REMOTE", "/nonexistent-remote/")
+            .current_dir(&root)
+            .output()
+            .expect("kanso runs");
+        assert_eq!(
+            String::from_utf8_lossy(&done.stderr),
+            "error: set HOME or KANSO_HAKO, so there is a place to keep a hako\n",
+            "{verb}"
+        );
+        assert_eq!(done.status.code(), Some(2), "{verb}");
+        assert!(!root.join(".hako").exists(), "{verb} made a cache here");
+    }
 }
 
 /// An import of a module the installed hako does not have. The resolver used

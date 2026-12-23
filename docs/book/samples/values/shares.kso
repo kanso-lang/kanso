@@ -1,0 +1,8 @@
+fn share _:divide_by_zero
+  "nobody to share with"
+
+fn share n
+  "{n * 2} halves each"
+
+print (share (10 / length ["ada" "bo"]))
+  .> (_ -> print (share (10 / length [])))

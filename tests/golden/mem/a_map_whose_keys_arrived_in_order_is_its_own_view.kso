@@ -14,6 +14,12 @@ fn total _ 0 acc
   acc
 
 fn total m n acc
-  total m (n - 1) (acc + m[n - 1])
+  total m (n - 1) (acc + tally m[n - 1])
 
 pub play = print "{total (fill {} 1000) 1000 0}"
+
+fn tally none
+  0
+
+fn tally v
+  v

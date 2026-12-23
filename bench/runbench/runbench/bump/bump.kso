@@ -12,11 +12,18 @@ fn bumped m k steps n
   return m if steps == 0
   i = k % n + 1
   v = m[i]
-  bumped (put m i (v + 1)) ((k * 7 + 3) % 1000003) (steps - 1) n
+  bumped (put m i (tally v + 1)) ((k * 7 + 3) % 1000003) (steps - 1) n
+
+# A key the map does not hold has been counted no times.
+fn tally none
+  0
+
+fn tally v
+  v
 
 fn summed m i n acc
   return acc if n < i
-  summed m (i + 1) n (acc + m[i])
+  summed m (i + 1) n (acc + tally m[i])
 
 pub fn total steps
   summed (bumped (fill {} 1 100) 1 steps 100) 1 100 0

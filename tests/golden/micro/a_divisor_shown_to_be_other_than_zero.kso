@@ -1,0 +1,59 @@
+# A division answers a `divide_by_zero` only where its divisor can be zero, so
+# one whose divisor the program shows to be something else needs no arm for it.
+# Each line below is one way of showing it: a constant, sums and products of
+# constants, a length plus one, a list written out, a guard, an `if`, a zero
+# taken by the arm above, and each of the last three seen from a lambda.
+import "std/list"
+
+week = 7
+
+day = 24 * 60
+
+names = ["ada" "bo" "cy"]
+
+fn weeks days
+  days / week + 1
+
+fn minutes n
+  n / (day * week) * 2 + n % (day - 1)
+
+fn spread xs total
+  total / (length xs + 1) + 1
+
+fn name_at i
+  names[i % length names + 1]
+
+fn mean xs
+  return 0 if length xs == 0
+  list/sum xs / length xs + 1
+
+fn over a b
+  if (b > 0) (a / b + 1) 0
+
+fn under a b
+  if (b != 0 and a / b > 2) "more" "less"
+
+fn gcd a 0
+  a
+
+fn gcd a b
+  gcd b (a % b)
+
+fn each_over _ 0
+  []
+
+fn each_over xs n
+  list/to_list (list/map xs (x -> x / n + 1))
+
+fn each_under xs n
+  return [] if n == 0
+  list/to_list (list/map xs (x -> x / n + 1))
+
+# The branch that divides by a literal zero is never taken, and what it
+# answers is compared rather than handed to an operator that needs a number.
+never? = 2 < 1 and 1 / 0 == 9
+
+pub play = print "{weeks 30} {minutes 50000} {spread [1 2] 90} {name_at 4}"
+  .> (_ -> print "{mean [4 8]} {mean []} {over 9 2} {over 9 0}")
+  .> (_ -> print "{under 9 2} {under 9 0} {gcd 12 18} {never?}")
+  .> (_ -> print "{each_over [4 8] 2} {each_over [4 8] 0} {each_under [6] 3}")

@@ -11,6 +11,7 @@
 # baseline — halving a term's performance costs more than doubling it gains —
 # which is the right shape for a ratchet.
 pub fn satisfaction ratio satiation
+  return 0.0 if ratio + satiation == 0.0
   ratio / (ratio + satiation)
 
 # How many times better than its baseline counter `c` reads in `now`.
@@ -18,8 +19,10 @@ pub fn ratio_of now base c
   as_ratio (live base[c]) (live now[c])
 
 # `/` on two integers truncates, and every number here is a ratio, so the
-# numerator enters as a float.
+# numerator enters as a float. A term at zero is better than any baseline, and
+# it is read as a half rather than divided by.
 pub fn as_ratio a b
+  return as_ratio a 0.5 if b == 0
   1.0 * a / b
 
 # a map read can miss, and the checker asks a group handed one for a `none`
@@ -42,5 +45,5 @@ fn nonzero n false
 # A side's welfare saturated at the meta's satiation `k`, so the meta pays
 # each side less for each further gain. A satiation of zero leaves it as it is.
 pub fn saturated k w
-  return w if k == 0.0
+  return w if k == 0.0 or w + k == 0.0
   w / (w + k)

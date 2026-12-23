@@ -33,6 +33,12 @@ fn level_in none
   0
 
 fn level_in digits
-  text/to_int digits
+  number (text/to_int digits)
 
 pub play = print (level 70)
+
+fn number none
+  0
+
+fn number v
+  v
