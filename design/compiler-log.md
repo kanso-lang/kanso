@@ -20,26 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-12 — the runner image moved to glibc 2.39-0ubuntu8.12
-
-The cost-goldens job on kanso#2493, a docs change, refused every glibc-keyed
-gate: the rows were measured on glibc 2.39-0ubuntu8.9 and the runner now
-carries 8.12, with clang 19.1.1 and rustc 1.98.1 unchanged. main's last run
-was on 8.9 and green, so main would refuse the same way if it ran again, and a
-branch opened to carry the re-measure lands on the same new image. It rides
-here, as the 8.8 -> 8.9 re-measure rode with its PR in September.
-
-CI measured every row on 8.12 and none rose. Of the fifteen work rows six are
-byte-identical and nine fell by one instruction (jsonbench, encodebench,
-oneshot, widebench, digestbench, readbench, livebench, runbench and
-runbench_dev). `codegen_instructions_dev` fell 117,027,868 -> 117,027,866 and
-`codegen_instructions_release` 372,208,803 -> 372,208,799. The compile,
-entry, library, start-up, interpreter, interpreter-memory and emit rows read
-exactly their goldens. The rows are copied from the job log and the ten
-measured-on lines name 8.12. The welfare floor is re-based by the rise the
-revision gives, as a measurement of outside state (#2017), and its history
-says so.
-
 ## 2026-11-12 — the book gains a chapter on derivations, with senro as its case study
 
 Clay asked whether derivations had solid documentation. The book had one
@@ -1212,3 +1192,44 @@ the mutation breaks.
   the RangeError it is named for.
 
 No row of any golden moves.
+
+## 2026-12-23 — inference reads a group's arms in the order dispatch tries them
+
+A function's arms may sit apart in a file, and dispatch tries the most
+specific one first wherever it is written. Inference read them in the order
+they are written. A `string` arm under a catch-all looked like an arm nothing
+reaches, so the string it answers was left out of what the group can answer.
+Codegen then read the answer as a number and multiplied the text's address:
+
+```
+fn sized _
+  7
+
+fn doubled n
+  n * 2
+
+fn sized s:string
+  "size {s}"
+```
+
+`doubled (sized "x")` printed `280536532705856` from a compiled build, where
+the interpreter refuses it, "`*` is not defined for these values". The check
+that asks arms to appear most specific first compares neighbours, and these
+two have another function between them.
+
+The members of each group are sorted once, most specific first, by what
+`Pattern::rank` says of each parameter. A group already in that order, which
+is nearly all of them, is only looked at.
+`runtime/an_arm_written_under_the_catch_all` pins the refusal on both engines
+and was red without the sort.
+
+Looking at each group costs the compiler a little everywhere:
+`compile_instructions` rises by 6,237 to 23,239,604, `emit_instructions` by
+670 to 5,664,014, `entry_instructions` by 29,910 to 120,960,200,
+`library_instructions` by 17,041 to 64,641,188 and
+`browser_compile_instructions` by 130,392 to 417,025,022. No compiled
+benchmark moves.
+
+The refusal of an outcome nobody handles (#2580) found it: senro's
+`migrations_of` is written this way, and the check asked for an arm that is
+there.
