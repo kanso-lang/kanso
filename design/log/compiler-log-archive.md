@@ -118321,3 +118321,28 @@ requests, and the site gains a guide, `docs/senro/guides/javascript.html`.
   CustomEvent step with the detail dropped. The browser module pays for the
   value line: senro's `bench/pages` reads `browser_act_instructions` 119,357
   -> 119,782 and `browser_page_instructions` 3,670,780 -> 3,670,822, from CI.
+
+## 2026-11-25 — senro 0.5.1, and the guides catch up with it
+
+Three senro pull requests followed the JavaScript work.
+
+- senro#149 kept one reader for an event's value, `data/value_of`, where
+  `web.kso` and `browser.kso` had each held the same three arms. Its first
+  form decoded the JSON itself and gave `data`, which every app imports, an
+  import of std/json, and CI's `bench/pages` moved on every row. With the
+  callers decoding, only `browser_page` moved, 3,670,822 -> 3,670,780, its
+  value before senro#148. The same pull request makes a grep in
+  `spec/generate/drive.sh` read /dev/null when it is handed no file: with an
+  open standard input the spec had waited on it for nine minutes.
+- senro#150 moved senro's kanso pin to 41a98055, the givens of #2495. Every
+  spec passed and no golden moved.
+- senro#151 (0.5.1) adds `importmap.json`'s modification time to
+  `senro-version`, so a deploy that changes only the map reloads open pages
+  once, as a new browser module does. The pantry's browser spec timed out
+  waiting for the reload with the map left out.
+
+The site's senro pin moves to v0.5.1. The deployment guide now says to ship
+`javascript/`, `vendor/javascript/` and `importmap.json` with the binary and
+that a deploy reloads open pages once; the JavaScript guide says the same of
+a new map; the testing guide gains givens, with an example that was run as a
+spec in the generated notebook before it went on the page.

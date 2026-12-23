@@ -1,0 +1,41 @@
+import "std/os"
+import "std/text"
+
+# A function that answers what it was given answers its outcomes too. The
+# first three hand a missing file back, as a value, in an effect and by way
+# of another function. The last two are settled: `named` has an arm for a
+# missing file, and nothing is left beside the process `os/or_exit` hands on.
+fn held r
+  r
+
+fn waited r
+  effect r
+
+fn passed loud r
+  if loud (held r) r
+
+fn letters path
+  os/read_file path .> (r -> effect (text/chars (held r)))
+
+fn later path
+  os/read_file path .> waited .> (t -> print (text/chars t))
+
+fn either path
+  os/read_file path .> (r -> print (text/chars (passed true r)))
+
+fn named f:os/failure
+  "{f}"
+
+fn named text
+  text
+
+fn settled path
+  os/read_file path .> (r -> print (text/chars (named r)))
+
+listed = os/run "ls" [] .> os/or_exit .> (_ -> print "listed")
+
+pub play = letters "a"
+  .> (_ -> later "a")
+  .> (_ -> either "a")
+  .> (_ -> settled "a")
+  .> (_ -> listed)

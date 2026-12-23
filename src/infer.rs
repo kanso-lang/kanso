@@ -349,6 +349,11 @@ struct Ctx<'a> {
     /// handles there. The third word of a `groups` value is where a group's
     /// row starts.
     turned_down: Vec<Set>,
+    /// By parameter, the outcomes a body hands back to its caller.
+    returned: crate::outcomes::Returned,
+    /// By call, what its arguments are that it hands back, and which of the
+    /// group's first 64 arms are answered by that alone.
+    handed: HashMap<(usize, crate::diag::Span), (Set, u64)>,
 }
 
 impl<'a> Ctx<'a> {
@@ -758,6 +763,7 @@ pub fn infer(program: &Program) -> Inference {
         }
     }
     let mut turned_down: Vec<Set> = Vec::new();
+    let mut returned = crate::outcomes::Returned::default();
     if !outcomes.named.is_empty() {
         let mut taken: Vec<Set> = vec![0; caught_at as usize];
         for (key, &(start, end, base)) in groups.iter() {
@@ -778,6 +784,7 @@ pub fn infer(program: &Program) -> Inference {
                 without_field(program, &type_names, &outcomes.named, set, field)
             },
         };
+        returned = crate::outcomes::Returned::of(&refusals, &type_names, &outcomes);
         turned_down = refusals.solve();
     }
     let mut ctx = Ctx {
@@ -816,6 +823,8 @@ pub fn infer(program: &Program) -> Inference {
         oracle: None,
         told: HashMap::default(),
         turned_down,
+        returned,
+        handed: HashMap::default(),
     };
     // seed: entry points (main, constants, tests) run with no arguments;
     // anything used as a function value gets TOP params.
@@ -2530,7 +2539,10 @@ fn eval_call<'a>(
     if let Some(&(start, end, caught_at)) = ctx.groups.get(&(name.as_str(), args.len())) {
         let (start, end, caught_at) = (start as usize, end as usize, caught_at as usize);
         let mut out: Set = 0;
-        if arg_sets.iter().any(|s| s & NAMED != 0) {
+        let mut handed: Set = 0;
+        let mut alone = 0u64;
+        let named = arg_sets.iter().any(|s| s & NAMED != 0);
+        if named {
             let field = crate::ast::getter_field(name);
             for (pos, &set) in arg_sets.iter().enumerate() {
                 let left = match field {
@@ -2564,6 +2576,35 @@ fn eval_call<'a>(
             for (p, set) in arg_sets.iter().enumerate() {
                 widen_param(ctx, i, p, *set);
             }
+            // An arm that is one of its own parameters answers what this call
+            // was handed there. Its own set joins every caller's. An effect
+            // is left to that set, since what it hands over is not known here.
+            let whole = ctx.returned.whole.get(i).copied().flatten().and_then(|(p, inside)| {
+                let at = ctx.param_starts[i] as usize + p as usize;
+                let held = arg_sets[p as usize] & !ctx.shadow[at] & !KNOWN;
+                (held & DESC == 0 && k - start < 64).then_some((held, inside))
+            });
+            if let Some((held, inside)) = whole {
+                mark_reader(ctx, i);
+                handed |= held;
+                alone |= 1 << (k - start);
+                out |= match inside {
+                    true => ctx.returns[i],
+                    false => (ctx.returns[i] & THUNK) | held,
+                };
+                every &= ctx.returns[i] | held;
+                continue;
+            }
+            if named {
+                let at = ctx.param_starts[i] as usize;
+                for (p, set) in arg_sets.iter().enumerate() {
+                    let answered = set & ctx.returned.answered[at + p];
+                    if answered != 0 {
+                        out |= answered | (set & RUN);
+                    }
+                    handed |= answered | (set & ctx.returned.yielded[at + p]);
+                }
+            }
             mark_reader(ctx, i);
             out |= match per_call_builtin(&ctx.program.fns[i]) {
                 Some(builtin) => ctx.returns[i] & builtin_answer(builtin, arg_sets),
@@ -2571,6 +2612,11 @@ fn eval_call<'a>(
                 None => ctx.returns[i],
             };
             every &= ctx.returns[i];
+        }
+        if handed != 0 || alone != 0 {
+            let site = (ctx.current_index, *name_span);
+            let known = ctx.handed.entry(site).or_insert((0, alone));
+            *known = (known.0 | handed, known.1 & alone);
         }
         // Two records may share a field's name, and a read off a value whose
         // type nobody wrote runs the getter of one of them. Its none is known
@@ -2770,11 +2816,18 @@ fn call_yield(ctx: &Ctx<'_>, i: usize) -> Set {
 
 /// The declarations `name` dispatches over at this arity, joined. `None` when
 /// the name is a builtin or anything else the program did not declare.
-fn group_yield<'a>(ctx: &mut Ctx<'a>, name: &'a str, arity: usize) -> Option<Set> {
+fn group_yield<'a>(
+    ctx: &mut Ctx<'a>,
+    name: &'a str,
+    arity: usize,
+    at: crate::diag::Span,
+) -> Option<Set> {
     let (start, end, _) = *ctx.groups.get(&(name, arity))?;
-    let mut out: Set = 0;
+    let site = (ctx.current_index, at);
+    let (mut out, alone) = ctx.handed.get(&site).copied().unwrap_or((0, 0));
     for k in start as usize..end as usize {
-        if ctx.passed_over[k] {
+        let nth = k - start as usize;
+        if ctx.passed_over[k] || (nth < 64 && alone >> nth & 1 == 1) {
             continue;
         }
         let i = ctx.group_members[k];
@@ -2837,7 +2890,7 @@ fn desc_yield<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
                 if base(n) != "effect" && ctx.boxed.contains_key(&(ctx.current_index, *span)) {
                     return TOP;
                 }
-                if let Some(y) = group_yield(ctx, n.as_str(), args.len()) {
+                if let Some(y) = group_yield(ctx, n.as_str(), args.len(), *span) {
                     return y;
                 }
             }

@@ -455,3 +455,172 @@ fn named_row(held: &[(&str, u32)], e: &Expr) -> Option<u32> {
         _ => None,
     }
 }
+
+/// Which outcomes each parameter hands back to its caller.
+///
+/// A parameter's set joins every call, so an outcome is not carried into the
+/// body and the answer does not hold it either. A declaration whose tail is
+/// one of its own parameters answers what that call was handed, and this says
+/// for each parameter which outcomes those can be: all a bare name takes,
+/// less what the arms above took.
+#[derive(Default)]
+pub struct Returned {
+    /// By parameter, in the flat rows: handed back as the answer.
+    pub answered: Vec<Set>,
+    /// Handed back as what an effect hands over, by `effect r`.
+    pub yielded: Vec<Set>,
+    /// By declaration, the parameter that is the whole of its body: `r`, or
+    /// `effect r` where the second word is true.
+    pub whole: Vec<Option<(u32, bool)>>,
+}
+
+/// The parameter a body is, when it is nothing else.
+fn whole(d: &FnDecl) -> Option<(u32, bool)> {
+    let [Stmt::Expr(e)] = d.body.as_slice() else { return None };
+    let (name, inside) = match e {
+        Expr::Ident(name, ..) => (name, false),
+        Expr::App { head, args, piped: false, .. } => match (head.as_ref(), args.as_slice()) {
+            (Expr::Ident(f, ..), [Expr::Ident(name, ..)]) if f == "effect" => (name, true),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let at = d.params.iter().position(|p| matches!(p, Pattern::Var(n, _) if n == name))?;
+    Some((at as u32, inside))
+}
+
+/// A parameter in a tail: itself, or handed to a group's position there.
+struct Back {
+    param: u32,
+    inside: bool,
+    group: Option<(u32, u32, u32)>,
+}
+
+impl Returned {
+    pub fn of(refusals: &Refusals, types: &HashMap<&str, usize>, outcomes: &Outcomes) -> Returned {
+        let mut found: Vec<Back> = Vec::new();
+        let count = refusals.shadow.len();
+        let mut may: Vec<Set> = vec![0; count];
+        for (i, d) in refusals.program.fns.iter().enumerate() {
+            let mut held: Vec<(&str, u32)> = Vec::new();
+            for (p, pat) in d.params.iter().enumerate() {
+                if let Pattern::Var(name, _) | Pattern::Annotated { name, .. } = pat {
+                    let at = refusals.starts[i] + p as u32;
+                    may[at as usize] = outcomes.taken(pat, types) & !refusals.shadow[at as usize];
+                    held.push((name, at));
+                }
+            }
+            if !held.is_empty() {
+                refusals.back(&d.body, &mut held, false, &mut found);
+            }
+        }
+        let mut out = Returned {
+            answered: vec![0; count],
+            yielded: vec![0; count],
+            whole: refusals.program.fns.iter().map(whole).collect(),
+        };
+        loop {
+            let mut moved = false;
+            for b in &found {
+                let (answered, yielded) = match b.group {
+                    None => (NAMED, 0),
+                    Some((start, end, pos)) => refusals.members[start as usize..end as usize]
+                        .iter()
+                        .map(|&k| (refusals.starts[k] + pos) as usize)
+                        .fold((0, 0), |(a, y), at| (a | out.answered[at], y | out.yielded[at])),
+                };
+                let at = b.param as usize;
+                let (answered, yielded) = match b.inside {
+                    true => (0, answered | yielded),
+                    false => (answered, yielded),
+                };
+                for (row, more) in [(&mut out.answered, answered), (&mut out.yielded, yielded)] {
+                    let more = more & may[at] & !row[at];
+                    moved |= more != 0;
+                    row[at] |= more;
+                }
+            }
+            if !moved {
+                return out;
+            }
+        }
+    }
+}
+
+impl<'a> Refusals<'_, 'a> {
+    /// The parameters among `held` that the end of a body hands back.
+    fn back(
+        &self,
+        body: &'a [Stmt],
+        held: &mut Vec<(&'a str, u32)>,
+        inside: bool,
+        out: &mut Vec<Back>,
+    ) {
+        let mark = held.len();
+        for stmt in body {
+            match stmt {
+                Stmt::Bind { pattern: Pattern::Var(name, _), expr: Expr::Ident(of, ..) } => {
+                    if let Some(at) = row(held, of) {
+                        held.push((name, at));
+                    }
+                }
+                Stmt::Bind { .. } => {}
+                Stmt::Expr(e) => self.tail_back(e, held, inside, out),
+            }
+        }
+        held.truncate(mark);
+    }
+
+    fn tail_back(
+        &self,
+        e: &'a Expr,
+        held: &mut Vec<(&'a str, u32)>,
+        inside: bool,
+        out: &mut Vec<Back>,
+    ) {
+        match e {
+            Expr::Ident(name, ..) => {
+                if let Some(param) = row(held, name) {
+                    out.push(Back { param, inside, group: None });
+                }
+            }
+            Expr::Block(body, _) => self.back(body, held, inside, out),
+            Expr::Guard { early, rest, .. } => {
+                self.tail_back(early, held, inside, out);
+                self.back(rest, held, inside, out);
+            }
+            Expr::App { head, args, piped, .. } => match head.as_ref() {
+                // what a step's lambda ends in is what the chain hands over
+                Expr::Lambda { params, body, .. } => {
+                    let mut inner = held.clone();
+                    inner.retain(|(name, _)| params.iter().all(|(p, _)| p != name));
+                    self.tail_back(body, &mut inner, inside || *piped, out);
+                }
+                Expr::Ident(..) if *piped => {}
+                Expr::Ident(name, ..) => match (name.as_str(), args.as_slice()) {
+                    ("if", [_, a, b]) => {
+                        self.tail_back(a, held, inside, out);
+                        self.tail_back(b, held, inside, out);
+                    }
+                    ("effect" | "builtin_effect", [of]) => self.tail_back(of, held, true, out),
+                    // an argument written out picks among the arms, and what
+                    // the others hand back is not this call's
+                    _ if args.iter().any(|a| matches!(a, Expr::Int(..) | Expr::Str(..))) => {}
+                    (name, _) => {
+                        let Some(&(start, end, _)) = self.groups.get(&(name, args.len())) else {
+                            return;
+                        };
+                        for (pos, arg) in args.iter().enumerate() {
+                            if let Some(param) = named_row(held, arg) {
+                                let group = Some((start, end, pos as u32));
+                                out.push(Back { param, inside, group });
+                            }
+                        }
+                    }
+                },
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+}
