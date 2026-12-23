@@ -1,0 +1,28 @@
+# A loop and a call that start close to the end of an arena block.
+#
+# Each step keeps a string, so the next one starts a little further along the
+# block, and some of them start where the first lap opens another. The new
+# block used to count at its full size, a megabyte the lap had written a few
+# bytes of. `lapped` then staged on every lap, since each stage put the arena
+# back where it had been, and the padded row was copied out of its call.
+#
+# Until 2026-12-23 this evacuated 859 values and freed 30 cohorts. Nothing here
+# writes enough to be worth either.
+import "std/text"
+
+fn swept 0 _ total
+  total
+
+fn swept n kept total
+  row = length (text/pad_start "{n}" 900 "-+")
+  laps = lapped 40 "seed {n}" 0
+  note = "{n} is kept, and moves the next step along the block"
+  swept (n - 1) (push kept note) (total + row + laps)
+
+fn lapped 0 last total
+  total + length last
+
+fn lapped n last total
+  lapped (n - 1) "{n} after {length last}" (total + length "{last} and {n}")
+
+pub play = print (swept 4000 [] 0)
