@@ -11,7 +11,7 @@ fn held e
   e
 
 fn garbled _
-  regexp/replace_all "(" "x" ""
+  regexp/replace_all (regexp/to_pattern "(") "x" ""
 
 fn shown e
   "held {e}"

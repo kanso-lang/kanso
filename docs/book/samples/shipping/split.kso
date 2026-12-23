@@ -4,6 +4,6 @@ import "std/regexp"
 import "std/text"
 
 io/stdin
-  .> (t -> regexp/split "[^a-z']+" (text/lowercase t))
+  .> (t -> regexp/split (regexp/to_pattern "[^a-z']+") (text/lowercase t))
   .> (ws -> list/to_list (list/reject ws (w -> w == "")))
   .> (ws -> print "{length ws} words")

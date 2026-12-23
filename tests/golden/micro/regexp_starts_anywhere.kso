@@ -1,8 +1,8 @@
 import "std/regexp"
 
-pub play = print "negated:  {regexp/find "[^a]+" "aaabc"}"
-  .> (_ -> print "optional: {regexp/find "x?y" "zzy"}")
-  .> (_ -> print "star:     {regexp/find "a*b" "zzb"}")
-  .> (_ -> print "anchor:   {regexp/match? "^ab" "ab"}")
-  .> (_ -> print "alt any:  {regexp/find "(a|.)b" "zb"}")
-  .> (_ -> print "blind:    {regexp/find "(?i)cat" "a CAT"}")
+pub play = print "negated:  {regexp/find (regexp/to_pattern "[^a]+") "aaabc"}"
+  .> (_ -> print "optional: {regexp/find (regexp/to_pattern "x?y") "zzy"}")
+  .> (_ -> print "star:     {regexp/find (regexp/to_pattern "a*b") "zzb"}")
+  .> (_ -> print "anchor:   {regexp/match? (regexp/to_pattern "^ab") "ab"}")
+  .> (_ -> print "alt any:  {regexp/find (regexp/to_pattern "(a|.)b") "zb"}")
+  .> (_ -> print "blind:    {regexp/find (regexp/to_pattern "(?i)cat") "a CAT"}")

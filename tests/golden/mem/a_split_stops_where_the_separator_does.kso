@@ -29,4 +29,4 @@ fn width x
 
 pub play =
   tail = text/utf8 (grow 100 (text/bytes ""))
-  report (regexp/split ", " "a, b, {tail}")
+  report (regexp/split (regexp/to_pattern ", ") "a, b, {tail}")

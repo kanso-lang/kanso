@@ -3,4 +3,4 @@
 # side runs, then the callback is called, and what it builds fails.
 import "std/regexp"
 
-pub play = print "a" .> (_ -> regexp/split "(" "x" .> (v -> print "{v}"))
+pub play = print "a" .> (_ -> regexp/split (regexp/to_pattern "(") "x" .> (v -> print "{v}"))

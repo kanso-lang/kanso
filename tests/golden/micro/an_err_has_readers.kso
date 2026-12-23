@@ -19,7 +19,7 @@ import "std/regexp"
 import "std/text"
 
 fn boom n
-  regexp/split "(" "{n}"
+  regexp/split (regexp/to_pattern "(") "{n}"
 
 fn raised_in origin
   list/last (text/split (there (list/first (text/split origin " at "))) "/")

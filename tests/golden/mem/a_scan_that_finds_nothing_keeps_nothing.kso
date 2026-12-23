@@ -25,5 +25,5 @@ fn whole s
 
 pub play =
   subject = whole (text/utf8 (grow 12 (text/bytes "")))
-  hits = regexp/find_all "[a-z]+[x-z]" subject
+  hits = regexp/find_all (regexp/to_pattern "[a-z]+[x-z]") subject
   print "found {length hits} in {length subject}"

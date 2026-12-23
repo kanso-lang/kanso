@@ -2387,6 +2387,12 @@ impl<'a> Interp<'a> {
         Ok(value)
     }
 
+    /// What an expression that names no local answers, or nothing when it
+    /// stops the program.
+    pub fn answer(&self, expr: &Expr) -> Option<Value> {
+        self.eval(expr, &None, &None).and_then(|v| self.force_thunk(v)).ok()
+    }
+
     /// Call a value from outside the evaluator. The page reaches this with a
     /// callable the interpreter made and handed out, which is the `ref` a
     /// `list/tie` hands its maker.

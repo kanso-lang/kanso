@@ -10,6 +10,6 @@ fn said (err reason)
   "config: {reason}"
 
 fn read _
-  regexp/replace_all "(" "x" ""
+  regexp/replace_all (regexp/to_pattern "(") "x" ""
 
 pub play = annotate (time/sleep 0 .> read) said

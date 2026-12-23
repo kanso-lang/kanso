@@ -28,10 +28,10 @@ fn still r
 
 own = mine 1 .? (e -> "claimed {e.reason}")
 
-far = regexp/find "a(" "x" .? (e -> "claimed {e.reason}")
+far = regexp/find (regexp/to_pattern "a(") "x" .? (e -> "claimed {e.reason}")
 
 fn garbled _
-  regexp/find "(" "x"
+  regexp/find (regexp/to_pattern "(") "x"
 
 # A foreign failure met as an effect runs enters the callback too.
 far_boxed = time/sleep 0 .> garbled .? (_ -> "claimed")

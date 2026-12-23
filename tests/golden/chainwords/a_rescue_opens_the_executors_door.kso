@@ -11,6 +11,6 @@ fn orders text
   "yesterday: {text}"
 
 fn read _
-  regexp/replace_all "(" "x" ""
+  regexp/replace_all (regexp/to_pattern "(") "x" ""
 
 pub play = rescue (time/sleep 0 .> read) orders .> print

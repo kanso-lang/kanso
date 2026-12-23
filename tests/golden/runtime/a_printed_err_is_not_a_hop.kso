@@ -16,8 +16,8 @@ pub fn to_string (pt _ s)
   "pt:{length s}"
 
 pub fn shown z
-  found = "{regexp/find "a|b" "q"}"
-  bad = regexp/find "(" "{z}"
+  found = "{regexp/find (regexp/to_pattern "a|b") "q"}"
+  bad = regexp/find (regexp/to_pattern "(") "{z}"
   return render/to_string (pt 19 found) if z > 99
   pt z bad
 

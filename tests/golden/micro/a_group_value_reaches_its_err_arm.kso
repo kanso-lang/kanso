@@ -12,7 +12,7 @@ fn settle p q
   "{p}{q}"
 
 fn go n
-  bad = regexp/split "(" "{n}" .? (u -> u)
+  bad = regexp/split (regexp/to_pattern "(") "{n}" .? (u -> u)
   f = settle
   f bad 1
 

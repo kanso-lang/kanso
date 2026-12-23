@@ -23,7 +23,7 @@ import "std/text"
 # peak grow for an honest reason — the matches are real data — and the row
 # would then move whenever the generator changed rather than when the compiler
 # did. `zzq` never appears in the alphabet the subject is built from.
-pattern = "[a-z]+zzq"
+pattern = regexp/to_pattern "[a-z]+zzq"
 
 alphabet = "abcdefghijklm"
 

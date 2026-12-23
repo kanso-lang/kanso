@@ -8,8 +8,8 @@ fn f1 _ p
   if (p < "b") 1 0
 
 fn go n
-  bad = regexp/replace_all "(" "{n}" ""
-  worse = regexp/replace_all "a)" "{n}" ""
+  bad = regexp/replace_all (regexp/to_pattern "(") "{n}" ""
+  worse = regexp/replace_all (regexp/to_pattern "a)") "{n}" ""
   f = f1
   f bad worse
 

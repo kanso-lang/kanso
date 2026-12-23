@@ -34,9 +34,9 @@ fn size_of found
 fn settled pattern
   regexp/find pattern "aab" .> size_of .! (e -> "settled: {e.reason}")
 
-pub play = regexp/find "a(" "aab" .? told .> print
-  .> (_ -> regexp/find "a+" "aab" .> told .> print)
-  .> (_ -> regexp/find "a+" "aab" .? told .> print)
+pub play = regexp/find (regexp/to_pattern "a(") "aab" .? told .> print
+  .> (_ -> regexp/find (regexp/to_pattern "a+") "aab" .> told .> print)
+  .> (_ -> regexp/find (regexp/to_pattern "a+") "aab" .? told .> print)
   .> (_ -> print (3 .> add_one .> (x -> x * 2)))
   .> (_ -> settled "a+" .> print)
   .> (_ -> print (testing/when_failed unclosed (r -> "annotated: {r}")))

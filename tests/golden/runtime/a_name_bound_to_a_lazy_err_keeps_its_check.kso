@@ -9,7 +9,7 @@
 import "std/regexp"
 
 fn checked xs n
-  return regexp/split "(" "{n}" if n > 2
+  return regexp/split (regexp/to_pattern "(") "{n}" if n > 2
   push xs n
 
 fn pick 125 xs

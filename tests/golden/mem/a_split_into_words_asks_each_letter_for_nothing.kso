@@ -20,5 +20,5 @@ fn whole s
 
 pub play =
   subject = whole (text/utf8 (grow 60 (text/bytes "")))
-  words = regexp/split "[^a-z']+" subject
+  words = regexp/split (regexp/to_pattern "[^a-z']+") subject
   print "{length words} words in {length subject}"

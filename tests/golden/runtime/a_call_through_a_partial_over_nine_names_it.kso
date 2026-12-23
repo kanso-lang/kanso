@@ -9,7 +9,7 @@ fn g9 _ _ _ _ _ _ _ _ _
   14
 
 fn go n
-  bad = regexp/replace_all "(" "{n}" ""
+  bad = regexp/replace_all (regexp/to_pattern "(") "{n}" ""
   h = &g9 1 2 3 4 5
   h 6 bad 8 9
 

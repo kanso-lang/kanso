@@ -8,6 +8,6 @@ fn saw text
   print "bind saw: {text}"
 
 fn read _
-  regexp/replace_all "(" "x" ""
+  regexp/replace_all (regexp/to_pattern "(") "x" ""
 
 pub play = bind (time/sleep 0 .> read) saw

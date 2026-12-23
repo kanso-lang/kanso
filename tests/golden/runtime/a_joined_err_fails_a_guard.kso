@@ -8,7 +8,7 @@ import "std/regexp"
 import "std/text"
 
 pub fn shown z
-  bad = regexp/split "(" "{z}"
+  bad = regexp/split (regexp/to_pattern "(") "{z}"
   j = text/join ["{bad}" "{z}"] ","
   return 7 if length j > 0
   "no"

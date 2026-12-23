@@ -8,7 +8,7 @@ fn g _ _ _
   14
 
 fn finished p
-  v = regexp/split "(" "9"
+  v = regexp/split (regexp/to_pattern "(") "9"
   (&g p v) 1
 
 pub play = print "{finished 2}"

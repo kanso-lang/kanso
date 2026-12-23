@@ -12,7 +12,7 @@ fn held e
 fn shown e
   "held {e}"
 
-broken = regexp/split "(" "a"
+broken = regexp/split (regexp/to_pattern "(") "a"
 
 pub play = effect 5 .> (n -> print "{n + 1}")
   .> (_ -> effect broken .? (e -> "rescued {e.reason}") .> print)

@@ -10,7 +10,7 @@ fn five _:string
   5
 
 fn shown z
-  bad = regexp/split "(" "{z}"
+  bad = regexp/split (regexp/to_pattern "(") "{z}"
   j = text/join ["{bad}" "{z}"] ","
   "{[(five j) (five "a")]}"
 

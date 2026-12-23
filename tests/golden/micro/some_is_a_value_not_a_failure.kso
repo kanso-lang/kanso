@@ -25,7 +25,7 @@ fn taken v
   "a value: {v}"
 
 fn found_in s
-  regexp/replace_all "(" s ""
+  regexp/replace_all (regexp/to_pattern "(") s ""
 
 refused = found_in "x"
 

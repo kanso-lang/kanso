@@ -15,6 +15,6 @@ fn shout text
   "{text}!!"
 
 fn read _
-  regexp/replace_all "(" "x" ""
+  regexp/replace_all (regexp/to_pattern "(") "x" ""
 
 pub play = time/sleep 0 .> read .? orders .> shout .> print

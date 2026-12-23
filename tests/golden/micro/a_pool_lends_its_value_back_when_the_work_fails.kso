@@ -5,7 +5,7 @@ import "std/regexp"
 # still rises with its reason. The work here fails inside std/regexp, so this
 # sample may rescue it and then show the value is back in the pool.
 fn counted c
-  regexp/split "(" "{c}"
+  regexp/split (regexp/to_pattern "(") "{c}"
 
 fn after p
   pool/take p .> (c -> print "back in the pool: {c}")

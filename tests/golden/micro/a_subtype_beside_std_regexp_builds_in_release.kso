@@ -11,4 +11,4 @@ type pt
 
 type tg pt
 
-pub play = print "{regexp/find "a" "b"}"
+pub play = print "{regexp/find (regexp/to_pattern "a") "b"}"

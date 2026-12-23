@@ -11,7 +11,7 @@ type config_bad
   file
 
 fn low_read _
-  regexp/replace_all "(" "x" ""
+  regexp/replace_all (regexp/to_pattern "(") "x" ""
 
 fn relabel e:err
   wrap_err (config_bad "app.conf") e

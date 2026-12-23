@@ -119,9 +119,17 @@ fn written page _ fixed
 fn references raw names at
   return raw if at < 1 or at > length names
   one = names[at]
-  pattern = "/{quoted one.asset}(\\?[^\"']*)?"
-  swapped = regexp/replace_all pattern raw "/{one.digested}"
+  spelling = "/{quoted one.asset}(\\?[^\"']*)?"
+  swapped = pointed raw (regexp/to_pattern spelling) "/{one.digested}"
   references swapped names (at + 1)
+
+# `quoted` escapes everything a pattern could trip on, so the first arm is
+# there because the checker cannot see that.
+fn pointed raw _:regexp/bad_pattern _
+  raw
+
+fn pointed raw p to
+  regexp/replace_all p raw to
 
 # A literal in a pattern's position: every character that is not a letter or a
 # digit is spelled with a backslash, which is what re.escape does and what the
@@ -148,7 +156,7 @@ fn or_empty piece
   piece
 
 fn marked c
-  plain = regexp/match? "^[a-zA-Z0-9]$" c
+  plain = regexp/match? (regexp/to_pattern "^[a-zA-Z0-9]$") c
   guarded c plain
 
 fn guarded c true

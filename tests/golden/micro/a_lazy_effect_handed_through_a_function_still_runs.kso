@@ -23,7 +23,7 @@ fn answered n
   effect 1 .> (r -> kept r change) .> (w -> print w)
 
 fn garbled _
-  regexp/replace_all "(" "x" ""
+  regexp/replace_all (regexp/to_pattern "(") "x" ""
 
 fn rescued _
   read = time/sleep 0 .> garbled

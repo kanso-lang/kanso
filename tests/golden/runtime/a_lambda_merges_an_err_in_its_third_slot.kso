@@ -4,8 +4,8 @@
 import "std/regexp"
 
 fn go n
-  bad = regexp/replace_all "(" "{n}" ""
-  worse = regexp/split "a)" "{n}"
+  bad = regexp/replace_all (regexp/to_pattern "(") "{n}" ""
+  worse = regexp/split (regexp/to_pattern "a)") "{n}"
   f = (p q r -> "{p}{q}{r}")
   f bad 1 worse
 

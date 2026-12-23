@@ -47,7 +47,13 @@ pub fn base p
   path/basename p
 
 pub fn matched? pat s
-  regexp/match? pat s
+  reads? (regexp/to_pattern pat) s
+
+fn reads? _:regexp/bad_pattern _
+  false
+
+fn reads? p s
+  regexp/match? p s
 
 pub fn shown v
   render/to_string v

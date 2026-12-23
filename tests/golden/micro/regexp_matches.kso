@@ -15,4 +15,4 @@ fn span none
 fn span m
   "{m.from}-{m.to}"
 
-pub play = report (regexp/matches "[0-9]+" "a12 b345 c6")
+pub play = report (regexp/matches (regexp/to_pattern "[0-9]+") "a12 b345 c6")

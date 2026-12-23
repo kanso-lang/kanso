@@ -183,6 +183,9 @@ pub struct Inference {
     pub untaken: HashMap<Arrival, Set>,
     /// The type each of those bits names, by its index in the program.
     pub named: Vec<u32>,
+    /// What a call written out in full answers, where that is a record, by the
+    /// declaration it stands in and the place its name is written.
+    pub told: HashMap<(usize, crate::diag::Span), String>,
 }
 
 /// An outcome the checker asks somebody to take.
@@ -349,6 +352,12 @@ struct Ctx<'a> {
     arrivals: crate::hash::Set<Arrival>,
     untaken: HashMap<Arrival, Set>,
     outcomes: crate::outcomes::Outcomes,
+    /// What a call to the shipped library with every argument written out
+    /// answers, by the declaration it stands in and the place its name is
+    /// written; see `written_out`. The interpreter is made for the first one.
+    settled: HashMap<(usize, crate::diag::Span), Option<Set>>,
+    oracle: Option<crate::eval::Interp<'a>>,
+    told: HashMap<(usize, crate::diag::Span), String>,
     /// Beside `caught`, the outcomes nothing in the group handles there.
     turned_down: Vec<Set>,
 }
@@ -828,6 +837,9 @@ pub fn infer(program: &Program) -> Inference {
         arrivals: Default::default(),
         untaken: HashMap::default(),
         outcomes,
+        settled: HashMap::default(),
+        oracle: None,
+        told: HashMap::default(),
         turned_down,
     };
     // seed: entry points (main, constants, tests) run with no arguments;
@@ -999,6 +1011,7 @@ pub fn infer(program: &Program) -> Inference {
         arrivals: ctx.arrivals,
         untaken: ctx.untaken,
         named: ctx.outcomes.named,
+        told: ctx.told,
         stored_fails: ctx.stored_fails,
     }
 }
@@ -1032,6 +1045,8 @@ enum Fact<'a> {
     /// a name that is not zero, a parameter whose zero an arm above took or
     /// one bound to a literal
     NamedNonZero(&'a str),
+    /// a name bound to a string, a number or a list written out
+    NamedLiteral(&'a str, &'a Expr),
 }
 
 /// The list whose length `e` reads, when `e` is `length xs`.
@@ -1101,7 +1116,7 @@ fn getter_of(e: &Expr) -> Option<(&str, &Expr)> {
 fn outlives(fact: &Fact<'_>, params: &[(String, crate::diag::Span)]) -> bool {
     let read = match fact {
         Fact::Present(read) | Fact::NonZero(read) => read_from(read),
-        Fact::NamedNonZero(name) => Some(*name),
+        Fact::NamedNonZero(name) | Fact::NamedLiteral(name, _) => Some(*name),
         _ => None,
     };
     read.is_some_and(|name| !params.iter().any(|(p, _)| p == name))
@@ -1977,6 +1992,12 @@ fn eval_body<'a>(ctx: &mut Ctx<'a>, body: &'a [Stmt], env: &mut Env<'a>) -> Set 
                     if nonzero_literal(expr) {
                         ctx.facts.push(Fact::NamedNonZero(name));
                     }
+                    if matches!(
+                        expr,
+                        Expr::Str(..) | Expr::Int(..) | Expr::Float(..) | Expr::List(..)
+                    ) {
+                        ctx.facts.push(Fact::NamedLiteral(name, expr));
+                    }
                 }
                 if ctx.demand.is_lazy_bind(ctx.current.0, ctx.current.1, index) {
                     // The binding holds a thunk; forcing yields the expr's set.
@@ -2762,6 +2783,12 @@ fn eval_call<'a>(
                 out |= REC;
             }
         }
+        if out & (KNOWN | NAMED) != 0 && !piped {
+            let shipped = |k: &usize| ctx.program.fns[*k].file.starts_with("std/");
+            if ctx.group_members[start..end].iter().all(shipped) {
+                out = settled(ctx, head, *name_span, args, env).unwrap_or(out);
+            }
+        }
         return out | piped_bits;
     }
     // `join` reads every item and answers the first that fails, so like an
@@ -2782,7 +2809,96 @@ fn eval_call<'a>(
             note_named(ctx, name, *name_span, pos, set, set);
         }
     }
-    builtin_answer(name, arg_sets) | read | piped_bits
+    let mut answer = builtin_answer(name, arg_sets);
+    if answer & KNOWN != 0 && !piped {
+        answer = settled(ctx, head, *name_span, args, env).unwrap_or(answer);
+    }
+    answer | read | piped_bits
+}
+
+/// What a call to the shipped library answers when every argument is written
+/// out: the kind of the one value it has. `text/to_int "42"` is an int, and
+/// the none its other callers may get is not something this call can answer.
+/// The interpreter is the oracle, so it is asked. A program's own functions
+/// are not run here, since nothing says one of them ends.
+fn settled(
+    ctx: &mut Ctx<'_>,
+    head: &Expr,
+    at: crate::diag::Span,
+    args: &[Expr],
+    env: &Env<'_>,
+) -> Option<Set> {
+    let site = (ctx.current_index, at);
+    if let Some(&known) = ctx.settled.get(&site) {
+        return known;
+    }
+    let args: Option<Vec<Expr>> = args.iter().map(|a| written_out(ctx, a, env, 8)).collect();
+    let Some(args) = args else {
+        ctx.settled.insert(site, None);
+        return None;
+    };
+    let program = ctx.program;
+    let oracle = ctx.oracle.get_or_insert_with(|| crate::eval::Interp::copying(program));
+    let call =
+        Expr::App { piped: false, head: Box::new(head.clone()), args, span: at };
+    let answer = oracle.answer(&call);
+    if let Some(value @ crate::eval::Value::Record { .. }) = &answer {
+        ctx.told.insert(site, crate::eval::render(oracle, value, true));
+    }
+    let known = answer.and_then(|value| kind_of(ctx, &value));
+    ctx.settled.insert(site, known);
+    known
+}
+
+/// `e` with each name in it replaced by the literal it stands for, or nothing
+/// where part of it is only known when the program runs. `depth` bounds the
+/// walk, since a constant may name itself.
+fn written_out(ctx: &Ctx<'_>, e: &Expr, env: &Env<'_>, depth: u8) -> Option<Expr> {
+    let deeper = depth.checked_sub(1)?;
+    let inner = |e: &Expr| written_out(ctx, e, env, deeper);
+    Some(match e {
+        Expr::Int(..) | Expr::Float(..) => e.clone(),
+        Expr::List(items, at) => Expr::List(items.iter().map(inner).collect::<Option<_>>()?, *at),
+        Expr::Str(parts, at) => {
+            let part = |p: &TemplatePart| match p {
+                TemplatePart::Lit(_) => Some(p.clone()),
+                TemplatePart::Interp(held) => inner(held).map(TemplatePart::Interp),
+            };
+            Expr::Str(parts.iter().map(part).collect::<Option<_>>()?, *at)
+        }
+        Expr::Ident(name, _, _) => {
+            let bound = ctx.facts.iter().rev().find_map(|f| match f {
+                Fact::NamedLiteral(n, held) if n == name => Some(*held),
+                _ => None,
+            });
+            match bound {
+                Some(held) => inner(held)?,
+                None => inner(constant(ctx, name, env)?)?,
+            }
+        }
+        _ => return None,
+    })
+}
+
+/// The set of one value, or nothing for a kind no call written out is asked
+/// about.
+fn kind_of(ctx: &Ctx<'_>, value: &crate::eval::Value) -> Option<Set> {
+    use crate::eval::Value;
+    Some(match value {
+        Value::Int(_) => ANY_INT,
+        Value::Float(_) => FLOAT,
+        Value::True => TRUE,
+        Value::False => FALSE,
+        Value::NoneV => MISSING,
+        Value::Str(_) => STR,
+        Value::Bytes(_) => BYTES,
+        Value::List(_) => LIST,
+        Value::Map(_) => MAP,
+        Value::Record { ty, .. } => {
+            ctx.type_names.get(&**ty).map_or(REC, |&i| ctx.outcomes.built(i))
+        }
+        _ => return None,
+    })
 }
 
 /// The record type a getter call reads, when its one argument is a name an

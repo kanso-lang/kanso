@@ -13,7 +13,7 @@ fn told v
 pub play = print "start" .> (_ -> stage)
 
 fn garbled _
-  regexp/find "(" "x"
+  regexp/find (regexp/to_pattern "(") "x"
 
 stage =
   rescue (time/sleep 0 .> garbled) told .> print

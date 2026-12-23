@@ -1,4 +1,4 @@
 import "std/regexp"
 
 pub fn read n
-  annotate (regexp/split "(" "{n}") (e -> "config: {e.reason}")
+  annotate (regexp/split (regexp/to_pattern "(") "{n}") (e -> "config: {e.reason}")

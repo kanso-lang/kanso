@@ -5,6 +5,6 @@
 # endpoint with both links of its chain.
 import "std/regexp"
 
-broken = regexp/split "(" "a"
+broken = regexp/split (regexp/to_pattern "(") "a"
 
 pub play = effect broken .! (_ -> "worse") .? (e -> "never {e.reason}") .> print

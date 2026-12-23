@@ -8,7 +8,7 @@ fn f1 _ p
   if (p < "b") 1 0
 
 fn go n
-  bad = regexp/replace_all "(" "{n}" ""
+  bad = regexp/replace_all (regexp/to_pattern "(") "{n}" ""
   k = &f1 0
   k bad
 

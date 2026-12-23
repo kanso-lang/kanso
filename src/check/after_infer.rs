@@ -18,6 +18,8 @@ struct AfterInfer<'a, 'r> {
     arrivals: &'r crate::hash::Set<crate::infer::Arrival>,
     /// The outcomes of the program's own among them, by name.
     outcomes: Outcomes<'r>,
+    /// What the calls written out in full answer; see `Inference::told`.
+    told: &'r crate::hash::Map<(usize, Span), String>,
 }
 
 impl AfterInfer<'_, '_> {
@@ -42,6 +44,32 @@ impl AfterInfer<'_, '_> {
             false => "resolve it here",
         };
         Some((what, names.len(), way_out))
+    }
+
+    /// The record `e` is, where a call written out in full says so: the call
+    /// itself, or a name bound to one in this body or as a constant.
+    fn told(&self, decl: usize, e: &Expr) -> Option<&str> {
+        let (decl, call) = match e {
+            Expr::Ident(name, ..) => {
+                let fns = &self.outcomes.program.fns;
+                let bound = fns[decl].body.iter().find_map(|stmt| match stmt {
+                    Stmt::Bind { pattern: Pattern::Var(n, _), expr } if n == name => Some(expr),
+                    _ => None,
+                });
+                let constant = || {
+                    let at = fns.iter().position(|d| d.params.is_empty() && d.name == *name)?;
+                    match fns[at].body.as_slice() {
+                        [Stmt::Expr(held)] => Some((at, held)),
+                        _ => None,
+                    }
+                };
+                bound.map(|held| (decl, held)).or_else(constant)?
+            }
+            _ => (decl, e),
+        };
+        let Expr::App { head, .. } = call else { return None };
+        let Expr::Ident(_, at, _) = head.as_ref() else { return None };
+        self.told.get(&(decl, *at)).map(String::as_str)
     }
 }
 
@@ -738,12 +766,17 @@ fn outcome_at(
             diags.push(Diagnostic::new("exhaustive", message, at));
         }
     };
+    let this = |e: &Expr, what: &str| match tables.told(decl as usize, e) {
+        Some(told) => format!("this is `{told}`"),
+        None => format!("this can be a {what}"),
+    };
     match e {
         Expr::BinOp { op, lhs, rhs, span } => {
             for (pos, side) in [lhs, rhs].into_iter().enumerate() {
                 if let Some((what, _, way_out)) = untaken(op, *span, pos) {
+                    let this = this(side, &what);
                     refuse(
-                        format!("this can be a {what} and `{op}` does not take one — {way_out}"),
+                        format!("{this} and `{op}` does not take one — {way_out}"),
                         side.span(),
                     );
                 }
@@ -751,16 +784,18 @@ fn outcome_at(
         }
         Expr::Field { base, name, span } => {
             if let Some((what, _, way_out)) = untaken(name, *span, 0) {
+                let this = this(base, &what);
                 refuse(
-                    format!("this can be a {what}, which has no field `{name}` — {way_out}"),
+                    format!("{this}, which has no field `{name}` — {way_out}"),
                     base.span(),
                 );
             }
         }
         Expr::Index { base, span, .. } => {
             if let Some((what, _, way_out)) = untaken(crate::infer::INDEXED, *span, 0) {
+                let this = this(base, &what);
                 refuse(
-                    format!("this can be a {what}, which has nothing to index — {way_out}"),
+                    format!("{this}, which has nothing to index — {way_out}"),
                     base.span(),
                 );
             }
@@ -789,20 +824,21 @@ fn outcome_at(
             let Expr::Ident(name, at, _) = head.as_ref() else { return };
             for (pos, arg) in args.iter().enumerate() {
                 let Some((what, many, way_out)) = untaken(name, *at, pos) else { continue };
+                let this = this(arg, &what);
                 let message = if let Some(field) = crate::ast::getter_field(name) {
-                    format!("this can be a {what}, which has no field `{field}` — {way_out}")
+                    format!("{this}, which has no field `{field}` — {way_out}")
                 } else if tables.groups.contains_key(&(name.as_str(), args.len())) {
                     let arm = match many {
                         1 => format!("a `_:{}` arm", what.trim_matches('`')),
                         _ => "an arm for each".to_string(),
                     };
                     format!(
-                        "this can be a {what} and `{name}` has no arm for it — {way_out}, \
+                        "{this} and `{name}` has no arm for it — {way_out}, \
                          or give `{name}` {arm} (in {})",
                         short_owner(owner)
                     )
                 } else {
-                    format!("this can be a {what} and `{name}` does not take one — {way_out}")
+                    format!("{this} and `{name}` does not take one — {way_out}")
                 };
                 refuse(message, arg.span());
             }
@@ -900,7 +936,13 @@ fn check_after_infer<'p>(
         group.thrown &= wild & !(1u64 << 63);
     }
     let outcomes = Outcomes { untaken: &inference.untaken, named: &inference.named, program };
-    let tables = AfterInfer { groups: &groups, returns, arrivals: &inference.arrivals, outcomes };
+    let tables = AfterInfer {
+        groups: &groups,
+        returns,
+        arrivals: &inference.arrivals,
+        outcomes,
+        told: &inference.told,
+    };
     // a failure is a box too, since `err` makes one (#2087)
     let values = TOP & !FAIL & !THUNK & !DESC;
     let boxed = |s: Set| s & (DESC | FAIL) != 0 && s & values == 0;

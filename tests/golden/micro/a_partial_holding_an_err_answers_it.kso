@@ -23,20 +23,20 @@ fn said n
   "{n}"
 
 fn held p
-  v = regexp/split "(" "9"
+  v = regexp/split (regexp/to_pattern "(") "9"
   h = &g p v
   said (h 1 .? (u -> u))
 
 fn over p
-  v = regexp/split "(" "9"
+  v = regexp/split (regexp/to_pattern "(") "9"
   said (list/to_list (list/map [1 2] (&g p v)) .? (u -> u))
 
 fn fine p
-  v = regexp/split "a" "9"
+  v = regexp/split (regexp/to_pattern "a") "9"
   said (list/to_list (list/map [1 2] (&g p v)) .? (u -> u))
 
 fn wide p
-  v = regexp/split "(" "9"
+  v = regexp/split (regexp/to_pattern "(") "9"
   said (&g9 p v 1 2 3 .? (u -> u))
 
 pub play = print "{held 2}\n{over 2}\n{fine 2}\n{wide 2}"

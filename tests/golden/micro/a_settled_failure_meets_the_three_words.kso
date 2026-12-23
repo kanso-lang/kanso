@@ -15,6 +15,6 @@ fn told (err r)
 fn told v
   "decoded {length v} values"
 
-pub play = print (rescue (regexp/split "(" "x") told)
+pub play = print (rescue (regexp/split (regexp/to_pattern "(") "x") told)
   .> (_ -> print (bind (json/decode "[1, 2]") told))
   .> (_ -> print (rescue (json/decode "[1, 2]") told))

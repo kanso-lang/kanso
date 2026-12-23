@@ -63,17 +63,21 @@ num_tok = "[0-9]+\\.[0-9]+|[0-9]+"
 
 op_tok = "->|==|!=|<=|>=|\\.[>!?]|[=<>+\\-*/.]"
 
-token_pattern = "{str_tok}|#[^\n]*|{ident_tok}|{num_tok}|{op_tok}|."
+code_tok = "{ident_tok}|{num_tok}|{op_tok}"
 
-whole_ident = "^{ident_tok}$"
+token_pattern = regexp/to_pattern "{str_tok}|#[^\n]*|{code_tok}|."
 
-whole_num = "^(?:[0-9]+\\.[0-9]+|[0-9]+)$"
+whole_ident = regexp/to_pattern "^{ident_tok}$"
+
+whole_num = regexp/to_pattern "^(?:[0-9]+\\.[0-9]+|[0-9]+)$"
+
+code_body = "\\s*<pre><code>)(.*?)(</code></pre>)"
 
 panel_title = "<div class=\"code-panel-title\">"
 
 src_head = "({panel_title}([a-z_0-9/]+\\.kso)[^<]*</div>"
 
-src_pattern = "(?s){src_head}\\s*<pre><code>)(.*?)(</code></pre>)"
+src_pattern = regexp/to_pattern "(?s){src_head}{code_body}"
 
 out_head = "({panel_title}(KANSO_COUNTERS=1 )?kanso"
 
@@ -82,11 +86,11 @@ out_verbs = "(?:run|check|test|build|play|install|list|update)"
 # The title names a sample file or a directory module.
 out_tail = "{out_verbs}[^<]*?([a-z_0-9/]+)(?:\\.kso)?\\b[^<]*</div>"
 
-out_pattern = "(?s){out_head} {out_tail}\\s*<pre><code>)(.*?)(</code></pre>)"
+out_pattern = regexp/to_pattern "(?s){out_head} {out_tail}{code_body}"
 
 # An output panel titled only `output`, which says nothing of what ran. The
 # source panel it sits under names the program.
-bare_out = "(?s)({panel_title}output</div>\\s*<pre><code>)(.*?)(</code></pre>)"
+bare_out = regexp/to_pattern "(?s)({panel_title}output</div>{code_body}"
 
 # A panel titled with a golden's path shows that file. The empty group keeps
 # the body and tail where an output panel's are, so one fixer serves both.
@@ -94,10 +98,10 @@ golden_path = "tests/golden/[a-z_0-9/]+\\.(?:stdout|stderr|plan)"
 
 quote_head = "({panel_title}()({golden_path})</div>"
 
-quote_pattern = "(?s){quote_head}\\s*<pre><code>)(.*?)(</code></pre>)"
+quote_pattern = regexp/to_pattern "(?s){quote_head}{code_body}"
 
 # What lies between a source panel and an output panel that belongs to it.
-beneath = "^\\s*<div class=\"code-output\">\\s*$"
+beneath = regexp/to_pattern "^\\s*<div class=\"code-output\">\\s*$"
 
 fn writing? given
   length (list/to_list (list/select given (a -> a == "--write"))) > 0
@@ -165,7 +169,7 @@ fn only_chapters names
   list/sort (list/to_list (list/select names (n -> chapter? n)))
 
 fn chapter? n
-  regexp/match? "^[a-z]+\\.html$" n
+  regexp/match? (regexp/to_pattern "^[a-z]+\\.html$") n
 
 fn chapter_loop names at drift write
   walking names at drift write (at > length names)
@@ -411,7 +415,7 @@ fn recorded_as gs
   title = present gs[1]
   parts = text/split (present gs[3]) "/"
   stem = present parts[length parts]
-  plan = plan_of (regexp/match? " --plan\\b" title)
+  plan = plan_of (regexp/match? (regexp/to_pattern " --plan\\b") title)
   given = given_of (regexp/groups given_pattern title)
   "{stem}{verb_of title stem}{counters_of (present gs[2])}{plan}{given}"
 
@@ -421,7 +425,9 @@ fn recorded_as gs
 # and `< a.txt` stay apart. A title may pipe the run on, as in
 # `-- a.txt 2>&1 | grep allocs`; name@slug.args holds the words as written,
 # for book_check to pass along.
-given_pattern = "kanso [a-z]+ [a-z_0-9/.]+ ((?:-- |&lt; )[^<]*)</div>"
+given_words = "((?:-- |&lt; )[^<]*)</div>"
+
+given_pattern = regexp/to_pattern "kanso [a-z]+ [a-z_0-9/.]+ {given_words}"
 
 fn given_of none
   ""
@@ -451,7 +457,7 @@ fn word_char? c
 fn verb_of title stem
   suffixed stem (regexp/groups verb_pattern title)
 
-verb_pattern = "kanso (check|test|build|install|list|update) "
+verb_pattern = regexp/to_pattern "kanso (check|test|build|install|list|update) "
 
 fn suffixed _ none
   ""
@@ -632,17 +638,17 @@ fn in? hay needle
 # What the panel body says, with its markup taken off, so it can be compared
 # with the file it claims to show.
 fn strip_tags body
-  regexp/replace_all "<[^>]+>" body "" .> (untagged -> unescaped untagged)
+  unescaped (regexp/replace_all a_tag body "")
+
+a_tag = regexp/to_pattern "<[^>]+>"
 
 fn unescaped s
-  regexp/replace_all "&lt;" s "<"
-    .> (amp -> regexp/replace_all "&gt;" amp ">")
-    .> (gt -> regexp/replace_all "&amp;" gt "&")
+  opened = text/replace s "&lt;" "<"
+  text/replace (text/replace opened "&gt;" ">") "&amp;" "&"
 
 fn escaped s
-  regexp/replace_all "&" s "&amp;"
-    .> (amp -> regexp/replace_all "<" amp "&lt;")
-    .> (lt -> regexp/replace_all ">" lt "&gt;")
+  opened = text/replace (text/replace s "&" "&amp;") "<" "&lt;"
+  text/replace opened ">" "&gt;"
 
 fn render source
   lines = text/split (trimmed source) "\n"
@@ -790,7 +796,7 @@ fn nth_text toks at
   toks[at].text
 
 fn trimmed_blank s
-  regexp/replace_all "[ \t]" s ""
+  regexp/replace_all (regexp/to_pattern "[ \t]") s ""
 
 fn decided t before after next
   declared t before after next (before == "fn" or before == "pub")
@@ -868,7 +874,9 @@ fn outing lines at acc false
   out_lines lines (at + 1) (push acc (one_out lines[at]))
 
 fn one_out line
-  regexp/match? "^(error|warning)\\[[a-z]+\\]" line .> (h -> tagged line h)
+  tagged line (regexp/match? heading line)
+
+heading = regexp/to_pattern "^(error|warning)\\[[a-z]+\\]"
 
 fn tagged line true
   parts = text/split line ":"
@@ -880,7 +888,7 @@ fn tagged line false
   lstripped line .> (bare -> pointed line (starts? bare "-->"))
 
 fn lstripped line
-  regexp/replace_all "^[ \t]+" line ""
+  regexp/replace_all (regexp/to_pattern "^[ \t]+") line ""
 
 fn pointed line true
   "<span class=\"c\">{escaped line}</span>"
@@ -889,11 +897,12 @@ fn pointed line false
   caret_only? line .> (only_carets -> carets line only_carets)
 
 fn caret_only? line
-  bare = regexp/replace_all "[ \t^]" line ""
+  bare = regexp/replace_all (regexp/to_pattern "[ \t^]") line ""
   bare .> (b -> b == "" and in? line "^")
 
 fn carets line true
-  regexp/matches "\\^" line .> (hits -> caret_from line hits[1])
+  hits = regexp/matches (regexp/to_pattern "\\^") line
+  caret_from line hits[1]
 
 fn carets line false
   escaped line

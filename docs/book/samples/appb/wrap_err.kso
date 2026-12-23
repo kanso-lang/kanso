@@ -4,7 +4,7 @@ type config_bad
   file
 
 fn low_read _
-  regexp/find "(" "a"
+  regexp/find (regexp/to_pattern "(") "a"
 
 fn relabel e:err
   wrap_err (config_bad "app.conf") e

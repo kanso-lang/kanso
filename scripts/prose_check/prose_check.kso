@@ -34,63 +34,63 @@ span = "(?:(?!\\band\\b|\\bor\\b)[^.;<])"
 
 f1a = "(?i)\\b(is|are|was|were|does|do)\\s+not\\s+{span}\{3,70}\\."
 
-f1 = "{f1a}\\s*(it|they|that)('s|\\s+(is|are|does))\\b"
+f1 = to_pattern "{f1a}\\s*(it|they|that)('s|\\s+(is|are|does))\\b"
 
 f2a = "(?i)\\b(is|are|was|were)\\s+not\\s+{span}\{3,70}[;,]"
 
-f2 = "{f2a}\\s+(it|they|that)\\s+(is|are)\\b"
+f2 = to_pattern "{f2a}\\s+(it|they|that)\\s+(is|are)\\b"
 
-f3 = "(?i)\\bnot\\s+{span}\{3,60}—\\s*(it|they|that)\\s+(is|are|does)\\b"
+f3 = to_pattern "(?i)\\bnot\\s+{span}\{3,60}—\\s*(it|they|that)\\s+(is|are|does)\\b"
 
-f4 = "(?i)\\bnot\\s+(a|an|the)\\s+{span}\{3,50},\\s+but\\b"
+f4 = to_pattern "(?i)\\bnot\\s+(a|an|the)\\s+{span}\{3,50},\\s+but\\b"
 
 f5a = "(?i)\\b(doesn't|isn't|aren't|wasn't|weren't|don't)\\s+"
 
-f5 = "{f5a}{span}\{3,60}[.;,]\\s*(it|they|that)\\s+\\w+"
+f5 = to_pattern "{f5a}{span}\{3,60}[.;,]\\s*(it|they|that)\\s+\\w+"
 
 flips = [f1 f2 f3 f4 f5]
 
-a1 = "(?i)\\bthe interesting (part|thing|question) (is|here)\\b"
+a1 = to_pattern "(?i)\\bthe interesting (part|thing|question) (is|here)\\b"
 
-a2 = "(?i)\\bhere's the thing\\b"
+a2 = to_pattern "(?i)\\bhere's the thing\\b"
 
-a3 = "(?i)\\bworth slowing down\\b"
+a3 = to_pattern "(?i)\\bworth slowing down\\b"
 
-a4 = "(?i)\\btake this slowly\\b"
+a4 = to_pattern "(?i)\\btake this slowly\\b"
 
-a5 = "(?i)\\bthe trick under the trick\\b"
+a5 = to_pattern "(?i)\\bthe trick under the trick\\b"
 
-a6 = "(?i)\\bwhat follows is\\b"
+a6 = to_pattern "(?i)\\bwhat follows is\\b"
 
-a7 = "(?i)\\bhere is the part (that|where)\\b"
+a7 = to_pattern "(?i)\\bhere is the part (that|where)\\b"
 
-a8 = "(?i)\\bdeserves a (slow|careful) read\\b"
+a8 = to_pattern "(?i)\\bdeserves a (slow|careful) read\\b"
 
-a9 = "(?i)\\bstep back and (look|consider)\\b"
+a9 = to_pattern "(?i)\\bstep back and (look|consider)\\b"
 
-a10 = "(?i)\\bhiding in (here|plain sight)\\b"
+a10 = to_pattern "(?i)\\bhiding in (here|plain sight)\\b"
 
-a11 = "(?i)\\bthis sounds \\w+ until\\b"
+a11 = to_pattern "(?i)\\bthis sounds \\w+ until\\b"
 
-a12 = "(?i)\\bthe interesting move\\b"
+a12 = to_pattern "(?i)\\bthe interesting move\\b"
 
-a13 = "(?i)\\btime to confess\\b"
+a13 = to_pattern "(?i)\\btime to confess\\b"
 
-a14 = "(?i)\\bhere is (what|the question)\\b"
+a14 = to_pattern "(?i)\\bhere is (what|the question)\\b"
 
-a15 = "(?i)\\bit is worth (naming|saying) (what|why)\\b"
+a15 = to_pattern "(?i)\\bit is worth (naming|saying) (what|why)\\b"
 
-a16 = "(?i)\\btake that sentence literally\\b"
+a16 = to_pattern "(?i)\\btake that sentence literally\\b"
 
 said = [a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16]
 
-t1 = "(?i)<p>\\s*(it is|it's) worth noting\\b"
+t1 = to_pattern "(?i)<p>\\s*(it is|it's) worth noting\\b"
 
-t2 = "(?i)<p>\\s*let's be honest\\b"
+t2 = to_pattern "(?i)<p>\\s*let's be honest\\b"
 
-t3 = "(?i)<p>\\s*the interesting\\b"
+t3 = to_pattern "(?i)<p>\\s*the interesting\\b"
 
-t4 = "(?i)<p>\\s*of course,\\b"
+t4 = to_pattern "(?i)<p>\\s*of course,\\b"
 
 throat = [t1 t2 t3 t4]
 
@@ -144,8 +144,8 @@ fn onward pages at acc after here
 
 # The page with its code stripped, so a sample is never a finding.
 fn prose raw
-  bare = regexp/replace_all "(?s)<pre.*?</pre>" raw " "
-  bare .> (b -> regexp/replace_all "(?s)<code>.*?</code>" b " ")
+  bare = regexp/replace_all (to_pattern "(?s)<pre.*?</pre>") raw " "
+  regexp/replace_all (to_pattern "(?s)<code>.*?</code>") bare " "
 
 fn in_page page text
   first = from_family page text "antithesis flip" flips 1 []
@@ -153,7 +153,9 @@ fn in_page page text
   from_family page text "throat-clearing" throat 1 second
 
 fn edge_bound page raw
-  hits "<article class=\"[^\"]*\"" raw .> (ms -> uncentred page raw ms)
+  uncentred page raw (hits an_article raw)
+
+an_article = to_pattern "<article class=\"[^\"]*\""
 
 fn uncentred page raw ms
   bare = list/select ms (m -> columnless? (tag_at raw m))
@@ -173,7 +175,7 @@ fn off_centre page raw m
   finding page (line_of raw m.from) "no reading column" told_of
 
 fn unbalanced page raw
-  tags = hits "</?div\\b" raw
+  tags = hits (to_pattern "</?div\\b") raw
   tags .> (ts -> paired page raw ts 1 0 [])
 
 fn paired page text ts at depth acc
@@ -217,7 +219,7 @@ fn told_all page text family found
 
 fn told page text family m
   whole = present (text/slice text m.from (m.to - 1))
-  quote = regexp/replace_all "\\s+" whole " " .> text/trim
+  quote = regexp/replace_all (to_pattern "\\s+") whole " " .> text/trim
   finding page (line_of text m.from) family quote
 
 fn line_of text at

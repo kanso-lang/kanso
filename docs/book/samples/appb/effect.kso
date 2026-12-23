@@ -1,6 +1,6 @@
 import "std/regexp"
 
-broken = regexp/split "(" "a"
+broken = regexp/split (regexp/to_pattern "(") "a"
 
 effect 5 .> (n -> print "got {n}")
   .> (_ -> effect broken .? (e -> "rescued {e.reason}") .> print)
