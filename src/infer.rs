@@ -2567,6 +2567,15 @@ fn eval_call<'a>(
             if !arm_can_run(params, args, &ctx.consts) {
                 continue;
             }
+            // A field read through a name annotated with its type runs that
+            // type's getter arm and no other, so another record's field of
+            // the same name, and the none it may hold, is not its answer.
+            if receiver.is_some_and(|ty| !reads_type(&ctx.program.fns[i].params, ty)) {
+                continue;
+            }
+            for (p, set) in arg_sets.iter().enumerate() {
+                widen_param(ctx, i, p, *set);
+            }
             // Where nothing says a none arrives, nothing says that what the
             // arm for one answers does.
             if k - start < 64 && params.iter().zip(&*arg_sets).any(|(p, s)| unasked_none(p, *s)) {
