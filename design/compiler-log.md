@@ -20,201 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-18 — the work and codegen rows count from libc's entry
-
-With the image pinned, the cost goldens still refused on two pull requests
-that changed no compiler code, on work, dev codegen and release codegen. One
-re-run drew the same chip and the same three rows. Main's last green run was
-on Intel model 0xcf and image build 20261111.370.1; the red runs were on
-Intel model 0xad and build 20261111.127.1. Every work row read exactly 130
-lower, codegen dev 1,098 lower and release 3,092 lower. The work tables of
-the two runs differ in two functions and no others: `_dl_cache_libcmp` (146
-fewer) and `_dl_load_cache_lookup` (16 more). That is the dynamic loader
-searching `/etc/ld.so.cache` before `main`. The compile rows, anchored at
-`kanso::main`, read the same on both.
-
-The silicon and the image build changed together, so this does not say which
-of them moved the search. Either way the loader's search is the runner's, so
-`instructions.sh` and `codegen_instructions.sh` now pass
-`--toggle-collect='__libc_start_main*'` and count each process from libc's
-entry. `scripts/gates/past_the_loader.sh` runs in the cost-goldens job. It
-counts a three-line C program with and without `LD_LIBRARY_PATH` set: counted
-whole, the program reads 114,160 and 114,600 in CI, and from libc's entry it
-reads 1,680 both times. The gate also checks that both gates pass the flag on
-every callgrind they run. It goes red when the flag is dropped from either
-gate, and red when the flag is weakened so that the loader's work is counted
-again.
-
-Every row moved down, taken from CI on AMD family 0x19 model 0x1. All fifteen
-work rows fell by 149,051, the loader's start-up for one process.
-`codegen_instructions_dev` fell 117,027,866 -> 85,822,279 and
-`codegen_instructions_release` 372,208,799 -> 319,811,536. Those also lose
-the relocation of libLLVM and LLVM's static constructors in every clang
-process, which run before `main` and do not depend on what kanso emits. No row
-rose. The welfare floor is re-based 95.39 -> 95.46 as a measurement that
-stopped reading outside state (#2017). kq's instructions vein had the same
--130 on kq#246 and gets the same flag in kq#248.
-
-## 2026-11-21 — gavel: a spec binds as every program binds
-
-#2496 asked whether `x = e` in a spec should name what an effect yields, so
-that setup reading a database could be written without `.>`. Clay ruled no:
-"there is certainly no reason to treat things differently in specs ... if
-you think there's a better way to deal with our monadic properties certainly
-suggest it but there's nothing magical about tests that means we should just
-throw out our principles."
-
-The 2026-08-29 gavel, "effects are types, and the words are the only doors",
-holds in spec files as everywhere else. `x = e` binds what `e` is, and only
-`.>` and its kin take a value out of an effect. If binding an effect's value
-reads badly in a spec, it reads badly in every program, and an improvement
-goes to the language through the committee.
-
-## 2026-11-21 — gavel: the committee designs `let` for specs
-
-#2495 builds specs as blocks, and a spec needs RSpec's `let`: a value named
-once for an example, which a nested context may restate. Clay left the design
-to the committee, with two conditions. It uses no spec-only syntax or
-binding, which the ruling above already requires. And it should be as plain
-as derivations made convention over configuration. His lead: a context
-answers a map of its givens, merged over its parent's, since a nested example
-is the parent's context with some names restated. The committee weighs that
-lead first and records its design on #2495 before anything is built through
-`std/spec`.
-
-## 2026-11-21 — gavel: JavaScript is solved now, and senro manages its packages
-
-#2284 had been parked until an app needed a JavaScript library. Clay
-unparked it: senro will need charts, maps and the like, so it is solved now.
-He named a fourth option beside the three on the issue: kanso renders data
-attributes, and the app's own JavaScript initializes the library at that
-boundary. He called it "certainly a defensible argument" and possibly the
-more elegant one. Separately, he asked for JavaScript dependency management
-modelled on his jspm-rails, which traces an app's modules with jspm's
-generator and vendors them under an import map instead of hand-written pins.
-
-The committee chose the fourth option and wrote its reading on #2284. A
-senro component's browser code already never touches the DOM: it answers
-HTML, and the page script morphs it in. Each action also runs in a fresh
-instance of the module, so kanso holds nothing between events that could
-name a chart. senro#146 builds the dependency management (`senro js install`
-and `senro js check`) and a morph that leaves a library's element to the
-library. The way back, a library's event becoming a component's action, is
-designed next under the same issue.
-
-## 2026-11-21 — std/spec gains givens, and a context overrides them by name
-
-Under the ruling above, the committee designed `let` on #2495 and it is built
-in `std/spec`, with nothing added to the compiler. `given name f` is a hook
-that hands `f` a reader for the givens so far and adds `name` with what `f`
-answered. An effect is opened first, so a later given reads its value.
-`around name wrap` puts what its hook hands on among the givens. When a
-group's hooks join the ones around it, a hook naming a given that an outer
-one named takes that one's place in the list. So a given declared below it
-reads the context's value, as a subclass's method reads an override. An
-example under givens is handed the reader.
-
-Two shapes were tried and refused by the language before the reader. A map
-read by field, `g.user`, is refused at check ("no record type has a field
-`user`") or at run time ("`.` reads a field of a record"). A map read by key,
-`g["user"]`, answers a value or `none`, and a function with no `none` arm
-refuses it. A lambda's answer carries no such mark, so `g "user"` reaches
-ordinary functions as a value. The design comment on #2495 said `g.user` at
-first and is corrected there.
-
-`tests/golden/test_verb/givens_spec` pins the override, an effect given made
-once per example, a named `around`, and a context that adds a given reading
-the ones above it. `givens_run` performs the same spec as an entry, natively
-and interpreted, to one golden. Watched red with a restated given appended
-instead of put in its parent's place: the admin was greeted as "hello, ada".
-The book's modules chapter gains `seating_test.kso`. Laziness, `super` and
-injection by parameter name are declined on the issue, with reasons.
-
-## 2026-11-21 — senro 0.4.0 and 0.5.0: JavaScript through the page
-
-The committee's reading on #2284 chose the boundary Clay proposed: an app's
-own JavaScript reads the data attributes its views render and drives the
-library, and the language gains nothing. senro built it in three pull
-requests, and the site gains a guide, `docs/senro/guides/javascript.html`.
-
-- senro#146 (0.4.0) manages packages as Clay's jspm-rails does. `senro js
-  install` traces `javascript/application.js` with jspm's generator, which
-  the app pins in its own `package.json`, vendors what the trace reaches into
-  `vendor/javascript/`, and writes `importmap.json`. `senro js check` traces
-  and downloads again and fails on any drift. `/senro.js` carries the map,
-  so a layout needs no tag. The morph keeps the children of an element
-  marked `data-owned-by`. The pantry draws its counts with Chartist, and its
-  browser spec went red at "counted" with the morph's rule taken out.
-- senro#147 pinned senro's runner to ubuntu-24.04. `ubuntu-latest` had moved
-  to 26.04, where Playwright 1.56.1 will not install browsers, so every job
-  failed before a spec ran.
-- senro#148 (0.5.0) is the way back. The page script listens for every event
-  a `data-on-*` binding names, and an action that names `value` is handed the
-  event's value as text. It is pinned on native, the interpreter and wasm,
-  for a server action, and in the browser, where the spec went red at the
-  CustomEvent step with the detail dropped. The browser module pays for the
-  value line: senro's `bench/pages` reads `browser_act_instructions` 119,357
-  -> 119,782 and `browser_page_instructions` 3,670,780 -> 3,670,822, from CI.
-
-## 2026-11-25 — senro 0.5.1, and the guides catch up with it
-
-Three senro pull requests followed the JavaScript work.
-
-- senro#149 kept one reader for an event's value, `data/value_of`, where
-  `web.kso` and `browser.kso` had each held the same three arms. Its first
-  form decoded the JSON itself and gave `data`, which every app imports, an
-  import of std/json, and CI's `bench/pages` moved on every row. With the
-  callers decoding, only `browser_page` moved, 3,670,822 -> 3,670,780, its
-  value before senro#148. The same pull request makes a grep in
-  `spec/generate/drive.sh` read /dev/null when it is handed no file: with an
-  open standard input the spec had waited on it for nine minutes.
-- senro#150 moved senro's kanso pin to 41a98055, the givens of #2495. Every
-  spec passed and no golden moved.
-- senro#151 (0.5.1) adds `importmap.json`'s modification time to
-  `senro-version`, so a deploy that changes only the map reloads open pages
-  once, as a new browser module does. The pantry's browser spec timed out
-  waiting for the reload with the map left out.
-
-The site's senro pin moves to v0.5.1. The deployment guide now says to ship
-`javascript/`, `vendor/javascript/` and `importmap.json` with the binary and
-that a deploy reloads open pages once; the JavaScript guide says the same of
-a new map; the testing guide gains givens, with an example that was run as a
-spec in the generated notebook before it went on the page.
-
-## 2026-11-26 — gavel: an edited migration warns, and the schema check decides
-
-senro refused to start when a migration's SQL had changed since it ran.
-Clay: "i don't know that you need to prevent the app from starting. it's
-just that if you were to try to run the migrations again, you might end up
-with a new schema. i mean, be smart about it but i think that's the better
-path." A migration that has run is never run again, so an edit cannot change
-the live database; the harm is a database built afresh from the edited files.
-senro#152 (0.5.2) makes the edit a warning that names the migration, with
-what ran and what the file says now, and leaves the comparison `app/run`
-makes against the live tables as the gate. `spec/db/migrated` pins both
-cases on both engines: a respelled type warns and serves, a changed type
-warns and is refused at the comparison. The migrations, models and
-deployment guides say so. Recorded on #2509.
-
-## 2026-11-26 — senro 0.5.5: sound that seeks, likes held once, counts
-
-Three gaps a music app would meet, shipped as senro 0.5.3, 0.5.4 and 0.5.5,
-and the site's guides moved to 0.5.5.
-
-- senro#153 (0.5.3). A stored file answers `Range` with 206 and the span, a
-  span past the end with 416, and several spans with the whole file. Sound
-  and video are served inline, where an MP3 went out as a download that an
-  `<audio>` element would not play. The uploads guide quotes the new golden.
-- senro#154 (0.5.4). `models/add_unique_index` takes a list of columns, so a
-  like is held once per handle and track. A refused write puts the problem
-  on the last column, as Rails' `scope` does, and a `schema.sql` dump's
-  index over several columns now counts.
-- senro#155 (0.5.5). `like/count_of db "track_id" id` and `like/counts_by db
-  "track_id"` count what a read would show: Postgres counts when the model
-  has no `visible?`, and otherwise senro counts the rows the policy shows.
-  With the policy check broken in the spec, a visitor's count of likes rose
-  from 2 to 3, eve's hidden one leaking. The models guide covers both.
-
 ## 2026-11-26 — std/net/http names 206 and 416
 
 senro#153 answers Range requests for stored files, so a player can seek in a
@@ -1435,3 +1240,296 @@ none of it move by what the longer file does to their layout:
 153,909,347, `work_scanbench` 118,312 and `work_widebench` 28,561,223.
 Compiling it takes `codegen_instructions_dev` to 85,881,766 and
 `codegen_instructions_release` to 319,855,635.
+
+## 2026-12-23 — `base64/decode` answers bytes
+
+`base64/decode` read a string's bytes and then built a list with a boxed
+number for each. Every caller in senro turned that list back into bytes: a
+session cookie, a passkey's fields, and the state a page holds, which with the
+next senro is a whole page's data. `browser_page_instructions` in senro's page
+benchmark, which reads a page that way, went from 3,671,083 to 4,717,044, and
+reading the code for the reason found the list.
+
+It answers bytes now, on both engines, over the same readings. Bytes answer
+an index, a length, `==` against a list of numbers and the pipeline functions
+as the list did. What changes for a caller is that `text/append` and
+`text/utf8` take the answer as it comes, and that it can be sent or written.
+`text/append` refused the list, and the last line of
+`micro/base64_spells_and_reads_on_every_engine` holds that.
+
+The kernel asked what a character was with a chain of comparisons, and looks
+it up in a table of 256 now. The harness that holds both decoders to a
+reference written apart from them passes on the new one. On senro's page the
+bytes took the row to 4,191,616 and the table took it to 3,998,382. The rest
+of the rise is work the old count never held: the module used to be handed its
+page as bytes by the host.
+
+**Rows.** The run program holds a cookie's trip there and back.
+`run_alloc_bytes` goes from 269,465,043 to 268,660,371 and `run_allocs` from
+2,573,374 to 2,572,574. `run_sh_bytes` rises to 907,392, from 888,192: a bytes
+value's own record is 24 bytes, for each of 800 trips.
+`work_runbench` goes from 1,070,111,584 to 1,069,439,891, and the shorter
+kernel takes 832 bytes out of every program's text. The machine code moved
+with it, so `work_oneshot` reads 9,759,210, from 9,759,084, and
+`compile_instructions` 24,659,339, from 24,659,161.
+
+One ratchet mutation had stopped building. It gave inference's maps std's
+hasher by changing that file's import, and #2584 hands those maps to other
+files, so the types no longer met. It changes the alias in `src/hash.rs` now.
+
+## 2026-12-23 — a name a file binds is no use of the import that exports it
+
+`std/net/http` exports a `page`. A file whose function took a parameter called
+`page` counted as using `std/net/http`, so an import with nothing left to do
+stayed and `kanso check` said ok. senro's generated pages kept three of them.
+
+`mark_bare_quals` marks an import used for a bare name it exports, and did not
+ask whether the file binds the name. The walk now carries the names in reach:
+a function's parameters, a binding for the lines under it, and a lambda's
+parameters for its body. It keeps only the ones an import exports, which are
+few.
+
+That cost the front end up to 0.7% on its first CI run, so the walk does
+less. A file that writes `list/map` has used `std/list` already, and only
+an import with no such use sends anyone to look for bare names. The module
+loader also counted the uses of a whole module after counting each file's, and
+asked each file the same question over the larger count. A file that passed
+its own count cannot fail that one, so the second is gone.
+
+`errors/unused_import_beside_a_local_name` holds all three, and checked clean
+before. The new row `local_imported` takes the question out again. Five
+imports in the tree were unused by this reading. One was in
+`bench/widebench` and is gone, with the same line in kq (kq#255). The other
+four are fixtures that import a module so that a local can share a name with
+it, and each now also asks the module for something.
+
+**Rows.** Every one that moved fell. `compile_instructions` goes from
+24,659,339 to 23,966,877, `entry_instructions` from 129,518,365 to
+127,512,678, `library_instructions` from 69,062,787 to 67,320,298,
+`browser_compile_instructions` from 434,319,598 to 432,541,614,
+`compile_allocs` from 13,999 to 13,871, `interp_allocs` from 1,060,900 to
+1,060,729 and `compile_peak_bytes` from 589,265 to 589,030.
+
+## 2026-12-23 — a name bound again is a binding of its own
+
+A body may bind a name it has bound already, a parameter's included, so long
+as each version is read before the next. Each version is a value of its own, and
+the compiler did not always treat it as one. In a native build a loop that
+rebuilt what it carried and read one part of the last turn's value answered
+wrongly without a word: over a list, `s = push [i i] s[1]` ended at
+`[199999 199999 199999]` where the interpreter ends at
+`[199999 199999 199998]`. Over a record it failed on a field the record has.
+And `y = add y 2` under an earlier `y` sent
+the compiler round forever (#2604).
+
+`beat` compares names. A self-tail-call passing `s` read as one passing the
+parameter `s` on unchanged, whose value needs no carrying out of the arena
+before a rewind, so the rewind freed what the turn had just built. And a local
+is followed through a map with one binding for each name, where the second `y`
+found itself.
+
+Two of `beat`'s questions were wrong, and other passes read names the same
+way, so the names are made to answer. Once a program has passed its check,
+`src/versions.rs` renames a binder that covers a name in scope, with the reads
+of it, to a name no program can spell. That comes before any rewrite. A body
+with nothing to rename is left as it is, and the emitter asserts in a debug
+build that no rewrite brought a covering name back.
+
+`micro/a_name_bound_again` holds the loops, a lambda's parameter over a local,
+a destructured name and a binding under a guard.
+`micro/a_name_bound_again_from_itself` holds the compile that never ended. Both
+failed on main. The new row `bound_again` puts the shared names back. The
+comment over the shadowing check said it refused a name bound twice, which it
+never did, and says now what it refuses.
+
+The interpreter shared three of these mistakes, so the two engines agreed on a
+wrong answer:
+
+- It writes in place where the linearity analysis says nobody else holds the
+  value, and that analysis read names. After `p = q` over a parameter `p`,
+  `put p "k" i` wrote into `q` as well.
+- Fusion moves a chain to the one place that reads it. `a = list/map xs f`,
+  then `xs = push xs 100`, folded the longer list.
+- The string hoist computes a string once when a statement spells it twice.
+  `"is {i}"` on both sides of `i = i * 2` was read once, above it.
+
+Parting the names at the emitter, which this change did first, reached none of
+the three. They are in `micro/a_name_bound_again` too.
+
+This was found by writing senro's code another way for #2574, where a chain of
+steps becomes a run of bindings and one name is bound again at every step.
+
+Random programs then looked for more of it. Each is a loop carrying one to
+four values of seven kinds, whose body binds up to five names, 60% of them
+names it already has, and passes them to its next turn. The compiler before
+this change disagreed with the interpreter on 55 of the first 370, and on 11
+of those it printed a wrong answer and exited 0. With the change 1,800 agreed.
+No function in `lib`, kq or shirabe binds a parameter's name again. senro has
+three that do, and none of them loops.
+
+The page has a section for this and for the three entries before it.
+
+## 2026-12-23 — a carried slot is asked what it holds
+
+A loop that built each lap's string from the last one's could print bytes
+nothing had written, and exit 0 (#2606). `return "{p}!" if i == n` starts a
+template with `p` and mentions it nowhere else on that path, so the compiler
+names the slot as a string being extended in place. A slot so named crosses the
+loop's rewind by identity, because a copy would strip the room its string grows
+into. The lap below the exit is free to pass something else: a string built by
+a fold, a list, a map. Those are in the arena the rewind hands back.
+
+`k_carry_stage_kept` asks the value now. A string that owns room keeps its
+storage outside the arena, and it alone crosses by identity. Everything else is
+copied out as an ordinary slot is.
+
+`micro/a_carried_slot_filled_afresh` holds a string, a list and a map filled
+afresh, and beside them a string the loop does extend. The first two print
+garbage without the change. The new row `roomless` lets any string cross again.
+
+Random programs found this one too, once they were given helpers with guards,
+lists of records and lists of lists.
+
+`linear::handed_over_pushes` went in the same change. It answered for the
+older browser engine, which was dropped, and nothing has called it since.
+
+## 2026-12-23 — a read is finished only if it ran first
+
+A write goes into the map it is handed when nothing reads that map afterwards.
+In twelve ordinary shapes something did, and both engines wrote anyway
+(#2608):
+
+```
+q = put {} "a" i
+v = put q "b" q["a"]
+"{q} {v}"
+```
+
+printed `{ "a":1 "b":1 }` twice. Nothing writes to `q`.
+
+`put m k (bump m[k])` names `m` twice and holds it once, because a builtin's
+arguments are finished before it writes. The analysis counted the names and
+took such reads back off the total. It took them off without asking when they
+ran, and in several places it took them off twice:
+
+- the read beside a `put` came off once in the body's count and once more
+  where the `put` was judged;
+- uses were counted on the busier arm of an `if`, and the reads were taken off
+  for both arms together;
+- a condition's read came off wherever the condition stood. `v = put q "a" 7`
+  and then `return x if q["a"] == 1` read the seven;
+- a read bound to a name, `x = q["a"]`, came off below the write as it did
+  above it;
+- a closure stored in the map it reads was taken to have finished reading.
+
+`src/linear/uses.rs` counts in one walk now. On each path it keeps apart the
+uses that hold the value, the reads that run where they are written, and the
+reads in an expression that may run late. A read below a use counts as a use,
+and so does a late one beside it. The counting moved out of `linear.rs`, which
+is 180 lines shorter for it.
+
+`micro/a_write_leaves_the_name_it_came_from` holds the twelve shapes and two
+loops that must go on writing in place.
+
+The interpreter reads the same analysis, so comparing the engines had shown
+nothing. The random programs are now also run on an interpreter built with the
+analysis switched off, which copies on every write.
+
+## 2026-12-23 — a string is lifted no further than the names it reads
+
+`return "none" if i == 0`, then `name = i * 2`, then `"is {name}"` on two
+lines. That passed the check and ran on neither engine (#2609): the
+interpreter did not know `name`, and a native build refused.
+
+`hoist_repeated_strings` binds a string above the statement that spells it
+twice. The lines below a `return … if …` belong to the guard's statement, so
+the binding landed above `name`. A string that reads a name bound below the
+guard is now left for a pass over those lines, where it is still computed
+once.
+
+The lift also called its binding `once0`, which a program may use for a name
+of its own, and then read the string where the program read its name. It is
+`Once0` now, which no program can spell.
+
+`micro/a_string_repeated_below_a_guard` holds both, and the new row
+`lifted_past` lifts regardless.
+
+## 2026-12-23 — a parameter handed to another slot is as new as its own
+
+`go (pt (p.x + i) p.y) p` carries last lap's `p` in a second slot. A native
+build freed that value and read it back (#2611). Depending on what had landed
+in the storage, a program hung, or stopped with a stack error it had not
+earned.
+
+A bare parameter crosses a loop's rewind uncopied because it arrived at entry
+and lives below the mark. `arg_ok` asked whether the argument was a parameter,
+and did not ask what the loop puts in that parameter's slot. A slot fed from
+one that crosses now crosses as well, until no more do. The rule for a cycle
+of several functions has always run that fixpoint. The rule for a loop that
+calls itself did without.
+
+Two slots that only change places are fed by nothing new, and still cross
+uncopied. `micro/a_parameter_handed_to_another_slot` holds a record, a string,
+a list, a map, a value that moves two slots along, and that swap. The new row
+is `handed_along`.
+
+## 2026-12-23 — what the random programs covered
+
+Every generated program is checked, then run on both engines. All but the
+first generator's also run on an interpreter that copies on every write.
+
+1. Loops that bind their names again.
+2. The same with helpers, guards, records, lists of lists, folds and closures.
+3. Short bodies that write to a map, read it and branch, in any order.
+4. Loops over records in records, lists of records, text, big integers and
+   library pipelines. This one found #2611.
+5. The fourth's values carried round cycles of two and three functions.
+6. The fourth's loops answering records and lists, and calling each other.
+
+The first three ran 8,220 functions through the compiler as it stood before
+#2611's fix, and the fourth and fifth 6,240 through it after. None disagreed.
+Two programs of the fifth step past the lap they stop at, and end on no engine.
+
+A native loop holds its garbage until a quarter megabyte has gathered, so a
+small program rarely rewinds, and a value read after its storage went back
+often still reads right. The last three generators therefore also ran on a
+runtime that rewinds at every lap and overwrites what it frees: 3,600
+functions, no disagreement. With #2611's fix taken out, that runtime caught 13
+programs on two seeds where the ordinary one caught 6.
+
+Comparing the two engines finds a mistake one of them makes. #2604's fusion and
+hoist mistakes, #2608 and #2609 were in code both engines run. It took an
+interpreter without the analysis to show #2608, and it still shares the hoist
+and fusion, so a mistake there shows only when the answer is worked out by hand
+or a program stops running.
+
+**Rows.** The five entries before this one land together, so their rows are
+read together. The front end parts the bound names of every body, and
+the beat analysis asks more before it lets a value cross:
+`compile_instructions` goes from 23,966,877 to 24,310,842,
+`entry_instructions` from 127,512,678 to 129,449,221, `library_instructions`
+from 67,320,298 to 68,563,666, `compile_allocs` from 13,871 to 13,880,
+`emit_instructions` from 5,778,283 to 5,807,382 and
+`browser_compile_instructions` from 432,541,614 to 433,542,570. The interpreted
+program goes from 744,036,223 `interp_instructions` to 744,915,236 and from
+1,060,729 `interp_allocs` to 1,060,795.
+
+The runtime is 32 bytes longer in every program, which is `text` at 6,052,557,
+and the programs' own rows move both ways: `work_basket` falls to 18,078,567,
+`work_runbench` to 1,069,363,833 and `work_runbench_dev` to 3,059,371,181,
+while `work_livebench` rises to 938,429,968 and `browser_run_instructions` from
+100,399,074 to 100,459,084. `codegen_instructions_release` reads 319,848,544,
+970 more than before.
+
+## 2026-12-23 — a host call reads its addresses unsigned
+
+wasm hands JavaScript an address as a signed 32-bit number, so one past two
+gibibytes arrives negative (#2607). The calls the page answers for the runtime
+used them as they came. `random_get` then asked for a view that starts so many
+bytes before the end of memory, which exists, and filled bytes that were not
+the ones the program asked for. Nothing failed.
+
+`wasiHost` turns every number it is handed unsigned before any call reads it,
+so a call added later is covered. site_smoke asks for eight random bytes at the
+two-gibibyte line and looks at where they went. On main they went elsewhere.
+The new row is `high_calls`.

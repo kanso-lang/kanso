@@ -276,7 +276,14 @@ function wasiHost(env) {
     sched_yield() { return 0; },
     proc_exit(code) { throw new ProcExit(code); },
   };
-  host.imports = new Proxy(calls, { get: (target, name) => target[name] || (() => 52) });
+  /* wasm hands every address over as a signed 32-bit number, and past two
+     gibibytes it arrives negative. Reading them as unsigned here covers the
+     calls above and any added to them. */
+  const unsigned = (v) => typeof v === 'number' ? v >>> 0 : v;
+  const asked = (call) => (...args) => call(...args.map(unsigned));
+  host.imports = new Proxy(calls, {
+    get: (target, name) => target[name] ? asked(target[name]) : () => 52,
+  });
   return host;
 }
 
@@ -421,7 +428,7 @@ function lsp(message) {
 
 window.KansoEngine = {
   ready, runSource, playSource, runLibrary, highlight, callKanso, lsp,
-  writeInput, readOut, linkAndRun,
+  writeInput, readOut, linkAndRun, wasiHost,
   get wasm() { return wasm; },
   get native() { return runtimeModule !== null; },
 };

@@ -1,0 +1,229 @@
+//! How many uses of a name can still hold its value when a write happens.
+//!
+//! A write goes into the value it is handed when nothing reads that value
+//! afterwards. A read that ran before the write does not count against it:
+//! `put m k (bump m[k])` names `m` twice and holds it once. So this walk
+//! keeps apart the uses that hold the value and the reads that let it go, and
+//! asks of each read whether it ran first. One that ran after a use, or that
+//! may have, counts as a use itself (kanso#2608).
+//!
+//! Each path is counted alone. One arm of an `if` runs, or the other does,
+//! and the answer is the busier one.
+
+use super::*;
+
+/// What one path does with the name.
+#[derive(Clone, Copy, Default)]
+struct Uses {
+    /// Mentions that may hold the value.
+    held: usize,
+    /// Reads that run where they are written and let the value go.
+    placed: usize,
+    /// Reads that let the value go, in an expression that may run late.
+    loose: usize,
+}
+
+impl Uses {
+    /// This, then `next` below it on the same path.
+    fn then(self, next: Uses) -> Uses {
+        let mut all = Uses { held: self.held + next.held, ..Uses::default() };
+        match self.held > 0 {
+            true => all.held += next.placed + next.loose,
+            false => {
+                all.placed = next.placed;
+                all.loose = next.loose;
+            }
+        }
+        match next.held > 0 {
+            true => all.held += self.loose,
+            false => all.loose += self.loose,
+        }
+        all.placed += self.placed;
+        all
+    }
+
+    /// This or `other`, whichever runs.
+    fn or(self, other: Uses) -> Uses {
+        Uses {
+            held: self.held.max(other.held),
+            placed: self.placed.max(other.placed),
+            loose: self.loose.max(other.loose),
+        }
+    }
+
+    /// A condition, which is finished before the arm it picks.
+    fn finished(self) -> Uses {
+        Uses { placed: self.placed + self.loose, loose: 0, ..self }
+    }
+
+    /// An expression inside another, which may run after what follows it.
+    fn unplaced(self) -> Uses {
+        Uses { placed: 0, loose: self.placed + self.loose, ..self }
+    }
+}
+
+/// Which reads let the value go, beyond a condition's.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reads {
+    /// None: a mention outside a condition is a use.
+    Conditions,
+    /// And those in a write's other arguments, which a builtin forces before
+    /// it writes.
+    Siblings,
+    /// And those bound to a name that is finished with before the write.
+    Bindings,
+}
+
+/// Uses of `var` that could still hold the value when a write happens.
+pub(super) fn effective_uses(var: &str, body: &[Stmt]) -> usize {
+    // every caller asks only whether this is more than one, so the walk over
+    // the bindings is owed only when it could matter
+    match of_body(var, body, Reads::Siblings).held {
+        held if held <= 1 => held,
+        _ => of_body(var, body, Reads::Bindings).held,
+    }
+}
+
+/// `effective_uses`, of one expression.
+pub(super) fn effective_uses_in(var: &str, e: &Expr) -> usize {
+    of(var, e, Reads::Bindings).held
+}
+
+/// Uses of `var` on the busiest path through `body`, less only the reads a
+/// condition makes before anything else has the value.
+pub(super) fn count_uses(var: &str, body: &[Stmt]) -> usize {
+    of_body(var, body, Reads::Conditions).held
+}
+
+/// `count_uses`, of one expression.
+pub(super) fn count_in_expr(var: &str, e: &Expr) -> usize {
+    of(var, e, Reads::Conditions).held
+}
+
+fn of_body(var: &str, body: &[Stmt], reads: Reads) -> Uses {
+    let mut all = Uses::default();
+    for (i, stmt) in body.iter().enumerate() {
+        all = all.then(match stmt {
+            Stmt::Bind { .. } if reads == Reads::Bindings => match binding(var, body, i) {
+                Binding::Held(e) => of(var, e, reads).unplaced(),
+                Binding::Placed(n) => Uses { placed: n, ..Uses::default() },
+                Binding::Fed => Uses::default(),
+            },
+            Stmt::Expr(e) if i + 1 == body.len() => of(var, e, reads),
+            Stmt::Bind { expr, .. } | Stmt::Expr(expr) => of(var, expr, reads).unplaced(),
+        });
+    }
+    all
+}
+
+/// The uses in `e`. Its conditions' reads are placed when `e` is where a body
+/// ends, and a caller that puts `e` anywhere else says so with `unplaced`.
+fn of(var: &str, e: &Expr, reads: Reads) -> Uses {
+    match e {
+        Expr::Ident(n, _, _) => Uses { held: (n == var) as usize, ..Uses::default() },
+        // `return early if cond`: the guard fires or the rest runs
+        Expr::Guard { cond, early, rest, .. } => in_condition(var, cond, reads)
+            .finished()
+            .then(of(var, early, reads).or(of_body(var, rest, reads))),
+        Expr::Block(body, _) => of_body(var, body, reads),
+        // `if c a b`: the condition always runs, exactly one arm follows it
+        Expr::App { args, .. } if is_if(e) => in_condition(var, &args[0], reads)
+            .finished()
+            .then(of(var, &args[1], reads).or(of(var, &args[2], reads))),
+        Expr::App { args, .. } if reads != Reads::Conditions && writes_into(var, e) => {
+            let one = Uses { held: 1, ..Uses::default() };
+            args[1..]
+                .iter()
+                .filter(|sibling| holds(var, sibling))
+                .fold(one, |all, sibling| all.then(of(var, sibling, reads).unplaced()))
+        }
+        _ => child_exprs(e).fold(Uses::default(), |all, c| all.then(of(var, c, reads).unplaced())),
+    }
+}
+
+/// The uses in the condition of an `if` or a guard. `m[k]` with a key that
+/// calls and compares nothing answers the element and lets the map go, and so
+/// does `st.seen[k]` off a record's field, so `if (m[k] == none) (put m k
+/// true) m` holds `m` once, and adding a key a set did not hold does not copy
+/// the set.
+fn in_condition(var: &str, cond: &Expr, reads: Reads) -> Uses {
+    if let Expr::Index { base, index, .. } = cond {
+        let field = field_read(base).is_some_and(|(b, _)| b == var) && cheap_key(index);
+        if field || strict_read(var, cond) {
+            let one = Uses { loose: 1, ..Uses::default() };
+            return one.then(in_condition(var, index, reads).unplaced());
+        }
+    }
+    match cond {
+        Expr::App { args, .. } if is_if(cond) => in_condition(var, &args[0], reads)
+            .finished()
+            .then(in_condition(var, &args[1], reads).or(in_condition(var, &args[2], reads))),
+        Expr::App { .. } if reads != Reads::Conditions && writes_into(var, cond) => {
+            of(var, cond, reads)
+        }
+        Expr::Ident(..) | Expr::Lambda { .. } | Expr::Guard { .. } | Expr::Block(..) => {
+            of(var, cond, reads)
+        }
+        _ => child_exprs(cond)
+            .fold(Uses::default(), |all, c| all.then(in_condition(var, c, reads).unplaced())),
+    }
+}
+
+fn is_if(e: &Expr) -> bool {
+    matches!(e, Expr::App { head, args, .. }
+        if args.len() == 3 && matches!(head.as_ref(), Expr::Ident(n, _, _) if n == "if"))
+}
+
+/// Whether `e` is a builtin write into `var` by name.
+pub(super) fn writes_into(var: &str, e: &Expr) -> bool {
+    matches!(e, Expr::App { head, args, .. }
+        if matches!(args.first(), Some(Expr::Ident(n, _, _)) if n == var)
+            && matches!(head.as_ref(), Expr::Ident(h, _, _)
+                if matches!(h.as_str(), "put" | grows_first!())))
+}
+
+/// What a binding does with the name.
+enum Binding<'e> {
+    /// It may hold the value, as any expression may.
+    Held(&'e Expr),
+    /// Its reads, which run where the binding is written.
+    Placed(usize),
+    /// Its reads, which a write of the name forces before it writes.
+    Fed,
+}
+
+/// The binding at `at`: `v = m[i]` then `put m i (v + 1)`. The read answers
+/// the element and lets the map go, and every use of `v` is an operand the
+/// builtin forces before it writes, so the binding is finished with `m`
+/// before the write, exactly as `put m i (m[i] + 1)` is. A use of `v`
+/// anywhere else, inside a lambda or a list or passed to another call, could
+/// force the read once the map has changed under it, and the binding holds.
+fn binding<'e>(var: &str, body: &'e [Stmt], at: usize) -> Binding<'e> {
+    let Stmt::Bind { pattern, expr } = &body[at] else { return Binding::Fed };
+    let held = Binding::Held(expr);
+    let Pattern::Var(v, _) = pattern else { return held };
+    let reads = mentions(var, expr);
+    let binds = |name: &str| {
+        body.iter()
+            .filter(|s| matches!(s, Stmt::Bind { pattern: Pattern::Var(n, _), .. } if n == name))
+            .count()
+    };
+    if reads == 0 || holds(var, expr) || binds(var) > 0 || binds(v) > 1 || v == var {
+        return held;
+    }
+    // A plain read of the map is never a thunk (`demand::expensive` keeps a
+    // bind with no call and no comparison strict on every engine), so the
+    // name holds the element before anything below it runs, wherever the name
+    // goes next. toml's `seen = m[key]` handed to `counted` inside the put
+    // copied the map every time.
+    if strict_read(var, expr) && !v.as_str().starts_with(crate::ahead::POOLED) {
+        return Binding::Placed(reads);
+    }
+    let later = &body[at + 1..];
+    let total: usize = later.iter().map(|s| mentions(v, stmt_expr(s))).sum();
+    let fed = later.iter().try_fold(0, |n, s| fed_to_consumer(var, v, stmt_expr(s)).map(|k| n + k));
+    match total > 0 && fed == Some(total) {
+        true => Binding::Fed,
+        false => held,
+    }
+}

@@ -591,6 +591,7 @@ fn emit_written_as(
     // went on to fail in `list/next`, two frames later and under other names.
     // Forcing where the program as written would have looked keeps the trace
     // the interpreter's.
+    debug_assert!(!crate::versions::covers(&program), "a rewrite bound a name over one in scope");
     let program = match crate::ahead::lifts(&program) || crate::ahead::pools(&program) {
         true => {
             let mut owned = match program {

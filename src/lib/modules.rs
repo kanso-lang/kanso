@@ -1503,28 +1503,6 @@ fn compile_module_loaded(
         return Err(import_diags.join(""));
     }
     // pub bites at the boundary: a qualified reference to a non-pub name.
-    // Imports are module-scoped, so use is counted across every file before
-    // any one file's import block is called unused. Bare spellings count
-    // too — enrollment makes the qualifier optional, not the dependency.
-    let mut quals = crate::hash::Set::default();
-    for (_, _, program) in &parsed {
-        used_quals(program, &mut quals);
-        mark_bare_quals(program, &surfaced, &mut quals);
-        for re in &program.reexports {
-            match import_quals.iter().find(|q| *q == &re.name) {
-                Some(q) => {
-                    quals.insert(q.clone());
-                }
-                None => {
-                    for q in &import_quals {
-                        if was_pub.contains(&format!("{q}/{}", re.name)) {
-                            quals.insert(q.clone());
-                        }
-                    }
-                }
-            }
-        }
-    }
     for (_, _, program) in &mut parsed {
         open_qualified_doors(program, &surfaced, &exports);
     }
@@ -1668,9 +1646,6 @@ fn compile_module_loaded(
                 private_uses(stmt, &exports, &mut diags);
             }
         }
-        if !pruned_files.contains(file.as_str()) {
-            diags.extend(unused_imports(&program.imports, &quals));
-        }
         foreign_destructures(program, &mut diags);
         if !diags.is_empty() {
             diags.sort_by_key(|d| (d.span.line, d.span.col));
@@ -1802,6 +1777,7 @@ fn compile_module_loaded(
             .collect();
         return Err(rendered.join(""));
     }
+    phase::watched("part_names", || versions::part(&mut merged));
     phase::watched("hoist_repeated_strings", || hoist_repeated_strings(&mut merged));
     phase::watched("fuse_enumerable", || fuse_enumerable(&mut merged));
     finish_program(&mut merged);

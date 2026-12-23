@@ -1,0 +1,4 @@
+error[unused]: unused import "std/net/http"
+  --> unused_import_beside_a_local_name.kso:2:8
+   2 | import "std/net/http"
+              ^

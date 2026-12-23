@@ -118185,3 +118185,198 @@ release matrix included, and `tests/the_runner_image_is_pinned.rs` refuses a
 move. The goldens were measured on 24.04, and the patch updates that image
 still takes are re-sat as on 2026-11-12. Moving to 26.04 is a pull request of
 its own that moves every `runs-on` and re-sits every row on the new image.
+
+## 2026-11-18 — the work and codegen rows count from libc's entry
+
+With the image pinned, the cost goldens still refused on two pull requests
+that changed no compiler code, on work, dev codegen and release codegen. One
+re-run drew the same chip and the same three rows. Main's last green run was
+on Intel model 0xcf and image build 20261111.370.1; the red runs were on
+Intel model 0xad and build 20261111.127.1. Every work row read exactly 130
+lower, codegen dev 1,098 lower and release 3,092 lower. The work tables of
+the two runs differ in two functions and no others: `_dl_cache_libcmp` (146
+fewer) and `_dl_load_cache_lookup` (16 more). That is the dynamic loader
+searching `/etc/ld.so.cache` before `main`. The compile rows, anchored at
+`kanso::main`, read the same on both.
+
+The silicon and the image build changed together, so this does not say which
+of them moved the search. Either way the loader's search is the runner's, so
+`instructions.sh` and `codegen_instructions.sh` now pass
+`--toggle-collect='__libc_start_main*'` and count each process from libc's
+entry. `scripts/gates/past_the_loader.sh` runs in the cost-goldens job. It
+counts a three-line C program with and without `LD_LIBRARY_PATH` set: counted
+whole, the program reads 114,160 and 114,600 in CI, and from libc's entry it
+reads 1,680 both times. The gate also checks that both gates pass the flag on
+every callgrind they run. It goes red when the flag is dropped from either
+gate, and red when the flag is weakened so that the loader's work is counted
+again.
+
+Every row moved down, taken from CI on AMD family 0x19 model 0x1. All fifteen
+work rows fell by 149,051, the loader's start-up for one process.
+`codegen_instructions_dev` fell 117,027,866 -> 85,822,279 and
+`codegen_instructions_release` 372,208,799 -> 319,811,536. Those also lose
+the relocation of libLLVM and LLVM's static constructors in every clang
+process, which run before `main` and do not depend on what kanso emits. No row
+rose. The welfare floor is re-based 95.39 -> 95.46 as a measurement that
+stopped reading outside state (#2017). kq's instructions vein had the same
+-130 on kq#246 and gets the same flag in kq#248.
+
+## 2026-11-21 — gavel: a spec binds as every program binds
+
+#2496 asked whether `x = e` in a spec should name what an effect yields, so
+that setup reading a database could be written without `.>`. Clay ruled no:
+"there is certainly no reason to treat things differently in specs ... if
+you think there's a better way to deal with our monadic properties certainly
+suggest it but there's nothing magical about tests that means we should just
+throw out our principles."
+
+The 2026-08-29 gavel, "effects are types, and the words are the only doors",
+holds in spec files as everywhere else. `x = e` binds what `e` is, and only
+`.>` and its kin take a value out of an effect. If binding an effect's value
+reads badly in a spec, it reads badly in every program, and an improvement
+goes to the language through the committee.
+
+## 2026-11-21 — gavel: the committee designs `let` for specs
+
+#2495 builds specs as blocks, and a spec needs RSpec's `let`: a value named
+once for an example, which a nested context may restate. Clay left the design
+to the committee, with two conditions. It uses no spec-only syntax or
+binding, which the ruling above already requires. And it should be as plain
+as derivations made convention over configuration. His lead: a context
+answers a map of its givens, merged over its parent's, since a nested example
+is the parent's context with some names restated. The committee weighs that
+lead first and records its design on #2495 before anything is built through
+`std/spec`.
+
+## 2026-11-21 — gavel: JavaScript is solved now, and senro manages its packages
+
+#2284 had been parked until an app needed a JavaScript library. Clay
+unparked it: senro will need charts, maps and the like, so it is solved now.
+He named a fourth option beside the three on the issue: kanso renders data
+attributes, and the app's own JavaScript initializes the library at that
+boundary. He called it "certainly a defensible argument" and possibly the
+more elegant one. Separately, he asked for JavaScript dependency management
+modelled on his jspm-rails, which traces an app's modules with jspm's
+generator and vendors them under an import map instead of hand-written pins.
+
+The committee chose the fourth option and wrote its reading on #2284. A
+senro component's browser code already never touches the DOM: it answers
+HTML, and the page script morphs it in. Each action also runs in a fresh
+instance of the module, so kanso holds nothing between events that could
+name a chart. senro#146 builds the dependency management (`senro js install`
+and `senro js check`) and a morph that leaves a library's element to the
+library. The way back, a library's event becoming a component's action, is
+designed next under the same issue.
+
+## 2026-11-21 — std/spec gains givens, and a context overrides them by name
+
+Under the ruling above, the committee designed `let` on #2495 and it is built
+in `std/spec`, with nothing added to the compiler. `given name f` is a hook
+that hands `f` a reader for the givens so far and adds `name` with what `f`
+answered. An effect is opened first, so a later given reads its value.
+`around name wrap` puts what its hook hands on among the givens. When a
+group's hooks join the ones around it, a hook naming a given that an outer
+one named takes that one's place in the list. So a given declared below it
+reads the context's value, as a subclass's method reads an override. An
+example under givens is handed the reader.
+
+Two shapes were tried and refused by the language before the reader. A map
+read by field, `g.user`, is refused at check ("no record type has a field
+`user`") or at run time ("`.` reads a field of a record"). A map read by key,
+`g["user"]`, answers a value or `none`, and a function with no `none` arm
+refuses it. A lambda's answer carries no such mark, so `g "user"` reaches
+ordinary functions as a value. The design comment on #2495 said `g.user` at
+first and is corrected there.
+
+`tests/golden/test_verb/givens_spec` pins the override, an effect given made
+once per example, a named `around`, and a context that adds a given reading
+the ones above it. `givens_run` performs the same spec as an entry, natively
+and interpreted, to one golden. Watched red with a restated given appended
+instead of put in its parent's place: the admin was greeted as "hello, ada".
+The book's modules chapter gains `seating_test.kso`. Laziness, `super` and
+injection by parameter name are declined on the issue, with reasons.
+
+## 2026-11-21 — senro 0.4.0 and 0.5.0: JavaScript through the page
+
+The committee's reading on #2284 chose the boundary Clay proposed: an app's
+own JavaScript reads the data attributes its views render and drives the
+library, and the language gains nothing. senro built it in three pull
+requests, and the site gains a guide, `docs/senro/guides/javascript.html`.
+
+- senro#146 (0.4.0) manages packages as Clay's jspm-rails does. `senro js
+  install` traces `javascript/application.js` with jspm's generator, which
+  the app pins in its own `package.json`, vendors what the trace reaches into
+  `vendor/javascript/`, and writes `importmap.json`. `senro js check` traces
+  and downloads again and fails on any drift. `/senro.js` carries the map,
+  so a layout needs no tag. The morph keeps the children of an element
+  marked `data-owned-by`. The pantry draws its counts with Chartist, and its
+  browser spec went red at "counted" with the morph's rule taken out.
+- senro#147 pinned senro's runner to ubuntu-24.04. `ubuntu-latest` had moved
+  to 26.04, where Playwright 1.56.1 will not install browsers, so every job
+  failed before a spec ran.
+- senro#148 (0.5.0) is the way back. The page script listens for every event
+  a `data-on-*` binding names, and an action that names `value` is handed the
+  event's value as text. It is pinned on native, the interpreter and wasm,
+  for a server action, and in the browser, where the spec went red at the
+  CustomEvent step with the detail dropped. The browser module pays for the
+  value line: senro's `bench/pages` reads `browser_act_instructions` 119,357
+  -> 119,782 and `browser_page_instructions` 3,670,780 -> 3,670,822, from CI.
+
+## 2026-11-25 — senro 0.5.1, and the guides catch up with it
+
+Three senro pull requests followed the JavaScript work.
+
+- senro#149 kept one reader for an event's value, `data/value_of`, where
+  `web.kso` and `browser.kso` had each held the same three arms. Its first
+  form decoded the JSON itself and gave `data`, which every app imports, an
+  import of std/json, and CI's `bench/pages` moved on every row. With the
+  callers decoding, only `browser_page` moved, 3,670,822 -> 3,670,780, its
+  value before senro#148. The same pull request makes a grep in
+  `spec/generate/drive.sh` read /dev/null when it is handed no file: with an
+  open standard input the spec had waited on it for nine minutes.
+- senro#150 moved senro's kanso pin to 41a98055, the givens of #2495. Every
+  spec passed and no golden moved.
+- senro#151 (0.5.1) adds `importmap.json`'s modification time to
+  `senro-version`, so a deploy that changes only the map reloads open pages
+  once, as a new browser module does. The pantry's browser spec timed out
+  waiting for the reload with the map left out.
+
+The site's senro pin moves to v0.5.1. The deployment guide now says to ship
+`javascript/`, `vendor/javascript/` and `importmap.json` with the binary and
+that a deploy reloads open pages once; the JavaScript guide says the same of
+a new map; the testing guide gains givens, with an example that was run as a
+spec in the generated notebook before it went on the page.
+
+## 2026-11-26 — gavel: an edited migration warns, and the schema check decides
+
+senro refused to start when a migration's SQL had changed since it ran.
+Clay: "i don't know that you need to prevent the app from starting. it's
+just that if you were to try to run the migrations again, you might end up
+with a new schema. i mean, be smart about it but i think that's the better
+path." A migration that has run is never run again, so an edit cannot change
+the live database; the harm is a database built afresh from the edited files.
+senro#152 (0.5.2) makes the edit a warning that names the migration, with
+what ran and what the file says now, and leaves the comparison `app/run`
+makes against the live tables as the gate. `spec/db/migrated` pins both
+cases on both engines: a respelled type warns and serves, a changed type
+warns and is refused at the comparison. The migrations, models and
+deployment guides say so. Recorded on #2509.
+
+## 2026-11-26 — senro 0.5.5: sound that seeks, likes held once, counts
+
+Three gaps a music app would meet, shipped as senro 0.5.3, 0.5.4 and 0.5.5,
+and the site's guides moved to 0.5.5.
+
+- senro#153 (0.5.3). A stored file answers `Range` with 206 and the span, a
+  span past the end with 416, and several spans with the whole file. Sound
+  and video are served inline, where an MP3 went out as a download that an
+  `<audio>` element would not play. The uploads guide quotes the new golden.
+- senro#154 (0.5.4). `models/add_unique_index` takes a list of columns, so a
+  like is held once per handle and track. A refused write puts the problem
+  on the last column, as Rails' `scope` does, and a `schema.sql` dump's
+  index over several columns now counts.
+- senro#155 (0.5.5). `like/count_of db "track_id" id` and `like/counts_by db
+  "track_id"` count what a read would show: Postgres counts when the model
+  has no `visible?`, and otherwise senro counts the rows the policy shows.
+  With the policy check broken in the spec, a visitor's count of likes rose
+  from 2 to 3, eve's hidden one leaking. The models guide covers both.

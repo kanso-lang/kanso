@@ -1,0 +1,28 @@
+import "std/list"
+import "std/text"
+
+# Each loop's exit prints a template that starts with the value it carries,
+# which reads as a string being extended in place. The lap below the exit
+# passes on something else: a string, a list or a map it has just made.
+fn dotted p i n
+  return "{p}!" if i == n
+  q = list/fold (text/chars p) "" (acc x -> "{acc}{x}.")
+  dotted "{i}{q}" (i + 1) n
+
+fn listed p i n
+  return "{p}!" if i == n
+  listed (push [i] (list/fold p "" (acc x -> "{acc}{x}."))) (i + 1) n
+
+fn mapped p i n
+  return "{p}!" if i == n
+  mapped (put {} i (list/fold (keys p) "" (acc x -> "{acc}{x}."))) (i + 1) n
+
+# A string the loop does extend, which goes on crossing by identity.
+fn extended p i n
+  return "{p}!" if i == n
+  extended "{p}{i}," (i + 1) n
+
+pub play = print (dotted "ab" 0 4)
+  .> (_ -> print (listed [] 0 4))
+  .> (_ -> print (mapped {} 0 4))
+  .> (_ -> print (extended "" 0 30))

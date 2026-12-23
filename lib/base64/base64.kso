@@ -7,6 +7,6 @@ pub fn encode bs
 
 # Text comes in groups of four characters. The first two of a group are
 # letters of the alphabet, and the last two are letters or `=`. `decode`
-# answers the bytes as a list, or none for anything else.
+# answers the bytes, or none for anything else.
 pub fn decode s
   builtin_base64_read s
