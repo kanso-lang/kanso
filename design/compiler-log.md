@@ -1474,6 +1474,27 @@ encodebench runs 1.6% more and the threshold does not reach it: LLVM calls
 `esc_byte` from the fold's loop where it used to inline it into the lambda. At
 4000 it comes back, 5.2% under 2000, which is not enough to buy the build.
 
+**What got worse in the counters.** Each of these is small, and each has a
+line here because the trend gate asks for one.
+
+- `a_growing_map_in_a_rewound_loop_waits_for_its_copy_evac_bytes` is
+  22,429,104, from 21,148,784, with
+  `a_growing_map_in_a_rewound_loop_waits_for_its_copy_evac_allocs` 431,
+  `a_growing_map_in_a_rewound_loop_waits_for_its_copy_alloc_bytes` 45,252,736
+  and `a_growing_map_in_a_rewound_loop_waits_for_its_copy_allocs` 80,087. The
+  move arrived with the commit that lets a none cross a rewind in two words.
+  The loop runs the same number of passes. Why its stages copy more has not
+  been isolated.
+- `scan_evac_allocs` is 63 and `scan_evac_bytes` 9,744, from 37 and 8,912.
+  They arrived with the same work, and `run_cohort_frees` went from 13 to 16
+  over the three steps before it.
+- `an_evaluator_carrying_any_value_round_its_cycle_rewinds_sh_str` is
+  1,367,616, from 1,279,776, because the fixture now asks for its bytes from
+  a string. Its `sh_buf` went from 91,456 to nothing, and it allocates less
+  in all.
+- `module_defines` is 132, from 131: the lent module defines one function
+  more, in 1,214 lines where it took 1,311.
+
 The ratchet loses the mutations that broke only the channel. The rest that
 named its lines break the lines that do the work now, some of them under new
 names, and `a_traveling_arm_ties_with_the_modules_own` is new.
