@@ -1428,3 +1428,7 @@ page as bytes by the host.
 `run_alloc_bytes` goes from 269,465,043 to 268,660,371 and `run_allocs` from
 2,573,374 to 2,572,574. `run_sh_bytes` rises to 907,392, from 888,192: a bytes
 value's own record is 24 bytes, for each of 800 trips.
+`work_runbench` goes from 1,070,111,584 to 1,069,439,891, and the shorter
+kernel takes 832 bytes out of every program's text. The machine code moved
+with it, so `work_oneshot` reads 9,759,210, from 9,759,084, and
+`compile_instructions` 24,659,339, from 24,659,161.
