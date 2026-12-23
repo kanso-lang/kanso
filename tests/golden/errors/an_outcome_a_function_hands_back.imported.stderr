@@ -1,12 +1,12 @@
-error[exhaustive]: this can be a `os/file_not_found` or `os/unreadable` and `text/chars` has no arm for it — resolve it here, or give `text/chars` an arm for each (in an_outcome_a_function_hands_back.kso) (module an_outcome_a_function_hands_back)
+error[exhaustive]: this can be a `os/file_not_found` or `os/unreadable` and `text/chars` has no arm for it — resolve it here (module an_outcome_a_function_hands_back)
   --> an_outcome_a_function_hands_back.kso:18:50
   18 |   os/read_file path .> (r -> effect (text/chars (held r)))
                                                         ^
-error[exhaustive]: this can be a `os/file_not_found` or `os/unreadable` and `text/chars` has no arm for it — resolve it here, or give `text/chars` an arm for each (in an_outcome_a_function_hands_back.kso) (module an_outcome_a_function_hands_back)
+error[exhaustive]: this can be a `os/file_not_found` or `os/unreadable` and `text/chars` has no arm for it — resolve it here (module an_outcome_a_function_hands_back)
   --> an_outcome_a_function_hands_back.kso:21:58
   21 |   os/read_file path .> waited .> (t -> print (text/chars t))
                                                                 ^
-error[exhaustive]: this can be a `os/file_not_found` or `os/unreadable` and `text/chars` has no arm for it — resolve it here, or give `text/chars` an arm for each (in an_outcome_a_function_hands_back.kso) (module an_outcome_a_function_hands_back)
+error[exhaustive]: this can be a `os/file_not_found` or `os/unreadable` and `text/chars` has no arm for it — resolve it here (module an_outcome_a_function_hands_back)
   --> an_outcome_a_function_hands_back.kso:24:49
   24 |   os/read_file path .> (r -> print (text/chars (passed true r)))
                                                        ^

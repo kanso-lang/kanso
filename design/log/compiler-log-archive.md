@@ -118346,3 +118346,18 @@ The site's senro pin moves to v0.5.1. The deployment guide now says to ship
 that a deploy reloads open pages once; the JavaScript guide says the same of
 a new map; the testing guide gains givens, with an example that was run as a
 spec in the generated notebook before it went on the page.
+
+## 2026-11-26 — gavel: an edited migration warns, and the schema check decides
+
+senro refused to start when a migration's SQL had changed since it ran.
+Clay: "i don't know that you need to prevent the app from starting. it's
+just that if you were to try to run the migrations again, you might end up
+with a new schema. i mean, be smart about it but i think that's the better
+path." A migration that has run is never run again, so an edit cannot change
+the live database; the harm is a database built afresh from the edited files.
+senro#152 (0.5.2) makes the edit a warning that names the migration, with
+what ran and what the file says now, and leaves the comparison `app/run`
+makes against the live tables as the gate. `spec/db/migrated` pins both
+cases on both engines: a respelled type warns and serves, a changed type
+warns and is refused at the comparison. The migrations, models and
+deployment guides say so. Recorded on #2509.

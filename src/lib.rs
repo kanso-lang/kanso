@@ -264,6 +264,7 @@ fn compile_parsed_entry(
         &Default::default(),
         &mut travels,
     ));
+    check::check_imported_types(&program, &all_type_names, &mut diags);
     diags.sort_by_key(|d| (d.span.line, d.span.col));
     if !diags.is_empty() {
         return Err(diag::render(&diags, file, source));
@@ -488,6 +489,7 @@ fn compile_one(file: &str, source: &str, drop_unused: bool) -> Result<ast::Progr
         &Default::default(),
         &mut travels,
     ));
+    check::check_imported_types(&program, &all_type_names, &mut diags);
     if drop_unused {
         diags.retain(|d| d.kind != "unused");
     }
@@ -815,6 +817,7 @@ fn compile_library_beside(
         &Default::default(),
         &mut travels,
     ));
+    check::check_imported_types(&program, &all_type_names, &mut diags);
     diags.sort_by_key(|d| (d.span.line, d.span.col));
     if !diags.is_empty() {
         return Err(diag::render(&diags, file, source));

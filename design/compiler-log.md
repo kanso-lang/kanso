@@ -20,21 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-26 — gavel: an edited migration warns, and the schema check decides
-
-senro refused to start when a migration's SQL had changed since it ran.
-Clay: "i don't know that you need to prevent the app from starting. it's
-just that if you were to try to run the migrations again, you might end up
-with a new schema. i mean, be smart about it but i think that's the better
-path." A migration that has run is never run again, so an edit cannot change
-the live database; the harm is a database built afresh from the edited files.
-senro#152 (0.5.2) makes the edit a warning that names the migration, with
-what ran and what the file says now, and leaves the comparison `app/run`
-makes against the live tables as the gate. `spec/db/migrated` pins both
-cases on both engines: a respelled type warns and serves, a changed type
-warns and is refused at the comparison. The migrations, models and
-deployment guides say so. Recorded on #2509.
-
 ## 2026-11-26 — senro 0.5.5: sound that seeks, likes held once, counts
 
 Three gaps a music app would meet, shipped as senro 0.5.3, 0.5.4 and 0.5.5,
@@ -1600,3 +1585,24 @@ No program in the repository, kq or vse had the mistake. The code written for
 nine benchmarks is the same to the byte. `kanso check` of `lib/json` reads
 16,830,702 instructions here where it read 16,627,309, and of the compile
 corpus 26,471,649 where it read 26,115,415.
+
+## 2026-12-23 — a refusal says what the reader can do about it
+
+Three messages about types and arms (#2598, #2599).
+
+A call refused for an outcome ended "or give `regexp/split` a
+`_:regexp/bad_pattern` arm (in main.kso)". `regexp/split` is the library's, so
+nobody can, and `main.kso` was the file of the call. The second way out is
+offered only for a function of the program now, and names the file that
+function is in.
+
+`f:torn` over a type `shape` exports was told no type is called `torn`. An
+annotation names an imported type by its module, though a function answers to
+its bare name, so the message says to write `shape/torn`.
+
+Writing that fixture found the worse one. An annotation with a module in it
+was checked by nobody: a comment left it to the import resolver, which never
+asked. `_:os/file_not_fuond` checked clean and was an arm that never ran, and
+the file that was not there went on to the arm below. It is refused in the
+words a bare unknown name is. No program in the repository, kq or vse held
+one.

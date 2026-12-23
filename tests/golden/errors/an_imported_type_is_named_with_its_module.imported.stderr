@@ -1,0 +1,8 @@
+error[type]: `file_not_found` is another module's type — write `os/file_not_found`
+  --> an_imported_type_is_named_with_its_module.kso:5:9
+   5 | fn told _:file_not_found
+               ^
+error[type]: no type is called `os/file_not_fuond`, so this arm can never match
+  --> an_imported_type_is_named_with_its_module.kso:8:9
+   8 | fn told _:os/file_not_fuond
+               ^

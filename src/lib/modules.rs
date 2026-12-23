@@ -1604,6 +1604,7 @@ fn compile_module_loaded(
             &module_fns,
             &mut travels,
         ));
+        check::check_imported_types(program, &dep_types, &mut diags);
         file_travels.push(travels);
         for d in &mut diags {
             if let Some(quals) = d

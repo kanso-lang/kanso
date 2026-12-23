@@ -35,7 +35,7 @@ impl TypeNames<'_> {
 }
 
 /// The names in an annotation that no type answers to. A qualified name is
-/// the import resolver's to answer for.
+/// `check_imported_types`'s to answer for.
 fn undeclared_in(ty: &str, declared: TypeNames) -> Vec<String> {
     annotation_names(ty)
         .into_iter()
@@ -207,6 +207,59 @@ fn check_annotation_names(
         for stmt in &decl.body {
             if let Stmt::Bind { pattern, .. } = stmt {
                 patterns(pattern, declared, &types, diags);
+            }
+        }
+    }
+}
+
+/// The types a file names by their module, `os/file_not_found`, and the ones it
+/// names without it. `imported` holds every type the file's imports bring, so a
+/// qualified name that is not among them is one no module declares: a failure's
+/// name misspelled was an arm that never ran. A bare name an import declares was
+/// told no such type exists, and is told how to write it instead (#2599).
+pub fn check_imported_types(
+    program: &Program,
+    imported: &HashSet<String>,
+    diags: &mut Vec<Diagnostic>,
+) {
+    fn named<'p>(p: &'p Pattern, out: &mut Vec<(&'p str, Span)>) {
+        match p {
+            Pattern::Annotated { ty, span, .. } if crate::ast::has_slash(ty) => {
+                out.extend(annotation_names(ty).into_iter().map(|n| (n, *span)));
+            }
+            Pattern::Ctor { fields, .. } => fields.iter().for_each(|f| named(f, out)),
+            _ => {}
+        }
+    }
+    for d in diags.iter_mut() {
+        let Some(name) = d
+            .message
+            .strip_prefix("no type is called `")
+            .and_then(|rest| rest.split_once('`'))
+            .map(|(name, _)| name)
+        else {
+            continue;
+        };
+        let whole = |full: &&String| crate::ast::bare_name(full) == name && full.len() > name.len();
+        if let Some(full) = imported.iter().filter(whole).min() {
+            d.message = format!("`{name}` is another module's type — write `{full}`");
+        }
+    }
+    for decl in program.fns.iter().filter(|d| getter_field(&d.name).is_none()) {
+        let mut names = Vec::new();
+        decl.params.iter().for_each(|p| named(p, &mut names));
+        for stmt in &decl.body {
+            if let Stmt::Bind { pattern, .. } = stmt {
+                named(pattern, &mut names);
+            }
+        }
+        for (name, span) in names {
+            if crate::ast::has_slash(name) && !imported.contains(name) {
+                diags.push(Diagnostic::new(
+                    "type",
+                    format!("no type is called `{name}`, so this arm can never match"),
+                    span,
+                ));
             }
         }
     }

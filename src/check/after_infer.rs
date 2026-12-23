@@ -46,6 +46,23 @@ impl AfterInfer<'_, '_> {
         Some((what, names.len(), way_out))
     }
 
+    /// The other way out of a refused call: an arm in the function called, and
+    /// the file it goes in. A library's function is not the reader's to give
+    /// one, so there it is nothing. The file is named by its last segment,
+    /// since where a build found it tells a reader nothing. `caller` is the
+    /// file of the call, for a group whose own file is not recorded.
+    fn or_an_arm(&self, name: &str, arity: usize, arm: &str, caller: &str) -> String {
+        let file = self.groups.get(&(name, arity)).map_or("", |group| {
+            self.outcomes.program.fns.get(group.last as usize).map_or("", |d| d.file.as_ref())
+        });
+        if crate::library::is_library_file(file) {
+            return String::new();
+        }
+        let file = if file.is_empty() { caller } else { file };
+        let file = file.rsplit_once('/').map_or(file, |(_, last)| last);
+        format!(", or give `{name}` {arm} (in {file})")
+    }
+
     /// The record `e` is, where a call written out in full says so: the call
     /// itself, or a name bound to one in this body or as a constant.
     fn told(&self, decl: usize, e: &Expr) -> Option<&str> {
@@ -605,17 +622,10 @@ fn none_exhaustive_at(
         }
         let message = match named {
             Some(named) if named & (1u64 << pos.min(63)) != 0 => continue,
-            // an absolute path built from the binary's location tells a
-            // reader nothing; the module name is what they searched for. A
-            // file outside lib/ is named by its own name: the corpus stages
-            // a fixture into a temporary directory before it runs, and a
-            // golden that quoted the staging path would pin that run's
-            // temporary directory rather than the diagnostic.
             Some(_) => {
-                let short = short_owner(owner);
+                let way_out = tables.or_an_arm(name, args.len(), "a `none` arm", owner);
                 format!(
-                    "this can be a none and `{name}` has no arm for it — resolve it \
-                     here, or give `{name}` a `none` arm (in {short})"
+                    "this can be a none and `{name}` has no arm for it — resolve it here{way_out}"
                 )
             }
             None if builtin_demand(name, pos).is_none() => continue,
@@ -625,16 +635,6 @@ fn none_exhaustive_at(
         };
         diags.push(Diagnostic::new("exhaustive", message, arg.span()));
     }
-}
-
-/// A file as a diagnostic names it: from `lib/` down for the library's, and
-/// the last segment for anyone else's.
-fn short_owner(owner: &str) -> &str {
-    owner
-        .rsplit_once("/lib/")
-        .map(|(_, m)| m)
-        .or_else(|| owner.rsplit_once('/').map(|(_, f)| f))
-        .unwrap_or(owner)
 }
 
 /// What a zero divisor answers, handed to something with no arm for it
@@ -685,9 +685,8 @@ fn zero_divisor_at(
                     }
                     (None, Some(taken)) if taken & (1u64 << pos.min(63)) != 0 => continue,
                     (None, Some(_)) => format!(
-                        "{what} and `{name}` has no arm for it — resolve it here, or give \
-                         `{name}` a `divide_by_zero` arm (in {})",
-                        short_owner(owner)
+                        "{what} and `{name}` has no arm for it — resolve it here{}",
+                        tables.or_an_arm(name, args.len(), "a `divide_by_zero` arm", owner)
                     ),
                     // It is a string too, so a builtin that takes one takes it.
                     (None, None) if !crate::check::BUILTINS.contains(&name.as_str()) => continue,
@@ -821,9 +820,8 @@ fn outcome_at(
                         _ => "an arm for each".to_string(),
                     };
                     format!(
-                        "{this} and `{name}` has no arm for it — {way_out}, \
-                         or give `{name}` {arm} (in {})",
-                        short_owner(owner)
+                        "{this} and `{name}` has no arm for it — {way_out}{}",
+                        tables.or_an_arm(name, args.len(), &arm, owner)
                     )
                 } else {
                     format!("{this} and `{name}` does not take one — {way_out}")

@@ -1,0 +1,14 @@
+import "std/os"
+
+# A failure's name written without its module, and one spelled wrong. Either
+# arm would have been passed over for the one under it.
+fn told _:file_not_found
+  "not there"
+
+fn told _:os/file_not_fuond
+  "not there either"
+
+fn told text
+  text
+
+pub play = os/read_file "a" .> (r -> print (told r))
