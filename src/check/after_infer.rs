@@ -517,7 +517,8 @@ fn none_exhaustive_at(
         }
         Expr::Index { base, span, .. } => {
             if arrives(crate::infer::INDEXED, *span, 0) {
-                let message = "this can be a none, and a none has nothing to index — resolve it here";
+                let message =
+                    "this can be a none, and a none has nothing to index — resolve it here";
                 diags.push(Diagnostic::new("exhaustive", message.to_string(), base.span()));
             }
             return;
