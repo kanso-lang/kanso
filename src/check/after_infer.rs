@@ -515,6 +515,13 @@ fn none_exhaustive_at(
             }
             return;
         }
+        Expr::Index { base, span, .. } => {
+            if arrives(crate::infer::INDEXED, *span, 0) {
+                let message = "this can be a none, and a none has nothing to index — resolve it here";
+                diags.push(Diagnostic::new("exhaustive", message.to_string(), base.span()));
+            }
+            return;
+        }
         Expr::App { head, args, .. } => {
             let Expr::Ident(name, at, _) = head.as_ref() else { return };
             if !(0..args.len()).any(|pos| arrives(name, *at, pos)) {
@@ -613,6 +620,9 @@ fn zero_divisor_at(
         }
         Expr::Field { base, name, span } if arrives(name, *span, 0) => {
             refuse(format!("{what}, which has no field `{name}` — resolve it here"), base.span())
+        }
+        Expr::Index { base, span, .. } if arrives(crate::infer::INDEXED, *span, 0) => {
+            refuse(format!("{what}, which has nothing to index — resolve it here"), base.span())
         }
         Expr::App { head, args, .. } => {
             let Expr::Ident(name, at, _) = head.as_ref() else { return };
@@ -723,6 +733,14 @@ fn outcome_at(
             if let Some((what, _, way_out)) = untaken(name, *span, 0) {
                 refuse(
                     format!("this can be a {what}, which has no field `{name}` — {way_out}"),
+                    base.span(),
+                );
+            }
+        }
+        Expr::Index { base, span, .. } => {
+            if let Some((what, _, way_out)) = untaken(crate::infer::INDEXED, *span, 0) {
+                refuse(
+                    format!("this can be a {what}, which has nothing to index — {way_out}"),
                     base.span(),
                 );
             }

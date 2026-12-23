@@ -419,6 +419,11 @@ impl<'a> Refusals<'_, 'a> {
                     refused[at as usize] |= (self.without_field)(NAMED, name);
                 }
             }
+            Expr::Index { base, .. } => {
+                if let Some(at) = named_row(held, base) {
+                    refused[at as usize] |= NAMED;
+                }
+            }
             Expr::App { head, args, .. } => {
                 if let Expr::Ident(name, ..) = head.as_ref() {
                     for (pos, arg) in args.iter().enumerate() {

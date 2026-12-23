@@ -23,6 +23,13 @@ fn width none
 fn width x
   length x
 
+# and holds the 400 numbers grouped there
+fn nth _ none
+  err "a group answered none"
+
+fn nth i x
+  x[i]
+
 pub play =
   g = grouped {} 8000 8000
-  print "{length g} {width g[3]} {g[3][1]} {g[19][400]}"
+  print "{length g} {width g[3]} {nth 1 g[3]} {nth 400 g[19]}"

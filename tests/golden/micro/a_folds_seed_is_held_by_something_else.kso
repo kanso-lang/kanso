@@ -49,7 +49,17 @@ fn byte_step acc k
   now = list/fold (bump_on k) acc[1] (b _ -> append b "y")
   [now (put acc[2] k now)]
 
-maps = (list/fold ["a" "b"] [(put {} "n" 1) {}] map_step)[2]
+fn n_of none
+  0
+
+fn n_of m
+  m["n"]
+
+fn built acc
+  return {} if length acc < 2
+  acc[2]
+
+maps = built (list/fold ["a" "b"] [(put {} "n" 1) {}] map_step)
 
 lists = (list/fold ["a" "b"] [(push [] 1) {}] list_step)[2]
 
@@ -63,5 +73,5 @@ pub play =
   print "maps: {maps}"
   print "lists: {lists}"
   print "bytes: {bytes}"
-  print "kept: {kept["n"]}"
-  print "fresh: {fresh["n"]}"
+  print "kept: {n_of kept}"
+  print "fresh: {n_of fresh}"

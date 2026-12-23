@@ -196,6 +196,9 @@ pub enum Outcome {
     Named,
 }
 
+/// What an index hands its base to, as an `Arrival` names it.
+pub const INDEXED: &str = "[]";
+
 /// A place a value is handed to something: a declaration by index, the
 /// operator or the name called and where it is written, and which operand or
 /// argument. The name is part of it because a pass that fuses two calls gives
@@ -2053,9 +2056,16 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
             }
             MAP
         }
-        Expr::Index { base, index, strict, .. } => {
+        Expr::Index { base, index, strict, span } => {
             let b = eval_expr(ctx, base, env);
             let k = eval_expr(ctx, index, env);
+            // What is indexed has to be a container, so an outcome among it
+            // has arrived where nothing takes one, as under a field read. The
+            // index itself is any value a map can hold for a key.
+            note_arrivals(ctx, INDEXED, *span, &[b]);
+            if b & NAMED != 0 {
+                note_named(ctx, INDEXED, *span, 0, b, b);
+            }
             // the sigil is the choice of channel (ruled 2026-09-16): a miss
             // bubbles, so `xs[i]!` answers a box holding the element or the
             // missing-index err, and the plain form answers the element or

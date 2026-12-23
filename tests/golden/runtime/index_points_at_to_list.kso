@@ -1,3 +1,10 @@
+# The check refuses a sequence it can see here (the errors corpus pins that
+# sentence), so this one travels through a list, where nothing can prove it.
 import "std/list"
 
-pub play = (list/map [1 2 3] (n -> n))[1]! .> (v -> print "{v}")
+pub fn opaque v
+  held = push [] v
+  return 0 if length held < 1
+  held[1]
+
+pub play = print "{(opaque (list/map [1 2 3] (n -> n)))[1]}"

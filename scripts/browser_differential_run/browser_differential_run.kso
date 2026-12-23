@@ -725,6 +725,7 @@ fn more_keys _ _ acc true
   acc
 
 fn more_keys results at acc false
+  return acc if at < 1 or length results < at
   one = results[at]
   named = one["name"]
   keyed results (at + 1) (put acc named one)

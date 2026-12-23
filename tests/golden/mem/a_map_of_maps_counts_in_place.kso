@@ -30,6 +30,13 @@ fn width none
 fn width x
   length x
 
+# and its counts are read by key
+fn at _ none
+  err "an inner map answered none"
+
+fn at k m
+  m[k]
+
 pub play =
   tally = counted {} 2000 2000
-  print "{length tally} {width tally[0]} {tally[3][3 * 7919 % 2000]}"
+  print "{length tally} {width tally[0]} {at (3 * 7919 % 2000) tally[3]}"
