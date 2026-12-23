@@ -73,6 +73,9 @@ fn array_open_after _ none p
 fn array_open_after cs _ p
   array_items cs p []
 
+fn array_step _ f:parse_failure _
+  f
+
 fn array_step cs (parsed p v) acc
   array_delim cs cs[p] p (push acc v)
 
@@ -120,6 +123,9 @@ fn obj_items cs p acc
 # first, the shape `array_delim` and `obj_delim` already take: `skip_ws` walked
 # to the colon and handed back only its position, so `expect_char` loaded the
 # same byte a second time to compare it.
+fn obj_key _ f:parse_failure _
+  f
+
 fn obj_key cs (parsed p k) acc
   obj_key_end cs cs[p] p k acc
 
@@ -194,6 +200,9 @@ fn obj_open_after _ none p
 
 fn obj_open_after cs _ p
   obj_items cs p {}
+
+fn obj_value _ f:parse_failure _ _
+  f
 
 fn obj_value cs (parsed p v) k acc
   obj_delim cs cs[p] p (put acc k v)

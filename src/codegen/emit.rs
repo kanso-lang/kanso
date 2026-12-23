@@ -1025,8 +1025,8 @@ impl<'a> Backend<'a> {
         // as they came. Read for a value the constant is built on the heap,
         // and the return would then take the record for a failure.
         if let Expr::Ident(name, _, _) = expr {
-            let answered = self.escape.returns_ty(name, 0).map(|ty| self.escape.int_last(ty));
-            if let (true, true, Some(back)) =
+            let answered = self.escape.returns_ty(name, 0).map(str::to_string);
+            if let (true, true, Some(ty)) =
                 (f.ret_ty == "%parsed", f.lookup(name).is_none(), answered)
             {
                 if self.ret_ty(name, 0) == "%parsed" {
@@ -1039,7 +1039,7 @@ impl<'a> Backend<'a> {
                 // and its words are read off it here.
                 let built = self.emit_expr(f, expr)?;
                 let built = release_cells(f, &built);
-                let (w0, w1, w2) = boxed_words(f, &built, back);
+                let (w0, w1, w2) = self.words_of(f, &built, &ty);
                 let p = parsed_of(f, &w0, &w1, &w2);
                 f.line_fmt(format_args!("ret %parsed {p}"));
                 return Ok(());
@@ -1435,8 +1435,14 @@ impl<'a> Backend<'a> {
                                         .iter()
                                         .map(|&j| f.parsed_as(&emitted[j]))
                                         .collect();
+                                    // One that may be another value is staged
+                                    // built too, since it has no fields then.
                                     let apart = positions.len() + held.iter().flatten().count()
-                                        <= CARRY_SLOTS;
+                                        <= CARRY_SLOTS
+                                        && !held
+                                            .iter()
+                                            .flatten()
+                                            .any(|(ty, _, _)| self.escape.aside(ty));
                                     for ((&j, stage), by_value) in
                                         positions.iter().zip(&stages).zip(&held)
                                     {
@@ -1502,7 +1508,7 @@ impl<'a> Backend<'a> {
                                             }
                                             false => {
                                                 let built = take(f);
-                                                boxed_words(f, &built, *back)
+                                                self.words_of(f, &built, ty)
                                             }
                                         };
                                         let p = parsed_of(f, &w0, &w1, &w2);
@@ -1604,6 +1610,9 @@ impl<'a> Backend<'a> {
                         }
                         if let Some(ty) = self.escape.answers_built(name, n) {
                             f.note_built(&t, self.escape.int_last(ty));
+                        }
+                        if self.escape.answers_another(name, n) {
+                            f.another.insert(t.to_string());
                         }
                         self.emit_ret(f, &t);
                     }

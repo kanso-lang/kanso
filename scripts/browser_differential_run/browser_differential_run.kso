@@ -1,4 +1,5 @@
 import "../chrome"
+import "../decoded"
 import "../needed"
 import "std/io"
 import "std/json"
@@ -641,7 +642,7 @@ fn reported progs raw
   os/run "pkill" ["-f" "kanso-differential-profile"] .> on
 
 fn tallied progs raw
-  json/decode! raw .> (read -> tallied_from progs read)
+  decoded/document raw "the tab's answers" .> (read -> tallied_from progs read)
 
 fn tallied_from progs read
   results = present read["results"]

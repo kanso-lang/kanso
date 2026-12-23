@@ -34,6 +34,14 @@ pub struct EscapeInfo {
     /// that answers in registers and ends in a call to one is handed a built
     /// record, and has to read its words off it.
     built: HashMap<String, Vec<(usize, String)>>,
+    /// Register-returnable types whose groups may answer something else: a
+    /// decoder's `parsed`, or the `parse_failure` saying where it stopped.
+    /// What is not the record crosses in the same words, marked as set aside.
+    aside: HashSet<String>,
+    /// Groups that only ever answer a record nobody returns by value, by
+    /// function name: each arity. `fail` answers a `parse_failure` whatever
+    /// it is handed, so what it answers needs the mark and no question.
+    others: HashMap<String, Vec<usize>>,
 }
 
 // Keyed by name alone so a question borrows the name it is asked with. Keyed
@@ -63,6 +71,16 @@ impl EscapeInfo {
         self.int_last.contains(ty)
     }
 
+    /// Whether a group that answers `ty` by value may answer something else.
+    pub fn aside(&self, ty: &str) -> bool {
+        self.aside.contains(ty)
+    }
+
+    /// Whether a group's answer is always a record nobody returns by value.
+    pub fn answers_another(&self, name: &str, arity: usize) -> bool {
+        self.others.get(name).is_some_and(|arities| arities.contains(&arity))
+    }
+
     /// Keeps only the answers whose type `keep` accepts.
     pub fn keep_types(&mut self, keep: impl Fn(&str) -> bool) {
         for groups in self.returns.values_mut().chain(self.built.values_mut()) {
@@ -78,6 +96,7 @@ impl EscapeInfo {
         returns: HashMap<(String, usize), String>,
         carries: HashMap<(String, usize, usize), String>,
         int_last: HashSet<String>,
+        aside: HashSet<String>,
     ) -> Self {
         let mut info = EscapeInfo {
             field_count,
@@ -85,6 +104,8 @@ impl EscapeInfo {
             carries: HashMap::default(),
             int_last,
             built: HashMap::default(),
+            aside,
+            others: HashMap::default(),
         };
         for ((name, arity), ty) in returns {
             info.returns.entry(name).or_default().push((arity, ty));
@@ -132,7 +153,7 @@ pub fn analyze(program: &Program, inference: &crate::infer::Inference) -> Escape
 }
 
 fn analyze_inner(program: &Program, inference: &crate::infer::Inference) -> EscapeInfo {
-    let returnable = register_returnable(program, inference);
+    let (returnable, aside) = returnable_types(program, inference);
     let mut field_count = HashMap::default();
     let mut returns = HashMap::default();
     let mut carries = HashMap::default();
@@ -144,7 +165,7 @@ fn analyze_inner(program: &Program, inference: &crate::infer::Inference) -> Esca
         if int_field(program, inference, ty) == Some(1) {
             int_last.insert(ty.clone());
         }
-        let mut analysis = Analysis { program, returns_ty: HashSet::default() };
+        let mut analysis = Analysis { program, returns_ty: HashSet::default(), aside: false };
         analysis.compute_returns_ty(ty);
         for (name, arity) in analysis.returns_ty {
             returns.insert((name.to_string(), arity), ty.clone());
@@ -220,7 +241,13 @@ fn analyze_inner(program: &Program, inference: &crate::infer::Inference) -> Esca
     // until the stack ran out. So the slot stays boxed unless every shape the
     // inference sees reaching it is a record, a failure or a thunk forced
     // before the call.
-    carries.retain(|(name, arity, at), _| {
+    // An aside type's words say whether they are the record, and the runtime
+    // asks a value what it is before it reads two fields off it, so any shape
+    // may reach its slots.
+    carries.retain(|(name, arity, at), ty| {
+        if aside.contains(ty) {
+            return true;
+        }
         let reaching = program
             .fns
             .iter()
@@ -231,16 +258,25 @@ fn analyze_inner(program: &Program, inference: &crate::infer::Inference) -> Esca
     });
     // The inference has one bit for every record, so it cannot say a `circle`
     // never reaches a slot whose `_` arm would take one. An arm that takes any
-    // value at the position keeps the slot boxed.
-    carries.retain(|(name, arity, at), _| {
-        !program.fns.iter().filter(|f| f.name == *name && f.params.len() == *arity).any(|f| {
-            matches!(
-                f.params.get(*at),
-                Some(Pattern::Var(..) | Pattern::Wildcard(..) | Pattern::Annotated { .. })
-            )
+    // value at the position keeps the slot boxed. An arm that names another
+    // record can never take this one, and an aside type tells them apart.
+    carries.retain(|(name, arity, at), ty| {
+        !program.fns.iter().filter(|f| f.name == *name && f.params.len() == *arity).any(|f| match f
+            .params
+            .get(*at)
+        {
+            Some(Pattern::Var(..) | Pattern::Wildcard(..)) => true,
+            Some(Pattern::Annotated { ty: named, .. }) => {
+                !(aside.contains(ty) && names_another(program, named, ty))
+            }
+            _ => false,
         })
     });
-    EscapeInfo::from_groups(field_count, returns, carries, int_last)
+    let mut info = EscapeInfo::from_groups(field_count, returns, carries, int_last, aside);
+    if !info.aside.is_empty() {
+        info.others = answers_another(program, &returnable);
+    }
+    info
 }
 
 /// Which field of `ty` the packed convention carries as its int: the first
@@ -275,16 +311,105 @@ pub fn register_returnable(
     program: &Program,
     inference: &crate::infer::Inference,
 ) -> HashSet<String> {
-    let ctors: HashSet<&str> =
-        program.types.iter().filter(|t| !t.fields.is_empty()).map(|t| t.name.as_str()).collect();
+    returnable_types(program, inference).0
+}
 
-    let analysis = Analysis { program, returns_ty: HashSet::default() };
-
-    ctors
+/// The register-returnable types, and those among them whose groups may answer
+/// something else (`EscapeInfo::aside`).
+fn returnable_types(
+    program: &Program,
+    inference: &crate::infer::Inference,
+) -> (HashSet<String>, HashSet<String>) {
+    let mut alone: HashSet<String> = HashSet::default();
+    let mut aside: Vec<(&str, HashSet<(&str, usize)>)> = Vec::new();
+    for decl in program.types.iter().filter(|t| !t.fields.is_empty()) {
+        let ty = decl.name.as_str();
+        let fresh = Analysis { program, returns_ty: HashSet::default(), aside: false };
+        if fresh.clone().returnable(ty, inference).is_some() {
+            alone.insert(ty.to_string());
+            continue;
+        }
+        // A subtype of `ty` is taken by its arms and an enrolled copy is it by
+        // another name, so neither could be marked as something else.
+        let related = decl.origin.is_some()
+            || program
+                .types
+                .iter()
+                .any(|t| t.parent.as_deref() == Some(ty) || t.origin.as_deref() == Some(ty));
+        if related {
+            continue;
+        }
+        if let Some(groups) = (Analysis { aside: true, ..fresh }).returnable(ty, inference) {
+            aside.push((ty, groups));
+        }
+    }
+    // The words name one type, so a group that could answer two of these
+    // answers neither by value.
+    let settled: HashSet<String> = aside
         .iter()
-        .filter(|ty| analysis.clone().returnable(ty, inference))
-        .map(|ty| ty.to_string())
-        .collect()
+        .filter(|(ty, groups)| {
+            aside.iter().all(|(other, theirs)| ty == other || groups.is_disjoint(theirs))
+        })
+        .map(|(ty, _)| ty.to_string())
+        .collect();
+    alone.extend(settled.iter().cloned());
+    (alone, settled)
+}
+
+/// The groups whose every arm ends in building a record outside `returnable`,
+/// or in a call to such a group.
+fn answers_another(
+    program: &Program,
+    returnable: &HashSet<String>,
+) -> HashMap<String, Vec<usize>> {
+    let another: HashSet<&str> = program
+        .types
+        .iter()
+        .filter(|t| !t.fields.is_empty() && t.origin.is_none() && !returnable.contains(&t.name))
+        .map(|t| t.name.as_str())
+        .collect();
+    let ends = |f: &FnDecl, found: &HashMap<String, Vec<usize>>| match f.body.last() {
+        Some(Stmt::Expr(Expr::App { head, args, .. })) => match head.as_ref() {
+            Expr::Ident(name, _, _) => {
+                another.contains(name.as_str())
+                    || found.get(name.as_str()).is_some_and(|a| a.contains(&args.len()))
+            }
+            _ => false,
+        },
+        _ => false,
+    };
+    let mut found: HashMap<String, Vec<usize>> = HashMap::default();
+    loop {
+        // By group: false once one arm ends another way.
+        let mut every: HashMap<(&str, usize), bool> = HashMap::default();
+        for f in &program.fns {
+            *every.entry((f.name.as_str(), f.params.len())).or_insert(true) &= ends(f, &found);
+        }
+        let fresh: Vec<(&str, usize)> = every
+            .into_iter()
+            .filter(|((name, arity), all)| {
+                *all && !found.get(*name).is_some_and(|a| a.contains(arity))
+            })
+            .map(|(group, _)| group)
+            .collect();
+        if fresh.is_empty() {
+            return found;
+        }
+        for (name, arity) in fresh {
+            found.entry(name.to_string()).or_default().push(arity);
+        }
+    }
+}
+
+/// Whether an annotation names a record other than `ty`, so an arm carrying it
+/// can never take a `ty`.
+fn names_another(program: &Program, named: &str, ty: &str) -> bool {
+    named != ty
+        && program
+            .types
+            .iter()
+            .find(|t| t.name == named)
+            .is_some_and(|t| t.members.is_empty() && t.parent.is_none() && t.origin.is_none())
 }
 
 #[derive(Clone)]
@@ -295,23 +420,28 @@ struct Analysis<'a> {
     /// every function on every round, and `produces_ty` after every call it
     /// reads, and a key holding a copy of the name cost a copy per question.
     returns_ty: HashSet<(&'a str, usize)>,
+    /// Whether the groups may answer something else beside the type.
+    aside: bool,
 }
 
 impl<'a> Analysis<'a> {
-    fn returnable(mut self, ty: &str, inference: &crate::infer::Inference) -> bool {
+    /// The groups that answer `ty`, when it may be returned by value.
+    fn returnable(
+        mut self,
+        ty: &str,
+        inference: &crate::infer::Inference,
+    ) -> Option<HashSet<(&'a str, usize)>> {
         // The packed convention shifts one field's payload into the tag word,
         // which is only sound for an int: a pointer payload would lose its
         // tag and overflow the shift. Fields carry no written types, so the
         // question is put to inference, and `int_field` says which field
         // answers it.
-        if int_field(self.program, inference, ty).is_none() {
-            return false;
-        }
+        int_field(self.program, inference, ty)?;
         // A type stored inside another record escapes through that record.
         for decl in &self.program.types {
             for (_, members, _) in &decl.fields {
                 if members.iter().any(|m| m == ty) {
-                    return false;
+                    return None;
                 }
             }
         }
@@ -330,15 +460,17 @@ impl<'a> Analysis<'a> {
         // importing std/list never let `step` or `capped` go by value,
         // because functions nobody called kept them boxed; once native
         // builds dropped unreached functions, both programs answered wrong.
-        let answers_other = self.program.fns.iter().enumerate().any(|(i, f)| {
+        //
+        // An aside type marks what is not the record, so its groups may answer
+        // anything.
+        let answers_other = !self.aside && self.program.fns.iter().enumerate().any(|(i, f)| {
             self.returns_ty.contains(&(f.name.as_str(), f.params.len()))
                 && !inference.returns.get(i).is_some_and(|set| set & !crate::infer::FAIL == 0)
                 && !matches!(f.body.last(), Some(Stmt::Expr(e)) if self.ends_in_ty(ty, e, inference))
         });
-        if answers_other {
-            return false;
-        }
-        self.program.fns.iter().all(|f| self.body_is_safe(ty, &f.body))
+        let safe =
+            !answers_other && self.program.fns.iter().all(|f| self.body_is_safe(ty, &f.body));
+        safe.then_some(self.returns_ty)
     }
 
     /// Fixpoint: a group returns `ty` when every tail leaf of every member is a
@@ -595,15 +727,15 @@ impl<'a> Analysis<'a> {
     /// arm or simply not matched by an arm meant for some other shape (a failure
     /// arm, a literal, a different constructor) — never captured as a variable
     /// it could leak through. Var/Annotated/Keyed bind generically and escape.
-    fn callee_destructures(&self, _ty: &str, name: &str, arity: usize, i: usize) -> bool {
+    fn callee_destructures(&self, ty: &str, name: &str, arity: usize, i: usize) -> bool {
         let members: Vec<&FnDecl> =
             self.program.fns.iter().filter(|f| f.name == name && f.params.len() == arity).collect();
         !members.is_empty()
             && members.iter().all(|f| match f.params.get(i) {
-                Some(Pattern::Var(..))
-                | Some(Pattern::Annotated { .. })
-                | Some(Pattern::Keyed { .. })
-                | None => false,
+                Some(Pattern::Annotated { ty: named, .. }) => {
+                    self.aside && names_another(self.program, named, ty)
+                }
+                Some(Pattern::Var(..)) | Some(Pattern::Keyed { .. }) | None => false,
                 Some(_) => true,
             })
     }

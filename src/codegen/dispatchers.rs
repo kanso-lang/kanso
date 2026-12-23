@@ -800,10 +800,12 @@ impl<'a> Backend<'a> {
         arity: usize,
         decls: &[&FnDecl],
     ) -> Result<(), String> {
-        if let Some(disc) = Self::switch_shape(decls) {
+        // A slot held by value has words to test, and a switch reads a tag.
+        let by_value = (0..arity).any(|i| self.escape.carries_ty(name, arity, i).is_some());
+        if let Some(disc) = Self::switch_shape(decls).filter(|_| !by_value) {
             return self.emit_switch_dispatcher(name, arity, decls, disc, false);
         }
-        if let Some(disc) = self.tag_switch_shape(decls) {
+        if let Some(disc) = self.tag_switch_shape(decls).filter(|_| !by_value) {
             return self.emit_switch_dispatcher(name, arity, decls, disc, true);
         }
         let params = self.abi_params(name, arity);
@@ -889,9 +891,10 @@ impl<'a> Backend<'a> {
             return Ok(());
         }
         for i in 0..arity {
-            let val = match self.escape.carries_ty(name, arity, i).is_some() {
-                true => format!("%x{i}s"),
-                false => format!("%x{i}"),
+            let val = match self.escape.carries_ty(name, arity, i) {
+                Some(ty) if self.escape.aside(ty) => self.set_aside(&mut f, &format!("%x{i}s")),
+                Some(_) => format!("%x{i}s"),
+                None => format!("%x{i}"),
             };
             let ok = inline_not_failure(&mut f, &val);
             let ret_label = f.label();

@@ -5,14 +5,11 @@ pub fn hold text
 
 # A document that did not decode says so once, instead of encoding nothing
 # 400 times.
-pub fn rounds none 0 _
-  print "not json"
-
-pub fn rounds none _ _
-  print "not json"
-
-pub fn rounds _ 0 tally
-  print "wrote {tally}"
+pub fn rounds f:json/parse_failure _ _
+  print "not json: {f}"
 
 pub fn rounds doc n tally
+  if (n > 0) (round doc n tally) (print "wrote {tally}")
+
+fn round doc n tally
   rounds doc (n - 1) (tally + length (json/encode doc))

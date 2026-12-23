@@ -1730,7 +1730,7 @@ impl<'a> Backend<'a> {
             }
             false => e,
         };
-        if self.escape.carries_ty(callee, arity, i).is_some() {
+        if let Some(ty) = self.escape.carries_ty(callee, arity, i) {
             if f.is_parsed(e) {
                 return format!("%parsed {e}");
             }
@@ -1739,9 +1739,7 @@ impl<'a> Backend<'a> {
             // the convention. A failure in the slot is its own two words, and
             // the runtime hands them over unread rather than reading fields
             // off a value that has none.
-            let back =
-                self.escape.carries_ty(callee, arity, i).is_some_and(|ty| self.escape.int_last(ty));
-            let (w0, w1, w2) = boxed_words(f, e, back);
+            let (w0, w1, w2) = self.words_of(f, e, ty);
             let p = parsed_of(f, &w0, &w1, &w2);
             format!("%parsed {p}")
         } else if self.unboxed_param(callee, arity, i) {

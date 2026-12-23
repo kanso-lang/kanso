@@ -14,10 +14,10 @@ fn spanned cs start e
 
 # The number's bytes are a span the scan proved inside cs.
 fn number_done cs start p true
-  parsed p (number_ok start (float_of (text/to_span cs start (p - 1))))
+  number_at start p (float_of (text/to_span cs start (p - 1)))
 
 fn number_done cs start p false
-  parsed p (number_ok start (int_of (text/to_span cs start (p - 1))))
+  number_at start p (int_of (text/to_span cs start (p - 1)))
 
 fn float_of none
   none
@@ -31,11 +31,11 @@ fn int_of none
 fn int_of run
   text/to_int (text/slice run)
 
-fn number_ok p none
-  fail p "invalid number"
+fn number_at start _ none
+  fail start "invalid number"
 
-fn number_ok _ n
-  n
+fn number_at _ p n
+  parsed p n
 
 fn number_start? 45
   true

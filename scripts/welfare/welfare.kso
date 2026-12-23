@@ -1,3 +1,4 @@
+import "../decoded"
 import "../needed"
 import "./formula"
 import "std/io"
@@ -781,7 +782,8 @@ fn gauge run w ir ca held ent st ii im cd cr em br
     .> (_ -> floored (measured (counters run) work veins vbr))
 
 fn floored now
-  needed/text floor_path .> json/decode! .> (floor -> against now floor)
+  read = (t -> decoded/document t floor_path)
+  needed/text floor_path .> read .> (floor -> against now floor)
 
 # THE PIN. Every counter the objective weighs is read from a golden by name,
 # and a golden that lost one of those rows would otherwise score as nothing

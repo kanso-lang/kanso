@@ -631,6 +631,29 @@ fn unpack_words(f: &mut FnEmit, w0: &str, w1: &str, w2: &str) -> (String, String
 /// How many values the runtime's carry buffer holds, its `K_CARRY_MAX`.
 const CARRY_SLOTS: usize = 8;
 
+/// The bit in a `%parsed`'s first word that says the words are not the record:
+/// they are some other value's tag and payload, set aside for the arm that
+/// takes it. No packed record reaches it, since a tag is less than 256. The
+/// runtime's `K_ASIDE` is the same bit.
+const ASIDE: i64 = 1 << 16;
+
+/// The three words of a value that may be a built `ty` and may be something
+/// else, which the runtime looks at to say which.
+fn aside_words(f: &mut FnEmit, value: &str, id: i64, back: bool) -> (String, String, String) {
+    let back = i64::from(back);
+    let u = f.tmp();
+    f.line_fmt(format_args!(
+        "{u} = call %KValue @k_aside_words(i64 {id}, i64 {back}, %KValue {value})"
+    ));
+    let w0 = f.tmp();
+    f.line_fmt(format_args!("{w0} = extractvalue %KValue {u}, 0"));
+    let w1 = f.tmp();
+    f.line_fmt(format_args!("{w1} = extractvalue %KValue {u}, 1"));
+    let w2 = f.tmp();
+    f.line_fmt(format_args!("{w2} = call i64 @k_aside_int(i64 {id}, i64 {back}, %KValue {value})"));
+    (w0.to_string(), w1.to_string(), w2.to_string())
+}
+
 /// The three words of a record that is built: the runtime reads its two
 /// fields, and hands a failure over as its own two words. `back` says the
 /// int is the second field.

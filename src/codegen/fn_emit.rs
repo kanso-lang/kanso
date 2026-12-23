@@ -37,6 +37,13 @@ struct FnEmit {
     /// Operands that may be a built record of the type the function answers
     /// in registers, with whether its int is the second field.
     built: crate::hash::Map<String, bool>,
+    /// A value read out of a by-value slot as something other than the slot's
+    /// record, with the slot and its type: returned where that type is
+    /// returned, it goes back as the words it came in.
+    aside_in: crate::hash::Map<String, (String, String)>,
+    /// Values that are certainly not a record returned by value, for a set
+    /// that can only say record.
+    another: crate::hash::Set<String>,
     /// Err-origin prefix "{fn lazy_cells: Vec::new(), } at {file}" for the declaration being emitted.
     origin_prefix: String,
     /// Source file of the declaration being emitted, for keying push sites.
@@ -176,6 +183,8 @@ impl FnEmit {
             sets: HashMap::default(),
             parsed: crate::hash::Map::default(),
             built: crate::hash::Map::default(),
+            aside_in: crate::hash::Map::default(),
+            another: crate::hash::Set::default(),
             origin_prefix: String::new(),
             hako: String::new(),
             file: crate::ast::unstamped(),

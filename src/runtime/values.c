@@ -394,9 +394,18 @@ KValue k_field(KValue v, long long i) {
    value the analysis proved is never a failure. These are the only
    conversions between the two shapes, and all of them pass a failure
    through. Until 2026-09-16 the emitter inlined them and neither did, and a
-   record arm on the far side of a beat carry matched a failure. */
+   record arm on the far side of a beat carry matched a failure.
+
+   A group may answer something beside the record, as a decoder's steps answer
+   a `parsed` or the `parse_failure` that stopped them. K_ASIDE in the first
+   word says the words are not the record, and what is under it is the other
+   value's own tag. No packed word reaches the bit, a tag being less than 256.
+   The emitter's ASIDE is the same bit. */
+#define K_ASIDE (1LL << 16)
+
 KValue k_parsed_box(long long type_id, long long w0, long long w1, long long w2) {
-    KValue words; words.tag = w0; words.payload = w1;
+    KValue words; words.tag = w0 & ~K_ASIDE; words.payload = w1;
+    if (w0 & K_ASIDE) return words;
     if (!k_not_failure(words)) return words;
     KValue fields[2];
     fields[0].tag = (unsigned long long)w0 >> 8; fields[0].payload = w2;
@@ -421,7 +430,8 @@ long long k_parsed_int(KValue v) {
    is its first. The words are laid out as above, so only the field each is
    read from and built into differs. */
 KValue k_parsed_box_back(long long type_id, long long w0, long long w1, long long w2) {
-    KValue words; words.tag = w0; words.payload = w1;
+    KValue words; words.tag = w0 & ~K_ASIDE; words.payload = w1;
+    if (w0 & K_ASIDE) return words;
     if (!k_not_failure(words)) return words;
     KValue fields[2];
     fields[0].tag = w0 & 255; fields[0].payload = w1;
@@ -439,6 +449,21 @@ KValue k_parsed_words_back(KValue v) {
 long long k_parsed_int_back(KValue v) {
     if (!k_not_failure(v)) return 0;
     return k_field(v, 1).payload;
+}
+/* The words of a value that may be a built record of `type_id` and may be
+   anything else. A cell is forced, since what it holds decides which. */
+static int k_is_the_record(long long type_id, KValue v) {
+    return v.tag == K_REC && k_as_rec(v)->type_id == type_id;
+}
+KValue k_aside_words(long long type_id, long long back, KValue v) {
+    if (v.tag == K_THUNK) v = k_force(v);
+    if (k_is_the_record(type_id, v)) return back ? k_parsed_words_back(v) : k_parsed_words(v);
+    v.tag |= K_ASIDE;
+    return v;
+}
+long long k_aside_int(long long type_id, long long back, KValue v) {
+    if (v.tag == K_THUNK) v = k_force(v);
+    return k_is_the_record(type_id, v) ? k_field(v, back ? 1 : 0).payload : 0;
 }
 KValue k_err_inner(KValue v) { return k_err_box(v)->reason; }
 
