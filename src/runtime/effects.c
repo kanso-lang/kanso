@@ -188,6 +188,61 @@ static int k_not_started(int rfd) {
     close(rfd);
     return got <= 0 ? 0 : why;
 }
+
+/* Starts `cmd` with its output and its errors on pipes this end reads, and
+   answers its pid. -1 is a command that never started, with errno saying why.
+   Two pipes rather than popen, because both streams are wanted and popen gives
+   one. */
+static pid_t k_start_child(KValue cmd, KValue argv_list, int fds[2]) {
+    KList* args = k_as_list(argv_list);
+    long long argc = args->len;
+    char** argv = malloc(sizeof(char*) * (size_t)(argc + 2));
+    argv[0] = k_cstr(k_as_str(cmd));
+    for (long long i = 0; i < argc; i++) {
+        KValue item = args->items[i];
+        if (item.tag != K_STR) k_die("run takes a list of argument strings");
+        argv[i + 1] = k_cstr(k_as_str(item));
+    }
+    argv[argc + 1] = NULL;
+    int outp[2], errp[2], gonep[2];
+    if (pipe(outp) || pipe(errp) || k_exec_pipe(gonep)) {
+        free(argv);
+        return -1;
+    }
+    k_out_settle();
+    pid_t kid = fork();
+    if (kid < 0) {
+        free(argv);
+        close(outp[0]); close(outp[1]); close(errp[0]); close(errp[1]);
+        close(gonep[0]); close(gonep[1]);
+        return -1;
+    }
+    if (kid == 0) {
+        dup2(outp[1], 1);
+        dup2(errp[1], 2);
+        close(outp[0]); close(outp[1]); close(errp[0]); close(errp[1]);
+        close(gonep[0]);
+        execvp(argv[0], argv);
+        k_exec_failed(gonep[1]);
+        _exit(127);
+    }
+    free(argv);
+    close(outp[1]);
+    close(errp[1]);
+    close(gonep[1]);
+    int failed = k_not_started(gonep[0]);
+    if (failed) {
+        int status;
+        waitpid(kid, &status, 0);
+        close(outp[0]);
+        close(errp[0]);
+        errno = failed;
+        return -1;
+    }
+    fds[0] = outp[0];
+    fds[1] = errp[0];
+    return kid;
+}
 static long long k_handles = 0;
 
 /* A handle names its slot by the remainder it leaves, so a new one has to
@@ -1385,49 +1440,13 @@ static KValue k_exec(KDesc* d) {
         }
         case 27: return k_kill_kid(d->x);
         case 17: {
-            /* Two pipes rather than popen, because both streams are wanted and
-               popen gives one. A non-zero status is an answer the caller reads,
-               so only a process that never starts is a failure. */
-            KList* args = k_as_list(d->y);
-            long long argc = args->len;
-            char** argv = malloc(sizeof(char*) * (size_t)(argc + 2));
-            argv[0] = k_cstr(k_as_str(d->x));
-            for (long long i = 0; i < argc; i++) {
-                KValue item = args->items[i];
-                if (item.tag != K_STR) k_die("run takes a list of argument strings");
-                argv[i + 1] = k_cstr(k_as_str(item));
-            }
-            argv[argc + 1] = NULL;
-            int outp[2], errp[2], gonep[2];
-            if (pipe(outp) || pipe(errp) || k_exec_pipe(gonep)) {
-                free(argv);
-                return k_refused_by(errno);
-            }
-            k_out_settle();
-            pid_t kid = fork();
-            if (kid < 0) {
-                free(argv);
-                close(outp[0]); close(outp[1]); close(errp[0]); close(errp[1]);
-                close(gonep[0]); close(gonep[1]);
-                return k_refused_by(errno);
-            }
-            if (kid == 0) {
-                dup2(outp[1], 1);
-                dup2(errp[1], 2);
-                close(outp[0]); close(outp[1]); close(errp[0]); close(errp[1]);
-                close(gonep[0]);
-                execvp(argv[0], argv);
-                k_exec_failed(gonep[1]);
-                _exit(127);
-            }
-            free(argv);
-            close(outp[1]);
-            close(errp[1]);
-            close(gonep[1]);
-            int failed = k_not_started(gonep[0]);
+            /* A non-zero status is an answer the caller reads, so only a
+               process that never starts is a failure. */
+            int fds[2];
+            pid_t kid = k_start_child(d->x, d->y, fds);
+            if (kid < 0) return k_refused_by(errno);
             char* buf[2] = {NULL, NULL};
             long long len[2] = {0, 0}, cap[2] = {0, 0};
-            int fds[2] = {outp[0], errp[0]};
             for (int s = 0; s < 2; s++) {
                 cap[s] = 4096;
                 buf[s] = malloc((size_t)cap[s]);
@@ -1445,11 +1464,6 @@ static KValue k_exec(KDesc* d) {
             int status = 0;
             waitpid(kid, &status, 0);
             long long code = WIFEXITED(status) ? WEXITSTATUS(status) : 128;
-            if (failed) {
-                free(buf[0]);
-                free(buf[1]);
-                return k_refused_by(failed);
-            }
             KValue triple[3];
             triple[0] = k_int(code);
             triple[1] = k_str_n(buf[0], len[0]);
@@ -1691,60 +1705,18 @@ static void k_drain(int fd, char** buf, long long* len, long long* cap) {
 static int k_kid_free(long long slot) { return !k_kids[slot].used; }
 
 static long long k_fork_kid(KValue cmd, KValue argv_list) {
-    KList* args = k_as_list(argv_list);
-    long long argc = args->len;
-    char** argv = malloc(sizeof(char*) * (size_t)(argc + 2));
-    argv[0] = k_cstr(k_as_str(cmd));
-    for (long long i = 0; i < argc; i++) {
-        KValue item = args->items[i];
-        if (item.tag != K_STR) k_die("run takes a list of argument strings");
-        argv[i + 1] = k_cstr(k_as_str(item));
-    }
-    argv[argc + 1] = NULL;
-    int outp[2], errp[2], gonep[2];
-    if (pipe(outp) || pipe(errp) || k_exec_pipe(gonep)) {
-        free(argv);
-        return -1;
-    }
-    k_out_settle();
-    pid_t kid = fork();
-    if (kid < 0) {
-        free(argv);
-        close(outp[0]); close(outp[1]); close(errp[0]); close(errp[1]);
-        close(gonep[0]); close(gonep[1]);
-        return -1;
-    }
-    if (kid == 0) {
-        dup2(outp[1], 1);
-        dup2(errp[1], 2);
-        close(outp[0]); close(outp[1]); close(errp[0]); close(errp[1]);
-        close(gonep[0]);
-        execvp(argv[0], argv);
-        k_exec_failed(gonep[1]);
-        _exit(127);
-    }
-    free(argv);
-    close(outp[1]);
-    close(errp[1]);
-    close(gonep[1]);
-    int failed = k_not_started(gonep[0]);
-    if (failed) {
-        int status;
-        waitpid(kid, &status, 0);
-        close(outp[0]);
-        close(errp[0]);
-        errno = failed;
-        return -1;
-    }
-    fcntl(outp[0], F_SETFL, fcntl(outp[0], F_GETFL, 0) | O_NONBLOCK);
-    fcntl(errp[0], F_SETFL, fcntl(errp[0], F_GETFL, 0) | O_NONBLOCK);
+    int fds[2];
+    pid_t kid = k_start_child(cmd, argv_list, fds);
+    if (kid < 0) return -1;
+    fcntl(fds[0], F_SETFL, fcntl(fds[0], F_GETFL, 0) | O_NONBLOCK);
+    fcntl(fds[1], F_SETFL, fcntl(fds[1], F_GETFL, 0) | O_NONBLOCK);
     long long h = k_kid_handle();
     if (h < 0) k_die("too many processes at once");
     long long slot = h % K_KIDS;
     k_kids[slot].used = 1;
     k_kids[slot].pid = kid;
-    k_kids[slot].out = outp[0];
-    k_kids[slot].err = errp[0];
+    k_kids[slot].out = fds[0];
+    k_kids[slot].err = fds[1];
     k_kids[slot].obuf = NULL; k_kids[slot].olen = 0; k_kids[slot].ocap = 0;
     k_kids[slot].ebuf = NULL; k_kids[slot].elen = 0; k_kids[slot].ecap = 0;
     return h;

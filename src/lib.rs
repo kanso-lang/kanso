@@ -223,54 +223,9 @@ fn compile_parsed_entry(
             }
         }
     }
-    mark_bare_quals(&program, &surfaced, &mut quals);
-    mark_reexport_quals(&program, |name| exports.contains_key(name), &mut quals);
-    let mut diags = unused_imports(&program.imports, &quals);
-    // After the import is credited and before the surface is judged: the door
-    // resolves to the owner's spelling, so crediting that owner would leave
-    // the import the caller wrote reading as unused, and asking whether
-    // `geo/order` is pub would ask it of a name nothing declares.
-    open_qualified_doors(&mut program, &surfaced, &exports);
-    for decl in &program.fns {
-        private_uses(decl, &exports, &mut diags);
-    }
-    foreign_destructures(&program, &mut diags);
-    if !diags.is_empty() {
-        diags.sort_by_key(|d| (d.span.line, d.span.col));
-        return Err(diag::render(&diags, file, source));
-    }
-    // per-file rules for the entry against the dependency globals, then the
-    // merged checks — never file-order rules across module boundaries
-    let mut all_markers = check::marker_names(&program);
-    all_markers.extend(check::marker_names(&dep_program));
-    let mut all_type_names: crate::hash::Set<String> =
-        program.types.iter().map(|t| t.name.clone()).collect();
-    all_type_names.extend(dep_program.types.iter().map(|t| t.name.clone()));
-    let extern_globals = check::declared_names(&dep_program);
-    let shadowable: crate::hash::Set<String> = dep_program
-        .fns
-        .iter()
-        .filter(|d| d.synthetic)
-        .map(|d| d.name.clone())
-        .chain(dep_program.types.iter().filter(|t| t.synthetic).map(|t| t.name.clone()))
-        .collect();
-    let mut diags = check::resolve_markers(&mut program, &all_markers);
-    diags.extend(check::check_typesets(&program, &all_type_names, &Default::default()));
-    let mut travels = Vec::new();
-    diags.extend(check::check_file_shadow(
-        &program,
-        &extern_globals,
-        check::Brought { bare: &shadowable, types: &dep_program.types },
-        &Default::default(),
-        &[],
-        &Default::default(),
-        &mut travels,
-    ));
-    diags.sort_by_key(|d| (d.span.line, d.span.col));
-    if !diags.is_empty() {
-        return Err(diag::render(&diags, file, source));
-    }
-    rename_travels(&mut program, &travels);
+    let brought = Dependencies { exports: &exports, surfaced: &surfaced };
+    check_imports(&mut program, None, quals, brought, false, file, source)?;
+    check_beside(&mut program, &dep_program, false, file, source)?;
     let mut merged = ast::Program {
         fns: Vec::new(),
         types: Vec::new(),
@@ -445,59 +400,9 @@ fn compile_one(file: &str, source: &str, drop_unused: bool) -> Result<ast::Progr
     check_reexports(&program, &mut dep_program, &import_list, file, source)?;
     let mut quals = crate::hash::Set::default();
     used_quals(&program, &mut quals);
-    mark_bare_quals(&program, &surfaced, &mut quals);
-    mark_reexport_quals(&program, |name| exports.contains_key(name), &mut quals);
-    let mut diags = unused_imports(&program.imports, &quals);
-    // After the import is credited and before the surface is judged: the door
-    // resolves to the owner's spelling, so crediting that owner would leave
-    // the import the caller wrote reading as unused, and asking whether
-    // `geo/order` is pub would ask it of a name nothing declares.
-    open_qualified_doors(&mut program, &surfaced, &exports);
-    for decl in &program.fns {
-        private_uses(decl, &exports, &mut diags);
-    }
-    foreign_destructures(&program, &mut diags);
-    if drop_unused {
-        // An import at a prompt is used on the next line, not this one.
-        diags.retain(|d| d.kind != "unused");
-    }
-    if !diags.is_empty() {
-        diags.sort_by_key(|d| (d.span.line, d.span.col));
-        return Err(diag::render(&diags, file, source));
-    }
-    let extern_globals = check::declared_names(&dep_program);
-    let shadowable: crate::hash::Set<String> = dep_program
-        .fns
-        .iter()
-        .filter(|d| d.synthetic)
-        .map(|d| d.name.clone())
-        .chain(dep_program.types.iter().filter(|t| t.synthetic).map(|t| t.name.clone()))
-        .collect();
-    let mut all_markers = check::marker_names(&program);
-    all_markers.extend(check::marker_names(&dep_program));
-    let mut all_type_names: crate::hash::Set<String> =
-        program.types.iter().map(|t| t.name.clone()).collect();
-    all_type_names.extend(dep_program.types.iter().map(|t| t.name.clone()));
-    let mut diags = check::resolve_markers(&mut program, &all_markers);
-    diags.extend(check::check_typesets(&program, &all_type_names, &Default::default()));
-    let mut travels = Vec::new();
-    diags.extend(check::check_file_shadow(
-        &program,
-        &extern_globals,
-        check::Brought { bare: &shadowable, types: &dep_program.types },
-        &Default::default(),
-        &[],
-        &Default::default(),
-        &mut travels,
-    ));
-    if drop_unused {
-        diags.retain(|d| d.kind != "unused");
-    }
-    diags.sort_by_key(|d| (d.span.line, d.span.col));
-    if !diags.is_empty() {
-        return Err(diag::render(&diags, file, source));
-    }
-    rename_travels(&mut program, &travels);
+    let brought = Dependencies { exports: &exports, surfaced: &surfaced };
+    check_imports(&mut program, None, quals, brought, drop_unused, file, source)?;
+    check_beside(&mut program, &dep_program, drop_unused, file, source)?;
     program.types.extend(dep_program.types);
     own_types_beat_twins(&mut program);
     program.fns.extend(dep_program.fns);
@@ -776,52 +681,9 @@ fn compile_library_beside(
     check_reexports(&program, &mut dep_program, &import_list, file, source)?;
     let mut quals = crate::hash::Set::default();
     used_quals(&program, &mut quals);
-    mark_bare_quals(&program, &surfaced, &mut quals);
-    mark_reexport_quals(&program, |name| exports.contains_key(name), &mut quals);
-    let mut diags = unused_imports(written.as_deref().unwrap_or(&program.imports), &quals);
-    // After the import is credited and before the surface is judged: the door
-    // resolves to the owner's spelling, so crediting that owner would leave
-    // the import the caller wrote reading as unused, and asking whether
-    // `geo/order` is pub would ask it of a name nothing declares.
-    open_qualified_doors(&mut program, &surfaced, &exports);
-    for decl in &program.fns {
-        private_uses(decl, &exports, &mut diags);
-    }
-    foreign_destructures(&program, &mut diags);
-    if !diags.is_empty() {
-        diags.sort_by_key(|d| (d.span.line, d.span.col));
-        return Err(diag::render(&diags, file, source));
-    }
-    let extern_globals = check::declared_names(&dep_program);
-    let shadowable: crate::hash::Set<String> = dep_program
-        .fns
-        .iter()
-        .filter(|d| d.synthetic)
-        .map(|d| d.name.clone())
-        .chain(dep_program.types.iter().filter(|t| t.synthetic).map(|t| t.name.clone()))
-        .collect();
-    let mut all_markers = check::marker_names(&program);
-    all_markers.extend(check::marker_names(&dep_program));
-    let mut all_type_names: crate::hash::Set<String> =
-        program.types.iter().map(|t| t.name.clone()).collect();
-    all_type_names.extend(dep_program.types.iter().map(|t| t.name.clone()));
-    let mut diags = check::resolve_markers(&mut program, &all_markers);
-    diags.extend(check::check_typesets(&program, &all_type_names, &Default::default()));
-    let mut travels = Vec::new();
-    diags.extend(check::check_file_shadow(
-        &program,
-        &extern_globals,
-        check::Brought { bare: &shadowable, types: &dep_program.types },
-        &Default::default(),
-        &[],
-        &Default::default(),
-        &mut travels,
-    ));
-    diags.sort_by_key(|d| (d.span.line, d.span.col));
-    if !diags.is_empty() {
-        return Err(diag::render(&diags, file, source));
-    }
-    rename_travels(&mut program, &travels);
+    let brought = Dependencies { exports: &exports, surfaced: &surfaced };
+    check_imports(&mut program, written.as_deref(), quals, brought, false, file, source)?;
+    check_beside(&mut program, &dep_program, false, file, source)?;
     program.types.extend(dep_program.types);
     own_types_beat_twins(&mut program);
     program.fns.extend(dep_program.fns);

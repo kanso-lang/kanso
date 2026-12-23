@@ -139,17 +139,9 @@ impl<'a> Interp<'a> {
                 };
                 Ok(Value::Desc(Rc::new(Desc::Write(content.to_string()))))
             }
-            // `args`, `stdin` and `now` are the three builtins a program names
-            // without calling, so `eval_ident` answers all three and this
-            // function only ever needed `now` — which is how it came to know
-            // that one and neither of the others. The wasm backend routes
-            // every builtin through here (`wasm_backend.rs` emits a
-            // `RT_BUILTIN` call, `wasm_rt.rs` lands it on `call_builtin`), so
-            // a page that asked for `stdin` got `unknown builtin` where the
-            // same program run natively got a descriptor. `now` reaching the
-            // executor on that engine was a coincidence of coverage, not a
-            // design; these two arms make the coincidence a rule.
-            // `read_line` is a fourth, named the same way (ruled 2026-10-13).
+            // `args`, `stdin`, `read_line` and `now` are the builtins a
+            // program names without calling. `eval_ident` answers the bare
+            // names, and these arms answer the same four asked for as calls.
             b"args" | b"stdin" | b"read_line" | b"now" => {
                 let [] = arity(args, name, span)?;
                 Ok(Value::Desc(Rc::new(match name {
@@ -464,8 +456,7 @@ impl<'a> Interp<'a> {
                     });
                 }
                 let Value::List(items) = list else { unreachable!("checked just above") };
-                let alone = Rc::strong_count(&items) == 2;
-                if self.writes_in_place(span, frame) || (alone && self.moved_here(span, frame)) {
+                if self.written_here(&items, span, frame) {
                     Self::written_in_place(&items).push(item);
                     return Ok(Value::List(items));
                 }
@@ -486,15 +477,7 @@ impl<'a> Interp<'a> {
                     });
                 };
                 let key = map_key(key, span)?;
-                let alone = Rc::strong_count(&entries) == 2;
-                if self.writes_in_place(span, frame) || (alone && self.moved_here(span, frame)) {
-                    let mut cache = self.entries_at.borrow_mut();
-                    if matches!(&*cache,
-                        Some((m, _)) if std::ptr::eq(m.as_ptr(), Rc::as_ptr(&entries)))
-                    {
-                        *cache = None;
-                    }
-                    drop(cache);
+                if self.map_written_here(&entries, span, frame) {
                     Self::written_in_place(&entries).insert(key, value);
                     return Ok(Value::Map(entries));
                 }
@@ -517,15 +500,7 @@ impl<'a> Interp<'a> {
                 };
                 let key = map_key(key, span)?;
                 // a map nobody else holds loses the key where it stands
-                let alone = Rc::strong_count(&entries) == 2;
-                if self.writes_in_place(span, frame) || (alone && self.moved_here(span, frame)) {
-                    let mut cache = self.entries_at.borrow_mut();
-                    if matches!(&*cache,
-                        Some((m, _)) if std::ptr::eq(m.as_ptr(), Rc::as_ptr(&entries)))
-                    {
-                        *cache = None;
-                    }
-                    drop(cache);
+                if self.map_written_here(&entries, span, frame) {
                     Self::written_in_place(&entries).remove(&key);
                     return Ok(Value::Map(entries));
                 }
@@ -1137,8 +1112,7 @@ impl<'a> Interp<'a> {
                 } else if quoted {
                     escaped.push(b'"');
                 }
-                let alone = Rc::strong_count(&items) == 2;
-                if self.writes_in_place(span, frame) || (alone && self.moved_here(span, frame)) {
+                if self.written_here(&items, span, frame) {
                     Self::written_in_place(&items).extend_from_slice(&escaped);
                     return Ok(Value::Bytes(items));
                 }

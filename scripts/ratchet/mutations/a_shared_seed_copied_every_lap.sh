@@ -5,6 +5,10 @@
 # every lap in the interpreter, and the allocations grow with the square of
 # the laps.
 set -e
-sed -i.bak 's/|| (alone \&\& self.moved_here(span, frame))/|| (alone \&\& false \&\& self.moved_here(span, frame))/' src/eval/builtins.rs
-rm -f src/eval/builtins.rs.bak
-test "$(grep -c '(alone && false && self.moved_here(span, frame))' src/eval/builtins.rs)" = 5
+asked='        self.writes_in_place(span, frame) || (alone && self.moved_here(span, frame))'
+[ "$(grep -cxF "$asked" src/eval.rs)" -eq 1 ] || {
+  echo "a write asks for its place another way; rewrite this mutation" >&2
+  exit 1
+}
+sed -i 's/|| (alone \&\& self.moved_here(span, frame))/|| (alone \&\& false \&\& self.moved_here(span, frame))/' src/eval.rs
+if grep -qxF "$asked" src/eval.rs; then exit 1; fi

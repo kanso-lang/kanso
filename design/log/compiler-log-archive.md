@@ -118850,3 +118850,45 @@ The check now does less work. CI, on glibc 8.13: `compile_instructions`
 `library_instructions` 64,308,237 -> 64,305,216, and
 `browser_compile_instructions` 413,004,985 -> 413,003,609. A call whose
 head is a parameter or a local now returns before the group table is asked.
+
+## 2026-12-15 — the nightly ratchet has been red since October, on two gates
+
+The nightly ratchet last passed on 2026-09-30, 74 runs ago. The entry for
+2026-12-14 said it had failed since 2026-12-09 because of the glibc move. That
+was wrong twice: the 8.13 rows were only a note ("UNPROVEN THIS RUN"), which
+never fails the run, and the run had been failing for two months before. Its
+baseline pass finds gates red before any mutation, and a red baseline gate
+fails the shard. `site_smoke` was red on every night sampled from 2026-10-08
+on, one in six; `book_check` was red on each of the three nights read for it
+(2026-10-14, 2026-12-03 and 2026-12-15).
+
+`site_smoke` has answered `cannot read docs/kanso-runtime.wasm: no such file`
+since 2026-10-06, when the playground moved onto runtime.c built for wasm32
+(82071b068). ci.yml's site job builds that blob in a step of its own. The
+ratchet's setup for the site rows, `with_blob`, built only `kanso.wasm`. It
+now builds the runtime too, with the wasm clang `toolchain.sh` already
+installs. Reproduced in a clean worktree of main: the old setup, then the
+gate, answers the same error; with the runtime built the gate prints `PASS`.
+
+`book_check` has named two sample panels MISMATCH every night, `suite_test`
+and `using`, under ch08 in October and under json now. Both run lib/json
+through links. The same gate passes in CI's book job and in this container,
+with the same clang 19 and lld 19 the ratchet box selects, and the gate
+printed only the names, so nothing in two months of logs says what differed.
+`book_check` now prints the first eight lines of each panel's diff under its
+MISMATCH line. The ratchet keeps a gate's last 24 lines, which leaves room
+for both. Watched with a wrapper that adds a line to one sample's output: the
+gate printed `3a4` and `> an extra line` under the panel's name.
+
+The cause turned up in a second worktree whose target directory was a link to
+the first's, which is how the ratchet lays its worktrees out. The json
+samples reach lib/json through links, and `book_check` makes them absolute
+in a scratch copy. The compiler treats a file as the standard library only
+under `KANSO_STD`, the lib/ two directories above its binary, or `./lib`
+(`in_shipped_library` in src/check/shadow.rs). From a scratch copy, with a
+binary built in another checkout, the links match none of them, so lib/json
+reads as a program's own code and may not name its builtins:
+"`builtin_built_text` is internal to the standard library". `book_check` now
+sets `KANSO_STD` to its own checkout's lib/. In that second worktree the gate
+named both panels MISMATCH without the line and printed `all outputs
+verified` with it.

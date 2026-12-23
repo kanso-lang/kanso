@@ -11,10 +11,10 @@ import { split:text_split } "std/text"
 # greedy and lazy quantifiers a matter of which order a node offers its
 # choices, and it is why lookahead is one line rather than a rewrite.
 #
-# Written in kanso rather than as a builtin on purpose. Three engines run this
-# library, and one source cannot disagree with itself; three implementations of
-# a matcher across runtime.c, wasm_rt.rs and eval.rs would be three chances to
-# drift and a differential to carry forever.
+# Written in kanso rather than as a builtin on purpose. Every engine runs this
+# library, and one source cannot disagree with itself; a matcher in the C
+# runtime and another in the interpreter would be two chances to drift and a
+# differential to carry forever.
 #
 # A parsed pattern. `seq` and `alt` hold lists so a long pattern is flat.
 type lit

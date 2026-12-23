@@ -661,6 +661,100 @@ fn expr_span(e: &ast::Expr) -> &diag::Span {
     }
 }
 
+/// What a file's imports brought it: which of their names are `pub`, and the
+/// bare names their surfaces hand over.
+#[derive(Clone, Copy)]
+struct Dependencies<'a> {
+    exports: &'a crate::hash::Map<String, bool>,
+    surfaced: &'a Surfaced,
+}
+
+/// Whether a file uses every import it wrote, and only the names each one
+/// offers. `written` is the import list to hold the file to where it is not
+/// the program's own, and `quals` the qualifiers its text already used.
+fn check_imports(
+    program: &mut ast::Program,
+    written: Option<&[ast::Import]>,
+    mut quals: crate::hash::Set<String>,
+    brought: Dependencies<'_>,
+    drop_unused: bool,
+    file: &str,
+    source: &str,
+) -> Result<(), String> {
+    let Dependencies { exports, surfaced } = brought;
+    mark_bare_quals(program, surfaced, &mut quals);
+    mark_reexport_quals(program, |name| exports.contains_key(name), &mut quals);
+    let mut diags = unused_imports(written.unwrap_or(&program.imports), &quals);
+    // After the import is credited and before the surface is judged: the door
+    // resolves to the owner's spelling, so crediting that owner would leave
+    // the import the caller wrote reading as unused, and asking whether
+    // `geo/order` is pub would ask it of a name nothing declares.
+    open_qualified_doors(program, surfaced, exports);
+    for decl in &program.fns {
+        private_uses(decl, exports, &mut diags);
+    }
+    foreign_destructures(program, &mut diags);
+    refuse(diags, drop_unused, file, source)
+}
+
+/// One file's rules, held against the names its dependencies declare. The
+/// merged checks come after, once the two programs are one: a rule about the
+/// order of a file never reaches across a module boundary.
+fn check_beside(
+    program: &mut ast::Program,
+    deps: &ast::Program,
+    drop_unused: bool,
+    file: &str,
+    source: &str,
+) -> Result<(), String> {
+    let extern_globals = check::declared_names(deps);
+    let shadowable: crate::hash::Set<String> = deps
+        .fns
+        .iter()
+        .filter(|d| d.synthetic)
+        .map(|d| d.name.clone())
+        .chain(deps.types.iter().filter(|t| t.synthetic).map(|t| t.name.clone()))
+        .collect();
+    let mut all_markers = check::marker_names(program);
+    all_markers.extend(check::marker_names(deps));
+    let mut all_type_names: crate::hash::Set<String> =
+        program.types.iter().map(|t| t.name.clone()).collect();
+    all_type_names.extend(deps.types.iter().map(|t| t.name.clone()));
+    let mut diags = check::resolve_markers(program, &all_markers);
+    diags.extend(check::check_typesets(program, &all_type_names, &Default::default()));
+    let mut travels = Vec::new();
+    diags.extend(check::check_file_shadow(
+        program,
+        &extern_globals,
+        check::Brought { bare: &shadowable, types: &deps.types },
+        &Default::default(),
+        &[],
+        &Default::default(),
+        &mut travels,
+    ));
+    refuse(diags, drop_unused, file, source)?;
+    rename_travels(program, &travels);
+    Ok(())
+}
+
+/// The complaints in the order of the file, or nothing to say. A prompt drops
+/// the ones about a name nobody used: its next line may use it.
+fn refuse(
+    mut diags: Vec<diag::Diagnostic>,
+    drop_unused: bool,
+    file: &str,
+    source: &str,
+) -> Result<(), String> {
+    if drop_unused {
+        diags.retain(|d| d.kind != "unused");
+    }
+    if diags.is_empty() {
+        return Ok(());
+    }
+    diags.sort_by_key(|d| (d.span.line, d.span.col));
+    Err(diag::render(&diags, file, source))
+}
+
 /// A qualified reference to a name its module did not mark pub, in a body or
 /// as the type an arm is written for.
 fn private_uses(

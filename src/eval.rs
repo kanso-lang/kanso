@@ -961,25 +961,8 @@ impl<'a> Interp<'a> {
         let mut env = env;
         for (index, stmt) in lead.iter().enumerate() {
             match stmt {
-                Stmt::Bind { pattern: Pattern::Var(name, _), expr }
-                    if self.demand.is_lazy_bind(&decl.name, decl.params.len(), index) =>
-                {
-                    self.thunk_stats.allocs.set(self.thunk_stats.allocs.get() + 1);
-                    let cell = Rc::new(RefCell::new(ThunkState::Pending {
-                        expr: expr.clone(),
-                        env: env.clone(),
-                        frame: frame.clone(),
-                    }));
-                    env = bind(env, name.clone(), Value::Thunk(cell));
-                }
                 Stmt::Bind { pattern, expr } => {
-                    let mut value = self.eval(expr, &env, &frame)?;
-                    if !matches!(pattern, Pattern::Var(..)) {
-                        value = self.force_thunk(value)?;
-                    }
-                    env = self
-                        .destructure(pattern, value, env, expr.span())
-                        .map_err(|e| placed(e, &frame))?;
+                    env = self.eval_bind(decl, index, pattern, expr, env, &frame)?;
                 }
                 Stmt::Expr(expr) => {
                     let _ = self.eval(expr, &env, &frame)?;
@@ -1051,25 +1034,7 @@ impl<'a> Interp<'a> {
             // effect only once forced, so the chain asks after forcing it.
             let piped_value = self.force_thunk(self.eval(&args[0], env, frame)?)?;
             if let Value::Desc(inner) = piped_value {
-                let mut body_args: Vec<Expr> = vec![Expr::Ident(
-                    Name::new("__piped"),
-                    *span,
-                    crate::ast::Resolution::default(),
-                )];
-                body_args.extend(args[1..].iter().cloned());
-                let closure = Value::Closure(Rc::new(ClosureData {
-                    params: vec![Name::new("__piped")],
-                    body: Expr::App {
-                        head: head.clone(),
-                        args: body_args,
-                        span: *span,
-                        piped: false,
-                    },
-                    env: env.clone(),
-                    frame: frame.clone(),
-                    deep: self.running.get(),
-                }));
-                return Ok(Flow::Done(Value::Desc(Rc::new(Desc::Bind(inner, closure)))));
+                return Ok(Flow::Done(self.piped_on(inner, head, args, *span, env, frame)));
             }
             let callee = self.eval(head, env, frame)?;
             let mut values = vec![piped_value];
@@ -1239,30 +1204,67 @@ impl<'a> Interp<'a> {
         let mut result = Value::NoneV;
         for (index, stmt) in body.iter().enumerate() {
             match stmt {
-                Stmt::Bind { pattern: Pattern::Var(name, _), expr }
-                    if self.demand.is_lazy_bind(&decl.name, decl.params.len(), index) =>
-                {
-                    self.thunk_stats.allocs.set(self.thunk_stats.allocs.get() + 1);
-                    let cell = Rc::new(RefCell::new(ThunkState::Pending {
-                        expr: expr.clone(),
-                        env: env.clone(),
-                        frame: frame.clone(),
-                    }));
-                    env = bind(env, name.clone(), Value::Thunk(cell));
-                }
                 Stmt::Bind { pattern, expr } => {
-                    let mut value = self.eval(expr, &env, frame)?;
-                    if !matches!(pattern, Pattern::Var(..)) {
-                        value = self.force_thunk(value)?;
-                    }
-                    env = self
-                        .destructure(pattern, value, env, expr.span())
-                        .map_err(|e| placed(e, frame))?;
+                    env = self.eval_bind(decl, index, pattern, expr, env, frame)?;
                 }
                 Stmt::Expr(expr) => result = self.eval(expr, &env, frame)?,
             }
         }
         Ok(result)
+    }
+
+    /// The effect that runs `inner` and hands what it yields to the rest of a
+    /// chain: `args[0]` was the effect, and the call takes its value there.
+    fn piped_on(
+        &self,
+        inner: Rc<Desc>,
+        head: &Expr,
+        args: &[Expr],
+        span: Span,
+        env: &Option<Rc<Env>>,
+        frame: &Frame,
+    ) -> Value {
+        let mut body_args: Vec<Expr> =
+            vec![Expr::Ident(Name::new("__piped"), span, crate::ast::Resolution::default())];
+        body_args.extend(args[1..].iter().cloned());
+        let closure = Value::Closure(Rc::new(ClosureData {
+            params: vec![Name::new("__piped")],
+            body: Expr::App { head: Box::new(head.clone()), args: body_args, span, piped: false },
+            env: env.clone(),
+            frame: frame.clone(),
+            deep: self.running.get(),
+        }));
+        Value::Desc(Rc::new(Desc::Bind(inner, closure)))
+    }
+
+    /// The scope after the binding at `index` of a body: a cell for one the
+    /// demand analysis defers, and otherwise the value its pattern takes apart.
+    #[inline(always)]
+    fn eval_bind(
+        &self,
+        decl: &FnDecl,
+        index: usize,
+        pattern: &Pattern,
+        expr: &Expr,
+        env: Option<Rc<Env>>,
+        frame: &Frame,
+    ) -> Result<Option<Rc<Env>>, RuntimeError> {
+        if let Pattern::Var(name, _) = pattern {
+            if self.demand.is_lazy_bind(&decl.name, decl.params.len(), index) {
+                self.thunk_stats.allocs.set(self.thunk_stats.allocs.get() + 1);
+                let cell = Rc::new(RefCell::new(ThunkState::Pending {
+                    expr: expr.clone(),
+                    env: env.clone(),
+                    frame: frame.clone(),
+                }));
+                return Ok(bind(env, name.clone(), Value::Thunk(cell)));
+            }
+        }
+        let mut value = self.eval(expr, &env, frame)?;
+        if !matches!(pattern, Pattern::Var(..)) {
+            value = self.force_thunk(value)?;
+        }
+        self.destructure(pattern, value, env, expr.span()).map_err(|e| placed(e, frame))
     }
 
     fn destructure(
@@ -1492,25 +1494,7 @@ impl<'a> Interp<'a> {
                 if *piped && !args.is_empty() {
                     let piped_value = self.force_thunk(self.eval(&args[0], env, frame)?)?;
                     if let Value::Desc(inner) = piped_value {
-                        let mut body_args: Vec<Expr> = vec![Expr::Ident(
-                            Name::new("__piped"),
-                            *span,
-                            crate::ast::Resolution::default(),
-                        )];
-                        body_args.extend(args[1..].iter().cloned());
-                        let closure = Value::Closure(Rc::new(ClosureData {
-                            params: vec![Name::new("__piped")],
-                            body: Expr::App {
-                                head: head.clone(),
-                                args: body_args,
-                                span: *span,
-                                piped: false,
-                            },
-                            env: env.clone(),
-                            frame: frame.clone(),
-                            deep: self.running.get(),
-                        }));
-                        return Ok(Value::Desc(Rc::new(Desc::Bind(inner, closure))));
+                        return Ok(self.piped_on(inner, head, args, *span, env, frame));
                     }
                     let callee = self.eval(head, env, frame)?;
                     let mut values = vec![piped_value];
@@ -2088,8 +2072,7 @@ impl<'a> Interp<'a> {
         let Some(i) = usize::try_from(i).ok().filter(|i| *i >= 1 && *i <= items.len()) else {
             return Ok(Value::NoneV);
         };
-        let alone = Rc::strong_count(&items) == 2;
-        if self.writes_in_place(span, frame) || (alone && self.moved_here(span, frame)) {
+        if self.written_here(&items, span, frame) {
             Self::written_in_place(&items)[i - 1] = value;
             return Ok(Value::List(items));
         }
@@ -2108,6 +2091,26 @@ impl<'a> Interp<'a> {
         // SAFETY: as `taken_in_place`. The `&mut` lives for one write, and no
         // other reference into the container is live across it.
         unsafe { &mut *(Rc::as_ptr(rc) as *mut T) }
+    }
+
+    /// Whether a write may land in the container it was handed: the site is
+    /// proven, or this argument and the binding it moves are its only holders.
+    fn written_here<T>(&self, held: &Rc<T>, span: Span, frame: &Frame) -> bool {
+        let alone = Rc::strong_count(held) == 2;
+        self.writes_in_place(span, frame) || (alone && self.moved_here(span, frame))
+    }
+
+    /// Whether a map may be written where it stands, by either proof. One that
+    /// may is about to change, so its remembered entries are forgotten here.
+    fn map_written_here(&self, entries: &Rc<Entries>, span: Span, frame: &Frame) -> bool {
+        let here = self.written_here(entries, span, frame);
+        if here {
+            let mut cache = self.entries_at.borrow_mut();
+            if matches!(&*cache, Some((m, _)) if std::ptr::eq(m.as_ptr(), Rc::as_ptr(entries))) {
+                *cache = None;
+            }
+        }
+        here
     }
 }
 

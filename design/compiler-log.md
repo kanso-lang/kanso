@@ -20,48 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-15 — the nightly ratchet has been red since October, on two gates
-
-The nightly ratchet last passed on 2026-09-30, 74 runs ago. The entry for
-2026-12-14 said it had failed since 2026-12-09 because of the glibc move. That
-was wrong twice: the 8.13 rows were only a note ("UNPROVEN THIS RUN"), which
-never fails the run, and the run had been failing for two months before. Its
-baseline pass finds gates red before any mutation, and a red baseline gate
-fails the shard. `site_smoke` was red on every night sampled from 2026-10-08
-on, one in six; `book_check` was red on each of the three nights read for it
-(2026-10-14, 2026-12-03 and 2026-12-15).
-
-`site_smoke` has answered `cannot read docs/kanso-runtime.wasm: no such file`
-since 2026-10-06, when the playground moved onto runtime.c built for wasm32
-(82071b068). ci.yml's site job builds that blob in a step of its own. The
-ratchet's setup for the site rows, `with_blob`, built only `kanso.wasm`. It
-now builds the runtime too, with the wasm clang `toolchain.sh` already
-installs. Reproduced in a clean worktree of main: the old setup, then the
-gate, answers the same error; with the runtime built the gate prints `PASS`.
-
-`book_check` has named two sample panels MISMATCH every night, `suite_test`
-and `using`, under ch08 in October and under json now. Both run lib/json
-through links. The same gate passes in CI's book job and in this container,
-with the same clang 19 and lld 19 the ratchet box selects, and the gate
-printed only the names, so nothing in two months of logs says what differed.
-`book_check` now prints the first eight lines of each panel's diff under its
-MISMATCH line. The ratchet keeps a gate's last 24 lines, which leaves room
-for both. Watched with a wrapper that adds a line to one sample's output: the
-gate printed `3a4` and `> an extra line` under the panel's name.
-
-The cause turned up in a second worktree whose target directory was a link to
-the first's, which is how the ratchet lays its worktrees out. The json
-samples reach lib/json through links, and `book_check` makes them absolute
-in a scratch copy. The compiler treats a file as the standard library only
-under `KANSO_STD`, the lib/ two directories above its binary, or `./lib`
-(`in_shipped_library` in src/check/shadow.rs). From a scratch copy, with a
-binary built in another checkout, the links match none of them, so lib/json
-reads as a program's own code and may not name its builtins:
-"`builtin_built_text` is internal to the standard library". `book_check` now
-sets `KANSO_STD` to its own checkout's lib/. In that second worktree the gate
-named both panels MISMATCH without the line and printed `all outputs
-verified` with it.
-
 ## 2026-12-15 — four mutations get their rows, and a script with no row is refused
 
 The weekly sweep found four scripts under `scripts/ratchet/mutations/` that no
@@ -1634,3 +1592,36 @@ the ones the program asked for. Nothing failed.
 so a call added later is covered. site_smoke asks for eight random bytes at the
 two-gibibyte line and looks at where they went. On main they went elsewhere.
 The new row is `high_calls`.
+
+## 2026-12-23 — four things written more than once, each now written once (#2614, #2615, #2616)
+
+The weekly sweep found the same code in several places, and this puts each in
+one. Nothing a program prints changes, and no output golden moves.
+
+- **The check of a file against its imports** had three copies in
+  `src/lib.rs`, one each for the entry, the prompt and a module. They are
+  `check_imports` and `check_beside` in `src/lib/imports.rs`. Only the prompt
+  differs, since a name nobody used may be used on its next line, and it says
+  so with an argument.
+- **The order of imports** was checked twice in `src/parser.rs`. It is
+  `out_of_order`.
+- **Starting a child process** was written for `run` and again for `start` in
+  `src/runtime/effects.c`. It is `k_start_child`. A `run` whose command does
+  not exist used to read both empty pipes before it said so, and now says so
+  first.
+- **The interpreter** made a deferred binding, and the closure behind a piped
+  effect, in two places each. They are `eval_bind` and `piped_on`. Whether a
+  write may land in the container it was handed was asked in five, and is
+  `written_here`.
+
+The mutation `a_shared_seed_copied_every_lap` counted those five copies, so it
+now breaks the one. The rest of the mutations that edit these files were run
+against them, and each still changes what it means to change.
+
+On one machine, `kanso check` of the compile corpus went from 26,430,862
+instructions to 26,428,319, and the interpreted corpus from 770,659,021 to
+770,852,098, a rise of 0.025 per cent. Forcing the new functions inline gave
+back 26,658 of the 193,077, which was too little to carry the attributes for.
+What the rest is made of was not isolated. The tab compiles the corpus in
+415,483,276 instructions, 11,994 fewer, and runs it in the same number. CI's
+rows go in the goldens when this branch reaches the front of its stack.

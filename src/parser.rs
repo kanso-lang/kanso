@@ -143,15 +143,7 @@ pub fn parse_entry(lexed: &Lexed) -> Result<Program, Vec<Diagnostic>> {
                 }
                 match parse_import(line, &[]) {
                     Ok(import) => {
-                        if let Some(prev) = imports.last() {
-                            if prev.path >= import.path {
-                                let msg = match prev.path == import.path {
-                                    true => format!("duplicate import \"{}\"", import.path),
-                                    false => "imports appear in alphabetical order".to_string(),
-                                };
-                                diags.push(Diagnostic::new("formatting", msg, import.span));
-                            }
-                        }
+                        diags.extend(out_of_order(&imports, &import));
                         imports.push(import);
                     }
                     Err(d) => diags.push(d),
@@ -284,15 +276,7 @@ pub fn parse(lexed: &Lexed) -> Result<Program, Vec<Diagnostic>> {
                                 head_span(line),
                             ));
                         }
-                        if let Some(prev) = imports.last() {
-                            if prev.path >= import.path {
-                                let msg = match prev.path == import.path {
-                                    true => format!("duplicate import \"{}\"", import.path),
-                                    false => "imports appear in alphabetical order".to_string(),
-                                };
-                                diags.push(Diagnostic::new("formatting", msg, import.span));
-                            }
-                        }
+                        diags.extend(out_of_order(&imports, &import));
                         imports.push(import);
                     }
                     Err(d) => diags.push(d),
@@ -330,6 +314,16 @@ pub fn parse(lexed: &Lexed) -> Result<Program, Vec<Diagnostic>> {
     } else {
         Err(diags)
     }
+}
+
+/// The complaint an import earns by where it stands among the ones before it.
+fn out_of_order(before: &[Import], import: &Import) -> Option<Diagnostic> {
+    let prev = before.last().filter(|prev| prev.path >= import.path)?;
+    let msg = match prev.path == import.path {
+        true => format!("duplicate import \"{}\"", import.path),
+        false => "imports appear in alphabetical order".to_string(),
+    };
+    Some(Diagnostic::new("formatting", msg, import.span))
 }
 
 /// `import "path"` — one string, nothing else, no body.
