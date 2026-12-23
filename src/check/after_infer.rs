@@ -16,6 +16,8 @@ struct AfterInfer<'a, 'r> {
     returns: &'r HashMap<(&'a str, usize), crate::infer::Set>,
     /// Where an outcome is known to arrive; see `Inference::arrivals`.
     arrivals: &'r crate::hash::Set<crate::infer::Arrival>,
+    /// The outcomes of the program's own among them, by name.
+    outcomes: Outcomes<'r>,
 }
 
 /// An effect handed to a position every arm throws away never happens.
@@ -487,6 +489,7 @@ fn none_exhaustive_at(
     diags: &mut Vec<Diagnostic>,
 ) {
     zero_divisor_at(e, tables, decl, owner, diags);
+    outcome_at(e, tables, decl, owner, diags);
     let arrives = |called: &str, at: Span, pos: usize| {
         let missing = crate::infer::Outcome::Missing;
         tables.arrivals.contains(&crate::infer::Arrival::new(decl, called, at, pos, missing))
@@ -642,6 +645,91 @@ fn zero_divisor_at(
     }
 }
 
+/// What `outcome_at` reads: the types nothing takes at each arrival.
+struct Outcomes<'r> {
+    untaken: &'r crate::hash::Map<crate::infer::Arrival, crate::infer::Set>,
+    named: &'r [u32],
+    types: &'r [TypeDecl],
+}
+
+impl Outcomes<'_> {
+    /// The outcomes nothing takes there, as a sentence lists them.
+    fn untaken(&self, at: crate::infer::Arrival) -> Option<String> {
+        let left = self.untaken.get(&at)?;
+        let names: Vec<String> = (self.named.iter().enumerate())
+            .filter(|(bit, _)| left >> (crate::infer::NAMED_FROM + *bit as u32) & 1 == 1)
+            .map(|(_, &ty)| format!("`{}`", self.types[ty as usize].name))
+            .collect();
+        match names.as_slice() {
+            [] => None,
+            [one] => Some(one.clone()),
+            [most @ .., last] => Some(format!("{} or {last}", most.join(", "))),
+        }
+    }
+}
+
+/// An outcome of the program's own handed to something with no arm for it: a
+/// type some declaration answers beside another kind of value, as
+/// `os/read_file` answers a string or a `file_not_found`. The same question
+/// as the two above. A bare name does take one, so a declaration that only
+/// stores a value or hands it on is not asked for an arm; one that computes
+/// on it is (`outcomes::Refusals`).
+fn outcome_at(
+    e: &Expr,
+    tables: &AfterInfer,
+    decl: u32,
+    owner: &str,
+    diags: &mut Vec<Diagnostic>,
+) {
+    let untaken = |called: &str, at: Span, pos: usize| {
+        let named = crate::infer::Outcome::Named;
+        tables.outcomes.untaken(crate::infer::Arrival::new(decl, called, at, pos, named))
+    };
+    let mut refuse =
+        |message: String, at: Span| diags.push(Diagnostic::new("exhaustive", message, at));
+    match e {
+        Expr::BinOp { op, lhs, rhs, span } => {
+            for (pos, side) in [lhs, rhs].into_iter().enumerate() {
+                if let Some(what) = untaken(op, *span, pos) {
+                    refuse(
+                        format!(
+                            "this can be a {what} and `{op}` does not take one — resolve it here"
+                        ),
+                        side.span(),
+                    );
+                }
+            }
+        }
+        Expr::Field { base, name, span } => {
+            if let Some(what) = untaken(name, *span, 0) {
+                refuse(
+                    format!("this can be a {what}, which has no field `{name}` — resolve it here"),
+                    base.span(),
+                );
+            }
+        }
+        Expr::App { head, args, .. } => {
+            let Expr::Ident(name, at, _) = head.as_ref() else { return };
+            for (pos, arg) in args.iter().enumerate() {
+                let Some(what) = untaken(name, *at, pos) else { continue };
+                let message = if let Some(field) = crate::ast::getter_field(name) {
+                    format!("this can be a {what}, which has no field `{field}` — resolve it here")
+                } else if tables.groups.contains_key(&(name.as_str(), args.len())) {
+                    format!(
+                        "this can be a {what} and `{name}` has no arm for it — resolve it here, \
+                         or give `{name}` an arm that takes one (in {})",
+                        short_owner(owner)
+                    )
+                } else {
+                    format!("this can be a {what} and `{name}` does not take one — resolve it here")
+                };
+                refuse(message, arg.span());
+            }
+        }
+        _ => {}
+    }
+}
+
 /// The three questions inference makes answerable, asked on ONE descent.
 ///
 /// Each used to walk the whole program for itself, over the same declarations,
@@ -730,7 +818,12 @@ fn check_after_infer<'p>(
         group.restricted &= !bare;
         group.thrown &= wild & !(1u64 << 63);
     }
-    let tables = AfterInfer { groups: &groups, returns, arrivals: &inference.arrivals };
+    let outcomes = Outcomes {
+        untaken: &inference.untaken,
+        named: &inference.named,
+        types: &program.types,
+    };
+    let tables = AfterInfer { groups: &groups, returns, arrivals: &inference.arrivals, outcomes };
     // a failure is a box too, since `err` makes one (#2087)
     let values = TOP & !FAIL & !THUNK & !DESC;
     let boxed = |s: Set| s & (DESC | FAIL) != 0 && s & values == 0;

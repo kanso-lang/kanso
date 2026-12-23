@@ -25,6 +25,7 @@ pub mod lexer;
 pub mod linear;
 pub mod lsp;
 pub mod name;
+pub mod outcomes;
 pub mod parser;
 pub mod provenance;
 pub mod read_at;
