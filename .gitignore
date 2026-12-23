@@ -84,6 +84,7 @@ indexbench.ll
 /counters_read.txt
 /livebench
 /runbench
+/runbench_dev
 run_counters.txt
 
 # The playground's engine. Every job and every spec that runs it builds it
