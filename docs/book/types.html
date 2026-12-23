@@ -153,7 +153,7 @@ back where we started: ada</code></pre>
 
 <h2>the only switch</h2>
 
-<p>kanso has no <code>match</code>, no <code>instanceof</code>, no tag test, no narrowing syntax. a value may be one of several types—an <code>int</code> or a <code>string</code>, a result or an <code>err</code>—and the <em>only</em> way to take that apart is to define overloads and let dispatch choose. the conditional you would have written lives in the function head instead. write the same name several times, each with a different pattern, and each call goes to the arm that fits its argument:</p>
+<p>kanso has no <code>match</code>, no <code>instanceof</code>, no tag test, no narrowing syntax. a value may be one of several types—an <code>int</code> or a <code>string</code>, a result or a reason there is none—and the <em>only</em> way to take that apart is to define overloads and let dispatch choose. the conditional you would have written lives in the function head instead. write the same name several times, each with a different pattern, and each call goes to the arm that fits its argument:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">describe.kso</div>
@@ -493,7 +493,7 @@ mugi left</code></pre>
 </div>
 </div>
 
-<p>you can now model a domain the kanso way: each kind of thing is a record or a marker, a field that admits absence or variety is a typeset, and every "what kind is this?" is answered by an overload group rather than a conditional. you have seen construction and its two inverses, dispatch on literals, types, and markers, the specificity ladder with its rules on arm order and ambiguity, and the single rule that decides when to reach for <code>if</code> and when to reach for another arm. chapter 04 takes the one type we have kept offstage—<code>err</code>—and shows how the same dispatch machinery makes failure a value that handles itself.</p>
+<p>you can now model a domain the kanso way: each kind of thing is a record or a marker, a field that admits absence or variety is a typeset, and every "what kind is this?" is answered by an overload group rather than a conditional. you have seen construction and its two inverses, dispatch on literals, types, and markers, the specificity ladder with its rules on arm order and ambiguity, and the single rule that decides when to reach for <code>if</code> and when to reach for another arm. chapter 04 uses the same machinery for what goes wrong, and shows how the compiler checks that every case has an arm.</p>
 
 <h2>exercises</h2>
 

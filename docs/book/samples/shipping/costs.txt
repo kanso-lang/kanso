@@ -1,1 +1,3 @@
-tea.txt 
+tea.txt allocs=332
+tea10.txt allocs=1040
+tea100.txt allocs=13257

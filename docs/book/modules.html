@@ -21,23 +21,35 @@ extra_css: /book/book.css
 
 <div class="code-panel">
   <div class="code-panel-title">teahouse/teahouse/menu.kso</div>
-  <pre><code><span class="k">fn</span> <span class="f">base_price</span> <span class="s">"dango"</span>
+  <pre><code><span class="k">pub</span> <span class="k">type</span> unlisted
+  <span class="f">item</span>
+
+<span class="k">fn</span> <span class="f">base_price</span> <span class="s">"dango"</span>
   <span class="n">350</span>
 
 <span class="k">fn</span> <span class="f">base_price</span> <span class="s">"taiyaki"</span>
   <span class="n">500</span>
 
 <span class="k">fn</span> <span class="f">base_price</span> item
-  <span class="f">err</span> <span class="s">"we do not serve <span class="i">{item}</span>"</span></code></pre>
+  <span class="f">unlisted</span> item</code></pre>
 </div>
 
 <div class="code-panel">
   <div class="code-panel-title">teahouse/teahouse/service.kso</div>
-  <pre><code><span class="k">pub</span> <span class="k">fn</span> <span class="f">describe</span> n
-  <span class="s">"<span class="i">{n}</span> yen, service included"</span>
+  <pre><code><span class="k">pub</span> <span class="k">fn</span> <span class="f">describe</span> (<span class="f">unlisted</span> item)
+  <span class="s">"gomen: we do not serve <span class="i">{item}</span>"</span>
+
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">describe</span> yen
+  <span class="s">"<span class="i">{yen}</span> yen, service included"</span>
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">price</span> item
-  <span class="f">base_price</span> item <span class="o">+</span> <span class="n">50</span></code></pre>
+  <span class="f">with_service</span> (<span class="f">base_price</span> item)
+
+<span class="k">fn</span> <span class="f">with_service</span> miss:unlisted
+  <span class="f">miss</span>
+
+<span class="k">fn</span> <span class="f">with_service</span> yen
+  yen <span class="o">+</span> <span class="n">50</span></code></pre>
 </div>
 
 <p><code>price</code> calls <code>base_price</code>, which lives in the other file, and neither file imports anything. the entry is the only file that names the module:</p>
@@ -47,8 +59,8 @@ extra_css: /book/book.css
   <pre><code><span class="k">import</span> <span class="s">"./teahouse"</span>
 
 dango <span class="o">=</span> <span class="f">price</span> <span class="s">"dango"</span>
-pocky <span class="o">=</span> <span class="f">price</span> <span class="s">"pocky"</span> <span class="o">.?</span> (e <span class="o">-&gt;</span> <span class="s">"gomen: <span class="i">{e.reason}</span>"</span>)
-<span class="f">dango</span> <span class="o">.&gt;</span> <span class="f">describe</span> <span class="o">.&gt;</span> <span class="f">print</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> pocky)</code></pre>
+pocky <span class="o">=</span> <span class="f">price</span> <span class="s">"pocky"</span>
+<span class="f">print</span> (<span class="f">describe</span> dango) <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">describe</span> pocky))</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run teahouse</div>
     <pre><code>400 yen, service included
@@ -56,9 +68,9 @@ gomen: we do not serve pocky</code></pre>
   </div>
 </div>
 
-<p>point the toolchain at the directory and it finds the entry. <code>import "./teahouse"</code> brings in the module's <code>pub</code> names, and <code>main.kso</code> calls them bare, as <code>price</code> and <code>describe</code>. three earlier chapters meet in these files. string-literal dispatch is the menu. an <code>err</code> is the missing item, and it passes the <code>+ 50</code> in <code>price</code> without running it (chapter 04). the entry rescues it with <code>.?</code>, which it may do because the err was born in another module, and the callback reads the failure's <code>reason</code>. <code>describe</code> has no arm for an err, so the dango total reaches it through <code>.&gt;</code>, which hands on a value and steps past a failure.</p>
+<p>point the toolchain at the directory and it finds the entry. <code>import "./teahouse"</code> brings in the module's <code>pub</code> names, and <code>main.kso</code> calls them bare, as <code>price</code> and <code>describe</code>. earlier chapters meet in these files. string-literal dispatch is the menu. a dish that is not on it is an <code>unlisted</code> (chapter 04), and <code>with_service</code> hands that back with nothing added to it, so <code>price</code> answers a number or an <code>unlisted</code>. <code>describe</code> has an arm for each.</p>
 
-<p>an entry file holds statements and nothing else. the definitions live in the module, and the compiler refuses a <code>fn</code> or a <code>type</code> in an entry. that is why the rescue's callback is a lambda: a named function would have to be declared in a library file. a single file that holds both, as most of the earlier chapters' samples do, is a play file, run with <code>kanso play</code>; it is the scratch-pad form, and it may import only the standard library.</p>
+<p>an entry file holds statements and nothing else. the definitions live in the module, and the compiler refuses a <code>fn</code> or a <code>type</code> in an entry. a single file that holds both, as most of the earlier chapters' samples do, is a play file, run with <code>kanso play</code>; it is the scratch-pad form, and it may import only the standard library.</p>
 
 <h2>one namespace, many files</h2>
 
@@ -122,23 +134,21 @@ service <span class="o">=</span> <span class="n">50</span></code></pre>
 
 <div class="code-panel">
   <div class="code-panel-title">teahouse/teahouse/service_test.kso</div>
-  <pre><code><span class="k">import</span> <span class="s">"std/testing"</span>
-
-test_dango_price <span class="o">=</span> <span class="f">price</span> <span class="s">"dango"</span> <span class="o">==</span> <span class="n">400</span>
+  <pre><code>test_dango_price <span class="o">=</span> <span class="f">price</span> <span class="s">"dango"</span> <span class="o">==</span> <span class="n">400</span>
 
 test_describe <span class="o">=</span> <span class="f">describe</span> <span class="n">400</span> <span class="o">==</span> <span class="s">"400 yen, service included"</span>
 
-test_unknown_item_fails <span class="o">=</span> <span class="f">testing/failed?</span> (<span class="f">price</span> <span class="s">"pocky"</span>)</code></pre>
+test_unlisted <span class="o">=</span> <span class="f">describe</span> (<span class="f">price</span> <span class="s">"pocky"</span>) <span class="o">==</span> <span class="s">"gomen: we do not serve pocky"</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso test teahouse</div>
     <pre><code>test_dango_price ... ok
 test_describe ... ok
-test_unknown_item_fails ... ok
+test_unlisted ... ok
 3 passed, 0 failed</code></pre>
   </div>
 </div>
 
-<p>a test is a boolean constant. the runner evaluates each <code>test_</code> name and reports what came back. <code>test_dango_price</code> is the comparison <code>price "dango" == 400</code>, and nothing else is needed to write it. <code>test_unknown_item_fails</code> needs one helper from <code>std/testing</code>, because a failure is a box and <code>==</code> reads only values (chapter 04). <code>testing/failed?</code> rescues the box and answers whether there was a failure in it, which it may do because the failure comes from the module under test.</p>
+<p>a test is a boolean constant. the runner evaluates each <code>test_</code> name and reports what came back. <code>test_dango_price</code> is the comparison <code>price "dango" == 400</code>, and nothing else is needed to write it. what goes wrong is tested the same way as what goes right, because it is a value too: <code>test_unlisted</code> compares what <code>describe</code> says about a dish that is not on the menu.</p>
 
 <p>a test file beside a <code>main.kso</code> tests the program. it is compiled with what the entry imports, so it calls <code>price</code> as the entry does, with no import line of its own. it also reads the names the entry binds: after <code>total = price "dango"</code> in <code>main.kso</code>, a test can say <code>total == 400</code>. nothing the entry performs is run. a module's own tests stay inside the module. a test beside the entry is for what the modules do together.</p>
 

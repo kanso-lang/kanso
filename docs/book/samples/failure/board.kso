@@ -1,0 +1,19 @@
+type unlisted
+  dish
+
+fn price "soup"
+  450
+
+fn price "tea"
+  300
+
+fn price dish
+  unlisted dish
+
+fn label (unlisted dish)
+  "{dish} is not on the board"
+
+fn label cents
+  "{cents + cents / 10} cents with tax"
+
+print (label (price "soup")) .> (_ -> print (label (price "flan")))

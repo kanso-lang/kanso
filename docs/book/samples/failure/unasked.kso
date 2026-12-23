@@ -1,16 +1,16 @@
-board = { "soup":450 }
-soup = price board "soup"
-flan = price board "flan"
-print (label "soup" soup) .> (_ -> print (label "flan" flan))
+type unlisted
+  dish
 
-fn price menu dish
-  listed menu[dish] dish
+fn price "soup"
+  450
 
-fn listed none dish
-  err "{dish} is not on the board"
+fn price "tea"
+  300
 
-fn listed cents _
-  cents
+fn price dish
+  unlisted dish
 
-fn label dish cents
-  "{dish}: {cents} cents"
+fn with_tax cents
+  cents + cents / 10
+
+print "{with_tax (price "flan")} cents"

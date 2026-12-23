@@ -1,4 +1,4 @@
-soup: 450 cents
-error[endpoint]: unhandled err reached the executor: "flan is not on the board"
-  born in listed at unasked.kso:10
-  passed through label
+error[exhaustive]: this can be a `unlisted` and `with_tax` has no arm for it — resolve it here, or give `with_tax` a `_:unlisted` arm (in unasked.kso)
+  --> unasked.kso:16:19
+  16 | print "{with_tax (price "flan")} cents"
+                         ^

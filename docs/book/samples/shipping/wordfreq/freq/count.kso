@@ -8,8 +8,8 @@ pub type ranked
 
 # The words of a text, lowercased, in the order they appear.
 pub fn words text
-  regexp/split (regexp/to_pattern "[^a-z']+") (text/lowercase text)
-    .> (parts -> list/to_list (list/reject parts (w -> w == "")))
+  parts = regexp/split (regexp/to_pattern "[^a-z']+") (text/lowercase text)
+  list/to_list (list/reject parts (w -> w == ""))
 
 # The n most common words, the most common first. A map's entries come in
 # key order and sort_by keeps ties in the order they arrived, so words with

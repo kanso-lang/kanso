@@ -1,0 +1,3 @@
+42
+error[runtime]: `*` is not defined for these values
+  failed in doubled at bug.kso:5

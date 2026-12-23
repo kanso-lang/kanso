@@ -144,6 +144,26 @@ for out in docs/book/samples/*/*.out; do
     fail=1
   fi
 done
+# The shipping chapter's own cost golden, held the way the chapter tells a
+# reader to hold theirs, and the panel that shows it. No panel's title runs
+# costs.sh, and costs.txt once sat for a day holding half a line.
+costs=$(mktemp -d)
+cp -R docs/book/samples/shipping/. "$costs/"
+mkdir "$costs/bin"
+ln -s "$KANSO" "$costs/bin/kanso"
+(cd "$costs" && PATH="$costs/bin:$PATH" sh costs.sh > costs.now) || true
+if [ -n "$BOOK_WRITE" ]; then
+  cp "$costs/costs.now" docs/book/samples/shipping/costs.txt
+elif ! diff docs/book/samples/shipping/costs.txt "$costs/costs.now"; then
+  echo "MISMATCH: docs/book/samples/shipping/costs.txt"
+  fail=1
+fi
+while read -r line; do
+  grep -q "$line" docs/book/shipping.html && continue
+  echo "PANEL: docs/book/shipping.html does not show costs.txt's \`$line\`"
+  fail=1
+done < docs/book/samples/shipping/costs.txt
+rm -rf "$costs"
 # A panel's title is the command a reader will type, so it has to be the
 # command this harness ran. For years it was not: files with definitions ran
 # under `play` while their panels said `kanso run`, and a reader typing the
@@ -152,7 +172,7 @@ done
 # another way (#2204: `play --plan`; #2205: named groups, constants and
 # siblings in play files).
 waiting=" appb/timing.kso effects/count.kso flow/concurrency.kso "
-waiting="$waiting flow/accumulate.kso flow/dice.kso "
+waiting="$waiting flow/dice.kso "
 waiting="$waiting flow/join.kso modules/shop.kso json/escapes.kso "
 titles=$(for page in docs/book/*.html; do
   ch=$(basename "$page" .html)

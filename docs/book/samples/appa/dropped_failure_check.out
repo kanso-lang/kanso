@@ -1,0 +1,4 @@
+error[exhaustive]: this can be a `os/unwritable`, and `_` drops it — hand it to a function with an arm for it
+  --> dropped_failure_check.kso:3:36
+   3 | os/write_file "bill.txt" "350" .> (_ -> print "saved")
+                                          ^

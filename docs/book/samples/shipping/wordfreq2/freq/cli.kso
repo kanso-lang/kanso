@@ -11,7 +11,7 @@ fn start (bad_usage reason)
   io/write_err "wordfreq: {reason}\n{usage}\n" .> (_ -> os/exit 2)
 
 fn start (options none n)
-  io/stdin .> (text -> report n text)
+  io/stdin .> (got -> opened n got)
 
 fn start (options path n)
   os/read_file path .> (got -> opened n got)

@@ -1,2 +1,4 @@
-error[endpoint]: unhandled err reached the entry: "many is not a whole number"
-  born in whole at ratio.kso:7
+error[exhaustive]: this can be a none and `*` does not take one — resolve it here
+  --> ratio.kso:4:18
+   4 | print "doubled: {ratio * 2}"
+                        ^

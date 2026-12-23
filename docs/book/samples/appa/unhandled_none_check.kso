@@ -1,0 +1,2 @@
+menu = { "dango":350 }
+print "{menu["dango"] + 50}"

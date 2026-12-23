@@ -1,0 +1,22 @@
+type no_people
+
+fn share_of _ 0
+  no_people
+
+fn share_of cents people
+  cents / people
+
+fn with_tip no_people
+  no_people
+
+fn with_tip share
+  share + share / 10
+
+fn receipt no_people
+  "no one to share the bill with"
+
+fn receipt cents
+  "each pays {cents}"
+
+print (receipt (with_tip (share_of 1200 4)))
+  .> (_ -> print (receipt (with_tip (share_of 1200 0))))

@@ -1,11 +1,15 @@
+type no_people
+
 fn share _ 0
-  err "no one to share with"
+  no_people
 
 fn share yen people
   yen / people
 
-fn with_tip yen
-  yen + yen / 10
+fn told no_people
+  "no one to share with"
 
-print "{with_tip (share 1200 3)}"
-  .> (_ -> share 1200 0 .> with_tip .> (y -> print "{y}"))
+fn told yen
+  "{yen + yen / 10} yen each"
+
+print (told (share 1200 3)) .> (_ -> print (told (share 1200 0)))

@@ -1,5 +1,14 @@
-pub fn describe n
-  "{n} yen, service included"
+pub fn describe (unlisted item)
+  "gomen: we do not serve {item}"
+
+pub fn describe yen
+  "{yen} yen, service included"
 
 pub fn price item
-  base_price item + 50
+  with_service (base_price item)
+
+fn with_service miss:unlisted
+  miss
+
+fn with_service yen
+  yen + 50

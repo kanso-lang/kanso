@@ -1,5 +1,13 @@
-pub play = prepare .> (_ -> print "serving")
+import "std/io"
+import "std/os"
 
 prepare =
-  err "the steep went cold"
-  err "the cups cracked"
+  os/read_file "steep.txt" .> poured
+  os/read_file "cups.txt" .> poured
+prepare .> (_ -> print "serving")
+
+fn poured f:os/failure
+  io/write_err "{f}\n"
+
+fn poured text
+  print "poured {text}"

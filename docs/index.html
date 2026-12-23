@@ -125,7 +125,7 @@ description: "kanso (簡素): a pure language where effects are values, failure 
       <div class="feature">
         <span class="feature-num">02</span>
         <h3>failure is a value</h3>
-        <p>no exceptions, no panics—and no ok/some wrappers either. success is the bare value. an outcome the caller handles is an ordinary value, <code>none</code> or a marker, and a failure is an <code>err</code> that rides past every function to the endpoint, which reports where it was born and everywhere it passed.</p>
+        <p>there are no exceptions, and no ok/some wrappers either. a function that can go wrong answers <code>none</code>, or a value of a type you name for it, and the caller takes it with an arm. where an arm is missing, the program does not compile, and the message says which function needs one.</p>
       </div>
       <div class="feature">
         <span class="feature-num">03</span>

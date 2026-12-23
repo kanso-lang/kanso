@@ -1,3 +1,0 @@
-import "./kitchen"
-
-print (kitchen/served "go") .> (_ -> print (kitchen/mine "go"))

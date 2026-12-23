@@ -238,26 +238,29 @@ not on the menu</code></pre>
 
 <h2>12 · failure</h2>
 
-<p><code>err</code> makes a failure. a failure passes every function it reaches without running it, until it reaches the top of the program, which reports it with where it was born. <code>.&gt;</code> runs its step on a value and steps past a failure.</p>
+<p>a function that can go wrong answers a value that says so, of a type you name. the caller takes it with an arm. leave the arm out and the program does not compile.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">failure.kso</div>
-  <pre><code><span class="k">fn</span> <span class="f">share</span> _ <span class="n">0</span>
-  <span class="f">err</span> <span class="s">"no one to share with"</span>
+  <pre><code><span class="k">type</span> no_people
+
+<span class="k">fn</span> <span class="f">share</span> _ <span class="n">0</span>
+  <span class="f">no_people</span>
 
 <span class="k">fn</span> <span class="f">share</span> yen people
   yen <span class="o">/</span> people
 
-<span class="k">fn</span> <span class="f">with_tip</span> yen
-  yen <span class="o">+</span> yen <span class="o">/</span> <span class="n">10</span>
+<span class="k">fn</span> <span class="f">told</span> no_people
+  <span class="s">"no one to share with"</span>
 
-<span class="f">print</span> <span class="s">"<span class="i">{with_tip (share 1200 3)}</span>"</span>
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">share</span> <span class="n">1200</span> <span class="n">0</span> <span class="o">.&gt;</span> <span class="f">with_tip</span> <span class="o">.&gt;</span> (y <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"<span class="i">{y}</span>"</span>))</code></pre>
+<span class="k">fn</span> <span class="f">told</span> yen
+  <span class="s">"<span class="i">{yen + yen / 10}</span> yen each"</span>
+
+<span class="f">print</span> (<span class="f">told</span> (<span class="f">share</span> <span class="n">1200</span> <span class="n">3</span>)) <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">told</span> (<span class="f">share</span> <span class="n">1200</span> <span class="n">0</span>)))</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play failure.kso</div>
-    <pre><code>440
-<span class="k">error[endpoint]</span>: unhandled err reached the executor: "no one to share with"
-  born in share at failure.kso:2</code></pre>
+    <pre><code>440 yen each
+no one to share with</code></pre>
   </div>
 </div>
 

@@ -1,0 +1,8 @@
+fn doubled none
+  0
+
+fn doubled n
+  n * 2
+
+sizes = [21 "many"]
+print "{doubled sizes[1]}" .> (_ -> print "{doubled sizes[2]}")

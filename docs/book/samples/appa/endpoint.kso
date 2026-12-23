@@ -1,3 +1,0 @@
-import "std/regexp"
-
-regexp/split (regexp/to_pattern "(") "a pot of tea" .> (words -> print "{length words}")

@@ -1,0 +1,34 @@
+import "std/text"
+
+type malformed
+  text
+
+type out_of_range
+  n
+
+type refused malformed out_of_range
+
+fn volume word
+  checked (text/to_int word) word
+
+fn checked none word
+  malformed word
+
+fn checked n _
+  within n (n >= 0 and n <= 11)
+
+fn within n true
+  n
+
+fn within n false
+  out_of_range n
+
+fn show _:refused
+  "a volume is a number from 0 to 11"
+
+fn show n
+  "volume {n}"
+
+print (show (volume "7"))
+  .> (_ -> print (show (volume "loud")))
+  .> (_ -> print (show (volume "40")))

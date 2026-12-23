@@ -7,7 +7,7 @@
     - { num: "01", slug: "hello", title: "hello, kanso", blurb: "the toolchain, the first program, and a compile error worth meeting" }
     - { num: "02", slug: "values", title: "values and bindings", blurb: "every value form, arbitrary-precision ints, widening, and the rebind rule" }
     - { num: "03", slug: "types", title: "types and dispatch", blurb: "overloads, typesets, markers, destructuring—the only branch you get" }
-    - { num: "04", slug: "failure", title: "failure is a value", blurb: "err, none, the railway, and the taxonomy of things going wrong" }
+    - { num: "04", slug: "failure", title: "failure is a value", blurb: "none, types for what went wrong, and the arm the compiler asks for" }
     - { num: "05", slug: "effects", title: "effects are io", blurb: "programs that describe their side effects and tests that need no mocks" }
     - { num: "06", slug: "flow", title: "flow and concurrency", blurb: "groups, binds, and green threads—dependence declared, order earned" }
     - { num: "07", slug: "modules", title: "modules and tests", blurb: "a directory is a module, tests are constants, and an import enrolls a module's names" }

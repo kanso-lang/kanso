@@ -1,6 +1,6 @@
 ---
 layout: book
-description: "the decisions kanso leaves to you, each stated once with the chapter that argues for it: if or an arm, none or a marker or err, where the i/o goes, what waits for what, a recipe or a list, what a module shows, how a project is laid out, and how to measure."
+description: "the decisions kanso leaves to you, each stated once with the chapter that argues for it: if or an arm, none or a type of your own, where the i/o goes, what waits for what, a recipe or a list, what a module shows, how a project is laid out, and how to measure."
 extra_css: /book/book.css
 ---
 <h1>idioms</h1>
@@ -11,9 +11,9 @@ extra_css: /book/book.css
 
 <p>when the question is which kind of value you have, write one arm per kind. a new kind is then a new arm beside its siblings, and no other code changes. when the question is about one value's content, such as whether a number is negative, use <code>if</code>. there is no <code>else if</code>. a third case is a nested <code>if</code>, or more often a sign that the question was about shape after all. <a href="types.html">chapter 03</a> makes the case in "if is for content, dispatch is for shape".</p>
 
-<h2>none for a question, a marker for a verdict, err for a refusal</h2>
+<h2>none for a miss, a type for a reason</h2>
 
-<p>a function that may not find what it was asked for answers <code>none</code>, and the caller handles it with an arm. a function that reaches an answer its caller will act on, such as "this is not a flag", returns a marker type named for that answer. a function that cannot do its job, and will not hand the problem to its caller, makes an <code>err</code> with a reason. use <code>err</code> last: only a caller in another module can rescue it, and the report a user reads names your function, so write the reason for them. <a href="failure.html">chapter 04</a> covers all three in "none is for asking" and "designing the sad path".</p>
+<p>a function that may not find what it was asked for answers <code>none</code>, and the caller handles it with an arm. when the caller will want to know why, or there is more than one way to miss, declare a type that says it and answer a value of that. a type with no fields is enough for "this is not a flag"; give it fields for whatever a message will need. a typeset names the group when callers will treat several alike. a command that has nothing left to do writes a message and calls <code>os/exit</code>, in the file that is the program and nowhere else. <a href="failure.html">chapter 04</a> covers these in "name what went wrong" and "when there is nothing left to do".</p>
 
 <h2>keep the decisions pure and the i/o at the edge</h2>
 

@@ -1,198 +1,55 @@
 ---
 layout: book
-description: "err and none, the propagation railway and its traces, strict access versus at, designing the sad path, and which failures are worth trying again."
+description: "none and the types you name, arms that take what went wrong, what the compiler refuses, and what a program does when it cannot go on."
 extra_css: /book/book.css
 ---
 <h1>failure is a value</h1>
 
-<p>kanso has no exceptions and no panics, and no wrapper types such as <code>Ok</code> and <code>Some</code> to unwrap. a success is the bare value. an absence is <code>none</code>, an ordinary value. a failure is an <code>err</code>, which is born in a box: it passes every function it reaches until a rescue in another module takes it out, or it reaches the top of the program and is reported. this chapter is mostly about choosing between the two. <code>none</code> is the outcome a caller handles. an <code>err</code> is the failure nobody in the module that raised it may handle, and that rule is what keeps a program's error handling small.</p>
+<p>kanso has no exceptions, and no wrapper types such as <code>Ok</code> and <code>Some</code> to unwrap. a function that can go wrong answers an ordinary value when it does: <code>none</code> when there was nothing there, or a value of a type somebody named for the occasion. chapter 03 taught you to write an arm for each kind of value, and an arm is how you handle these too. what the compiler adds is a check. a program that lets one of them reach code with no arm for it does not compile.</p>
 
-<p>start by breaking something:</p>
+<p>start by leaving one out:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">ratio.kso</div>
   <pre><code><span class="k">import</span> <span class="s">"std/text"</span>
 
-<span class="k">fn</span> <span class="f">ratio_of</span> word
-  <span class="f">whole</span> (<span class="f">text/to_int</span> word) word
-
-<span class="k">fn</span> <span class="f">whole</span> none word
-  <span class="f">err</span> <span class="s">"<span class="i">{word}</span> is not a whole number"</span>
-
-<span class="k">fn</span> <span class="f">whole</span> n _
-  <span class="f">n</span>
-
-<span class="f">print</span> <span class="s">"ratio: <span class="i">{ratio_of </span>"</span>many<span class="s">"}"</span></code></pre>
+ratio <span class="o">=</span> <span class="f">text/to_int</span> <span class="s">"many"</span>
+<span class="f">print</span> <span class="s">"doubled: <span class="i">{ratio * 2}</span>"</span></code></pre>
   <div class="code-output">
-    <div class="code-panel-title">kanso play ratio.kso</div>
-    <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the entry: "many is not a whole number"
-  born in whole at ratio.kso:7</code></pre>
+    <div class="code-panel-title">kanso run ratio.kso</div>
+    <pre><code><span class="k">error[exhaustive]</span>: this can be a none and `*` does not take one — resolve it here
+<span class="c">  --&gt; ratio.kso:4:18</span>
+   4 | print "doubled: {ratio * 2}"
+                        <span class="k">^</span></code></pre>
   </div>
 </div>
 
-<p>the program did not crash. <code>ratio_of</code> could not read "many" as a number, so <code>whole</code> answered a failure with <code>err</code>. the failure went past the <code>print</code> without running it and reached the top of the program, where the endpoint rule applies: an <code>err</code> that reaches the top of the program is reported as an error. nothing was thrown and no stack was unwound. the second line of the report is carried by the err itself: its birthplace, the function and line that made it.</p>
-
-<p>the conversion itself did not fail. <code>text/to_int</code> answers <code>none</code> for text that is not a number, and <code>ratio.kso</code> chose to make a failure of it. a program can print what it got instead:</p>
+<p><code>text/to_int</code> answers a number, or <code>none</code> for text that is not one. <code>*</code> takes numbers. the program never says what should happen when the word is no number, so the compiler asks, and it names the place where the answer is needed. the fix is a function with two arms:</p>
 
 <div class="code-panel">
-  <div class="code-panel-title">asked.kso</div>
+  <div class="code-panel-title">doubled.kso</div>
   <pre><code><span class="k">import</span> <span class="s">"std/text"</span>
 
-word <span class="o">=</span> <span class="f">text/trim</span> <span class="s">" many "</span>
-ratio <span class="o">=</span> <span class="f">text/to_int</span> word
-<span class="f">print</span> <span class="s">"ratio: <span class="i">{ratio}</span>"</span></code></pre>
+<span class="k">fn</span> <span class="f">doubled</span> none
+  <span class="s">"not a number"</span>
+
+<span class="k">fn</span> <span class="f">doubled</span> n
+  <span class="s">"doubled: <span class="i">{n * 2}</span>"</span>
+
+<span class="f">print</span> (<span class="f">doubled</span> (<span class="f">text/to_int</span> <span class="s">"21"</span>))
+  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">doubled</span> (<span class="f">text/to_int</span> <span class="s">"many"</span>)))</code></pre>
   <div class="code-output">
-    <div class="code-panel-title">kanso run asked.kso</div>
-    <pre><code>ratio: &lt;none&gt;</code></pre>
+    <div class="code-panel-title">output</div>
+    <pre><code>doubled: 42
+not a number</code></pre>
   </div>
 </div>
 
-<p>every conversion in the standard library that can refuse does it this way: it answers an outcome, and the caller decides what the outcome means. we come back to <code>none</code> below.</p>
-
-<h2>the railway</h2>
-
-<p>a failure passes <em>through</em> functions. when one arrives as an argument, the function body does not run: the failure goes past unchanged and keeps moving. here is a failure born two calls deep, riding all the way out:</p>
-
-<div class="code-panel">
-  <div class="code-panel-title">railway.kso</div>
-  <pre><code>total <span class="o">=</span> <span class="f">subtotal</span> <span class="n">120</span> <span class="n">0</span>
-<span class="f">print</span> (<span class="f">receipt</span> total)
-
-<span class="k">fn</span> <span class="f">receipt</span> total
-  <span class="s">"order total: <span class="i">{total}</span>"</span>
-
-<span class="k">fn</span> <span class="f">subtotal</span> cents people
-  <span class="f">with_tip</span> (<span class="f">share_of</span> cents people)
-
-<span class="k">fn</span> <span class="f">share_of</span> _ <span class="n">0</span>
-  <span class="f">err</span> <span class="s">"no one to share the bill with"</span>
-
-<span class="k">fn</span> <span class="f">share_of</span> cents people
-  cents <span class="o">/</span> people
-
-<span class="k">fn</span> <span class="f">with_tip</span> share
-  share <span class="o">+</span> share <span class="o">/</span> <span class="n">10</span></code></pre>
-  <div class="code-output">
-    <div class="code-panel-title">kanso play railway.kso</div>
-    <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the entry: "no one to share the bill with"
-  born in share_of at railway.kso:11
-  passed through receipt ← with_tip</code></pre>
-  </div>
-</div>
-
-<p>the program has no error handling in it. <code>share_of</code> has nobody to divide the bill among and says so with an err. the err passes <code>with_tip</code>, which does not run, then reaches the top of the program, passes <code>receipt</code> and <code>print</code>, and is reported. this is the railway: failures run on a track beside the happy path, so each function states its happy path and nothing else.</p>
-
-<p>one rule sits beside this, and the checker enforces it. a failure is a box, and a box is not a value. where the checker can prove an expression is only ever a failure, it refuses to let an operator, an index or an interpolation read it, the same way it refuses an io (chapter 05 has those): <code>err "closed" + 1</code> does not compile. <code>share_of</code> can answer a number, so the checker lets the call through and the endpoint reports the failure when one comes. when a step should run only on a value, <code>.&gt;</code> says so: <code>share_of cents people .&gt; with_tip</code> calls <code>with_tip</code> with a share and steps past a failure.</p>
-
-<p>the err built its report as it travelled. the first line is the reason. the second is the birthplace: function, file and line, recorded when the failure was made. the third is the trace, every function the err passed, newest on the left, so <code>receipt ← with_tip</code> means it passed <code>with_tip</code> first and <code>receipt</code> after. since a failure never unwinds a stack, the trace is how the path it took is kept: on the value itself, printed only if the err reaches the top.</p>
-
-<h2>nothing is asked of the signature</h2>
-
-<p>readers who know checked exceptions or result types usually ask the same question here. if a failure can arrive in an argument, does the function's signature have to say so? if one of five arguments is a failure, must the function now return one? it does not. a failure that reaches a call ends the call before the body runs, so the function never receives the failure, and there is nothing to say about it in a signature. failure in, failure out is a rule about calls.</p>
-
-<div class="code-panel">
-  <div class="code-panel-title">unasked.kso</div>
-  <pre><code>board <span class="o">=</span> { <span class="s">"soup"</span>:<span class="n">450</span> }
-soup <span class="o">=</span> <span class="f">price</span> board <span class="s">"soup"</span>
-flan <span class="o">=</span> <span class="f">price</span> board <span class="s">"flan"</span>
-<span class="f">print</span> (<span class="f">label</span> <span class="s">"soup"</span> soup) <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">label</span> <span class="s">"flan"</span> flan))
-
-<span class="k">fn</span> <span class="f">price</span> menu dish
-  <span class="f">listed</span> menu[dish] dish
-
-<span class="k">fn</span> <span class="f">listed</span> none dish
-  <span class="f">err</span> <span class="s">"<span class="i">{dish}</span> is not on the board"</span>
-
-<span class="k">fn</span> <span class="f">listed</span> cents _
-  <span class="f">cents</span>
-
-<span class="k">fn</span> <span class="f">label</span> dish cents
-  <span class="s">"<span class="i">{dish}</span>: <span class="i">{cents}</span> cents"</span></code></pre>
-</div>
-
-<div class="code-panel">
-  <div class="code-panel-title">kanso play unasked.kso</div>
-  <pre><code>soup: 450 cents
-<span class="k">error[endpoint]</span>: unhandled err reached the executor: "flan is not on the board"
-  born in listed at unasked.kso:10
-  passed through label</code></pre>
-</div>
-
-<p><code>label</code> takes two arguments. on the first line both are values and it runs. on the second, one of them is a failure, because <code>price</code> looked for flan and the board has none. the call answers the failure and the body never starts, which is what <code>passed through label</code> in the trace reports. one function, compiled once, serves both lines, and nothing about <code>label</code> had to change to allow the second. there is no annotation to add, no wrapper type to return and no <code>?</code> operator. the work other languages put in every signature is done at each call by the rule itself.</p>
-
-<p>when more than one argument fails, a call keeps the first failure; an operator keeps both, because neither operand caused the other. the full accounting of what each construct does with an arriving failure&#8212;which merge, which take the first, which hold, which pass through&#8212;is a pinned table on the compiler page, and every row of it is a fixture that runs on all three engines.</p>
-
-<h2>no arm takes it</h2>
-
-<p>chapter 03 taught you that dispatch is the only switch, so the first question is what an err does when it reaches a function with an arm for everything. it rides past the whole overload group, including the catch-all arm that answers for everything else in the language:</p>
-
-<div class="code-panel">
-  <div class="code-panel-title">unhandled.kso</div>
-  <pre><code><span class="k">fn</span> <span class="f">describe</span> none
-  <span class="s">"nothing"</span>
-
-<span class="k">fn</span> <span class="f">describe</span> x
-  <span class="s">"got <span class="i">{x}</span>"</span>
-
-<span class="k">fn</span> <span class="f">steeps</span> <span class="s">"green"</span>
-  <span class="n">3</span>
-
-<span class="k">fn</span> <span class="f">steeps</span> leaf
-  <span class="f">err</span> <span class="s">"<span class="i">{leaf}</span> is not a tea we steep"</span>
-
-<span class="f">print</span> (<span class="f">describe</span> (<span class="f">steeps</span> <span class="s">"barley"</span>))</code></pre>
-  <div class="code-output">
-    <div class="code-panel-title">kanso play unhandled.kso</div>
-    <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the entry: "barley is not a tea we steep"
-  born in steeps at unhandled.kso:11
-  passed through describe</code></pre>
-  </div>
-</div>
-
-<p><code>describe x</code> answers for ints, strings, records, markers—anything. it still never sees the err: <code>passed through describe</code>, says the trace. arms read values, and a failure is in a box, so no arm takes it: not a catch-all, and not an <code>(err _)</code> arm either. an argument the function never reads is never computed, so an err that would have come from it never happens. a failure ends one of two ways. a rescue in another package takes it out of its box, or the endpoint reports it.</p>
-
-<p>taking a failure out of its box has a word, and chapter 05 introduces it properly: <code>rescue</code>, usually written <code>.?</code>. the word is licensed on foreign failures only. the same <code>.?</code> aimed at your own err does nothing at all, and one program shows both. <code>teahouse</code> raises; <code>kitchen</code> imports it, raises one of its own, and hands both to the same callback:</p>
-
-<div class="code-panel">
-  <div class="code-panel-title">teahouse/teahouse.kso</div>
-<pre><code><span class="k">pub</span> <span class="k">fn</span> <span class="f">brew</span> _
-  <span class="f">err</span> <span class="s">"the kettle is cold"</span></code></pre>
-  <div class="code-panel-title">kitchen/kitchen.kso</div>
-<pre><code><span class="k">import</span> <span class="s">"../teahouse"</span>
-
-<span class="k">fn</span> <span class="f">apologise</span> (<span class="f">err</span> _)
-  <span class="s">"sorry, no tea"</span>
-
-<span class="k">pub</span> <span class="k">fn</span> <span class="f">served</span> _
-  <span class="f">teahouse/brew</span> <span class="s">"sencha"</span> <span class="o">.?</span> <span class="f">apologise</span>
-
-<span class="k">fn</span> <span class="f">scorched</span> _
-  <span class="f">err</span> <span class="s">"i burnt it myself"</span>
-
-<span class="k">pub</span> <span class="k">fn</span> <span class="f">mine</span> _
-  <span class="f">scorched</span> <span class="s">"sencha"</span> <span class="o">.?</span> <span class="f">apologise</span></code></pre>
-  <div class="code-panel-title">boundary.kso</div>
-<pre><code><span class="k">import</span> <span class="s">"./kitchen"</span>
-
-<span class="f">print</span> (<span class="f">kitchen/served</span> <span class="s">"go"</span>) <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">kitchen/mine</span> <span class="s">"go"</span>))</code></pre>
-</div>
-
-<p><code>served</code> answers <code>sorry, no tea</code>. <code>mine</code> reaches the endpoint, and the report never mentions the callback:</p>
-
-<div class="code-panel">
-  <div class="code-panel-title">kanso run boundary.kso</div>
-<pre><code>sorry, no tea
-<span class="k">error[endpoint]</span>: unhandled err reached the executor: "i burnt it myself"
-  born in kitchen/scorched at kitchen/kitchen.kso:10</code></pre>
-</div>
-
-<p>one callback, two <code>.?</code> steps, opposite answers. an err carries where it was born, and a <code>.?</code> written in the module that raised it hands the failure on without entering the callback, which is why <code>apologise</code> is absent from the report. what a rescue hands its callback is the err out of its box, and out of its box an err is an ordinary value: <code>apologise</code> names it with an <code>(err _)</code> arm, and it could as well store it, pass it along, or put it back in a box with <code>effect</code>. inside your own module there is nothing to rescue, because a failure you raise is one you decided nobody should handle.</p>
-
-<p>with catchable exceptions, a failure goes to whichever handler catches it first, and you find out which one that is at run time. in kanso you decide where a failure goes by the kind of value you return. a failure callers should cope with travels as a value: <code>none</code>, a marker, or a record that names the verdict. a failure nobody should cope with is an <code>err</code>, and only a <code>.?</code> in another module can end it. so what a caller can handle is a value, and what it cannot is an err.</p>
+<p>a <code>none</code> goes to the first arm and a number to the second. inside the second arm <code>n</code> is known to be a number, because the arm above took the only other thing it could have been, and so <code>n * 2</code> is accepted there.</p>
 
 <h2>none is for asking</h2>
 
-<p>you meet <code>none</code> most often as the answer to a read. <code>xs[i]</code> answers the element, or <code>none</code> when there is no element at that position. (indexing is 1-based, everywhere, no exceptions. the first flavor is <code>flavors[1]</code>. we are at peace with this.) and <code>none</code>, unlike <code>err</code>, is a shape dispatch fully understands. it sits on the marker rung of the specificity ladder, so handling absence is one more arm, written like any other:</p>
+<p>you meet <code>none</code> most often as the answer to a read. <code>xs[i]</code> answers the element, or <code>none</code> when there is no element at that position. positions count from 1, so the first flavor is <code>flavors[1]</code>. <code>none</code> sits on the marker rung of the specificity ladder, and its arm is written like any other:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">fourth.kso</div>
@@ -231,7 +88,7 @@ menu <span class="o">=</span> { <span class="s">"dango"</span>:<span class="n">3
   </div>
 </div>
 
-<p>absence has to be handled. where the compiler can see that a <code>none</code> may arrive and nothing there takes one, an operator, a builtin or a function with no arm for it, the program does not compile, and the message names the read and the function. text takes anything, so interpolation is the exception. a <code>none</code> in a string does not melt into the output as a plausible blank—it renders as <code>&lt;none&gt;</code>, a sentinel that is loud on purpose:</p>
+<p>the check has one exception, which is text. any value can go in a string, so a <code>none</code> there compiles, and it prints as <code>&lt;none&gt;</code>:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">ignored.kso</div>
@@ -244,38 +101,72 @@ third <span class="o">=</span> flavors[<span class="n">3</span>]
   </div>
 </div>
 
-<p>the read found nothing, nothing claimed the answer, and the output shows that: <code>&lt;none&gt;</code> is absence printed where a value should be. (a <code>none</code> that is the program's final value, rather than part of a string, still trips the endpoint rule; appendix a has that diagnostic.) so both kinds of value show up. the difference is that an arm can claim a <code>none</code> and no arm can claim an <code>err</code>.</p>
+<p>the angle brackets are there so that a missing value is easy to spot in the output. a blank would have hidden it.</p>
 
-<h2>access is a decision</h2>
+<h2>name what went wrong</h2>
 
-<p>so the same missing key can be a value you dispatch on or a failure that rises, and the arm that takes the <code>none</code> is where you choose. <code>menu.kso</code> answered with text and carried on. an arm that answers an <code>err</code> says the key had to be there:</p>
+<p><code>none</code> says there was nothing, and often that is enough. sometimes the caller needs to know more: which dish, which file, what was wrong with the text. then you declare a type for it, and answer a value of that type. here a board has two dishes on it, and <code>unlisted</code> says which dish it was asked for and does not have:</p>
 
 <div class="code-panel">
-  <div class="code-panel-title">pocky.kso</div>
-  <pre><code><span class="k">fn</span> <span class="f">listed</span> none dish
-  <span class="f">err</span> <span class="s">"<span class="i">{dish}</span> is not on the menu"</span>
+  <div class="code-panel-title">unasked.kso</div>
+  <pre><code><span class="k">type</span> unlisted
+  <span class="f">dish</span>
 
-<span class="k">fn</span> <span class="f">listed</span> price _
-  <span class="f">price</span>
+<span class="k">fn</span> <span class="f">price</span> <span class="s">"soup"</span>
+  <span class="n">450</span>
 
-menu <span class="o">=</span> { <span class="s">"dango"</span>:<span class="n">350</span> <span class="s">"taiyaki"</span>:<span class="n">500</span> }
-<span class="f">print</span> <span class="s">"pocky: <span class="i">{listed menu[</span>"</span>pocky<span class="s">"] "</span>pocky<span class="s">"} yen"</span></code></pre>
+<span class="k">fn</span> <span class="f">price</span> <span class="s">"tea"</span>
+  <span class="n">300</span>
+
+<span class="k">fn</span> <span class="f">price</span> dish
+  <span class="f">unlisted</span> dish
+
+<span class="k">fn</span> <span class="f">with_tax</span> cents
+  cents <span class="o">+</span> cents <span class="o">/</span> <span class="n">10</span>
+
+<span class="f">print</span> <span class="s">"<span class="i">{with_tax (price </span>"</span>flan<span class="s">")} cents"</span></code></pre>
   <div class="code-output">
-    <div class="code-panel-title">kanso play pocky.kso</div>
-    <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the entry: "pocky is not on the menu"
-  born in listed at pocky.kso:2</code></pre>
+    <div class="code-panel-title">kanso play unasked.kso</div>
+    <pre><code><span class="k">error[exhaustive]</span>: this can be a `unlisted` and `with_tax` has no arm for it — resolve it here, or give `with_tax` a `_:unlisted` arm (in unasked.kso)
+<span class="c">  --&gt; unasked.kso:16:19</span>
+  16 | print "{with_tax (price "flan")} cents"
+                         <span class="k">^</span></code></pre>
   </div>
 </div>
 
-<p>same map, same missing key as <code>menu.kso</code>, but this program had promised pocky was on the menu, so the miss is a broken promise and the report says so. what other languages leave to comments and code review is written in the arm.</p>
+<p>nothing marks <code>unlisted</code> as a failure. it is a record like any other. the compiler noticed that <code>price</code> answers it in one arm and a number in the others, so whoever calls <code>price</code> can be handed either. <code>with_tax</code> does arithmetic on what it is given and has no arm for <code>unlisted</code>, so the program is refused. the message names the function, and the arm that would settle it:</p>
 
-<p>the reasoning behind this is "you aren't gonna need it", applied to errors: by default, do not handle a failure. a handler for a failure that never happens is code paid for up front against something that may never come. so kanso's default is to assume, let the err rise with its report, and add handling one call site at a time when a real failure shows it is needed. the endpoint rule makes sure an unplanned failure is reported loudly the day it happens.</p>
+<div class="code-panel">
+  <div class="code-panel-title">board.kso</div>
+  <pre><code><span class="k">type</span> unlisted
+  <span class="f">dish</span>
 
-<h2>designing the sad path</h2>
+<span class="k">fn</span> <span class="f">price</span> <span class="s">"soup"</span>
+  <span class="n">450</span>
 
-<p>the same line—handle, or rise—runs through every function you design, because you now have two different tools to fail with. the question that picks between them: did the function <em>accomplish its goal</em>, or not?</p>
+<span class="k">fn</span> <span class="f">price</span> <span class="s">"tea"</span>
+  <span class="n">300</span>
 
-<p>a parser that reads <code>"banana"</code> and decides it is not a flag has not failed. it was asked a question about some text and it produced the answer: no. that verdict is an accomplishment—a value—and it should ship as one, because callers will want to dispatch on it:</p>
+<span class="k">fn</span> <span class="f">price</span> dish
+  <span class="f">unlisted</span> dish
+
+<span class="k">fn</span> <span class="f">label</span> (<span class="f">unlisted</span> dish)
+  <span class="s">"<span class="i">{dish}</span> is not on the board"</span>
+
+<span class="k">fn</span> <span class="f">label</span> cents
+  <span class="s">"<span class="i">{cents + cents / 10}</span> cents with tax"</span>
+
+<span class="f">print</span> (<span class="f">label</span> (<span class="f">price</span> <span class="s">"soup"</span>)) <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">label</span> (<span class="f">price</span> <span class="s">"flan"</span>)))</code></pre>
+  <div class="code-output">
+    <div class="code-panel-title">output</div>
+    <pre><code>495 cents with tax
+flan is not on the board</code></pre>
+  </div>
+</div>
+
+<p>the second arm can say which dish was missing because the record carries it. put in the type whatever the person reading the message will want to know.</p>
+
+<p>when there is nothing to carry, a marker from chapter 03 does the job. a parser that reads <code>"banana"</code> and decides it is not a flag has reached an answer about the text, and <code>malformed</code> is a name for that answer:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">flag.kso</div>
@@ -305,38 +196,100 @@ not a flag</code></pre>
   </div>
 </div>
 
-<p><code>malformed</code> is a marker from chapter 03 doing failure work: it names the verdict, it dispatches like anything else, and no caller can forget it exists—an unclaimed marker rides to the endpoint just like an unclaimed none. this is the shape to reach for whenever bad input is an <em>answer</em> your callers care about.</p>
+<h2>several ways to go wrong</h2>
 
-<p>minting an err is the opposite declaration: my goal is unmet and i decline to make that my caller's chore. <code>err</code> takes a reason and builds the failure by hand, and the natural place to write one is an arm that recognizes a state you refuse to continue from. here a none arrives where absence means the input itself is broken, and the function escalates it:</p>
+<p>a function can fail in more than one way, and each way gets its own type. a typeset gives the group a name. <code>volume</code> refuses a word that is not a number and a number that is too large, and <code>refused</code> covers both:</p>
 
 <div class="code-panel">
-  <div class="code-panel-title">escalate.kso</div>
+  <div class="code-panel-title">volume.kso</div>
   <pre><code><span class="k">import</span> <span class="s">"std/text"</span>
 
-<span class="k">fn</span> <span class="f">first_major</span> lines
-  <span class="f">major_of</span> lines[<span class="n">1</span>]
+<span class="k">type</span> malformed
+  <span class="f">text</span>
 
-<span class="k">fn</span> <span class="f">major_of</span> none
-  <span class="f">err</span> <span class="s">"no version line"</span>
+<span class="k">type</span> out_of_range
+  <span class="f">n</span>
 
-<span class="k">fn</span> <span class="f">major_of</span> line
-  <span class="f">text/to_int</span> line
+<span class="k">type</span> refused malformed out_of_range
 
-<span class="f">print</span> <span class="s">"major: <span class="i">{first_major []}</span>"</span></code></pre>
+<span class="k">fn</span> <span class="f">volume</span> word
+  <span class="f">checked</span> (<span class="f">text/to_int</span> word) word
+
+<span class="k">fn</span> <span class="f">checked</span> none word
+  <span class="f">malformed</span> word
+
+<span class="k">fn</span> <span class="f">checked</span> n _
+  <span class="f">within</span> n (n <span class="o">&gt;=</span> <span class="n">0</span> and n <span class="o">&lt;=</span> <span class="n">11</span>)
+
+<span class="k">fn</span> <span class="f">within</span> n true
+  <span class="f">n</span>
+
+<span class="k">fn</span> <span class="f">within</span> n false
+  <span class="f">out_of_range</span> n
+
+<span class="k">fn</span> <span class="f">show</span> _:refused
+  <span class="s">"a volume is a number from 0 to 11"</span>
+
+<span class="k">fn</span> <span class="f">show</span> n
+  <span class="s">"volume <span class="i">{n}</span>"</span>
+
+<span class="f">print</span> (<span class="f">show</span> (<span class="f">volume</span> <span class="s">"7"</span>))
+  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">show</span> (<span class="f">volume</span> <span class="s">"loud"</span>)))
+  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">show</span> (<span class="f">volume</span> <span class="s">"40"</span>)))</code></pre>
   <div class="code-output">
-    <div class="code-panel-title">kanso play escalate.kso</div>
-    <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the entry: "no version line"
-  born in major_of at escalate.kso:7</code></pre>
+    <div class="code-panel-title">output</div>
+    <pre><code>volume 7
+a volume is a number from 0 to 11
+a volume is a number from 0 to 11</code></pre>
   </div>
 </div>
 
-<p>the conversion went one way: a <code>none</code> became an err, because <code>major_of</code> decided that a missing version line is not something anyone downstream should cope with. inside the module that raised it, nothing turns that err back into a <code>none</code>. so choose with care: <code>none</code> and markers when callers should decide, an <code>err</code> when there is nothing sensible for them to decide. a caller can end your err only by rescuing it from another module, so making one is a commitment: the failure will appear under your function's name in their report, with your reason. write the reason for the stranger who will read it there.</p>
+<p><code>show</code> treats both alike, so it has one arm, <code>_:refused</code>. a caller that wants to tell them apart writes an arm for <code>malformed</code> or <code>out_of_range</code>, and the more specific arm wins as it always does. the standard library's <code>os/failure</code> is a typeset of this kind, and you will use it below.</p>
 
-<h2>giving up and being refused</h2>
+<h2>passing it on</h2>
 
-<p>every failure so far was born in pure code, and the report shows it: a birthplace, file and line. a program that reads a file meets another kind of trouble, because the outside world can refuse. the next programs read one, which makes them a small preview of chapter 05. <code>read_file</code> hands the executor a description of the read, and <code>.&gt;</code> feeds the result to a function. that description is a value with a type of its own, <code>&lt;string&gt;effect</code>, which chapter 05 explains. for two pages, take it as given.</p>
+<p>the function that finds a failure is often not the one that knows what to do about it. a failure is a value, so it travels the way values do: a function answers it, and the next function takes it. this program splits a bill three calls deep:</p>
 
-<p>when a read has no text to give, it answers with a value that says why. <code>os/failure</code> names those values, and <code>announce</code> has an arm for them. a file named <code>version.txt</code> is there, and holds the text <code>7</code>:</p>
+<div class="code-panel">
+  <div class="code-panel-title">bill.kso</div>
+  <pre><code><span class="k">type</span> no_people
+
+<span class="k">fn</span> <span class="f">share_of</span> _ <span class="n">0</span>
+  <span class="f">no_people</span>
+
+<span class="k">fn</span> <span class="f">share_of</span> cents people
+  cents <span class="o">/</span> people
+
+<span class="k">fn</span> <span class="f">with_tip</span> no_people
+  <span class="f">no_people</span>
+
+<span class="k">fn</span> <span class="f">with_tip</span> share
+  share <span class="o">+</span> share <span class="o">/</span> <span class="n">10</span>
+
+<span class="k">fn</span> <span class="f">receipt</span> no_people
+  <span class="s">"no one to share the bill with"</span>
+
+<span class="k">fn</span> <span class="f">receipt</span> cents
+  <span class="s">"each pays <span class="i">{cents}</span>"</span>
+
+<span class="f">print</span> (<span class="f">receipt</span> (<span class="f">with_tip</span> (<span class="f">share_of</span> <span class="n">1200</span> <span class="n">4</span>)))
+  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">receipt</span> (<span class="f">with_tip</span> (<span class="f">share_of</span> <span class="n">1200</span> <span class="n">0</span>))))</code></pre>
+  <div class="code-output">
+    <div class="code-panel-title">output</div>
+    <pre><code>each pays 330
+no one to share the bill with</code></pre>
+  </div>
+</div>
+
+<p><code>with_tip</code> has nothing to say about a bill with nobody to share it, so its first arm hands <code>no_people</code> back. that arm is two lines you have to write, and in return the path a failure takes is on the page: from <code>share_of</code>, through <code>with_tip</code>, to <code>receipt</code>, which prints something. no call ends a function early without saying so in its body.</p>
+
+<p>a program with many such arms is usually checking too late. if <code>share_of</code> were asked first, and the tip worked out only in the arm that has a share, <code>with_tip</code> would never meet <code>no_people</code> and would not need the arm. settle the question where the value arrives, and pass on only what is good.</p>
+
+<h2>when the outside world refuses</h2>
+
+<p>a file may be missing, or unreadable, or be a directory. the next programs read one, which makes them a small preview of chapter 05. <code>read_file</code> hands the executor a description of the read, and <code>.&gt;</code> feeds the result to a function. that description is a value with a type of its own, <code>&lt;string&gt;effect</code>, which chapter 05 explains. for two pages, take it as given.</p>
+
+<p>when a read has no text to give, it answers a value that says why. <code>os/failure</code> is the typeset of those values, and <code>announce</code> has an arm for it. a file named <code>version.txt</code> is there, and holds the text <code>7</code>:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">version.kso</div>
@@ -344,21 +297,18 @@ not a flag</code></pre>
 <span class="k">import</span> <span class="s">"std/text"</span>
 
 <span class="k">fn</span> <span class="f">announce</span> f:os/failure
-  <span class="f">print</span> <span class="s">"<span class="i">{f}</span>"</span>
+  <span class="s">"<span class="i">{f}</span>"</span>
 
 <span class="k">fn</span> <span class="f">announce</span> text
-  <span class="f">print</span> <span class="s">"major version <span class="i">{major_of text}</span>"</span>
+  <span class="f">major</span> (<span class="f">text/to_int</span> text) text
 
-<span class="k">fn</span> <span class="f">major_of</span> text
-  <span class="f">whole</span> (<span class="f">text/to_int</span> text) text
+<span class="k">fn</span> <span class="f">major</span> none text
+  <span class="s">"<span class="i">{text}</span> is not a whole number"</span>
 
-<span class="k">fn</span> <span class="f">whole</span> none text
-  <span class="f">err</span> <span class="s">"<span class="i">{text}</span> is not a whole number"</span>
+<span class="k">fn</span> <span class="f">major</span> n _
+  <span class="s">"major version <span class="i">{n}</span>"</span>
 
-<span class="k">fn</span> <span class="f">whole</span> n _
-  <span class="f">n</span>
-
-<span class="f">os/read_file</span> <span class="s">"version.txt"</span> <span class="o">.&gt;</span> <span class="f">announce</span></code></pre>
+<span class="f">os/read_file</span> <span class="s">"version.txt"</span> <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">announce</span> r))</code></pre>
   <div class="code-output">
     <div class="code-panel-title">output</div>
     <pre><code>major version 7</code></pre>
@@ -373,25 +323,21 @@ not a flag</code></pre>
 <span class="k">import</span> <span class="s">"std/text"</span>
 
 <span class="k">fn</span> <span class="f">announce</span> f:os/failure
-  <span class="f">print</span> <span class="s">"<span class="i">{f}</span>"</span>
+  <span class="s">"<span class="i">{f}</span>"</span>
 
 <span class="k">fn</span> <span class="f">announce</span> text
-  <span class="f">print</span> <span class="s">"major version <span class="i">{major_of text}</span>"</span>
+  <span class="f">major</span> (<span class="f">text/to_int</span> text) text
 
-<span class="k">fn</span> <span class="f">major_of</span> text
-  <span class="f">whole</span> (<span class="f">text/to_int</span> text) text
+<span class="k">fn</span> <span class="f">major</span> none text
+  <span class="s">"<span class="i">{text}</span> is not a whole number"</span>
 
-<span class="k">fn</span> <span class="f">whole</span> none text
-  <span class="f">err</span> <span class="s">"<span class="i">{text}</span> is not a whole number"</span>
+<span class="k">fn</span> <span class="f">major</span> n _
+  <span class="s">"major version <span class="i">{n}</span>"</span>
 
-<span class="k">fn</span> <span class="f">whole</span> n _
-  <span class="f">n</span>
-
-<span class="f">os/read_file</span> <span class="s">"garbage.txt"</span> <span class="o">.&gt;</span> <span class="f">announce</span></code></pre>
+<span class="f">os/read_file</span> <span class="s">"garbage.txt"</span> <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">announce</span> r))</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play garbage.kso</div>
-    <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the executor: "seven point four is not a whole number"
-  born in whole at garbage.kso:14</code></pre>
+    <pre><code>seven point four is not a whole number</code></pre>
   </div>
 </div>
 
@@ -403,83 +349,82 @@ not a flag</code></pre>
 <span class="k">import</span> <span class="s">"std/text"</span>
 
 <span class="k">fn</span> <span class="f">announce</span> f:os/failure
-  <span class="f">print</span> <span class="s">"<span class="i">{f}</span>"</span>
+  <span class="s">"<span class="i">{f}</span>"</span>
 
 <span class="k">fn</span> <span class="f">announce</span> text
-  <span class="f">print</span> <span class="s">"major version <span class="i">{major_of text}</span>"</span>
+  <span class="f">major</span> (<span class="f">text/to_int</span> text) text
 
-<span class="k">fn</span> <span class="f">major_of</span> text
-  <span class="f">whole</span> (<span class="f">text/to_int</span> text) text
+<span class="k">fn</span> <span class="f">major</span> none text
+  <span class="s">"<span class="i">{text}</span> is not a whole number"</span>
 
-<span class="k">fn</span> <span class="f">whole</span> none text
-  <span class="f">err</span> <span class="s">"<span class="i">{text}</span> is not a whole number"</span>
+<span class="k">fn</span> <span class="f">major</span> n _
+  <span class="s">"major version <span class="i">{n}</span>"</span>
 
-<span class="k">fn</span> <span class="f">whole</span> n _
-  <span class="f">n</span>
-
-<span class="f">os/read_file</span> <span class="s">"."</span> <span class="o">.&gt;</span> <span class="f">announce</span></code></pre>
+<span class="f">os/read_file</span> <span class="s">"."</span> <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">announce</span> r))</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play directory.kso</div>
     <pre><code>cannot read .: it is a directory</code></pre>
   </div>
 </div>
 
-<p>the first run ended in a report and the second did not. <code>whole</code>, called from <code>major_of</code>, gave up on the text it was handed, in pure code, and the report names the line. running it again gives up at that line every time. the read of <code>.</code> was refused by the operating system, and it handed the program a value that says so. <code>announce</code> printed it. no line of the program is at fault, and the same path may name a file by the next attempt.</p>
+<p>each run took a different arm. in the second the read succeeded and the text was no number, which <code>major</code> settled. in the third the operating system refused the read, and <code>announce</code> printed what it said.</p>
 
-<p>that difference decides what trying again can do. the text <code>seven point four</code> came from a file, and files can change, but the read of it succeeded: it delivered the text intact, which is how execution reached <code>major_of</code>. calling <code>major_of</code> on the same text again gives the same result. reading the file again asks the outside world a question it may answer differently. so a retry belongs at the read, and what tells a program to try is the value the read answered.</p>
+<p>the difference decides what trying again can do. calling <code>major</code> on the same text gives the same answer every time. reading the file again asks the outside world a question it may answer differently: someone may have written the file, or fixed the permissions. so a retry belongs at the read, and what tells a program to try is the value the read answered.</p>
 
-<h2>failures in company</h2>
+<h2>when there is nothing left to do</h2>
 
-<p>one question remains: what happens when two failures happen at once? plain consecutive statements have no order between them, and a bind, <code>.&gt;</code>, is what puts one step after another; chapter 06 is about that rule. an err arriving at a bind skips everything after it, exactly as the railway predicts. but between statements with no order there is no "after," so neither failure can preempt the other. both sides run, and both failures arrive:</p>
+<p>some programs cannot go on without the file. a command that counts words has no work to do when the text is not there, and the useful thing is to say so and stop. <code>os/or_exit</code> is that arm, already written. it hands on any answer except a failure, and for a failure it writes the message to standard error and ends the program with status 1:</p>
 
 <div class="code-panel">
-  <div class="code-panel-title">teas.kso</div>
-  <pre><code><span class="k">import</span> <span class="s">"std/text"</span>
+  <div class="code-panel-title">strict.kso</div>
+  <pre><code><span class="k">import</span> <span class="s">"std/io"</span>
+<span class="k">import</span> <span class="s">"std/os"</span>
+<span class="k">import</span> <span class="s">"std/text"</span>
 
-<span class="k">fn</span> <span class="f">steeps</span> word
-  <span class="f">whole</span> (<span class="f">text/to_int</span> word) word
+<span class="k">fn</span> <span class="f">announce</span> none
+  <span class="f">io/write_err</span> <span class="s">"nope.txt holds no whole number\n"</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">os/exit</span> <span class="n">1</span>)
 
-<span class="k">fn</span> <span class="f">whole</span> none word
-  <span class="f">err</span> <span class="s">"<span class="i">{word}</span> is not a whole number"</span>
+<span class="k">fn</span> <span class="f">announce</span> n
+  <span class="f">print</span> <span class="s">"major version <span class="i">{n}</span>"</span>
 
-<span class="k">fn</span> <span class="f">whole</span> n _
-  <span class="f">n</span>
-
-<span class="f">print</span> <span class="s">"sencha: <span class="i">{steeps </span>"</span>one<span class="s">"} steeps left"</span>
-<span class="f">print</span> <span class="s">"hojicha: <span class="i">{steeps </span>"</span>two<span class="s">"} steeps left"</span></code></pre>
+<span class="f">os/read_file</span> <span class="s">"nope.txt"</span> <span class="o">.&gt;</span> <span class="f">os/or_exit</span> <span class="o">.&gt;</span> (text <span class="o">-&gt;</span> <span class="f">announce</span> (<span class="f">text/to_int</span> text))</code></pre>
   <div class="code-output">
-    <div class="code-panel-title">kanso play teas.kso</div>
-    <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the entry: ["one is not a whole number" "two is not a whole number"]</code></pre>
+    <div class="code-panel-title">kanso play strict.kso</div>
+    <pre><code>nope.txt is not there</code></pre>
   </div>
 </div>
 
-<p>the two errs merge into one whose reason is the list of both. a merged err trades the single birthplace line for that list—two failures, two birthplaces, one report—which is the honest accounting: neither failure caused the other, so neither deserves top billing. sequence the same two lines and the story collapses back to the railway—first failure wins, and the second print never runs:</p>
+<p><code>os/exit</code> does the ending, for a reason of your own as much as for a file. <code>announce</code> uses it for text that holds no number. a shell or a build script reads the status, and 0 means the program did what it was asked.</p>
+
+<p>use these in the file that is the program, and leave them out of a module that other programs import. a function that ends the program has decided for every caller, and one of them may be a web server with other visitors to answer.</p>
+
+<h2>what stops a program anyway</h2>
+
+<p>the compiler can only ask about what it can see. a list may hold any mixture of values, and what comes out of one is not known until the program runs:</p>
 
 <div class="code-panel">
-  <div class="code-panel-title">seq.kso</div>
-  <pre><code><span class="k">import</span> <span class="s">"std/text"</span>
+  <div class="code-panel-title">bug.kso</div>
+  <pre><code><span class="k">fn</span> <span class="f">doubled</span> none
+  <span class="n">0</span>
 
-<span class="k">fn</span> <span class="f">steeps</span> word
-  <span class="f">whole</span> (<span class="f">text/to_int</span> word) word
+<span class="k">fn</span> <span class="f">doubled</span> n
+  n <span class="o">*</span> <span class="n">2</span>
 
-<span class="k">fn</span> <span class="f">whole</span> none word
-  <span class="f">err</span> <span class="s">"<span class="i">{word}</span> is not a whole number"</span>
-
-<span class="k">fn</span> <span class="f">whole</span> n _
-  <span class="f">n</span>
-
-<span class="f">print</span> <span class="s">"sencha: <span class="i">{steeps </span>"</span>one<span class="s">"} steeps left"</span>
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"hojicha: <span class="i">{steeps </span>"</span>two<span class="s">"} steeps left"</span>)</code></pre>
+sizes <span class="o">=</span> [<span class="n">21</span> <span class="s">"many"</span>]
+<span class="f">print</span> <span class="s">"<span class="i">{doubled sizes[1]}</span>"</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"<span class="i">{doubled sizes[2]}</span>"</span>)</code></pre>
   <div class="code-output">
-    <div class="code-panel-title">kanso play seq.kso</div>
-    <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the entry: "one is not a whole number"
-  born in whole at seq.kso:7</code></pre>
+    <div class="code-panel-title">kanso play bug.kso</div>
+    <pre><code>42
+<span class="k">error[runtime]</span>: `*` is not defined for these values
+  failed in doubled at bug.kso:5</code></pre>
   </div>
 </div>
 
-<p>so where there is an order, the first failure stops what follows, and where there is none, failures accumulate. you do not choose a policy for this. the structure of the program decides it.</p>
+<p>the arm for <code>none</code> was needed, because a read can always miss. nothing warned that the second element was text. this is a mistake in the program, so the program stops where the mistake is, prints the function and the line, and ends with status 1. no arm can catch it. running out of memory ends a program the same way, and so does calling so deep that the stack is used up.</p>
 
-<p>the compiler cannot always see the dependence. these two statements are adjacent, so they are a group, so they run together:</p>
+<h2>what the compiler cannot order</h2>
+
+<p>one kind of trouble leaves no value behind. plain consecutive statements have no order between them, and a bind, <code>.&gt;</code>, is what puts one step after another; chapter 06 is about that rule. these two statements are adjacent, so they are a group, and they run together:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">grouped.kso</div>
@@ -496,7 +441,7 @@ not a flag</code></pre>
   </div>
 </div>
 
-<p>the write takes a second. the read does not wait for it, because nothing tells it to—no value passes from the first statement to the second. the dependency between them runs through the filesystem, which is outside the program, and no analysis can follow it there. the read finishes first and finds nothing.</p>
+<p>the write takes a second. the read does not wait for it, because nothing tells it to: no value passes from the first statement to the second. the dependency between them runs through the filesystem, which is outside the program, and no analysis can follow it there. the read finishes first and finds nothing.</p>
 
 <p>a bind says what the compiler could not work out:</p>
 
@@ -518,23 +463,23 @@ not a flag</code></pre>
   </div>
 </div>
 
-<p>this is the edge of "dependence decides." the compiler orders what it can prove is ordered, and the rest is yours to say. when two statements touch the same file, the same socket, the same directory, you are the only one who knows.</p>
+<p>the compiler orders what it can prove is ordered, and the rest is yours to say. when two statements touch the same file, the same socket, the same directory, you are the only one who knows.</p>
 
 <div class="tip">
-<svg class="sprite" viewBox="0 0 44 38" role="img" aria-label="err" shape-rendering="crispEdges"><title>err - always arrives, never uninvited</title><rect x="18" y="3" width="8" height="1" fill="#f03a00"/><rect x="15" y="4" width="14" height="1" fill="#f03a00"/><rect x="13" y="5" width="18" height="1" fill="#f03a00"/><rect x="12" y="6" width="20" height="1" fill="#f03a00"/><rect x="11" y="7" width="3" height="1" fill="#f03a00"/><rect x="14" y="7" width="2" height="1" fill="#ff7a52"/><rect x="16" y="7" width="17" height="1" fill="#f03a00"/><rect x="10" y="8" width="4" height="1" fill="#f03a00"/><rect x="14" y="8" width="2" height="1" fill="#ff7a52"/><rect x="16" y="8" width="18" height="1" fill="#f03a00"/><rect x="9" y="9" width="2" height="1" fill="#f03a00"/><rect x="11" y="9" width="2" height="1" fill="#ff7a52"/><rect x="13" y="9" width="1" height="1" fill="#f03a00"/><rect x="14" y="9" width="2" height="1" fill="#ff7a52"/><rect x="16" y="9" width="19" height="1" fill="#f03a00"/><rect x="9" y="10" width="1" height="1" fill="#f03a00"/><rect x="10" y="10" width="6" height="1" fill="#ff7a52"/><rect x="16" y="10" width="19" height="1" fill="#f03a00"/><rect x="8" y="11" width="2" height="1" fill="#f03a00"/><rect x="10" y="11" width="4" height="1" fill="#ff7a52"/><rect x="14" y="11" width="22" height="1" fill="#f03a00"/><rect x="8" y="12" width="2" height="1" fill="#f03a00"/><rect x="10" y="12" width="4" height="1" fill="#ff7a52"/><rect x="14" y="12" width="22" height="1" fill="#f03a00"/><rect x="7" y="13" width="3" height="1" fill="#f03a00"/><rect x="10" y="13" width="4" height="1" fill="#ff7a52"/><rect x="14" y="13" width="23" height="1" fill="#f03a00"/><rect x="7" y="14" width="4" height="1" fill="#f03a00"/><rect x="11" y="14" width="2" height="1" fill="#ff7a52"/><rect x="13" y="14" width="24" height="1" fill="#f03a00"/><rect x="6" y="15" width="32" height="1" fill="#f03a00"/><rect x="6" y="16" width="32" height="1" fill="#f03a00"/><rect x="5" y="17" width="9" height="1" fill="#f03a00"/><rect x="14" y="17" width="4" height="1" fill="#2b2320"/><rect x="18" y="17" width="9" height="1" fill="#f03a00"/><rect x="27" y="17" width="4" height="1" fill="#2b2320"/><rect x="31" y="17" width="8" height="1" fill="#f03a00"/><rect x="5" y="18" width="9" height="1" fill="#f03a00"/><rect x="14" y="18" width="3" height="1" fill="#2b2320"/><rect x="17" y="18" width="1" height="1" fill="#faf3e3"/><rect x="18" y="18" width="9" height="1" fill="#f03a00"/><rect x="27" y="18" width="3" height="1" fill="#2b2320"/><rect x="30" y="18" width="1" height="1" fill="#faf3e3"/><rect x="31" y="18" width="8" height="1" fill="#f03a00"/><rect x="5" y="19" width="9" height="1" fill="#f03a00"/><rect x="14" y="19" width="4" height="1" fill="#2b2320"/><rect x="18" y="19" width="9" height="1" fill="#f03a00"/><rect x="27" y="19" width="4" height="1" fill="#2b2320"/><rect x="31" y="19" width="8" height="1" fill="#f03a00"/><rect x="5" y="20" width="9" height="1" fill="#f03a00"/><rect x="14" y="20" width="4" height="1" fill="#2b2320"/><rect x="18" y="20" width="9" height="1" fill="#f03a00"/><rect x="27" y="20" width="4" height="1" fill="#2b2320"/><rect x="31" y="20" width="8" height="1" fill="#f03a00"/><rect x="5" y="21" width="9" height="1" fill="#f03a00"/><rect x="14" y="21" width="4" height="1" fill="#2b2320"/><rect x="18" y="21" width="9" height="1" fill="#f03a00"/><rect x="27" y="21" width="4" height="1" fill="#2b2320"/><rect x="31" y="21" width="8" height="1" fill="#f03a00"/><rect x="5" y="22" width="9" height="1" fill="#f03a00"/><rect x="14" y="22" width="4" height="1" fill="#2b2320"/><rect x="18" y="22" width="9" height="1" fill="#f03a00"/><rect x="27" y="22" width="4" height="1" fill="#2b2320"/><rect x="31" y="22" width="8" height="1" fill="#f03a00"/><rect x="5" y="23" width="9" height="1" fill="#f03a00"/><rect x="14" y="23" width="4" height="1" fill="#2b2320"/><rect x="18" y="23" width="9" height="1" fill="#f03a00"/><rect x="27" y="23" width="4" height="1" fill="#2b2320"/><rect x="31" y="23" width="8" height="1" fill="#f03a00"/><rect x="5" y="24" width="34" height="1" fill="#f03a00"/><rect x="6" y="25" width="32" height="1" fill="#f03a00"/><rect x="6" y="26" width="32" height="1" fill="#f03a00"/><rect x="7" y="27" width="12" height="1" fill="#f03a00"/><rect x="19" y="27" width="7" height="1" fill="#2b2320"/><rect x="26" y="27" width="11" height="1" fill="#f03a00"/><rect x="7" y="28" width="13" height="1" fill="#f03a00"/><rect x="20" y="28" width="5" height="1" fill="#2b2320"/><rect x="25" y="28" width="12" height="1" fill="#f03a00"/><rect x="8" y="29" width="28" height="1" fill="#f03a00"/><rect x="9" y="30" width="26" height="1" fill="#f03a00"/><rect x="10" y="31" width="24" height="1" fill="#f03a00"/><rect x="11" y="32" width="22" height="1" fill="#f03a00"/><rect x="10" y="33" width="23" height="1" fill="#f03a00"/><rect x="9" y="34" width="25" height="1" fill="#f03a00"/><rect x="9" y="35" width="6" height="1" fill="#f03a00"/><rect x="18" y="35" width="8" height="1" fill="#f03a00"/><rect x="28" y="35" width="6" height="1" fill="#f03a00"/><rect x="10" y="36" width="4" height="1" fill="#f03a00"/><rect x="29" y="36" width="4" height="1" fill="#f03a00"/></svg>
+<svg class="sprite" viewBox="0 0 44 38" role="img" aria-label="daruma" shape-rendering="crispEdges"><title>daruma - falls over, gets up</title><rect x="18" y="3" width="8" height="1" fill="#f03a00"/><rect x="15" y="4" width="14" height="1" fill="#f03a00"/><rect x="13" y="5" width="18" height="1" fill="#f03a00"/><rect x="12" y="6" width="20" height="1" fill="#f03a00"/><rect x="11" y="7" width="3" height="1" fill="#f03a00"/><rect x="14" y="7" width="2" height="1" fill="#ff7a52"/><rect x="16" y="7" width="17" height="1" fill="#f03a00"/><rect x="10" y="8" width="4" height="1" fill="#f03a00"/><rect x="14" y="8" width="2" height="1" fill="#ff7a52"/><rect x="16" y="8" width="18" height="1" fill="#f03a00"/><rect x="9" y="9" width="2" height="1" fill="#f03a00"/><rect x="11" y="9" width="2" height="1" fill="#ff7a52"/><rect x="13" y="9" width="1" height="1" fill="#f03a00"/><rect x="14" y="9" width="2" height="1" fill="#ff7a52"/><rect x="16" y="9" width="19" height="1" fill="#f03a00"/><rect x="9" y="10" width="1" height="1" fill="#f03a00"/><rect x="10" y="10" width="6" height="1" fill="#ff7a52"/><rect x="16" y="10" width="19" height="1" fill="#f03a00"/><rect x="8" y="11" width="2" height="1" fill="#f03a00"/><rect x="10" y="11" width="4" height="1" fill="#ff7a52"/><rect x="14" y="11" width="22" height="1" fill="#f03a00"/><rect x="8" y="12" width="2" height="1" fill="#f03a00"/><rect x="10" y="12" width="4" height="1" fill="#ff7a52"/><rect x="14" y="12" width="22" height="1" fill="#f03a00"/><rect x="7" y="13" width="3" height="1" fill="#f03a00"/><rect x="10" y="13" width="4" height="1" fill="#ff7a52"/><rect x="14" y="13" width="23" height="1" fill="#f03a00"/><rect x="7" y="14" width="4" height="1" fill="#f03a00"/><rect x="11" y="14" width="2" height="1" fill="#ff7a52"/><rect x="13" y="14" width="24" height="1" fill="#f03a00"/><rect x="6" y="15" width="32" height="1" fill="#f03a00"/><rect x="6" y="16" width="32" height="1" fill="#f03a00"/><rect x="5" y="17" width="9" height="1" fill="#f03a00"/><rect x="14" y="17" width="4" height="1" fill="#2b2320"/><rect x="18" y="17" width="9" height="1" fill="#f03a00"/><rect x="27" y="17" width="4" height="1" fill="#2b2320"/><rect x="31" y="17" width="8" height="1" fill="#f03a00"/><rect x="5" y="18" width="9" height="1" fill="#f03a00"/><rect x="14" y="18" width="3" height="1" fill="#2b2320"/><rect x="17" y="18" width="1" height="1" fill="#faf3e3"/><rect x="18" y="18" width="9" height="1" fill="#f03a00"/><rect x="27" y="18" width="3" height="1" fill="#2b2320"/><rect x="30" y="18" width="1" height="1" fill="#faf3e3"/><rect x="31" y="18" width="8" height="1" fill="#f03a00"/><rect x="5" y="19" width="9" height="1" fill="#f03a00"/><rect x="14" y="19" width="4" height="1" fill="#2b2320"/><rect x="18" y="19" width="9" height="1" fill="#f03a00"/><rect x="27" y="19" width="4" height="1" fill="#2b2320"/><rect x="31" y="19" width="8" height="1" fill="#f03a00"/><rect x="5" y="20" width="9" height="1" fill="#f03a00"/><rect x="14" y="20" width="4" height="1" fill="#2b2320"/><rect x="18" y="20" width="9" height="1" fill="#f03a00"/><rect x="27" y="20" width="4" height="1" fill="#2b2320"/><rect x="31" y="20" width="8" height="1" fill="#f03a00"/><rect x="5" y="21" width="9" height="1" fill="#f03a00"/><rect x="14" y="21" width="4" height="1" fill="#2b2320"/><rect x="18" y="21" width="9" height="1" fill="#f03a00"/><rect x="27" y="21" width="4" height="1" fill="#2b2320"/><rect x="31" y="21" width="8" height="1" fill="#f03a00"/><rect x="5" y="22" width="9" height="1" fill="#f03a00"/><rect x="14" y="22" width="4" height="1" fill="#2b2320"/><rect x="18" y="22" width="9" height="1" fill="#f03a00"/><rect x="27" y="22" width="4" height="1" fill="#2b2320"/><rect x="31" y="22" width="8" height="1" fill="#f03a00"/><rect x="5" y="23" width="9" height="1" fill="#f03a00"/><rect x="14" y="23" width="4" height="1" fill="#2b2320"/><rect x="18" y="23" width="9" height="1" fill="#f03a00"/><rect x="27" y="23" width="4" height="1" fill="#2b2320"/><rect x="31" y="23" width="8" height="1" fill="#f03a00"/><rect x="5" y="24" width="34" height="1" fill="#f03a00"/><rect x="6" y="25" width="32" height="1" fill="#f03a00"/><rect x="6" y="26" width="32" height="1" fill="#f03a00"/><rect x="7" y="27" width="12" height="1" fill="#f03a00"/><rect x="19" y="27" width="7" height="1" fill="#2b2320"/><rect x="26" y="27" width="11" height="1" fill="#f03a00"/><rect x="7" y="28" width="13" height="1" fill="#f03a00"/><rect x="20" y="28" width="5" height="1" fill="#2b2320"/><rect x="25" y="28" width="12" height="1" fill="#f03a00"/><rect x="8" y="29" width="28" height="1" fill="#f03a00"/><rect x="9" y="30" width="26" height="1" fill="#f03a00"/><rect x="10" y="31" width="24" height="1" fill="#f03a00"/><rect x="11" y="32" width="22" height="1" fill="#f03a00"/><rect x="10" y="33" width="23" height="1" fill="#f03a00"/><rect x="9" y="34" width="25" height="1" fill="#f03a00"/><rect x="9" y="35" width="6" height="1" fill="#f03a00"/><rect x="18" y="35" width="8" height="1" fill="#f03a00"/><rect x="28" y="35" width="6" height="1" fill="#f03a00"/><rect x="10" y="36" width="4" height="1" fill="#f03a00"/><rect x="29" y="36" width="4" height="1" fill="#f03a00"/></svg>
 <div class="tip-bubble">
-<span class="tip-who">err</span>
-<p>people mix me up with my cousin <code>none</code>. none is what you get when you asked, and i am what you get when something broke. i am born in a box, and no arm opens a box: i walk past a catch-all and past an arm written for me alike. only a stranger's <code>.?</code> can take me out, and what it takes out is a plain value; the module that raised me hands me on. if you ever wish you could catch me some other way, you wished for the wrong value: ship a none, or a marker that names the verdict. i exist for the failures you refused to plan for, and i always file a full report on the way out.</p>
+<span class="tip-who">daruma</span>
+<p>push me over and i come back up holding a note that says who pushed. when you name a type for what went wrong, write it for the person who will read the note. "unlisted" is fine. "unlisted flan" is better, because now they know what to put on the board.</p>
 </div>
 </div>
 
-<p>you now have the whole failure model. an <code>err</code> is for what broke: born in a box, it passes every arm with its birthplace and trace until a rescue in another module takes it out or the top of the program reports it. <code>none</code> is for what was absent: one more shape, claimed by one more arm, and impossible to ignore silently. your own functions choose between a verdict returned as a value and a failure made with <code>err</code>. what the outside world refuses arrives as a value too, with an arm like any other. and whether failures stop the next step or accumulate follows from whether there is an order between them. chapter 05 turns to the world outside the program: if a failure is a value, so is an effect.</p>
+<p>a function that can go wrong answers <code>none</code>, or a value of a type you named for it, and the caller takes it with an arm. where an arm is missing the compiler says which function needs one. a failure goes from function to function as any value does, until one of them does something about it or <code>os/exit</code> ends the program. a mistake the compiler could not see stops the program at the line it happened on. chapter 05 turns to the world outside the program, where reading a file is a value too.</p>
 
 <h2>exercises</h2>
 
 <ol class="exercises">
-  <li>add a fourth station to <code>railway.kso</code>—a function between <code>subtotal</code> and <code>with_tip</code>—and write down, before running, the exact report you expect: reason, birthplace, and the full passed-through chain in order. then run it and grade yourself.</li>
-  <li><code>escalate.kso</code> turns a none into an err. redesign it the other way: make <code>major_of</code> ship a marker (say <code>unversioned</code>) instead of minting an err, and dispatch on it at the print site. write one sentence on which caller the failure now belongs to, and whether that is an improvement here.</li>
-  <li>take <code>fourth.kso</code> and have its <code>none</code> arm answer an <code>err</code>. predict what the run prints or reports before checking, then say in one sentence which of the two programs you would rather hand to someone else and why.</li>
-  <li>run <code>version.kso</code> against three worlds: the file holding <code>7</code>, the file holding garbage, and the file absent. before each run, say whether it will end in a report, and which arm of <code>announce</code> answers. explain what reading the file again could change in each world.</li>
+  <li>add a third function to <code>bill.kso</code>, between <code>with_tip</code> and <code>receipt</code>, that rounds a share up to the next ten cents. leave out its arm for <code>no_people</code> and predict what the compiler will say. then rearrange the program so that only one function has an arm for <code>no_people</code>.</li>
+  <li>give <code>volume.kso</code> an arm that tells someone who asked for 40 what the largest volume is, and leaves the message for a word alone.</li>
+  <li><code>doubled.kso</code> answers text from both arms. change the first to answer a type of your own that carries the word, and dispatch on it at the print. say in one sentence who is better served by the second version.</li>
+  <li>run <code>version.kso</code> against three worlds: the file holding <code>7</code>, the file holding garbage, and the file absent. before each run, say which arm answers. explain what reading the file again could change in each world.</li>
 </ol>

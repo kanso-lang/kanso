@@ -1,11 +1,11 @@
 ---
 layout: book
-description: "count what a program does with KANSO_COUNTERS, find the stage that costs, change it and measure again, pin the cost in a golden ci diffs, and ship the binary to a server."
+description: "count what a program does with KANSO_COUNTERS, find the stage that costs, try a replacement and measure it, pin the cost in a golden ci diffs, and ship the binary to a server."
 extra_css: /book/book.css
 ---
 <h1>measuring and shipping</h1>
 
-<p>chapter 09's <code>wordfreq</code> is correct and tested. this chapter asks what it costs, makes it cheaper, and keeps it that way. then it puts the binary on a server.</p>
+<p>chapter 09's <code>wordfreq</code> is correct and tested. this chapter asks what it costs, tries a cheaper way to do its slowest stage, and pins the number it ends up with. then it puts the binary on a server.</p>
 
 <p>kanso gives two kinds of measurement. a clock tells you how long a run took, and it changes from run to run and machine to machine. a counter tells you how much work the program did: how many allocations, how many bytes. counters are deterministic. the same program on the same input gives the same numbers every time, on every engine and every machine, so a change in a counter is a change in the program. this chapter measures with counters first and reaches for the clock last.</p>
 
@@ -15,20 +15,20 @@ extra_css: /book/book.css
 
 <div class="code-panel">
   <div class="code-panel-title">KANSO_COUNTERS=1 kanso run wordfreq -- tea.txt 2&gt;&amp;1 | grep '^allocs='</div>
-  <pre><code>allocs=358</code></pre>
+  <pre><code>allocs=332</code></pre>
 </div>
 
 <div class="code-panel">
   <div class="code-panel-title">KANSO_COUNTERS=1 kanso run wordfreq -- tea10.txt 2&gt;&amp;1 | grep '^allocs='</div>
-  <pre><code>allocs=1301</code></pre>
+  <pre><code>allocs=1040</code></pre>
 </div>
 
 <div class="code-panel">
   <div class="code-panel-title">KANSO_COUNTERS=1 kanso run wordfreq -- tea100.txt 2&gt;&amp;1 | grep '^allocs='</div>
-  <pre><code>allocs=15856</code></pre>
+  <pre><code>allocs=13257</code></pre>
 </div>
 
-<p>the count grows in step with the input: about 160 allocations for each copy of a three-line text, or about 6 for each of its 26 words. growth in proportion to the input is the shape you want, since anything faster would mean work repeated for every word already seen. 6 allocations a word is still more than splitting and counting need.</p>
+<p>the count grows in step with the input: on the largest text, about 130 allocations for each copy of the three lines, or 5 for each of the 26 words in them. growth in proportion to the input is the shape you want, since anything faster would mean work repeated for every word already seen. 5 allocations a word is still more than splitting and counting need.</p>
 
 <h2>finding the stage that costs</h2>
 
@@ -38,21 +38,23 @@ extra_css: /book/book.css
   <div class="code-panel-title">split.kso</div>
   <pre><code><span class="k">import</span> <span class="s">"std/io"</span>
 <span class="k">import</span> <span class="s">"std/list"</span>
+<span class="k">import</span> <span class="s">"std/os"</span>
 <span class="k">import</span> <span class="s">"std/regexp"</span>
 <span class="k">import</span> <span class="s">"std/text"</span>
 
-<span class="f">io/stdin</span>
-  <span class="o">.&gt;</span> (t <span class="o">-&gt;</span> <span class="f">regexp/split</span> <span class="s">"[^a-z']+"</span> (<span class="f">text/lowercase</span> t))
-  <span class="o">.&gt;</span> (ws <span class="o">-&gt;</span> <span class="f">list/to_list</span> (<span class="f">list/reject</span> ws (w <span class="o">-&gt;</span> w <span class="o">==</span> <span class="s">""</span>)))
-  <span class="o">.&gt;</span> (ws <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"<span class="i">{length ws}</span> words"</span>)</code></pre>
+<span class="k">fn</span> <span class="f">words</span> text
+  parts <span class="o">=</span> <span class="f">regexp/split</span> (<span class="f">regexp/to_pattern</span> <span class="s">"[^a-z']+"</span>) (<span class="f">text/lowercase</span> text)
+  <span class="f">list/to_list</span> (<span class="f">list/reject</span> parts (w <span class="o">-&gt;</span> w <span class="o">==</span> <span class="s">""</span>))
+
+<span class="f">io/stdin</span> <span class="o">.&gt;</span> <span class="f">os/or_exit</span> <span class="o">.&gt;</span> (t <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"<span class="i">{length (words t)}</span> words"</span>)</code></pre>
   <div class="code-output">
-    <div class="code-panel-title">KANSO_COUNTERS=1 kanso run split.kso &lt; tea100.txt 2&gt;&amp;1 | grep -E '^allocs=|words$'</div>
-    <pre><code>allocs=15677
+    <div class="code-panel-title">KANSO_COUNTERS=1 kanso play split.kso &lt; tea100.txt 2&gt;&amp;1 | grep -E '^allocs=|words$'</div>
+    <pre><code>allocs=7876
 2600 words</code></pre>
   </div>
 </div>
 
-<p>the split is almost all of it: 15,680 of the program's 15,859 allocations. counting and rendering cost under two hundred between them. inside the split, the regular-expression engine does the work, and it allocates as it walks.</p>
+<p>the split makes 7,876 of the program's 13,257 allocations, and 5,204 more are copies of the words it answers, which the next section comes to. counting and rendering cost under two hundred between them. inside the split, the regular-expression engine does the work, and it allocates as it walks.</p>
 
 <p>the pattern <code>[^a-z']+</code> says something simple: every character that is not a letter or an apostrophe separates words. that can be said without a regular expression. turn each such character into a space, and split on spaces:</p>
 
@@ -60,6 +62,7 @@ extra_css: /book/book.css
   <div class="code-panel-title">chars.kso</div>
   <pre><code><span class="k">import</span> <span class="s">"std/io"</span>
 <span class="k">import</span> <span class="s">"std/list"</span>
+<span class="k">import</span> <span class="s">"std/os"</span>
 <span class="k">import</span> <span class="s">"std/text"</span>
 
 <span class="k">fn</span> <span class="f">spaced</span> c
@@ -73,17 +76,17 @@ extra_css: /book/book.css
   pieces <span class="o">=</span> <span class="f">text/split</span> (<span class="f">text/join</span> (<span class="f">list/to_list</span> marked) <span class="s">""</span>) <span class="s">" "</span>
   <span class="f">list/to_list</span> (<span class="f">list/reject</span> pieces (w <span class="o">-&gt;</span> w <span class="o">==</span> <span class="s">""</span>))
 
-<span class="f">io/stdin</span> <span class="o">.&gt;</span> (t <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"<span class="i">{length (words t)}</span> words"</span>)</code></pre>
+<span class="f">io/stdin</span> <span class="o">.&gt;</span> <span class="f">os/or_exit</span> <span class="o">.&gt;</span> (t <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"<span class="i">{length (words t)}</span> words"</span>)</code></pre>
   <div class="code-output">
     <div class="code-panel-title">KANSO_COUNTERS=1 kanso play chars.kso &lt; tea100.txt 2&gt;&amp;1 | grep -E '^allocs=|words$'</div>
-    <pre><code>allocs=3128
+    <pre><code>allocs=3130
 2600 words</code></pre>
   </div>
 </div>
 
-<p>the same 2,600 words, from 3,128 allocations rather than 15,685. the regular expression was the right first version, because it said what a word is in eight characters. now there is a measurement that says what it costs, and a replacement that is still short enough to read.</p>
+<p>the same 2,600 words, from 3,130 allocations rather than 7,876. the regular expression said what a word is in eight characters, and this takes seven lines to say it. the count alone cannot tell you whether that is a good trade, so put it in the program and measure the whole.</p>
 
-<h2>making the change</h2>
+<h2>trying the change</h2>
 
 <p><code>wordfreq2</code> is a copy of the project with the new <code>words</code> in <code>count.kso</code>:</p>
 
@@ -123,7 +126,7 @@ extra_css: /book/book.css
   <span class="s">"<span class="i">{text/pad_start </span>"</span>{count}<span class="s">" 4 "</span> <span class="s">"}  <span class="i">{word}</span>"</span></code></pre>
 </div>
 
-<p><code>words</code> no longer answers an effect, because nothing in it can fail, so <code>cli.kso</code> calls it directly and the tests compare its answer with <code>==</code>. the tests are the same five, and they still pass:</p>
+<p><code>words</code> takes and answers what it did before, so nothing else in the project changes. the tests are the same five, and they still pass:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">kanso test wordfreq2</div>
@@ -151,21 +154,23 @@ test_top_needs_a_number ... ok
   <pre><code>allocs=8511</code></pre>
 </div>
 
-<p>15,859 became 8,511, about half. 5,204 of those are copies. what <code>words</code> built along the way is garbage once it returns, so the compiler frees all of it at once, and it copies the 2,600 finished words out and back to do it. copying is not worth it when most of what was built is kept, which is what happens on a 1.27 MB text, and there the release binaries made 1,040,270 and 310,226 allocations. <code>kanso run</code> and a release build count the same events, so the counters above describe the binary you ship. the regular expression used to cost more: <a href="https://github.com/kanso-lang/kanso/issues/2214">#2214</a> made <code>regexp/split</code> stop allocating at every letter it skips, and before that the first program made 85,660 allocations on the largest text. the book's build reran these panels when it changed.</p>
+<p>13,257 became 8,511, about a third fewer. both totals hold the same 5,204 copies. what <code>words</code> built along the way is garbage once it returns, so the compiler frees all of it at once, and it copies the 2,600 finished words out and back to do it. on a 1.27 MB text most of what was built is kept, so nothing is copied, and there the two programs make 780,265 and 310,226 allocations. <code>kanso run</code> and a release build count the same events, so these counters describe the binary you ship.</p>
 
 <h2>the clock, last</h2>
 
-<p>fewer allocations usually means less time, and the clock is what a user feels, so measure it too, with a release build and a large input, several times:</p>
+<p>the clock is what a user feels, so measure it too, with a release build and a large input, several times. memory is worth a look in the same sitting:</p>
 
 <div class="code-panel">
-  <div class="code-panel-title">shell, on a 4-core x86-64 container, 2026-10-29</div>
+  <div class="code-panel-title">shell, on a 4-core x86-64 container, 2026-12-23</div>
   <pre><code><span class="prompt">$ </span>time ./wordfreq big.txt > /dev/null     # regexp/split, three runs
-0.292s  0.275s  0.339s
+0.125s  0.126s  0.119s
 <span class="prompt">$ </span>time ./wordfreq2 big.txt > /dev/null    # chars and text/split, three runs
-0.216s  0.205s  0.255s</code></pre>
+0.122s  0.123s  0.123s</code></pre>
 </div>
 
-<p>about three quarters of the time, on a 1.27 MB text. these numbers belong to that machine on that day, which is why the panel says so, and the spread within each set of three runs is between ten and twenty percent. a clock is good for telling you which way a change went and roughly how far. it is a poor way to catch a regression of a few percent, and the counters are how you catch that.</p>
+<p>the two take the same time. the allocations that went away were not where the time went. the largest amount of memory each held was 77 MB for the first and 104 MB for the second, so the second costs more there. on these numbers the regular expression stays: it is as fast, it holds less, and it is easier to read.</p>
+
+<p>these times belong to that machine on that day, which is why the panel says so, and three runs of one program differ by up to six percent. a clock is good for telling you which way a change went and roughly how far. it is a poor way to catch a regression of a few percent, and the counters are how you catch that.</p>
 
 <h2>keeping it cheap</h2>
 
@@ -179,15 +184,15 @@ test_top_needs_a_number ... ok
 set -e
 for f in tea.txt tea10.txt tea100.txt; do
   printf '%s ' "$f"
-  KANSO_COUNTERS=1 kanso run wordfreq2 -- "$f" 2&gt;&amp;1 &gt;/dev/null | grep '^allocs='
+  KANSO_COUNTERS=1 kanso run wordfreq -- "$f" 2&gt;&amp;1 &gt;/dev/null | grep '^allocs='
 done</code></pre>
 </div>
 
 <div class="code-panel">
   <div class="code-panel-title">costs.txt</div>
-  <pre><code>tea.txt allocs=245
-tea10.txt allocs=526
-tea100.txt allocs=3307</code></pre>
+  <pre><code>tea.txt allocs=332
+tea10.txt allocs=1040
+tea100.txt allocs=13257</code></pre>
 </div>
 
 <p>in ci, the check is one line: <code>sh costs.sh &gt; costs.now &amp;&amp; diff costs.txt costs.now</code>. because the counts are exact, the comparison is equality, with no tolerance band to tune. a change that makes the program cheaper fails the diff too. regenerate <code>costs.txt</code> in the same change and say in the commit which way the number moved and why. a rise then has to be explained in review, and a drop is kept on record.</p>
@@ -245,8 +250,8 @@ WantedBy=multi-user.target</code></pre>
 <h2>exercises</h2>
 
 <ol>
-  <li><code>text/chars</code> makes a string for every character, and <code>chars.kso</code> still allocates once for each. find a way to split with fewer, measure it the same way, and decide whether the code is still clear enough to keep.</li>
+  <li><code>text/chars</code> makes a string for every character, and <code>chars.kso</code> allocates once for each. find a way to split with fewer, measure its count, its time and its memory, and say whether you would keep it.</li>
   <li>add <code>alloc_bytes</code> to <code>costs.sh</code>. which of the two numbers would you rather pin, and why?</li>
   <li>run <code>KANSO_COUNTERS=1 kanso run day.kso</code> for the chapter 10 teashop, then add a thousand orders to <code>customer.sh</code>. how do the counts grow with the number of orders, and what in <code>server.kso</code> explains it?</li>
-  <li>build <code>wordfreq2</code> in a <code>debian:stable</code> container with the toolchain installed, copy the binary into the image above, and run it on <code>tea.txt</code>.</li>
+  <li>build <code>wordfreq</code> in a <code>debian:stable</code> container with the toolchain installed, copy the binary into the image above, and run it on <code>tea.txt</code>.</li>
 </ol>

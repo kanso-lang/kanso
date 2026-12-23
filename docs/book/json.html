@@ -914,9 +914,10 @@ hex_byte_table <span class="o">=</span> <span class="f">text/bytes</span> <span 
 <span class="k">fn</span> <span class="f">hex_code</span> n
   <span class="f">hex_digit_of</span> hex_byte_table[n <span class="o">+</span> <span class="n">1</span>]
 
-<span class="c"># `n` is a nibble, so the read is inside the table and a none is a bug</span>
+<span class="c"># `n` is a nibble, so the read is inside the table and the none arm is never</span>
+<span class="c"># taken.</span>
 <span class="k">fn</span> <span class="f">hex_digit_of</span> none
-  <span class="f">err</span> <span class="s">"a nibble outside 0 to 15"</span>
+  <span class="n">0</span>
 
 <span class="k">fn</span> <span class="f">hex_digit_of</span> b
   <span class="f">b</span>

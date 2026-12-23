@@ -112,10 +112,10 @@ print "dango {price_of menu "dango"}, pocky {price_of menu "pocky"}"</code></pre
 
 <div class="code-panel">
   <div class="code-panel-title">regexp.kso</div>
-  <pre><code>import "std/regexp"
+  <pre><code><span class="k">import</span> <span class="s">"std/regexp"</span>
 
-line = "order 17 at 12:05, order 18 at 12:09"
-print "{regexp/find_all "[0-9]+:[0-9]+" line}"</code></pre>
+line <span class="o">=</span> <span class="s">"order 17 at 12:05, order 18 at 12:09"</span>
+<span class="f">print</span> <span class="s">"<span class="i">{regexp/find_all (regexp/to_pattern </span>"</span>[<span class="n">0</span><span class="o">-</span><span class="n">9</span>]<span class="o">+</span>:[<span class="n">0</span><span class="o">-</span><span class="n">9</span>]<span class="o">+</span><span class="s">") line}"</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play regexp.kso</div>
     <pre><code>["12:05" "12:09"]</code></pre>

@@ -4,5 +4,5 @@
 set -e
 for f in tea.txt tea10.txt tea100.txt; do
   printf '%s ' "$f"
-  KANSO_COUNTERS=1 kanso run wordfreq2 -- "$f" 2>&1 >/dev/null | grep '^allocs='
+  KANSO_COUNTERS=1 kanso run wordfreq -- "$f" 2>&1 >/dev/null | grep '^allocs='
 done

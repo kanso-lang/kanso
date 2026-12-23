@@ -1,12 +1,4 @@
 import "std/text"
 
-fn ratio_of word
-  whole (text/to_int word) word
-
-fn whole none word
-  err "{word} is not a whole number"
-
-fn whole n _
-  n
-
-print "ratio: {ratio_of "many"}"
+ratio = text/to_int "many"
+print "doubled: {ratio * 2}"

@@ -43,8 +43,8 @@ extra_css: /book/book.css
 
 <span class="c"># The words of a text, lowercased, in the order they appear.</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">words</span> text
-  <span class="f">regexp/split</span> <span class="s">"[^a-z']+"</span> (<span class="f">text/lowercase</span> text)
-    <span class="o">.&gt;</span> (parts <span class="o">-&gt;</span> <span class="f">list/to_list</span> (<span class="f">list/reject</span> parts (w <span class="o">-&gt;</span> w <span class="o">==</span> <span class="s">""</span>)))
+  parts <span class="o">=</span> <span class="f">regexp/split</span> (<span class="f">regexp/to_pattern</span> <span class="s">"[^a-z']+"</span>) (<span class="f">text/lowercase</span> text)
+  <span class="f">list/to_list</span> (<span class="f">list/reject</span> parts (w <span class="o">-&gt;</span> w <span class="o">==</span> <span class="s">""</span>))
 
 <span class="c"># The n most common words, the most common first. A map's entries come in</span>
 <span class="c"># key order and sort_by keeps ties in the order they arrived, so words with</span>
@@ -60,7 +60,7 @@ extra_css: /book/book.css
   <span class="s">"<span class="i">{text/pad_start </span>"</span>{count}<span class="s">" 4 "</span> <span class="s">"}  <span class="i">{word}</span>"</span></code></pre>
 </div>
 
-<p><code>words</code> lowercases the text and splits it on every run of characters that cannot be part of a word, then drops the empty strings a split leaves at the edges. <code>regexp/split</code> answers an effect, because a pattern that does not compile is a failure, so <code>words</code> opens it with <code>.&gt;</code> and answers an effect too. everything after it is plain values.</p>
+<p><code>words</code> lowercases the text and splits it on every run of characters that cannot be part of a word, then drops the empty strings a split leaves at the edges. the pattern is written out in the call, so the compiler reads it before the program runs, and a mistake in it is a compile error.</p>
 
 <p><code>top</code> is three standard-library calls. <code>list/tally</code> counts each word into a map, and <code>entries</code> hands back the map's pairs in key order, so the words arrive alphabetical. <code>list/sort_by</code> orders by the negated count and keeps equal keys in the order they arrived, so words with the same count stay alphabetical without a second sort key. <code>list/take</code> keeps the first <code>n</code>. <code>ranked</code> is a record so the rest of the module can say <code>r.count</code> rather than remembering which end of a pair holds what.</p>
 
@@ -68,7 +68,7 @@ extra_css: /book/book.css
 
 <h2>reading the command line</h2>
 
-<p>a command line is a list of strings, and reading one is a small parser. it can fail, and the failure is something the person at the keyboard did, so it is a value: <code>bad_usage</code> carries a reason written for them. this is chapter 04's rule about designing the sad path. a verdict the caller acts on ships as a value, and <code>err</code> is kept for what nobody should handle.</p>
+<p>a command line is a list of strings, and reading one is a small parser. it can go wrong, and what went wrong is something the person at the keyboard did, so <code>bad_usage</code> carries a reason written for them. this is chapter 04's advice about naming what went wrong: a type of your own, holding what its reader will want to know.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">wordfreq/freq/options.kso</div>
@@ -140,7 +140,7 @@ usage <span class="o">=</span> <span class="s">"usage: wordfreq [--top N] [file]
   <span class="f">io/write_err</span> <span class="s">"wordfreq: <span class="i">{reason}</span>\n<span class="i">{usage}</span>\n"</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">os/exit</span> <span class="n">2</span>)
 
 <span class="k">fn</span> <span class="f">start</span> (<span class="f">options</span> none n)
-  <span class="f">io/stdin</span> <span class="o">.&gt;</span> (text <span class="o">-&gt;</span> <span class="f">report</span> n text)
+  <span class="f">io/stdin</span> <span class="o">.&gt;</span> (got <span class="o">-&gt;</span> <span class="f">opened</span> n got)
 
 <span class="k">fn</span> <span class="f">start</span> (<span class="f">options</span> path n)
   <span class="f">os/read_file</span> path <span class="o">.&gt;</span> (got <span class="o">-&gt;</span> <span class="f">opened</span> n got)
@@ -152,10 +152,10 @@ usage <span class="o">=</span> <span class="s">"usage: wordfreq [--top N] [file]
   <span class="f">report</span> n text
 
 <span class="k">fn</span> <span class="f">report</span> n text
-  <span class="f">words</span> text <span class="o">.&gt;</span> (ws <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">render</span> (<span class="f">top</span> n ws)))</code></pre>
+  <span class="f">print</span> (<span class="f">render</span> (<span class="f">top</span> n (<span class="f">words</span> text)))</code></pre>
 </div>
 
-<p>each arm of <code>start</code> is one way the program can begin. <code>bad_usage</code> writes the reason and the usage line to standard error and exits with status 2, the convention for being called wrongly. an <code>options</code> with no path reads standard input. an <code>options</code> with a path reads the file. a read that fails answers an <code>os/failure</code>, whether the file is missing or cannot be read (chapter 05), so <code>opened</code> takes one in an arm, writes it to standard error and exits with status 1.</p>
+<p>each arm of <code>start</code> is one way the program can begin. <code>bad_usage</code> writes the reason and the usage line to standard error and exits with status 2, the convention for being called wrongly. an <code>options</code> with no path reads standard input. an <code>options</code> with a path reads the file. a read that fails answers an <code>os/failure</code>, whether the file is missing or its bytes are not text (chapter 05), so both reads go to <code>opened</code>, which takes one in an arm, writes it to standard error and exits with status 1.</p>
 
 <p><code>os/exit</code> is an effect that ends the program with a status, from 0 to 255. nothing bound after it runs. the bind in <code>io/write_err "…" .&gt; (_ -&gt; os/exit 2)</code> says the order: the message is written, and then the program stops.</p>
 
@@ -223,7 +223,7 @@ usage: wordfreq [--top N] [file]</code></pre>
   <pre><code>wordfreq: nope.txt is not there</code></pre>
 </div>
 
-<p>neither message is an <code>error[endpoint]</code> report. those are for failures nobody planned for, and they are addressed to the programmer. a missing file and a bad option were planned for, so the program words them for the person who ran it.</p>
+<p>both messages come from the program, and it words them for the person who ran it. a mistake in the program itself would end it with an <code>error[runtime]</code> report naming a function and a line, which is addressed to you.</p>
 
 <h2>testing it</h2>
 
@@ -235,10 +235,10 @@ usage: wordfreq [--top N] [file]</code></pre>
 
 sample <span class="o">=</span> <span class="s">"The cat and the hat, and THE bat."</span>
 
-test_words_are_lowercased <span class="o">=</span> <span class="f">words</span> <span class="s">"The CAT"</span> <span class="o">.&gt;</span> (ws <span class="o">-&gt;</span> ws <span class="o">==</span> [<span class="s">"the"</span> <span class="s">"cat"</span>])
+test_words_are_lowercased <span class="o">=</span> <span class="f">words</span> <span class="s">"The CAT"</span> <span class="o">==</span> [<span class="s">"the"</span> <span class="s">"cat"</span>]
 
-test_top_two <span class="o">=</span> <span class="f">words</span> sample
-  <span class="o">.&gt;</span> (ws <span class="o">-&gt;</span> <span class="f">expect</span> (<span class="f">render</span> (<span class="f">top</span> <span class="n">2</span> ws)) <span class="o">.</span> <span class="f">to</span> (<span class="f">equal</span> <span class="s">"   3  the\n   2  and"</span>))</code></pre>
+test_top_two <span class="o">=</span> <span class="f">expect</span> (<span class="f">render</span> (<span class="f">top</span> <span class="n">2</span> (<span class="f">words</span> sample)))
+  <span class="o">.</span> <span class="f">to</span> (<span class="f">equal</span> <span class="s">"   3  the\n   2  and"</span>)</code></pre>
 </div>
 
 <p><code>words</code> answers an effect, so each test opens it with <code>.&gt;</code> and answers the boolean from inside. the runner opens a test's effect the way the program's own executor would. <code>test_top_two</code> compares the rendered text, which is what a user sees. a test cannot build a <code>ranked</code> to compare against, because only the module that declares a type may construct one (<code>error[opacity]</code>), and the rendered text is the better thing to pin in any case.</p>
