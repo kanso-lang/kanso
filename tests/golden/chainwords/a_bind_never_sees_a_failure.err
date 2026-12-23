@@ -1,2 +1,1 @@
-error[endpoint]: unhandled err reached the executor: "cannot read no-such-file.txt: no such file"
-  born in a_bind_never_sees_a_failure/play at a_bind_never_sees_a_failure.kso:9
+error[endpoint]: unhandled err reached the executor: "cannot list no-such-dir: no such directory or unreadable"
