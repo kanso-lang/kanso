@@ -1507,6 +1507,7 @@ first generator's also run on an interpreter that copies on every write.
 
 The first three ran 8,220 functions through the compiler as it stood before
 #2611's fix, and the fourth and fifth 6,240 through it after. None disagreed.
+Two programs of the fifth step past the lap they stop at, and end on no engine.
 
 A native loop holds its garbage until a quarter megabyte has gathered, so a
 small program rarely rewinds, and a value read after its storage went back
