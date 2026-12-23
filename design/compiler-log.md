@@ -20,18 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-12 — senro answers a component's action as its page (#2455)
-
-The last two items owed on #2455 are built. senro's design is cloud's (#2280), so the shape below is recorded here rather than put to the committee.
-
-Auth in the framework: `senro generate authentication` writes confirmation by mail and the unlock link (senro#137, #138, #139). `accounts` signs both links, an account signs in once its address is confirmed, and the wrong password that locks an account mails the link that unlocks it. A test reads the mail its requests queued with `visit/mailed`. The guides followed in #2480.
-
-Authorization at the page: a component's server action is now answered as the page it was posted from, as a provider call already was (senro#140). The page's script sends its path with the action. The server answers only from a page whose module leans on the component's, behind that page's sign-in, and only for a viewer its `admits` lets in. `derive kata/views` writes a `component` record into each server component's module, with the modules that lean on it, and an app lists them: `web/components routes [staple/component]`. That replaces `web/component act view`, which named every component's action and view by hand. The record's type is declared in the component's module, with no import, so a browser build of the module carries nothing of the server's. spec/serve/admitted acts on a tally from each page; with the check removed, its four refusals answer 200.
-
-Rows: senro's bench/pages moved in CI. server_records went from 344,151 to 344,207, server_data from 1,130,160 to 1,130,145, and server_html from 3,087,836 to 3,087,821; the browser rows held. The bench's component runs in the browser, so it gets no record. The likeliest cause is kata/views now importing `data`, which has not been isolated. No kanso row moved.
-
-Open: browser components still go through `browser/component act view`; giving them the same derived record is a small follow-up.
-
 ## 2026-11-12 — a literal applied as a function is refused where it is written (#2479)
 
 A list written across lines takes one element per line, so a line holding
@@ -1148,3 +1136,37 @@ the mutation breaks.
   the RangeError it is named for.
 
 No row of any golden moves.
+
+## 2026-12-23 — inference reads a group's arms in the order dispatch tries them
+
+A function's arms may sit apart in a file, and dispatch tries the most
+specific one first wherever it is written. Inference read them in the order
+they are written. A `string` arm under a catch-all looked like an arm nothing
+reaches, so the string it answers was left out of what the group can answer.
+Codegen then read the answer as a number and multiplied the text's address:
+
+```
+fn sized _
+  7
+
+fn doubled n
+  n * 2
+
+fn sized s:string
+  "size {s}"
+```
+
+`doubled (sized "x")` printed `280536532705856` from a compiled build, where
+the interpreter refuses it, "`*` is not defined for these values". The check
+that asks arms to appear most specific first compares neighbours, and these
+two have another function between them.
+
+The members of each group are sorted once, most specific first, by what
+`Pattern::rank` says of each parameter. A group already in that order, which
+is nearly all of them, is only looked at.
+`runtime/an_arm_written_under_the_catch_all` pins the refusal on both engines
+and was red without the sort.
+
+The refusal of an outcome nobody handles (#2580) found it: senro's
+`migrations_of` is written this way, and the check asked for an arm that is
+there.
