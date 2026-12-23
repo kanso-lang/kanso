@@ -82,13 +82,7 @@ fn sole_finished_record(a: &Analysis, decl: &FnDecl, args: &[Expr]) -> Option<St
         if here != through_fields {
             continue;
         }
-        let everywhere: usize = decl
-            .body
-            .iter()
-            .map(|s| match s {
-                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => count_in_expr(name, expr),
-            })
-            .sum();
+        let everywhere = count_uses(name, &decl.body);
         // read here and nowhere else, or somebody outlives the constructor
         if here != everywhere || !a.callers_hand_over(&decl.name, arity, i) {
             continue;

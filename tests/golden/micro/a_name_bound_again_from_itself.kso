@@ -8,4 +8,4 @@ fn through_a_call x
   y = add y 2
   y
 
-print (through_a_call 5)
+pub play = print (through_a_call 5)

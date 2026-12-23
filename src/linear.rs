@@ -15,11 +15,13 @@ use crate::hash::{Map as HashMap, Set as HashSet};
 
 mod builders;
 mod records;
+mod uses;
 
 pub use builders::string_builders;
 use builders::{joins_onto, only_rendered, string_builders_with};
 pub use records::reusable_records;
 use records::reusable_records_with;
+use uses::{count_in_expr, count_uses, effective_uses, effective_uses_in, writes_into};
 
 /// Push call sites, keyed `(file, line, col)`, whose list argument is uniquely
 /// owned and may be extended in place.
@@ -58,10 +60,8 @@ pub fn for_the_emitter(program: &Program) -> EmitterFacts {
 pub fn for_the_interpreter(
     program: &Program,
 ) -> (HashSet<(std::sync::Arc<str>, usize, usize)>, Sites) {
-    crate::versions::over_parted(program, |program| {
-        let analysis = Analysis::new(program);
-        (in_place_pushes_with(&analysis, program), string_builders_with(&analysis, program).0)
-    })
+    let analysis = Analysis::new(program);
+    (in_place_pushes_with(&analysis, program), string_builders_with(&analysis, program).0)
 }
 
 pub fn in_place_pushes(program: &Program) -> HashSet<(std::sync::Arc<str>, usize, usize)> {
@@ -95,10 +95,6 @@ fn in_place_pushes_with(
 /// No `Analysis` is built: the question is local, and building one is the
 /// fixpoint over the whole program the interpreter otherwise avoids.
 pub fn moved_writes(program: &Program) -> HashSet<(std::sync::Arc<str>, usize, usize)> {
-    crate::versions::over_parted(program, moved_in)
-}
-
-fn moved_in(program: &Program) -> HashSet<(std::sync::Arc<str>, usize, usize)> {
     let mut out = HashSet::default();
     for decl in real_fns(program) {
         for stmt in &decl.body {
@@ -134,6 +130,7 @@ macro_rules! grows_first {
         "push" | "delete" | appends_bytes!()
     };
 }
+pub(crate) use grows_first;
 
 fn walk_for_moved(decl: &FnDecl, e: &Expr, out: &mut HashSet<(std::sync::Arc<str>, usize, usize)>) {
     if let Expr::App { head, args, span, .. } = e {
@@ -1143,21 +1140,19 @@ impl<'a> Analysis<'a> {
     }
 
     fn unique_in(&self, e: &Expr, ctx: &FnDecl, scoped: Option<&str>) -> bool {
-        self.unique_in_with(e, ctx, scoped, &[])
+        self.unique_in_with(e, ctx, scoped, None)
     }
 
-    /// The same question, told which sibling expressions do not count as
-    /// aliases. A builtin's arguments are all evaluated before the builtin
-    /// runs, so a read of the map inside one of them is finished by the time
-    /// the write happens — `put m k (bump m[k])` mentions `m` twice and holds
-    /// it once. Only the consuming call's own arguments may be exempted, and
-    /// only for a builtin whose arguments are forced.
+    /// The same question, of the value the builtin `write` goes into. Its
+    /// other arguments are all evaluated before it runs, so a read of the map
+    /// inside one of them is finished by then: `put m k (bump m[k])` mentions
+    /// `m` twice and holds it once.
     fn unique_in_with(
         &self,
         e: &Expr,
         ctx: &FnDecl,
         scoped: Option<&str>,
-        exempt: &[&Expr],
+        write: Option<&Expr>,
     ) -> bool {
         if let Some((p, f)) = field_read(e) {
             return self.field_moves(p, f, ctx);
@@ -1183,7 +1178,7 @@ impl<'a> Analysis<'a> {
                 if matches!(head.as_ref(), Expr::Ident(n, _, _) if self.folds.contains(n.as_str()))
                     && args.len() == 3 =>
             {
-                self.unique_in_with(&args[1], ctx, scoped, exempt)
+                self.unique_in_with(&args[1], ctx, scoped, write)
                     && self.folder_is_unique(&args[2], ctx, scoped)
             }
             // a conditional yields a unique value when every arm does; the
@@ -1193,13 +1188,13 @@ impl<'a> Analysis<'a> {
                 if matches!(head.as_ref(), Expr::Ident(n, _, _) if n == "if")
                     && args.len() == 3 =>
             {
-                self.arm_unique(&args[1], &args[2], ctx, scoped, exempt)
-                    && self.arm_unique(&args[2], &args[1], ctx, scoped, exempt)
+                self.arm_unique(&args[1], &args[2], ctx, scoped, write)
+                    && self.arm_unique(&args[2], &args[1], ctx, scoped, write)
             }
             Expr::Guard { early, rest, .. } => {
                 let tail = matches!(rest.last(), Some(Stmt::Expr(e))
-                    if self.unique_in_with(e, ctx, scoped, exempt));
-                self.unique_in_with(early, ctx, scoped, exempt) && tail
+                    if self.unique_in_with(e, ctx, scoped, write));
+                self.unique_in_with(early, ctx, scoped, write) && tail
             }
             Expr::App { head, args, .. } => match head.as_ref() {
                 Expr::Ident(n, _, _) if matches!(n.as_str(), grows_first!()) && args.len() == 2 => {
@@ -1235,13 +1230,13 @@ impl<'a> Analysis<'a> {
                         || self.passes.get(n.as_str()).is_some_and(|ps| {
                             ps.iter().any(|&(arity, i)| {
                                 arity == args.len()
-                                    && self.unique_in_with(&args[i], ctx, scoped, exempt)
+                                    && self.unique_in_with(&args[i], ctx, scoped, write)
                             })
                         })
                 }
                 _ => false,
             },
-            Expr::Ident(name, _, _) => self.is_unique_source(name, ctx, scoped, exempt),
+            Expr::Ident(name, _, _) => self.is_unique_source(name, ctx, scoped, write),
             _ => false,
         }
     }
@@ -1262,14 +1257,14 @@ impl<'a> Analysis<'a> {
         other: &Expr,
         ctx: &FnDecl,
         scoped: Option<&str>,
-        exempt: &[&Expr],
+        write: Option<&Expr>,
     ) -> bool {
         match arm {
             Expr::Ident(var, _, _) => {
-                let less = count_in_expr(var, other).saturating_sub(count_in_expr(var, arm));
-                self.is_unique_source_less(var, ctx, scoped, exempt, less)
+                let less = effective_uses_in(var, other).saturating_sub(1);
+                self.is_unique_source_less(var, ctx, scoped, write, less)
             }
-            _ => self.unique_in_with(arm, ctx, scoped, exempt),
+            _ => self.unique_in_with(arm, ctx, scoped, write),
         }
     }
 
@@ -1278,9 +1273,9 @@ impl<'a> Analysis<'a> {
         var: &str,
         ctx: &FnDecl,
         scoped: Option<&str>,
-        exempt: &[&Expr],
+        write: Option<&Expr>,
     ) -> bool {
-        self.is_unique_source_less(var, ctx, scoped, exempt, 0)
+        self.is_unique_source_less(var, ctx, scoped, write, 0)
     }
 
     fn is_unique_source_less(
@@ -1288,7 +1283,7 @@ impl<'a> Analysis<'a> {
         var: &str,
         ctx: &FnDecl,
         scoped: Option<&str>,
-        exempt: &[&Expr],
+        write: Option<&Expr>,
         less: usize,
     ) -> bool {
         // a folding lambda's parameter: the fold hands it a uniquely-owned
@@ -1297,13 +1292,16 @@ impl<'a> Analysis<'a> {
         if scoped == Some(var) {
             return true;
         }
-        let discounted: usize = less
-            + exempt
-                .iter()
-                .filter(|e| !holds(var, e))
-                .map(|e| count_in_expr(var, e))
-                .sum::<usize>();
-        if effective_uses(var, &ctx.body).saturating_sub(discounted) > 1 {
+        // The write's other arguments are finished before it writes, whoever
+        // they read. A write into `var` by name had its own discounted where
+        // the uses were counted.
+        let finished: usize = match write {
+            Some(Expr::App { args, .. }) if !write.is_some_and(|w| writes_into(var, w)) => {
+                args[1..].iter().filter(|e| !holds(var, e)).map(|e| effective_uses_in(var, e)).sum()
+            }
+            _ => 0,
+        };
+        if effective_uses(var, &ctx.body).saturating_sub(less + finished) > 1 {
             return false;
         }
         if let Some(idx) =
@@ -1319,7 +1317,7 @@ impl<'a> Analysis<'a> {
         // lines under a `return x if c` are the guard's `rest`, one arm of
         // the same body, so a name bound there is a binding like any other
         match bound_in(&ctx.body, var) {
-            Some(expr) => self.unique_in_with(expr, ctx, scoped, exempt),
+            Some(expr) => self.unique_in_with(expr, ctx, scoped, write),
             None => false,
         }
     }
@@ -1527,7 +1525,7 @@ fn passes_through(program: &Program) -> crate::hash::Map<String, Vec<(usize, usi
                     Pattern::Var(v, _) => {
                         let handed = matches!(tail, Expr::Ident(n, _, _) if n == v);
                         let elsewhere = count_uses(v, lead) > 0;
-                        !elsewhere && (handed || (fresh(tail) && count_in_expr(v, tail) == 0))
+                        !elsewhere && (handed || (fresh(tail) && mentions(v, tail) == 0))
                     }
                     Pattern::Wildcard(_) | Pattern::Nullary(..) => fresh(tail),
                     _ => false,
@@ -1710,7 +1708,7 @@ fn takes_acc_first_with(args: &[Expr], acc: &str, forced_args: bool) -> bool {
     }
     args[1..].iter().all(|a| match forced_args {
         true => !holds(acc, a),
-        false => count_in_expr(acc, a) == 0,
+        false => mentions(acc, a) == 0,
     })
 }
 
@@ -1729,6 +1727,8 @@ fn holds(var: &str, e: &Expr) -> bool {
         Expr::Field { base, .. } if matches!(base.as_ref(), Expr::Ident(n, _, _) if n == var) => {
             false
         }
+        // a closure keeps what it reads until it runs
+        Expr::Lambda { .. } => mentions(var, e) > 0,
         _ => crate::any_child(e, |c| holds(var, c)),
     }
 }
@@ -1768,7 +1768,7 @@ fn walk_for_push_in(
         // put extends a map the same way, one arity over
         if matches!(head.as_ref(), Expr::Ident(n, _, _) if n == "put")
             && args.len() == 3
-            && a.unique_in_with(&args[0], decl, scoped, &[&args[1], &args[2]])
+            && a.unique_in_with(&args[0], decl, scoped, Some(e))
         {
             out.insert((decl.file.clone(), span.line as usize, span.col as usize));
         }
@@ -1800,94 +1800,6 @@ fn walk_for_push_in(
         }
         walk_for_push_in(a, decl, child, out, scoped);
     }
-}
-
-/// Count value occurrences of `var` in `body` (pattern bindings don't count).
-/// Uses of `var` that could still hold the value when a write happens.
-///
-/// A builtin evaluates every argument before it runs, so a read of the map
-/// inside a sibling argument of the very call that consumes it is finished
-/// before the write: `put m k (bump m[k])` mentions `m` twice and holds it
-/// once. Those mentions are discounted here, and only those — a use anywhere
-/// else still counts, so a map read after the put, or passed elsewhere, keeps
-/// the value shared and the write copying.
-fn effective_uses(var: &str, body: &[Stmt]) -> usize {
-    let total = count_uses(var, body);
-    let mut discounted = 0;
-    for stmt in body {
-        let e = match stmt {
-            Stmt::Bind { expr, .. } => expr,
-            Stmt::Expr(e) => e,
-        };
-        discounted += consumed_sibling_uses(var, e);
-    }
-    // every caller asks only whether this is more than one, so the read
-    // discount, which walks every binding, is owed only when it could matter
-    let held = total.saturating_sub(discounted);
-    if held <= 1 {
-        return held;
-    }
-    held.saturating_sub(read_into_siblings(var, body))
-}
-
-/// Mentions of `var` in bindings that read it and hand the answer only to the
-/// call that consumes it: `v = m[i]` then `put m i (v + 1)`. The read answers
-/// the element and lets the map go, and every use of `v` is an operand the
-/// builtin forces before it writes, so the binding is finished with `m` before
-/// the write, exactly as `put m i (m[i] + 1)` is. A use of `v` anywhere else —
-/// after the write, inside a lambda or a list, passed to another call — could
-/// force the read once the map has changed under it, and the binding counts.
-fn read_into_siblings(var: &str, body: &[Stmt]) -> usize {
-    // `return m if done` puts everything below it in the guard's rest, so a
-    // loop's bindings usually sit one block down
-    let below: usize = match body.last() {
-        Some(Stmt::Expr(Expr::Guard { rest, .. })) => read_into_siblings(var, rest),
-        _ => 0,
-    };
-    below + read_in_block(var, body)
-}
-
-fn read_in_block(var: &str, body: &[Stmt]) -> usize {
-    let rebinds = |name: &str| {
-        body.iter()
-            .any(|s| matches!(s, Stmt::Bind { pattern: Pattern::Var(n, _), .. } if n == name))
-    };
-    if rebinds(var) {
-        return 0;
-    }
-    let mut discounted = 0;
-    for (i, stmt) in body.iter().enumerate() {
-        let Stmt::Bind { pattern: Pattern::Var(v, _), expr } = stmt else { continue };
-        let reads = mentions(var, expr);
-        if reads == 0 || holds(var, expr) {
-            continue;
-        }
-        let shadowed = body
-            .iter()
-            .filter(|s| matches!(s, Stmt::Bind { pattern: Pattern::Var(n, _), .. } if n == v))
-            .count()
-            > 1;
-        if shadowed || v == var {
-            continue;
-        }
-        // A plain read of the map is never a thunk (`demand::expensive` keeps
-        // a bind with no call and no comparison strict on every engine), so
-        // the name holds the element before anything below it runs, wherever
-        // the name goes next. toml's `seen = m[key]` handed to `counted`
-        // inside the put copied the map every time.
-        if strict_read(var, expr) && !v.as_str().starts_with(crate::ahead::POOLED) {
-            discounted += reads;
-            continue;
-        }
-        let later = &body[i + 1..];
-        let total: usize = later.iter().map(|s| mentions(v, stmt_expr(s))).sum();
-        let fed =
-            later.iter().try_fold(0, |n, s| fed_to_consumer(var, v, stmt_expr(s)).map(|k| n + k));
-        if total > 0 && fed == Some(total) {
-            discounted += reads;
-        }
-    }
-    discounted
 }
 
 /// `var[k]`, with a key that calls nothing and compares nothing: a read the
@@ -2003,50 +1915,6 @@ fn forces_in(v: &str, e: &Expr, read: bool) -> bool {
     }
 }
 
-/// Uses of `var` inside the sibling arguments of a call that consumes `var`
-/// as its first argument.
-fn consumed_sibling_uses(var: &str, e: &Expr) -> usize {
-    let mut n = 0;
-    if let Expr::App { head, args, .. } = e {
-        let consuming = matches!(head.as_ref(), Expr::Ident(h, _, _)
-            if matches!(h.as_str(), "put" | grows_first!()));
-        if consuming && matches!(args.first(), Some(Expr::Ident(first, _, _)) if first == var) {
-            for sibling in args[1..].iter().filter(|s| !holds(var, s)) {
-                n += count_in_expr(var, sibling);
-            }
-        }
-        for arg in args {
-            n += consumed_sibling_uses(var, arg);
-        }
-        n += consumed_sibling_uses(var, head);
-    } else {
-        crate::for_each_child(e, |child| n += consumed_sibling_uses(var, child));
-    }
-    n
-}
-
-fn count_uses(var: &str, body: &[Stmt]) -> usize {
-    let mut n = 0;
-    for stmt in body {
-        let e = match stmt {
-            Stmt::Bind { expr, .. } => expr,
-            Stmt::Expr(e) => e,
-        };
-        n += count_in_expr(var, e);
-    }
-    n
-}
-
-/// How many times `var` is used on the busiest path through `e`.
-///
-/// Summing every occurrence counts a conditional's branches as if both ran,
-/// which reads a threaded accumulator as aliased and stops it being extended
-/// in place. `encode_items` is the shape that matters — an `if` whose base
-/// case returns the accumulator and whose step passes it on. `acc` appears
-/// twice there and is used once — the base case returns it or the step
-/// passes it on, never both. Taking the larger branch rather than their sum is
-/// what a move actually is, and it is still conservative: no path uses the
-/// value more often than the number this returns.
 /// Mentions of `var` that are the base of a field read, `var.x`. By the time
 /// this pass runs a read is the getter applied to the record, so both
 /// spellings are one read.
@@ -2062,57 +1930,6 @@ fn field_reads_in(var: &str, e: &Expr) -> usize {
         _ => false,
     } as usize;
     here + child_exprs(e).map(|c| field_reads_in(var, c)).sum::<usize>()
-}
-
-fn count_in_expr(var: &str, e: &Expr) -> usize {
-    let here = matches!(e, Expr::Ident(n, _, _) if n == var) as usize;
-    // `if c a b`: the condition always runs, exactly one arm follows it
-    if let Expr::App { head, args, .. } = e {
-        if matches!(head.as_ref(), Expr::Ident(n, _, _) if n == "if") && args.len() == 3 {
-            let cond = count_in_condition(var, &args[0]);
-            let taken = count_in_expr(var, &args[1]).max(count_in_expr(var, &args[2]));
-            return here + cond + taken;
-        }
-    }
-    // `return early if cond` — the guard fires or the rest runs
-    if let Expr::Guard { cond, early, rest, .. } = e {
-        let after: usize = rest
-            .iter()
-            .map(|st| match st {
-                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => count_in_expr(var, expr),
-            })
-            .sum();
-        return here + count_in_condition(var, cond) + count_in_expr(var, early).max(after);
-    }
-    here + child_exprs(e).map(|c| count_in_expr(var, c)).sum::<usize>()
-}
-
-/// Uses of `var` in the condition of an `if` or a guard, less its strict
-/// reads. The condition is finished before either arm runs, and `m[k]` with a
-/// key that calls and compares nothing answers the element and lets the map
-/// go, as the same read bound to a name does (`read_in_block`), and so does
-/// `st.seen[k]` off a record's field. So `if (m[k] == none) (put m k true) m`
-/// holds `m` once, and adding a key a set did not hold no longer copies the
-/// set.
-fn count_in_condition(var: &str, cond: &Expr) -> usize {
-    fn strict_reads(var: &str, e: &Expr) -> usize {
-        if strict_read(var, e) {
-            return 1;
-        }
-        // and `st.seen[x]`, an element read off one of a record's fields
-        if let Expr::Index { base, index, .. } = e {
-            if field_read(base).is_some_and(|(b, _)| b == var) && cheap_key(index) {
-                return 1;
-            }
-        }
-        if matches!(e, Expr::Lambda { .. }) {
-            return 0;
-        }
-        let mut n = 0;
-        crate::for_each_child(e, |c| n += strict_reads(var, c));
-        n
-    }
-    count_in_expr(var, cond).saturating_sub(strict_reads(var, cond))
 }
 
 fn child_exprs(e: &Expr) -> Kids<'_> {

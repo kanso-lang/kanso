@@ -1991,14 +1991,6 @@ rows_dq77 = list/concat rows_dq76 [local_imported]
 
 rows_dq78 = list/concat rows_dq77 [bound_again]
 
-bound_for_both = row
-  "the interpreter's writes read by shared names"
-  true
-  "cargo test --release --test golden micro_corpus_agrees_across_engines"
-  "specs (unit, golden, differential)"
-  (breaking "the_interpreter_reads_shared_names")
-  release
-
 # A slot named as a string being extended may hold a value a lap has just made
 # (kanso#2606).
 roomless = row
@@ -2009,6 +2001,24 @@ roomless = row
   (breaking "a_string_with_no_room_crosses_by_identity")
   release
 
-rows_dq79 = list/concat rows_dq78 [bound_for_both roomless]
+# A read below a write counts against it (kanso#2608).
+read_below = row
+  "a read below a write counted as finished"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_read_below_the_write_counted_as_finished")
+  release
+
+# A string spelled twice below a guard reads names bound there (kanso#2609).
+lifted_past = row
+  "a string lifted above the names it reads"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_string_lifted_past_its_names")
+  release
+
+rows_dq79 = list/concat rows_dq78 [roomless read_below lifted_past]
 
 rows_d = list/concat rows_dq79 [itself]

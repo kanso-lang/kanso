@@ -118267,3 +118267,31 @@ name a chart. senro#146 builds the dependency management (`senro js install`
 and `senro js check`) and a morph that leaves a library's element to the
 library. The way back, a library's event becoming a component's action, is
 designed next under the same issue.
+
+## 2026-11-21 — std/spec gains givens, and a context overrides them by name
+
+Under the ruling above, the committee designed `let` on #2495 and it is built
+in `std/spec`, with nothing added to the compiler. `given name f` is a hook
+that hands `f` a reader for the givens so far and adds `name` with what `f`
+answered. An effect is opened first, so a later given reads its value.
+`around name wrap` puts what its hook hands on among the givens. When a
+group's hooks join the ones around it, a hook naming a given that an outer
+one named takes that one's place in the list. So a given declared below it
+reads the context's value, as a subclass's method reads an override. An
+example under givens is handed the reader.
+
+Two shapes were tried and refused by the language before the reader. A map
+read by field, `g.user`, is refused at check ("no record type has a field
+`user`") or at run time ("`.` reads a field of a record"). A map read by key,
+`g["user"]`, answers a value or `none`, and a function with no `none` arm
+refuses it. A lambda's answer carries no such mark, so `g "user"` reaches
+ordinary functions as a value. The design comment on #2495 said `g.user` at
+first and is corrected there.
+
+`tests/golden/test_verb/givens_spec` pins the override, an effect given made
+once per example, a named `around`, and a context that adds a given reading
+the ones above it. `givens_run` performs the same spec as an entry, natively
+and interpreted, to one golden. Watched red with a restated given appended
+instead of put in its parent's place: the admin was greeted as "hello, ada".
+The book's modules chapter gains `seating_test.kso`. Laziness, `super` and
+injection by parameter name are declined on the issue, with reasons.

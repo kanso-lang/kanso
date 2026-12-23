@@ -20,34 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-21 — std/spec gains givens, and a context overrides them by name
-
-Under the ruling above, the committee designed `let` on #2495 and it is built
-in `std/spec`, with nothing added to the compiler. `given name f` is a hook
-that hands `f` a reader for the givens so far and adds `name` with what `f`
-answered. An effect is opened first, so a later given reads its value.
-`around name wrap` puts what its hook hands on among the givens. When a
-group's hooks join the ones around it, a hook naming a given that an outer
-one named takes that one's place in the list. So a given declared below it
-reads the context's value, as a subclass's method reads an override. An
-example under givens is handed the reader.
-
-Two shapes were tried and refused by the language before the reader. A map
-read by field, `g.user`, is refused at check ("no record type has a field
-`user`") or at run time ("`.` reads a field of a record"). A map read by key,
-`g["user"]`, answers a value or `none`, and a function with no `none` arm
-refuses it. A lambda's answer carries no such mark, so `g "user"` reaches
-ordinary functions as a value. The design comment on #2495 said `g.user` at
-first and is corrected there.
-
-`tests/golden/test_verb/givens_spec` pins the override, an effect given made
-once per example, a named `around`, and a context that adds a given reading
-the ones above it. `givens_run` performs the same spec as an entry, natively
-and interpreted, to one golden. Watched red with a restated given appended
-instead of put in its parent's place: the admin was greeted as "hello, ada".
-The book's modules chapter gains `seating_test.kso`. Laziness, `super` and
-injection by parameter name are declined on the issue, with reasons.
-
 ## 2026-11-21 — senro 0.4.0 and 0.5.0: JavaScript through the page
 
 The committee's reading on #2284 chose the boundary Clay proposed: an app's
@@ -1425,9 +1397,10 @@ A body may bind a name it has bound already, a parameter's included, so long
 as each version is read before the next. Each version is a value of its own, and
 the compiler did not always treat it as one. In a native build a loop that
 rebuilt what it carried and read one part of the last turn's value answered
-wrongly without a word: over a list, `s = push [i i] s[1]` ended at `[199999 199999 199999]`
-where the interpreter ends at `[199999 199999 199998]`. Over a record it
-failed on a field the record has. And `y = add y 2` under an earlier `y` sent
+wrongly without a word: over a list, `s = push [i i] s[1]` ended at
+`[199999 199999 199999]` where the interpreter ends at
+`[199999 199999 199998]`. Over a record it failed on a field the record has.
+And `y = add y 2` under an earlier `y` sent
 the compiler round forever (#2604).
 
 `beat` compares names. A self-tail-call passing `s` read as one passing the
@@ -1436,11 +1409,12 @@ before a rewind, so the rewind freed what the turn had just built. And a local
 is followed through a map with one binding for each name, where the second `y`
 found itself.
 
-Two of `beat`'s questions were wrong, and other analyses read names the same
-way, so the names are made to answer. Before anything behind the emitter
-reads the program, `src/versions.rs` renames a binder that covers a name in
-scope, with the reads of it, to a name no program can spell. A body with
-nothing to rename is left as it is.
+Two of `beat`'s questions were wrong, and other passes read names the same
+way, so the names are made to answer. Once a program has passed its check,
+`src/versions.rs` renames a binder that covers a name in scope, with the reads
+of it, to a name no program can spell. That comes before any rewrite. A body
+with nothing to rename is left as it is, and the emitter asserts in a debug
+build that no rewrite brought a covering name back.
 
 `micro/a_name_bound_again` holds the loops, a lambda's parameter over a local,
 a destructured name and a binding under a guard.
@@ -1449,14 +1423,19 @@ failed on main. The new row `bound_again` puts the shared names back. The
 comment over the shadowing check said it refused a name bound twice, which it
 never did, and says now what it refuses.
 
-The interpreter shared one of these mistakes, so the two engines agreed on a
-wrong answer. It writes in place where the linearity analysis says nobody else
-holds the value, and that analysis read names. After `p = q` over a parameter
-`p`, `put p "k" i` wrote into `q` as well: `{ "k":2 } { "k":2 }` where the
-second map was never touched. A native build before this change printed the
-same. The interpreter asks its questions over the parted names now, and the
-last two lines of `micro/a_name_bound_again` hold it. The new row
-`bound_for_both` gives it the shared names back.
+The interpreter shared three of these mistakes, so the two engines agreed on a
+wrong answer:
+
+- It writes in place where the linearity analysis says nobody else holds the
+  value, and that analysis read names. After `p = q` over a parameter `p`,
+  `put p "k" i` wrote into `q` as well.
+- Fusion moves a chain to the one place that reads it. `a = list/map xs f`,
+  then `xs = push xs 100`, folded the longer list.
+- The string hoist computes a string once when a statement spells it twice.
+  `"is {i}"` on both sides of `i = i * 2` was read once, above it.
+
+Parting the names at the emitter, which this change did first, reached none of
+the three. They are in `micro/a_name_bound_again` too.
 
 This was found by writing senro's code another way for #2574, where a chain of
 steps becomes a run of bindings and one name is bound again at every step.
@@ -1494,3 +1473,74 @@ lists of records and lists of lists.
 
 `linear::handed_over_pushes` went in the same change. It answered for the
 older browser engine, which was dropped, and nothing has called it since.
+
+## 2026-12-23 — a read is finished only if it ran first
+
+A write goes into the map it is handed when nothing reads that map afterwards.
+In twelve ordinary shapes something did, and both engines wrote anyway
+(#2608):
+
+```
+q = put {} "a" i
+v = put q "b" q["a"]
+"{q} {v}"
+```
+
+printed `{ "a":1 "b":1 }` twice. Nothing writes to `q`.
+
+`put m k (bump m[k])` names `m` twice and holds it once, because a builtin's
+arguments are finished before it writes. The analysis counted the names and
+took such reads back off the total. It took them off without asking when they
+ran, and in several places it took them off twice:
+
+- the read beside a `put` came off once in the body's count and once more
+  where the `put` was judged;
+- uses were counted on the busier arm of an `if`, and the reads were taken off
+  for both arms together;
+- a condition's read came off wherever the condition stood. `v = put q "a" 7`
+  and then `return x if q["a"] == 1` read the seven;
+- a read bound to a name, `x = q["a"]`, came off below the write as it did
+  above it;
+- a closure stored in the map it reads was taken to have finished reading.
+
+`src/linear/uses.rs` counts in one walk now. On each path it keeps apart the
+uses that hold the value, the reads that run where they are written, and the
+reads in an expression that may run late. A read below a use counts as a use,
+and so does a late one beside it. The counting moved out of `linear.rs`, which
+is 180 lines shorter for it.
+
+`micro/a_write_leaves_the_name_it_came_from` holds the twelve shapes and two
+loops that must go on writing in place.
+
+The interpreter reads the same analysis, so comparing the engines had shown
+nothing. The random programs are now also run on an interpreter built with the
+analysis switched off, which copies on every write.
+
+## 2026-12-23 — a string is lifted no further than the names it reads
+
+`return "none" if i == 0`, then `name = i * 2`, then `"is {name}"` on two
+lines. That passed the check and ran on neither engine (#2609): the
+interpreter did not know `name`, and a native build refused.
+
+`hoist_repeated_strings` binds a string above the statement that spells it
+twice. The lines below a `return … if …` belong to the guard's statement, so
+the binding landed above `name`. A string that reads a name bound below the
+guard is now left for a pass over those lines, where it is still computed
+once.
+
+The lift also called its binding `once0`, which a program may use for a name
+of its own, and then read the string where the program read its name. It is
+`Once0` now, which no program can spell.
+
+`micro/a_string_repeated_below_a_guard` holds both, and the new row
+`lifted_past` lifts regardless.
+
+## 2026-12-23 — what the random programs covered
+
+Three generators, each program checked, then run on both engines and, for the
+last two, on an interpreter with the in-place analysis switched off. The first
+writes loops that bind their names again. The second adds helpers with guards,
+records, lists of lists, folds and closures. The third writes short bodies
+that write to a map, read it and branch, in any order.
+
+COUNTS_HERE

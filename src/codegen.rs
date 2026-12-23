@@ -591,8 +591,8 @@ fn emit_written_as(
     // went on to fail in `list/next`, two frames later and under other names.
     // Forcing where the program as written would have looked keeps the trace
     // the interpreter's.
-    let covers = crate::versions::covers(&program);
-    let program = match covers || crate::ahead::lifts(&program) || crate::ahead::pools(&program) {
+    debug_assert!(!crate::versions::covers(&program), "a rewrite bound a name over one in scope");
+    let program = match crate::ahead::lifts(&program) || crate::ahead::pools(&program) {
         true => {
             let mut owned = match program {
                 Given::Owned(p) => p,
@@ -605,9 +605,6 @@ fn emit_written_as(
                     root: p.root.clone(),
                 },
             };
-            if covers {
-                crate::versions::part(&mut owned);
-            }
             crate::ahead::lift(&mut owned);
             crate::ahead::pool(&mut owned);
             Given::Owned(owned)

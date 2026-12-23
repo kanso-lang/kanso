@@ -2,37 +2,29 @@
 //!
 //! A body may bind a name it has already bound, a parameter's included, and
 //! each version is read until the next (`check/shadow.rs` asks only that it is
-//! read). The analyses behind the emitter compare names: `beat` takes a
-//! self-tail-call's `s` for the parameter `s`, and follows a local through a
-//! map with one binding for each name. A loop that rebuilt `s` was therefore
-//! compiled as one that hands `s` on, and the rewind freed what it had built.
+//! read). Everything after the check compares names:
 //!
-//! The interpreter writes in place where the linearity analysis says it may,
-//! and that analysis followed names too: `p = q` over a parameter `p` made a
-//! write to `p` a write to `q`.
+//! - `beat` takes a self-tail-call's `s` for the parameter `s`. A loop that
+//!   rebuilt `s` was compiled as one that hands `s` on, and the rewind freed
+//!   what it had built.
+//! - The linearity analysis tells both engines where a write may go in place.
+//!   `p = q` over a parameter `p` made a write to `p` a write to `q`.
+//! - Fusion moves a chain to the one place that reads it, and the string hoist
+//!   lifts a string above the lines that spell it. Either could carry a read
+//!   of `xs` past `xs = push xs 1`.
 //!
-//! So a binder that covers a name still in scope is renamed before anything
-//! reads the program, together with every read of it. Two lambdas side by side
-//! may keep a name each: neither is in the other's scope.
+//! So once a program has passed its check, a binder that covers a name still
+//! in scope is renamed, together with every read of it, before anything
+//! rewrites the program. Two lambdas side by side may keep a name each:
+//! neither is in the other's scope.
 
 use crate::ast::{Expr, FnDecl, Pattern, Program, Stmt};
 use crate::name::Name;
 
-/// Whether any declaration binds a name over one still in scope, so a caller
-/// lending its program copies it only when there is something to rename.
+/// Whether any declaration binds a name over one still in scope. The emitter
+/// asserts in a debug build that no rewrite brought one back.
 pub fn covers(program: &Program) -> bool {
     program.fns.iter().any(covered)
-}
-
-/// What `ask` answers over `program` with its names parted, for an analysis
-/// that answers places in the source and so may read a renamed copy.
-pub fn over_parted<T>(program: &Program, ask: impl FnOnce(&Program) -> T) -> T {
-    if !covers(program) {
-        return ask(program);
-    }
-    let mut own = program.clone();
-    part(&mut own);
-    ask(&own)
 }
 
 /// Renames each binder that covers a name in scope, and the reads of it.
