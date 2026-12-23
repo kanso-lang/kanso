@@ -1947,7 +1947,16 @@ page_reads = row
   (breaking "a_page_is_not_asked_what_it_reads")
   no_setup
 
-rows_dq78 = list/concat rows_dq77 [page_reads]
+# It reads a name a page binds as the function an import calls by it.
+page_binds = row
+  "a name a page binds read as a function"
+  true
+  "cargo test --release --test build_wasm"
+  "specs (unit, golden, differential)"
+  (breaking "a_name_a_page_binds_read_as_a_function")
+  no_setup
+
+rows_dq78 = list/concat rows_dq77 [page_reads page_binds]
 
 # What a function answers beside its record stays off the heap (#2576).
 named_whole = row

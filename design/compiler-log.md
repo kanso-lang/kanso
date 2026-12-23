@@ -1651,8 +1651,8 @@ as its fields by the name it is taken under, and
 
 senro is about 29,000 lines, written while the language had an error channel,
 and moving it over is the first large test of the checks that replaced it.
-The compiler refused ten things there that were right as written. Each is a
-micro fixture now, with a ratchet row that takes the fix out and turns the
+The compiler refused eleven things there that were right as written. Each has a
+fixture now, and a ratchet row that takes the fix out and turns the
 fixture red.
 
 - A field three records share, read off a value one of them could not be, was
@@ -1672,6 +1672,8 @@ fixture red.
   ones its literal arguments rule out.
 - A step that hands a none on was read as answering one where none arrives,
   so a finished process left unread after it looked like a choice of two.
+- A page was refused for a function it never calls: the walk took `shape`,
+  bound by a pattern in `list/fold`, for the `shape` another module declares.
 
 In the other direction, a none printed by a wrapper with no arm for one had
 been let through, and is refused.

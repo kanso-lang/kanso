@@ -141,3 +141,18 @@ fn a_page_may_import_a_module_whose_file_reading_it_never_calls() {
     );
     assert_eq!(said, (Some(0), String::new()));
 }
+
+/// A name the page binds is the page's own, whatever a module it imports calls
+/// a function.
+#[test]
+fn a_page_may_bind_the_name_of_a_function_that_reads_a_file() {
+    if !toolchain() || kanso::RUNTIME_WASM.is_empty() {
+        eprintln!("no wasm32 runtime in this kanso: clang, wasm-ld and wasi-libc are wanted");
+        return;
+    }
+    let said = built_beside_the_store(
+        "page-binds",
+        "import \"./store\"\n\neffect (store/label \"tea\") .> (shelf -> print shelf)\n",
+    );
+    assert_eq!(said, (Some(0), String::new()));
+}

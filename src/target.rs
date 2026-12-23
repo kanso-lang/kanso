@@ -12,6 +12,7 @@
 //! how a page runs every program.
 
 use crate::ast::{Expr, FnDecl, Program, Stmt, ENTRY};
+use crate::check::for_each_param_name;
 use crate::diag::{Diagnostic, Span};
 
 /// Each builtin a page's host cannot serve, and what it would need. The runtime
@@ -115,10 +116,7 @@ impl<'a> Reach<'a> {
                     }
                 }
             };
-            for stmt in &program.fns[at].body {
-                let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = stmt;
-                calls(expr, &mut call);
-            }
+            body_calls(&program.fns[at], &mut call);
         }
         Reach { program, called_by, needs }
     }
@@ -181,25 +179,64 @@ impl<'a> Reach<'a> {
 /// Whether `d` calls `name`.
 fn names(d: &FnDecl, name: &str) -> bool {
     let mut found = false;
-    for stmt in &d.body {
-        let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = stmt;
-        calls(expr, &mut |called, _, _| found |= called == name);
-    }
+    body_calls(d, &mut |called, _, _| found |= called == name);
     found
 }
 
-/// Each name an expression calls or holds, with how many arguments it is given
-/// where it is called.
-fn calls<'a>(e: &'a Expr, call: &mut impl FnMut(&'a str, Option<usize>, Span)) {
+/// What hears of each name a body calls or holds, with how many arguments it
+/// is given where it is called.
+type Call<'a, 'f> = &'f mut dyn FnMut(&'a str, Option<usize>, Span);
+
+/// Each of the program's names `d` calls or holds.
+fn body_calls<'a>(d: &'a FnDecl, call: Call<'a, '_>) {
+    let mut bound = Vec::new();
+    d.params.iter().for_each(|p| for_each_param_name(p, &mut |name| bound.push(name)));
+    stmts_call(&d.body, &mut bound, call);
+}
+
+/// A name the body binds is no function of the program's, whatever shares its
+/// spelling, so `bound` holds the ones in reach. A binding is in reach of the
+/// lines under it.
+fn stmts_call<'a>(stmts: &'a [Stmt], bound: &mut Vec<&'a str>, call: Call<'a, '_>) {
+    let outside = bound.len();
+    for stmt in stmts {
+        let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = stmt;
+        calls(expr, bound, call);
+        if let Stmt::Bind { pattern, .. } = stmt {
+            for_each_param_name(pattern, &mut |name| bound.push(name));
+        }
+    }
+    bound.truncate(outside);
+}
+
+fn calls<'a>(e: &'a Expr, bound: &mut Vec<&'a str>, call: Call<'a, '_>) {
+    let declared = |name: &str, bound: &[&str]| !bound.contains(&name);
     match e {
         Expr::App { head, args, .. } => {
             match &**head {
-                Expr::Ident(name, span, _) => call(name, Some(args.len()), *span),
-                other => calls(other, call),
+                Expr::Ident(name, span, _) if declared(name, bound) => {
+                    call(name, Some(args.len()), *span)
+                }
+                Expr::Ident(..) => {}
+                other => calls(other, bound, call),
             }
-            args.iter().for_each(|a| calls(a, call));
+            args.iter().for_each(|a| calls(a, bound, call));
         }
-        Expr::Ident(name, span, _) | Expr::Partial(name, span) => call(name, None, *span),
-        _ => crate::for_each_child(e, |child| calls(child, call)),
+        Expr::Ident(name, span, _) | Expr::Partial(name, span) if declared(name, bound) => {
+            call(name, None, *span)
+        }
+        Expr::Lambda { params, body, .. } => {
+            let outside = bound.len();
+            bound.extend(params.iter().map(|(name, _)| name.as_str()));
+            calls(body, bound, call);
+            bound.truncate(outside);
+        }
+        Expr::Block(stmts, _) => stmts_call(stmts, bound, call),
+        Expr::Guard { cond, early, rest, .. } => {
+            calls(cond, bound, call);
+            calls(early, bound, call);
+            stmts_call(rest, bound, call);
+        }
+        _ => crate::for_each_child(e, |child| calls(child, bound, call)),
     }
 }
