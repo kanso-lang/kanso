@@ -1,1 +1,0 @@
-error[runtime]: length takes a list, string, or map, not point 1 2

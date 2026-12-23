@@ -178,34 +178,33 @@ fn plan_prints_the_description_without_executing_it() {
     );
 }
 
+/// What a fixture that stops says when it runs as a library. A message that
+/// renders a value or a trace names it qualified through an import, and that
+/// fixture's golden is its `.imported.stderr`. Nothing reads a `.stderr`
+/// beside one, and the copies that were kept drifted unread (#2484), so having
+/// both is refused.
+fn said_as_a_library(program: &Path) -> String {
+    let imported = program.with_extension("imported.stderr");
+    if !imported.exists() {
+        return expected(program, "stderr");
+    }
+    assert!(
+        !program.with_extension("stderr").exists(),
+        "{program:?} carries both .stderr and .imported.stderr; the imported one is its golden \
+         and nothing compares the other, so remove the .stderr"
+    );
+    std::fs::read_to_string(&imported).expect("the imported golden reads")
+}
+
 /// Every fixture runs as a LIBRARY through the harness-generated entry, per
 /// the play migration — this corpus no longer touches the compiler's entry
 /// synthesis. Most diagnostics are byte-identical either way; the ones that
 /// gain the loader's ` (module …)` suffix carry `.imported.stderr` in place
-/// of `.stderr`, the same shape as the micro corpus's `.imported.out`. A
-/// fixture has one golden: a `.stderr` beside an `.imported.stderr` is read by
-/// nothing here or in the page's corpus test, and at least 20 of the 72
-/// on disk had drifted before they went (#2484), so one is refused.
-///
-/// This sentence said TWENTY-THREE of them and there were 41 the day it was
-/// corrected. A count of files on disk goes stale every time somebody adds a
-/// fixture, and nothing here reads it, so it is a number with a maintenance
-/// cost and no reader. `ls tests/golden/errors/*.imported.stderr | wc -l`
-/// answers it, and the answer is true when you ask.
+/// of `.stderr`, the same shape as the micro corpus's `.imported.out`.
 #[test]
 fn error_corpus_reports_each_golden_diagnostic() {
     for program in kso_files(&manifest_dir().join("tests/golden/errors")) {
-        let imported_golden = program.with_extension("imported.stderr");
-        assert!(
-            !(imported_golden.exists() && program.with_extension("stderr").exists()),
-            "{program:?} carries both .stderr and .imported.stderr; the imported one is its \
-             golden and nothing compares the other, so remove the .stderr"
-        );
-        let expected_err = if imported_golden.exists() {
-            std::fs::read_to_string(&imported_golden).expect("the imported golden reads")
-        } else {
-            expected(&program, "stderr")
-        };
+        let expected_err = said_as_a_library(&program);
         let output = run_kanso_as_library(&program, &[], &[]);
 
         assert_eq!(
@@ -290,17 +289,9 @@ fn strict_mode_thunks_nothing_with_identical_output() {
 #[test]
 fn runtime_corpus_reports_endpoint_violations() {
     for program in kso_files(&manifest_dir().join("tests/golden/runtime")) {
-        let imported_golden = program.with_extension("imported.stderr");
-        let expected_err = if imported_golden.exists() {
-            std::fs::read_to_string(&imported_golden).expect("the imported golden reads")
-        } else {
-            expected(&program, "stderr")
-        };
+        let expected_err = said_as_a_library(&program);
         // Both engines must report the endpoint violation identically: native
-        // (the compiled binary) and the interpreter oracle. Every fixture
-        // runs as a LIBRARY through the harness-generated entry; the 13 whose
-        // messages render a value or a trace carry `.imported.stderr`
-        // goldens, because names spell QUALIFIED through an import.
+        // (the compiled binary) and the interpreter oracle.
         for extra in [&[][..], &["--interp"][..]] {
             let output = run_kanso_as_library(&program, extra, &[]);
 
