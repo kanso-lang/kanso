@@ -1,0 +1,20 @@
+# Dispatch tries the most specific arm first, wherever it is written. The arms
+# of `sized` are apart, with the `string` one under the catch-all, and
+# inference read them in the order they are written: the second looked like an
+# arm nothing reaches, its answer was left out, and a compiled build doubled
+# the text's address and printed the number.
+import "std/os"
+
+fn sized _
+  7
+
+fn doubled n
+  n * 2
+
+fn sized s:string
+  "size {s}"
+
+fn shown a
+  "{doubled (sized (length a))} {doubled (sized "{length a}")}"
+
+pub play = os/args .> (a -> print (shown a))
