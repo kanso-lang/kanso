@@ -2567,26 +2567,9 @@ fn eval_call<'a>(
             if !arm_can_run(params, args, &ctx.consts) {
                 continue;
             }
-            // Nor does a `none` arm answer a call that holds no none, and what
-            // it hands on is not this call's either.
-            if params.iter().zip(&*arg_sets).any(|(p, set)| never_none(p, *set)) {
-                if k - start < 64 {
-                    alone |= 1 << (k - start);
-                }
-                continue;
-            }
-            // A field read through a name annotated with its type runs that
-            // type's getter arm and no other, so another record's field of
-            // the same name, and the none it may hold, is not its answer.
-            if receiver.is_some_and(|ty| !reads_type(&ctx.program.fns[i].params, ty)) {
-                continue;
-            }
-            for (p, set) in arg_sets.iter().enumerate() {
-                widen_param(ctx, i, p, *set);
-            }
             // Where nothing says a none arrives, nothing says that what the
             // arm for one answers does.
-            if k - start < 64 && params.iter().zip(&*arg_sets).any(|(p, s)| maybe_none(p, *s)) {
+            if k - start < 64 && params.iter().zip(&*arg_sets).any(|(p, s)| unasked_none(p, *s)) {
                 mark_reader(ctx, i);
                 alone |= 1 << (k - start);
                 handed |= call_yield(ctx, i) & !KNOWN;
@@ -2840,19 +2823,9 @@ fn read_off_one(out: Set, every: Set) -> Set {
     }
 }
 
-/// Whether `pat` is `none` and `set` holds no none. An effect may hand one
-/// over once it is run, so it is not asked.
-fn never_none(pat: &Pattern, set: Set) -> bool {
-    set & (NONE | DESC) == 0 && is_none(pat)
-}
-
 /// Whether `pat` is `none` and nothing says one arrives in `set`.
-fn maybe_none(pat: &Pattern, set: Set) -> bool {
-    set & MISS == 0 && is_none(pat)
-}
-
-fn is_none(pat: &Pattern) -> bool {
-    matches!(pat, Pattern::Nullary(name, _) if name == "none")
+fn unasked_none(pat: &Pattern, set: Set) -> bool {
+    set & MISS == 0 && matches!(pat, Pattern::Nullary(name, _) if name == "none")
 }
 
 /// What `f:web/refused` with `f` under it answers a call that hands it `set`:
