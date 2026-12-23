@@ -1417,8 +1417,8 @@ into that block, so the laps after it ask one subtraction as before. The two
 cases that call something left the function a lap runs, which no longer opens a
 frame, and a lap costs less than it did: `basket` spends 40,000 fewer.
 
-On main, where nothing had moved yet, the run program costs what it did.
-Tenure is not reached in it any more, so `run_ten_frees` goes 1 -> 0 and
+On main, where nothing had moved yet, the run program goes from 1,072,243,993
+instructions to 1,070,111,584, most of it the shorter lap. Tenure is not reached in it any more, so `run_ten_frees` goes 1 -> 0 and
 `run_ten_handups` 6 -> 0 with the block they counted. `run_cohort_frees` goes
 12 -> 13.
 
@@ -1426,3 +1426,12 @@ Tenure is not reached in it any more, so `run_ten_frees` goes 1 -> 0 and
 freed 30 cohorts before, and 3 and none after.
 `mem/a_settled_node_is_walked_once_by_a_loop` read 55,683 slots and reads
 1,683. Three ratchet rows put the old rules back one at a time.
+
+**Rows.** The runtime is longer by the walk that adds up the blocks and the two
+functions a lap no longer holds, so `text` is 6,063,757. The programs that run
+none of it move by what the longer file does to their layout:
+`work_digestbench` 2,970,102, `work_encodebench` 2,335,231,453,
+`work_escapebench` 40,160,318, `work_indexbench` 1,739,195, `work_pendbench`
+153,909,347, `work_scanbench` 118,312 and `work_widebench` 28,561,223.
+Compiling it takes `codegen_instructions_dev` to 85,881,766 and
+`codegen_instructions_release` to 319,855,635.
