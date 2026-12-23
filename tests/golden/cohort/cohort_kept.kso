@@ -1,3 +1,4 @@
+import "std/json"
 import "std/text"
 
 fn grow acc 0
@@ -6,15 +7,12 @@ fn grow acc 0
 fn grow acc n
   grow (text/append acc "0123456789abcdef") (n - 1)
 
-# the slice ends exactly at the end of `bulk`, so it is never none
-fn stamp none
+fn chars _:json/parse_failure
   0
 
-fn stamp bs
-  length (text/utf8 bs)
+fn chars s
+  length s
 
-fn trimmed _
-  bulk = grow (text/bytes "") 150000
-  text/slice bulk 1 2400000
+digits = text/utf8 (grow (text/bytes "") 150000)
 
-print "chars {stamp (trimmed 0)}"
+print "chars {chars (json/decode "\"{digits}\"")}"
