@@ -118419,3 +118419,30 @@ Two more gaps a music app would meet, and the site's guides moved to 0.5.7.
   with botocore on 220,000 random cases; `spec/buckets/kept` runs against
   moto's S3 server, which senro's CI now installs. The uploads guide covers
   it.
+
+## 2026-11-27 — a derived import into a hako names the hako
+
+The first app built on a released senro, shirabe, failed to check:
+`album.derived.kso:1` held an import of
+`../../../root/.hako/kanso-lang/senro@<sha>/models`, 93 columns, and the
+formatter refused it. A derivation writes its arm's imports
+from its own module, and `reread` rewrote each relative one as a path from
+the module the arm joins. For senro fetched into `~/.hako` that path climbs
+out of the app and back down into the cache, and its length is however far
+apart the two are. senro's own specs import senro by relative path, so none
+of them reached the cache.
+
+`reread` now writes a path that lands in the hako cache by the hako's name,
+`kanso-lang/senro/models`, which is how the app itself imports it and which
+the lock resolves. `tests/hako.rs` gains
+`a_derived_import_into_a_hako_names_the_hako`: a locked hako in a cache far
+from the app writes an arm into the app that imports back into the hako.
+Before the change it was refused with "a line holds at most 80 characters —
+this one has 128"; now it prints `hello there`.
+
+The new branch moves two rows, as CI measured: entry_instructions
+120,154,980 -> 120,155,020 by layout, and browser_compile_instructions
+412,895,722 -> 412,896,104, since the compiler built for the tab carries
+the new code; the compile and library rows stand. A senro app
+installed as a hako could not compile without this, so the floor is lowered
+by that cost under #2280, as it was for kanso#2511.

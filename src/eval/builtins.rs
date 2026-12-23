@@ -658,8 +658,7 @@ impl<'a> Interp<'a> {
                 };
                 Ok(Value::Str(Text::from(crate::base64::spell(&raw))))
             }
-            // Reading answers a list of byte values, as the library did when
-            // it was written in kanso, or none for text that is not base64.
+            // Reading answers bytes, or none for text that is not base64.
             b"base64_read" => {
                 let [text] = arity(args, name, span)?;
                 let Value::Str(text) = &text else {
@@ -670,9 +669,7 @@ impl<'a> Interp<'a> {
                     });
                 };
                 Ok(match crate::base64::read(text.as_bytes()) {
-                    Some(bytes) => {
-                        Value::List(Rc::new(bytes.into_iter().map(Value::int).collect()))
-                    }
+                    Some(bytes) => Value::Bytes(Rc::new(bytes)),
                     None => Value::NoneV,
                 })
             }

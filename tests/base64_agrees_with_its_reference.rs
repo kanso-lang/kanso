@@ -167,7 +167,7 @@ fn the_runtime_s_base64_agrees_with_the_reference() {
     let src = kanso::RUNTIME_C;
     let letters = cut(src, "static const char k_base64_letters[64] =", ";");
     let spell = cut(src, "static long long k_base64_spell(", "\n    return o;\n}");
-    let place = cut(src, "static unsigned k_base64_place(", "\n    return 255;\n}");
+    let places = cut(src, "static const unsigned char k_base64_places[256] = {", "};");
     let read = cut(src, "static long long k_base64_read(", "\n    return o;\n}");
     let harness = format!(
         r#"#include <stdio.h>
@@ -178,7 +178,7 @@ fn the_runtime_s_base64_agrees_with_the_reference() {
 
 {letters}
 {spell}
-{place}
+{places}
 {read}
 
 static void word(unsigned n) {{

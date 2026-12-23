@@ -3312,7 +3312,7 @@ fn builtin_answer(name: &str, args: &[Set]) -> Set {
         "bytes" => BYTES,
         "to_bytes" => BYTES | MISSING,
         "base64_spell" => STR,
-        "base64_read" => LIST | MISSING,
+        "base64_read" => BYTES | MISSING,
         "find2" => INT,
         "find2_below" => INT,
         "number_span" => INT,

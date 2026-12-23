@@ -20,33 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-27 — a derived import into a hako names the hako
-
-The first app built on a released senro, shirabe, failed to check:
-`album.derived.kso:1` held an import of
-`../../../root/.hako/kanso-lang/senro@<sha>/models`, 93 columns, and the
-formatter refused it. A derivation writes its arm's imports
-from its own module, and `reread` rewrote each relative one as a path from
-the module the arm joins. For senro fetched into `~/.hako` that path climbs
-out of the app and back down into the cache, and its length is however far
-apart the two are. senro's own specs import senro by relative path, so none
-of them reached the cache.
-
-`reread` now writes a path that lands in the hako cache by the hako's name,
-`kanso-lang/senro/models`, which is how the app itself imports it and which
-the lock resolves. `tests/hako.rs` gains
-`a_derived_import_into_a_hako_names_the_hako`: a locked hako in a cache far
-from the app writes an arm into the app that imports back into the hako.
-Before the change it was refused with "a line holds at most 80 characters —
-this one has 128"; now it prints `hello there`.
-
-The new branch moves two rows, as CI measured: entry_instructions
-120,154,980 -> 120,155,020 by layout, and browser_compile_instructions
-412,895,722 -> 412,896,104, since the compiler built for the tab carries
-the new code; the compile and library rows stand. A senro app
-installed as a hako could not compile without this, so the floor is lowered
-by that cost under #2280, as it was for kanso#2511.
-
 ## 2026-11-27 — std/p256 verifies ES256 signatures
 
 kanso#2515 rules passkeys in, with the password as the fallback, and a
@@ -1707,3 +1680,31 @@ The row `an imported origin prefixed twice` had a test of its own that no
 longer went red when the rule was broken. The micro corpus does, on
 `a_bare_imported_unit_is_its_module_s`, so the row reads that and the test is
 gone.
+
+## 2026-12-23 — `base64/decode` answers bytes
+
+`base64/decode` read a string's bytes and then built a list with a boxed
+number for each. Every caller in senro turned that list back into bytes: a
+session cookie, a passkey's fields, and the state a page holds, which with the
+next senro is a whole page's data. `browser_page_instructions` in senro's page
+benchmark, which reads a page that way, went from 3,671,083 to 4,717,044, and
+reading the code for the reason found the list.
+
+It answers bytes now, on both engines, over the same readings. Bytes answer
+an index, a length, `==` against a list of numbers and the pipeline functions
+as the list did. What changes for a caller is that `text/append` and
+`text/utf8` take the answer as it comes, and that it can be sent or written.
+`text/append` refused the list, and the last line of
+`micro/base64_spells_and_reads_on_every_engine` holds that.
+
+The kernel asked what a character was with a chain of comparisons, and looks
+it up in a table of 256 now. The harness that holds both decoders to a
+reference written apart from them passes on the new one. On senro's page the
+bytes took the row to 4,191,616 and the table took it to 3,998,382. The rest
+of the rise is work the old count never held: the module used to be handed its
+page as bytes by the host.
+
+**Rows.** The run program holds a cookie's trip there and back.
+`run_alloc_bytes` goes from 269,465,043 to 268,660,371 and `run_allocs` from
+2,573,374 to 2,572,574. `run_sh_bytes` rises to 907,392, from 888,192: a bytes
+value's own record is 24 bytes, for each of 800 trips.

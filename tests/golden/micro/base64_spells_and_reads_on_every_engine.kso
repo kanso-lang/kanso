@@ -18,6 +18,13 @@ fn shown none
 fn shown bs
   "{bs}"
 
+# What is read is bytes, so more bytes go on the end of it.
+fn grown none
+  "none"
+
+fn grown bs
+  text/utf8 (text/append bs "!")
+
 fn spelled s
   base64/encode (text/bytes s)
 
@@ -41,3 +48,4 @@ pub play =
   print "ragged: {back "Zg="} {back "Z"} stray: {back "Z!=="} {back "=g=="}"
   print "a pad first or second: {back "=m9v"} {back "Z=9v"}"
   print "not ascii: {back "Zé="} url letters: {back "Zm-_"}"
+  print "grown: {grown (base64/decode "aMOp")}"
