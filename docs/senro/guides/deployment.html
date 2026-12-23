@@ -43,9 +43,10 @@ SENRO_ONLY             "migrate" stops after migrating    unset</code></pre>
   <div class="code-panel-title">pg/pg.kso</div>
   <pre><code><span class="c"># A session with the Postgres the environment names, as libpq reads it:</span>
 <span class="c"># PGHOST, PGPORT, PGUSER, PGDATABASE and PGPASSWORD, each with libpq's</span>
-<span class="c"># default when it is unset or empty. An app that connects this way runs</span>
+<span class="c"># default when it is unset or empty, and PGOPTIONS, which every session</span>
+<span class="c"># sends. An app that connects this way runs</span>
 <span class="c"># against whatever database its host sets, with nothing to edit.</span>
-<span class="k">pub</span> <span class="f">from_env</span> <span class="o">=</span> <span class="f">os/env</span> <span class="s">"PGHOST"</span> <span class="o">.&gt;</span> (h <span class="o">-&gt;</span> port_from (or_default h <span class="s">"127.0.0.1"</span>))</code></pre>
+<span class="k">pub</span> <span class="f">from_env</span> <span class="o">=</span> <span class="f">os/env</span> <span class="s">"PGHOST"</span> <span class="o">.&gt;</span> (h <span class="o">-&gt;</span> <span class="f">port_from</span> (<span class="f">or_default</span> h <span class="s">"127.0.0.1"</span>))</code></pre>
 </div>
 
 <p><code>SENRO_URL</code> matters as soon as the app sends mail with a link in it, because the link is built from it and from nothing a request carries. <a href="mailers.html">mailers</a> covers that and <code>SENRO_MAIL</code>.</p>
@@ -68,18 +69,26 @@ SENRO_ONLY             "migrate" stops after migrating    unset</code></pre>
 
 <div class="code-panel">
   <div class="code-panel-title">examples/notebook/main.kso</div>
-  <pre><code><span class="k">derive</span> <span class="f">app/conventions</span>
+  <pre><code><span class="k">derive</span> app/conventions
 
 <span class="c"># The database comes from PGHOST, PGPORT, PGUSER, PGDATABASE and</span>
 <span class="c"># PGPASSWORD, as libpq reads them, so the app runs wherever its host</span>
 <span class="c"># sets them.</span>
 connected <span class="o">=</span> <span class="f">pg/from_env</span>
 
+<span class="c"># A path no route matches, or an action's `http/not_found`, is answered</span>
+<span class="c"># with views/not_found.html in the layout, and an action that fails with</span>
+<span class="c"># views/server_error.html.</span>
+not_found_page <span class="o">=</span> (req <span class="o">-&gt;</span> <span class="f">views/answer</span> req <span class="n">404</span> <span class="s">"Not found"</span> views/not_found)
+went_wrong <span class="o">=</span> <span class="s">"Something went wrong"</span>
+failed_page <span class="o">=</span> (req <span class="o">-&gt;</span> <span class="f">views/answer</span> req <span class="n">500</span> went_wrong views/server_error)
 <span class="c"># Every action asks for a sign-in unless its module lists it in</span>
 <span class="c"># `without_sign_in`.</span>
-signed <span class="o">=</span> <span class="f">web/requiring_sign_in</span> routes <span class="f">session/signed_against</span>
+signed <span class="o">=</span> <span class="f">web/requiring_sign_in</span> routes session/signed_against
 
-<span class="f">app/run</span> <span class="s">"notebook"</span> signed connected derived</code></pre>
+error_paged <span class="o">=</span> <span class="f">web/error_pages</span> signed not_found_page failed_page
+
+<span class="f">app/run</span> <span class="s">"notebook"</span> error_paged connected derived</code></pre>
 </div>
 
 <h2>building</h2>
