@@ -20,31 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-13 — senro 0.3.0: association readers take the session and are named for the key
-
-Clay asked on #2497 for `has_many`-style associations that read naturally,
-with `has_one` apart from `has_many` and room for legacy names (`owner_id`
-holding a user). The committee's first reading named the readers
-`user/posts` and `post/owner`. That puts a reader in the module that does
-not hold its rows, so each model module would import the other, and kanso
-refuses an import cycle. The decision, recorded on the issue, keeps each
-reader in the module whose rows it answers and names it for the key's
-column without `_id`.
-
-senro#145 builds it, and senro tagged v0.3.0 at its merge. A reader takes
-the session alone, which already names the viewer: `page/of_note db note`.
-`notes.author_id → writers` gives `note/of_author db writer` and
-`writer/author_of_note db note`; the parent's reader names the column
-whenever the column is not named for the parent, so two keys to one table
-read apart with nothing declared. A key column with a unique index answers
-one row or none, as Rails' `has_one`: `cover/of_note db note`. senro's
-`spec/db/associated` pins all of these on both engines against Postgres.
-
-The site pins senro 0.3.0. The models guide teaches the new names and quotes
-the extended spec, and the migrations guide quotes its migrations.
-Declarations for keys the schema cannot describe wait for an app that needs
-one.
-
 ## 2026-11-13 — a lambda's body may span lines
 
 Clay, on #2498: "taking an indented body shouldn't be a special function for
@@ -1294,3 +1269,30 @@ instructions. On 1.27 MB the peak falls from 244 MB to 154 MB.
 #2573 and the rest of #2570 were the other rulings open. This came first
 because #2570 takes the failure channel away, and the check is what takes over
 from it.
+
+## 2026-12-23 — a file that is not there is always an answer
+
+`os/read_file!` and `os/read_bytes!` are gone, as #2570 asks, after the four
+`!` functions of 2026-12-22. They turned a missing file into a failure that
+carried on to the end of the program. `os/read_file` and `os/read_bytes`
+answer `os/file_not_found`, and since the entry above a caller with no arm for
+it does not compile.
+
+A script, a benchmark or a gate that has nothing to do without its file reads
+it through `scripts/needed`, which prints `cannot read <path>: no such file`
+and exits 1. A program that has something to say about the missing file has an
+arm: `hako install` and `update` do, and so do the book's samples, which now
+teach the arm where they taught the bang. The effects chapter shows its failure with `os/list_dir`,
+which still fails with an `err`; that goes when the rest of the channel does.
+kq's three benchmark programs (kq#254) and two of senro's specs (senro#207)
+were the other callers.
+
+**Two disagreements between the engines came out of rewriting the fixtures.**
+The interpreter called a path that runs through a file (`menu.txt/inside`)
+unreadable, where a compiled program answered `file_not_found`; both answer
+`file_not_found`. A compiled program asked to read a directory said it was out
+of memory from `read_file` and answered no bytes at all from `read_bytes`,
+because opening a directory succeeds and only the read fails; both refuse it
+as unreadable, as the interpreter did.
+`micro/a_path_under_a_file_is_not_found` and
+`micro/a_directory_is_not_read_as_a_file` pin them.

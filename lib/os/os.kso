@@ -75,10 +75,6 @@ pub fn make_dir path
 pub fn read_file path
   builtin_read_file path .> (r -> found path r)
 
-# The caller insisting the file is there. The bang is the choice of channel,
-# and the suffix contract holds it to it: a `!` name must be able to answer a
-# failure, which this one does by turning the anticipated arm back into one.
-#
 fn found path none
   file_not_found path
 

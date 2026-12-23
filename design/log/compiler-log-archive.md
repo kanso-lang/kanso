@@ -118066,3 +118066,28 @@ The idea's origin is the #2186 ruling, 2026-10-28: Clay asked for "some
 language construct that can allow you to do compile time mapping" so that
 senro could place routes and tables by name and the compiler could check the
 result.
+
+## 2026-11-13 — senro 0.3.0: association readers take the session and are named for the key
+
+Clay asked on #2497 for `has_many`-style associations that read naturally,
+with `has_one` apart from `has_many` and room for legacy names (`owner_id`
+holding a user). The committee's first reading named the readers
+`user/posts` and `post/owner`. That puts a reader in the module that does
+not hold its rows, so each model module would import the other, and kanso
+refuses an import cycle. The decision, recorded on the issue, keeps each
+reader in the module whose rows it answers and names it for the key's
+column without `_id`.
+
+senro#145 builds it, and senro tagged v0.3.0 at its merge. A reader takes
+the session alone, which already names the viewer: `page/of_note db note`.
+`notes.author_id → writers` gives `note/of_author db writer` and
+`writer/author_of_note db note`; the parent's reader names the column
+whenever the column is not named for the parent, so two keys to one table
+read apart with nothing declared. A key column with a unique index answers
+one row or none, as Rails' `has_one`: `cover/of_note db note`. senro's
+`spec/db/associated` pins all of these on both engines against Postgres.
+
+The site pins senro 0.3.0. The models guide teaches the new names and quotes
+the extended spec, and the migrations guide quotes its migrations.
+Declarations for keys the schema cannot describe wait for an app that needs
+one.
