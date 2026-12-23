@@ -1625,5 +1625,38 @@ instructions to 26,428,319, and the interpreted corpus from 770,659,021 to
 770,852,098, a rise of 0.025 per cent. Forcing the new functions inline gave
 back 26,658 of the 193,077, which was too little to carry the attributes for.
 What the rest is made of was not isolated. The tab compiles the corpus in
-415,483,276 instructions, 11,994 fewer, and runs it in the same number. CI's
-rows go in the goldens when this branch reaches the front of its stack.
+415,483,276 instructions, 11,994 fewer, and runs it in the same number.
+
+**CI's own scripts.** The effects sweep compares what the two engines say, and
+a probe the compiler refuses is refused by both, so it read as agreement. It
+is reported now. The packages chapter installed from GitHub, where a hako's
+next tag changes what `kanso list` prints, so tagging kanso-json turned main's
+book samples red with nothing here having changed. It installs from a mirror
+that stops at the release the lock names.
+
+**Rows.** From CI, for everything from the named io failures to here, against
+the branch below. Checking a program costs more, and building and running one
+costs less. Under callgrind here, `kanso check` of the compile corpus runs
+900,880 instructions more, and 615,538 of them are in `infer`, which now
+carries which outcomes a value can be.
+
+- `compile_instructions` is 25,134,945, from 24,207,868, `compile_allocs`
+  14,242, from 13,879, and `compile_peak_bytes` 632,421, from 589,030.
+  `front_end_rounds` is 22 and was 21, and `front_end_visits` fell to 6,888.
+- `entry_instructions` is 133,778,572, from 129,061,299, and
+  `library_instructions` 70,579,874, from 68,329,243.
+- `interp_allocs` is 1,067,161, from 1,060,257, and `interp_peak_bytes`
+  1,508,283, from 1,493,466. The interpreted run takes 714,876,428
+  instructions, 2.9 per cent fewer.
+- `work_encodebench` is 2,372,134,101, from 2,335,230,676. LLVM calls
+  `esc_byte` where it used to inline it, as the entry on the error channel
+  says.
+- `work_scanbench` is 124,117, from 118,312. It copies more at a rewind, and
+  the same entry has the counters.
+- `emitted_defines` is 179, from 168, and `emitted_other_defines` rose with
+  it, to 2,500. The lines the compiler writes fell by 7.5 per cent for the
+  decoder and by 15 per cent for runbench.
+- Every other row fell. A dev build runs 80,673,289 instructions where it ran
+  85,848,749, a release build 280,451,028 where it ran 319,650,704, and
+  runbench 1,030,566,318 where it ran 1,064,044,496. The tab compiles in
+  415,483,276, from 431,566,053, and runs in 95,198,879, from 100,635,681.
