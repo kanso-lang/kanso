@@ -63,14 +63,13 @@ void k_carry_stage(KValue v);
 KValue k_carry_take(long long i);
 void k_beat_iter_carry(void);
 
-/* How far the arena has moved since it stood at `at` in the block `block`: the
+/* How far the arena has moved since it stood at `at` in an older block: the
    rest of that block, every block opened since, and what the newest holds.
    Counting the newest at its full size takes a block opened near the end of
    the last for a megabyte of garbage: a loop then stages on every pass that
    opens one, and a cohort evacuates on every call. A block the chain no longer
    holds was rewound past, which is as far as a lap can go. */
-static size_t k_drift_since(const void* at, const void* block) {
-    if ((const void*)k_blocks == block) return (size_t)(k_arena - (const char*)at);
+static __attribute__((noinline)) size_t k_drift_since(const void* at, const void* block) {
     size_t n = (size_t)(k_arena - (const char*)(k_blocks + 1));
     for (const KBlock* b = k_blocks->next; b; b = b->next) {
         if ((const void*)b == block)
@@ -311,6 +310,25 @@ __attribute__((noinline)) void k_beat_iter_carry(void) {
    Across a block boundary the views and cells are asked after all: skipping
    there with either registered held 153,648 bytes more at the run program's
    peak, and the loop that needs the skip registers neither. */
+static __attribute__((noinline)) void k_lap_stage(KCarry* kc) {
+    k_beat_iter_carry();
+    kc->at_arena = k_arena;
+    kc->at_blocks = (const void*)k_blocks;
+}
+
+/* The first lap to end in a new block adds up what the loop has written since
+   its last stage, and moves the place it measures from into this block, that
+   far back. The laps after it ask one subtraction again. */
+static __attribute__((noinline)) void k_lap_in_a_new_block(KCarry* kc, long long d, size_t wait) {
+    if (!kc->at_arena || k_beat_stack[d].reg_any) { k_lap_stage(kc); return; }
+    size_t n = k_drift_since(kc->at_arena, kc->at_blocks);
+    if (n >= wait) { k_lap_stage(kc); return; }
+    kc->at_arena = k_arena - n;
+    kc->at_blocks = (const void*)k_blocks;
+    if (K_COUNTING) k_stat_beat_iters++;
+    kc->skipped = 1;
+}
+
 /* The wait grows with what the last stage copied. Once a loop's live state
    outgrows tenure (K_TEN_CAP), every stage copies all of it, and a fixed
    quarter megabyte of drift made that copy once per quarter megabyte of
@@ -331,15 +349,13 @@ void k_beat_lap_carry(void) {
     KCarry* kc = &k_carries[d];
     size_t wait = (size_t)1 << 18;
     if (2 * kc->last_copy > wait) wait = 2 * kc->last_copy;
-    int spares = kc->at_blocks == (const void*)k_blocks ? K_REG_VIEW | K_REG_CELL : 0;
-    if (kc->at_arena && !(k_beat_stack[d].reg_any & ~spares)
-        && k_drift_since(kc->at_arena, kc->at_blocks) < wait) {
-        if (K_COUNTING) k_stat_beat_iters++;
-        kc->skipped = 1;
+    if (kc->at_blocks != (const void*)k_blocks) { k_lap_in_a_new_block(kc, d, wait); return; }
+    if (!kc->at_arena || (k_beat_stack[d].reg_any & ~(K_REG_VIEW | K_REG_CELL))
+        || (size_t)(k_arena - kc->at_arena) >= wait) {
+        k_lap_stage(kc);
         return;
     }
-    k_beat_iter_carry();
-    kc->at_arena = k_arena;
-    kc->at_blocks = (const void*)k_blocks;
+    if (K_COUNTING) k_stat_beat_iters++;
+    kc->skipped = 1;
 }
 
