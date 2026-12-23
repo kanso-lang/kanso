@@ -1,4 +1,4 @@
 import "../inner"
 
 pub fn bar foo
-  length foo
+  length (inner/foo foo)

@@ -118496,3 +118496,22 @@ lowered by what these cost, as it was for kanso#2514.
 
 Measured in this container, not CI: about 13 ms a verification at the
 release tier, 34 ms at the development tier, 1.4 s on the interpreter.
+
+## 2026-11-27 — a job's install does not read Microsoft's archive
+
+A hosted runner lists Microsoft's package archive among its apt sources,
+for tools the image ships. On 2026-11-27 that archive answered 403 to the
+runners, `apt-get update` exited 100 because a source it reads was no
+longer signed, and the cost-goldens job never installed clang 19. Every
+gate after it then refused to compare, measured on clang 18 against rows
+taken on 19. Two runs of kanso#2517 failed the same way, and nothing in
+that change touches the install.
+
+No job here installs anything from Microsoft's archive: clang, lld,
+wasi-libc, valgrind and jq all come from Ubuntu's. `scripts/apt_ready.sh`,
+which every install already runs first, now removes any source file that
+names packages.microsoft.com. `tests/apt_reads_a_mirror_that_resolves.rs`
+gains `microsofts_archive_is_not_read`, which gives the script a sources
+directory holding the runner's `microsoft-prod.list` line and an Ubuntu
+source and checks that only the Ubuntu one is left. With the removal taken
+out of the script it fails, listing both files.

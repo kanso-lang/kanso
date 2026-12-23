@@ -20,25 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-27 — a job's install does not read Microsoft's archive
-
-A hosted runner lists Microsoft's package archive among its apt sources,
-for tools the image ships. On 2026-11-27 that archive answered 403 to the
-runners, `apt-get update` exited 100 because a source it reads was no
-longer signed, and the cost-goldens job never installed clang 19. Every
-gate after it then refused to compare, measured on clang 18 against rows
-taken on 19. Two runs of kanso#2517 failed the same way, and nothing in
-that change touches the install.
-
-No job here installs anything from Microsoft's archive: clang, lld,
-wasi-libc, valgrind and jq all come from Ubuntu's. `scripts/apt_ready.sh`,
-which every install already runs first, now removes any source file that
-names packages.microsoft.com. `tests/apt_reads_a_mirror_that_resolves.rs`
-gains `microsofts_archive_is_not_read`, which gives the script a sources
-directory holding the runner's `microsoft-prod.list` line and an Ubuntu
-source and checks that only the Ubuntu one is left. With the removal taken
-out of the script it fails, listing both files.
-
 ## 2026-11-30 — an import's twin holds no claim on the module's name
 
 senro's README lists `note/where db field value` among the reads a model
@@ -1658,6 +1639,43 @@ page as bytes by the host.
 `run_alloc_bytes` goes from 269,465,043 to 268,660,371 and `run_allocs` from
 2,573,374 to 2,572,574. `run_sh_bytes` rises to 907,392, from 888,192: a bytes
 value's own record is 24 bytes, for each of 800 trips.
+`work_runbench` goes from 1,070,111,584 to 1,069,439,891, and the shorter
+kernel takes 832 bytes out of every program's text. The machine code moved
+with it, so `work_oneshot` reads 9,759,210, from 9,759,084, and
+`compile_instructions` 24,659,339, from 24,659,161.
+
+## 2026-12-23 — a name a file binds is no use of the import that exports it
+
+`std/net/http` exports a `page`. A file whose function took a parameter called
+`page` counted as using `std/net/http`, so an import with nothing left to do
+stayed and `kanso check` said ok. senro's generated pages kept three of them.
+
+`mark_bare_quals` marks an import used for a bare name it exports, and did not
+ask whether the file binds the name. The walk now carries the names in reach:
+a function's parameters, a binding for the lines under it, and a lambda's
+parameters for its body. It keeps only the ones an import exports, which are
+few.
+
+That cost the front end up to 0.7% on its first CI run, so the walk does
+less. A file that writes `list/map` has used `std/list` already, and only
+an import with no such use sends anyone to look for bare names. The module
+loader also counted the uses of a whole module after counting each file's, and
+asked each file the same question over the larger count. A file that passed
+its own count cannot fail that one, so the second is gone.
+
+`errors/unused_import_beside_a_local_name` holds all three, and checked clean
+before. The new row `local_imported` takes the question out again. Five
+imports in the tree were unused by this reading. One was in
+`bench/widebench` and is gone, with the same line in kq (kq#255). The other
+four are fixtures that import a module so that a local can share a name with
+it, and each now also asks the module for something.
+
+**Rows.** Every one that moved fell. `compile_instructions` goes from
+24,659,339 to 23,966,877, `entry_instructions` from 129,518,365 to
+127,512,678, `library_instructions` from 69,062,787 to 67,320,298,
+`browser_compile_instructions` from 434,319,598 to 432,541,614,
+`compile_allocs` from 13,999 to 13,871 and `interp_allocs` from 1,060,900 to
+1,060,729.
 
 ## 2026-12-23 — a name bound again is a binding of its own
 
@@ -1691,3 +1709,13 @@ never did, and says now what it refuses.
 
 This was found by writing senro's code another way for #2574, where a chain of
 steps becomes a run of bindings and one name is bound again at every step.
+
+Random programs then looked for more of it. Each is a loop carrying one to
+four values of seven kinds, whose body binds up to five names, 60% of them
+names it already has, and passes them to its next turn. The compiler before
+this change disagreed with the interpreter on 55 of the first 370, and on 11
+of those it printed a wrong answer and exited 0. With the change 1,800 agreed.
+No function in `lib`, kq or shirabe binds a parameter's name again. senro has
+three that do, and none of them loops.
+
+The page has a section for this and for the three entries before it.

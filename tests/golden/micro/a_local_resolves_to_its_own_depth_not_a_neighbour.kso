@@ -44,6 +44,12 @@ fn shadowed x
   other = x + 8
   "{round} {other}"
 
-pub play = print (ladder 10)
+fn or_ten none
+  10
+
+fn or_ten n
+  n
+
+pub play = print (ladder (or_ten (math/round 9.8)))
   .> (_ -> print (after_guard 1))
   .> (_ -> print (shadowed 1))

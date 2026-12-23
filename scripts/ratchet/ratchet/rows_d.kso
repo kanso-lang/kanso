@@ -2101,6 +2101,16 @@ bound_again = row
   (breaking "a_name_bound_twice_keeps_one_name")
   release
 
-rows_dq85 = list/concat rows_dq84 [bound_again]
+# A parameter or a binding spelled like a name an import exports is the
+# program's own (kanso#2600).
+local_imported = row
+  "a local name counted as a use of the import that exports it"
+  true
+  "cargo test --test golden error_corpus"
+  "specs (unit, golden, differential)"
+  (breaking "a_local_name_read_as_an_imports")
+  no_setup
+
+rows_dq85 = list/concat rows_dq84 [bound_again local_imported]
 
 rows_d = list/concat rows_dq85 [itself]
