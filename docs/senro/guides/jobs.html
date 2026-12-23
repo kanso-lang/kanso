@@ -249,39 +249,56 @@ at 100000000: nothing due
 
 <h2>a worker beside the server</h2>
 
-<p><code>jobs/worker</code> loops on <code>jobs/worked</code> with the clock's time, sleeping a second whenever nothing is due, and writes each outcome to standard error. <code>jobs/beside</code> runs one in a fiber of its own next to something else, such as the server, on a database session it opens for itself.</p>
+<p><code>jobs/worker</code> loops on <code>jobs/worked</code> with the clock's time, sleeping a second whenever nothing is due, and writes each outcome to standard error. a turn that fails has usually lost its database, so the worker opens another session, trying once a second until one is there, and carries on when Postgres comes back. <code>jobs/beside</code> runs one in a fiber of its own next to something else, such as the server, on a database session it opens for itself.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">jobs/jobs.kso</div>
   <pre><code><span class="c"># Works `queue` for as long as the process runs: a job when one is due, and</span>
 <span class="c"># a second's sleep when none is. Each job's outcome goes to standard error.</span>
-<span class="k">pub</span> <span class="k">fn</span> <span class="f">worker</span> db queue table
-  <span class="f">time/now</span>
-    <span class="o">.&gt;</span> (t <span class="o">-&gt;</span> worked db queue table t)
-    <span class="o">.&gt;</span> (said <span class="o">-&gt;</span> told said)
-    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> worker db queue table)
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">worker</span> connect db queue table
+  <span class="f">turned</span> connect db queue table <span class="o">.&gt;</span> (d <span class="o">-&gt;</span> <span class="f">worker</span> connect d queue table)
+
+<span class="c"># One turn of a worker: a job when one is due, and a second's sleep when</span>
+<span class="c"># none is. It answers the session the next turn works with, which is a new</span>
+<span class="c"># one when this turn lost its connection.</span>
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">turned</span> connect db queue table
+  turn <span class="o">=</span> <span class="f">time/now</span> <span class="o">.&gt;</span> (t <span class="o">-&gt;</span> <span class="f">worked</span> db queue table t) <span class="o">.&gt;</span> (said <span class="o">-&gt;</span> <span class="f">told</span> said)
+  <span class="f">turn</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">effect</span> db) <span class="o">.?</span> (_ <span class="o">-&gt;</span> <span class="f">renewed</span> connect db)
+
+<span class="c"># A claim that fails has usually lost its connection, because Postgres</span>
+<span class="c"># restarted or ended it. The worker closes the session and opens another,</span>
+<span class="c"># waiting a second between tries while no new one can be made, so a worker</span>
+<span class="c"># whose database restarted carries on with the jobs and the mail rather than</span>
+<span class="c"># stopping for as long as the server runs (`spec/db/rejoined`).</span>
+<span class="k">fn</span> <span class="f">renewed</span> connect db
+  closed <span class="o">=</span> <span class="f">pg/close</span> db <span class="o">.?</span> (_ <span class="o">-&gt;</span> <span class="f">effect</span> <span class="n">0</span>)
+  <span class="f">closed</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">time/sleep</span> <span class="n">1000</span>) <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">reopened</span> connect db)
+
+<span class="k">fn</span> <span class="f">reopened</span> connect db
+  <span class="f">connect</span> <span class="o">.?</span> (_ <span class="o">-&gt;</span> <span class="f">renewed</span> connect db)
 
 <span class="c"># Runs `served`, such as `web/serve`, with a worker on `queue` beside it in a</span>
 <span class="c"># fiber of its own, on a session `connect` opens. The worker makes the jobs</span>
 <span class="c"># table when it is missing before it starts.</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">beside</span> connect queue table served
-  <span class="f">os/env</span> <span class="s">"SENRO_ONLY"</span> <span class="o">.&gt;</span> (only <span class="o">-&gt;</span> started only connect queue table served)
+  <span class="f">os/env</span> <span class="s">"SENRO_ONLY"</span>
+    <span class="o">.&gt;</span> (only <span class="o">-&gt;</span> <span class="f">started</span> (<span class="f">text_of</span> only) connect queue table served)
 
 <span class="c"># Under `senro migrate` there is nothing to work beside (web/serve).</span>
 <span class="k">fn</span> <span class="f">started</span> <span class="s">"migrate"</span> _ _ _ served
-  served
+  <span class="f">served</span>
 
 <span class="c"># A table with no performers has nothing to work, so no worker starts.</span>
 <span class="k">fn</span> <span class="f">started</span> _ connect queue table served
-  <span class="k">return</span> served <span class="k">if</span> length (keys table) <span class="o">==</span> 0
-  connect <span class="o">.&gt;</span> (db <span class="o">-&gt;</span> prepared db) <span class="o">.&gt;</span> (db <span class="o">-&gt;</span> worker db queue table)
-  served
+  <span class="f">return</span> served if length (<span class="f">keys</span> table) <span class="o">==</span> <span class="n">0</span>
+  <span class="f">connect</span> <span class="o">.&gt;</span> (db <span class="o">-&gt;</span> <span class="f">prepared</span> db) <span class="o">.&gt;</span> (db <span class="o">-&gt;</span> <span class="f">worker</span> connect db queue table)
+  <span class="f">served</span>
 
 <span class="k">fn</span> <span class="f">told</span> none
-  <span class="f">time/sleep</span> 1000
+  <span class="f">time/sleep</span> <span class="n">1000</span>
 
 <span class="k">fn</span> <span class="f">told</span> said
-  <span class="f">io/write_err</span> <span class="s">"senro jobs: {said}\n"</span></code></pre>
+  <span class="f">io/write_err</span> <span class="s">"senro jobs: <span class="i">{said}</span>\n"</span></code></pre>
 </div>
 
 <p>a bare line in a function body runs as a fiber, so <code>started</code> starts the worker and then answers <code>served</code>, and the two run together for as long as the process does. more workers on more processes can share the queue, because the claim skips rows another worker holds.</p>
@@ -400,16 +417,20 @@ served, with no worker beside it</code></pre>
 <span class="c"># `delivered` does. A message `delivered` would refuse is refused here, before</span>
 <span class="c"># it is queued.</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">delivered_later</span> db m
-  why <span class="o">=</span> refusal m
-  <span class="k">return</span> err why <span class="k">if</span> why <span class="o">!=</span> <span class="s">""</span>
-  fields <span class="o">=</span> { <span class="s">"body"</span>:m.body <span class="s">"from"</span>:m.from <span class="s">"subject"</span>:m.subject <span class="s">"to"</span>:m.to }
+  why <span class="o">=</span> <span class="f">refusal</span> m
+  <span class="f">return</span> err why if why <span class="o">!=</span> <span class="s">""</span>
+  fields <span class="o">=</span> { <span class="s">"body"</span>:m<span class="o">.</span><span class="f">body</span> <span class="s">"from"</span>:m<span class="o">.</span><span class="f">from</span> <span class="s">"subject"</span>:m<span class="o">.</span><span class="f">subject</span> <span class="s">"to"</span>:m<span class="o">.</span>to }
   <span class="f">time/now</span> <span class="o">.&gt;</span> (t <span class="o">-&gt;</span> <span class="f">jobs/later</span> db <span class="s">"mail"</span> <span class="s">"deliver"</span> fields t)
 
 <span class="c"># The performers a worker on the `mail` queue runs.</span>
 <span class="k">pub</span> <span class="f">performers</span> <span class="o">=</span> { <span class="s">"deliver"</span>:deliver }
 
 <span class="k">fn</span> <span class="f">deliver</span> _ f
-  delivered (message f[<span class="s">"from"</span>] f[<span class="s">"to"</span>] f[<span class="s">"subject"</span>] f[<span class="s">"body"</span>])</code></pre>
+  <span class="f">delivered</span> (<span class="f">message_in</span> f)
+
+<span class="c"># The message a job's stored fields hold.</span>
+<span class="k">fn</span> <span class="f">message_in</span> f
+  <span class="f">message</span> (<span class="f">held</span> f[<span class="s">"from"</span>]) (<span class="f">held</span> f[<span class="s">"to"</span>]) (<span class="f">held</span> f[<span class="s">"subject"</span>]) (<span class="f">held</span> f[<span class="s">"body"</span>])</code></pre>
 </div>
 
 <p>a message <code>mail/delivered</code> would refuse, such as one whose subject holds a line break, is refused before it is queued, so the request that made it still hears about it. the guestbook's mailer queues each letter on the request's own session:</p>
