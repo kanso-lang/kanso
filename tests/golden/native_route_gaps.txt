@@ -8,6 +8,7 @@
 # compiled, by src/target.rs.
 
 tests/golden/micro/a_command_that_answers_127.kso	`os/run` needs processes
+tests/golden/micro/a_step_that_hands_a_none_on_leaves_what_it_checked.kso	`os/run` needs processes
 tests/golden/micro/process_run.kso	`os/run` needs processes
 tests/golden/runtime/kill_takes_a_started_process.kso	`os/kill` needs processes
 tests/golden/runtime/run_cannot_start.kso	`os/run` needs processes
@@ -19,6 +20,7 @@ tests/golden/runtime/start_takes_a_list_of_argument_strings.kso	`os/start` needs
 tests/golden/micro/a_catch_all_of_its_own_hides_an_imports_arm.kso	`os/list_dir` needs files
 tests/golden/micro/a_directory_is_not_read_as_a_file.kso	`os/read_file` needs files
 tests/golden/micro/a_file_that_is_not_text.kso	`os/read_file` needs files
+tests/golden/micro/a_binding_named_for_an_imported_typeset.kso	`os/read_file` needs files
 tests/golden/micro/a_function_named_like_an_imports_typeset.kso	`os/list_dir` needs files
 tests/golden/micro/a_missing_file_has_no_modified_time.kso	`os/modified` needs files
 tests/golden/micro/a_path_under_a_file_is_not_found.kso	`os/read_file` needs files

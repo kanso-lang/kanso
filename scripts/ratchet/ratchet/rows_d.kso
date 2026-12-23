@@ -2081,19 +2081,14 @@ none_never = row
 
 rows_dq79 = list/concat rows_dq78 [named_whole two_answered zero_built]
 
-rows_dq80 = list/concat rows_dq79 [
-  joined_yield
-  asked_again
-  let_through
-  read_as_typeset
-  called_as_import
-  every_member
-  asked_about
-  answers_no_none
-  named_as_import
-  passed_over
-  unreached
-  none_never
-]
+rows_dq80 = list/concat rows_dq79 [joined_yield asked_again let_through]
 
-rows_d = list/concat rows_dq80 [itself]
+rows_dq81 = list/concat rows_dq80 [read_as_typeset called_as_import]
+
+rows_dq82 = list/concat rows_dq81 [every_member asked_about answers_no_none]
+
+rows_dq83 = list/concat rows_dq82 [named_as_import passed_over unreached]
+
+rows_dq84 = list/concat rows_dq83 [none_never]
+
+rows_d = list/concat rows_dq84 [itself]
