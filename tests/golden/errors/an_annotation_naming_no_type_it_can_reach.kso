@@ -1,0 +1,15 @@
+import "std/net"
+import "std/os"
+
+# A name two imports bring, and one spelled wrong. Either arm would have been
+# passed over in silence for the one under it.
+fn told _:failure
+  "one of two"
+
+fn told _:os/file_not_fuond
+  "not there"
+
+fn told text
+  text
+
+pub play = os/read_file "a" .> (r -> print "{told r}{net/failure "x"}")

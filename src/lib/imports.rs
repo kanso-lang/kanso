@@ -429,8 +429,26 @@ fn mark_bare_quals(
         }
         for_each_child(e, |child| collect(child, asked, bare));
     }
+    // A type in a pattern names its import as a call of a function does.
+    fn typed<'a>(
+        p: &'a ast::Pattern,
+        asked: &crate::hash::Set<&str>,
+        bare: &mut crate::hash::Set<&'a str>,
+    ) {
+        let (ast::Pattern::Annotated { ty, .. } | ast::Pattern::Ctor { ty, .. }) = p else {
+            return;
+        };
+        bare.extend(ty.split(['[', ']', ' ']).filter(|name| asked.contains(name)));
+        if let ast::Pattern::Ctor { fields, .. } = p {
+            fields.iter().for_each(|f| typed(f, asked, bare));
+        }
+    }
     for decl in &program.fns {
+        decl.params.iter().for_each(|p| typed(p, &asked, &mut bare));
         for stmt in &decl.body {
+            if let ast::Stmt::Bind { pattern, .. } = stmt {
+                typed(pattern, &asked, &mut bare);
+            }
             match stmt {
                 ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr) => {
                     collect(expr, &asked, &mut bare)
@@ -599,30 +617,44 @@ fn expr_span(e: &ast::Expr) -> &diag::Span {
     }
 }
 
-/// A qualified reference to a name its module did not mark pub.
+/// A qualified reference to a name its module did not mark pub, in a body or
+/// as the type an arm is written for.
 fn private_uses(
-    stmt: &ast::Stmt,
+    decl: &ast::FnDecl,
     exports: &crate::hash::Map<String, bool>,
     diags: &mut Vec<diag::Diagnostic>,
 ) {
+    fn ask(
+        name: &str,
+        span: diag::Span,
+        exports: &crate::hash::Map<String, bool>,
+        diags: &mut Vec<diag::Diagnostic>,
+    ) {
+        if let Some(false) = exports.get(name) {
+            let (module, base) = ast::split_qual(name).unwrap_or(("", name));
+            let private = format!(
+                "`{base}` is private to module `{module}` — only pub names cross an import"
+            );
+            diags.push(diag::Diagnostic::new("opacity", private, span));
+        }
+    }
     fn walk(
         e: &ast::Expr,
         exports: &crate::hash::Map<String, bool>,
         diags: &mut Vec<diag::Diagnostic>,
     ) {
         if let ast::Expr::Ident(name, span, _) = e {
-            if let Some(false) = exports.get(name.as_str()) {
-                let (module, base) = ast::split_qual(name).unwrap_or(("", name));
-                let private = format!(
-                    "`{base}` is private to module `{module}` — only pub names cross an import"
-                );
-                diags.push(diag::Diagnostic::new("opacity", private, *span));
-            }
+            ask(name, *span, exports, diags);
         }
         for_each_child(e, |child| walk(child, exports, diags));
     }
-    match stmt {
-        ast::Stmt::Bind { expr, .. } => walk(expr, exports, diags),
-        ast::Stmt::Expr(e) => walk(e, exports, diags),
+    for param in &decl.params {
+        if let ast::Pattern::Annotated { ty, span, .. } = param {
+            ty.split(['[', ']', ' ']).for_each(|name| ask(name, *span, exports, diags));
+        }
+    }
+    for stmt in &decl.body {
+        let (ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr)) = stmt;
+        walk(expr, exports, diags);
     }
 }

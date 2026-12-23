@@ -1,0 +1,4 @@
+error[exhaustive]: this can be a `a-hyphened-refusal/torn` and `short?` has no arm for it — resolve it here, or give `short?` a `_:torn` arm (in shape_test.kso)
+  --> a-hyphened-refusal/shape_test.kso:1:37
+   1 | test_a_short_one_is_short = short? (cut 1)
+                                           ^

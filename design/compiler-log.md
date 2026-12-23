@@ -1588,21 +1588,31 @@ corpus 26,471,649 where it read 26,115,415.
 
 ## 2026-12-23 — a refusal says what the reader can do about it
 
-Three messages about types and arms (#2598, #2599).
+Three things about arms and the types they name (#2598, #2599, #2592).
 
 A call refused for an outcome ended "or give `regexp/split` a
 `_:regexp/bad_pattern` arm (in main.kso)". `regexp/split` is the library's, so
 nobody can, and `main.kso` was the file of the call. The second way out is
-offered only for a function of the program now, and names the file that
-function is in.
+offered only for a function of the program now. It names the file that
+function is in and spells the type as that file would.
 
 `f:torn` over a type `shape` exports was told no type is called `torn`. An
-annotation names an imported type by its module, though a function answers to
-its bare name, so the message says to write `shape/torn`.
+import brings its functions and its constructors under their bare names, and
+an annotation was the one place its types did not answer to theirs. The
+committee read that as a gap and not a rule: nothing in the log or the archive
+asks for the qualifier, and a test file, which calls its library's functions
+bare, had no way to write the arm at all when the library's directory is
+called `kanso-json`. So `f:torn`, `f:[]torn` and a wrapper over `torn` take the
+imported type. A module's own `torn` wins over an import's, as it does for a
+construction, and a name two imports bring is refused with both spellings, as
+a bare call is. `(torn at)` with two owners took one of them in silence and is
+refused the same way. An import whose only use is a type in a pattern counts
+as used.
 
-Writing that fixture found the worse one. An annotation with a module in it
-was checked by nobody: a comment left it to the import resolver, which never
+The same walk had two more holes. An annotation with a module in it was
+checked by nobody: a comment left it to the import resolver, which never
 asked. `_:os/file_not_fuond` checked clean and was an arm that never ran, and
 the file that was not there went on to the arm below. It is refused in the
-words a bare unknown name is. No program in the repository, kq or vse held
-one.
+words a bare unknown name is. And `_:held/held` over a type `held` keeps
+private was let through where a call of a private function is refused. No
+program in the repository, kq or vse held either.

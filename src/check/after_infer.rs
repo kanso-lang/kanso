@@ -51,6 +51,10 @@ impl AfterInfer<'_, '_> {
     /// one, so there it is nothing. The file is named by its last segment,
     /// since where a build found it tells a reader nothing. `caller` is the
     /// file of the call, for a group whose own file is not recorded.
+    ///
+    /// The arm's type goes by its bare name where the file is that type's own
+    /// module, and where the module's name is no name a program can write, the
+    /// directory `kanso-json` among them.
     fn or_an_arm(&self, name: &str, arity: usize, arm: &str, caller: &str) -> String {
         let file = self.groups.get(&(name, arity)).map_or("", |group| {
             self.outcomes.program.fns.get(group.last as usize).map_or("", |d| d.file.as_ref())
@@ -60,6 +64,15 @@ impl AfterInfer<'_, '_> {
         }
         let file = if file.is_empty() { caller } else { file };
         let file = file.rsplit_once('/').map_or(file, |(_, last)| last);
+        let arm = match arm.split_once("_:").and_then(|(a, ty)| Some((a, ty.split_once('/')?))) {
+            Some((a, (qual, ty)))
+                if qual.contains('-')
+                    || crate::ast::split_qual(name).is_some_and(|q| q.0 == qual) =>
+            {
+                format!("{a}_:{ty}")
+            }
+            _ => arm.to_string(),
+        };
         format!(", or give `{name}` {arm} (in {file})")
     }
 

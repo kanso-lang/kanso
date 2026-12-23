@@ -1598,13 +1598,12 @@ fn compile_module_loaded(
         diags.extend(check::check_file_shadow(
             program,
             &extern_globals,
-            &shadowable,
+            check::Brought { bare: &shadowable, types: &dep_program.types },
             &module_types,
             &module_decls,
             &module_fns,
             &mut travels,
         ));
-        check::check_imported_types(program, &dep_types, &mut diags);
         file_travels.push(travels);
         for d in &mut diags {
             if let Some(quals) = d
@@ -1650,9 +1649,7 @@ fn compile_module_loaded(
     for (file, source, program) in &parsed {
         let mut diags = Vec::new();
         for decl in &program.fns {
-            for stmt in &decl.body {
-                private_uses(stmt, &exports, &mut diags);
-            }
+            private_uses(decl, &exports, &mut diags);
         }
         if !pruned_files.contains(file.as_str()) {
             diags.extend(unused_imports(&program.imports, &quals));

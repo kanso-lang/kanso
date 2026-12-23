@@ -228,9 +228,7 @@ fn compile_parsed_entry(
     // `geo/order` is pub would ask it of a name nothing declares.
     open_qualified_doors(&mut program, &surfaced, &exports);
     for decl in &program.fns {
-        for stmt in &decl.body {
-            private_uses(stmt, &exports, &mut diags);
-        }
+        private_uses(decl, &exports, &mut diags);
     }
     foreign_destructures(&program, &mut diags);
     if !diags.is_empty() {
@@ -258,13 +256,12 @@ fn compile_parsed_entry(
     diags.extend(check::check_file_shadow(
         &program,
         &extern_globals,
-        &shadowable,
+        check::Brought { bare: &shadowable, types: &dep_program.types },
         &Default::default(),
         &[],
         &Default::default(),
         &mut travels,
     ));
-    check::check_imported_types(&program, &all_type_names, &mut diags);
     diags.sort_by_key(|d| (d.span.line, d.span.col));
     if !diags.is_empty() {
         return Err(diag::render(&diags, file, source));
@@ -451,9 +448,7 @@ fn compile_one(file: &str, source: &str, drop_unused: bool) -> Result<ast::Progr
     // `geo/order` is pub would ask it of a name nothing declares.
     open_qualified_doors(&mut program, &surfaced, &exports);
     for decl in &program.fns {
-        for stmt in &decl.body {
-            private_uses(stmt, &exports, &mut diags);
-        }
+        private_uses(decl, &exports, &mut diags);
     }
     foreign_destructures(&program, &mut diags);
     if drop_unused {
@@ -483,13 +478,12 @@ fn compile_one(file: &str, source: &str, drop_unused: bool) -> Result<ast::Progr
     diags.extend(check::check_file_shadow(
         &program,
         &extern_globals,
-        &shadowable,
+        check::Brought { bare: &shadowable, types: &dep_program.types },
         &Default::default(),
         &[],
         &Default::default(),
         &mut travels,
     ));
-    check::check_imported_types(&program, &all_type_names, &mut diags);
     if drop_unused {
         diags.retain(|d| d.kind != "unused");
     }
@@ -783,9 +777,7 @@ fn compile_library_beside(
     // `geo/order` is pub would ask it of a name nothing declares.
     open_qualified_doors(&mut program, &surfaced, &exports);
     for decl in &program.fns {
-        for stmt in &decl.body {
-            private_uses(stmt, &exports, &mut diags);
-        }
+        private_uses(decl, &exports, &mut diags);
     }
     foreign_destructures(&program, &mut diags);
     if !diags.is_empty() {
@@ -811,13 +803,12 @@ fn compile_library_beside(
     diags.extend(check::check_file_shadow(
         &program,
         &extern_globals,
-        &shadowable,
+        check::Brought { bare: &shadowable, types: &dep_program.types },
         &Default::default(),
         &[],
         &Default::default(),
         &mut travels,
     ));
-    check::check_imported_types(&program, &all_type_names, &mut diags);
     diags.sort_by_key(|d| (d.span.line, d.span.col));
     if !diags.is_empty() {
         return Err(diag::render(&diags, file, source));
@@ -1855,6 +1846,21 @@ pub fn canonicalize_types(program: &mut ast::Program) {
             *name = Name::new(canon);
         }
     }
+    // An annotation may hold its type inside a shape, `[]torn` or `effect torn`.
+    fn fix_within(ty: &mut Name, aliases: &crate::hash::Map<String, String>) {
+        if !ty.contains(['[', ' ']) {
+            return fix(ty, aliases);
+        }
+        let mut written = String::with_capacity(ty.len());
+        for part in ty.split_inclusive(['[', ']', ' ']) {
+            let name = part.trim_end_matches(['[', ']', ' ']);
+            written.push_str(aliases.get(name).map_or(name, String::as_str));
+            written.push_str(&part[name.len()..]);
+        }
+        if written != ty.as_str() {
+            *ty = Name::new(&written);
+        }
+    }
     fn walk_pattern(p: &mut ast::Pattern, aliases: &crate::hash::Map<String, String>) {
         match p {
             ast::Pattern::Ctor { ty, fields, .. } => {
@@ -1863,7 +1869,7 @@ pub fn canonicalize_types(program: &mut ast::Program) {
                     walk_pattern(f, aliases);
                 }
             }
-            ast::Pattern::Annotated { ty, .. } => fix(ty, aliases),
+            ast::Pattern::Annotated { ty, .. } => fix_within(ty, aliases),
             _ => {}
         }
     }

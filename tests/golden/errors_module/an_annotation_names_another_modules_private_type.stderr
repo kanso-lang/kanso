@@ -1,0 +1,4 @@
+error[opacity]: `held` is private to module `held` — only pub names cross an import
+  --> tests/golden/errors_module/an_annotation_names_another_modules_private_type/shown/shown.kso:3:14
+   3 | pub fn shown _:held/held
+                    ^

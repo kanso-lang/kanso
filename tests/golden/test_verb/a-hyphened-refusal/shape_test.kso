@@ -1,0 +1,4 @@
+test_a_short_one_is_short = short? (cut 1)
+
+fn short? n
+  n < 3

@@ -375,3 +375,24 @@ fn a_spec_of_one_example_says_so_in_the_singular() {
     assert_eq!(String::from_utf8_lossy(&output.stdout), out);
     assert_eq!(output.status.code(), Some(0));
 }
+
+/// A test file names its library's types as it calls its library's functions,
+/// by their bare names. A directory called `kanso-json` lends a qualifier no
+/// program can write, so the refusal names the type bare as well (#2592).
+/// Watched red: "no type is called `torn`".
+#[test]
+fn a_test_file_annotates_its_librarys_type() {
+    let output = in_fixtures(&["test", "a-hyphened-library"]);
+
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "test_a_long_one_is_whole ... ok\ntest_a_short_one_is_torn ... ok\n2 passed, 0 failed\n"
+    );
+
+    let refused = in_fixtures(&["test", "a-hyphened-refusal"]);
+    let expected =
+        std::fs::read_to_string(fixture_dir().join("a-hyphened-refusal.stderr")).expect("golden");
+
+    assert_eq!(String::from_utf8_lossy(&refused.stderr), expected);
+}

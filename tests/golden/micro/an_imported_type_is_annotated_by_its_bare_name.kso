@@ -1,0 +1,19 @@
+# A type an import brings answers to its bare name in an annotation, alone or
+# inside a list, as a function it brings does (#2592). It was told no type had
+# that name.
+import "std/json"
+
+fn told _:[]parse_failure
+  "a list of them"
+
+fn told _:parse_failure
+  "unreadable"
+
+fn told _
+  "read"
+
+pub play =
+  bad = json/decode "["
+  print (told bad)
+  print (told [bad])
+  print (told (json/decode "1"))

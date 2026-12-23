@@ -1221,7 +1221,7 @@ pub fn check_file(program: &Program, extern_globals: &HashSet<&str>) -> Vec<Diag
     let mut diags = check_file_shadow(
         program,
         extern_globals,
-        &HashSet::default(),
+        Brought { bare: &HashSet::default(), types: &[] },
         &HashSet::default(),
         &[],
         &HashMap::default(),
@@ -2353,7 +2353,7 @@ fn check_constant_cycles(
     let constants: Vec<&FnDecl> = program.fns.iter().filter(|d| d.params.is_empty()).collect();
     let names: HashSet<&str> = constants.iter().map(|d| d.name.as_str()).collect();
     let own: HashSet<&str> = program.types.iter().map(|t| t.name.as_str()).collect();
-    let types = TypeNames { own: &own, siblings: sibling_types };
+    let types = TypeNames { own: &own, siblings: sibling_types, imported: &[] };
     let mut refs: HashMap<&str, Vec<&str>> =
         HashMap::with_capacity_and_hasher(program.fns.len(), Default::default());
     for decl in &constants {

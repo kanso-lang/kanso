@@ -21,11 +21,14 @@
 const BUILT_IN_TYPES: [&str; 8] =
     ["int", "float64", "string", "bool", "none", "done", "some", "any"];
 
-/// The type names a file may use: its own, and in a module every other file's.
+/// The type names a file may use: its own, in a module every other file's, and
+/// what its imports bring.
 #[derive(Clone, Copy)]
 struct TypeNames<'a> {
     own: &'a HashSet<&'a str>,
     siblings: &'a HashSet<String>,
+    /// What the imports bring, each under its qualified name and its bare one.
+    imported: &'a [crate::ast::TypeDecl],
 }
 
 impl TypeNames<'_> {
@@ -34,16 +37,38 @@ impl TypeNames<'_> {
     }
 }
 
-/// The names in an annotation that no type answers to. A qualified name is
-/// `check_imported_types`'s to answer for.
-fn undeclared_in(ty: &str, declared: TypeNames) -> Vec<String> {
-    annotation_names(ty)
-        .into_iter()
-        .filter(|n| {
-            !crate::ast::has_slash(n) && !BUILT_IN_TYPES.contains(n) && !declared.contains(n)
-        })
-        .map(str::to_string)
-        .collect()
+/// The refusal of a type's bare name that two imports bring.
+fn two_owners(name: &str, declared: TypeNames) -> Option<String> {
+    if declared.contains(name) {
+        return None;
+    }
+    let mut owners: Vec<&str> = declared
+        .imported
+        .iter()
+        .filter(|t| t.name == name)
+        .map(|t| t.origin.as_deref().unwrap_or(&t.name))
+        .collect();
+    owners.sort_unstable();
+    owners.dedup();
+    let [one, other, ..] = owners[..] else { return None };
+    Some(format!("`{name}` is both `{one}` and `{other}` — write the one you mean"))
+}
+
+/// What is wrong with the names in `ty`, for a type it stands in the place of:
+/// `so` ends the sentence about one no type answers to. A type an import
+/// brings answers to its bare name as its functions do, and a name two imports
+/// bring says neither, as a bare call of one does.
+fn unanswered(ty: &str, declared: TypeNames, so: &str) -> Vec<String> {
+    let wrong = |name: &str| {
+        if BUILT_IN_TYPES.contains(&name) || declared.contains(name) {
+            return None;
+        }
+        match declared.imported.iter().any(|t| t.name == name) {
+            true => two_owners(name, declared),
+            false => Some(format!("no type is called `{name}`, so {so}")),
+        }
+    };
+    annotation_names(ty).into_iter().filter_map(wrong).collect()
 }
 
 fn check_annotation_names(
@@ -61,12 +86,8 @@ fn check_annotation_names(
     ) {
         match p {
             Pattern::Annotated { ty, span, .. } => {
-                for name in undeclared_in(ty, declared) {
-                    diags.push(Diagnostic::new(
-                        "type",
-                        format!("no type is called `{name}`, so this arm can never match"),
-                        *span,
-                    ));
+                for message in unanswered(ty, declared, "this arm can never match") {
+                    diags.push(Diagnostic::new("type", message, *span));
                 }
             }
             // `(shape x)` for a typeset `shape` destructures a record by its
@@ -86,7 +107,8 @@ fn check_annotation_names(
             // which reads the import's names beside `declared`.
             Pattern::Ctor { ty, fields, .. } => {
                 if !fields.is_empty() {
-                    if let Some(why) = ctor_never_matches(ty, fields.len(), types) {
+                    let why = ctor_never_matches(ty, fields.len(), types);
+                    if let Some(why) = why.or_else(|| two_owners(ty, declared)) {
                         diags.push(Diagnostic::new("type", why, other_span(&fields[0])));
                     }
                 }
@@ -106,13 +128,10 @@ fn check_annotation_names(
     // where an annotation uses it; as a parent it names nothing either.
     for ty in &program.types {
         let Some(parent) = &ty.parent else { continue };
-        let retired = (parent == "any").then(|| parent.clone());
-        for name in undeclared_in(parent, declared).into_iter().chain(retired) {
-            diags.push(Diagnostic::new(
-                "type",
-                format!("no type is called `{name}`, so `{}` has nothing to wrap", ty.name),
-                ty.span,
-            ));
+        let so = format!("`{}` has nothing to wrap", ty.name);
+        let retired = (parent == "any").then(|| format!("no type is called `any`, so {so}"));
+        for message in unanswered(parent, declared, &so).into_iter().chain(retired) {
+            diags.push(Diagnostic::new("type", message, ty.span));
         }
     }
 
@@ -122,13 +141,10 @@ fn check_annotation_names(
     // arm was passed over, and both backends refused it with `unknown type`.
     for ty in &program.types {
         for member in &ty.members {
-            let retired = (member == "any").then(|| member.clone());
-            for name in undeclared_in(member, declared).into_iter().chain(retired) {
-                diags.push(Diagnostic::new(
-                    "type",
-                    format!("no type is called `{name}`, so `{}` cannot hold it", ty.name),
-                    ty.span,
-                ));
+            let so = format!("`{}` cannot hold it", ty.name);
+            let retired = (member == "any").then(|| format!("no type is called `any`, so {so}"));
+            for message in unanswered(member, declared, &so).into_iter().chain(retired) {
+                diags.push(Diagnostic::new("type", message, ty.span));
             }
         }
     }
@@ -207,59 +223,6 @@ fn check_annotation_names(
         for stmt in &decl.body {
             if let Stmt::Bind { pattern, .. } = stmt {
                 patterns(pattern, declared, &types, diags);
-            }
-        }
-    }
-}
-
-/// The types a file names by their module, `os/file_not_found`, and the ones it
-/// names without it. `imported` holds every type the file's imports bring, so a
-/// qualified name that is not among them is one no module declares: a failure's
-/// name misspelled was an arm that never ran. A bare name an import declares was
-/// told no such type exists, and is told how to write it instead (#2599).
-pub fn check_imported_types(
-    program: &Program,
-    imported: &HashSet<String>,
-    diags: &mut Vec<Diagnostic>,
-) {
-    fn named<'p>(p: &'p Pattern, out: &mut Vec<(&'p str, Span)>) {
-        match p {
-            Pattern::Annotated { ty, span, .. } if crate::ast::has_slash(ty) => {
-                out.extend(annotation_names(ty).into_iter().map(|n| (n, *span)));
-            }
-            Pattern::Ctor { fields, .. } => fields.iter().for_each(|f| named(f, out)),
-            _ => {}
-        }
-    }
-    for d in diags.iter_mut() {
-        let Some(name) = d
-            .message
-            .strip_prefix("no type is called `")
-            .and_then(|rest| rest.split_once('`'))
-            .map(|(name, _)| name)
-        else {
-            continue;
-        };
-        let whole = |full: &&String| crate::ast::bare_name(full) == name && full.len() > name.len();
-        if let Some(full) = imported.iter().filter(whole).min() {
-            d.message = format!("`{name}` is another module's type — write `{full}`");
-        }
-    }
-    for decl in &program.fns {
-        let mut names = Vec::new();
-        decl.params.iter().for_each(|p| named(p, &mut names));
-        for stmt in &decl.body {
-            if let Stmt::Bind { pattern, .. } = stmt {
-                named(pattern, &mut names);
-            }
-        }
-        for (name, span) in names {
-            if crate::ast::has_slash(name) && !imported.contains(name) {
-                diags.push(Diagnostic::new(
-                    "type",
-                    format!("no type is called `{name}`, so this arm can never match"),
-                    span,
-                ));
             }
         }
     }
