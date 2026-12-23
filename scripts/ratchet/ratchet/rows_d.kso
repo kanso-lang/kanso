@@ -2046,6 +2046,14 @@ named_as_import = row
   (breaking "a_shared_name_read_as_the_import")
   release
 
+passed_over = row
+  "an arm for a failure read as dropping a none"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "an_arm_for_a_failure_read_as_dropping_a_none")
+  release
+
 rows_dq79 = list/concat rows_dq78 [named_whole two_answered zero_built]
 
 rows_dq80 = list/concat rows_dq79 [
@@ -2058,6 +2066,7 @@ rows_dq80 = list/concat rows_dq79 [
   asked_about
   answers_no_none
   named_as_import
+  passed_over
 ]
 
 rows_d = list/concat rows_dq80 [itself]

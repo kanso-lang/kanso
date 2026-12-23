@@ -48,8 +48,10 @@ impl<'a> Way<'a, '_> {
                         return false;
                     }
                 }
-                // a wildcard drops the value, and `some` takes any
-                Pattern::Wildcard(_) => return false,
+                // a wildcard drops the value, unless the arm was picked for
+                // what it names in another position
+                Pattern::Wildcard(_) if !names_another(&d.params, pos) => return false,
+                // `some` takes any value
                 Pattern::Annotated { ty, .. } if ty == "some" => return false,
                 _ => {}
             }
@@ -75,9 +77,10 @@ impl<'a> Way<'a, '_> {
     }
 
     /// Whether every place `held` stands in `e` is compared with something, or
-    /// is an argument of a call that takes it. A function the body was handed says nothing about what it
-    /// takes, and shares its name with a declaration by chance, so `bound`
-    /// holds the names that are no declaration's.
+    /// is an argument of a call that takes it. A function the body was handed
+    /// says nothing about what it takes, and shares its name with a
+    /// declaration by chance, so `bound` holds the names that are no
+    /// declaration's.
     fn handed_in(&mut self, e: &'a Expr, held: &str, bound: &mut Vec<&'a str>) -> bool {
         let is_held = |e: &Expr| matches!(e, Expr::Ident(name, ..) if name == held);
         if is_held(e) {
@@ -112,4 +115,10 @@ impl<'a> Way<'a, '_> {
         crate::for_each_child(e, |child| fine = fine && self.handed_in(child, held, bound));
         fine
     }
+}
+
+/// Whether an arm names something at a position other than `pos`.
+fn names_another(params: &[Pattern], pos: usize) -> bool {
+    let named = |p: &Pattern| !matches!(p, Pattern::Var(..) | Pattern::Wildcard(_));
+    params.iter().enumerate().any(|(at, p)| at != pos && named(p))
 }
