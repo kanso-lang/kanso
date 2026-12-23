@@ -1270,7 +1270,7 @@ instructions. On 1.27 MB the peak falls from 244 MB to 154 MB.
 because #2570 takes the failure channel away, and the check is what takes over
 from it.
 
-## 2026-12-23 — a file that is not there is always an answer
+## 2026-12-23 — a file that is not there is always an answer, and its text keeps its type
 
 `os/read_file!` and `os/read_bytes!` are gone, as #2570 asks, after the four
 `!` functions of 2026-12-22. They turned a missing file into a failure that
@@ -1296,3 +1296,19 @@ because opening a directory succeeds and only the read fails; both refuse it
 as unreadable, as the interpreter did.
 `micro/a_path_under_a_file_is_not_found` and
 `micro/a_directory_is_not_read_as_a_file` pin them.
+
+**What a wrapper reads kept its type (#2585).** Reading through a wrapper cost
+the compiler what it knew about the text, for two reasons. `effect x` was
+taken to hand on anything at all, where it hands on `x`. And every arm of a
+function was compiled with what the whole function is handed, so the text
+under a `_:os/file_not_found` arm was still "a string or that record" to the
+backend, though inference had already taken the record away. Both are fixed: a
+box made by hand is remembered by the place it is written, and an arm's body
+is compiled with what the arms above it left. In `tests/cohort.rs` a decode of
+400,000 escapes under such an arm frees what it built (`cohort_frees` 2, from
+1) and so does one whose text came from `effect "null"` on one branch (1, from
+0). `an_arm_forgets_the_arms_above_it` joins the ratchet for the first, and
+`a_wrapped_read_loses_its_beat` still turns oneshot red.
+
+Following `effect x` also refuses more. A senro spec encoded a round of
+answers that may be `none`, and says so now (senro#208).
