@@ -310,14 +310,23 @@ __attribute__((noinline)) void k_beat_iter_carry(void) {
    Across a block boundary the views and cells are asked after all: skipping
    there with either registered held 153,648 bytes more at the run program's
    peak, and the loop that needs the skip registers neither. */
+static __attribute__((noinline)) void k_lap_stage(KCarry* kc) {
+    k_beat_iter_carry();
+    kc->at_arena = k_arena;
+    kc->at_blocks = (const void*)k_blocks;
+}
+
 /* The first lap to end in a new block adds up what the loop has written since
    its last stage, and moves the place it measures from into this block, that
    far back. The laps after it ask one subtraction again. */
-static __attribute__((noinline)) size_t k_lap_moved_on(KCarry* kc) {
+static __attribute__((noinline)) void k_lap_in_a_new_block(KCarry* kc, long long d, size_t wait) {
+    if (!kc->at_arena || k_beat_stack[d].reg_any) { k_lap_stage(kc); return; }
     size_t n = k_drift_since(kc->at_arena, kc->at_blocks);
+    if (n >= wait) { k_lap_stage(kc); return; }
     kc->at_arena = k_arena - n;
     kc->at_blocks = (const void*)k_blocks;
-    return n;
+    if (K_COUNTING) k_stat_beat_iters++;
+    kc->skipped = 1;
 }
 
 /* The wait grows with what the last stage copied. Once a loop's live state
@@ -340,17 +349,13 @@ void k_beat_lap_carry(void) {
     KCarry* kc = &k_carries[d];
     size_t wait = (size_t)1 << 18;
     if (2 * kc->last_copy > wait) wait = 2 * kc->last_copy;
-    if (kc->at_arena
-        && (kc->at_blocks == (const void*)k_blocks
-                ? !(k_beat_stack[d].reg_any & ~(K_REG_VIEW | K_REG_CELL))
-                      && (size_t)(k_arena - kc->at_arena) < wait
-                : wait > ((size_t)1 << 18) && !k_beat_stack[d].reg_any && k_lap_moved_on(kc) < wait)) {
-        if (K_COUNTING) k_stat_beat_iters++;
-        kc->skipped = 1;
+    if (kc->at_blocks != (const void*)k_blocks) { k_lap_in_a_new_block(kc, d, wait); return; }
+    if (!kc->at_arena || (k_beat_stack[d].reg_any & ~(K_REG_VIEW | K_REG_CELL))
+        || (size_t)(k_arena - kc->at_arena) >= wait) {
+        k_lap_stage(kc);
         return;
     }
-    k_beat_iter_carry();
-    kc->at_arena = k_arena;
-    kc->at_blocks = (const void*)k_blocks;
+    if (K_COUNTING) k_stat_beat_iters++;
+    kc->skipped = 1;
 }
 

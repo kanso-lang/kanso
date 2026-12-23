@@ -1413,7 +1413,9 @@ unread fields registered, which would be held through the wait: letting those
 loops wait too raised the run program's held memory from 384,382 bytes to
 538,030. The staging was 77,395,899 of the instructions. The first lap to end
 in a new block adds up what was written and moves the loop's starting point
-into that block, so the laps after it ask one subtraction as before.
+into that block, so the laps after it ask one subtraction as before. The two
+cases that call something left the function a lap runs, which no longer opens a
+frame, and a lap costs less than it did: `basket` spends 40,000 fewer.
 
 On main, where nothing had moved yet, the run program costs what it did.
 Tenure is not reached in it any more, so `run_ten_frees` goes 1 -> 0 and
