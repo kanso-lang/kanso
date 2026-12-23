@@ -1264,6 +1264,33 @@ what is refused and what is not. The ratchet's
 `an_outcome_reaches_past_its_arm` forgets what an arm took, and the last of
 those goes red.
 
+**Rows.** Following what each body does with a name costs the front end about
+5% on small programs and more on large ones: `compile_instructions` rises by
+1,268,009 to 24,510,551, `entry_instructions` by 8,464,322 to 129,440,426,
+`library_instructions` by 4,364,592 to 69,013,970, `emit_instructions` by
+63,495 to 5,727,711 and `browser_compile_instructions` by 11,325,186 to
+428,348,656. A set of what a value may be is 16 bytes where it was 8, and
+`compile_peak_bytes` rises to 584,158. `compile_allocs` lands on
+13,959, `browser_compile_peak_bytes` on 1,001,184, `front_end_visits` on
+6,913 and `module_visits` on 5,179.
+
+A string that has passed a `file_not_found` arm is known to be a string where
+a function has one arm to give it, and more is freed and shared for it. The
+run program frees one more block it had handed up (`run_ten_blocks` 1) and
+copies a little more to do so: `run_evac_allocs` 2,815, `run_evac_bytes`
+4,631,776, `run_survive_slots` 4,807, `run_allocs` 2,573,635 and
+`run_alloc_bytes` 269,478,819. Its instructions rise by 343,146 to
+1,059,022,495 (`work_runbench`), and by 119,587 to 3,050,277,157 at the dev
+tier. `interp_instructions` rises by 446,296 to 741,787,315. The regular
+expressions' new arms are the emitted rows: `emitted_other_defines` 2,423,
+`emitted_other_calls` 22,396, `emitted_other_branches` 19,919,
+`emitted_other_lines` 186,701 and `text` 6,055,342.
+
+The book's second `wordfreq` shows both sides of that. On its 12.7 KB text the
+allocations go from 3,307 to 8,511, because the words are copied out of what
+`words` built so that it can be freed, and the run costs 15% more
+instructions. On 1.27 MB the peak falls from 244 MB to 154 MB.
+
 #2573 and the rest of #2570 were the other rulings open. This came first
 because #2570 takes the failure channel away, and the check is what takes over
 from it.
