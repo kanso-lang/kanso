@@ -1,0 +1,22 @@
+# The second field of `q` came out of a list, so all that is known of it is
+# that it may be anything. Anything includes an effect, and `same` ignores what
+# it is handed there, which was once refused as an effect thrown away
+# (kanso#2612). It is a number.
+type pt
+  x
+  y
+
+fn or0 none
+  0
+
+fn or0 v
+  v
+
+fn same p _
+  p
+
+fn go n
+  q = pt 2 (or0 [n 7][1])
+  same q.x q.y
+
+pub play = print (go 1)
