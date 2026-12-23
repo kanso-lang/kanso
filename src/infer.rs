@@ -600,6 +600,19 @@ pub fn infer(program: &Program) -> Inference {
         group_members[slot.1 as usize] = i;
         slot.1 += 1;
     }
+    // Dispatch tries the most specific arm first, wherever it is written, and
+    // what the arms above one take is read in that order. A `string` arm in a
+    // file under the catch-all's read as an arm nothing reaches, its answer
+    // was left out of the group's, and native did arithmetic on the text.
+    let weight = |&i: &usize| -> usize {
+        program.fns[i].params.iter().map(|p| [3, 2, 0][p.rank() as usize]).sum()
+    };
+    for &(start, end, _) in groups.values() {
+        let arms = &mut group_members[start as usize..end as usize];
+        if arms.len() > 1 && !arms.is_sorted_by_key(|i| std::cmp::Reverse(weight(i))) {
+            arms.sort_by_key(|i| std::cmp::Reverse(weight(i)));
+        }
+    }
     let mut passed_over = vec![false; program.fns.len()];
     for &(start, end, _) in groups.values() {
         let mut caught_all = false;
