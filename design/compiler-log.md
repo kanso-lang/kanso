@@ -20,21 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-26 — gavel: an edited migration warns, and the schema check decides
-
-senro refused to start when a migration's SQL had changed since it ran.
-Clay: "i don't know that you need to prevent the app from starting. it's
-just that if you were to try to run the migrations again, you might end up
-with a new schema. i mean, be smart about it but i think that's the better
-path." A migration that has run is never run again, so an edit cannot change
-the live database; the harm is a database built afresh from the edited files.
-senro#152 (0.5.2) makes the edit a warning that names the migration, with
-what ran and what the file says now, and leaves the comparison `app/run`
-makes against the live tables as the gate. `spec/db/migrated` pins both
-cases on both engines: a respelled type warns and serves, a changed type
-warns and is refused at the comparison. The migrations, models and
-deployment guides say so. Recorded on #2509.
-
 ## 2026-11-26 — senro 0.5.5: sound that seeks, likes held once, counts
 
 Three gaps a music app would meet, shipped as senro 0.5.3, 0.5.4 and 0.5.5,
@@ -1509,14 +1494,26 @@ is `handed_along`.
 
 ## 2026-12-23 — what the random programs covered
 
-Four generators, each program checked, then run on both engines and, for the
-last three, on an interpreter that copies on every write. The first
-writes loops that bind their names again. The second adds helpers with guards,
-records, lists of lists, folds and closures. The third writes short bodies
-that write to a map, read it and branch, in any order.
+Every generated program is checked, then run on both engines. All but the
+first generator's also run on an interpreter that copies on every write.
 
-The compiler this branch ends with agreed on 1,200 functions from the first,
-1,344 from the second and 5,676 from the third. The seeds were new to it.
+1. Loops that bind their names again.
+2. The same with helpers, guards, records, lists of lists, folds and closures.
+3. Short bodies that write to a map, read it and branch, in any order.
+4. Loops over records in records, lists of records, text, big integers and
+   library pipelines. This one found #2611.
+5. The fourth's values carried round cycles of two and three functions.
+6. The fourth's loops answering records and lists, and calling each other.
+
+The first three ran 8,220 functions through the compiler as it stood before
+#2611's fix, and the fourth and fifth 6,240 through it after. None disagreed.
+
+A native loop holds its garbage until a quarter megabyte has gathered, so a
+small program rarely rewinds, and a value read after its storage went back
+often still reads right. The last three generators therefore also ran on a
+runtime that rewinds at every lap and overwrites what it frees: 3,600
+functions, no disagreement. With #2611's fix taken out, that runtime caught 13
+programs on two seeds where the ordinary one caught 6.
 
 Comparing the two engines finds a mistake one of them makes. #2604's fusion and
 hoist mistakes, #2608 and #2609 were in code both engines run. It took an
