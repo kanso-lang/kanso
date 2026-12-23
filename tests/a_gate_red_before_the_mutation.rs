@@ -185,9 +185,13 @@ fn proved_under_a_host_bound_gate(key: &str) -> (Output, String) {
     let path = tree.to_str().expect("a path");
     git(root(), &["worktree", "add", "--detach", "--force", path, "HEAD"]);
 
-    let staged = std::env::temp_dir().join(format!("kanso-bound-program-{key}"));
-    let _ = std::fs::remove_dir_all(&staged);
+    let home = std::env::temp_dir().join(format!("kanso-bound-program-{key}"));
+    let _ = std::fs::remove_dir_all(&home);
+    let staged = home.join("ratchet");
     std::fs::create_dir_all(&staged).expect("the staged program has a home");
+    std::fs::create_dir_all(home.join("needed")).expect("the reader has a home");
+    std::fs::copy(root().join("scripts/needed/needed.kso"), home.join("needed/needed.kso"))
+        .expect("the reader copies");
     let source = root().join("scripts/ratchet");
     std::fs::copy(source.join("main.kso"), staged.join("main.kso")).expect("main copies");
     std::fs::create_dir_all(staged.join("ratchet")).expect("the staged module has a home");
@@ -216,7 +220,7 @@ fn proved_under_a_host_bound_gate(key: &str) -> (Output, String) {
         String::from_utf8_lossy(&done.stderr)
     );
     discarded(&tree);
-    let _ = std::fs::remove_dir_all(&staged);
+    let _ = std::fs::remove_dir_all(&home);
     (done, said)
 }
 
