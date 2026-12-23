@@ -20,17 +20,17 @@
 # upstream version is pinned and the package revision is not: the release
 # selects codegen, and nothing here shows a revision moving a byte.
 # measured-on clang=19.1.1
-jsonbench text=451233
-encodebench text=382844
-oneshot text=457553
-basket text=378392
-widebench text=396882
-deepbench text=345751
-escapebench text=335783
-pendbench text=354921
-indexbench text=334681
-scanbench text=535628
-digestbench text=362641
-readbench text=336993
-livebench text=464086
-runbench text=914721
+jsonbench text=451265
+encodebench text=382876
+oneshot text=457585
+basket text=378424
+widebench text=396914
+deepbench text=345783
+escapebench text=335815
+pendbench text=354953
+indexbench text=334713
+scanbench text=535660
+digestbench text=362673
+readbench text=337025
+livebench text=464118
+runbench text=914753

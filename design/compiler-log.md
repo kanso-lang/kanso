@@ -20,33 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-27 — a derived import into a hako names the hako
-
-The first app built on a released senro, shirabe, failed to check:
-`album.derived.kso:1` held an import of
-`../../../root/.hako/kanso-lang/senro@<sha>/models`, 93 columns, and the
-formatter refused it. A derivation writes its arm's imports
-from its own module, and `reread` rewrote each relative one as a path from
-the module the arm joins. For senro fetched into `~/.hako` that path climbs
-out of the app and back down into the cache, and its length is however far
-apart the two are. senro's own specs import senro by relative path, so none
-of them reached the cache.
-
-`reread` now writes a path that lands in the hako cache by the hako's name,
-`kanso-lang/senro/models`, which is how the app itself imports it and which
-the lock resolves. `tests/hako.rs` gains
-`a_derived_import_into_a_hako_names_the_hako`: a locked hako in a cache far
-from the app writes an arm into the app that imports back into the hako.
-Before the change it was refused with "a line holds at most 80 characters —
-this one has 128"; now it prints `hello there`.
-
-The new branch moves two rows, as CI measured: entry_instructions
-120,154,980 -> 120,155,020 by layout, and browser_compile_instructions
-412,895,722 -> 412,896,104, since the compiler built for the tab carries
-the new code; the compile and library rows stand. A senro app
-installed as a hako could not compile without this, so the floor is lowered
-by that cost under #2280, as it was for kanso#2511.
-
 ## 2026-11-27 — std/p256 verifies ES256 signatures
 
 kanso#2515 rules passkeys in, with the password as the fallback, and a
@@ -1268,8 +1241,8 @@ it, and each now also asks the module for something.
 24,659,339 to 23,966,877, `entry_instructions` from 129,518,365 to
 127,512,678, `library_instructions` from 69,062,787 to 67,320,298,
 `browser_compile_instructions` from 434,319,598 to 432,541,614,
-`compile_allocs` from 13,999 to 13,871 and `interp_allocs` from 1,060,900 to
-1,060,729.
+`compile_allocs` from 13,999 to 13,871, `interp_allocs` from 1,060,900 to
+1,060,729 and `compile_peak_bytes` from 589,265 to 589,030.
 
 ## 2026-12-23 — a name bound again is a binding of its own
 
@@ -1464,6 +1437,24 @@ interpreter without the analysis to show #2608, and it still shares the hoist
 and fusion, so a mistake there shows only when the answer is worked out by hand
 or a program stops running.
 
+**Rows.** The five entries before this one land together, so their rows are
+read together. The front end parts the bound names of every body, and
+the beat analysis asks more before it lets a value cross:
+`compile_instructions` goes from 23,966,877 to 24,310,842,
+`entry_instructions` from 127,512,678 to 129,449,221, `library_instructions`
+from 67,320,298 to 68,563,666, `compile_allocs` from 13,871 to 13,880,
+`emit_instructions` from 5,778,283 to 5,807,382 and
+`browser_compile_instructions` from 432,541,614 to 433,542,570. The interpreted
+program goes from 744,036,223 `interp_instructions` to 744,915,236 and from
+1,060,729 `interp_allocs` to 1,060,795.
+
+The runtime is 32 bytes longer in every program, which is `text` at 6,052,557,
+and the programs' own rows move both ways: `work_basket` falls to 18,078,567,
+`work_runbench` to 1,069,363,833 and `work_runbench_dev` to 3,059,371,181,
+while `work_livebench` rises to 938,429,968 and `browser_run_instructions` from
+100,399,074 to 100,459,084. `codegen_instructions_release` reads 319,848,544,
+970 more than before.
+
 ## 2026-12-23 — the sanitizer sweep rewinds at every lap
 
 A native loop holds its garbage until a quarter megabyte has gathered. Most
@@ -1528,3 +1519,20 @@ or the record the effect hands over.
 ratchet row `maybe_effect` puts the old question back. Random programs found it
 the first time they were compiled as modules. The same text run as a play file
 was never refused, so the runs before that could not have shown it.
+
+Those module runs were the first of the random programs to be built with
+`--release` and for the browser, 3,200 functions and 6,400, against a play file
+on both engines. This refusal is the only thing they turned up.
+
+## 2026-12-23 — a host call reads its addresses unsigned
+
+wasm hands JavaScript an address as a signed 32-bit number, so one past two
+gibibytes arrives negative (#2607). The calls the page answers for the runtime
+used them as they came. `random_get` then asked for a view that starts so many
+bytes before the end of memory, which exists, and filled bytes that were not
+the ones the program asked for. Nothing failed.
+
+`wasiHost` turns every number it is handed unsigned before any call reads it,
+so a call added later is covered. site_smoke asks for eight random bytes at the
+two-gibibyte line and looks at where they went. On main they went elsewhere.
+The new row is `high_calls`.
