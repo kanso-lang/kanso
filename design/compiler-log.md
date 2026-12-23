@@ -1430,3 +1430,10 @@ A test file can name a library function bare and cannot name its type bare in
 an annotation, and a hako whose directory has a hyphen has no other spelling
 for it. A pattern that takes the type apart works, and that is what
 kanso-json's tests use. The gap is filed as #2592.
+
+**Rows.** `insist` is a plain loop now, where it was a chain of binds, and the
+run program allocates 45,003 fewer values. The loop's laps count as beats, so
+`run_beat_iters` is 619,802, and its slices are values rather than steps, so
+`run_sh_bytes` is 1,248,192 and `run_sh_rec` 10,866,784. `run_perm_peak_bytes`
+is 1,887,537, `run_sh_buf` 97,301,568, `run_survive_slots` 4,919 and
+`run_cohort_frees` 16.
