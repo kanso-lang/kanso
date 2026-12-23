@@ -20,31 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-14 — a parameter's call reaches no function of the same name
-
-kanso#2553. The effect check follows a description into the parameter it is
-handed, and to do that it looks a call's head up among the program's function
-groups. It looked up a name the declaration binds as well. In a module check
-the importer's own functions sit in that table under bare names, so a call
-to an imported module's parameter could find one of them. senro's `mail`
-imports `web` and declares `fn reply c had`. A parameter `reply` in `web`
-that was handed a description made `kanso check mail` refuse mail's `reply`
-for holding an effect it never receives.
-
-A call whose head the declaration binds is now left alone, as a call to any
-other local already was when no function shared its name. The check
-under-refuses there, which is the policy the second reading states for a
-name bound twice. `tests/a_parameter_is_not_the_importers_function.rs` runs a
-three-file program, where `lib/run f` calls `f (effect 1)` and app declares
-`fn f n`, on both engines and expects `2`. Before the change both engines
-refused it with "`n` holds an effect — `lib/run` hands `f` one".
-
-The check now does less work. CI, on glibc 8.13: `compile_instructions`
-22,864,194 -> 22,863,091, `entry_instructions` 120,393,793 -> 120,387,295,
-`library_instructions` 64,308,237 -> 64,305,216, and
-`browser_compile_instructions` 413,004,985 -> 413,003,609. A call whose
-head is a parameter or a local now returns before the group table is asked.
-
 ## 2026-12-15 — the nightly ratchet has been red since October, on two gates
 
 The nightly ratchet last passed on 2026-09-30, 74 runs ago. The entry for
@@ -1646,3 +1621,16 @@ or the record the effect hands over.
 ratchet row `maybe_effect` puts the old question back. Random programs found it
 the first time they were compiled as modules. The same text run as a play file
 was never refused, so the runs before that could not have shown it.
+
+## 2026-12-23 — a host call reads its addresses unsigned
+
+wasm hands JavaScript an address as a signed 32-bit number, so one past two
+gibibytes arrives negative (#2607). The calls the page answers for the runtime
+used them as they came. `random_get` then asked for a view that starts so many
+bytes before the end of memory, which exists, and filled bytes that were not
+the ones the program asked for. Nothing failed.
+
+`wasiHost` turns every number it is handed unsigned before any call reads it,
+so a call added later is covered. site_smoke asks for eight random bytes at the
+two-gibibyte line and looks at where they went. On main they went elsewhere.
+The new row is `high_calls`.

@@ -1158,7 +1158,16 @@ high_pointers = row
   (breaking "a_playground_reading_high_pointers_as_negative")
   with_blob
 
-rows_c1zzzzn = list/concat rows_c1zzzzg [high_pointers]
+# The runtime hands its addresses to the host's calls the same way.
+high_calls = row
+  "a host call handed a negative address"
+  true
+  "./target/release/kanso run scripts/site_smoke"
+  "site (landing sample and playground run in a browser)"
+  (breaking "a_host_call_handed_a_negative_address")
+  with_blob
+
+rows_c1zzzzn = list/concat rows_c1zzzzg [high_pointers high_calls]
 
 # A string builder may be seeded with any value, since a join renders what it
 # joins onto. Native used to refuse the seed, and the first join adopts it.

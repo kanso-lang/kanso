@@ -118825,3 +118825,28 @@ The compile, entry, library, start-up, interpreter, interpreter-memory and
 emit rows read exactly their goldens. The rows are copied from the job log,
 the ten measured-on lines name 8.13, and the welfare floor is re-based by the
 small rise the codegen rows give, as a measurement of outside state (#2017).
+
+## 2026-12-14 — a parameter's call reaches no function of the same name
+
+kanso#2553. The effect check follows a description into the parameter it is
+handed, and to do that it looks a call's head up among the program's function
+groups. It looked up a name the declaration binds as well. In a module check
+the importer's own functions sit in that table under bare names, so a call
+to an imported module's parameter could find one of them. senro's `mail`
+imports `web` and declares `fn reply c had`. A parameter `reply` in `web`
+that was handed a description made `kanso check mail` refuse mail's `reply`
+for holding an effect it never receives.
+
+A call whose head the declaration binds is now left alone, as a call to any
+other local already was when no function shared its name. The check
+under-refuses there, which is the policy the second reading states for a
+name bound twice. `tests/a_parameter_is_not_the_importers_function.rs` runs a
+three-file program, where `lib/run f` calls `f (effect 1)` and app declares
+`fn f n`, on both engines and expects `2`. Before the change both engines
+refused it with "`n` holds an effect — `lib/run` hands `f` one".
+
+The check now does less work. CI, on glibc 8.13: `compile_instructions`
+22,864,194 -> 22,863,091, `entry_instructions` 120,393,793 -> 120,387,295,
+`library_instructions` 64,308,237 -> 64,305,216, and
+`browser_compile_instructions` 413,004,985 -> 413,003,609. A call whose
+head is a parameter or a local now returns before the group table is asked.
