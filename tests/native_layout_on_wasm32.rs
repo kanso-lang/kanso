@@ -36,7 +36,7 @@
 //!   call and no error says so. A pair of groups that call each other two
 //!   hundred thousand times then runs in one frame only because LLVM inlines
 //!   one into the other and the pair becomes a loop.
-//! - `-inline-threshold=2000` on the module, the threshold native's release
+//! - `-inline-threshold=2500` on the module, the threshold native's release
 //!   link uses, for the same reason. At clang's default of 225 the inlining
 //!   that turns such a pair into a loop held until ints could widen
 //!   (2026-10-07): each step's int then carries a test for a bignum and a
@@ -126,7 +126,7 @@ fn link(stage: &Path, entry: &str, rt: &(PathBuf, PathBuf)) -> PathBuf {
     run(
         Command::new("clang")
             .args(["--target=wasm32-wasi", &format!("--sysroot={SYSROOT}"), "-O2", "-mtail-call"])
-            .args(["-mllvm", "-inline-threshold=2000"])
+            .args(["-mllvm", "-inline-threshold=2500"])
             .args(["-w", "-c"])
             .arg(&ll)
             .arg("-o")

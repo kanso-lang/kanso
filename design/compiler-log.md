@@ -1580,6 +1580,24 @@ longer built once a lap.
 `mem/a_built_outcome_crosses_a_beat_carry_in_two_words` pins that for an
 outcome with a string of its own.
 
+**What moved in the program's speed.** Measured in this container against the
+branch below, with the same LLVM. Every binary's machine code is 5 to 11%
+smaller. Ten of the fourteen benchmarks ran fewer instructions, deepbench by
+4.8% and runbench by 1.1%, because the tests are gone. jsonbench ran 6.0%
+more: LLVM had inlined `json/obj_value` into its caller at the 2000 threshold,
+and on the shorter code it stopped, for a reason nobody has isolated.
+
+The threshold is 2500 now. Against 2000 on this tree, jsonbench reads
+547,290,660 where it read 581,597,127, runbench 1,031,315,016 where it read
+1,056,531,367, and pendbench 144,239,822 where it read 151,437,154. At 3000
+and 4000 runbench reads 1,032,627,436 and 1,032,650,642. Building runbench
+takes 7.1 seconds of processor time at 2500, 6.5 at 2000 and 7.8 at 4000. The
+branch below took 7.1 at 2000, so a release build costs what it did.
+
+encodebench runs 1.6% more and the threshold does not reach it: LLVM calls
+`esc_byte` from the fold's loop where it used to inline it into the lambda. At
+4000 it comes back, 5.2% under 2000, which is not enough to buy the build.
+
 The ratchet loses the mutations that broke only the channel. The rest that
 named its lines break the lines that do the work now, some of them under new
 names, and `a_traveling_arm_ties_with_the_modules_own` is new.

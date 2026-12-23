@@ -20,7 +20,7 @@ fn release_clang(stem: &str, ll_path: &str) -> std::io::Result<std::process::Exi
     // other way to shrink this link and was declined at -3.47% for +3.03%;
     // design/compiler-log.md has both.
     //
-    // The runtime inlines at the program's threshold. The LTO link applied
+    // The runtime inlines past clang's own threshold too. The LTO link applied
     // `-inline-threshold=2000` to the runtime as well while the runtime was
     // bitcode, and compiled on its own it fell back to clang's 225: helpers
     // such as `k_b_push_grow` stopped being inlined into their callers inside
@@ -60,70 +60,18 @@ fn release_clang(stem: &str, ll_path: &str) -> std::io::Result<std::process::Exi
         .args(lld_args())
         // and LLVM 19's own link pipeline without one pass: `lto_pipeline_args`.
         .args(lto_pipeline_args())
-        // Eight times clang's default of 250. The run program spends one
-        // instruction in ten on `push`, `pop` and `ret` -- 215,229,225 of
-        // 2,185,625,151 in the binary's own code -- and the functions paying
-        // most are small and hot rather than looping: k_map_sorted is 49.6%
-        // frame, string_at and entry_onto 20.0% each. Inlining is what
+        // Ten times clang's default of 250. The run program once spent one
+        // instruction in ten on `push`, `pop` and `ret`, and the functions
+        // paying most were small and hot rather than looping. Inlining is what
         // removes a frame, so the threshold is the lever.
         //
-        // THE LADDER IS NOT MONOTONE, which is why the value here was found
-        // by measuring rather than by reasoning. On runbench.ll against 1000:
-        // 1250 reads -0.9473%, 1500 reads -0.8295% -- WORSE than 1250 while
-        // costing 10,336 more bytes -- 2000 reads -2.0948% and 3000 reads
-        // -2.3746%. A wider threshold admits a different SET of inlinings,
-        // and a superset of decisions is not a better program, so no value
-        // between two measured ones may be assumed to lie between them.
-        //
-        // 2000 is taken because 3000 costs 40.5% of .text for a further
-        // 0.28%, where 2000 costs 13.2%. Those are this container's ladder,
-        // taken by linking runbench.ll and counting; CI's own work row read
-        // -1.2281% for the same step, 59% of what the ladder projected, so
-        // the ladder orders the rungs and does not size them.
-        //
-        // Machine-code size has no welfare term -- Clay ruled that on
-        // 2026-09-05 -- but `.text` keeps its own exact vein, so the growth
-        // is watched even though it is not scored.
-        //
-        // WHICH MEANS THE .TEXT REASON ABOVE IS NOT WHY 2000 STANDS, and on
-        // 2026-09-19 the scored reason was measured. The ladder carries two
-        // more rungs, taken the same way, on a runbench.ll byte-identical
-        // across every arm:
-        //
-        //     225    1,938,999,983   343,128 bytes   22,317,482 calls
-        //     2000   1,840,276,313   424,088         18,812,341
-        //     4000   1,823,291,354   510,152
-        //     8000   1,821,134,592   567,496
-        //
-        // 4000 is -0.923% of the run and 8000 a further -0.118%. What stops
-        // 4000 is `codegen_instructions_release`, which is a PRODUCTION
-        // welfare term at weight 0.15: the same box, two passes, each arm
-        // byte-identical, reads 6,827,333,184 against 7,075,918,942, a rise
-        // of 3.64%. The dev tier does not move at all (595,943,218 both
-        // arms), because `dev_clang` passes -O0 and no -mllvm.
-        //
-        // Scored against the goldens by ratio, the run gain alone is 77.27 ->
-        // 77.33 and the pair together is 77.26: one hundredth BELOW the
-        // floor. The break-even, worked before the codegen arm finished, was
-        // a release build 3.2% dearer, and it came in at 3.64%. And the
-        // paragraph above records that CI's work row moved 59% of what this
-        // container's ladder projected for 1000 -> 2000; at that travel the
-        // run gain is nearer 0.54% and the trade is not close.
-        //
-        // So 2000 stands on the objective rather than on `.text`, and 4000 is
-        // measured-and-declined. design/compiler-log.md carries the frame
-        // measurement this came out of.
-        //
-        // THE 3.64% ABOVE WAS A CLANG 18 FIGURE, and the reason still holds
-        // without it. Until kanso#1795 the codegen gate found clang 18, which
-        // builds without this compiler's pipeline. Measured again under clang
-        // 19 on 2026-10-07, 4000 takes 0.650% off runbench and leaves the
-        // codegen corpus's `clang -cc1` and ld.lld byte-identical, because the
-        // corpus has no function whose cost falls between the two thresholds.
-        // Building runbench itself costs `clang -cc1` 38.7% more and ld.lld
-        // 32.6% more. The log entry of that date has the figures.
+        // THE LADDER IS NOT MONOTONE, so a value is found by measuring. On
+        // 2026-12-23, against 2000: 2500 took 5.9% off jsonbench and 2.4% off
+        // runbench, 3000 and 4000 took no more off either, and building
+        // runbench took 8% more processor time at 2500 and 20% more at 4000. The log
+        // entry of that date has the figures.
         .arg("-mllvm")
-        .arg("-inline-threshold=2000")
+        .arg("-inline-threshold=2500")
         .args(if cfg!(target_arch = "x86_64") { &["-mssse3"][..] } else { &[][..] })
         // HOW MANY THREADS THE LINKER'S LTO MAY USE, when a measurement asks.
         // Unset -- which is every build but a gate's -- the plugin picks, and a

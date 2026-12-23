@@ -2185,7 +2185,7 @@ json_null   184,590    7.8%</code></pre>
 noinline   1,835,914,985   text=319,042
            +12,508,454     +0.686%   +560 bytes</code></pre>
 
-<p>the release build sets <code>-inline-threshold=2000</code>, eight times clang&#39;s default, and that number was found by measuring rather than reasoning &#8212; it is worth 2.09%. it is right here too: inlining the loop arms saves more than the six pushes cost, because outlining adds a call and a return per list and per map element on top of the argument shuffling.</p>
+<p>the release build set <code>-inline-threshold=2000</code>, eight times clang&#39;s default, and that number was found by measuring rather than reasoning &#8212; it is worth 2.09%. (it has been 2500 since 2026-12-23, when the code got smaller and the ladder was read again.) it is right here too: inlining the loop arms saves more than the six pushes cost, because outlining adds a call and a return per list and per map element on top of the argument shuffling.</p>
 
 <p>the more useful half is that the premise was wrong. outlining shrank the frame from 88 bytes to 56 and <strong>left all six pushes</strong>. they belong to the arms that make calls, which is nearly all of them &#8212; the string arm calls the escaper, the number arms call the renderer, and each needs its values preserved across that call. only <code>true</code>, <code>false</code> and <code>null</code> are literal appends, and those are 23.6% of calls rather than 79.2%. the ceiling was about 0.43%, for a change more invasive than the one that just measured 0.686% against it.</p>
 
