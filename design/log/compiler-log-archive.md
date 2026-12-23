@@ -118515,3 +118515,202 @@ gains `microsofts_archive_is_not_read`, which gives the script a sources
 directory holding the runner's `microsoft-prod.list` line and an Ubuntu
 source and checks that only the Ubuntu one is left. With the removal taken
 out of the script it fails, listing both files.
+
+## 2026-11-30 — an import's twin holds no claim on the module's name
+
+senro's README lists `note/where db field value` among the reads a model
+module answers, and its model derivation writes that finder. In shirabe it
+was refused: "`where` is private to module `track`" (kanso#2522).
+
+A module whose imports export a name gets a bare twin of each export, so a
+bare call inside it dispatches over them. When the module also declares
+the name, the twins share its overload space, and the qualified spelling
+belongs to the module's own declaration (the 2026-08-29 ruling). When the
+module declares no such name, `qualify` gave the twin the qualified
+spelling instead, marked private. On the load a derivation reads, before
+it has written anything, a caller's `note/where` then read as private
+rather than as missing, and the check refused it. `qualify` now treats a
+name that only a twin carries the way it treats a mixed one. The twin goes
+to the bare space, and the qualified spelling is left for a declaration of
+the module's, which here is the derived one.
+
+A twin survives into `qualify` only for some names. In the reduced case it
+survives when two of the module's imports export the name; with one import,
+the module holds no twin and nothing is refused. senro's `comment`, in a
+copy of `spec/db/finders` that imports `models`, held twins of `all`,
+`found`, `shown`, `tables` and `where`, and not of `find`. What selects
+that set there is not isolated yet.
+
+`tests/golden/derive/a_derivation_writes_a_name_two_imports_export`
+is the reduced case: a module importing two libraries that both export
+`where`, a derivation that writes the module's own `where`, and a second
+module that calls it. Without the change it is refused with the same
+error on both engines. With it, both print the derived arm's answer.
+
+CI moved eight rows, all on the front end, where `qualify` now builds the
+set of twin-only names for every module it qualifies. compile_instructions
+went 22,843,810 -> 22,864,036, entry_instructions 120,155,062 ->
+120,394,535, library_instructions 64,189,756 -> 64,308,459, and
+browser_compile_instructions 412,896,154 -> 413,010,153. Beside them,
+interp_allocs went 1,067,977 -> 1,067,991, interp_peak_bytes 1,501,749 ->
+1,501,765 and browser_compile_peak_bytes 984,870 -> 984,883, and
+interp_instructions fell 741,118,066 -> 741,117,683. The fix makes the
+2026-08-29 ruling hold for a name only an import carries, so the floor is
+lowered by what these cost.
+
+## 2026-12-08 — a connection out waits 30 seconds on its peer, then gives up
+
+On 2026-12-06 at 21:35 UTC shirabe.xyz stopped answering for 31 hours.
+Caddy stayed up, the app answered nothing, `/senro.js` included, and the
+process used 8.5 minutes of CPU over four days, so it was waiting rather
+than spinning. The request that stopped it has no line in the log, because
+the server writes a request's line as it answers.
+
+In the native runtime a connection out was blocking with no time limit:
+`k_dial` called `connect` on a blocking socket, `k_secure` ran `SSL_connect`
+on it, and a read through TLS called `SSL_read`. A read with nothing arrived
+already yields its fiber (#2208), but the TLS handshake blocks, and so does
+an `SSL_read` that has part of a record. senro runs a server's requests and
+its jobs on one thread, so a peer that stopped mid-answer held every caller.
+shirabe asks Cloudflare (Turnstile) and Gmail (SMTP) over TLS from inside
+requests and jobs. Which one stalled on 2026-12-06 can't be read after the
+fact.
+
+Each connection out now waits on its peer for `KANSO_NET_WAIT` seconds, 30
+without it. The connect is non-blocking with a `poll` for the wait. Once
+connected, the socket gets the wait as `SO_RCVTIMEO` and `SO_SNDTIMEO`, so
+a blocking handshake, read or write past it fails. The interpreter does the
+same with `connect_timeout` and the stream's read and write timeouts. A
+read that waited out says "no answer within N seconds" on both engines.
+
+`tests/a_program_dials_out.rs` dials a server that accepts and never speaks,
+and asks for TLS on the connection, with the wait at one second. Both
+engines refuse it, "cannot secure the connection to 127.0.0.1", within two
+seconds. Without the change the native program was still waiting when the
+test killed it at 15 seconds. A plain read from a silent peer is left as it
+was: its fiber yields and waits, and the rest of the program runs. Opened as
+kanso#2528; Postgres statement timeouts on senro's pool, for a query waiting
+on a lock, follow there.
+
+CI moved the rows the runtime's new code reaches. Every benchmark binary
+gained 1,040 bytes of text, so the text row, summed over the benchmarks,
+went 6,014,985 -> 6,029,545. Compiling the new code cost
+codegen_instructions_dev 85,822,279 -> 85,846,519 and
+codegen_instructions_release 319,811,536 -> 319,814,931. compile_instructions
+went 22,864,036 -> 22,864,394 and emit_instructions 5,636,195 -> 5,636,330.
+The work rows shifted by layout, a few hundred instructions either way:
+work_encodebench rose 2,335,190,635 -> 2,335,190,768, work_livebench
+938,505,524 -> 938,505,741 and work_oneshot 9,829,937 -> 9,831,085. The
+other twelve fell, among them work_runbench 1,059,683,061 -> 1,059,683,047
+and work_runbench_dev 3,057,096,249 -> 3,057,096,190. Three more rows fell
+by layout: browser_run_instructions 100,428,858 -> 100,331,351,
+entry_instructions 120,394,535 -> 120,393,907 and library_instructions
+64,308,459 -> 64,308,351. The sum fell by about 0.00001, and the floor is
+lowered by that cost, under the rule for a change that makes the language
+work.
+
+## 2026-12-08 — a string builder's storage is freed with its header
+
+shirabe's server grew in a straight line with traffic, about 450 bytes for
+each request that wrote a session cookie (#2526). A server built on
+`std/net/http` alone and nothing else showed the same: 208 bytes a request
+for a plain page and 880 for one that hexed an HMAC. Under valgrind the
+blocks that grew were all string builders: the storage
+`k_b_str_builder` mallocs when a join makes a builder. Joining a fold's
+accumulator does that, and `sha256/hex` joins eight times a call.
+
+A builder's storage is malloc'd so a rewind cannot reach it, and nothing
+freed it, in a server or anywhere else. A loop of 1,000 laps that folds a
+string in each lap read `bytes_malloc=1001` and `bytes_freed=0`. A list's
+escaped buffer has the same arrangement and an owner: `k_permreg_add`
+registers it with the beat whose rewind reclaims the list's header, and
+that rewind frees it. A builder now registers in the same registry. The
+entry names the header, marked by its low bit, and the rewind frees the
+storage while the header still holds a positive cap. A copy of a builder
+already never shares its storage, because the copy strips the cap and
+takes the characters.
+
+The one place that copies a builder's header and keeps the storage is
+`k_carry_stage_kept`, which moves a carried builder's header off the arena
+before a lap's rewind. The arena header's registration then freed storage
+the promoted header still wrote into, and the micro golden
+`a_builder_seeded_with_a_value_not_a_string` printed bytes from freed
+memory. The arena header now gives up its cap when it is promoted, so the
+promoted header keeps the storage as it did before.
+
+`k_concat_arr_mut` counted a regrow's malloc and not its free. It counts
+both now.
+
+The new mem golden `a_string_joined_in_a_lap_is_freed_with_the_lap` folds a
+string in each of 200 laps and pins `bytes_malloc=200` and
+`bytes_freed=200`. With the registration removed it reads
+`bytes_freed=0`. Fourteen other mem goldens and four cost goldens move
+only in `bytes_freed`, upward: basket 13 -> 28, digest 0 -> 10, run
+7,783 -> 7,856 and scan 0 -> 6. The std-only server now holds its
+resident size across 12,000 requests on either route, and the ASan sweep
+is clean on all 165 programs it runs.
+
+CI's rows, which read the same on the Intel and AMD runners the branch ran
+on. Freeing
+costs instructions where storage is now released: work_digestbench
+2,957,816 -> 2,960,355, work_scanbench 116,912 -> 118,572, work_basket
+18,145,315 -> 18,145,389, work_encodebench 2,335,190,768 -> 2,335,191,142,
+work_livebench 938,505,741 -> 938,506,626 and work_runbench_dev
+3,057,096,190 -> 3,057,245,407. work_runbench fell 1,059,683,047 ->
+1,059,664,945, and the other rows moved by ten instructions or less. Each
+benchmark binary gained 96 bytes of text, so the text row, summed over the
+benchmarks, went 6,029,545 -> 6,030,889. Compiling the new code cost
+codegen_instructions_dev 85,846,519 -> 85,859,815 and
+codegen_instructions_release 319,814,931 -> 319,815,470, and
+browser_run_instructions went 100,331,351 -> 100,331,377. The sum fell by
+about 0.000005, and the floor is lowered by that cost under the rule for a
+change that makes the language work: a value nothing can reach is
+reclaimed. The objective could not see the leak itself, because no memory
+term counts a string builder's storage; that is #2532.
+
+## 2026-12-08 — a string builder's storage counts as held memory
+
+`held_peak_bytes` counts storage only `free` releases: a byte builder's
+buffer, a map's sorted view, a cell. A string builder's storage is the
+same kind and wasn't counted, so `run_peak_bytes`, which adds the arena,
+held and permanent peaks, couldn't see it. The leak #2530 fixed was
+invisible to the objective for that reason, and a regression that brought
+it back would have been too (#2532). The storage now counts when
+`k_b_str_builder` mallocs it, when `k_concat_arr_mut` grows it, and when a
+rewind frees it.
+
+`a_string_joined_in_a_lap_is_freed_with_the_lap` now pins
+`held_peak_bytes=41`, one builder's storage at a time, where the leak would
+have held 200 of them. The rows that move are all `held_peak_bytes`, in
+four cost goldens and twenty-two mem goldens: `basket_held_peak_bytes`
+64,016 -> 121,408, `digest_held_peak_bytes` 0 -> 449,
+`scan_held_peak_bytes` 0 -> 246,
+`a_builder_handed_on_is_still_a_builder_held_peak_bytes` 0 -> 109,
+`a_class_asks_by_the_byte_held_peak_bytes` 2,788 -> 3,177,
+`a_digest_holds_every_block_it_walked_held_peak_bytes` 0 -> 449,
+`a_fold_that_joins_onto_its_accumulator_grows_one_string_held_peak_bytes` 0
+-> 34,846, `a_join_below_a_guard_is_still_a_builder_held_peak_bytes` 0 ->
+109, `a_join_handed_on_as_an_argument_is_still_a_builder_held_peak_bytes` 0
+-> 109, `a_long_chain_in_a_fiber_reclaims_as_it_goes_held_peak_bytes` 0 ->
+200, `a_name_at_two_counts_keeps_its_builder_held_peak_bytes` 0 -> 107,
+`a_node_repaired_by_an_inner_pop_outlives_the_outer_stage_held_peak_bytes`
+0 -> 163, `a_record_field_joined_in_place_held_peak_bytes` 0 -> 4,203,
+`a_repaired_node_below_a_loop_that_copies_nothing_held_peak_bytes` 0 -> 41,
+`a_repaired_node_below_a_loop_that_returns_a_number_held_peak_bytes` 0 ->
+41, `a_scan_keeps_its_place_in_the_text_held_peak_bytes` 346 -> 715,
+`a_scan_that_finds_nothing_keeps_nothing_held_peak_bytes` 302 -> 671,
+`a_split_into_words_asks_each_letter_for_nothing_held_peak_bytes` 3,682 ->
+4,021, `a_split_stops_where_the_separator_does_held_peak_bytes` 562 -> 685,
+`a_string_joined_in_a_lap_is_freed_with_the_lap_held_peak_bytes` 0 -> 41,
+`a_string_that_grows_each_pass_reuses_its_block_held_peak_bytes` 0 ->
+2,097,193,
+`an_interpolated_state_string_is_not_kept_under_the_mark_held_peak_bytes` 0
+-> 2,097,193, `append_of_a_slice_boxes_nothing_held_peak_bytes` 0 -> 545,
+`builder_counts_once_held_peak_bytes` 184 -> 11,655,
+`string_builder_shape_held_peak_bytes` 0 -> 4,199, and
+`run_held_peak_bytes` 248,688 -> 384,382. Nothing the programs do
+changed. The rows now read storage they always held, so the
+`run_peak_bytes` baseline is scaled by the new reading over the old,
+296,571,416,079 -> 301,665,915,214, as the baselines were scaled when
+cells joined held memory (kanso#2412). The index and the floor stay where
+they were.

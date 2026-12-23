@@ -1,3 +1,5 @@
+import "std/list"
+
 # A body may bind a name it has bound, its parameter included, and each
 # version is a value of its own. The loops rebuild what they carry every turn
 # and read one part of the last, so a rewind that took the rebuilt value for
@@ -29,7 +31,35 @@ fn below_a_guard n
   n = n * 100
   n
 
-print (rebuilt [7 8] 0 5000)
-print (repaired (pair "q" "z") 0 5000)
-print (under_a_lambda 1)
-print "{below_a_guard 1} {below_a_guard 9}"
+# `p` becomes another name for `q`'s value, which both engines wrote into.
+fn beside p q i n
+  return "{p} {q}" if i == n
+  p = q
+  beside (push p i) q (i + 1) n
+
+fn mapped p q i n
+  return "{p} {q}" if i == n
+  p = q
+  mapped (put p "k" i) q (i + 1) n
+
+# A chain and a string each read the value their name held where they stand.
+fn chained xs k
+  a = list/map xs (x -> x + k)
+  xs = push xs 100
+  k = k * 10
+  "{list/fold a 0 (t x -> t + x)} {xs} {k}"
+
+fn spelled i
+  return "none" if i == 0
+  return "is {i}" if i == 3
+  i = i * 2
+  "is {i}"
+
+pub play = print (rebuilt [7 8] 0 5000)
+  .> (_ -> print (repaired (pair "q" "z") 0 5000))
+  .> (_ -> print (under_a_lambda 1))
+  .> (_ -> print "{below_a_guard 1} {below_a_guard 9}")
+  .> (_ -> print (beside [] [7] 0 3))
+  .> (_ -> print (mapped {} {} 0 3))
+  .> (_ -> print (chained [1 2] 1))
+  .> (_ -> print "{spelled 3}, {spelled 4}")

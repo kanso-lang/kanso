@@ -152,13 +152,7 @@ fn param_names(decl: &FnDecl) -> Vec<(usize, String)> {
 /// Does this arm hand `name` on into a carrying position, and mention it
 /// nowhere else?
 fn forwards_into(carrying: &Slots, decl: &FnDecl, name: &str) -> bool {
-    let everywhere: usize = decl
-        .body
-        .iter()
-        .map(|s| match s {
-            Stmt::Bind { expr, .. } | Stmt::Expr(expr) => count_in_expr(name, expr),
-        })
-        .sum();
+    let everywhere = count_uses(name, &decl.body);
     let mut found = false;
     for stmt in &decl.body {
         let e = match stmt {
@@ -420,13 +414,7 @@ fn builder_param(a: &Analysis, decl: &FnDecl, name: &str, here: &Expr) -> Option
     let arity = decl.params.len();
     let i = decl.params.iter().position(|p| matches!(p, Pattern::Var(n, _) if n == name))?;
     let inside = count_in_expr(name, here);
-    let everywhere: usize = decl
-        .body
-        .iter()
-        .map(|s| match s {
-            Stmt::Bind { expr, .. } | Stmt::Expr(expr) => count_in_expr(name, expr),
-        })
-        .sum();
+    let everywhere = count_uses(name, &decl.body);
     match inside == everywhere && a.callers_hand_over(&decl.name, arity, i) {
         true => Some(i),
         false => None,

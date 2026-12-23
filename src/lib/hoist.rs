@@ -18,6 +18,11 @@
 /// Lambda bodies are left alone entirely: a folder's shape is what the
 /// linearity analysis matches on, and a binding in front of it would hide the
 /// write that makes a fold write in place.
+///
+/// The binding goes above the statement that spells the string, and the lines
+/// below a `return x if c` are part of that statement. So a string reading a
+/// name bound among those lines is left for the pass over the lines
+/// themselves, where the name is in scope (kanso#2609).
 pub fn hoist_repeated_strings(program: &mut ast::Program) {
     let mut counter = 0usize;
     for decl in &mut program.fns {
@@ -90,6 +95,34 @@ fn replace_shape(e: &mut ast::Expr, shape: &str, name: &str) {
     for_each_child_mut(e, &mut |c| replace_shape(c, shape, name));
 }
 
+/// The names bound inside `e`, on the lines below a guard or in a block.
+fn bound_below<'a>(e: &'a ast::Expr, out: &mut Vec<&'a str>) {
+    let lines = match e {
+        ast::Expr::Guard { rest, .. } => Some(rest.iter()),
+        ast::Expr::Block(lines, _) => Some(lines.iter()),
+        _ => None,
+    };
+    if let Some(lines) = lines {
+        for line in lines {
+            if let ast::Stmt::Bind { pattern, .. } = line {
+                pattern.each_name(&mut |n| out.push(n));
+            }
+        }
+    }
+    for_each_child(e, |c| bound_below(c, out));
+}
+
+fn reads_any(e: &ast::Expr, names: &[&str]) -> bool {
+    matches!(e, ast::Expr::Ident(n, _, _) if names.contains(&n.as_str()))
+        || any_child(e, |c| reads_any(c, names))
+}
+
+fn hoist_below_guards(e: &mut ast::Expr, counter: &mut usize) {
+    if let ast::Expr::Guard { rest, .. } = e {
+        hoist_in_body(rest, counter);
+    }
+}
+
 fn stmt_expr_mut(s: &mut ast::Stmt) -> &mut ast::Expr {
     match s {
         ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr) => expr,
@@ -116,13 +149,22 @@ fn hoist_in_body(body: &mut Vec<ast::Stmt>, counter: &mut usize) {
                 repeated.push((shape, expr));
             }
         }
+        if !repeated.is_empty() {
+            let (ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr)) = &body[i];
+            let mut below = Vec::new();
+            bound_below(expr, &mut below);
+            repeated.retain(|(_, string)| !reads_any(string, &below));
+        }
         if repeated.is_empty() {
+            hoist_below_guards(stmt_expr_mut(&mut body[i]), counter);
             i += 1;
             continue;
         }
         let mut inserted = 0;
         for (shape, expr) in repeated {
-            let name = format!("once{counter}");
+            // a source name begins with a lowercase letter or `_`, so no
+            // program can spell this one
+            let name = format!("Once{counter}");
             *counter += 1;
             let span = expr.span();
             match &mut body[i + inserted] {
@@ -136,6 +178,7 @@ fn hoist_in_body(body: &mut Vec<ast::Stmt>, counter: &mut usize) {
             );
             inserted += 1;
         }
+        hoist_below_guards(stmt_expr_mut(&mut body[i + inserted]), counter);
         i += inserted + 1;
     }
 }

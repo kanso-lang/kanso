@@ -182,16 +182,25 @@ void k_carry_stage(KValue v) {
 
 KValue k_carry_take(long long i) { return k_carry_slots[i]; }
 
-/* Stage a slot the compiler proved is this cycle's own builder. */
 /* Stage a slot the compiler proved is this cycle's own builder, and move its
    header off the arena if the rewind about to happen would reclaim it. A seed is
    an arena bump like every other allocation, which is what seeds want; the one
    carried by identity is the exception, and this is the only place that knows
    which one that is. It happens at most once per builder — a promoted header
-   survives the mark from then on. */
+   survives the mark from then on.
+
+   The compiler speaks for the slot, and a lap may fill it with something else:
+   `return "{p}" if i == n` joins onto `p`, and the lap below it passes a list or
+   a string it has just written in the arena. What crosses by identity is a
+   string that owns room, since only that storage is out of the rewind's reach.
+   Anything else is copied as an ordinary slot is. */
 void k_carry_stage_kept(KValue v) {
+    if (v.tag != K_STR || ((KStr*)(intptr_t)v.payload)->cap <= 0) {
+        k_carry_stage(v);
+        return;
+    }
     if (k_carry_n < K_CARRY_MAX) k_carry_kept[k_carry_n] = 1;
-    if (v.tag == K_STR && k_beat_depth > 0 && k_beat_depth <= K_BEAT_MAX) {
+    if (k_beat_depth > 0 && k_beat_depth <= K_BEAT_MAX) {
         KStr* h = (KStr*)(intptr_t)v.payload;
         KMark* m = &k_beat_stack[k_beat_depth - 1];
         if (!k_survives(h, m)) {

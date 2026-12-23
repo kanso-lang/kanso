@@ -1760,6 +1760,7 @@ fn compile_module_loaded(
             .collect();
         return Err(rendered.join(""));
     }
+    phase::watched("part_names", || versions::part(&mut merged));
     phase::watched("hoist_repeated_strings", || hoist_repeated_strings(&mut merged));
     phase::watched("fuse_enumerable", || fuse_enumerable(&mut merged));
     finish_program(&mut merged);

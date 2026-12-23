@@ -1,0 +1,37 @@
+# A string a body spells twice is computed once, above the lines that spell it
+# and below the names it reads. Here those names are bound under a guard
+# (#2609).
+fn once_bound i
+  return "none" if i == 0
+  name = i * 2
+  return "is {name}" if i == 3
+  return "is {name}" if i == 5
+  "at {i}"
+
+fn two_down i
+  return "none" if i == 0
+  n = i + 1
+  return "{n}, {i}" if i == 1
+  m = n + 1
+  return "{m}, {n}" if i == 2
+  return "{m}, {n}" if i == 3
+  "{n}, {i}"
+
+fn in_a_loop i n seen
+  return "{seen}" if i == n
+  key = "k{i % 3}"
+  next = put seen "{key}{i}" "{key}{i}"
+  in_a_loop (i + 1) n next
+
+fn told a b c
+  "{b} {a} {c}"
+
+# The lift once called its binding `once0`, which a program may call its own.
+fn beside_the_name i once0 once1
+  told "{i}!" "{i}!" (put {} once0 once1)
+
+pub play = print "{once_bound 0} {once_bound 3} {once_bound 5} {once_bound 6}"
+  .> (_ -> print "{two_down 0} {two_down 1} {two_down 2}")
+  .> (_ -> print "{two_down 3} {two_down 4}")
+  .> (_ -> print (in_a_loop 0 4 {}))
+  .> (_ -> print (beside_the_name 1 "mine" "yours"))
