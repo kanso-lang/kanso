@@ -10,17 +10,18 @@
 
 tests/golden/micro/a_command_that_answers_127.kso	cannot start sh
 tests/golden/micro/process_run.kso	cannot start printf
+tests/golden/runtime/run_cannot_start.kso	cannot start kanso_no_such_binary: the system refused
 
-tests/golden/micro/a_directory_is_not_read_as_a_file.kso	nothing is there
-tests/golden/micro/a_file_that_is_not_text.kso	nothing is there
-tests/golden/micro/dir_listing_is_sorted.kso	cannot list listing: no such directory or unreadable
+tests/golden/micro/a_directory_is_not_read_as_a_file.kso	is not there
+tests/golden/micro/a_file_that_is_not_text.kso	is not there
+tests/golden/micro/dir_listing_is_sorted.kso	listing is not there
 tests/golden/micro/is_dir.kso	false
 tests/golden/micro/modified_reads_when_a_file_changed.kso	nothing there true
-tests/golden/micro/make_dir_is_idempotent.kso	cannot make .
+tests/golden/micro/make_dir_is_idempotent.kso	cannot write .: there is nothing of that name
 
-tests/golden/micro/a_handle_closed_twice_closes_nothing_else.kso	cannot open a socket
-tests/golden/micro/a_listener_queues_a_hundred_callers.kso	cannot open a socket
-tests/golden/micro/a_program_holds_more_sockets_than_its_first_table.kso	cannot open a socket
-tests/golden/micro/a_reader_is_told_when_its_socket_closes.kso	cannot open a socket
-tests/golden/micro/a_write_to_a_peer_that_left_is_told_so.kso	cannot open a socket
-tests/golden/micro/a_writer_waits_for_its_reader.kso	cannot open a socket
+tests/golden/micro/a_handle_closed_twice_closes_nothing_else.kso	cannot listen on port 0: the system refused
+tests/golden/micro/a_listener_queues_a_hundred_callers.kso	cannot listen on port 0: the system refused
+tests/golden/micro/a_program_holds_more_sockets_than_its_first_table.kso	cannot listen on port 0: the system refused
+tests/golden/micro/a_reader_is_told_when_its_socket_closes.kso	cannot listen on port 0: the system refused
+tests/golden/micro/a_write_to_a_peer_that_left_is_told_so.kso	cannot listen on port 0: the system refused
+tests/golden/micro/a_writer_waits_for_its_reader.kso	cannot listen on port 0: the system refused
