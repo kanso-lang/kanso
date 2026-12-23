@@ -642,7 +642,7 @@ fn per_node_walk<'a>(
         Expr::App { head, args, .. }
             if matches!(head.as_ref(), Expr::Ident(n, _, _) if n == "if") && args.len() == 3 =>
         {
-            let arm = Flags { decidable: false, certain: false, ..flags };
+            let arm = Flags { decidable: false, certain: false };
             per_node_walk(head, tables, state, flags, diags);
             per_node_walk(&args[0], tables, state, flags, diags);
             per_node_walk(&args[1], tables, state, arm, diags);
