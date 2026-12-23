@@ -1491,3 +1491,6 @@ garbage without the change. The new row `roomless` lets any string cross again.
 
 Random programs found this one too, once they were given helpers with guards,
 lists of records and lists of lists.
+
+`linear::handed_over_pushes` went in the same change. It answered for the
+older browser engine, which was dropped, and nothing has called it since.
