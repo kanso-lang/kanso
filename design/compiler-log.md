@@ -1023,153 +1023,6 @@ is refused at the argument. `==`, `!=` and text take one, as before.
 
 Reading a field of the none itself, `u.name` where `u` is a lookup that found
 nothing, is still the runtime's sentence. Refusing it names about 75 more
-places here and in senro, and it follows as its own change.
-
-Two cases are left to run time, since a none there is possible and not known.
-`put` on a value that may be a map or a list answers none only for the list.
-And a field read off a value whose type nobody wrote is refused when every
-record with a field of that name can hold a none, so another type's empty
-field never refuses the program. A pattern that takes a record apart asks
-nothing, because an arm above it may have taken the none.
-
-What it found, in programs that passed every test they had:
-
-- kq answered `kq .missing` with a runtime error where jq prints `null`, and
-  compared a byte that was not there for a path cut off inside an index
-  (kq#252).
-- senro's sign-in stopped with a runtime error on a stored digest whose
-  rounds were not a number, and on a passkey whose key map had a null key
-  (senro#203).
-- `kanso install` and `kanso update` stopped with a runtime error on a machine
-  that sets neither `HOME` nor `KANSO_HAKO`. They say which to set.
-
-The rest were reads their program had bounded some way the compiler cannot
-see. The library, the scripts, the benchmarks, the book and the examples say
-what each one means, mostly through an `or_zero` or an `or_empty` with two
-arms.
-
-An `or_empty` was wrong in one of those places. `kanso list` read an unset
-`KANSO_HAKO_REMOTE` as an empty address, where the none had meant GitHub, and
-called every pin unreachable. Every test of the listing set the variable, and
-the book's samples in CI caught it.
-`a_name_is_asked_for_at_github_when_no_remote_is_set` now holds the default.
-
-That helper also cost a loop its rewind. `put m "k1" (or_zero m["k1"] + n)` stores
-a number wherever `m["k1"] + n` does, and the licence that rewinds the arena
-between passes could not see through an arm that hands its argument back, so
-sixteen times the passes took four times the arena.
-`tests/accumulator_growth.rs` caught it. The licence now reads such an arm as
-answering what it was given. `a_list_written_in_place_is_not_copied` gained a
-rewind its loop never had, so
-`a_list_written_in_place_is_not_copied_beat_iters` goes from 0 to 4,000, with
-every allocation row where it was.
-
-A module checked alone still holds its field reads as field reads, where a
-whole program holds getter calls, and the two routes gave one program two
-verdicts. Both now ask the records that have the field.
-`check_gives_a_library_and_its_entry_one_verdict_on_a_field_read` holds each
-verdict, the accepting one and the refusing one.
-
-The rows are CI's, and the moves are from the entry above. The compiler
-carries one more bit through every binding, call and field, and
-`compile_instructions` rises by 211,830 to 23,076,938, `emit_instructions` by
-18,497 to 5,655,544, `compile_allocs` by 39 to 13,547 and
-`browser_compile_instructions` by 738,064 to 413,771,540. The two larger
-compiles fall, `entry_instructions` by 205,054 to 120,191,790 and
-`library_instructions` by 74,186 to 64,235,003. The corpus those rows compile
-gained seven lines of arms as well, and nothing here separates its share. The
-benchmark that both interpreters run was given its arms, and `interp_instructions` rises by
-1,279,455 to 742,247,188 and `browser_run_instructions` by 24,033 to
-100,369,721. The compiled programs fall: `work_runbench` by 1,080,997 to
-1,058,680,607, `work_runbench_dev` by 7,186,404 to 3,050,155,908 and
-`work_jsonbench` by 1,640,067 to 547,548,840.
-
-The front end visits 30 more declarations on that corpus, `front_end_visits`
-to 6,900, and holds 3,771 bytes more at its widest, `compile_peak_bytes` to
-550,597. The interpreter holds 10,420 fewer, `interp_peak_bytes` to
-1,491,345. The library's arms add machine code to the programs that read
-JSON, 1,344 bytes in each of three, and `runbench` loses 2,064, so `text`
-lands on 6,043,401. The decoder is written in 72 more lines:
-`emitted_lines` 14,308, `emitted_calls` 1,534 and `emitted_branches` 1,314.
-The other programs together come to `emitted_other_lines` 186,469,
-`emitted_other_calls` 22,382 and `emitted_other_branches` 19,908. The score
-rises.
-
-## 2026-12-22 — a field read off a none is refused
-
-`u.name`, where `u` is a lookup that found nothing, checked clean and stopped
-the program at run time. The check had left it out on purpose: a program run
-directly was asked before its field reads became getter calls and an imported
-one after, so the same line would have been refused through an import and run
-direct. #2582 made both routes read a field alike, and that reason went with
-it.
-
-A none known to arrive at a field read is refused at the value being read:
-"this can be a none, and a none has no field `name`". An index a guard
-bounds, or a name tested against `none` first, is settled as it is before an
-operator. A read off a parameter is not asked, because the call that hands
-the parameter a none has to answer for it.
-
-About 75 reads here and in senro's `pg` needed an answer, and none was a bug
-on its own. Most were loops that dispatched on `at > length xs` as a bool and
-indexed in the second arm. They return early on the bound instead, and lose
-an arm apiece. `list/find`, which answers the element or a none, replaced a
-select, a copy and an index in two places.
-
-## 2026-12-22 — gavel: a division by zero is handled, or it does not compile
-
-Clay, 2026-12-22: "of course something today makes you deal with division by
-zero. if you get back that value and there's not any handler that receives it,
-that would be a compiler error." It had been put to him as an open question
-and was not one: it is the ruling of 2026-07-24, that a value arriving where
-no arm accepts it is a compile error, asked of what `/` answers. The compiler
-did not enforce it. `share 100 0 + 1` checked clean and stopped at run time.
-
-A division whose divisor may be zero now carries that fact the way a lookup
-carries its none, through bindings, calls, fields and `.>`. Handed to an
-operator, a field read, a function or a builtin that takes no text, it is
-refused: "this can be a `divide_by_zero` and `+` does not take one". An arm
-for `divide_by_zero`, for `math_failure` above it or for `string` above that
-takes it. A bare name and `_` do not, as they do not take a none. Printing one,
-comparing it with `==` and returning it are all left alone.
-
-The compiler leaves out a division whose divisor it can show is not zero: a
-number worked out from literals and constants, a length plus one, the length
-of a constant list, a value a guard or an `if` tested, or a parameter whose
-zero an arm above takes. A literal `0` takes no `0.0`, so a parameter written
-`b:float64` is not excused by that arm. A bare `b` is, and a `0.0` that
-reaches it still stops at run time: an arm that divides there has to say
-`b == 0`, which holds of both. Two floats that are each not zero
-can still multiply to `0.0`, so a product is excused only where one side is
-one or more.
-
-Thirty-one places in the tree needed an answer: twenty-four in scripts, two in
-benchmarks, one in an example and four in fixtures. No library module was
-among them. Three of the fixtures pinned the run-time failure this refuses.
-They reach it through a list now, which forgets what it was handed. The two
-benchmarks drain a map by `i * 7919 % n + 1` and return early where `n` is
-zero. The book's voting programs divide by the spread of a ballot, which is
-zero for a voter who likes every candidate the same, and their `or_zero`
-takes that case now.
-
-## 2026-12-22 — a `none` that nothing takes is refused where it arrives
-
-The first part of #2580. The 2026-07-24 ruling made a value arriving where
-no arm accepts it a compile error, and the check behind it asked only about
-calls written in place: `length (text/slice t 2 9)` was refused, and
-`xs[1] + 1`, `os/env "X" .> greet` and a read bound to a name two lines
-earlier were not. Each stopped the program at run time instead.
-
-Inference now carries the none itself. A bit beside `NONE` says the none is
-known to have come from somewhere: a read nothing bounds, a conversion that
-can miss, an unset variable. It follows the value through a binding, a
-call's answer, a `.>` and a record's field, and it goes where a `none` arm, a
-test against `none`, or a bound on the index has settled it. Where one still
-arrives at an operator, a builtin or a group with no `none` arm, the program
-is refused at the argument. `==`, `!=` and text take one, as before.
-
-Reading a field of the none itself, `u.name` where `u` is a lookup that found
-nothing, is still the runtime's sentence. Refusing it names about 75 more
 places here, in senro and in kq, and it follows as its own change.
 
 Two cases are left to run time, since a none there is possible and not known.
@@ -1242,6 +1095,78 @@ lands on 6,043,401. The decoder is written in 72 more lines:
 The other programs together come to `emitted_other_lines` 186,469,
 `emitted_other_calls` 22,382 and `emitted_other_branches` 19,908. The score
 rises.
+
+## 2026-12-22 — a field read off a none is refused
+
+`u.name`, where `u` is a lookup that found nothing, checked clean and stopped
+the program at run time. The check had left it out on purpose: a program run
+directly was asked before its field reads became getter calls and an imported
+one after, so the same line would have been refused through an import and run
+direct. #2582 made both routes read a field alike, and that reason went with
+it.
+
+A none known to arrive at a field read is refused at the value being read:
+"this can be a none, and a none has no field `name`". An index a guard
+bounds, or a name tested against `none` first, is settled as it is before an
+operator. A read off a parameter is not asked, because the call that hands
+the parameter a none has to answer for it.
+
+About 75 reads here and in senro's `pg` needed an answer, and none was a bug
+on its own. Most were loops that dispatched on `at > length xs` as a bool and
+indexed in the second arm. They return early on the bound instead, and lose
+an arm apiece. `list/find`, which answers the element or a none, replaced a
+select, a copy and an index in two places.
+
+## 2026-12-22 — gavel: a division by zero is handled, or it does not compile
+
+Clay, 2026-12-22: "of course something today makes you deal with division by
+zero. if you get back that value and there's not any handler that receives it,
+that would be a compiler error." It had been put to him as an open question
+and was not one: it is the ruling of 2026-07-24, that a value arriving where
+no arm accepts it is a compile error, asked of what `/` answers. The compiler
+did not enforce it. `share 100 0 + 1` checked clean and stopped at run time.
+
+A division whose divisor may be zero now carries that fact the way a lookup
+carries its none, through bindings, calls, fields and `.>`. Handed to an
+operator, a field read, a function or a builtin that takes no text, it is
+refused: "this can be a `divide_by_zero` and `+` does not take one". An arm
+for `divide_by_zero`, for `math_failure` above it or for `string` above that
+takes it. A bare name and `_` do not, as they do not take a none. Printing one,
+comparing it with `==` and returning it are all left alone.
+
+The compiler leaves out a division whose divisor it can show is not zero: a
+number worked out from literals and constants, a length plus one, the length
+of a constant list, a value a guard or an `if` tested, or a parameter whose
+zero an arm above takes. A literal `0` takes no `0.0`, so a parameter written
+`b:float64` is not excused by that arm. A bare `b` is, and a `0.0` that
+reaches it still stops at run time: an arm that divides there has to say
+`b == 0`, which holds of both. Two floats that are each not zero
+can still multiply to `0.0`, so a product is excused only where one side is
+one or more.
+
+Thirty-one places in the tree needed an answer: twenty-four in scripts, two in
+benchmarks, one in an example and four in fixtures. No library module was
+among them. Three of the fixtures pinned the run-time failure this refuses.
+Two reach it through a list now, which forgets what it was handed, and one
+through a field that two records share. The two benchmarks drain a map by `i * 7919 % n + 1` and return early where `n` is
+zero. The book's voting programs divide by the spread of a ballot, which is
+zero for a voter who likes every candidate the same, and their `or_zero`
+takes that case now.
+
+**Rows**, this entry's and the field read's together, since they are one
+change. The front end carries a second outcome and asks about it at each
+operator, call and field read: `compile_instructions` rises to 23,233,367,
+`entry_instructions` to 120,930,290, `library_instructions` to 64,624,147,
+`emit_instructions` to 5,663,344, `browser_compile_instructions` to
+416,894,630, `browser_compile_peak_bytes` to 985,208, `compile_allocs` to
+13,550 and `compile_peak_bytes` to 551,254. The benchmarks' early returns
+write `emitted_other_lines` 186,480, `emitted_other_calls` 22,383 and
+`emitted_other_branches` 19,910, a `text` of 6,043,545 and a
+`work_runbench_dev` of 3,050,157,570, where the release build reads 1,258
+fewer. The interpreter's corpus lands on `interp_allocs` 1,065,797,
+`interp_peak_bytes` 1,491,792 and `browser_run_instructions` 100,372,464, and
+`interp_instructions` falls by 906,169. The floor goes down by what this
+costs, because the ruling asks for it.
 
 ## 2026-12-22 — three ratchet rows watch code that runs again
 
