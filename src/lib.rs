@@ -1874,13 +1874,15 @@ pub fn canonicalize_types(program: &mut ast::Program) {
             }
         }
     }
+    let named = |name: &mut String| {
+        if let Some(canon) = aliases.get(name.as_str()) {
+            *name = canon.clone();
+        }
+    };
     for ty in &mut program.types {
+        ty.parent.iter_mut().chain(&mut ty.members).for_each(named);
         for (_, members, _) in &mut ty.fields {
-            for member in members {
-                let mut held = Name::new(member);
-                fix(&mut held, &aliases);
-                *member = held.to_string();
-            }
+            members.iter_mut().for_each(named);
         }
     }
 }

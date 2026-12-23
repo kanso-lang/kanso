@@ -508,6 +508,9 @@ fn used_quals(program: &ast::Program, quals: &mut crate::hash::Set<String>) {
         for_each_child(e, |child| walk_expr(child, quals));
     }
     for ty in &program.types {
+        for named in ty.parent.iter().chain(&ty.members) {
+            mark(named, quals);
+        }
         for (_, members, _) in &ty.fields {
             for member in members {
                 mark(member, quals);
