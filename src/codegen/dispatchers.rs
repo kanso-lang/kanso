@@ -502,15 +502,16 @@ impl<'a> Backend<'a> {
             // to_string arm could claim it, and took the generic door on
             // every builtin it handed `n` to. The case that reached this arm
             // is the proof, so the set inside it is the case's tags.
+            let mut restore = self.record_arm_sets(&mut f, name, arity, decl);
             let narrowed = self.arm_tags_set(&decl.params[disc], by_tag);
             let whole = f.set_of(&format!("%x{disc}"));
             if let Some(set) = narrowed {
                 f.record(&format!("%x{disc}"), set);
             }
-            let restore = self.read_positions(&mut f, name, arity, decls, k);
+            restore.extend(self.read_positions(&mut f, name, arity, decls, k));
             self.emit_fn_body(&mut f, &decl.body)?;
             f.record(&format!("%x{disc}"), whole);
-            for (at, set) in restore {
+            for (at, set) in restore.into_iter().rev() {
                 f.record(&at, set);
             }
         }
@@ -867,9 +868,10 @@ impl<'a> Backend<'a> {
                     }
                 }
             }
-            let restore = self.read_positions(&mut f, name, arity, decls, k);
+            let mut restore = self.record_arm_sets(&mut f, name, arity, decl);
+            restore.extend(self.read_positions(&mut f, name, arity, decls, k));
             self.emit_fn_body(&mut f, &decl.body)?;
-            for (at, set) in restore {
+            for (at, set) in restore.into_iter().rev() {
                 f.record(&at, set);
             }
             if !branches_to(&f.out[arm_at..], &fail) {

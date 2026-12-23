@@ -1781,6 +1781,38 @@ impl<'a> Backend<'a> {
         }
     }
 
+    /// What one arm's body knows beyond its group: an arm above it took some
+    /// of what callers hand the group, so the text below a
+    /// `_:os/file_not_found` arm is a string, though the group is handed a
+    /// string or that record. A failure is left in, because it can reach a
+    /// default arm whatever arms stand above. The group's sets come back, for
+    /// the caller to restore once the body is emitted.
+    fn record_arm_sets(
+        &self,
+        f: &mut FnEmit,
+        name: &str,
+        arity: usize,
+        arm: &FnDecl,
+    ) -> Vec<(String, Set)> {
+        let mut restore = Vec::new();
+        let program = self.program;
+        let Some(at) =
+            self.group_indices(name, arity).find(|&i| std::ptr::eq(&program.fns[i], arm))
+        else {
+            return restore;
+        };
+        for i in 0..arity {
+            let slot = format!("%x{i}");
+            let group = self.own_param_set(name, arity, i);
+            let own = group & (self.inference.param(at, i) | FAIL);
+            if own & !FAIL != 0 && own != group {
+                f.record(&slot, own);
+                restore.push((slot, group));
+            }
+        }
+        restore
+    }
+
     /// A boxed parameter inference proves is one kind of heap value says so
     /// to LLVM, which then folds every test of that parameter's tag in the
     /// body. `record` tells this emitter the same thing, but the helpers it

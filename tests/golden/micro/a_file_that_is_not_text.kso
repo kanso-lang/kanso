@@ -9,6 +9,9 @@ import "std/os"
 fn refused (err e)
   io/write "read_file: {e}\n"
 
+fn counted _:os/file_not_found
+  io/write "nothing is there\n"
+
 fn counted b
   io/write "read_bytes: {length b} {b}\n"
 

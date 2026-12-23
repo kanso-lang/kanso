@@ -4,18 +4,22 @@
 # garbage dies at the pop. cohort_frees pins the license firing.
 import "std/io"
 import "std/json"
+import "std/os"
 
 fn pick n
-  source = if (n > 0) io/stdin io/read_line
+  source = if (n > 0) (os/read_file "escapes.json") io/stdin
   source .> report
+
+fn report _:os/file_not_found
+  print "no escapes.json"
 
 fn report text
   doc = json/decode text
   print "held {size_of doc}"
 
-# the test hands standard input a document of its own
+# escapes.json is a document the test writes
 fn size_of none
-  err "standard input is not json"
+  err "escapes.json is not json"
 
 fn size_of v
   length v

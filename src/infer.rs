@@ -301,6 +301,11 @@ struct Ctx<'a> {
     /// What a desc-valued local would yield to a bind, tracked through one
     /// binding level so `x = os/read_file p` then `x . f` gives f the STR.
     yields: HashMap<&'a str, Set>,
+    /// What each `effect x` written in the program was handed, by the
+    /// declaration it stands in and the place its name is written. `effect x`
+    /// answers a description whatever `x` is, so only this says what running
+    /// that description hands on.
+    boxed: HashMap<(usize, crate::diag::Span), Set>,
     type_names: HashMap<&'a str, usize>,
     /// A 256-bit necessary condition for `type_names` holding a name, so the
     /// common answer — no — costs a byte load and a bit test instead of a
@@ -782,6 +787,7 @@ pub fn infer(program: &Program) -> Inference {
         caught,
         passed_over,
         yields: HashMap::default(),
+        boxed: HashMap::default(),
         type_names,
         type_name_slots,
         params: vec![0; program.fns.iter().map(|d| d.params.len()).sum()],
@@ -2716,6 +2722,12 @@ fn eval_call<'a>(
     let read = match name.strip_prefix("builtin_").unwrap_or(name) {
         "at" if arg_sets.first().is_some_and(|s| s & (LIST | MAP) != 0) => ctx.stored_fails,
         "join" if arg_sets.first().is_some_and(|s| s & LIST != 0) => ctx.stored_fails,
+        // what the box was made around is what running it hands over
+        "effect" => {
+            let held = ctx.boxed.entry((ctx.current_index, *name_span)).or_insert(0);
+            *held |= arg_sets[0];
+            0
+        }
         _ => 0,
     };
     for (pos, &set) in arg_sets.iter().enumerate().filter(|(_, s)| *s & NAMED != 0) {
@@ -2867,6 +2879,15 @@ fn desc_yield<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
                 return TOP & !FAIL;
             }
             match head.as_ref() {
+                // `effect x` hands over what `x` is. An `x` that is itself an
+                // effect is run in its turn, and what that hands over is not
+                // known here.
+                Expr::Ident(n, span, _) if base(n) == "effect" => {
+                    match ctx.boxed.get(&(ctx.current_index, *span)) {
+                        Some(&held) if held & (DESC | UNBOXED | FAIL) == 0 => held,
+                        _ => TOP & !FAIL,
+                    }
+                }
                 // a file that is not there yields none, which os/read_file names
                 // `file_not_found`; the text arm keeps its type, which the loop
                 // analyses read
