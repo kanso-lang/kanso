@@ -2141,6 +2141,15 @@ lifted_past = row
   (breaking "a_string_lifted_past_its_names")
   release
 
-rows_dq86 = list/concat rows_dq85 [roomless read_below lifted_past]
+# A parameter handed to another slot is as new as its own slot (kanso#2611).
+handed_along = row
+  "a slot fed by a refilled one kept across the rewind"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_slot_fed_by_a_refilled_one_kept")
+  release
+
+rows_dq86 = list/concat rows_dq85 [roomless read_below lifted_past handed_along]
 
 rows_d = list/concat rows_dq86 [itself]

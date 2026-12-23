@@ -20,45 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-08 — a group whose arms take several counts is one native value
-
-A shirabe build failed twice with `models/applied cannot be used as a
-function value`. The message named the right group: senro's `applied`
-folds the migrations with two arguments, and a public `applied` with
-three runs them. The native backend handed a group out as a value only
-when all its arms took one count, so it refused `applied`, while the
-interpreter called it with whichever count the call brought. senro's fold
-was never reached until shirabe's new code reached it, which is why the
-error seemed to point at innocent code (#2525).
-
-A group value is now one `KFnref` per count, chained from the smallest
-through a new `next` field. `k_call0` to `k_call4` and the wide call walk
-to the descriptor for the count they bring. The first one answers on every
-call to a group of one count, so that path does the same single compare it
-did before. A count that no arm takes dies as before: no overload of the
-group matches. A partial over such a group is still refused at build time,
-with the message that says so.
-
-`tests/golden/micro/a_group_of_two_counts_is_one_value` passes a group of
-two and three arguments to `twice` and `thrice`, and prints `8 12` on both
-engines. Before, native refused the build. `tests/golden/runtime/
-a_group_value_called_with_a_count_no_arm_takes` calls it with one, and both
-engines refuse with the same message. No allocation counter moved.
-
-CI's rows. A group-value call now walks to the descriptor for its count,
-and the run programs call group values often: work_runbench went
-1,059,664,945 -> 1,059,762,662 and work_runbench_dev 3,057,245,407 ->
-3,057,342,207, about 0.009% each. Each benchmark binary gained 624 bytes
-of text, so the summed text row went 6,030,889 -> 6,039,625. Compiling it
-cost codegen_instructions_dev 85,859,815 -> 85,864,263 and
-codegen_instructions_release 319,815,470 -> 319,821,656, and
-browser_run_instructions went 100,331,377 -> 100,333,681. encodebench,
-oneshot and livebench fell by a few hundred instructions, as did
-emit_instructions and browser_compile_instructions. The sum fell by about
-0.0002, and the floor is lowered by that cost under the rule for a change
-that makes the language work: native now runs programs the interpreter
-runs.
-
 ## 2026-12-08 — a module built for the browser comes with its runtime
 
 An app's browser module runs on kanso's runtime built for wasm32. That
@@ -1628,17 +1589,49 @@ of its own, and then read the string where the program read its name. It is
 
 ## 2026-12-23 — what the random programs covered
 
-Three generators, each program checked, then run on both engines and, for the
-last two, on an interpreter that copies on every write. The first
-writes loops that bind their names again. The second adds helpers with guards,
-records, lists of lists, folds and closures. The third writes short bodies
-that write to a map, read it and branch, in any order.
+Every generated program is checked, then run on both engines. All but the
+first generator's also run on an interpreter that copies on every write.
 
-The compiler this branch ends with agreed on 1,200 functions from the first,
-1,344 from the second and 5,676 from the third. The seeds were new to it.
+1. Loops that bind their names again.
+2. The same with helpers, guards, records, lists of lists, folds and closures.
+3. Short bodies that write to a map, read it and branch, in any order.
+4. Loops over records in records, lists of records, text, big integers and
+   library pipelines. This one found #2611.
+5. The fourth's values carried round cycles of two and three functions.
+6. The fourth's loops answering records and lists, and calling each other.
+
+The first three ran 8,220 functions through the compiler as it stood before
+#2611's fix, and the fourth and fifth 6,240 through it after. None disagreed.
+Two programs of the fifth step past the lap they stop at, and end on no engine.
+
+A native loop holds its garbage until a quarter megabyte has gathered, so a
+small program rarely rewinds, and a value read after its storage went back
+often still reads right. The last three generators therefore also ran on a
+runtime that rewinds at every lap and overwrites what it frees: 3,600
+functions, no disagreement. With #2611's fix taken out, that runtime caught 13
+programs on two seeds where the ordinary one caught 6.
 
 Comparing the two engines finds a mistake one of them makes. #2604's fusion and
 hoist mistakes, #2608 and #2609 were in code both engines run. It took an
 interpreter without the analysis to show #2608, and it still shares the hoist
 and fusion, so a mistake there shows only when the answer is worked out by hand
 or a program stops running.
+
+## 2026-12-23 — a parameter handed to another slot is as new as its own
+
+`go (pt (p.x + i) p.y) p` carries last lap's `p` in a second slot. A native
+build freed that value and read it back (#2611). Depending on what had landed
+in the storage, a program hung, or stopped with a stack error it had not
+earned.
+
+A bare parameter crosses a loop's rewind uncopied because it arrived at entry
+and lives below the mark. `arg_ok` asked whether the argument was a parameter,
+and did not ask what the loop puts in that parameter's slot. A slot fed from
+one that crosses now crosses as well, until no more do. The rule for a cycle
+of several functions has always run that fixpoint. The rule for a loop that
+calls itself did without.
+
+Two slots that only change places are fed by nothing new, and still cross
+uncopied. `micro/a_parameter_handed_to_another_slot` holds a record, a string,
+a list, a map, a value that moves two slots along, and that swap. The new row
+is `handed_along`.
