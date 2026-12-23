@@ -1,9 +1,9 @@
-# The fused spellings over an effect that fails when it runs: the directory is
-# not there, `.?` opens the executor's door with a fallback, and `.>` carries
-# the fallback on to the endpoint. This is the log's `. rescue orders` example
-# in the spelling the 2026-08-31 gavel gave it; the words in chain position are
-# refused now, and the error corpus pins that.
-import "std/os"
+# The fused spellings over an effect that fails when it runs: the byte is not
+# text, `.?` opens the executor's door with a fallback, and `.>` carries the
+# fallback on to the endpoint. The words in chain position are refused, and
+# the error corpus pins that.
+import "std/text"
+import "std/time"
 
 fn orders (err _)
   "no orders yet"
@@ -14,7 +14,7 @@ fn orders text
 fn shout text
   "{text}!!"
 
-fn fetched path
-  os/list_dir path .? orders .> shout .> print
+fn read _
+  text/utf8 (text/to_bytes [255])
 
-pub play = fetched "the-orders-that-are-not-there"
+pub play = time/sleep 0 .> read .? orders .> shout .> print

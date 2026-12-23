@@ -466,3 +466,52 @@ fn an_entry_names_a_group() {
         assert_eq!(String::from_utf8_lossy(&done.stdout), "fast\nslow\ndone\n", "{engine:?}");
     }
 }
+
+fn said_by(args: &[&str]) -> (String, String) {
+    let done = Command::new(env!("CARGO_BIN_EXE_kanso"))
+        .args(args)
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .output()
+        .expect("kanso runs");
+    (
+        String::from_utf8_lossy(&done.stdout).into_owned(),
+        String::from_utf8_lossy(&done.stderr).into_owned(),
+    )
+}
+
+/// A type may sit under a type of another module, and a typeset may hold one,
+/// where the declaration is the only place the import is named. The import
+/// read as unused, and the type kept a parent nothing was called.
+#[test]
+fn a_type_may_sit_over_or_under_another_modules() {
+    let fixture = "tests/golden/entryfile/a_type_over_another_modules/main.kso";
+    let want = ("an animal\nsomething else\ntrue false\ntrue\n".to_string(), String::new());
+    assert_eq!(said_by(&["run", fixture]), want);
+    assert_eq!(said_by(&["run", fixture, "--interp"]), want);
+}
+
+/// Nothing reads what a line of a program answers, so a line that can answer a
+/// failure is refused: once each, the last line among them, and the line that
+/// is the whole program too.
+#[test]
+fn a_line_that_can_fail_unread_is_refused_once() {
+    let refused = |at: &str, what: &str, source: &str| {
+        let fixture = format!("tests/golden/entryfile/{at}/main.kso");
+        let line = source.split(':').next().expect("a line number");
+        let text = &source[line.len() + 1..];
+        format!(
+            "error[exhaustive]: this can answer a `{what}`, and nothing reads a line's answer — \
+             hand it on with `.>` to a function with an arm for it\n  --> {fixture}:{line}:1\n   \
+             {line} | {text}\n       ^\n"
+        )
+    };
+    let several = "a_failure_on_a_line_of_its_own";
+    let (_, err) = said_by(&["check", &format!("tests/golden/entryfile/{several}/main.kso")]);
+    let first = refused(several, "os/unwritable", "3:os/write_file \"/nope/first\" \"one\"");
+    let last = refused(several, "os/unwritable", "6:os/write_file \"/nope/last\" \"three\"");
+    assert_eq!(err, format!("{first}{last}"));
+
+    let lone = "a_failure_on_the_only_line";
+    let (_, err) = said_by(&["check", &format!("tests/golden/entryfile/{lone}/main.kso")]);
+    assert_eq!(err, refused(lone, "os/unwritable", "3:os/make_dir \"/nope/first\""));
+}

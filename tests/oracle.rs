@@ -85,15 +85,18 @@ impl Executor for CollectExecutor {
         kanso::eval::pinned_now().unwrap_or(0)
     }
 
-    fn list_dir(&mut self, path: &str) -> Result<Vec<String>, String> {
-        let entries = std::fs::read_dir(path)
-            .map_err(|_| format!("cannot list {path}: no such directory or unreadable"))?;
+    fn list_dir(&mut self, path: &str) -> Result<Option<Vec<String>>, String> {
+        let entries = match std::fs::read_dir(path) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e.to_string()),
+        };
         let mut names: Vec<String> = entries
             .filter_map(Result::ok)
             .map(|e| e.file_name().to_string_lossy().into_owned())
             .collect();
         names.sort();
-        Ok(names)
+        Ok(Some(names))
     }
 
     fn random(&mut self, n: u64) -> u64 {
@@ -127,7 +130,7 @@ impl Executor for CollectExecutor {
         let done = std::process::Command::new(cmd)
             .args(args)
             .output()
-            .map_err(|_| format!("cannot start {cmd}"))?;
+            .map_err(|_| "there is nothing of that name".to_string())?;
         let status = done.status.code().map_or(128, i64::from);
         Ok((
             status,

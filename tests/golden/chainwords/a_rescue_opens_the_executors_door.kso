@@ -1,9 +1,8 @@
-# The door the executor did not have. A failure born at the edge — a directory
-# that is not there — used to ride past every continuation to the endpoint, and
-# ch05 taught that as the design: an arm waiting downstream never heard about
-# it. `rescue` is the one step that does hear, so this program answers instead
-# of dying.
-import "std/os"
+# A failure an effect meets as it runs rides past every continuation to the
+# endpoint, and an arm waiting downstream never hears about it. `rescue` is the
+# one step that does hear, so this program answers instead of ending.
+import "std/text"
+import "std/time"
 
 fn orders (err _)
   "no orders yet"
@@ -11,4 +10,7 @@ fn orders (err _)
 fn orders text
   "yesterday: {text}"
 
-pub play = rescue (os/list_dir "no-such-dir") orders .> print
+fn read _
+  text/utf8 (text/to_bytes [255])
+
+pub play = rescue (time/sleep 0 .> read) orders .> print

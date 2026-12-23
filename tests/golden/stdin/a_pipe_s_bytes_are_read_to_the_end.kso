@@ -3,8 +3,8 @@
 # which only this reader accepts.
 import "std/os"
 
-fn told _:os/file_not_found
-  print "no standard input here"
+fn told f:os/failure
+  print "{f}"
 
 fn told bytes
   print "{length bytes} bytes, last {bytes[length bytes]}"

@@ -19,8 +19,10 @@ const SIGTERM: i32 = 15;
 const PROGRAM: &str = concat!(
     "import \"std/os\"\nimport \"std/time\"\n\n",
     "os/write_file \"started\" \"yes\"\n",
+    "  .> os/or_exit\n",
     "  .> (_ -> time/sleep 3000)\n",
     "  .> (_ -> os/write_file \"finished\" \"still running\")\n",
+    "  .> os/or_exit\n",
 );
 
 fn appears(path: &Path, within: Duration) -> bool {

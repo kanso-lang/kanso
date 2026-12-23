@@ -1,6 +1,9 @@
 import "std/os"
 import "std/text"
 
+fn said f:os/not_started
+  "{f}"
+
 fn said r
   "status {r.status}, said {text/trim r.stdout}"
 

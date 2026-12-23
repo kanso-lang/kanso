@@ -5,8 +5,8 @@
 import "std/os"
 import "std/text"
 
-fn told _:os/file_not_found
-  print "no standard input here"
+fn told f:os/failure
+  print "{f}"
 
 fn told text
   lines = text/split text "\n"

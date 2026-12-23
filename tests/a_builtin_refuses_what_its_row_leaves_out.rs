@@ -133,10 +133,13 @@ fn huge _
 
 const CONNECTED: &str = "
 fn connected use
-  net/listen 0 .> (l -> net/port l .> (p -> reach p use))
-
-fn reach p use
-  net/dial \"localhost\" p .> use
+  net/listen 0
+    .> net/or_exit
+    .> (l -> net/port l)
+    .> net/or_exit
+    .> (p -> net/dial \"localhost\" p)
+    .> net/or_exit
+    .> use
 ";
 
 /// An argument as the formatter wants it: bare when it is one token or
@@ -162,7 +165,7 @@ fn program(name: &str, args: &[String]) -> String {
         call = call.replace(&format!("{{{i}}}"), a);
     }
     let body = match effect {
-        true => format!("{call} .> (_ -> print \"ok\")\n"),
+        true => format!("{call} .> (a -> print \"{{a}}\")\n"),
         false => format!("got = {call}\nprint \"{{got}}\"\n"),
     };
     let connected = body.contains("connected");

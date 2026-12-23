@@ -217,25 +217,29 @@ curl -s -X POST $at/close</code></pre>
 <span class="c"># server answers is the till at closing.</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">day</span> l
   <span class="f">net/port</span> l
+    <span class="o">.&gt;</span> <span class="f">net/or_exit</span>
     <span class="o">.&gt;</span> (port <span class="o">-&gt;</span> <span class="f">os/start</span> <span class="s">"sh"</span> [<span class="s">"customer.sh"</span> <span class="s">"<span class="i">{port}</span>"</span>])
+    <span class="o">.&gt;</span> <span class="f">os/or_exit</span>
     <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">http/serving</span> l handle opening)
+    <span class="o">.&gt;</span> <span class="f">net/or_exit</span>
     <span class="o">.&gt;</span> (t <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"closed after <span class="i">{summary t}</span>"</span>)
 
 <span class="c"># The shop for real: on a fixed port, until a request closes it.</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">open</span> port
   <span class="f">print</span> <span class="s">"serving on http://localhost:<span class="i">{port}</span>"</span>
     <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">http/serve_until</span> port handle opening)
+    <span class="o">.&gt;</span> <span class="f">net/or_exit</span>
     <span class="o">.&gt;</span> (t <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"closed after <span class="i">{summary t}</span>"</span>)</code></pre>
 </div>
 
-<p><code>net/listen 0</code> asks for a free port, so the day cannot collide with a server you already run. <code>day</code> reads the port back, starts the customer with it, and serves. <code>http/serving</code> folds the handler over the requests as they arrive, starting from <code>opening</code>, until a turn carries a stop, and then answers the till. from inside the project:</p>
+<p><code>net/listen 0</code> asks for a free port, so the day cannot collide with a server you already run. <code>day</code> reads the port back, starts the customer with it, and serves. <code>http/serving</code> folds the handler over the requests as they arrive, starting from <code>opening</code>, until a turn carries a stop, and then answers the till. <code>net/or_exit</code> stands after the steps the network can refuse. it passes an answer along, and for a <code>net/failure</code> it writes the reason to standard error and ends the program. from inside the project:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">teashop/day.kso</div>
   <pre><code><span class="k">import</span> <span class="s">"./shop"</span>
 <span class="k">import</span> <span class="s">"std/net"</span>
 
-<span class="f">net/listen</span> <span class="n">0</span> <span class="o">.&gt;</span> <span class="f">shop/day</span></code></pre>
+<span class="f">net/listen</span> <span class="n">0</span> <span class="o">.&gt;</span> <span class="f">net/or_exit</span> <span class="o">.&gt;</span> <span class="f">shop/day</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run day.kso</div>
     <pre><code>closed after 6 requests, 2 sales, 1200 yen</code></pre>

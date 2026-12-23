@@ -10,8 +10,10 @@ type pair
 # reach each other afterwards, so a socket taken before the table grew is
 # still found by its handle.
 fn paired l p
-  net/dial "127.0.0.1" p
-    .> (far -> net/accept l .> (near -> effect (pair far near)))
+  net/dial "127.0.0.1" p .> net/or_exit .> (far -> with_near l far)
+
+fn with_near l far
+  net/accept l .> net/or_exit .> (near -> effect (pair far near))
 
 fn filled _ _ 0
   effect 0
@@ -20,7 +22,10 @@ fn filled l p n
   paired l p .> (_ -> filled l p (n - 1))
 
 fn told joined words
-  net/write joined.far words .> (_ -> net/read joined.near)
+  net/write joined.far words
+    .> net/or_exit
+    .> (_ -> net/read joined.near)
+    .> net/or_exit
 
 fn spoken first last
   told first "the first" .> (a -> told last "the last" .> (b -> "{a}, {b}"))
@@ -30,4 +35,7 @@ fn held l p
     .> (first -> filled l p 98 .> (_ -> paired l p) .> (z -> spoken first z))
     .> (said -> "of a hundred connections held at once: {said}")
 
-pub play = net/listen 0 .> (l -> net/port l .> (p -> held l p)) .> print
+fn started l
+  net/port l .> net/or_exit .> (p -> held l p)
+
+pub play = net/listen 0 .> net/or_exit .> started .> print

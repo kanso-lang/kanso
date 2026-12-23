@@ -50,7 +50,7 @@ fn the_example_reports_what_the_host_counts() {
     }
     let work = work("count-module");
     let held = "import \"std/list\"\nimport \"std/os\"\n\n\
-                pub fn said missing:os/file_not_found\n  print missing\n\n\
+                pub fn said missing:os/failure\n  print missing\n\n\
                 pub fn said bytes\n  print (list/to_list bytes)\n";
     std::fs::write(work.join("held.kso"), held).expect("the library writes");
     let entry = "import \"./held\"\nimport \"std/os\"\n\n\
@@ -61,7 +61,7 @@ fn the_example_reports_what_the_host_counts() {
     std::fs::write(work.join("said.txt"), "two\nlines").expect("the value writes");
     let raw: &[u8] = &[104, 0, 255, 10, 195];
     std::fs::write(work.join("raw.bin"), raw).expect("the bytes write");
-    let printed = "heard two\nlines\n[104 0 255 10 195]\nos/file_not_found \"/held/absent\"\n";
+    let printed = "heard two\nlines\n[104 0 255 10 195]\n/held/absent is not there\n";
 
     let built = Command::new(env!("CARGO_BIN_EXE_kanso"))
         .args(["build", "page.kso", "--wasm"])

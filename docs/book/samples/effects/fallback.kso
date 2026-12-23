@@ -1,7 +1,10 @@
 import "std/os"
 
-fn orders (file_not_found _)
+fn orders _:os/file_not_found
   "no orders yet"
+
+fn orders f:os/unreadable
+  "{f}"
 
 fn orders text
   "yesterday: {text}"

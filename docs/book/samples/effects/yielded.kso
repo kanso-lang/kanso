@@ -6,6 +6,9 @@ fn name done
 fn name none
   "none"
 
+fn report f:os/failure
+  print "{f}"
+
 fn report yield
   print "the write yielded {yield}"
     .> (_ -> print "an arm named {name yield} caught it")

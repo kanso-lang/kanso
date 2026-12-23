@@ -1,1 +1,1 @@
-error[endpoint]: unhandled err reached the executor: "cannot list /no/such/dir: no such directory or unreadable"
+/no/such/dir is not there

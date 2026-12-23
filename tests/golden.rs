@@ -125,7 +125,7 @@ fn a_program_a_golden_runs_may_allocate_only_so_much() {
     std::fs::create_dir_all(&stage).expect("the staging directory is made");
     let program = stage.join("bounded.kso");
     let text = "import \"std/io\"\nimport \"std/os\"\n\n\
-                os/run \"sh\" [\"-c\" \"ulimit -d\"] .> (ran -> io/write ran.stdout)\n";
+                os/run \"sh\" [\"-c\" \"ulimit -d\"] .> os/or_exit .> (ran -> io/write ran.stdout)\n";
     std::fs::write(&program, text).expect("the program writes");
 
     for extra in [&[][..], &["--interp"][..]] {
@@ -355,7 +355,7 @@ fn a_pinned_clock_reads_the_same_in_both_engines() {
     let program = staged.join("clock_probe.kso");
     std::fs::write(
         &program,
-        "import \"std/time\"\n\npub play = time/now .> show\n\npub fn show t\n  print \"{t}\"\n",
+        "import \"std/time\"\n\npub play = time/now .> os/or_exit\n  .> (ran -> io/write ran.stdout)\n\npub fn show t\n  print \"{t}\"\n",
     )
     .expect("program writes");
 

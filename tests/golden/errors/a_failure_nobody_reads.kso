@@ -1,0 +1,23 @@
+# A write can fail, and says so by what it answers. A line of its own reads
+# nothing, and a lambda that names its parameter `_` says it will not look, so
+# both are refused. The same line with an arm for the failure, or handed to
+# `os/or_exit`, is not.
+import "std/os"
+
+fn beside path
+  os/write_file path "one"
+  os/write_file path "two" .> os/or_exit
+
+fn dropped path
+  os/write_file path "one" .> (_ -> print "saved")
+
+fn told f:os/unwritable
+  print "{f}"
+
+fn told _
+  print "saved"
+
+fn kept path
+  os/write_file path "one" .> told
+
+pub play = beside "a" .> (_ -> dropped "b") .> (_ -> kept "c")

@@ -1,9 +1,13 @@
 # The other half of the same rule. `bind` reads the value channel, so a
 # failure skips its callback whatever shape the callback has — the sentence
 # below is never printed — and travels on to the endpoint unchanged.
-import "std/os"
+import "std/text"
+import "std/time"
 
 fn saw text
   print "bind saw: {text}"
 
-pub play = bind (os/list_dir "no-such-dir") saw
+fn read _
+  text/utf8 (text/to_bytes [255])
+
+pub play = bind (time/sleep 0 .> read) saw

@@ -14,12 +14,12 @@ fn start (options none n)
   io/stdin .> (text -> report n text)
 
 fn start (options path n)
-  os/read_file path .> (got -> opened path n got)
+  os/read_file path .> (got -> opened n got)
 
-fn opened path _ (file_not_found _)
-  io/write_err "wordfreq: cannot open {path}\n" .> (_ -> os/exit 1)
+fn opened _ f:os/failure
+  io/write_err "wordfreq: {f}\n" .> (_ -> os/exit 1)
 
-fn opened _ n text
+fn opened n text
   report n text
 
 fn report n text

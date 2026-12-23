@@ -1,17 +1,21 @@
 # The plain dot is an application: `x . f` is `f x`, and a box handed through
 # it stays a box. `held` receives the description itself and hands it back,
 # so the interpolation renders `<io>`, `.>` binds what `held` handed on, and
-# `.?` opens the failure channel of a listing that found no directory. The
+# `.?` opens the failure channel of an effect whose bytes were not text. The
 # words are the only doors; the dot opens nothing.
 import "std/math"
-import "std/os"
+import "std/text"
+import "std/time"
 
 fn held e
   e
+
+fn garbled _
+  text/utf8 (text/to_bytes [255])
 
 fn shown e
   "held {e}"
 
 pub play = print (shown (math/random 6 . held))
   .> (_ -> math/random 6 . held .> (n -> print "{n < 6}"))
-  .> (_ -> os/list_dir "missing" . held .? (_ -> "no list") .> print)
+  .> (_ -> time/sleep 0 .> garbled . held .? (_ -> "no text") .> print)

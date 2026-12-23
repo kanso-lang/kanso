@@ -1,6 +1,6 @@
 ---
 layout: book
-description: "err and none, the propagation railway and its traces, strict access versus at, designing the sad path, and the wrong/not-yet taxonomy that decides what retry can ever mean."
+description: "err and none, the propagation railway and its traces, strict access versus at, designing the sad path, and which failures are worth trying again."
 extra_css: /book/book.css
 ---
 <h1>failure is a value</h1>
@@ -332,19 +332,19 @@ not a flag</code></pre>
 
 <p>the conversion went one way: a <code>none</code> became an err, because <code>major_of</code> decided that a missing version line is not something anyone downstream should cope with. inside the module that raised it, nothing turns that err back into a <code>none</code>. so choose with care: <code>none</code> and markers when callers should decide, an <code>err</code> when there is nothing sensible for them to decide. a caller can end your err only by rescuing it from another module, so making one is a commitment: the failure will appear under your function's name in their report, with your reason. write the reason for the stranger who will read it there.</p>
 
-<h2>the two failures</h2>
+<h2>giving up and being refused</h2>
 
-<p>every failure so far was born in pure code, and that fact is visible right on the report: a birthplace, file and line. the taxonomy underneath deserves to be explicit, because it decides what fixing a failure even means. the next programs read a file, which makes them a small preview of chapter 05—<code>read_file</code> hands the executor a description of the read, and <code>.&gt;</code> feeds the result to a function. that description is a value with a type of its own, <code>&lt;string&gt;effect</code>, which is what chapter 05 spends its length on. take the plumbing on credit for two pages; the failures are today's subject.</p>
+<p>every failure so far was born in pure code, and the report shows it: a birthplace, file and line. a program that reads a file meets another kind of trouble, because the outside world can refuse. the next programs read one, which makes them a small preview of chapter 05. <code>read_file</code> hands the executor a description of the read, and <code>.&gt;</code> feeds the result to a function. that description is a value with a type of its own, <code>&lt;string&gt;effect</code>, which chapter 05 explains. for two pages, take it as given.</p>
 
-<p>a file that is not there is an answer <code>read_file</code> gives, as the value <code>file_not_found</code>, so <code>announce</code> has an arm for it. a file named <code>version.txt</code> is there, and holds the text <code>7</code>:</p>
+<p>when a read has no text to give, it answers with a value that says why. <code>os/failure</code> names those values, and <code>announce</code> has an arm for them. a file named <code>version.txt</code> is there, and holds the text <code>7</code>:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">version.kso</div>
   <pre><code><span class="k">import</span> <span class="s">"std/os"</span>
 <span class="k">import</span> <span class="s">"std/text"</span>
 
-<span class="k">fn</span> <span class="f">announce</span> (<span class="f">file_not_found</span> path)
-  <span class="f">print</span> <span class="s">"<span class="i">{path}</span> is not there"</span>
+<span class="k">fn</span> <span class="f">announce</span> f:os/failure
+  <span class="f">print</span> <span class="s">"<span class="i">{f}</span>"</span>
 
 <span class="k">fn</span> <span class="f">announce</span> text
   <span class="f">print</span> <span class="s">"major version <span class="i">{major_of text}</span>"</span>
@@ -372,8 +372,8 @@ not a flag</code></pre>
   <pre><code><span class="k">import</span> <span class="s">"std/os"</span>
 <span class="k">import</span> <span class="s">"std/text"</span>
 
-<span class="k">fn</span> <span class="f">announce</span> (<span class="f">file_not_found</span> path)
-  <span class="f">print</span> <span class="s">"<span class="i">{path}</span> is not there"</span>
+<span class="k">fn</span> <span class="f">announce</span> f:os/failure
+  <span class="f">print</span> <span class="s">"<span class="i">{f}</span>"</span>
 
 <span class="k">fn</span> <span class="f">announce</span> text
   <span class="f">print</span> <span class="s">"major version <span class="i">{major_of text}</span>"</span>
@@ -402,8 +402,8 @@ not a flag</code></pre>
   <pre><code><span class="k">import</span> <span class="s">"std/os"</span>
 <span class="k">import</span> <span class="s">"std/text"</span>
 
-<span class="k">fn</span> <span class="f">announce</span> (<span class="f">file_not_found</span> path)
-  <span class="f">print</span> <span class="s">"<span class="i">{path}</span> is not there"</span>
+<span class="k">fn</span> <span class="f">announce</span> f:os/failure
+  <span class="f">print</span> <span class="s">"<span class="i">{f}</span>"</span>
 
 <span class="k">fn</span> <span class="f">announce</span> text
   <span class="f">print</span> <span class="s">"major version <span class="i">{major_of text}</span>"</span>
@@ -420,13 +420,13 @@ not a flag</code></pre>
 <span class="f">os/read_file</span> <span class="s">"."</span> <span class="o">.&gt;</span> <span class="f">announce</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play directory.kso</div>
-    <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the executor: "cannot read .: unreadable"</code></pre>
+    <pre><code>cannot read .: it is a directory</code></pre>
   </div>
 </div>
 
-<p>two failures from the same program shape. the first report names the line its err was born on, and the second has no line to name, because the read failed out in the runtime. neither report says which kind of failure it is, and the kinds differ. the garbage failure is a <strong>wrong</strong>: <code>whole</code>, called from <code>major_of</code>, turned a value into a verdict in pure code. <code>major_of "seven point four"</code> <strong>equals</strong> that err the way <code>2 + 2</code> equals <code>4</code>, and running it again computes the same err at the same line, every time. the directory failure is a <strong>not-yet</strong>: an io that could not complete, out in the world. no line of your code is wrong, and that path may name a file by the next attempt. to tell them apart, ask whether the step that failed touched the world.</p>
+<p>the first run ended in a report and the second did not. <code>whole</code>, called from <code>major_of</code>, gave up on the text it was handed, in pure code, and the report names the line. running it again gives up at that line every time. the read of <code>.</code> was refused by the operating system, and it handed the program a value that says so. <code>announce</code> printed it. no line of the program is at fault, and the same path may name a file by the next attempt.</p>
 
-<p>a common objection: the garbage <em>came from a file</em>, and files can change, so isn't that failure contingent too? follow it step by step. the read <strong>succeeded</strong>: it delivered <code>seven point four</code> intact, which is why execution reached <code>major_of</code>. the parse then failed in code that never touched the disk. a failure's kind is fixed by where it is <em>born</em>. the part that can change is one step upstream, at the read, and reading again is a new event, not a retry of the parse. that is why retrying belongs at the edge of the program: retrying a not-yet asks the world a question it may answer differently, and retrying a wrong asks the same arithmetic to come out different. the runtime already marks every err with where it was born, which is what a retry vocabulary for effects will rest on.</p>
+<p>that difference decides what trying again can do. the text <code>seven point four</code> came from a file, and files can change, but the read of it succeeded: it delivered the text intact, which is how execution reached <code>major_of</code>. calling <code>major_of</code> on the same text again gives the same result. reading the file again asks the outside world a question it may answer differently. so a retry belongs at the read, and what tells a program to try is the value the read answered.</p>
 
 <h2>failures in company</h2>
 
@@ -488,8 +488,8 @@ not a flag</code></pre>
 <span class="k">fn</span> <span class="f">show</span> p
   <span class="f">print</span> <span class="s">"read: [<span class="i">{p.stdout}</span>]"</span>
 
-<span class="f">os/run</span> <span class="s">"sh"</span> [<span class="s">"-c"</span> <span class="s">"sleep 1; printf written &gt; slow.txt"</span>]
-<span class="f">os/run</span> <span class="s">"cat"</span> [<span class="s">"slow.txt"</span>] <span class="o">.&gt;</span> <span class="f">show</span></code></pre>
+<span class="f">os/run</span> <span class="s">"sh"</span> [<span class="s">"-c"</span> <span class="s">"sleep 1; printf written &gt; slow.txt"</span>] <span class="o">.&gt;</span> <span class="f">os/or_exit</span>
+<span class="f">os/run</span> <span class="s">"cat"</span> [<span class="s">"slow.txt"</span>] <span class="o">.&gt;</span> <span class="f">os/or_exit</span> <span class="o">.&gt;</span> <span class="f">show</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play grouped.kso</div>
     <pre><code>read: []</code></pre>
@@ -508,7 +508,10 @@ not a flag</code></pre>
   <span class="f">print</span> <span class="s">"read: [<span class="i">{p.stdout}</span>]"</span>
 
 <span class="f">os/run</span> <span class="s">"sh"</span> [<span class="s">"-c"</span> <span class="s">"sleep 1; printf written &gt; slow.txt"</span>]
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">os/run</span> <span class="s">"cat"</span> [<span class="s">"slow.txt"</span>] <span class="o">.&gt;</span> show)</code></pre>
+  <span class="o">.&gt;</span> <span class="f">os/or_exit</span>
+  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">os/run</span> <span class="s">"cat"</span> [<span class="s">"slow.txt"</span>])
+  <span class="o">.&gt;</span> <span class="f">os/or_exit</span>
+  <span class="o">.&gt;</span> <span class="f">show</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play ordered.kso</div>
     <pre><code>read: [written]</code></pre>
@@ -525,7 +528,7 @@ not a flag</code></pre>
 </div>
 </div>
 
-<p>you now have the whole failure model. an <code>err</code> is for what broke: born in a box, it passes every arm with its birthplace and trace until a rescue in another module takes it out or the top of the program reports it. <code>none</code> is for what was absent: one more shape, claimed by one more arm, and impossible to ignore silently. your own functions choose between a verdict returned as a value and a failure made with <code>err</code>. a failure born in pure code is a wrong, and one born at the edge is a not-yet. and whether failures stop the next step or accumulate follows from whether there is an order between them. chapter 05 turns to the world outside the program: if a failure is a value, so is an effect.</p>
+<p>you now have the whole failure model. an <code>err</code> is for what broke: born in a box, it passes every arm with its birthplace and trace until a rescue in another module takes it out or the top of the program reports it. <code>none</code> is for what was absent: one more shape, claimed by one more arm, and impossible to ignore silently. your own functions choose between a verdict returned as a value and a failure made with <code>err</code>. what the outside world refuses arrives as a value too, with an arm like any other. and whether failures stop the next step or accumulate follows from whether there is an order between them. chapter 05 turns to the world outside the program: if a failure is a value, so is an effect.</p>
 
 <h2>exercises</h2>
 
@@ -533,5 +536,5 @@ not a flag</code></pre>
   <li>add a fourth station to <code>railway.kso</code>—a function between <code>subtotal</code> and <code>with_tip</code>—and write down, before running, the exact report you expect: reason, birthplace, and the full passed-through chain in order. then run it and grade yourself.</li>
   <li><code>escalate.kso</code> turns a none into an err. redesign it the other way: make <code>major_of</code> ship a marker (say <code>unversioned</code>) instead of minting an err, and dispatch on it at the print site. write one sentence on which caller the failure now belongs to, and whether that is an improvement here.</li>
   <li>take <code>fourth.kso</code> and have its <code>none</code> arm answer an <code>err</code>. predict what the run prints or reports before checking, then say in one sentence which of the two programs you would rather hand to someone else and why.</li>
-  <li>run <code>version.kso</code> against three worlds: the file holding <code>7</code>, the file holding garbage, and the file absent. before each run, name the failure kind you expect—wrong or not-yet—and say whether the report will carry a birthplace line. explain what retrying would mean, if anything, in each world.</li>
+  <li>run <code>version.kso</code> against three worlds: the file holding <code>7</code>, the file holding garbage, and the file absent. before each run, say whether it will end in a report, and which arm of <code>announce</code> answers. explain what reading the file again could change in each world.</li>
 </ol>

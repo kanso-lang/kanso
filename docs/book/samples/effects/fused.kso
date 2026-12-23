@@ -1,9 +1,0 @@
-import "std/os"
-
-fn orders (err _)
-  "no orders yet"
-
-fn orders names
-  "yesterday: {length names} orders"
-
-os/list_dir "yesterday" .? orders .> print

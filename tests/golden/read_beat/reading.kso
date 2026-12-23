@@ -10,8 +10,8 @@ import "std/text"
 
 os/read_file "reading.kso" .> fed
 
-fn fed (file_not_found f)
-  err "cannot read {f}"
+fn fed f:os/failure
+  print "{f}"
 
 fn fed cs
   print "tallied {tally cs 200 0}"

@@ -23,10 +23,12 @@ fn program(port: u16) -> String {
         "import \"std/net\"\n\n\
          fn spoken c\n  \
          net/write c \"hello\"\n    \
+         .> net/or_exit\n    \
          .> (_ -> net/read_bytes c)\n    \
+         .> net/or_exit\n    \
          .> (b -> print \"{{length b}} bytes: {{b}}\")\n    \
          .> (_ -> net/close_conn c)\n\n\
-         net/dial \"localhost\" {port} .> spoken\n"
+         net/dial \"localhost\" {port} .> net/or_exit .> spoken\n"
     )
 }
 
@@ -85,10 +87,10 @@ fn a_dial_that_nothing_answers_names_the_address_on_both_engines() {
         let held = TcpListener::bind(("127.0.0.1", 0)).expect("a port to borrow");
         held.local_addr().expect("the port it was given").port()
     };
-    let source = format!("import \"std/net\"\n\nnet/dial \"127.0.0.1\" {port}\n");
-    let want = format!(
-        "error[endpoint]: unhandled err reached the executor: \"cannot connect to 127.0.0.1:{port}\"\n"
+    let source = format!(
+        "import \"std/net\"\n\nnet/dial \"127.0.0.1\" {port} .> net/or_exit .> net/close_conn\n"
     );
+    let want = format!("cannot connect to 127.0.0.1:{port}: it refused the connection\n");
     for (tag, interp) in [("native-refused", false), ("interp-refused", true)] {
         let (_, err) = ran(tag, &source, interp);
         assert_eq!(err, want, "{tag}");
@@ -160,14 +162,13 @@ fn silent() -> (u16, std::thread::JoinHandle<()>) {
 fn a_handshake_a_peer_never_answers_is_refused_in_time_on_both_engines() {
     for (tag, interp) in [("native-silent", false), ("interp-silent", true)] {
         let (port, held) = silent();
-        let source = format!("import \"std/net\"\n\nnet/dial_tls \"127.0.0.1\" {port}\n");
+        let source = format!("import \"std/net\"\n\nnet/dial_tls \"127.0.0.1\" {port} .> net/or_exit .> net/close_conn\n");
         let err = ran_within(tag, &source, interp, "1", 15);
         drop(held);
         let err = err
             .unwrap_or_else(|| panic!("{tag}: still waiting on the silent peer after 15 seconds"));
         assert_eq!(
-            err,
-            "error[endpoint]: unhandled err reached the executor: \"cannot secure the connection to 127.0.0.1\"\n",
+            err, "cannot secure the connection to 127.0.0.1: the secure handshake failed\n",
             "{tag}"
         );
     }

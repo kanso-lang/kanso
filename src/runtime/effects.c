@@ -1025,7 +1025,7 @@ static __attribute__((noinline)) KValue k_secure(long long h, KValue host) {
     const char* name = k_cstr(k_as_str(host));
     const char* said = "the secure handshake failed";
     int fd = k_socket_of(h);
-    if (fd < 0) return k_refused("the connection is closed");
+    if (fd < 0) return k_refused("it is closed");
     if (!k_ssl_opened()) return k_refused(said);
     void* ssl = k_ssl.ssl_new(k_ssl.ctx);
     if (!ssl) return k_refused(said);
@@ -1156,7 +1156,7 @@ static __attribute__((noinline, cold)) KValue k_no_answer(void) {
    used and 8 MiB ran out near the 120th. */
 static __attribute__((noinline)) KValue k_conn_read(long long h, int raw) {
     int fd = k_socket_of(h);
-    if (fd < 0) return k_refused("the connection is closed");
+    if (fd < 0) return k_refused("it is closed");
     char buf[65536];
     k_out_settle();
     ssize_t got = k_conn_take(h, fd, buf, sizeof(buf));
@@ -1432,7 +1432,7 @@ static KValue k_exec(KDesc* d) {
             return k_secure(d->x.payload, d->y);
         case 23: {
             int fd = k_socket_of(d->x.payload);
-            if (fd < 0) return k_refused("the connection is closed");
+            if (fd < 0) return k_refused("it is closed");
             const char* tdata;
             long long tlen;
             if (d->y.tag == K_BYTES) {
@@ -1990,7 +1990,7 @@ static __attribute__((noinline)) KStep k_step_write(KDesc* d) {
     long long sent = d->dtag == 42 ? d->y.payload : 0;
     int fd = k_socket_of(w->x.payload);
     if (fd < 0) {
-        KStep s = {0, 0, k_none(), k_refused("the connection is closed")};
+        KStep s = {0, 0, k_none(), k_refused("it is closed")};
         return s;
     }
     long long tlen;

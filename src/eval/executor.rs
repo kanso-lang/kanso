@@ -468,7 +468,7 @@ impl Executor for RealExecutor {
             found.map(|c| c.try_clone()).transpose().map_err(|e| why_not(&e))
         })?;
         let Some(stream) = stream else {
-            return Err("the connection is closed".to_string());
+            return Err("it is closed".to_string());
         };
         stream.set_nonblocking(true).map_err(|e| why_not(&e))?;
         let peeked = stream.peek(&mut [0u8; 1]);
@@ -532,7 +532,7 @@ impl Executor for RealExecutor {
         let refused = || "the secure handshake failed".to_string();
         let stream = SOCKETS.with(|s| s.borrow().conns.get(&conn).map(|c| c.try_clone()));
         let Some(Ok(mut stream)) = stream else {
-            return Err("the connection is closed".to_string());
+            return Err("it is closed".to_string());
         };
         let mut roots = rustls::RootCertStore::empty();
         for cert in rustls_native_certs::load_native_certs().certs {
@@ -575,7 +575,7 @@ impl Executor for RealExecutor {
             found.map(|c| c.try_clone()).transpose().map_err(|e| why_not(&e))
         })?;
         let Some(stream) = stream.as_mut() else {
-            return Err("the connection is closed".to_string());
+            return Err("it is closed".to_string());
         };
         let read = stream.read(&mut buffer).map_err(|e| {
             if waited_out(&e) {
@@ -777,7 +777,7 @@ fn send_raw(conn: i64, raw: &[u8]) -> Result<(), String> {
         found.map(|c| c.try_clone()).transpose().map_err(|e| why_not(&e))
     })?;
     let Some(stream) = stream.as_mut() else {
-        return Err("the connection is closed".to_string());
+        return Err("it is closed".to_string());
     };
     stream.write_all(raw).map_err(|_| other_end_closed())?;
     stream.flush().map_err(|_| other_end_closed())
@@ -801,7 +801,7 @@ fn send_some_raw(conn: i64, raw: &[u8]) -> Result<Option<usize>, String> {
         found.map(|c| c.try_clone()).transpose().map_err(|e| why_not(&e))
     })?;
     let Some(mut stream) = stream else {
-        return Err("the connection is closed".to_string());
+        return Err("it is closed".to_string());
     };
     if SOCKETS.with(|s| s.borrow().secured.contains_key(&conn)) {
         let mut room = libc::pollfd { fd: stream.as_raw_fd(), events: libc::POLLOUT, revents: 0 };
@@ -848,7 +848,7 @@ fn through_tls<T>(
     })?;
     let tcp = match tcp {
         Some(Ok(tcp)) => tcp,
-        _ => return Some(Err("the connection is closed".to_string())),
+        _ => return Some(Err("it is closed".to_string())),
     };
     let mut stream = rustls::StreamOwned::new(tls, tcp);
     let done = io(&mut stream);

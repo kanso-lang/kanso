@@ -18,6 +18,7 @@ fn asked _
   os/exists "late" .> (there -> print "the late file arrived: {there}")
 
 os/start "sh" ["-c" "sleep 2 && echo late > late"]
+  .> os/or_exit
   .> os/kill
   .> (_ -> time/sleep 3000)
   .> asked

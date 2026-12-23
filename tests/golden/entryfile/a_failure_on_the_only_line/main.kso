@@ -1,0 +1,3 @@
+import "std/os"
+
+os/make_dir "/nope/first"

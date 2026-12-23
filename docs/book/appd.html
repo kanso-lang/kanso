@@ -159,8 +159,8 @@ mochi 250</code></pre>
   parts <span class="o">=</span> <span class="f">text/split</span> line <span class="s">" "</span>
   <span class="s">"<span class="i">{parts[1]}</span> costs <span class="i">{parts[2]}</span>"</span>
 
-<span class="k">fn</span> <span class="f">report</span> (<span class="f">file_not_found</span> path)
-  <span class="s">"<span class="i">{path}</span> is not there"</span>
+<span class="k">fn</span> <span class="f">report</span> f:os/failure
+  <span class="s">"<span class="i">{f}</span>"</span>
 
 <span class="k">fn</span> <span class="f">report</span> body
   lines <span class="o">=</span> <span class="f">list/reject</span> (<span class="f">text/split</span> body <span class="s">"\n"</span>) (l <span class="o">-&gt;</span> l <span class="o">==</span> <span class="s">""</span>)
@@ -189,8 +189,8 @@ mochi costs 250</code></pre>
   <pre><code><span class="k">import</span> <span class="s">"std/json"</span>
 <span class="k">import</span> <span class="s">"std/os"</span>
 
-<span class="k">fn</span> <span class="f">report</span> (<span class="f">file_not_found</span> path)
-  <span class="s">"<span class="i">{path}</span> is not there"</span>
+<span class="k">fn</span> <span class="f">report</span> f:os/failure
+  <span class="s">"<span class="i">{f}</span>"</span>
 
 <span class="k">fn</span> <span class="f">report</span> text
   <span class="f">described</span> (<span class="f">json/decode</span> text)
@@ -220,8 +220,8 @@ mochi costs 250</code></pre>
   <pre><code><span class="k">import</span> <span class="s">"std/json"</span>
 <span class="k">import</span> <span class="s">"std/os"</span>
 
-<span class="k">fn</span> <span class="f">report</span> (<span class="f">file_not_found</span> path)
-  <span class="s">"<span class="i">{path}</span> is not there"</span>
+<span class="k">fn</span> <span class="f">report</span> f:os/failure
+  <span class="s">"<span class="i">{f}</span>"</span>
 
 <span class="k">fn</span> <span class="f">report</span> text
   <span class="f">described</span> (<span class="f">json/decode</span> text)
@@ -283,13 +283,16 @@ os/env "TEA" .&gt; greeting .&gt; print</code></pre>
 
 <div class="code-panel">
   <div class="code-panel-title">run.kso</div>
-  <pre><code>import "std/os"
-import "std/text"
+  <pre><code><span class="k">import</span> <span class="s">"std/os"</span>
+<span class="k">import</span> <span class="s">"std/text"</span>
 
-fn said r
-  "status {r.status}, said {text/trim r.stdout}"
+<span class="k">fn</span> <span class="f">said</span> f:os/not_started
+  <span class="s">"<span class="i">{f}</span>"</span>
 
-os/run "echo" ["steeped"] .&gt; said .&gt; print</code></pre>
+<span class="k">fn</span> <span class="f">said</span> r
+  <span class="s">"status <span class="i">{r.status}</span>, said <span class="i">{text/trim r.stdout}</span>"</span>
+
+<span class="f">os/run</span> <span class="s">"echo"</span> [<span class="s">"steeped"</span>] <span class="o">.&gt;</span> <span class="f">said</span> <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play run.kso</div>
     <pre><code>status 0, said steeped</code></pre>

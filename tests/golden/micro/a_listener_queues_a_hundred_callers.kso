@@ -8,15 +8,18 @@ fn called _ 0
   effect 0
 
 fn called p n
-  net/dial "127.0.0.1" p .> (_ -> called p (n - 1))
+  net/dial "127.0.0.1" p .> net/or_exit .> (_ -> called p (n - 1))
 
 fn taken _ 0
   effect "a hundred callers waited, and each was taken"
 
 fn taken l n
-  net/accept l .> (_ -> taken l (n - 1))
+  net/accept l .> net/or_exit .> (_ -> taken l (n - 1))
 
 fn queued l p
   called p 100 .> (_ -> taken l 100)
 
-pub play = net/listen 0 .> (l -> net/port l .> (p -> queued l p)) .> print
+fn started l
+  net/port l .> net/or_exit .> (p -> queued l p)
+
+pub play = net/listen 0 .> net/or_exit .> started .> print

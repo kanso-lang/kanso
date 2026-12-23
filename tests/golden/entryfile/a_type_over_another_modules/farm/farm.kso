@@ -1,0 +1,16 @@
+import "../beasts"
+
+# A type that sits under one from another module, and a typeset that holds
+# one. The two declarations are the only places this module names `beasts`.
+pub type dog beasts/animal
+
+pub type kept beasts/plough dog
+
+pub fn owned? _:kept
+  true
+
+pub fn owned? _
+  false
+
+pub fn tamed a
+  dog a

@@ -143,19 +143,19 @@ usage <span class="o">=</span> <span class="s">"usage: wordfreq [--top N] [file]
   <span class="f">io/stdin</span> <span class="o">.&gt;</span> (text <span class="o">-&gt;</span> <span class="f">report</span> n text)
 
 <span class="k">fn</span> <span class="f">start</span> (<span class="f">options</span> path n)
-  <span class="f">os/read_file</span> path <span class="o">.&gt;</span> (got <span class="o">-&gt;</span> <span class="f">opened</span> path n got)
+  <span class="f">os/read_file</span> path <span class="o">.&gt;</span> (got <span class="o">-&gt;</span> <span class="f">opened</span> n got)
 
-<span class="k">fn</span> <span class="f">opened</span> path _ (<span class="f">file_not_found</span> _)
-  <span class="f">io/write_err</span> <span class="s">"wordfreq: cannot open <span class="i">{path}</span>\n"</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">os/exit</span> <span class="n">1</span>)
+<span class="k">fn</span> <span class="f">opened</span> _ f:os/failure
+  <span class="f">io/write_err</span> <span class="s">"wordfreq: <span class="i">{f}</span>\n"</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">os/exit</span> <span class="n">1</span>)
 
-<span class="k">fn</span> <span class="f">opened</span> _ n text
+<span class="k">fn</span> <span class="f">opened</span> n text
   <span class="f">report</span> n text
 
 <span class="k">fn</span> <span class="f">report</span> n text
   <span class="f">words</span> text <span class="o">.&gt;</span> (ws <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">render</span> (<span class="f">top</span> n ws)))</code></pre>
 </div>
 
-<p>each arm of <code>start</code> is one way the program can begin. <code>bad_usage</code> writes the reason and the usage line to standard error and exits with status 2, the convention for being called wrongly. an <code>options</code> with no path reads standard input. an <code>options</code> with a path reads the file, and <code>os/read_file</code> answers <code>file_not_found</code> for a missing file, an outcome the program plans for (chapter 05), so <code>opened</code> takes it in an arm and exits with status 1.</p>
+<p>each arm of <code>start</code> is one way the program can begin. <code>bad_usage</code> writes the reason and the usage line to standard error and exits with status 2, the convention for being called wrongly. an <code>options</code> with no path reads standard input. an <code>options</code> with a path reads the file. a read that fails answers an <code>os/failure</code>, whether the file is missing or cannot be read (chapter 05), so <code>opened</code> takes one in an arm, writes it to standard error and exits with status 1.</p>
 
 <p><code>os/exit</code> is an effect that ends the program with a status, from 0 to 255. nothing bound after it runs. the bind in <code>io/write_err "…" .&gt; (_ -&gt; os/exit 2)</code> says the order: the message is written, and then the program stops.</p>
 
@@ -220,7 +220,7 @@ usage: wordfreq [--top N] [file]</code></pre>
 
 <div class="code-panel">
   <div class="code-panel-title">kanso run wordfreq -- nope.txt</div>
-  <pre><code>wordfreq: cannot open nope.txt</code></pre>
+  <pre><code>wordfreq: nope.txt is not there</code></pre>
 </div>
 
 <p>neither message is an <code>error[endpoint]</code> report. those are for failures nobody planned for, and they are addressed to the programmer. a missing file and a bad option were planned for, so the program words them for the person who ran it.</p>

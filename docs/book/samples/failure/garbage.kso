@@ -1,8 +1,8 @@
 import "std/os"
 import "std/text"
 
-fn announce (file_not_found path)
-  print "{path} is not there"
+fn announce f:os/failure
+  print "{f}"
 
 fn announce text
   print "major version {major_of text}"

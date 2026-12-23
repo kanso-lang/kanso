@@ -16,9 +16,9 @@
 # endpoint, which is a report on stderr and an exit of 1, so that shape is
 # pinned in the runtime corpus: a_rescue_on_its_own_boxed_failure_reaches_
 # the_endpoint.
-import "std/os"
 import "std/testing"
 import "std/text"
+import "std/time"
 
 fn mine _
   err "mine"
@@ -30,10 +30,11 @@ own = mine 1 .? (e -> "claimed {e.reason}")
 
 far = text/to_bytes [999] .? (e -> "claimed {e.reason}")
 
-# The boxed reason is not printed: the playground has no filesystem and
-# says so in its own words, and what this line pins is that a foreign
-# boxed failure enters the callback at all.
-far_boxed = os/list_dir "no_such_dir" .? (_ -> "claimed")
+fn garbled _
+  text/utf8 (text/to_bytes [255])
+
+# A foreign failure met as an effect runs enters the callback too.
+far_boxed = time/sleep 0 .> garbled .? (_ -> "claimed")
 
 pub play = print "own: {testing/when_failed own still}"
   .> (_ -> print "far: {far}")

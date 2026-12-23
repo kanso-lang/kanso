@@ -1,11 +1,8 @@
 # A worded chain step inside a green-thread group. The two members run as
 # fibers, so the rescue's subject is executed by the scheduler rather than by
 # the flat chain loop, and that is a different path on every engine.
-#
-# The arm discards the reason, which is what lets all three engines read one
-# golden: a page has no filesystem and says so in its own words, native says
-# the directory is not there, and `rescued` is the answer either way.
-import "std/os"
+import "std/text"
+import "std/time"
 
 fn told (err _)
   "rescued"
@@ -15,6 +12,9 @@ fn told v
 
 pub play = print "start" .> (_ -> stage)
 
+fn garbled _
+  text/utf8 (text/to_bytes [255])
+
 stage =
-  rescue (os/list_dir "no-such-dir") told .> print
+  rescue (time/sleep 0 .> garbled) told .> print
   print "beside it"

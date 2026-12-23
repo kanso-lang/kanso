@@ -2,4 +2,4 @@ ran 1
 row 1
 ran 2
 row 2
-rescued: cannot list /no/such/dir: no such directory or unreadable
+rescued: invalid utf-8

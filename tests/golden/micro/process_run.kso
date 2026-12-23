@@ -2,9 +2,9 @@ import "std/os"
 
 # A process is a description like any other effect, and its answer is a record.
 # A non-zero status is what the process said rather than a failure — a caller
-# reads it and decides. Only a process that never starts raises an err.
+# reads it and decides. Only a process that never starts is a failure.
 fn report a
   "status {a.status} said {a.stdout}"
 
-pub play = os/run "printf" ["ready"] .> (a -> print (report a))
-  .> (_ -> os/run "false" [] .> (b -> print (report b)))
+pub play = os/run "printf" ["ready"] .> os/or_exit .> (a -> print (report a))
+  .> (_ -> os/run "false" [] .> os/or_exit .> (b -> print (report b)))

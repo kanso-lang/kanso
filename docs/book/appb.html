@@ -672,16 +672,20 @@ dee is done</code></pre>
 <p>four fibers share two values. ana and ben take them at once; cy and dee wait until those two give them back. a waiting fiber costs nothing while it waits. when every fiber is waiting on a pool, none of them can ever be woken, so each waiting take or give answers an err saying so, and the program ends with those reasons instead of hanging.</p>
 
 <h3 id="b-modified"><code>os/modified</code> <span class="desc-tag">description</span></h3>
-<p class="builtin-sig"><code>os/modified string → io (yields int | file_not_found)</code></p>
-<p>a description that yields when a file last changed, in milliseconds since the epoch, the unit <code>time/now</code> answers in. a path that is not there yields <code>file_not_found</code>, as it does for <code>os/read_file</code>. comparing two readings is how a program notices that a file changed under it.</p>
+<p class="builtin-sig"><code>os/modified string → io (yields int | os/file_not_found | os/unreadable)</code></p>
+<p>a description that yields when a file last changed, in milliseconds since the epoch, the unit <code>time/now</code> answers in. a path that is not there yields <code>os/file_not_found</code>, as it does for <code>os/read_file</code>. comparing two readings is how a program notices that a file changed under it.</p>
+
+<h3 id="b-or_exit"><code>os/or_exit</code></h3>
+<p class="builtin-sig"><code>os/or_exit any → any | io</code></p>
+<p>a step for a program that has nothing left to do when the operating system refuses. it hands on any answer that is not an <code>os/failure</code>. a failure it writes to standard error, and the program ends with status 1. <code>net/or_exit</code> does the same for a <code>net/failure</code>.</p>
 
 <h3 id="b-random_bytes"><code>os/random_bytes</code> <span class="desc-tag">description</span></h3>
 <p class="builtin-sig"><code>os/random_bytes int → io (yields bytes)</code></p>
 <p>a description that yields that many bytes from the operating system's secure source: getrandom or arc4random_buf on a machine, and <code>crypto.getRandomValues</code> in the browser. use it for salts, keys and tokens, where <code>math/random</code> is wrong because <code>KANSO_SEED</code> replays it. that seed has no effect here, so a seeded run is still reproducible in every respect except the bytes a secret is made of. a count that is not a non-negative integer is a runtime error.</p>
 
 <h3 id="b-read_file"><code>os/read_file</code> <span class="desc-tag">description</span></h3>
-<p class="builtin-sig"><code>os/read_file string → io (yields string | file_not_found)</code></p>
-<p>a description that yields the contents of a file. a path that is not there yields <code>file_not_found</code>, which carries the path and dispatches like any other value — an absent file is an outcome a program can anticipate, so it is data. anything else that stops the read — a permission, a device, bytes that are not text — fails at execution time, at the executor, when the read is actually attempted rather than when the description is built. pipe the contents into a function with <code>.&gt;</code>.</p>
+<p class="builtin-sig"><code>os/read_file string → io (yields string | os/file_not_found | os/unreadable)</code></p>
+<p>a description that yields the contents of a file. a path that is not there yields <code>os/file_not_found</code>, which carries the path. anything else that stops the read, such as a permission or bytes that are not text, yields <code>os/unreadable</code>, which carries the path and the reason. the read happens when the executor reaches it, not when the description is built. pipe the contents into a function with <code>.&gt;</code>.</p>
 
 <h3 id="b-write"><code>io/write</code> <span class="desc-tag">description</span></h3>
 <p class="builtin-sig"><code>io/write string → io</code></p>
@@ -701,14 +705,15 @@ dee is done</code></pre>
 </div>
 
 <h3 id="b-write_file"><code>os/write_file</code> <span class="desc-tag">description</span></h3>
-<p class="builtin-sig"><code>os/write_file string string → io</code></p>
-<p>a description of writing a string to a path, replacing any existing contents. it yields <code>done</code>, so the next step is normally bound with <code>.&gt; (_ -&gt; ...)</code>, which ignores it. here one program writes a file and then reads it straight back:</p>
+<p class="builtin-sig"><code>os/write_file string string → io (yields done | os/unwritable)</code></p>
+<p>a description of writing a string to a path, replacing any existing contents. it yields <code>done</code> once the contents are written, and <code>os/unwritable</code>, with the path and the reason, when they could not be. here one program writes a file and then reads it straight back:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">files.kso</div>
   <pre><code><span class="k">import</span> <span class="s">"std/os"</span>
 
 <span class="f">os/write_file</span> <span class="s">"note.txt"</span> <span class="s">"one taiyaki"</span>
+  <span class="o">.&gt;</span> <span class="f">os/or_exit</span>
   <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">os/read_file</span> <span class="s">"note.txt"</span>)
   <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
   <div class="code-output">

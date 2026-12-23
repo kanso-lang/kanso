@@ -311,7 +311,10 @@ struct Ctx<'a> {
     /// What each `effect x` written in the program was handed, by the
     /// declaration it stands in and the place its name is written. `effect x`
     /// answers a description whatever `x` is, so only this says what running
-    /// that description hands on.
+    /// that description hands on. A step of a chain written as a lambda is here
+    /// too, by the place the lambda is written, with what its body answers:
+    /// `(_ -> r)` hands on the `r` the body can see, and a yield is asked for
+    /// where nothing in scope can.
     boxed: HashMap<(usize, crate::diag::Span), Set>,
     type_names: HashMap<&'a str, usize>,
     /// A 256-bit necessary condition for `type_names` holding a name, so the
@@ -2623,7 +2626,7 @@ fn eval_call<'a>(
     // fixpoint, which is how a list-taking callee once "proved" int-only and
     // crossed the ABI as a smuggled pointer. Step the beta: bind the
     // argument sets and walk the body.
-    if let Expr::Lambda { params, body, .. } = head {
+    if let Expr::Lambda { params, body, span } = head {
         let mut inner = env.child(params.len());
         if let ([(only, at)], [set, ..]) = (params.as_slice(), &arg_sets[..]) {
             if only.as_str() == "_" && piped_bits & DESC != 0 {
@@ -2634,7 +2637,11 @@ fn eval_call<'a>(
             inner.insert(p, *set & !FAIL);
         }
         let fails: Set = arg_sets.iter().fold(0, |acc, s| acc | (s & FAIL));
-        return eval_expr(ctx, body, &mut inner) | fails | piped_bits;
+        let answer = eval_expr(ctx, body, &mut inner);
+        if piped_bits & DESC != 0 {
+            *ctx.boxed.entry((ctx.current_index, *span)).or_insert(0) |= answer;
+        }
+        return answer | fails | piped_bits;
     }
     let Expr::Ident(name, name_span, _) = head else {
         let _ = eval_expr(ctx, head, env);
@@ -2881,8 +2888,12 @@ fn desc_yield<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
         // lambda, so what the whole chain yields is what the lambda's body
         // does. This is the shape `os/read_file` is written in.
         Expr::App { head: h, piped: true, .. } if matches!(h.as_ref(), Expr::Lambda { .. }) => {
-            let Expr::Lambda { body, .. } = h.as_ref() else { unreachable!() };
-            desc_yield_of(ctx, body)
+            let Expr::Lambda { body, span, .. } = h.as_ref() else { unreachable!() };
+            match ctx.boxed.get(&(ctx.current_index, *span)) {
+                Some(&held) if held & (DESC | UNBOXED | FAIL) == 0 => held,
+                Some(&held) => (held & !DESC & !FAIL) | desc_yield_of(ctx, body),
+                None => desc_yield_of(ctx, body),
+            }
         }
         // A name the program declared: the fixpoint has walked its body and
         // knows what running its answer hands over. Asked before the builtin
