@@ -1,0 +1,45 @@
+# A loop hands last lap's value of one parameter to another. The slot it came
+# from was refilled by the lap before, so the value is one the loop built and
+# the arena's rewind takes it back unless it is carried out (kanso#2611). Each
+# of these read freed storage, and one never ended.
+type pt
+  x
+  y
+
+fn records p q s i n
+  return "{p.x} {q.x} {s}" if i == n
+  t = "{s}{i}"
+  records (pt (p.x + i) p.y) p "{t}{q.x}" (i + 1) n
+
+fn texts a b s i n
+  return "{a} {b} {s}" if i == n
+  t = "{s}{i}"
+  texts "{i}:{i}:{i}" a "{t}{b}" (i + 1) n
+
+fn lists a b s i n
+  return "{a} {b} {s}" if i == n
+  t = "{s}{i}"
+  lists [i i] a "{t}{b[1]}" (i + 1) n
+
+fn maps a b s i n
+  return "{a} {b} {s}" if i == n
+  t = "{s}{i}"
+  maps { "k":i } a "{t}{b["k"]}" (i + 1) n
+
+# The value moves two slots along, a slot a lap.
+fn twice_over p q r s i n
+  return "{p.x} {q.x} {r.x} {s}" if i == n
+  t = "{s}{i}"
+  twice_over (pt i p.x) p q "{t}{r.x}" (i + 1) n
+
+# Nothing here is rebuilt, so the two change places and nothing is copied.
+fn swapped a b s i n
+  return "{a} {b} {length s}" if i == n
+  swapped b a "{i}{i}" (i + 1) n
+
+pub play = print (records (pt 1 2) (pt 1 2) "" 0 12)
+  .> (_ -> print (texts "a" "b" "" 0 8))
+  .> (_ -> print (lists [0] [0] "" 0 12))
+  .> (_ -> print (maps { "k":0 } { "k":0 } "" 0 12))
+  .> (_ -> print (twice_over (pt 1 2) (pt 3 4) (pt 5 6) "" 0 12))
+  .> (_ -> print (swapped [1] [2] "" 0 5001))

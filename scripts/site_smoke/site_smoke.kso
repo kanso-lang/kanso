@@ -317,7 +317,7 @@ paint = """
     const lines = ['type person', '  name:string', 'type post_body:string',
                    '# who they are', 'x = "hi" "yo"', '  shout s . print'];
     const painted = lines.map((l) => window.KansoEngine.highlight(l));
-    return \{painted, above: await above(), joined: joined()};
+    return \{painted, above: await above(), joined: joined(), dice: dice()};
   };
   // Code is shown as it is typed. The code font joins `!=` and `->` into
   // one glyph each unless the stylesheet turns its ligatures off, and this
@@ -326,6 +326,19 @@ paint = """
   function joined() \{
     const shown = document.getElementById('shown');
     return getComputedStyle(shown).fontVariantLigatures;
+  }
+  // A program in the tab asks the host for its random numbers and hands over
+  // an address, negative once it is past two gibibytes. Eight bytes at the
+  // line are filled and nothing else is touched. The memory is asked for and
+  // never written, so the page pays for none of it.
+  function dice() \{
+    const host = window.KansoEngine.wasiHost(\{});
+    host.memory = new WebAssembly.Memory(\{initial: 32768 + 1});
+    host.imports.random_get(-2147483648, 8);
+    const line = 2147483648;
+    const filled = (from, to) =>
+      new Uint8Array(host.memory.buffer, from, to - from).some((b) => b > 0);
+    return \{there: filled(line, line + 8), after: filled(line + 8, line + 65536)};
   }
   // The engine answers pointers as wasm i32s, and past two gibibytes the top
   // bit is set: read as signed, an answer the program produced lands at a
@@ -643,7 +656,7 @@ fn missing_reader read acc
 
 fn missing_paint read acc
   faults = paint_faults read["painted"] acc 1
-  missing_above read (missing_plain read faults)
+  missing_dice read (missing_above read (missing_plain read faults))
 
 fn missing_plain read acc
   why = "code is shown with ligatures ({read["joined"]}), so `!=` is one glyph"
@@ -653,6 +666,16 @@ fn missing_plain read acc
 fn missing_above read acc
   why = "an answer above two gibibytes did not read back: {read["above"]}"
   noted acc why (read_back read["above"] == 16777217)
+
+fn missing_dice read acc
+  why = "random bytes past two gibibytes went elsewhere: {read["dice"]}"
+  noted acc why (there_alone? read["dice"])
+
+fn there_alone? none
+  false
+
+fn there_alone? dice
+  dice["there"] and not dice["after"]
 
 fn read_back none
   0

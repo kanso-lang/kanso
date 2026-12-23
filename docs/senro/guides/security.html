@@ -65,10 +65,11 @@ set-cookie: senro_notice=Noted%3B%20thank%20you.; Path=/; HttpOnly; SameSite=Lax
 <span class="c"># nothing about how much of a guess was right.</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">matches?</span> password kept
   parts <span class="o">=</span> <span class="f">text/split</span> kept <span class="s">"$"</span>
-  <span class="k">return</span> false <span class="k">if</span> length parts <span class="o">!=</span> 4
-  <span class="k">return</span> false <span class="k">if</span> parts[1] <span class="o">!=</span> <span class="s">"pbkdf2-sha256"</span>
-  rounds <span class="o">=</span> <span class="f">text/to_int</span> parts[2]
-  salted? password rounds (<span class="f">base64/decode</span> parts[3]) parts[4]</code></pre>
+  <span class="f">return</span> false if length parts <span class="o">!=</span> <span class="n">4</span>
+  <span class="f">return</span> false if parts[<span class="n">1</span>] <span class="o">!=</span> <span class="s">"pbkdf2-sha256"</span>
+  rounds <span class="o">=</span> <span class="f">text/to_int</span> parts[<span class="n">2</span>]
+  <span class="f">return</span> false if rounds <span class="o">==</span> none
+  <span class="f">salted?</span> password rounds (<span class="f">base64/decode</span> parts[<span class="n">3</span>]) parts[<span class="n">4</span>]</code></pre>
 </div>
 
 <p>signing in with an address that has no account still checks the password, against a stand-in digest that nothing matches. the answer and the time it takes are the same as for a wrong password, so the sign-in form cannot be used to learn which addresses have accounts.</p>

@@ -118220,3 +118220,279 @@ process, which run before `main` and do not depend on what kanso emits. No row
 rose. The welfare floor is re-based 95.39 -> 95.46 as a measurement that
 stopped reading outside state (#2017). kq's instructions vein had the same
 -130 on kq#246 and gets the same flag in kq#248.
+
+## 2026-11-21 — gavel: a spec binds as every program binds
+
+#2496 asked whether `x = e` in a spec should name what an effect yields, so
+that setup reading a database could be written without `.>`. Clay ruled no:
+"there is certainly no reason to treat things differently in specs ... if
+you think there's a better way to deal with our monadic properties certainly
+suggest it but there's nothing magical about tests that means we should just
+throw out our principles."
+
+The 2026-08-29 gavel, "effects are types, and the words are the only doors",
+holds in spec files as everywhere else. `x = e` binds what `e` is, and only
+`.>` and its kin take a value out of an effect. If binding an effect's value
+reads badly in a spec, it reads badly in every program, and an improvement
+goes to the language through the committee.
+
+## 2026-11-21 — gavel: the committee designs `let` for specs
+
+#2495 builds specs as blocks, and a spec needs RSpec's `let`: a value named
+once for an example, which a nested context may restate. Clay left the design
+to the committee, with two conditions. It uses no spec-only syntax or
+binding, which the ruling above already requires. And it should be as plain
+as derivations made convention over configuration. His lead: a context
+answers a map of its givens, merged over its parent's, since a nested example
+is the parent's context with some names restated. The committee weighs that
+lead first and records its design on #2495 before anything is built through
+`std/spec`.
+
+## 2026-11-21 — gavel: JavaScript is solved now, and senro manages its packages
+
+#2284 had been parked until an app needed a JavaScript library. Clay
+unparked it: senro will need charts, maps and the like, so it is solved now.
+He named a fourth option beside the three on the issue: kanso renders data
+attributes, and the app's own JavaScript initializes the library at that
+boundary. He called it "certainly a defensible argument" and possibly the
+more elegant one. Separately, he asked for JavaScript dependency management
+modelled on his jspm-rails, which traces an app's modules with jspm's
+generator and vendors them under an import map instead of hand-written pins.
+
+The committee chose the fourth option and wrote its reading on #2284. A
+senro component's browser code already never touches the DOM: it answers
+HTML, and the page script morphs it in. Each action also runs in a fresh
+instance of the module, so kanso holds nothing between events that could
+name a chart. senro#146 builds the dependency management (`senro js install`
+and `senro js check`) and a morph that leaves a library's element to the
+library. The way back, a library's event becoming a component's action, is
+designed next under the same issue.
+
+## 2026-11-21 — std/spec gains givens, and a context overrides them by name
+
+Under the ruling above, the committee designed `let` on #2495 and it is built
+in `std/spec`, with nothing added to the compiler. `given name f` is a hook
+that hands `f` a reader for the givens so far and adds `name` with what `f`
+answered. An effect is opened first, so a later given reads its value.
+`around name wrap` puts what its hook hands on among the givens. When a
+group's hooks join the ones around it, a hook naming a given that an outer
+one named takes that one's place in the list. So a given declared below it
+reads the context's value, as a subclass's method reads an override. An
+example under givens is handed the reader.
+
+Two shapes were tried and refused by the language before the reader. A map
+read by field, `g.user`, is refused at check ("no record type has a field
+`user`") or at run time ("`.` reads a field of a record"). A map read by key,
+`g["user"]`, answers a value or `none`, and a function with no `none` arm
+refuses it. A lambda's answer carries no such mark, so `g "user"` reaches
+ordinary functions as a value. The design comment on #2495 said `g.user` at
+first and is corrected there.
+
+`tests/golden/test_verb/givens_spec` pins the override, an effect given made
+once per example, a named `around`, and a context that adds a given reading
+the ones above it. `givens_run` performs the same spec as an entry, natively
+and interpreted, to one golden. Watched red with a restated given appended
+instead of put in its parent's place: the admin was greeted as "hello, ada".
+The book's modules chapter gains `seating_test.kso`. Laziness, `super` and
+injection by parameter name are declined on the issue, with reasons.
+
+## 2026-11-21 — senro 0.4.0 and 0.5.0: JavaScript through the page
+
+The committee's reading on #2284 chose the boundary Clay proposed: an app's
+own JavaScript reads the data attributes its views render and drives the
+library, and the language gains nothing. senro built it in three pull
+requests, and the site gains a guide, `docs/senro/guides/javascript.html`.
+
+- senro#146 (0.4.0) manages packages as Clay's jspm-rails does. `senro js
+  install` traces `javascript/application.js` with jspm's generator, which
+  the app pins in its own `package.json`, vendors what the trace reaches into
+  `vendor/javascript/`, and writes `importmap.json`. `senro js check` traces
+  and downloads again and fails on any drift. `/senro.js` carries the map,
+  so a layout needs no tag. The morph keeps the children of an element
+  marked `data-owned-by`. The pantry draws its counts with Chartist, and its
+  browser spec went red at "counted" with the morph's rule taken out.
+- senro#147 pinned senro's runner to ubuntu-24.04. `ubuntu-latest` had moved
+  to 26.04, where Playwright 1.56.1 will not install browsers, so every job
+  failed before a spec ran.
+- senro#148 (0.5.0) is the way back. The page script listens for every event
+  a `data-on-*` binding names, and an action that names `value` is handed the
+  event's value as text. It is pinned on native, the interpreter and wasm,
+  for a server action, and in the browser, where the spec went red at the
+  CustomEvent step with the detail dropped. The browser module pays for the
+  value line: senro's `bench/pages` reads `browser_act_instructions` 119,357
+  -> 119,782 and `browser_page_instructions` 3,670,780 -> 3,670,822, from CI.
+
+## 2026-11-25 — senro 0.5.1, and the guides catch up with it
+
+Three senro pull requests followed the JavaScript work.
+
+- senro#149 kept one reader for an event's value, `data/value_of`, where
+  `web.kso` and `browser.kso` had each held the same three arms. Its first
+  form decoded the JSON itself and gave `data`, which every app imports, an
+  import of std/json, and CI's `bench/pages` moved on every row. With the
+  callers decoding, only `browser_page` moved, 3,670,822 -> 3,670,780, its
+  value before senro#148. The same pull request makes a grep in
+  `spec/generate/drive.sh` read /dev/null when it is handed no file: with an
+  open standard input the spec had waited on it for nine minutes.
+- senro#150 moved senro's kanso pin to 41a98055, the givens of #2495. Every
+  spec passed and no golden moved.
+- senro#151 (0.5.1) adds `importmap.json`'s modification time to
+  `senro-version`, so a deploy that changes only the map reloads open pages
+  once, as a new browser module does. The pantry's browser spec timed out
+  waiting for the reload with the map left out.
+
+The site's senro pin moves to v0.5.1. The deployment guide now says to ship
+`javascript/`, `vendor/javascript/` and `importmap.json` with the binary and
+that a deploy reloads open pages once; the JavaScript guide says the same of
+a new map; the testing guide gains givens, with an example that was run as a
+spec in the generated notebook before it went on the page.
+
+## 2026-11-26 — gavel: an edited migration warns, and the schema check decides
+
+senro refused to start when a migration's SQL had changed since it ran.
+Clay: "i don't know that you need to prevent the app from starting. it's
+just that if you were to try to run the migrations again, you might end up
+with a new schema. i mean, be smart about it but i think that's the better
+path." A migration that has run is never run again, so an edit cannot change
+the live database; the harm is a database built afresh from the edited files.
+senro#152 (0.5.2) makes the edit a warning that names the migration, with
+what ran and what the file says now, and leaves the comparison `app/run`
+makes against the live tables as the gate. `spec/db/migrated` pins both
+cases on both engines: a respelled type warns and serves, a changed type
+warns and is refused at the comparison. The migrations, models and
+deployment guides say so. Recorded on #2509.
+
+## 2026-11-26 — senro 0.5.5: sound that seeks, likes held once, counts
+
+Three gaps a music app would meet, shipped as senro 0.5.3, 0.5.4 and 0.5.5,
+and the site's guides moved to 0.5.5.
+
+- senro#153 (0.5.3). A stored file answers `Range` with 206 and the span, a
+  span past the end with 416, and several spans with the whole file. Sound
+  and video are served inline, where an MP3 went out as a download that an
+  `<audio>` element would not play. The uploads guide quotes the new golden.
+- senro#154 (0.5.4). `models/add_unique_index` takes a list of columns, so a
+  like is held once per handle and track. A refused write puts the problem
+  on the last column, as Rails' `scope` does, and a `schema.sql` dump's
+  index over several columns now counts.
+- senro#155 (0.5.5). `like/count_of db "track_id" id` and `like/counts_by db
+  "track_id"` count what a read would show: Postgres counts when the model
+  has no `visible?`, and otherwise senro counts the rows the policy shows.
+  With the policy check broken in the spec, a visitor's count of likes rose
+  from 2 to 3, eve's hidden one leaking. The models guide covers both.
+
+## 2026-11-26 — std/net/http names 206 and 416
+
+senro#153 answers Range requests for stored files, so a player can seek in a
+sound, and its golden showed `HTTP/1.1 206 ` and `HTTP/1.1 416 ` with no
+reason, because `reason_of` in `lib/net/http` had no arm for either code.
+HTTP allows an empty reason, so browsers read those lines; they now say
+"Partial Content" and "Range Not Satisfiable".
+`tests/golden/micro/a_partial_answer_names_its_status` pins 200, 206 and 416
+on both engines; before the change it read `"206 "` and `"416 "`.
+
+The phrases were 24 arms of `reason_of`, and two more arms raised
+compile_instructions by 314 and entry and library by 120 each, by layout,
+since neither corpus imports `std/net/http` and `lib/` is compiled into the
+binary. As one map, `reasons`, read by a single `reason_of`,
+compile_instructions is back where main has it, and the other two rise by
+layout: entry_instructions 120,154,854 -> 120,154,980 and
+library_instructions 64,189,624 -> 64,189,750, as CI measured. The
+floor is lowered by that cost under #2280, as it was for `os/random_bytes`
+and `net/peer`, senro's earlier prerequisites.
+
+## 2026-11-26 — senro 0.5.7: package stylesheets, and files in a bucket
+
+Two more gaps a music app would meet, and the site's guides moved to 0.5.7.
+
+- senro#156 (0.5.6). An app's stylesheets live in `stylesheets/` and may
+  import a package's by name, `@import "bootstrap/dist/css/bootstrap.min.css";`.
+  `senro js install` vendors the file with its source map, fonts and images,
+  and the map's `stylesheets` holds where it came from; senro rewrites the
+  import to the vendored copy as it serves the stylesheet. The pantry's
+  chart takes chartist's stylesheet this way. The JavaScript guide covers it.
+- senro#157 (0.5.7). `SENRO_STORAGE=s3://<bucket>` keeps uploads in an
+  S3-compatible store such as Cloudflare R2: an upload is a presigned PUT,
+  and a download a redirect to a presigned GET, so the store sends the bytes
+  and answers a `Range`. senro's new `objects` module signs with AWS's
+  Signature Version 4. It reproduces AWS's published example and agreed
+  with botocore on 220,000 random cases; `spec/buckets/kept` runs against
+  moto's S3 server, which senro's CI now installs. The uploads guide covers
+  it.
+
+## 2026-11-27 — a derived import into a hako names the hako
+
+The first app built on a released senro, shirabe, failed to check:
+`album.derived.kso:1` held an import of
+`../../../root/.hako/kanso-lang/senro@<sha>/models`, 93 columns, and the
+formatter refused it. A derivation writes its arm's imports
+from its own module, and `reread` rewrote each relative one as a path from
+the module the arm joins. For senro fetched into `~/.hako` that path climbs
+out of the app and back down into the cache, and its length is however far
+apart the two are. senro's own specs import senro by relative path, so none
+of them reached the cache.
+
+`reread` now writes a path that lands in the hako cache by the hako's name,
+`kanso-lang/senro/models`, which is how the app itself imports it and which
+the lock resolves. `tests/hako.rs` gains
+`a_derived_import_into_a_hako_names_the_hako`: a locked hako in a cache far
+from the app writes an arm into the app that imports back into the hako.
+Before the change it was refused with "a line holds at most 80 characters —
+this one has 128"; now it prints `hello there`.
+
+The new branch moves two rows, as CI measured: entry_instructions
+120,154,980 -> 120,155,020 by layout, and browser_compile_instructions
+412,895,722 -> 412,896,104, since the compiler built for the tab carries
+the new code; the compile and library rows stand. A senro app
+installed as a hako could not compile without this, so the floor is lowered
+by that cost under #2280, as it was for kanso#2511.
+
+## 2026-11-27 — std/p256 verifies ES256 signatures
+
+kanso#2515 rules passkeys in, with the password as the fallback, and a
+server that accepts a passkey checks an ECDSA signature over P-256 with
+SHA-256 (ES256). kanso had SHA-256 and nothing for elliptic curves.
+`std/p256` adds `verified? x y message signature`: the key's two
+32-byte coordinates, the message and a DER signature, all byte lists.
+
+The module is kanso over `std/bits`: ten 26-bit limbs per number,
+Montgomery multiplication modulo p and modulo n with constants computed
+from the curve's published values, Jacobian points, Shamir's trick for
+u1 G + u2 Q, and an x comparison against r Z^2 that needs no inversion.
+It refuses a key off the curve, a coordinate of 32 bytes that is not
+below p, non-strict DER, and r or s outside 1..n-1.
+
+Harness first, as the verification rules ask. The first harness was a
+Python script over Python's `cryptography`; CI's python-free gate refused
+it, so scripts/p256_cases does the same in kanso, driving OpenSSL's command
+line: sixteen keys from `openssl ecparam`, signatures from `openssl dgst
+-sign`, tamperings made by moving bytes, and the verdict from `openssl
+pkeyutl -verify`. 51,000 of its cases agreed with the library in every
+verdict, 22,358 accepted and 28,642 refused; the Python
+harness had agreed on 52,000 more before it went.
+
+Both harnesses found disagreements, and each was the reference's. A
+coordinate written as x + p: OpenSSL reduces it and accepts the key, SEC 1
+2.3.4 makes a coordinate a field element below p, so the scripts refuse it
+as the library does. And a signature with a byte after its DER: `openssl
+dgst -verify` reads no more of the signature file than the key's longest
+signature, 72 bytes, so it judged the signature without the byte and
+accepted; `pkeyutl` reads the whole file and refuses it.
+
+tests/p256_agrees_with_openssl.rs runs a committed 240-case corpus with
+OpenSSL's verdicts natively and its first twelve on the interpreter.
+Watched red by comparing the point's y with r: every case read 0.
+lib/p256/p256_test.kso holds RFC 6979 A.2.5's two signatures, each checked
+against OpenSSL before it was written, and watched red the same way
+(three of ten failed).
+
+CI moved four rows. Three are compile rows, by layout, for a module more
+in the binary's table: compile_instructions 22,843,804 -> 22,843,810,
+entry_instructions 120,155,020 -> 120,155,062, library_instructions
+64,189,750 -> 64,189,756. The fourth is browser_compile_instructions
+412,896,104 -> 412,896,154, since the compiler built for the tab carries
+the module's text too. Passkeys are ruled in kanso#2515, so the floor is
+lowered by what these cost, as it was for kanso#2514.
+
+Measured in this container, not CI: about 13 ms a verification at the
+release tier, 34 ms at the development tier, 1.4 s on the interpreter.

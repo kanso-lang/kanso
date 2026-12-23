@@ -1,0 +1,65 @@
+import "std/list"
+
+# A body may bind a name it has bound, its parameter included, and each
+# version is a value of its own. The loops rebuild what they carry every turn
+# and read one part of the last, so a rewind that took the rebuilt value for
+# the one handed in would free it (#2604).
+type pair
+  a
+  b
+
+fn rebuilt s i n
+  return s if i == n
+  s = push [i i] s[1]
+  rebuilt s (i + 1) n
+
+fn repaired p i n
+  return "{p.a} {p.b}" if i == n
+  p = pair "x{i}" p.b
+  repaired p (i + 1) n
+
+fn under_a_lambda v
+  v = v + 1
+  f = (v -> (v -> v * 2) (v + 10))
+  v = f v
+  pair v w = pair (v + 1) v
+  v + w
+
+fn below_a_guard n
+  n = n + 1
+  return n if n > 5
+  n = n * 100
+  n
+
+# `p` becomes another name for `q`'s value, which both engines wrote into.
+fn beside p q i n
+  return "{p} {q}" if i == n
+  p = q
+  beside (push p i) q (i + 1) n
+
+fn mapped p q i n
+  return "{p} {q}" if i == n
+  p = q
+  mapped (put p "k" i) q (i + 1) n
+
+# A chain and a string each read the value their name held where they stand.
+fn chained xs k
+  a = list/map xs (x -> x + k)
+  xs = push xs 100
+  k = k * 10
+  "{list/fold a 0 (t x -> t + x)} {xs} {k}"
+
+fn spelled i
+  return "none" if i == 0
+  return "is {i}" if i == 3
+  i = i * 2
+  "is {i}"
+
+pub play = print (rebuilt [7 8] 0 5000)
+  .> (_ -> print (repaired (pair "q" "z") 0 5000))
+  .> (_ -> print (under_a_lambda 1))
+  .> (_ -> print "{below_a_guard 1} {below_a_guard 9}")
+  .> (_ -> print (beside [] [7] 0 3))
+  .> (_ -> print (mapped {} {} 0 3))
+  .> (_ -> print (chained [1 2] 1))
+  .> (_ -> print "{spelled 3}, {spelled 4}")

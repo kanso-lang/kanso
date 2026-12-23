@@ -32,6 +32,7 @@ pub mod read_at;
 pub mod repl;
 pub mod replace;
 pub mod trmc;
+pub mod versions;
 pub mod wasm;
 pub mod wasm_encode;
 
@@ -78,6 +79,7 @@ pub fn compile(file: &str, source: &str, require_entry: bool) -> Result<ast::Pro
     phase::watched("finish_program", || finish_program(&mut program));
     stamp_file(&mut program, file);
     let diags = check::check(&mut program, require_entry);
+    versions::part(&mut program);
     desugar_field_reads(&mut program);
     measured_slices_are_slices(&mut program);
     flat::flatten(&mut program);
@@ -304,6 +306,7 @@ fn compile_parsed_entry(
     match merged_diags.is_empty() {
         true => {
             phase::watched("canonicalize_types", || canonicalize_types(&mut merged));
+            phase::watched("part_names", || versions::part(&mut merged));
             phase::watched("hoist_repeated_strings", || hoist_repeated_strings(&mut merged));
             phase::watched("fuse_enumerable", || fuse_enumerable(&mut merged));
             // Counted here rather than inside the four, because the module
@@ -522,6 +525,7 @@ fn compile_one(file: &str, source: &str, drop_unused: bool) -> Result<ast::Progr
         return Err(render_merged(&merged_diags, file, source));
     }
     canonicalize_types(&mut program);
+    versions::part(&mut program);
     hoist_repeated_strings(&mut program);
     fuse_enumerable(&mut program);
     finish_program(&mut program);
@@ -854,6 +858,7 @@ fn compile_library_beside(
         return Err(render_merged(&merged_diags, file, source));
     }
     canonicalize_types(&mut program);
+    versions::part(&mut program);
     hoist_repeated_strings(&mut program);
     fuse_enumerable(&mut program);
     finish_program(&mut program);

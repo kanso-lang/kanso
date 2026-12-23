@@ -1573,8 +1573,8 @@ pair_leaves = row
 rows_dq52 = list/concat rows_dq51 [pair_leaves]
 
 # The tab's bcmp answers equality alone, from a body of its own (2026-10-24).
-# The mutation makes it the ordering compare again, and the browser compile row
-# reads heavier.
+# The mutation gives it the ordering compare and has memcmp call it, as the
+# compiler once did, and the browser compile row reads heavier.
 equal_bcmp = row
   "a bcmp that orders its bytes"
   true
@@ -1947,4 +1947,88 @@ settled_walked = row
 
 rows_dq76 = list/concat rows_dq75 [cohort_whole lap_block settled_walked]
 
-rows_d = list/concat rows_dq76 [itself]
+# Each binding of a name is a binding of its own to the analyses behind the
+# emitter (kanso#2604).
+bound_again = row
+  "a name bound twice read as one binding"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_name_bound_twice_keeps_one_name")
+  release
+
+# A parameter or a binding spelled like a name an import exports is the
+# program's own (kanso#2600).
+local_imported = row
+  "a local name counted as a use of the import that exports it"
+  true
+  "cargo test --test golden error_corpus"
+  "specs (unit, golden, differential)"
+  (breaking "a_local_name_read_as_an_imports")
+  no_setup
+
+rows_dq77 = list/concat rows_dq76 [local_imported]
+
+rows_dq78 = list/concat rows_dq77 [bound_again]
+
+# A slot named as a string being extended may hold a value a lap has just made
+# (kanso#2606).
+roomless = row
+  "a fresh string carried by identity"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_string_with_no_room_crosses_by_identity")
+  release
+
+# A read below a write counts against it (kanso#2608).
+read_below = row
+  "a read below a write counted as finished"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_read_below_the_write_counted_as_finished")
+  release
+
+# A string spelled twice below a guard reads names bound there (kanso#2609).
+lifted_past = row
+  "a string lifted above the names it reads"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_string_lifted_past_its_names")
+  release
+
+# A parameter handed to another slot is as new as its own slot (kanso#2611).
+handed_along = row
+  "a slot fed by a refilled one kept across the rewind"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_slot_fed_by_a_refilled_one_kept")
+  release
+
+rows_dq79 = list/concat rows_dq78 [roomless read_below lifted_past handed_along]
+
+# The sanitizer sweep's second pass rewinds at every lap and overwrites what
+# it frees, so a short program shows a value read past its rewind.
+lapped_read = row
+  "a freed value read back by a program too short to rewind"
+  true
+  "sh scripts/asan/sweep.sh stress"
+  "sanitizer sweep (the corpus under AddressSanitizer)"
+  (breaking "a_lap_only_the_stress_pass_rewinds")
+  release
+
+# The tab's compare is called rather than copied into its callers.
+copied_compare = row
+  "the tab's compare copied into its callers"
+  true
+  (gating "browser_cost")
+  "cost goldens (deterministic ratchet, no clocks)"
+  (breaking "a_compare_copied_into_its_callers")
+  release
+
+rows_dq80 = list/concat rows_dq79 [lapped_read copied_compare]
+
+rows_d = list/concat rows_dq80 [itself]

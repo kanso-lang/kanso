@@ -658,6 +658,11 @@ fn is_chain(
 
 /// The self-tail argument positions the boundary rule rejects — the ones a
 /// carry beat must evacuate. Sorted and deduplicated.
+///
+/// A bare parameter crosses as it stands because it arrived at entry, and that
+/// holds only while its own slot does. `go (pt (p.x + i) p.y) p` hands on a
+/// `p` that a lap built, and the rewind after the next frees it (kanso#2611).
+/// So a slot fed by a crossing slot crosses, until nothing more does.
 fn crossing_positions(
     program: &Program,
     inference: &infer::Inference,
@@ -667,6 +672,8 @@ fn crossing_positions(
     arity: usize,
 ) -> Vec<usize> {
     let mut out = Vec::new();
+    // (slot fed, slot it is fed from), for each parameter handed to another
+    let mut fed: Vec<(usize, usize)> = Vec::new();
     for (di, decl) in program.fns.iter().enumerate() {
         if decl.name != name || decl.params.len() != arity {
             continue;
@@ -683,8 +690,14 @@ fn crossing_positions(
                 {
                     out.push(i);
                 }
+                let Expr::Ident(p, _, _) = arg else { continue };
+                let from = |pat: &Pattern| matches!(pat, Pattern::Var(n, _) if n == p);
+                fed.extend(decl.params.iter().position(from).filter(|&j| j != i).map(|j| (i, j)));
             }
         }
+    }
+    while let Some(&(i, _)) = fed.iter().find(|(i, j)| out.contains(j) && !out.contains(i)) {
+        out.push(i);
     }
     out.sort_unstable();
     out

@@ -107,15 +107,24 @@ static long long k_base64_spell(const unsigned char* in, long long n, char* out)
 }
 
 /* A character's six bits, 64 for the `=` that pads, 255 for anything else. */
-static unsigned k_base64_place(unsigned char c) {
-    if (c >= 'A' && c <= 'Z') return (unsigned)(c - 'A');
-    if (c >= 'a' && c <= 'z') return (unsigned)(c - 'a') + 26;
-    if (c >= '0' && c <= '9') return (unsigned)(c - '0') + 52;
-    if (c == '+') return 62;
-    if (c == '/') return 63;
-    if (c == '=') return 64;
-    return 255;
-}
+static const unsigned char k_base64_places[256] = {
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 62, 255, 255, 255, 63,
+    52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 255, 255, 255, 64, 255, 255,
+    255, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
+    15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 255, 255, 255, 255, 255,
+    255, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40,
+    41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 255, 255, 255, 255, 255,
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255
+};
 
 /* The bytes `n` characters spell, into `out`, which holds three bytes for
    every four characters. Answers how many it wrote, or -1 when the text is
@@ -124,9 +133,9 @@ static long long k_base64_read(const unsigned char* in, long long n, unsigned ch
     if (n & 3) return -1;
     long long o = 0;
     for (long long i = 0; i < n; i += 4) {
-        unsigned a = k_base64_place(in[i]), b = k_base64_place(in[i + 1]);
-        unsigned c = k_base64_place(in[i + 2]), d = k_base64_place(in[i + 3]);
-        if (a > 63 || b > 63 || c > 64 || d > 64) return -1;
+        unsigned a = k_base64_places[in[i]], b = k_base64_places[in[i + 1]];
+        unsigned c = k_base64_places[in[i + 2]], d = k_base64_places[in[i + 3]];
+        if ((a | b | c | d) > 63 && (a > 63 || b > 63 || c > 64 || d > 64)) return -1;
         out[o++] = (unsigned char)(a << 2 | b >> 4);
         if (c == 64) continue;
         out[o++] = (unsigned char)(b << 4 | c >> 2);
@@ -171,8 +180,8 @@ KValue k_b_base64_spell(KValue v) {
     KValue out; out.tag = K_STR; out.payload = k_ptr(s); return out;
 }
 
-/* `base64/decode`: the bytes a string spells, as a list of byte values, or
-   none when the string is not base64. */
+/* `base64/decode`: the bytes a string spells, or none when the string is not
+   base64. */
 KValue k_b_base64_read(KValue v) {
     if (!k_not_failure(v)) return v;
     if (v.tag != K_STR) k_die("base64/decode takes a string");
@@ -181,14 +190,8 @@ KValue k_b_base64_read(KValue v) {
     long long room = (long long)s->len / 4 * 3;
     unsigned char* held = (unsigned char*)k_alloc((size_t)(room ? room : 1));
     long long n = k_base64_read((const unsigned char*)s->data, s->len, held);
-    KValue out;
-    if (n < 0) { out.tag = K_NONE; out.payload = 0; return out; }
-    KValue* items = k_buf(n ? n : 4);
-    for (long long i = 0; i < n; i++) {
-        items[i].tag = K_INT;
-        items[i].payload = held[i];
-    }
-    return k_list_own(items, n);
+    if (n < 0) { KValue out; out.tag = K_NONE; out.payload = 0; return out; }
+    return k_bytes_view(held, n);
 }
 
 /* A list or a bytes view, seen as a sequence of values. */
@@ -1634,8 +1637,18 @@ KValue k_b_length(KValue v) {
    and the vector loop never opened; one load and a mask over the bytes that
    are the string's answers the same question. The bytes past the end are
    loaded and then masked off, so nothing the answer depends on is read from
-   outside the string. */
+   outside the string.
+
+   AddressSanitizer counts such a load as a read past the end. Built under it
+   (scripts/asan/sweep.sh), this answers no when any of the sixteen bytes are
+   ones it guards, and the caller walks the tail a byte at a time. */
 static inline int k_tail_window(const unsigned char* p) {
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+    extern void* __asan_region_is_poisoned(void*, size_t);
+    if (__asan_region_is_poisoned((void*)p, 16)) return 0;
+#endif
+#endif
     return ((uintptr_t)p & 4095) <= 4096 - 16;
 }
 

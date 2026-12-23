@@ -1792,7 +1792,7 @@ static KValue k_exec(KDesc* d) {
                 KCarry* kc = &k_carries[k_beat_depth - 1];
                 if (kc->at_blocks == (const void*)k_blocks
                     && kc->at_arena
-                    && (size_t)(k_arena - kc->at_arena) < (size_t)(1 << 18)) {
+                    && (size_t)(k_arena - kc->at_arena) < K_DRIFT_MIN) {
                     kc->skipped = 1;
                     cur = next;
                     continue;
@@ -2378,8 +2378,7 @@ static int k_sched_due(void) {
     long long d = k_beat_depth - 1;
     if (d < 0 || d >= K_BEAT_MAX) return 0;
     KCarry* kc = &k_carries[d];
-    size_t wait = (size_t)1 << 18;
-    if (2 * kc->last_copy > wait) wait = 2 * kc->last_copy;
+    size_t wait = K_DRIFT_WAIT(kc);
     return !(kc->at_arena && kc->at_blocks == (const void*)k_blocks
              && (size_t)(k_arena - kc->at_arena) < wait);
 }

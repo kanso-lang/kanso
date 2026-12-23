@@ -1,0 +1,102 @@
+import "std/list"
+
+# Every function here writes into a map or a list and then reads the name it
+# came from, which still holds what it held before the write. Each spells the
+# reads another way, and a count that took a read below the write for one above
+# it let the write change both (#2608).
+fn sibling i
+  q = put {} "a" i
+  v = put q "b" q["a"]
+  "{q} {v}"
+
+fn both_arms i
+  q = put {} "a" i
+  v = if (i > 5) (put q "b" q["a"]) (put q "c" q["a"])
+  "{q} {v}"
+
+fn one_arm i
+  q = put {} "a" i
+  v = if (i > 5) (put q "b" q["a"]) q
+  w = put v "z" 1
+  "{q} {w}"
+
+fn early_answer i
+  q = put {} "a" i
+  return "{put q "b" 7} {q}" if i > 5
+  x = q["a"]
+  "{put q "b" x}"
+
+fn guard_below i
+  q = put {} "a" i
+  v = put q "a" 7
+  return "kept {v}" if q["a"] == i
+  "changed {v}"
+
+fn condition_below i
+  q = put {} "a" i
+  v = put q "a" 7
+  if (q["a"] == i) "kept {v}" "changed {v}"
+
+fn condition_in_a_list i
+  q = put {} "a" i
+  v = put q "a" 7
+  w = if (q["a"] == i) (push [] "kept") (push [] "changed")
+  "{w} {v}"
+
+fn condition_beside i
+  q = put {} "a" i
+  "{put q "a" 7} {if (q["a"] == i) "kept" "changed"}"
+
+fn show v x
+  "{x} {v}"
+
+fn condition_in_a_call i
+  q = put {} "a" i
+  show (put q "a" 7) (if (q["a"] == i) "kept" "changed")
+
+fn read_every_lap q i n
+  return "{q}" if i == n
+  v = put q "a" (i + 1)
+  x = q["a"]
+  return "changed at {i}" if x == i + 1
+  read_every_lap v (i + 1) n
+
+fn in_a_closure i
+  q = put {} "a" i
+  same = (x -> if (q["a"] == x) "kept" "changed")
+  v = put q "a" 7
+  "{same i} {v}"
+
+fn stored_closure i
+  q = put {} "a" i
+  v = put q "f" (x -> [x q["a"]])
+  w = put v "a" 7
+  "{w["f"] 1}"
+
+# These read the name only before they write, and go on writing in place.
+fn counted m xs
+  list/fold xs m (acc x -> if (acc[x] == none) (put acc x 1) acc)
+
+fn grown m i n
+  return m if i == n
+  seen = m[i % 3]
+  return grown (put m (i % 3) [i]) (i + 1) n if seen == none
+  grown (put m (i % 3) (push seen i)) (i + 1) n
+
+fn both f
+  "{f 1} | {f 9}"
+
+pub play = print (both sibling)
+  .> (_ -> print (both both_arms))
+  .> (_ -> print (both one_arm))
+  .> (_ -> print (both early_answer))
+  .> (_ -> print (both guard_below))
+  .> (_ -> print (both condition_below))
+  .> (_ -> print (both condition_in_a_list))
+  .> (_ -> print (both condition_beside))
+  .> (_ -> print (both condition_in_a_call))
+  .> (_ -> print (read_every_lap {} 0 5))
+  .> (_ -> print (both in_a_closure))
+  .> (_ -> print (both stored_closure))
+  .> (_ -> print (counted {} [3 1 3 2]))
+  .> (_ -> print (grown {} 0 9))

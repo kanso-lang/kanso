@@ -1,0 +1,12 @@
+# The loop of kanso#2611, stopped after five laps. The arena is never rewound
+# in so few, so with the mistake back in the compiler this still prints the
+# right answer. Only the stress pass of scripts/asan/sweep.sh sees it.
+type pt
+  x
+  y
+
+fn last p q i n
+  return "{p.x} {q.x}" if i == n
+  last (pt (p.x + i) p.y) p (i + 1) n
+
+pub play = print (last (pt 1 2) (pt 3 4) 0 5)
