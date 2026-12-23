@@ -352,7 +352,7 @@ struct Ctx<'a> {
     /// By parameter, the outcomes a body hands back to its caller.
     returned: crate::outcomes::Returned,
     /// By call, what its arguments are that it hands back, and which of the
-    /// group's first 64 arms are answered by that alone.
+    /// group's first 64 arms are answered by that alone, or not run by it.
     handed: HashMap<(usize, crate::diag::Span), (Set, u64)>,
 }
 
@@ -2564,7 +2564,12 @@ fn eval_call<'a>(
             // An arm a literal argument cannot reach neither sees the call
             // nor answers it: `text/split s "\n"` never runs `split _ ""`,
             // so what that arm raises is not something this call can answer.
+            // Nor does running the answer hand over what that arm's would,
+            // which `group_yield` reads off `alone`.
             if !arm_can_run(params, args, &ctx.consts) {
+                if k - start < 64 {
+                    alone |= 1 << (k - start);
+                }
                 continue;
             }
             // A field read through a name annotated with its type runs that

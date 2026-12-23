@@ -2054,6 +2054,14 @@ passed_over = row
   (breaking "an_arm_for_a_failure_read_as_dropping_a_none")
   release
 
+unreached = row
+  "an arm a call cannot reach handing over its answer"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "an_arm_a_call_cannot_reach_handing_over_its_answer")
+  release
+
 rows_dq79 = list/concat rows_dq78 [named_whole two_answered zero_built]
 
 rows_dq80 = list/concat rows_dq79 [
@@ -2067,6 +2075,7 @@ rows_dq80 = list/concat rows_dq79 [
   answers_no_none
   named_as_import
   passed_over
+  unreached
 ]
 
 rows_d = list/concat rows_dq80 [itself]
