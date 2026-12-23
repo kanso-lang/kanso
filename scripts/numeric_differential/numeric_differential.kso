@@ -261,11 +261,17 @@ fn more_findings bad at upto acc false
   gathered bad (at + 1) upto "{acc}{finding bad[at]}"
 
 fn finding b
-  c = b[1]
+  c = named b[1]
   n = present b[2]
   i = present b[3]
   said = "  print ({c[1]} {c[2]} {c[3]})\n"
   "{said}{engine "native" n}{engine "interp" i}"
+
+fn named none
+  ["" "" ""]
+
+fn named c
+  c
 
 fn engine name r
   "    {name}: code={r.code} out={trimmed r.out} err={trimmed r.err}\n"

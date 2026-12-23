@@ -514,6 +514,7 @@ fn peak_of m
   arena + present m["held_peak_bytes"] + present m["perm_peak_bytes"]
 
 fn measured run work veins browser
+  return {} if length veins < 10
   rp = [["run_peak_bytes" (peak_of run)]]
   ir = veins[1]
   traffic = veins[2]
@@ -541,6 +542,7 @@ fn in_tab b
 # golden by the name that golden gives it. Nothing here sums or renames, which
 # is why they take one line apiece where the compile term takes four.
 fn added veins
+  return [] if length veins < 10
   st = veins[5]
   ii = veins[6]
   im = veins[7]

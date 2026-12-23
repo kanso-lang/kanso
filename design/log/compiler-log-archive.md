@@ -118091,3 +118091,58 @@ The site pins senro 0.3.0. The models guide teaches the new names and quotes
 the extended spec, and the migrations guide quotes its migrations.
 Declarations for keys the schema cannot describe wait for an app that needs
 one.
+
+## 2026-11-13 — a lambda's body may span lines
+
+Clay, on #2498: "taking an indented body shouldn't be a special function for
+it/context/etc. it's just a standard thing ... and the body would have to be a
+lambda." Until now a lambda's body was one expression, and lines indented
+under `(x ->` were read as continuation lines of that expression, so a binding
+among them was refused as a needless continuation. #2498 had made `it "…"` and
+`context "…"` block headers to get round that. The committee's decision on
+#2495 was to make the body general instead, and this entry builds it.
+
+A lambda whose `->` ends its line takes the lines indented under it as its
+body. The lexer folds them into one `Tok::Body` token on the opening line, and
+the parser reads that token as an `Expr::Block`, the node an `if` block already
+uses, so every pass and both engines run it the way they run a `fn` body:
+bindings, then the answer. A `)` that starts a line at the opening line's
+indent closes the lambda, and the rest of that line continues the statement,
+so `))` and `) .> …` both work. Bodies nest.
+
+A block lambda may also be an element of a list that spans lines, which is
+how a spec file writes `it "…" (s ->` among the items of a `describe`. The
+list gatherer reads raw lines before there are any `Line`s to fold, so it
+lexes the body lines as a file of their own, moved left to the margin, and
+moves their spans back. A body there holds anything a body at the top level
+holds; `a_lambda_body_in_a_list` nests one block lambda inside another and
+puts a comment in the outer one. A body line shallower than two spaces under
+its element is refused with its own error golden.
+
+Three refusals, each with an error golden. An arrow that ends its line with
+nothing indented under it, and a body that is not closed by a `)` at the
+opening indent, are syntax errors. A body of one line that would fit on one
+line with its head and close is refused as formatting, for the same reason a
+short list may not span lines; a comment or blank line inside the body keeps
+the spanning form. The micro golden `a_lambda_body_spans_lines` runs a block
+lambda and a nested one on every engine, and the values chapter teaches the
+form with `long_lambda.kso`.
+
+Building it turned up an older bug. The lexer dropped a comment line only on
+the path for top-level lines, so a comment among the lines of an `if` block
+reached the parser as an empty line and was refused as "expected an
+expression". It now drops a comment wherever an indented line is read. The
+micro golden `a_comment_among_block_lines` puts a comment in an `if` block and
+in a lambda's body; on main it fails at the first.
+
+The lexer and parser grew, and four rows rose with them, all read from CI:
+compile_instructions 22,780,737 -> 22,843,804, entry_instructions
+119,985,418 -> 120,154,980, library_instructions 64,031,825 -> 64,189,750,
+and browser_compile_instructions 412,766,768 -> 412,895,722. The front end
+now looks at the last token of every line and every list element for an
+arrow, which is where the extra work goes; no corpus file holds a block
+lambda yet. No runtime, emitted or codegen row moved. The welfare floor
+drops by that cost, 95.39101637 -> 95.39075120, under the language
+exception. Open: #2498 is rewritten on this, with `it`
+and `context` as ordinary calls taking block lambdas, once Clay says whether a
+context may restate a value that setup above it reads.

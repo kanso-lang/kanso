@@ -1905,4 +1905,14 @@ arm_sets = row
 
 rows_dq73 = list/concat rows_dq72 [arm_sets]
 
-rows_d = list/concat rows_dq73 [itself]
+index_unasked = row
+  "an outcome indexed and nobody asked"
+  true
+  "cargo test --release --test golden error_corpus"
+  "specs (unit, golden, differential)"
+  (breaking "an_index_takes_any_outcome")
+  release
+
+rows_dq74 = list/concat rows_dq73 [index_unasked]
+
+rows_d = list/concat rows_dq74 [itself]

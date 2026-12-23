@@ -20,61 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-13 — a lambda's body may span lines
-
-Clay, on #2498: "taking an indented body shouldn't be a special function for
-it/context/etc. it's just a standard thing ... and the body would have to be a
-lambda." Until now a lambda's body was one expression, and lines indented
-under `(x ->` were read as continuation lines of that expression, so a binding
-among them was refused as a needless continuation. #2498 had made `it "…"` and
-`context "…"` block headers to get round that. The committee's decision on
-#2495 was to make the body general instead, and this entry builds it.
-
-A lambda whose `->` ends its line takes the lines indented under it as its
-body. The lexer folds them into one `Tok::Body` token on the opening line, and
-the parser reads that token as an `Expr::Block`, the node an `if` block already
-uses, so every pass and both engines run it the way they run a `fn` body:
-bindings, then the answer. A `)` that starts a line at the opening line's
-indent closes the lambda, and the rest of that line continues the statement,
-so `))` and `) .> …` both work. Bodies nest.
-
-A block lambda may also be an element of a list that spans lines, which is
-how a spec file writes `it "…" (s ->` among the items of a `describe`. The
-list gatherer reads raw lines before there are any `Line`s to fold, so it
-lexes the body lines as a file of their own, moved left to the margin, and
-moves their spans back. A body there holds anything a body at the top level
-holds; `a_lambda_body_in_a_list` nests one block lambda inside another and
-puts a comment in the outer one. A body line shallower than two spaces under
-its element is refused with its own error golden.
-
-Three refusals, each with an error golden. An arrow that ends its line with
-nothing indented under it, and a body that is not closed by a `)` at the
-opening indent, are syntax errors. A body of one line that would fit on one
-line with its head and close is refused as formatting, for the same reason a
-short list may not span lines; a comment or blank line inside the body keeps
-the spanning form. The micro golden `a_lambda_body_spans_lines` runs a block
-lambda and a nested one on every engine, and the values chapter teaches the
-form with `long_lambda.kso`.
-
-Building it turned up an older bug. The lexer dropped a comment line only on
-the path for top-level lines, so a comment among the lines of an `if` block
-reached the parser as an empty line and was refused as "expected an
-expression". It now drops a comment wherever an indented line is read. The
-micro golden `a_comment_among_block_lines` puts a comment in an `if` block and
-in a lambda's body; on main it fails at the first.
-
-The lexer and parser grew, and four rows rose with them, all read from CI:
-compile_instructions 22,780,737 -> 22,843,804, entry_instructions
-119,985,418 -> 120,154,980, library_instructions 64,031,825 -> 64,189,750,
-and browser_compile_instructions 412,766,768 -> 412,895,722. The front end
-now looks at the last token of every line and every list element for an
-arrow, which is where the extra work goes; no corpus file holds a block
-lambda yet. No runtime, emitted or codegen row moved. The welfare floor
-drops by that cost, 95.39101637 -> 95.39075120, under the language
-exception. Open: #2498 is rewritten on this, with `it`
-and `context` as ordinary calls taking block lambdas, once Clay says whether a
-context may restate a value that setup above it reads.
-
 ## 2026-11-18 — src/main.rs in four files
 
 `src/main.rs` had reached 3,011 lines, holding three groups of functions that
@@ -1345,3 +1290,32 @@ work in the compiler: compile_instructions 24,512,899, entry_instructions
 codegen_instructions_dev 85,878,599, codegen_instructions_release 319,745,858,
 browser_compile_instructions 429,592,435, browser_run_instructions
 100,407,690 and interp_allocs 1,067,155.
+
+## 2026-12-23 — an index asks what it was handed
+
+`menu[k][1]` compiled where `menu[k]` may be `none`, and stopped when it ran:
+`indexing takes a list or string with a 1-based position, or a map with a
+key`. A field read of the same value has been refused since 2026-12-22, and so
+has an operator. An index was the read left out, found while moving senro to a
+`json/decode` that answers `json/parse_failure`: `(json/decode raw)["user"]`
+would have gone on compiling with a record where the map should be.
+
+The rule is Clay's of 2026-12-22, that a value with nothing to receive it is a
+compile error, so nothing new was decided. Inference notes a `none`, a
+`divide_by_zero` or a named outcome that reaches the base of an index as it
+notes one that reaches a field read, and a parameter a body indexes is asked
+of whoever handed it the value (`outcomes::Refusals`). The index itself is not
+asked, because a map may hold any value for a key. A lazy sequence is an
+outcome too, so `(list/map xs f)[1]` is told about `list/to_list` when it is
+compiled, where it was told when it ran.
+
+`errors/an_outcome_has_nothing_to_index` holds the four refusals and the four
+reads that are settled, `errors/a_lazy_sequence_has_no_index` the sequence,
+and `an_index_takes_any_outcome` joins the ratchet, watched red.
+
+Read over everything in reach it refused fourteen lines of three scripts,
+eleven of senro's (senro#209) and five fixtures, and nothing in `lib/`, kq,
+vse or kanso-json. One of senro's was live: a stylesheet map that is not JSON
+ended the request with a run-time error. The diff port in
+`entryfile/a_view_left_in_a_carry_buffer` had one too, for a file with no
+lines.

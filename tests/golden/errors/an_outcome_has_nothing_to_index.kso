@@ -1,0 +1,51 @@
+import "std/json"
+import "std/os"
+
+# An index asks for a container. A lookup can answer none, a missing file a
+# `file_not_found` and a zero divisor a `divide_by_zero`, and none of the
+# three holds anything, so each read is refused where it is written and in a
+# function the value is handed to. The last four are settled: by a test, by a
+# bound, by an arm, and by an index, which a map may hold any value for.
+menu = { "soup":["miso" "leek"] }
+
+fn dish k
+  menu[k][1]
+
+fn known k
+  dishes = menu[k]
+  return "nothing" if dishes == none
+  dishes[1]
+
+fn first_row rows
+  return "nothing" if length rows < 1
+  rows[1][1]
+
+fn letter path
+  os/read_file path .> (t -> effect t[1])
+
+fn settled path
+  os/read_file path .> (t -> effect (lettered t))
+
+fn lettered _:os/file_not_found
+  ""
+
+fn lettered t
+  t[1]
+
+fn initial t
+  t[1]
+
+fn handed path
+  os/read_file path .> (t -> effect (initial t))
+
+fn shared n by
+  (n / by)[1]
+
+fn keyed k
+  menu[menu[k]]
+
+pub play = letter "a"
+  .> (_ -> settled "a")
+  .> (_ -> handed "a")
+  .> (_ -> print "{dish "soup"} {known "tea"} {first_row []} {shared 1 0}")
+  .> (_ -> print "{keyed "soup"} {json/encode menu}")

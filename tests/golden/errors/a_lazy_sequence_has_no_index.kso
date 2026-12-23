@@ -1,0 +1,5 @@
+import "std/list"
+
+# `list/map` answers a sequence that has not been walked, and an index asks
+# for a list, so the read is refused and told what makes one.
+pub play = print "{(list/map [1 2 3] (n -> n * 2))[1]}"
