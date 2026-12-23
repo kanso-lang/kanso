@@ -245,7 +245,7 @@ pub fn check_imported_types(
             d.message = format!("`{name}` is another module's type — write `{full}`");
         }
     }
-    for decl in program.fns.iter().filter(|d| getter_field(&d.name).is_none()) {
+    for decl in &program.fns {
         let mut names = Vec::new();
         decl.params.iter().for_each(|p| named(p, &mut names));
         for stmt in &decl.body {
