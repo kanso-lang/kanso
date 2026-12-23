@@ -1164,9 +1164,10 @@ write `emitted_other_lines` 186,480, `emitted_other_calls` 22,383 and
 `emitted_other_branches` 19,910, a `text` of 6,043,545 and a
 `work_runbench_dev` of 3,050,157,570, where the release build reads 1,258
 fewer. The interpreter's corpus lands on `interp_allocs` 1,065,797,
-`interp_peak_bytes` 1,491,792 and `browser_run_instructions` 100,372,464, and
-`interp_instructions` falls by 906,169. The floor goes down by what this
-costs, because the ruling asks for it.
+`interp_peak_bytes` 1,491,792 and `browser_run_instructions` 100,372,464, with
+`interp_instructions` at 741,341,019, which is 906,169 below the stage before
+this one. The floor goes down by what this costs, because the ruling asks for
+it.
 
 ## 2026-12-22 — three ratchet rows watch code that runs again
 
