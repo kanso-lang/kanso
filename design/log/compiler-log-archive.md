@@ -117991,3 +117991,78 @@ raises `VERSION`, and that the site's `senro-version` names a tagged commit.
 The site now pins dba26a72. The command-line guide gains a section on
 naming senro by repository, and its summary of `authentication` now names
 the confirmation and unlock links senro#139 added.
+
+## 2026-11-12 — directive: legacy route aliases are code
+
+Clay, reading the routing guide: "I would prefer a legacy route aliases to
+use code rather than the strings so that they are analyzed that compile time
+obviously. get, put etc should be methods." An alias was a string map,
+`{ "GET /signbook":"entries/index" }`, so the compiler saw neither the
+action nor the method.
+
+senro#144 makes each alias a call, `(routes/moved "/signbook"
+entries/index)`, in the module's `legacy_route_aliases` list. The action is
+a name, so the compiler resolves it. `routes/rest` reads each call through
+the module's `calls`, as it reads `path_to`, and refuses a mistake at the
+call. The methods are not functions. `put` and `delete` are taken by the
+built-ins (`error[name]: the name put is already taken`), so two of the five
+cannot be written, and an alias's action already fixes its method: the alias
+takes the method of its action's route. The old map form is refused at the
+declaration. senro's `VERSION` goes to 0.2.0 with it, since an app on 0.1.0
+must rewrite its aliases.
+
+The same question asked how senro spells member and collection routes,
+deeper nesting and the rest of a Rails routes file. The routing guide gains
+two sections. "actions beyond the seven" shows a member action as a nested
+singular resource (`publication`, with `create` and `destroy` taking
+`post_id`) and a collection action as a resource of its own (`searches`),
+quoted from senro's new `spec/runs/actions_as_resources`. "what senro's
+routing does not have" lists namespaces, renamed paths, nesting past one
+level, constraints and hand-declared routes. A Readwise article on `derive`
+and the conventions built on it went to Clay's reader.
+
+## 2026-11-12 — the runner image moved to glibc 2.39-0ubuntu8.12
+
+The cost-goldens job on kanso#2493, a docs change, refused every glibc-keyed
+gate: the rows were measured on glibc 2.39-0ubuntu8.9 and the runner now
+carries 8.12, with clang 19.1.1 and rustc 1.98.1 unchanged. main's last run
+was on 8.9 and green, so main would refuse the same way if it ran again, and a
+branch opened to carry the re-measure lands on the same new image. It rides
+here, as the 8.8 -> 8.9 re-measure rode with its PR in September.
+
+CI measured every row on 8.12 and none rose. Of the fifteen work rows six are
+byte-identical and nine fell by one instruction (jsonbench, encodebench,
+oneshot, widebench, digestbench, readbench, livebench, runbench and
+runbench_dev). `codegen_instructions_dev` fell 117,027,868 -> 117,027,866 and
+`codegen_instructions_release` 372,208,803 -> 372,208,799. The compile,
+entry, library, start-up, interpreter, interpreter-memory and emit rows read
+exactly their goldens. The rows are copied from the job log and the ten
+measured-on lines name 8.12. The welfare floor is re-based by the rise the
+revision gives, as a measurement of outside state (#2017), and its history
+says so.
+
+## 2026-11-12 — the book gains a chapter on derivations, with senro as its case study
+
+Clay asked whether derivations had solid documentation. The book had one
+section in the modules chapter: a routing example and three dense paragraphs.
+Chapter 16, "conventions at compile time", is now the home. It builds a
+command registry from nothing (`docs/book/samples/derive`, run and refused
+by book_check), lists everything a derivation is handed and the five
+declarations it may answer, states the rules it runs under, and reads four of
+senro's derivations (routes, links and aliases through calls, records from
+the schema, templates, job names) from senro's own source. A last section sets
+it beside Haskell's deriving and Template Haskell, Rust's derive and
+procedural macros, F# type providers and Zig's comptime. The modules chapter
+keeps its example and points to the new chapter, so the details have one
+home.
+
+The senro excerpts are titled `senro/<path>`, which no file in this
+repository holds, so book_quotes leaves them alone. senro_quotes now reads
+`docs/book/derive.html` as well as `docs/senro`, checking only its `senro/`
+panels against the pinned senro commit. Watched red with one word changed in
+the `fn refused` excerpt, which it named by page and title.
+
+The idea's origin is the #2186 ruling, 2026-10-28: Clay asked for "some
+language construct that can allow you to do compile time mapping" so that
+senro could place routes and tables by name and the compiler could check the
+result.

@@ -3,8 +3,8 @@ use crate::hash::Map as HashMap;
 
 /// Propagable type sets as tag bitsets — the single monotone inference
 /// fixpoint (the story is told in about.html part 03), coarse to start:
-/// one bit per runtime tag, records unrefined.
-pub type Set = u32;
+/// one bit per runtime tag, and one for each outcome (`outcomes`).
+pub type Set = u128;
 
 /// A machine-word int, with nothing said about its size. `INT` is this with
 /// every width bit, which is what an int with no bound is.
@@ -65,6 +65,16 @@ const MISSING: Set = NONE | MISS;
 const ZERO: Set = 1 << 24;
 /// The two bits that say an outcome is known to arrive.
 const KNOWN: Set = MISS | ZERO;
+/// One bit for each type some declaration answers beside another kind of
+/// value (`outcomes`), carried in place of `REC` by what its constructor
+/// builds. `REC` alone is a record of some other type, or of one inference
+/// does not know, so an arm that names an outcome takes that outcome's bit
+/// and leaves `REC`. They are folded back into `REC` in everything `infer`
+/// hands back.
+pub const NAMED_FROM: u32 = 25;
+pub const NAMED: Set = !0 << NAMED_FROM;
+/// Any record.
+const RECS: Set = REC | NAMED;
 pub const TOP: Set = ((1 << 15) - 1) | BIG | UNBOXED | WIDTHS;
 /// What propagates on its own. A none is a value and stays where it is put;
 /// only a failure, the box `err` makes (#2087), abandons the computation
@@ -167,6 +177,12 @@ pub struct Inference {
     /// Where a none or a zero divisor's answer is known to arrive; see
     /// `MISS` and `ZERO`.
     pub arrivals: crate::hash::Set<Arrival>,
+    /// Beside each `Outcome::Named` arrival, the bits nothing there takes, and
+    /// `DESC` where what arrives is an effect nobody opened. That is refused as
+    /// one, and what it would hand over has not arrived.
+    pub untaken: HashMap<Arrival, Set>,
+    /// The type each of those bits names, by its index in the program.
+    pub named: Vec<u32>,
 }
 
 /// An outcome the checker asks somebody to take.
@@ -176,6 +192,8 @@ pub enum Outcome {
     Missing,
     /// what `/` and `%` answer for a zero divisor
     ZeroDivisor,
+    /// a type of the program's own; `Inference::untaken` says which
+    Named,
 }
 
 /// A place a value is handed to something: a declaration by index, the
@@ -313,6 +331,88 @@ struct Ctx<'a> {
     /// innermost last; see `Fact`.
     facts: Vec<Fact<'a>>,
     arrivals: crate::hash::Set<Arrival>,
+    untaken: HashMap<Arrival, Set>,
+    outcomes: crate::outcomes::Outcomes,
+    /// Beside `caught`, the outcomes nothing in the group handles there.
+    turned_down: Vec<Set>,
+}
+
+impl<'a> Ctx<'a> {
+    fn types(&self) -> Held<'_, 'a> {
+        Held { fields: &self.type_fields, names: &self.type_names, outcomes: &self.outcomes }
+    }
+
+    fn without_field(&self, set: Set, field: &str) -> Set {
+        without_field(self.program, &self.type_names, &self.outcomes.named, set, field)
+    }
+}
+
+/// Each type by the names it is written under. The loader enrolls an import's
+/// types under their short names too, so `step` is `list/step`, and a function
+/// the program declares under such a name is what the name means.
+fn type_names<'a>(
+    program: &'a Program,
+    groups: &HashMap<(&'a str, usize), (u32, u32, u32)>,
+) -> HashMap<&'a str, usize> {
+    let mut names: HashMap<&str, usize> =
+        program.types.iter().enumerate().map(|(i, t)| (t.name.as_str(), i)).collect();
+    for t in program.types.iter().filter(|t| t.synthetic && !crate::ast::has_slash(&t.name)) {
+        let Some(origin) = &t.origin else { continue };
+        if (0..12).any(|arity| groups.contains_key(&(t.name.as_str(), arity))) {
+            names.remove(t.name.as_str());
+        } else if let Some(&at) = names.get(origin.as_str()) {
+            names.insert(t.name.as_str(), at);
+        }
+    }
+    names
+}
+
+/// Notes the outcomes of the program's own in `left`, which reach something
+/// that turns them down among the `whole` of a value.
+fn note_named(
+    ctx: &mut Ctx<'_>,
+    called: &str,
+    at: crate::diag::Span,
+    pos: usize,
+    left: Set,
+    whole: Set,
+) {
+    let left = left & NAMED;
+    if left != 0 {
+        let decl = ctx.current_index as u32;
+        let arrival = Arrival::new(decl, called, at, pos, Outcome::Named);
+        ctx.arrivals.insert(arrival);
+        *ctx.untaken.entry(arrival).or_insert(0) |= left | (whole & DESC);
+    }
+}
+
+/// The outcomes among `named` that have no field `field`.
+fn without_field(
+    program: &Program,
+    types: &HashMap<&str, usize>,
+    named: &[u32],
+    set: Set,
+    field: &str,
+) -> Set {
+    let mut left = set & NAMED;
+    for (at, &ty) in named.iter().enumerate() {
+        let bit = 1 << (NAMED_FROM + at as u32);
+        if left & bit == 0 {
+            continue;
+        }
+        let mut up = Some(ty as usize);
+        let mut steps = 0;
+        while let Some(i) = up.filter(|_| steps < 32) {
+            let t = &program.types[i];
+            if t.fields.iter().any(|(name, ..)| name == field) {
+                left &= !bit;
+                break;
+            }
+            up = t.parent.as_deref().and_then(|p| types.get(p)).copied();
+            steps += 1;
+        }
+    }
+    left
 }
 
 /// Notes each value of `sets` an outcome is known to be among, for the checker.
@@ -499,6 +599,19 @@ pub fn infer(program: &Program) -> Inference {
         group_members[slot.1 as usize] = i;
         slot.1 += 1;
     }
+    // Dispatch tries the most specific arm first, wherever it is written, and
+    // what the arms above one take is read in that order. A `string` arm in a
+    // file under the catch-all's read as an arm nothing reaches, its answer
+    // was left out of the group's, and native did arithmetic on the text.
+    let weight = |&i: &usize| -> usize {
+        program.fns[i].params.iter().map(|p| [3, 2, 0][p.rank() as usize]).sum()
+    };
+    for &(start, end, _) in groups.values() {
+        let arms = &mut group_members[start as usize..end as usize];
+        if arms.len() > 1 && !arms.is_sorted_by_key(|i| std::cmp::Reverse(weight(i))) {
+            arms.sort_by_key(|i| std::cmp::Reverse(weight(i)));
+        }
+    }
     let mut passed_over = vec![false; program.fns.len()];
     for &(start, end, _) in groups.values() {
         let mut caught_all = false;
@@ -526,9 +639,9 @@ pub fn infer(program: &Program) -> Inference {
             caught[base as usize + pos] = acc;
         }
     }
-    let type_names: HashMap<&str, usize> =
-        program.types.iter().enumerate().map(|(i, t)| (t.name.as_str(), i)).collect();
+    let type_names = type_names(program, &groups);
     let type_name_slots = type_name_slots(type_names.keys().copied());
+    let outcomes = crate::outcomes::Outcomes::of(program, &type_names, &groups, &group_members);
     let field_readers = field_readers(program, &type_names);
     let defers_into_containers = program.fns.iter().any(|d| {
         fn mentions(expr: &Expr, name: &str) -> bool {
@@ -620,10 +733,34 @@ pub fn infer(program: &Program) -> Inference {
                 }
             } else if loose == 1 {
                 taken[only] |= pattern_catches(&params[only]);
+                taken[only] |= outcomes.caught(&params[only], &type_names);
                 zeros[only] |=
                     matches!(&params[only], Pattern::IntLit(n, _) if num_traits::Zero::is_zero(n));
             }
         }
+    }
+    let mut turned_down: Vec<Set> = Vec::new();
+    if !outcomes.named.is_empty() {
+        let mut taken: Vec<Set> = vec![0; caught_at as usize];
+        for (key, &(start, end, base)) in groups.iter() {
+            for &i in &group_members[start as usize..end as usize] {
+                for (pos, pat) in program.fns[i].params.iter().enumerate().take(key.1) {
+                    taken[base as usize + pos] |= outcomes.taken(pat, &type_names);
+                }
+            }
+        }
+        let refusals = crate::outcomes::Refusals {
+            program,
+            groups: &groups,
+            members: &group_members,
+            starts: &param_starts,
+            shadow: &shadow,
+            taken,
+            without_field: &|set, field| {
+                without_field(program, &type_names, &outcomes.named, set, field)
+            },
+        };
+        turned_down = refusals.solve();
     }
     let mut ctx = Ctx {
         consts: literal_consts(program),
@@ -656,6 +793,9 @@ pub fn infer(program: &Program) -> Inference {
         changed: true,
         facts: Vec::new(),
         arrivals: Default::default(),
+        untaken: HashMap::default(),
+        outcomes,
+        turned_down,
     };
     // seed: entry points (main, constants, tests) run with no arguments;
     // anything used as a function value gets TOP params.
@@ -730,7 +870,7 @@ pub fn infer(program: &Program) -> Inference {
                 None => !KNOWN,
             };
             for (at, (pattern, joined)) in decl.params.iter().zip(&param_sets).enumerate() {
-                bind_pattern(pattern, *joined, &ctx.type_fields, &ctx.type_names, &mut env, known);
+                bind_pattern(pattern, *joined, &ctx.types(), &mut env, known);
                 // A parameter can hold a cell nobody has forced, and the
                 // guard ahead of the arm sees the cell rather than what is
                 // in it, so a failure the cell holds survives the guard.
@@ -799,8 +939,19 @@ pub fn infer(program: &Program) -> Inference {
         }
         ctx.dirty = std::mem::take(&mut ctx.dirty_next);
     }
-    for set in ctx.returns.iter_mut() {
+    let folded = |set: &mut Set| {
         *set &= !KNOWN;
+        if *set & NAMED != 0 {
+            *set = (*set & !NAMED) | REC;
+        }
+    };
+    ctx.returns.iter_mut().for_each(folded);
+    if !ctx.outcomes.named.is_empty() {
+        ctx.type_fields.iter_mut().flatten().for_each(|set| {
+            if *set & NAMED != 0 {
+                *set = (*set & !NAMED) | REC;
+            }
+        });
     }
     Inference {
         params: ctx.params,
@@ -808,6 +959,8 @@ pub fn infer(program: &Program) -> Inference {
         returns: ctx.returns,
         type_fields: ctx.type_fields,
         arrivals: ctx.arrivals,
+        untaken: ctx.untaken,
+        named: ctx.outcomes.named,
         stored_fails: ctx.stored_fails,
     }
 }
@@ -1697,11 +1850,26 @@ impl<'a> Env<'a> {
     }
 }
 
+/// What binding a pattern reads of the program's types.
+struct Held<'g, 'a> {
+    fields: &'g [Vec<Set>],
+    names: &'g HashMap<&'a str, usize>,
+    outcomes: &'g crate::outcomes::Outcomes,
+}
+
+impl Held<'_, '_> {
+    /// The records an arm naming `ty` is handed.
+    fn matched(&self, ty: &str) -> Set {
+        let below = self.names.get(ty).map_or(0, |&i| self.outcomes.below(i));
+        let built = self.names.get(ty).map_or(REC, |&i| self.outcomes.built(i));
+        below | built
+    }
+}
+
 fn bind_pattern<'a>(
     pattern: &'a Pattern,
     joined: Set,
-    type_fields: &[Vec<Set>],
-    type_names: &HashMap<&'a str, usize>,
+    types: &Held<'_, 'a>,
     env: &mut Env<'a>,
     known: Set,
 ) {
@@ -1713,7 +1881,11 @@ fn bind_pattern<'a>(
         Pattern::Wildcard(_) | Pattern::IntLit(..) | Pattern::StrLit(..) | Pattern::Nullary(..) => {
         }
         Pattern::Annotated { name, ty, .. } => {
-            env.insert_typed(name, annotated_set(ty), ty);
+            let set = match annotated_set(ty) {
+                REC => types.matched(ty),
+                set => set,
+            };
+            env.insert_typed(name, set, ty);
         }
         // destructuring a declared type refines each field to the join of what
         // construction sites stored there — so `_parsed p v` gives p its real
@@ -1723,13 +1895,13 @@ fn bind_pattern<'a>(
             // the set the pattern caught: `e@(err _)` binds an err out of
             // its box, the only kind an arm sees (#2087)
             if let Some(whole) = whole {
-                let matched = if ty == "err" { UNBOXED } else { REC };
+                let matched = if ty == "err" { UNBOXED } else { types.matched(ty) };
                 env.insert(&whole.0, matched);
             }
-            let field_sets = type_names.get(ty.as_str()).map(|i| &type_fields[*i]);
+            let field_sets = types.names.get(ty.as_str()).map(|i| &types.fields[*i]);
             for (fi, field) in fields.iter().enumerate() {
                 let s = field_sets.and_then(|fs| fs.get(fi)).copied().unwrap_or(TOP & !FAIL);
-                bind_pattern(field, s, type_fields, type_names, env, known);
+                bind_pattern(field, s, types, env, known);
             }
         }
         Pattern::Keyed { entries, .. } => {
@@ -1780,7 +1952,7 @@ fn eval_body<'a>(ctx: &mut Ctx<'a>, body: &'a [Stmt], env: &mut Env<'a>) -> Set 
                         }
                         env.insert(name, value);
                     }
-                    _ => bind_pattern(pattern, value, &ctx.type_fields, &ctx.type_names, env, !0),
+                    _ => bind_pattern(pattern, value, &ctx.types(), env, !0),
                 }
             }
             Stmt::Expr(expr) => result = eval_expr(ctx, expr, env),
@@ -1828,14 +2000,7 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
                             Pattern::Var(name, _) => {
                                 env.insert(name, value);
                             }
-                            _ => bind_pattern(
-                                pattern,
-                                value,
-                                &ctx.type_fields,
-                                &ctx.type_names,
-                                &mut env,
-                                !0,
-                            ),
+                            _ => bind_pattern(pattern, value, &ctx.types(), &mut env, !0),
                         }
                     }
                     Stmt::Expr(expr) => result = eval_expr(ctx, expr, &mut env),
@@ -1846,6 +2011,10 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
         Expr::Field { base, name, span } => {
             let held = eval_expr(ctx, base, env);
             note_arrivals(ctx, name, *span, &[held]);
+            if held & NAMED != 0 {
+                let left = ctx.without_field(held, name);
+                note_named(ctx, name, *span, 0, left, held);
+            }
             let set = TOP | field_miss(ctx, base, name, env);
             unless_present(ctx, expr, set)
         }
@@ -1936,6 +2105,13 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
             let a = eval_expr(ctx, lhs, env);
             let b = eval_expr(ctx, rhs, env);
             note_arrivals(ctx, op, *span, &[a, b]);
+            if (a | b) & NAMED != 0 && !matches!(*op, "==" | "!=") {
+                let row = ctx.groups.get(&(*op, 2)).map(|&(.., row)| row as usize);
+                for (pos, set) in [a, b].into_iter().enumerate() {
+                    let down = row.map_or(NAMED, |row| ctx.turned_down[row + pos]);
+                    note_named(ctx, op, *span, pos, set & down, set);
+                }
+            }
             let fails = (a & FAIL) | (b & FAIL);
             // A record on either side goes to the operator's own arms, as
             // native's `emit_binop` and the interpreter both send it, so the
@@ -1943,7 +2119,7 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
             // Without it, `a + b` over a float or a record read as a float
             // alone, and release assumed the tag of a record that came back.
             let armed = match ctx.groups.get(&(*op, 2)) {
-                Some(&(start, end, _)) if (a | b) & REC != 0 => {
+                Some(&(start, end, _)) if (a | b) & RECS != 0 => {
                     let mut out = 0;
                     for k in start as usize..end as usize {
                         let i = ctx.group_members[k];
@@ -2062,7 +2238,7 @@ fn ident_set<'a>(ctx: &mut Ctx<'a>, name: &'a str, env: &mut Env<'a>) -> Set {
                 may_be_type(&ctx.type_name_slots, name).then(|| ctx.type_names.get(name)).flatten()
             {
                 if ctx.program.types[*i].fields.is_empty() {
-                    return REC;
+                    return ctx.outcomes.built(*i);
                 }
             }
             // constant mention evaluates; fn mention is a value (params go TOP)
@@ -2328,7 +2504,12 @@ fn widen_param(ctx: &mut Ctx<'_>, decl: usize, param: usize, set: Set) {
     let at = ctx.param_starts[decl] as usize + param;
     // The call is asked where it is written, so a parameter carries neither
     // `MISS` nor `ZERO`: the arm it reaches is not where either came from.
-    let set = set & !ctx.shadow[at] & !KNOWN;
+    let mut set = set & !ctx.shadow[at] & !KNOWN;
+    // An outcome is held against what the body does with the name, at the call
+    // (`outcomes::Refusals`); inside, it is some record.
+    if set & NAMED != 0 {
+        set = (set & !NAMED) | REC;
+    }
     if ctx.params[at] | set != ctx.params[at] {
         ctx.params[at] = joined(ctx.params[at], set);
         ctx.changed = true;
@@ -2460,7 +2641,7 @@ fn eval_call<'a>(
             }
         }
         let fails: Set = arg_sets.iter().fold(0, |acc, s| acc | (s & FAIL));
-        return REC | fails | piped_bits;
+        return ctx.outcomes.built(idx) | fails | piped_bits;
     }
     if name == "entry" {
         let fails: Set = arg_sets.iter().fold(0, |acc, s| acc | (s & FAIL));
@@ -2469,6 +2650,16 @@ fn eval_call<'a>(
     if let Some(&(start, end, caught_at)) = ctx.groups.get(&(name.as_str(), args.len())) {
         let (start, end, caught_at) = (start as usize, end as usize, caught_at as usize);
         let mut out: Set = 0;
+        if arg_sets.iter().any(|s| s & NAMED != 0) {
+            let field = crate::ast::getter_field(name);
+            for (pos, &set) in arg_sets.iter().enumerate() {
+                let left = match field {
+                    Some(field) => ctx.without_field(set, field),
+                    None => set & ctx.turned_down[caught_at + pos],
+                };
+                note_named(ctx, name, *name_span, pos, left, set);
+            }
+        }
         // pass-through: a failure in arg `pos` reaches the result only when no arm
         // catches it there. an arm whose pattern is `none`/`(err _)` handles that
         // failure (e.g. `_is_ws none -> false`), so it must not contaminate the
@@ -2478,7 +2669,7 @@ fn eval_call<'a>(
         }
         let folded = folded(args, arg_sets, ctx.lambda_answer);
         let receiver = pinned_receiver(name, args, env);
-        let mut every = KNOWN;
+        let mut every = KNOWN | NAMED;
         for k in start..end {
             let i = ctx.group_members[k];
             let params = &ctx.program.fns[i].params;
@@ -2511,8 +2702,12 @@ fn eval_call<'a>(
         // Two records may share a field's name, and a read off a value whose
         // type nobody wrote runs the getter of one of them. Its none is known
         // to arrive when each of them can hold one.
-        if every != KNOWN && crate::ast::getter_field(name).is_some() {
-            out &= !KNOWN | every;
+        if crate::ast::getter_field(name).is_some() {
+            let loose = out & NAMED & !every;
+            out &= !(KNOWN | NAMED) | every;
+            if loose != 0 {
+                out |= REC;
+            }
         }
         return out | piped_bits;
     }
@@ -2523,6 +2718,11 @@ fn eval_call<'a>(
         "join" if arg_sets.first().is_some_and(|s| s & LIST != 0) => ctx.stored_fails,
         _ => 0,
     };
+    for (pos, &set) in arg_sets.iter().enumerate().filter(|(_, s)| *s & NAMED != 0) {
+        if builtin_checked(name, pos).is_some_and(|takes| takes & REC == 0) {
+            note_named(ctx, name, *name_span, pos, set, set);
+        }
+    }
     builtin_answer(name, arg_sets) | read | piped_bits
 }
 

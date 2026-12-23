@@ -51,7 +51,7 @@ fn the_example_reports_what_the_host_counts() {
     let work = work("count-module");
     let entry = "import \"std/list\"\nimport \"std/os\"\n\n\
                  os/env \"HEARD\" .> (h -> print \"heard {h}\")\n\
-                 os/read_bytes \"/held/raw.bin\" .> (b -> print (list/to_list b))\n\
+                 os/read_bytes! \"/held/raw.bin\" .> (b -> print (list/to_list b))\n\
                  os/read_bytes \"/held/absent\" .> (b -> print b)\n";
     std::fs::write(work.join("page.kso"), entry).expect("the entry writes");
     std::fs::write(work.join("said.txt"), "two\nlines").expect("the value writes");

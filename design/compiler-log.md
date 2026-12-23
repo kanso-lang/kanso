@@ -20,81 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-12 — directive: legacy route aliases are code
-
-Clay, reading the routing guide: "I would prefer a legacy route aliases to
-use code rather than the strings so that they are analyzed that compile time
-obviously. get, put etc should be methods." An alias was a string map,
-`{ "GET /signbook":"entries/index" }`, so the compiler saw neither the
-action nor the method.
-
-senro#144 makes each alias a call, `(routes/moved "/signbook"
-entries/index)`, in the module's `legacy_route_aliases` list. The action is
-a name, so the compiler resolves it. `routes/rest` reads each call through
-the module's `calls`, as it reads `path_to`, and refuses a mistake at the
-call. The methods are not functions. `put` and `delete` are taken by the
-built-ins (`error[name]: the name put is already taken`), so two of the five
-cannot be written, and an alias's action already fixes its method: the alias
-takes the method of its action's route. The old map form is refused at the
-declaration. senro's `VERSION` goes to 0.2.0 with it, since an app on 0.1.0
-must rewrite its aliases.
-
-The same question asked how senro spells member and collection routes,
-deeper nesting and the rest of a Rails routes file. The routing guide gains
-two sections. "actions beyond the seven" shows a member action as a nested
-singular resource (`publication`, with `create` and `destroy` taking
-`post_id`) and a collection action as a resource of its own (`searches`),
-quoted from senro's new `spec/runs/actions_as_resources`. "what senro's
-routing does not have" lists namespaces, renamed paths, nesting past one
-level, constraints and hand-declared routes. A Readwise article on `derive`
-and the conventions built on it went to Clay's reader.
-
-## 2026-11-12 — the runner image moved to glibc 2.39-0ubuntu8.12
-
-The cost-goldens job on kanso#2493, a docs change, refused every glibc-keyed
-gate: the rows were measured on glibc 2.39-0ubuntu8.9 and the runner now
-carries 8.12, with clang 19.1.1 and rustc 1.98.1 unchanged. main's last run
-was on 8.9 and green, so main would refuse the same way if it ran again, and a
-branch opened to carry the re-measure lands on the same new image. It rides
-here, as the 8.8 -> 8.9 re-measure rode with its PR in September.
-
-CI measured every row on 8.12 and none rose. Of the fifteen work rows six are
-byte-identical and nine fell by one instruction (jsonbench, encodebench,
-oneshot, widebench, digestbench, readbench, livebench, runbench and
-runbench_dev). `codegen_instructions_dev` fell 117,027,868 -> 117,027,866 and
-`codegen_instructions_release` 372,208,803 -> 372,208,799. The compile,
-entry, library, start-up, interpreter, interpreter-memory and emit rows read
-exactly their goldens. The rows are copied from the job log and the ten
-measured-on lines name 8.12. The welfare floor is re-based by the rise the
-revision gives, as a measurement of outside state (#2017), and its history
-says so.
-
-## 2026-11-12 — the book gains a chapter on derivations, with senro as its case study
-
-Clay asked whether derivations had solid documentation. The book had one
-section in the modules chapter: a routing example and three dense paragraphs.
-Chapter 16, "conventions at compile time", is now the home. It builds a
-command registry from nothing (`docs/book/samples/derive`, run and refused
-by book_check), lists everything a derivation is handed and the five
-declarations it may answer, states the rules it runs under, and reads four of
-senro's derivations (routes, links and aliases through calls, records from
-the schema, templates, job names) from senro's own source. A last section sets
-it beside Haskell's deriving and Template Haskell, Rust's derive and
-procedural macros, F# type providers and Zig's comptime. The modules chapter
-keeps its example and points to the new chapter, so the details have one
-home.
-
-The senro excerpts are titled `senro/<path>`, which no file in this
-repository holds, so book_quotes leaves them alone. senro_quotes now reads
-`docs/book/derive.html` as well as `docs/senro`, checking only its `senro/`
-panels against the pinned senro commit. Watched red with one word changed in
-the `fn refused` excerpt, which it named by page and title.
-
-The idea's origin is the #2186 ruling, 2026-10-28: Clay asked for "some
-language construct that can allow you to do compile time mapping" so that
-senro could place routes and tables by name and the compiler could check the
-result.
-
 ## 2026-11-13 — senro 0.3.0: association readers take the session and are named for the key
 
 Clay asked on #2497 for `has_many`-style associations that read naturally,
@@ -1072,7 +997,7 @@ is refused at the argument. `==`, `!=` and text take one, as before.
 
 Reading a field of the none itself, `u.name` where `u` is a lookup that found
 nothing, is still the runtime's sentence. Refusing it names about 75 more
-places here and in senro, and it follows as its own change.
+places here, in senro and in kq, and it follows as its own change.
 
 Two cases are left to run time, since a none there is possible and not known.
 `put` on a value that may be a map or a list answers none only for the list.
@@ -1127,7 +1052,8 @@ carries one more bit through every binding, call and field, and
 compiles fall, `entry_instructions` by 205,054 to 120,191,790 and
 `library_instructions` by 74,186 to 64,235,003. The corpus those rows compile
 gained seven lines of arms as well, and nothing here separates its share. The
-benchmark that both interpreters run was given its arms, and `interp_instructions` rises by
+benchmark that both
+interpreters run was given its arms, and `interp_instructions` rises by
 1,279,455 to 742,247,188 and `browser_run_instructions` by 24,033 to
 100,369,721. The compiled programs fall: `work_runbench` by 1,080,997 to
 1,058,680,607, `work_runbench_dev` by 7,186,404 to 3,050,155,908 and
@@ -1195,8 +1121,149 @@ one or more.
 Thirty-one places in the tree needed an answer: twenty-four in scripts, two in
 benchmarks, one in an example and four in fixtures. No library module was
 among them. Three of the fixtures pinned the run-time failure this refuses.
-They reach it through a list now, which forgets what it was handed. The two
-benchmarks drain a map by `i * 7919 % n + 1` and return early where `n` is
+Two reach it through a list now, which forgets what it was handed, and one
+through a field that two records share. The two benchmarks drain a map by `i * 7919 % n + 1` and return early where `n` is
 zero. The book's voting programs divide by the spread of a ballot, which is
 zero for a voter who likes every candidate the same, and their `or_zero`
 takes that case now.
+
+**Rows**, this entry's and the field read's together, since they are one
+change. The front end carries a second outcome and asks about it at each
+operator, call and field read: `compile_instructions` rises to 23,233,367,
+`entry_instructions` to 120,930,290, `library_instructions` to 64,624,147,
+`emit_instructions` to 5,663,344, `browser_compile_instructions` to
+416,894,630, `browser_compile_peak_bytes` to 985,208, `compile_allocs` to
+13,550 and `compile_peak_bytes` to 551,254. The benchmarks' early returns
+write `emitted_other_lines` 186,480, `emitted_other_calls` 22,383 and
+`emitted_other_branches` 19,910, a `text` of 6,043,545 and a
+`work_runbench_dev` of 3,050,157,570, where the release build reads 1,258
+fewer. The interpreter's corpus lands on `interp_allocs` 1,065,797,
+`interp_peak_bytes` 1,491,792 and `browser_run_instructions` 100,372,464, with
+`interp_instructions` at 741,341,019, which is 906,169 below the stage before
+this one. The floor goes down by what this costs, because the ruling asks for
+it.
+
+## 2026-12-22 — three ratchet rows watch code that runs again
+
+Three rows of the nightly ratchet had stayed green under their mutations since
+the nightly began finishing (#2577). Each named a gate that no longer runs what
+the mutation breaks.
+
+- `the_whole_module_searched_for_the_closure_jump` and
+  `a_narrowing_that_searches_by_the_word` break the tail-call narrowing, and
+  were read by the browser's compile row. The tab has not narrowed its module
+  since 2026-10-24. The native build still does, so `emit_instructions` is
+  their witness now. In this container the first moves it from 5,636,302 to
+  5,703,484.
+- The second mutation undid one of the narrowing's three byte searches, and
+  that one is worth nothing on its own: 308 instructions fewer without it. It
+  undoes all three now, which costs 29,713.
+- `a_playground_reading_high_pointers_as_negative` breaks how the page reads
+  an answer from the engine's memory. The site's smoke test asked by running a
+  program, and a program's output comes from the runtime's own memory since the
+  tab began running compiled modules. The test calls the interpreter by name,
+  which is what a browser without wasm tail calls runs, and the mutation throws
+  the RangeError it is named for.
+
+No row of any golden moves.
+
+## 2026-12-23 — inference reads a group's arms in the order dispatch tries them
+
+A function's arms may sit apart in a file, and dispatch tries the most
+specific one first wherever it is written. Inference read them in the order
+they are written. A `string` arm under a catch-all looked like an arm nothing
+reaches, so the string it answers was left out of what the group can answer.
+Codegen then read the answer as a number and multiplied the text's address:
+
+```
+fn sized _
+  7
+
+fn doubled n
+  n * 2
+
+fn sized s:string
+  "size {s}"
+```
+
+`doubled (sized "x")` printed `280536532705856` from a compiled build, where
+the interpreter refuses it, "`*` is not defined for these values". The check
+that asks arms to appear most specific first compares neighbours, and these
+two have another function between them.
+
+The members of each group are sorted once, most specific first, by what
+`Pattern::rank` says of each parameter. A group already in that order, which
+is nearly all of them, is only looked at.
+`runtime/an_arm_written_under_the_catch_all` pins the refusal on both engines
+and was red without the sort.
+
+Looking at each group costs the compiler a little everywhere:
+`compile_instructions` rises by 9,175 to 23,242,542, `emit_instructions` by
+872 to 5,664,216, `entry_instructions` by 45,814 to 120,976,104,
+`library_instructions` by 25,231 to 64,649,378 and
+`browser_compile_instructions` by 128,840 to 417,023,470. No compiled
+benchmark moves.
+
+The refusal of an outcome nobody handles (#2580) found it: senro's
+`migrations_of` is written this way, and the check asked for an arm that is
+there.
+
+## 2026-12-23 — an outcome of the program's own is handled, or it does not compile
+
+The last part of #2580. `os/read_file` answers a string or a
+`file_not_found`, and nothing asked what became of the second:
+`os/read_file "notes.txt" .> (t -> print (length (text/chars t)))` checked
+clean and stopped at run time saying "chars takes a string". Inference had one
+bit for every record, so a value that had been past a `file_not_found` arm
+still read as a string or a record, and a check on it would have refused the
+programs that do handle the file.
+
+A type some declaration answers beside another kind of value is an outcome,
+and each now has a bit of its own. An arm that names one, or a type above it,
+or a typeset it belongs to, takes that bit from the arms below, so what a
+handled outcome leaves behind is only the rest (#2575). Where one still
+arrives at an operator, at a builtin that takes no record, at a field it does
+not have, or at a function with no arm for it, the program is refused: "this
+can be a `os/file_not_found` and `text/chars` has no arm for it".
+
+A bare name takes an outcome, unlike a `none` or a `divide_by_zero`, because
+storing a record or handing it on is ordinary. What the body does with the
+name decides. `fn shout t` over `"{t}!"` is left alone, and over `length t` it
+is refused, at the call that handed it the outcome. A parameter joins the
+values of every caller, so the outcome is held against each call and never
+carried into the body, where one caller's missing file would be read as
+everybody's.
+
+A value nothing is known about is not asked: what comes out of a list or a map,
+a function's argument with no caller in sight, a field two unrelated types
+share. There is room for 103 outcomes. The largest program here has 47 among
+its 675 types, and one past the last bit is read as a plain record, which
+refuses less.
+
+A lazy sequence held by a name is caught by the same question. It had been
+refused only where the call was written out, and `length seq` two lines later
+stopped at run time. The message says what it said there, that a lazy sequence
+becomes a list with `list/to_list`.
+
+**What it found.** senro's page of assets answered a request for a file that
+was not there with a run-time error where it now answers 404. senro's
+generator stopped the same way when the directory it copies from had no such
+file, and says which file is missing (senro#206). `std/regexp` had a parsed
+class reach a step that knew only compiled ones, and a pattern's flags shared
+a type with its parse. Four scripts, a benchmark's build test and one fixture
+read a file with no thought for its absence.
+
+A program that declares a function under the name of one of std/list's types,
+such as `bounded`, had the type read in place of its function. Asking about
+types by name showed it, and the function is what the name means now.
+
+`errors/a_missing_file_nobody_takes`,
+`errors/an_outcome_of_the_programs_own_nobody_takes`,
+`errors/a_lazy_sequence_held_by_name` and `micro/an_outcome_an_arm_takes` pin
+what is refused and what is not. The ratchet's
+`an_outcome_reaches_past_its_arm` forgets what an arm took, and the last of
+those goes red.
+
+#2573 and the rest of #2570 were the other rulings open. This came first
+because #2570 takes the failure channel away, and the check is what takes over
+from it.

@@ -1,0 +1,12 @@
+error[exhaustive]: this can be a `closed` or `withdrawn`, which has no field `amount` — resolve it here (module an_outcome_of_the_programs_own_nobody_takes)
+  --> an_outcome_of_the_programs_own_nobody_takes.kso:43:5
+  43 |   "{won.amount} {doubled won} {shown won} {hour won}"
+           ^
+error[exhaustive]: this can be a `closed` or `withdrawn` and `doubled` has no arm for it — resolve it here, or give `doubled` an arm for each (in an_outcome_of_the_programs_own_nobody_takes.kso) (module an_outcome_of_the_programs_own_nobody_takes)
+  --> an_outcome_of_the_programs_own_nobody_takes.kso:43:26
+  43 |   "{won.amount} {doubled won} {shown won} {hour won}"
+                                ^
+error[exhaustive]: this can be a `withdrawn` and `shown` has no arm for it — resolve it here, or give `shown` a `_:withdrawn` arm (in an_outcome_of_the_programs_own_nobody_takes.kso) (module an_outcome_of_the_programs_own_nobody_takes)
+  --> an_outcome_of_the_programs_own_nobody_takes.kso:43:38
+  43 |   "{won.amount} {doubled won} {shown won} {hour won}"
+                                            ^

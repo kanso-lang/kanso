@@ -7,7 +7,8 @@
 # parameter an int and nothing else; a quotient may be a bignum, so the `/`
 # fixture's arithmetic tests the tag and refuses either way.
 set -e
-grep -q '^                "/" | "%" => fails | STR | REC | numeric_result(op, a, b),$' src/infer.rs
-sed -i.bak 's#^                "/" | "%" => fails | STR | REC | numeric_result(op, a, b),$#                "/" | "%" => fails | ERR | numeric_result(op, a, b),#' src/infer.rs
+old='                    fails | STR | REC | known | numeric_result(op, a, b)'
+[ "$(grep -cxF "$old" src/infer.rs)" -eq 1 ]
+sed -i.bak 's#^                    fails | STR | REC | known | numeric_result(op, a, b)$#                    fails | ERR | known | numeric_result(op, a, b)#' src/infer.rs
 rm -f src/infer.rs.bak
-grep -q '^                "/" | "%" => fails | ERR | numeric_result(op, a, b),$' src/infer.rs
+! grep -qxF "$old" src/infer.rs

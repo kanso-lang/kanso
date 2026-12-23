@@ -33,4 +33,4 @@ scanbench text=537756
 digestbench text=359745
 readbench text=334097
 livebench text=464815
-runbench text=920865
+runbench text=921009

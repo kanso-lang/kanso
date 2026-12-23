@@ -1,0 +1,9 @@
+# A lazy sequence answered by std/list is one of its own types, so a name that
+# holds one is known to hold it, and the check says where it went. Until
+# 2026-12-23 it asked only of a call written out, and these stopped at run
+# time.
+import "std/list"
+
+pub play =
+  seq = list/map [1 2 3] (n -> n)
+  print "{length seq} {push seq 9}"
