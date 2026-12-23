@@ -4,12 +4,12 @@
 # forty sites that used to increment unconditionally are gone from what a
 # program runs: 6,425,360 increments a run on the run program, and the
 # register traffic around them. This puts the beat iteration counter's
-# three sites back unguarded. A counted binary counts the same either way, so
+# four sites back unguarded. A counted binary counts the same either way, so
 # every golden holds and the work vein is the only thing that can see it,
 # which is what the row asserts.
 set -e
 n=$(cat src/runtime/core.c src/runtime/regions.c | grep -c "^    if (K_COUNTING) k_stat_beat_iters++;" || true)
-[ "$n" = "3" ] || {
+[ "$n" = "4" ] || {
   echo "the beat iteration counter's sites changed shape; this mutation needs rewriting" >&2
   exit 1
 }
