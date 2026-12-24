@@ -20,43 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-22 — gavel: there is no error channel, and no `!`
-
-Ruled on #2570, over two sittings. Clay, 2026-12-15: "the more I think about
-it the more there's not even really any sense in the concept of exceptions",
-and of `!`: "you wouldn't want to have your web server just literally stop".
-On 2026-12-22 he settled it.
-
-**The ruling.** A failure is an ordinary value in a flat union, and dispatch
-handles it, the way `xs[i]` answers `none` and `10 / 0` answers
-`divide_by_zero`. These go, from the checker, every engine and the runtime:
-
-- `err`, the box's failure half, and failures passing through calls,
-  operators and patterns;
-- `.?` (rescue), `.!` (annotate) and the foreign-only rescue licence;
-- `xs[i]!`, `m[k]!` and the nine `pub fn ...!` in lib/.
-
-`os/exit` becomes an ordinary effect. IO failures are named types in the
-return union. A stack overflow and running out of memory stay hard aborts,
-outside the type system. The core has no `Ok`/`Err` or `Some`/`None`; a
-library may define its own.
-
-**Declined, not to be proposed again:** implicit bubbling in any form,
-built-in result wrappers, an operator that forwards a union across calls
-(`foo x y` with a failure in both has no answer that is not invented),
-ranking overlapping unions by size, and algebraic effect handlers.
-
-**Supersedes** 2026-10-26 "an err is born boxed", 2026-09-15 "the box is
-explicit, an err is a value, and a bare err halts where it lands", the bang
-half of 2026-09-03 "failures are for the exceptional", and 2026-11-01 "a
-server rescues its handler's failure in library code". What #2570 owes is
-listed there.
-
-**A correction.** My comments on #2570 said `7 / 0` stops the program, and
-proposed `infinity` and `not_a_number` as its answers. Both engines print
-"division by zero" and go on, as the 2026-08-10 gavel has it. The proposal is
-withdrawn.
-
 ## 2026-12-22 — gavel: a build target declares which host effects exist
 
 Ruled on #2573. `native` and `browser` each declare the host capabilities
@@ -1680,3 +1643,40 @@ that count instructions install valgrind, which brings the archive's newest
 glibc with it, and that is now 8.14. CI measured all ten goldens there, 25 rows, and every row
 reads what it read on 8.13. The measured-on lines are the only change, and
 the floor stays where it was.
+
+## 2026-12-24 — sizing a cohort's answer skips the token store
+
+kq's rows rose when it took kanso 8fbadd66: 41.2% on a path query into a
+188 KB document, 10.6% on printing it whole. Building kq against the commits
+either side of kanso#2591 puts the rise there. That change gave the text
+`os/read_file` hands over its type, so `decode text` is now a call with a
+string argument crossing into a nested module, and it gets a cohort bracket.
+The end of a cohort sizes the answer to decide whether to copy it out. A
+decoded document is about half of what its decode allocated, the walk stops at
+half, and the document stays where it is.
+
+No row here rose with it, because `oneshot` has had a kept cohort around its
+decode all along. The walk was 26% of `oneshot`'s instructions.
+
+58% of the values the walk visited there were strings in the token store,
+which holds one copy of each short word: a document's keys, mostly. No rewind
+reaches one, and nothing in one is sized, but each cost a call, a walk of the
+arena's blocks and a second call. `k_worth_sizing` now turns them away before
+the first call. The verdicts and every allocation counter are what they were.
+In one container `oneshot` goes from 9,967,831 instructions to 9,013,530, and
+kq's path query from 15,516,299 to 14,034,489. `chain_finds` counts the
+questions once the arena is past eight blocks, and the new mem fixture reads
+6,576 of them where it read 42,692.
+
+**Declined.**
+
+- Reading the verdict off a sample, one value in nine at the first level of
+  the answer wide enough. It took a further 5 to 9% off kq on a 1.9 MB
+  document and nothing off the small one, where the answer is close enough to
+  half that no sample settles it. The walk stops at 2 MB, so its share falls
+  as documents grow.
+- Keeping an answer past a quarter of the growth, where the rule is half. It
+  took kq's path query to 12,211,433, and no golden moved. A call whose answer
+  is a third of what it allocated would then keep the other two thirds, and
+  nothing in the corpus measures that program.
+- The same skip in `k_slots_survive`, which moved nothing.

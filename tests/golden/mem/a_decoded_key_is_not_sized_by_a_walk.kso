@@ -1,0 +1,30 @@
+# A cohort's answer is sized before it is copied out. The keys of a decoded
+# document lie in the token store, which holds one copy of each short word and
+# which no rewind reaches, so there is nothing in one to size (kanso#2618).
+# The arena is past eight blocks when the document is decoded, where
+# `chain_finds` counts each question the walk asks about where a value lies.
+# Sizing the keys asks one more question for each, and moves no other counter.
+import "std/json"
+import "std/list"
+import "std/text"
+
+fn row i
+  "row {i}, and enough text that a hundred thousand of them fill ten blocks"
+
+fn made n f
+  list/to_list (list/map (list/take list/naturals n) f)
+
+fn pair n
+  "\{\"left\":{n},\"right\":{n + 1}}"
+
+fn counted _:json/parse_failure
+  0
+
+fn counted doc
+  length doc
+
+pub play =
+  rows = made 100000 row
+  pairs = text/join (made 10000 pair) ","
+  read = counted (json/decode "[{pairs}]")
+  print "{read} pairs beside {length rows} rows"
