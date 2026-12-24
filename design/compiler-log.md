@@ -1680,3 +1680,17 @@ questions once the arena is past eight blocks, and the new mem fixture reads
   is a third of what it allocated would then keep the other two thirds, and
   nothing in the corpus measures that program.
 - The same skip in `k_slots_survive`, which moved nothing.
+
+**What CI measured.** `oneshot` 9,685,423 to 8,731,122, `livebench`
+922,391,420 to 921,437,301, runbench 1,030,566,318 to 1,029,489,729, and
+2,941,168,988 to 2,939,901,646 on its dev build.
+
+A string that is not in the store pays for the question. `work_widebench` goes
+to 27,951,889 from 27,759,422, `work_deepbench` to 188,492,389,
+`work_pendbench` to 144,282,329, `work_digestbench` to 2,596,252,
+`work_jsonbench` to 547,290,707, `work_readbench` to 4,433,892,
+`work_scanbench` to 124,127, `work_basket` to 17,521,260 and
+`work_escapebench` to 40,160,040. Every binary's `text` grows 496 bytes, to
+5,557,359 over the fourteen. The runtime is a little longer to compile, so
+`codegen_instructions_dev` is 80,676,232 and `codegen_instructions_release` is
+280,460,986. In the tab `browser_run_instructions` is 95,199,906.
