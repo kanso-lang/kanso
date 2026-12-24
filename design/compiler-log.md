@@ -996,8 +996,9 @@ line here because the trend gate asks for one.
   The loop runs the same number of passes. Why its stages copy more has not
   been isolated.
 - `scan_evac_allocs` is 63 and `scan_evac_bytes` 9,744, from 37 and 8,912.
-  They arrived with the same work, and `run_cohort_frees` went from 13 to 16
-  over the three steps before it.
+  They arrived with the same work, as did the rise in `run_evac_allocs` to
+  2,246, from 2,220. `run_cohort_frees` went from 13 to 16 over the three
+  steps before it.
 - `an_evaluator_carrying_any_value_round_its_cycle_rewinds_sh_str` is
   1,367,616, from 1,279,776, because the fixture now asks for its bytes from
   a string. Its `sh_buf` went from 91,456 to nothing, and it allocates less
