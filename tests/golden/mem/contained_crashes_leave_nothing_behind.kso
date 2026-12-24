@@ -1,0 +1,48 @@
+import "std/bits"
+import "std/fiber"
+import "std/list"
+
+# Four hundred crashes, each with a list built and a binding still waiting to
+# be read when the work dies. What a dead frame held is freed by the beat the
+# work ran in: no cell and no buffer is live at the end, and the peaks are
+# those of a few crashes.
+pub fn opaque v
+  v
+
+fn upto 0 acc
+  acc
+
+fn upto n acc
+  upto (n - 1) (push acc n)
+
+fn work n
+  rows = list/to_list (list/map (upto 50 []) (i -> "row {i} of {n}"))
+  told = summed 50 n
+  twice = summed 50 told
+  effect "{length rows} {picked (opaque 64) told twice}"
+
+fn summed 0 acc
+  acc
+
+fn summed n acc
+  summed (n - 1) (acc + n)
+
+fn picked 0 told twice
+  told + twice
+
+fn picked at _ _
+  bits/shl 1 at
+
+fn counted n _:fiber/crashed
+  turns (n - 1)
+
+fn counted n _
+  turns (n - 1)
+
+fn turns 0
+  print "done"
+
+fn turns n
+  fiber/contain (_ -> work n) .> (&counted n)
+
+pub play = turns (opaque 400)

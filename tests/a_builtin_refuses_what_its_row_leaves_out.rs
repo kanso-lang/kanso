@@ -106,6 +106,7 @@ fn route(name: &str) -> Option<(&'static str, &'static [&'static str], bool)> {
         "net_write" => ("connected (c -> net/write c {1})", &["c", "\"x\""], true),
         "net_secure" => ("connected (c -> net/secured c {1})", &["c", "\"h\""], true),
         "pool_make" => ("pool/make {0}", &["1"], true),
+        "contain" => ("fiber/contain {0}", &["(_ -> io/write \"\")"], true),
         _ => return None,
     })
 }
@@ -170,7 +171,7 @@ fn program(name: &str, args: &[String]) -> String {
     };
     let connected = body.contains("connected");
     let modules: Vec<&str> =
-        ["base64", "bits", "io", "list", "math", "net", "os", "pool", "text", "time"]
+        ["base64", "bits", "fiber", "io", "list", "math", "net", "os", "pool", "text", "time"]
             .into_iter()
             .filter(|m| body.contains(&format!("{m}/")) || (*m == "net" && connected))
             .collect();

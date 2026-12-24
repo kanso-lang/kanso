@@ -98,9 +98,7 @@ static const char* k_article(const char* word) {
    parent; want encodes a type id, or -(tag+1) for a primitive. */
 KValue k_sub_ctor(long long type_id, long long want, KValue inner, const char* tyname, const char* parent) {
     if (k_sub_depth(inner, want) < 0) {
-        fprintf(stderr, "%serror[runtime]:%s `%s` wraps %s %s\n", k_c_err(), k_c_off(), tyname,
-                k_article(parent), parent);
-        k_died();
+        k_crash("`%s` wraps %s %s", tyname, k_article(parent), parent);
     }
     return k_sub_wrap(type_id, inner);
 }
@@ -118,9 +116,7 @@ KValue k_upcast(KValue v, long long want, const char* tyname) {
         if (want < 0 && k_want_prim(cur, want)) return cur;
         if (want >= 0 && cur.tag == K_REC
             && ((KRec*)(intptr_t)cur.payload)->type_id == want) return cur;
-        fprintf(stderr, "%serror[runtime]:%s `:%s` widens; this value is not %s %s\n",
-                k_c_err(), k_c_off(), tyname, k_article(tyname), tyname);
-        k_died();
+        k_crash("`:%s` widens; this value is not %s %s", tyname, k_article(tyname), tyname);
     }
 }
 

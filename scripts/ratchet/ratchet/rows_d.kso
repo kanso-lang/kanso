@@ -2173,4 +2173,46 @@ copied_compare = row
 
 rows_dq87 = list/concat rows_dq86 [lapped_read copied_compare]
 
-rows_d = list/concat rows_dq87 [itself]
+# A crash inside `fiber/contain` ends that work and nothing else, and leaves
+# nothing of it behind (kanso#2581).
+kept_cells = row
+  "a contained crash keeping its pending bindings"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_crash_that_leaves_its_cells_behind")
+  release
+
+unfinished = row
+  "a contained answer handed on unfinished"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_contained_answer_left_unfinished")
+  release
+
+uncaught_fiber = row
+  "a crash in a fiber contained work started"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_group_steps_without_its_catch")
+  release
+
+# A partial a pipe feeds waits for the answer.
+eager_partial = row
+  "a piped partial handed the effect itself"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_partial_handed_the_effect_itself")
+  release
+
+rows_dq88 = list/concat rows_dq87 [
+  kept_cells
+  unfinished
+  uncaught_fiber
+  eager_partial
+]
+
+rows_d = list/concat rows_dq88 [itself]

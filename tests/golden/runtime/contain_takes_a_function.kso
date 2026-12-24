@@ -1,0 +1,16 @@
+import "std/fiber"
+
+pub fn opaque v
+  held = push [] v
+  return "" if length held < 1
+  held[1]
+
+fn told c:fiber/crashed
+  print "crashed: {c.why}"
+
+fn told v
+  print "{v}"
+
+# What `fiber/contain` is handed is a function, so that nothing runs before the
+# watching starts. A value of another kind was worked out already.
+pub play = fiber/contain (opaque 7) .> told

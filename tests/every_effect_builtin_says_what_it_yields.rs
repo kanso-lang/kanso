@@ -96,6 +96,7 @@ fn the_reading_finds_every_effect_builtin() {
         [
             "accept",
             "args",
+            "contain",
             "dial",
             "env",
             "exists",

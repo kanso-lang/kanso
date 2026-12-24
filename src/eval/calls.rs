@@ -450,8 +450,7 @@ impl<'a> Interp<'a> {
             self.deep_now.set(saved);
             return Err(RuntimeError {
                 at,
-                message: "the program ran out of stack: recursion went deeper than the stack holds"
-                    .to_string(),
+                message: OUT_OF_STACK.to_string(),
                 span: Span::at(0, 0),
             });
         }

@@ -206,6 +206,9 @@ higher = [
   # Losing the wait asks each socket again every millisecond, which answers
   # the same bytes a little later, and this counter goes to nought.
   "sock_waits"
+  # A crash that contained work ended with. A program that crashes the same
+  # number of times and contains fewer of them has lost the catch.
+  "crashes_contained"
   "bytes_freed"
   "carry_dedup"
   # What stays unclassified, and why each one is not an oversight.

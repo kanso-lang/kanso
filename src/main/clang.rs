@@ -537,6 +537,7 @@ fn hot_source_of(runtime: &str) -> String {
         "void k_beat_push_deep(void);\n",
         "void k_beat_rewind_slow(KMark* m);\n",
         "__attribute__((noreturn, noinline)) void k_die(const char* msg);\n",
+        "__attribute__((noreturn, noinline, cold)) void k_broken(const char* how);\n",
         "extern long long k_seek_char;\n",
         "extern long k_seek_byte;\n",
         "extern long long k_stat_seek_resumes;\n",

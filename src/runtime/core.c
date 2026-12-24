@@ -83,6 +83,16 @@ __attribute__((noreturn)) static void k_ahead_exit(int code) {
 #define exit(c) k_ahead_exit(c)
 #endif
 
+/* Contained work (#2581, ruled 2026-12-24): where a crash inside it goes. A
+   step of the work sets one before it starts and takes it down when it ends;
+   `up` is the work around it. Null is a crash that ends the program, and so is
+   running out of stack or memory wherever it happens: those paths call
+   `exit` and never ask. */
+#ifndef __wasm__
+typedef struct KContain { jmp_buf out; struct KContain* up; } KContain;
+static KContain* k_containing = NULL;
+#endif
+
 #if defined(__aarch64__)
 #include <arm_neon.h>
 #elif defined(__x86_64__)
@@ -190,7 +200,37 @@ typedef struct KThunk {
 #define K_CELL_TENURED 4 /* reached under tenured storage, which no later walk
                             enters: kept until the beat ends */
 #define K_CELL_KEPT    8 /* copied into storage no beat owns: kept for good */
+#define K_CELL_LISTED 16 /* passed once by a walk of the born list, below */
+#define K_CELL_COUNTED 32 /* and what it holds counted */
 static void k_cell_hold(KThunk* t);
+
+/* The cells a step of contained work has made, while one is running. A frame
+   that dies never releases what it held, so the crash gives these to the
+   scheduler's beat, which frees the ones nothing reached (#2581). */
+static KThunk** k_born = NULL;
+static long long k_born_n = 0, k_born_cap = 0, k_born_from = -1;
+
+static __attribute__((noinline)) void k_born_note(KThunk* t) {
+    if (k_born_n == k_born_cap) {
+        /* a cell freed and made again is listed twice, and once is enough */
+        long long w = k_born_from;
+        for (long long i = w; i < k_born_n; i++) {
+            KThunk* b = k_born[i];
+            if (b->rc > 0 && !(b->held & K_CELL_LISTED)) {
+                b->held |= K_CELL_LISTED;
+                k_born[w++] = b;
+            }
+        }
+        for (long long i = k_born_from; i < w; i++) k_born[i]->held &= ~K_CELL_LISTED;
+        k_born_n = w;
+        if (2 * w >= k_born_cap) {
+            k_born_cap = k_born_cap ? 2 * k_born_cap : 256;
+            k_born = (KThunk**)realloc(k_born, sizeof(KThunk*) * (size_t)k_born_cap);
+            if (!k_born) { fputs("out of memory\n", stderr); exit(1); }
+        }
+    }
+    k_born[k_born_n++] = t;
+}
 
 static KThunk* k_thunk_free = 0;
 static long long k_stat_thunk_allocs = 0;
@@ -313,6 +353,7 @@ static KValue k_thunk_vnew(long long site, int argc, int pooled, va_list ap) {
     t->next_free = 0;
     t->pooled = pooled;
     t->held = 0;
+    if (__builtin_expect(k_born_from >= 0, 0) && !pooled) k_born_note(t);
     for (int i = 0; i < argc; i++) {
 #ifdef __wasm__
         /* The emitted IR passes each argument as a first-class `%KValue`,
@@ -372,7 +413,14 @@ KValue k_thunk_new_pooled(long long site, int argc, ...) {
    registers that error path needs before it can test anything, and pays for
    them on the path that never dies. */
 __attribute__((noreturn, noinline)) void k_die(const char* msg);
-__attribute__((noreturn, noinline)) void k_died(void);
+/* What a crash says, in printf's words: the message, and the place under it.
+   It ends the program, or the contained work it happened in. */
+__attribute__((noreturn, noinline, cold, format(printf, 1, 2))) static void k_crash(const char* fmt, ...);
+/* The runtime ran out of memory. Nothing contains that. */
+__attribute__((noreturn, noinline, cold)) static void k_out_of_memory(const char* doing);
+/* The runtime disagrees with itself, and nothing it says after is to be
+   trusted. Nothing contains that either. */
+__attribute__((noreturn, noinline, cold)) void k_broken(const char* how);
 extern const char* k_site;
 extern int k_site_id;
 /* The site last stamped. Compiled code stores an id, which the program's
@@ -403,7 +451,24 @@ enum { K_SITE_BLACKHOLE = -1, K_SITE_LET_GO = -2 };
 static int k_cell_check = 0;
 #define K_CELL_CHECKING (K_COUNTING && k_cell_check)
 
-KValue k_caf_blackhole(void) {
+/* The constants being built, innermost last, each by its ready flag. A
+   constant that dies half-built and is caught goes back to unbuilt, so what
+   reads it next builds it again and dies as it would have. */
+static char** k_caf_building = NULL;
+static long long k_caf_depth = 0, k_caf_room = 0;
+
+static __attribute__((noinline, cold)) void k_caf_abandon(long long depth) {
+    while (k_caf_depth > depth) *k_caf_building[--k_caf_depth] = 0;
+}
+
+KValue k_caf_begin(char* ready) {
+    if (k_caf_depth == k_caf_room) {
+        k_caf_room = k_caf_room ? 2 * k_caf_room : 8;
+        k_caf_building = (char**)realloc(k_caf_building, sizeof(char*) * (size_t)k_caf_room);
+        if (!k_caf_building) { fputs("out of memory\n", stderr); exit(1); }
+    }
+    k_caf_building[k_caf_depth++] = ready;
+    *ready = 1;
     KThunk* t = (KThunk*)malloc(sizeof(KThunk));
     if (!t) { fputs("out of memory\n", stderr); exit(1); }
     t->rc = 1;
@@ -544,7 +609,7 @@ static __attribute__((noinline)) KValue k_force_slow(KThunk* t) {
         t->forced = K_MEMO_NONE;
     }
     if (t->site == K_SITE_BLACKHOLE) { k_site = 0; k_site_id = 0; k_die("a lazy binding demands its own value"); }
-    if (K_CELL_CHECKING && t->site == K_SITE_LET_GO) { k_site = 0; k_site_id = 0; k_die("a lazy binding was read after its cell was freed"); }
+    if (K_CELL_CHECKING && t->site == K_SITE_LET_GO) k_broken("a lazy binding was read after its cell was freed");
     if (K_COUNTING && !t->pooled) k_stat_thunk_evals++;
     KValue answer = d_thunk_eval(t->site, t->args);
     /* The computation can answer with a cell of its own: a deferred binding
@@ -665,7 +730,7 @@ struct KDesc { long long dtag; KValue x; KValue y; };
    32 read_line, 33 modified, 34 dial, 35 net_read_bytes, 36 net_secure,
    37 pool_make, 38 pool_take, 39 pool_give, 40 random_bytes, 41 net_peer,
    42 a net_write the scheduler holds part done (x: the write, y: bytes gone),
-   43 exit */
+   43 exit, 44 contain (x: what is left of the contained work) */
 
 static KValue k_mklist(long long n, KValue* items);
 static KValue* k_buf(long long cap);
@@ -825,6 +890,10 @@ static long long k_stat_delete_marks = 0;
 /* A wait the scheduler made on the sockets its fibers were waiting for,
    rather than asking each again a millisecond later (#2405). */
 static long long k_stat_sock_waits = 0;
+/* Crashes that contained work ended with (#2581), counted by both engines. */
+static long long k_stat_crashes_contained = 0;
+/* `list/tie` calls now building (numbers.c), which a caught crash puts back. */
+static long long k_tie_depth = 0;
 /* Calls `std/base64` made on the runtime's two kernels: their presence.
    Printed only by a run that made one. */
 static long long k_stat_base64 = 0;
@@ -904,6 +973,8 @@ static void k_stats_dump(void) {
     fprintf(stderr, "spare_peak_bytes=%lld\n", k_stat_spare_peak);
     if (k_stat_delete_marks) fprintf(stderr, "delete_marks=%lld\n", k_stat_delete_marks);
     if (k_stat_sock_waits) fprintf(stderr, "sock_waits=%lld\n", k_stat_sock_waits);
+    if (k_stat_crashes_contained)
+        fprintf(stderr, "crashes_contained=%lld\n", k_stat_crashes_contained);
     if (k_stat_base64) fprintf(stderr, "base64_calls=%lld\n", k_stat_base64);
     if (k_stat_replace) fprintf(stderr, "replace_calls=%lld\n", k_stat_replace);
     if (k_ahead_ran) {
@@ -1644,7 +1715,7 @@ __attribute__((always_inline)) void k_beat_iter(void) {
     KMark* m = k_beat_top;
     if (K_COUNTING && m != ((k_beat_depth > 0 && k_beat_depth <= K_BEAT_MAX)
                             ? &k_beat_stack[k_beat_depth - 1] : &k_beat_none)) {
-        k_die("the cached beat top and the beat depth disagree");
+        k_broken("the cached beat top and the beat depth disagree");
     }
     k_beat_rewind(m);
 }
@@ -1762,7 +1833,7 @@ __attribute__((always_inline)) void k_beat_push(void) {
         m->left = k_arena_left;
         m->bytes = k_live_block_bytes;
         if (k_blocks && m->ptr + m->left != (char*)(k_blocks + 1) + k_blocks->cap) {
-            k_die("a beat mark and the arena disagree about the room that is left");
+            k_broken("a beat mark and the arena disagree about the room that is left");
         }
         k_carries[k_beat_depth].used_flag = 0;
         k_carries[k_beat_depth].skipped = 0;

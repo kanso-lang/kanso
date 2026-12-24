@@ -1,5 +1,5 @@
 #!/bin/sh
-# Compiled code stamps a death's place as an id in k_site_id, and k_died
+# Compiled code stamps a death's place as an id in k_site_id, and k_crash
 # reads it back through the program's k_site_name. This mutation has the
 # runtime read only k_site, the address a stamp used to store, so a death
 # behind an id stamp prints no `failed in` line. The runtime corpus goes red.
