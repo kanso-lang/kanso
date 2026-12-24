@@ -892,19 +892,34 @@ fn after_mutation list at acc r dir 0
   shell dir r.setup .> (s -> after_setup list at acc r dir s.status)
 
 fn after_mutation list at acc r dir _
-  cleaned dir .> (_ -> proving list (at + 1) (push acc (broke r)))
+  settled_row list at acc dir (broke r)
 
 fn after_setup list at acc r dir 0
   shell dir r.gate .> (g -> after_gate list at acc r dir g.status)
 
 fn after_setup list at acc r dir _
-  cleaned dir .> (_ -> proving list (at + 1) (push acc (unbuilt r)))
+  settled_row list at acc dir (unbuilt r)
 
 fn after_gate list at acc r dir 0
-  cleaned dir .> (_ -> proving list (at + 1) (push acc (blind r)))
+  settled_row list at acc dir (blind r)
 
 fn after_gate list at acc r dir _
-  cleaned dir .> (_ -> proving list (at + 1) (push acc (red r)))
+  settled_row list at acc dir (red r)
+
+# A row that proved nothing says so on stderr as soon as it is known, for the
+# same reason each row is announced: kanso#2617's third shard was cancelled at
+# six hours on row 107 of 110, and its log could not say whether any of the 106
+# before it was blind.
+fn settled_row list at acc dir f
+  cleaned dir
+    .> (_ -> aloud f f.ok)
+    .> (_ -> proving list (at + 1) (push acc f))
+
+fn aloud _ true
+  io/write ""
+
+fn aloud f false
+  io/write_err f.line
 
 fn cleaned dir
   os/run "git" ["worktree" "remove" "--force" dir] .> os/or_exit

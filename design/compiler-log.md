@@ -1650,13 +1650,18 @@ did so in four shards. kanso#2605 selected 160 rows. Each shard read its
 baseline in fourteen minutes, then proved forty rows at about 2.4 minutes a
 row, and the four took between 107 and 117 minutes, the last of them ending an
 hour and a half after the specs. kanso#2596 selected 269 rows and took a little
-over three hours. The branch this entry is on selected 441, and the first of
-its shards to finish took four hours and 48 minutes. A job ends at six.
+over three hours. The branch this entry is on selected 441. Its shards took
+between four hours and 48 minutes and five hours and 25, and the fourth was
+cancelled at the six a job is allowed, on row 107 of 110.
 
 The rows are most of that, so more shards shorten it nearly in proportion.
 There are twelve now, 37 rows each for a branch as wide as this one. A branch
 that selects fewer rows than there are shards leaves some of them nothing to
 do, and each of those costs a build of the compiler.
+
+The cancelled shard could not say whether any of its 106 finished rows was
+blind, because the report is written after the last one. A row that proves
+nothing now says so on stderr as soon as it is known.
 
 That run also found two rows that proved nothing. One mutation keeps every
 definition the prune would strike, and the spec for it asked whether

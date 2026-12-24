@@ -169,14 +169,10 @@ fn a_scope_that_names_no_row_is_refused() {
     );
 }
 
-/// The same `prove` over the same row, on a copy of the ratchet whose
-/// `work_gate` has been pointed at the python-free gate. That one constant is
-/// the whole edit: it makes a CHEAP gate host-bound, which is otherwise a
-/// property only the four callgrind gates have and only a runner can exercise.
-///
-/// Everything else is the shipped program, run end to end, and the baseline
-/// answers the gate here exactly as CI's runner answers a compile gate there.
-fn proved_under_a_host_bound_gate(key: &str) -> (Output, String) {
+/// The same `prove` over the same row, on a copy of the ratchet with one line
+/// of one file replaced. Everything else is the shipped program, run end to
+/// end.
+fn proved_with(key: &str, file: &str, real: &str, bent: &str) -> (Output, String) {
     let tree = std::env::temp_dir().join(format!("kanso-bound-{key}"));
     discarded(&tree);
     for stale in ["kanso-ratchet-base", "kanso-ratchet-1"] {
@@ -200,12 +196,11 @@ fn proved_under_a_host_bound_gate(key: &str) -> (Output, String) {
         let name = file.file_name().expect("a file name");
         std::fs::copy(&file, staged.join("ratchet").join(name)).expect("a ratchet file copies");
     }
-    let runner = staged.join("ratchet/ratchet.kso");
-    let program = std::fs::read_to_string(&runner).expect("the ratchet reads");
-    let real = "work_gate = \"sh scripts/gates/instructions.sh\"";
-    assert!(program.contains(real), "the work gate is still spelled the way this fixture edits");
-    let bent = program.replace(real, "work_gate = \"sh scripts/gates/python_free.sh\"");
-    std::fs::write(&runner, bent).expect("the staged ratchet writes");
+    let edited = staged.join("ratchet").join(file);
+    let program = std::fs::read_to_string(&edited).expect("the ratchet reads");
+    assert_eq!(program.matches(real).count(), 1, "{file} still spells `{real}` once");
+    let bent = program.replace(real, bent);
+    std::fs::write(&edited, bent).expect("the staged ratchet writes");
 
     let done = Command::new(env!("CARGO_BIN_EXE_kanso"))
         .arg("run")
@@ -227,7 +222,16 @@ fn proved_under_a_host_bound_gate(key: &str) -> (Output, String) {
 #[test]
 fn a_host_bound_row_is_proved_where_its_gate_is_green() {
     let _held = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-    let (done, said) = proved_under_a_host_bound_gate("green");
+    // Pointing `work_gate` at the python-free gate makes a CHEAP gate
+    // host-bound, which is otherwise a property only the four callgrind gates
+    // have and only a runner can exercise. The baseline answers it here
+    // exactly as CI's runner answers a compile gate there.
+    let (done, said) = proved_with(
+        "bound",
+        "ratchet.kso",
+        "work_gate = \"sh scripts/gates/instructions.sh\"",
+        "work_gate = \"sh scripts/gates/python_free.sh\"",
+    );
     // The baseline ran the gate and it was green, which is the whole question:
     // this run DID land on a host that can answer it.
     assert!(
@@ -253,4 +257,20 @@ fn a_host_bound_row_is_proved_where_its_gate_is_green() {
         "and it turns the gate it claims red:\n{said}"
     );
     assert!(done.status.success(), "a proved row is not a failure:\n{said}");
+}
+
+/// A row that proves nothing says so when it is found, on stderr, and not only
+/// in the report after the last row. kanso#2617's third shard was cancelled at
+/// six hours on row 107 of 110, and its log could not say whether any of the
+/// 106 before it was blind.
+#[test]
+fn a_blind_row_is_named_when_it_is_found() {
+    let _held = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let (done, said) = proved_with("blind", "rows_a.kso", "(gating \"python_free\")", "\"true\"");
+    assert!(!done.status.success(), "a gate that stays green proves nothing:\n{said}");
+    // The report goes to stdout, so the line on stderr is the early one.
+    let early = String::from_utf8_lossy(&done.stderr);
+    let named = early.find("  BLIND python-free").expect("stderr names the blind row");
+    let closed = early.find("ratchet: 1 rows proved nothing").expect("stderr closes the run");
+    assert!(named < closed, "the row is named before the run closes:\n{said}");
 }
