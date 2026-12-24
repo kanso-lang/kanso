@@ -1648,12 +1648,28 @@ A pull request proves the ratchet rows its files could have made blind, and it
 did so in four shards. kanso#2605 selected 160 rows. Each shard read its
 baseline in fourteen minutes, then proved forty rows at about 2.4 minutes a
 row, and the four took between 107 and 117 minutes, the last of them ending an
-hour and a half after the specs. The two pull requests behind it took longer.
+hour and a half after the specs. kanso#2596 selected 269 rows and took a little
+over three hours. The branch this entry is on selected 441, and the first of
+its shards to finish took four hours and 48 minutes. A job ends at six.
 
 The rows are most of that, so more shards shorten it nearly in proportion.
-There are twelve now, about fourteen rows each for a branch that wide. A
-branch that selects fewer rows than there are shards leaves some of them
-nothing to do, and each of those costs a build of the compiler.
+There are twelve now, 37 rows each for a branch as wide as this one. A branch
+that selects fewer rows than there are shards leaves some of them nothing to
+do, and each of those costs a build of the compiler.
+
+That run also found two rows that proved nothing. One mutation keeps every
+definition the prune would strike, and the spec for it asked whether
+std/text's `to_float` was in the module, which this branch no longer leaves
+there. `slice` is what a fused call leaves behind now. The spec walks the
+module from its roots and fails on any dispatcher it does not reach, so it no
+longer depends on which function that is.
+
+The other stops native from forcing a lazy value for an arm it compiled
+without. Its fixture showed which function a failure passed through, and went
+with the error channel. The forcing still matters. A lazy value that stops the
+program, handed to a function whose only reading arm is for a type nothing
+builds, stops the interpreter, and native without the forcing prints its
+answer and exits 0. The new fixture is that program.
 
 The count was written twice, in the matrix and on the run line, with a spec
 comparing the two. The run line now divides by `strategy.job-total`, as the

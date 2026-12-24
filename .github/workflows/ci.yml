@@ -1139,7 +1139,8 @@ jobs:
   # handful is proved in shards, every Nth row from K, the way the nightly
   # proves the whole table. By December a wide branch selected 160 rows, and
   # four shards took two hours over them: fourteen minutes of baseline, then
-  # forty rows at 2.4 minutes each. Twelve take about fourteen rows each.
+  # forty rows at 2.4 minutes each. kanso#2617 selected 441, and four shards
+  # came within about an hour of the six a job is allowed. So there are twelve.
   #
   # The matrix's list is the one place the count is written: the run line
   # divides by `strategy.job-total`, which is its length.
