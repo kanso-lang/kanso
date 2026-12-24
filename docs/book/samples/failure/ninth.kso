@@ -1,2 +1,0 @@
-flavors = ["matcha" "ube" "hojicha"]
-flavors[9]! .> (f -> print "ninth: {f}")

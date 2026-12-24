@@ -2056,7 +2056,7 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
             }
             MAP
         }
-        Expr::Index { base, index, strict, span } => {
+        Expr::Index { base, index, span } => {
             let b = eval_expr(ctx, base, env);
             let k = eval_expr(ctx, index, env);
             // What is indexed has to be a container, so an outcome among it
@@ -2066,16 +2066,9 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
             if b & NAMED != 0 {
                 note_named(ctx, INDEXED, *span, 0, b, b);
             }
-            // the sigil is the choice of channel (ruled 2026-09-16): a miss
-            // bubbles, so `xs[i]!` answers a box holding the element or the
-            // missing-index err, and the plain form answers the element or
-            // `none` for an arm to handle -- unless the `if`s around it prove
-            // the index in range, in which case the miss cannot happen and
-            // the read is its element
-            if *strict {
-                // and the miss is a failure, a box already (#2087)
-                return (b & FAIL) | (k & FAIL) | DESC | ERR;
-            }
+            // The read answers the element or `none` for an arm to handle,
+            // unless the `if`s around it prove the index in range, in which
+            // case the miss cannot happen and the read is its element.
             let proven = match base.as_ref() {
                 Expr::Ident(xs, _, _) => in_range(&ctx.facts, index, xs.as_str()),
                 // a literal list has a known length, and a literal index
@@ -2853,8 +2846,6 @@ fn desc_yield<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
         Expr::Ident(n, _, _) if base(n) == "read_line" => STR | DONE,
         Expr::Ident(n, _, _) if base(n) == "args" => LIST,
         Expr::Ident(n, _, _) if base(n) == "now" => INT,
-        // a strict index yields its element, forced on the way out
-        Expr::Index { strict: true, .. } => TOP & !FAIL & !THUNK,
         // an `if` yields whichever branch runs
         Expr::App { head, args, piped: false, .. }
             if matches!(head.as_ref(), Expr::Ident(n, _, _) if n == "if") && args.len() == 3 =>

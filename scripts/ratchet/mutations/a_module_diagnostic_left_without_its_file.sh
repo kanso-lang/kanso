@@ -9,7 +9,7 @@
 set -e
 helper='            d.file = Some(std::sync::Arc::clone(file));'
 [ "$(grep -cxF "$helper" src/check.rs)" -eq 1 ]
-[ "$(grep -cxF '                .about(file),' src/check.rs)" -eq 3 ]
+[ "$(grep -cxF '                .about(file),' src/check.rs)" -eq 2 ]
 [ "$(grep -cxF '                        .about(&b.file),' src/check/arms.rs)" -eq 1 ]
 [ "$(grep -cxF '                    .about(&decl.file),' src/check.rs)" -eq 1 ]
 [ "$(grep -cxF '                        .about(&decl.file),' src/check.rs)" -eq 1 ]

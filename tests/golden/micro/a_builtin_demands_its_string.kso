@@ -22,7 +22,10 @@ fn gathered acc at
 
 texts = gathered [] 1
 
-pub play = texts[1]! .> shown
+pub play = shown texts[1]
+
+fn shown none
+  print "nothing"
 
 fn shown t
   print "{text/to_int t} {length (text/split t "4")}"

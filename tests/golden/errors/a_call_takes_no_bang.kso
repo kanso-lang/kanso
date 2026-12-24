@@ -1,0 +1,7 @@
+# A name written with `!` is refused where it is called as it is where it is
+# declared, and `!=` pressed against a name is still the comparison.
+import "std/text"
+
+pub play =
+  n = 3
+  print "{n!=4}" .> (_ -> text/to_int! "7" .> print)

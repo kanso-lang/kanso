@@ -1,2 +1,2 @@
-failed: "seven" is not an integer
-back in the pool: seven
+failed: to_bytes takes byte values (0-255)
+back in the pool: 700

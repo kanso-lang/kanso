@@ -4,7 +4,6 @@ use num_bigint::BigInt;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Tok {
-    Bang,
     Ident(Name),
     Int(BigInt),
     Float(f64),
@@ -1212,10 +1211,6 @@ fn lex_line(content: &str, line: usize, col_offset: usize) -> Result<LexedLine, 
             ')' => Some(Tok::RParen),
             '[' => Some(Tok::LBracket),
             ']' => Some(Tok::RBracket),
-            // the strict-index sigil: xs[i]! errs where xs[i] returns none.
-            // Followed by `=` it is the comparison instead, the same way a
-            // bare `=` binds only when it does not head an `==`.
-            '!' if s.peek(1) != Some('=') => Some(Tok::Bang),
             '@' => Some(Tok::At),
             '{' => Some(Tok::LBrace),
             '}' => Some(Tok::RBrace),
@@ -1223,18 +1218,9 @@ fn lex_line(content: &str, line: usize, col_offset: usize) -> Result<LexedLine, 
             '.' => {
                 // a dot pressed tight against both neighbors reads a field
                 // (u.name); with air around it, it is the pipe
-                // `!` ends a value the way `]` and `)` do — it is the strict
-                // index asking for the element rather than the option — so a
-                // dot after it reads a field. Without it `xs[i]!.name` lexed
-                // as a pipe and `name` was applied to the element, which is
-                // an unknown name rather than a field read.
                 let tight_left = s.pos > 0
                     && s.chars.get(s.pos - 1).is_some_and(|p| {
-                        p.is_ascii_alphanumeric()
-                            || *p == '_'
-                            || *p == ')'
-                            || *p == ']'
-                            || *p == '!'
+                        p.is_ascii_alphanumeric() || *p == '_' || *p == ')' || *p == ']'
                     });
                 let tight_right =
                     s.chars.get(s.pos + 1).is_some_and(|n| n.is_ascii_lowercase() || *n == '_');
@@ -1281,6 +1267,17 @@ fn lex_line(content: &str, line: usize, col_offset: usize) -> Result<LexedLine, 
             s.pos += op.len();
             tokens.push((Tok::Op(op), span, s.span().col));
             continue;
+        }
+        // `xs[i]!` was a read that failed where the plain one answers `none`,
+        // and it went with the failures (#2570).
+        if c == '!' && matches!(tokens.last(), Some((Tok::RBracket, ..))) {
+            return Err(Diagnostic::new(
+                "syntax",
+                "an index takes no `!`: a read that finds nothing answers `none`, and an \
+                 arm takes it"
+                    .to_string(),
+                span,
+            ));
         }
         return Err(Diagnostic::new("syntax", format!("unexpected character `{c}`"), span));
     }
@@ -1399,6 +1396,22 @@ impl Scanner<'_> {
         Ok(Tok::Float(value))
     }
 
+    /// The word from `start`, refused for the `!` after it. The mark named a
+    /// function that failed where its plain twin answered `none`, and there
+    /// is no failure left for it to name (#2570).
+    #[cold]
+    fn banged_name(&self, start: usize) -> Diagnostic {
+        let word: String = self.chars[start..self.pos].iter().collect();
+        Diagnostic::new(
+            "naming",
+            format!(
+                "a name takes no `!`: `{word}` answers what went wrong as a value, and an \
+                 arm takes it"
+            ),
+            self.span(),
+        )
+    }
+
     fn lex_word(&mut self) -> Result<Tok, Diagnostic> {
         let start = self.pos;
         while self.pos < self.chars.len()
@@ -1416,10 +1429,11 @@ impl Scanner<'_> {
                 self.pos += 1;
             }
         }
-        // the naming sigils, one each, terminal only: `!` marks the strict
-        // variant (errs where the plain form is lenient), `?` a predicate
-        if self.chars.get(self.pos).is_some_and(|c| *c == '!' || *c == '?') {
-            self.pos += 1;
+        // the one naming sigil, terminal only: `?` marks a predicate
+        match self.peek(0) {
+            Some('?') => self.pos += 1,
+            Some('!') if self.peek(1) != Some('=') => return Err(self.banged_name(start)),
+            _ => {}
         }
         // A word is built from ascii characters by the loop above, so on a
         // line that is ascii throughout, `start` and `pos` are byte offsets
@@ -1610,8 +1624,6 @@ fn required_gap(prev: &Tok, next: &Tok) -> usize {
         (_, Tok::Colon) => 0,
         // field access hugs both neighbors: u.age
         (_, Tok::Dot) | (Tok::Dot, _) => 0,
-        // the strict-index sigil hugs its bracket: xs[i]!
-        (Tok::RBracket, Tok::Bang) => 0,
         // the partial sigil hugs its name: &add 2
         (Tok::Op("&"), Tok::Ident(_)) => 0,
         // the as-pattern's sigil hugs both sides: r@(rect w h)
@@ -1756,7 +1768,6 @@ fn validate_spacing(lexed_line: &LexedLine, line: usize, diags: &mut Vec<Diagnos
                         | Tok::RParen
                         | Tok::RGroup
                         | Tok::RBracket
-                        | Tok::Bang
                 )
             );
         let infix_amp = amp && matches!(next, Tok::Ident(_)) && value_before;

@@ -241,6 +241,10 @@ jobs:
         run: |
           cargo build --release
           sh scripts/asan/sweep.sh
+      # The same runtime rewinding at every lap and overwriting what it frees,
+      # so a program too short to rewind on its own shows a value read late.
+      - name: the sweep, rewinding at every lap
+        run: sh scripts/asan/sweep.sh stress
 
   fingerprints:
     name: asset digests (every reference rewritten, site still runs)

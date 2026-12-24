@@ -121,11 +121,12 @@
 #
 #   insist   5,000 laps reading three slice! ranges   11,955,088  0.97%
 #
-# `insist` reads a year, a month and a word out of one line, each with
-# `slice!` handed straight to `to_int` or `utf8`, the spelling a program uses
-# for a range it has already bounded. Before the fix every read built the
-# slice and the box between the two steps. It adds 25 bytes to the peak, the
-# line it reads.
+# `insist` reads a year, a month and a word out of one line. It read each with
+# `slice!` handed straight to `to_int` or `utf8`, and before the fix every
+# read built the slice and the box between the two steps. `!` went on
+# 2026-12-23 (#2570), and it reads the same ranges with `text/slice` and an
+# arm for a range past the end. It adds 25 bytes to the peak, the line it
+# reads.
 #
 # Three more joined on 2026-10-25, from #2089's first, second and fourth
 # items, measured on main at kanso#2092 before their fixes and shared of the
@@ -601,8 +602,7 @@ fn shaped raw doc a
   pend/total pend_cards .> (b -> insisted raw doc a b)
 
 fn insisted raw doc a b
-  told = (c -> io/write "runbench {tally raw doc a (b + c)}\n")
-  insist/total insist_laps .> told
+  io/write "runbench {tally raw doc a (b + insist/total insist_laps)}\n"
 
 pub fn run raw
   on = (doc -> deep/total deep_trials .> (a -> forked_then raw doc a))

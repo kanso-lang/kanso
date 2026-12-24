@@ -1,6 +1,5 @@
 /* What both slow paths answer for text that is not a number: none, the
-   expected outcome a caller handles (#2087). `to_int!` in std/text
-   says why, in the words these paths used to. */
+   expected outcome a caller handles (#2087). */
 static KValue k_not_a_number(void) { return k_none(); }
 
 /* Everything past the bare digit loop: libc's strtoll and the two refusals.

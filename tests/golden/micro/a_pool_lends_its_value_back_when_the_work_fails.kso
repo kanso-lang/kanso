@@ -5,7 +5,7 @@ import "std/text"
 # still rises with its reason. The work here fails inside std/text, so this
 # sample may rescue it and then show the value is back in the pool.
 fn counted c
-  text/to_int! c
+  text/to_bytes [c]
 
 fn after p
   pool/take p .> (c -> print "back in the pool: {c}")
@@ -13,4 +13,4 @@ fn after p
 fn lent p
   pool/with p counted .? (u -> print "failed: {u.reason}") .> (_ -> after p)
 
-pub play = pool/make 1 .> (p -> pool/give p "seven" .> (_ -> lent p))
+pub play = pool/make 1 .> (p -> pool/give p 700 .> (_ -> lent p))

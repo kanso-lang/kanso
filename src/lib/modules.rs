@@ -214,13 +214,8 @@ thread_local! {
 /// interpolation's `to_string`, and the arm a tie dispatches to.
 const COMPILER_ROOTS: [&str; 5] = ["fold", "bump", "file_under", "to_string", "tie"];
 
-/// Groups the compiler calls beside a shipped one the program does spell,
-/// so they are reached with it: `slice! s from to .> utf8` asks std/text's
-/// `past?` (src/flat.rs).
-const IMPLIED_ROOTS: [(&str, &[&str]); 1] = [("slice!", &["past?"])];
-
 /// Adds every word `text` spells as code to `into`: a run of letters,
-/// digits and underscores, with and without a trailing `!` or `?`.
+/// digits and underscores, with and without a trailing `?`.
 ///
 /// A comment's words are left out, from a `#` to the end of its line, and so
 /// is the text of a string outside its `{...}` interpolations. Until #2434
@@ -266,7 +261,7 @@ fn reach_word(text: &str, start: usize, into: &mut crate::hash::Set<String>) -> 
     if !into.contains(&text[start..i]) {
         into.insert(text[start..i].to_string());
     }
-    if i < bytes.len() && (bytes[i] == b'!' || bytes[i] == b'?') {
+    if i < bytes.len() && bytes[i] == b'?' {
         if !into.contains(&text[start..=i]) {
             into.insert(text[start..=i].to_string());
         }
@@ -354,9 +349,7 @@ fn prune_shipped(
                 let from = here + (line.len() - rest.len());
                 let len = rest
                     .bytes()
-                    .position(|b| {
-                        !(b.is_ascii_alphanumeric() || b == b'_' || b == b'!' || b == b'?')
-                    })
+                    .position(|b| !(b.is_ascii_alphanumeric() || b == b'_' || b == b'?'))
                     .unwrap_or(rest.len());
                 let qualified = rest.as_bytes().get(len) == Some(&b'/');
                 (from, if qualified { from } else { from + len })
@@ -373,13 +366,6 @@ fn prune_shipped(
     let keep = |d: &Decl, mine: &mut crate::hash::Set<String>| {
         let source = &sources[d.file].1;
         reach_words(&source[d.start..d.end], mine);
-        if let Some((from, to)) = d.name {
-            for (name, implied) in IMPLIED_ROOTS {
-                if &source[from..to] == name {
-                    mine.extend(implied.iter().map(|n| n.to_string()));
-                }
-            }
-        }
     };
     let mut kept = vec![false; decls.len()];
     for (i, d) in decls.iter().enumerate() {

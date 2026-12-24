@@ -556,6 +556,7 @@ fn hot_source_of(runtime: &str) -> String {
         "#pragma clang diagnostic ignored \"-Wstatic-in-inline\"\n",
     ));
     for (start, end) in [
+        ("#ifdef KANSO_STRESS\n", "#endif\n"),
         ("typedef struct { long long tag; long long payload; } KValue;", "\n"),
         ("enum { K_INT, K_FLOAT, ", "\n"),
         ("typedef struct { char* data; int len; int cap; } KStr;", "\n"),

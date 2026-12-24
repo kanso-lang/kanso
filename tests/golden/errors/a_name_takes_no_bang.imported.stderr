@@ -1,0 +1,8 @@
+error[naming]: a name takes no `!`: `shout` answers what went wrong as a value, and an arm takes it
+  --> a_name_takes_no_bang.kso:4:9
+   4 | fn shout! x
+               ^
+error[naming]: a name takes no `!`: `shout` answers what went wrong as a value, and an arm takes it
+  --> a_name_takes_no_bang.kso:7:24
+   7 | pub play = print (shout! "hi")
+                              ^

@@ -934,29 +934,9 @@ oracle_unplaced = row
   (breaking "an_interpreted_failure_left_unplaced")
   release
 
-insisted_native = row
-  "an insisting form that names the library's line"
-  true
-  "cargo test --release --test golden runtime_corpus"
-  "specs (unit, golden, differential)"
-  (breaking "an_insisting_form_that_names_the_library")
-  release
-
-insisted_oracle = row
-  "an interpreted insisting form that names the library's line"
-  true
-  "cargo test --release --test golden runtime_corpus"
-  "specs (unit, golden, differential)"
-  (breaking "an_interpreted_insisting_form_that_names_the_library")
-  release
-
 failure_places = [death_unplaced oracle_unplaced]
 
-insisted_places = [insisted_native insisted_oracle]
-
-rows_dq16 = list/concat rows_dq15 failure_places
-
-rows_dq17 = list/concat rows_dq16 insisted_places
+rows_dq17 = list/concat rows_dq15 failure_places
 
 # A byte handed on beside the position it was read at bounds that position in
 # an arm that takes the byte as a byte, and the fact holds only when every
@@ -1593,8 +1573,8 @@ pair_leaves = row
 rows_dq52 = list/concat rows_dq51 [pair_leaves]
 
 # The tab's bcmp answers equality alone, from a body of its own (2026-10-24).
-# The mutation makes it the ordering compare again, and the browser compile row
-# reads heavier.
+# The mutation gives it the ordering compare and has memcmp call it, as the
+# compiler once did, and the browser compile row reads heavier.
 equal_bcmp = row
   "a bcmp that orders its bytes"
   true
@@ -2030,4 +2010,25 @@ handed_along = row
 
 rows_dq79 = list/concat rows_dq78 [roomless read_below lifted_past handed_along]
 
-rows_d = list/concat rows_dq79 [itself]
+# The sanitizer sweep's second pass rewinds at every lap and overwrites what
+# it frees, so a short program shows a value read past its rewind.
+lapped_read = row
+  "a freed value read back by a program too short to rewind"
+  true
+  "sh scripts/asan/sweep.sh stress"
+  "sanitizer sweep (the corpus under AddressSanitizer)"
+  (breaking "a_lap_only_the_stress_pass_rewinds")
+  release
+
+# The tab's compare is called rather than copied into its callers.
+copied_compare = row
+  "the tab's compare copied into its callers"
+  true
+  (gating "browser_cost")
+  "cost goldens (deterministic ratchet, no clocks)"
+  (breaking "a_compare_copied_into_its_callers")
+  release
+
+rows_dq80 = list/concat rows_dq79 [lapped_read copied_compare]
+
+rows_d = list/concat rows_dq80 [itself]

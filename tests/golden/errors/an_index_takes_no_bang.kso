@@ -1,0 +1,6 @@
+# `xs[i]!` was the read that failed where `xs[i]` answers `none`. It went with
+# the failures (#2570): a read that finds nothing answers `none`, and an arm
+# takes it.
+pub play =
+  xs = [1 2]
+  print "{xs[2]!}"

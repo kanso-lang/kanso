@@ -21,7 +21,7 @@ fn plus x
 fn twice x
   plus x
 
-pub fn run xs
-  step xs[1]!
+pub fn run n
+  step (effect n)
 
-pub play = print (run [7]) .> (_ -> print (twice (effect 5)))
+pub play = print (run 7) .> (_ -> print (twice (effect 5)))

@@ -20,122 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-26 — std/net/http names 206 and 416
-
-senro#153 answers Range requests for stored files, so a player can seek in a
-sound, and its golden showed `HTTP/1.1 206 ` and `HTTP/1.1 416 ` with no
-reason, because `reason_of` in `lib/net/http` had no arm for either code.
-HTTP allows an empty reason, so browsers read those lines; they now say
-"Partial Content" and "Range Not Satisfiable".
-`tests/golden/micro/a_partial_answer_names_its_status` pins 200, 206 and 416
-on both engines; before the change it read `"206 "` and `"416 "`.
-
-The phrases were 24 arms of `reason_of`, and two more arms raised
-compile_instructions by 314 and entry and library by 120 each, by layout,
-since neither corpus imports `std/net/http` and `lib/` is compiled into the
-binary. As one map, `reasons`, read by a single `reason_of`,
-compile_instructions is back where main has it, and the other two rise by
-layout: entry_instructions 120,154,854 -> 120,154,980 and
-library_instructions 64,189,624 -> 64,189,750, as CI measured. The
-floor is lowered by that cost under #2280, as it was for `os/random_bytes`
-and `net/peer`, senro's earlier prerequisites.
-
-## 2026-11-26 — senro 0.5.7: package stylesheets, and files in a bucket
-
-Two more gaps a music app would meet, and the site's guides moved to 0.5.7.
-
-- senro#156 (0.5.6). An app's stylesheets live in `stylesheets/` and may
-  import a package's by name, `@import "bootstrap/dist/css/bootstrap.min.css";`.
-  `senro js install` vendors the file with its source map, fonts and images,
-  and the map's `stylesheets` holds where it came from; senro rewrites the
-  import to the vendored copy as it serves the stylesheet. The pantry's
-  chart takes chartist's stylesheet this way. The JavaScript guide covers it.
-- senro#157 (0.5.7). `SENRO_STORAGE=s3://<bucket>` keeps uploads in an
-  S3-compatible store such as Cloudflare R2: an upload is a presigned PUT,
-  and a download a redirect to a presigned GET, so the store sends the bytes
-  and answers a `Range`. senro's new `objects` module signs with AWS's
-  Signature Version 4. It reproduces AWS's published example and agreed
-  with botocore on 220,000 random cases; `spec/buckets/kept` runs against
-  moto's S3 server, which senro's CI now installs. The uploads guide covers
-  it.
-
-## 2026-11-27 — a derived import into a hako names the hako
-
-The first app built on a released senro, shirabe, failed to check:
-`album.derived.kso:1` held an import of
-`../../../root/.hako/kanso-lang/senro@<sha>/models`, 93 columns, and the
-formatter refused it. A derivation writes its arm's imports
-from its own module, and `reread` rewrote each relative one as a path from
-the module the arm joins. For senro fetched into `~/.hako` that path climbs
-out of the app and back down into the cache, and its length is however far
-apart the two are. senro's own specs import senro by relative path, so none
-of them reached the cache.
-
-`reread` now writes a path that lands in the hako cache by the hako's name,
-`kanso-lang/senro/models`, which is how the app itself imports it and which
-the lock resolves. `tests/hako.rs` gains
-`a_derived_import_into_a_hako_names_the_hako`: a locked hako in a cache far
-from the app writes an arm into the app that imports back into the hako.
-Before the change it was refused with "a line holds at most 80 characters —
-this one has 128"; now it prints `hello there`.
-
-The new branch moves two rows, as CI measured: entry_instructions
-120,154,980 -> 120,155,020 by layout, and browser_compile_instructions
-412,895,722 -> 412,896,104, since the compiler built for the tab carries
-the new code; the compile and library rows stand. A senro app
-installed as a hako could not compile without this, so the floor is lowered
-by that cost under #2280, as it was for kanso#2511.
-
-## 2026-11-27 — std/p256 verifies ES256 signatures
-
-kanso#2515 rules passkeys in, with the password as the fallback, and a
-server that accepts a passkey checks an ECDSA signature over P-256 with
-SHA-256 (ES256). kanso had SHA-256 and nothing for elliptic curves.
-`std/p256` adds `verified? x y message signature`: the key's two
-32-byte coordinates, the message and a DER signature, all byte lists.
-
-The module is kanso over `std/bits`: ten 26-bit limbs per number,
-Montgomery multiplication modulo p and modulo n with constants computed
-from the curve's published values, Jacobian points, Shamir's trick for
-u1 G + u2 Q, and an x comparison against r Z^2 that needs no inversion.
-It refuses a key off the curve, a coordinate of 32 bytes that is not
-below p, non-strict DER, and r or s outside 1..n-1.
-
-Harness first, as the verification rules ask. The first harness was a
-Python script over Python's `cryptography`; CI's python-free gate refused
-it, so scripts/p256_cases does the same in kanso, driving OpenSSL's command
-line: sixteen keys from `openssl ecparam`, signatures from `openssl dgst
--sign`, tamperings made by moving bytes, and the verdict from `openssl
-pkeyutl -verify`. 51,000 of its cases agreed with the library in every
-verdict, 22,358 accepted and 28,642 refused; the Python
-harness had agreed on 52,000 more before it went.
-
-Both harnesses found disagreements, and each was the reference's. A
-coordinate written as x + p: OpenSSL reduces it and accepts the key, SEC 1
-2.3.4 makes a coordinate a field element below p, so the scripts refuse it
-as the library does. And a signature with a byte after its DER: `openssl
-dgst -verify` reads no more of the signature file than the key's longest
-signature, 72 bytes, so it judged the signature without the byte and
-accepted; `pkeyutl` reads the whole file and refuses it.
-
-tests/p256_agrees_with_openssl.rs runs a committed 240-case corpus with
-OpenSSL's verdicts natively and its first twelve on the interpreter.
-Watched red by comparing the point's y with r: every case read 0.
-lib/p256/p256_test.kso holds RFC 6979 A.2.5's two signatures, each checked
-against OpenSSL before it was written, and watched red the same way
-(three of ten failed).
-
-CI moved four rows. Three are compile rows, by layout, for a module more
-in the binary's table: compile_instructions 22,843,804 -> 22,843,810,
-entry_instructions 120,155,020 -> 120,155,062, library_instructions
-64,189,750 -> 64,189,756. The fourth is browser_compile_instructions
-412,896,104 -> 412,896,154, since the compiler built for the tab carries
-the module's text too. Passkeys are ruled in kanso#2515, so the floor is
-lowered by what these cost, as it was for kanso#2514.
-
-Measured in this container, not CI: about 13 ms a verification at the
-release tier, 34 ms at the development tier, 1.4 s on the interpreter.
-
 ## 2026-11-27 — a job's install does not read Microsoft's archive
 
 A hosted runner lists Microsoft's package archive among its apt sources,
@@ -1241,6 +1125,61 @@ none of it move by what the longer file does to their layout:
 Compiling it takes `codegen_instructions_dev` to 85,881,766 and
 `codegen_instructions_release` to 319,855,635.
 
+## 2026-12-23 — no name takes a `!`
+
+The last three forms are gone, as #2570 asks: `xs[i]!`, `text/to_int!` and
+`text/slice!`. The ruling names every `!` in the library, and left open what
+becomes of one a program writes for itself. The committee's reading, on
+#2570: **a `!` ends no name.** It said that a function might end the program
+through the error channel, and with the channel going there is nothing for it
+to say. Leaving it legal as decoration would keep a convention nobody can
+check.
+
+The lexer refuses it in two places, and each refusal says what to write
+instead. After a name: "a name takes no `!`: `to_int` answers what went wrong
+as a value, and an arm takes it". After a subscript: "an index takes no `!`: a
+read that finds nothing answers `none`, and an arm takes it". `n!=4` is still
+a comparison. `errors/a_name_takes_no_bang`, `errors/an_index_takes_no_bang`
+and `errors/a_call_takes_no_bang` hold them.
+
+**What the compiler lost.** `xs[i]!` was an index with a flag, and the flag
+reached the parser, inference, the checker, the three engines and the runtime.
+`text/slice!` had a pass of its own from #1943, which took apart the slice and
+the box when the answer went straight into `to_int` or `utf8`. Its benchmark,
+`insist`, reads the same three ranges with `text/slice` and an arm for the
+range past the end. Built alone, 5,000 laps cost 8,881,862 instructions before
+and 5,066,935 now, against 349,884 for an empty program, so nothing replaces
+the pass. The emitter's own fusion of a conversion written directly over a
+slice is untouched.
+
+The fixtures that used a `!` as a handy failure use another. The ones about
+the form itself are deleted, and three ratchet mutations with them. A golden
+row the welfare script cannot find is named and exits 2, where it was a
+failure at the endpoint. The book's samples say in an arm what they insisted
+on before. The failure chapter keeps its shape until `err` goes, when it is
+rewritten.
+
+kanso-json had a `decode!` too. Its `decode` answers a `parse_failure` as
+`std/json`'s does (kanso-json#33), and v0.2.0 is the release that compiles
+here. kq, vse, senro and shirabe used none of this.
+
+A test file can name a library function bare and cannot name its type bare in
+an annotation, and a hako whose directory has a hyphen has no other spelling
+for it. A pattern that takes the type apart works, and that is what
+kanso-json's tests use. The gap is filed as #2592.
+
+**Rows.** `insist` is a plain loop now, where it was a chain of binds, and the
+run program allocates 45,003 fewer values. The loop's laps count as beats, so
+`run_beat_iters` is 619,802, and its slices are values rather than steps, so
+`run_sh_bytes` is 1,267,392 and `run_sh_rec` 10,866,784. `run_perm_peak_bytes`
+is 1,887,537, `run_survive_slots` 4,919 and `run_cohort_frees` 16.
+`run_sh_buf` is 96,484,096, which is 2,080 bytes more. Two more rows rose by less than a fifth of a percent, and nobody has isolated why:
+`browser_run_instructions` to 100,635,681 and `work_livebench` to
+938,430,521. The other rows CI measured fell, `runbench` by 5,319,337
+instructions and its machine code by 17,056 bytes. `emit_instructions` is
+5,791,027, which is 16,355 below where the entries of the same day after this
+one left it.
+
 ## 2026-12-23 — `base64/decode` answers bytes
 
 `base64/decode` read a string's bytes and then built a list with a boxed
@@ -1520,6 +1459,75 @@ and the programs' own rows move both ways: `work_basket` falls to 18,078,567,
 while `work_livebench` rises to 938,429,968 and `browser_run_instructions` from
 100,399,074 to 100,459,084. `codegen_instructions_release` reads 319,848,544,
 970 more than before.
+
+## 2026-12-23 — the sanitizer sweep rewinds at every lap
+
+A native loop holds its garbage until a quarter megabyte has gathered. Most
+programs in the corpora never rewind, and a value read after its storage went
+back usually still reads right. AddressSanitizer sees neither, because the
+arena's blocks stay allocated. kanso#2611 was a read of that kind.
+
+`KANSO_STRESS` builds the runtime with those waits at one byte and with every
+freed span overwritten. Nothing that ships defines it, and the object clang
+makes without it has the same instructions as before. `sweep.sh stress`, a
+second step of the sanitizer job, runs the memory and micro corpora on that
+runtime, under the sanitizer as well. The micro corpus had never been in the sweep.
+
+`micro/a_few_laps_of_a_parameter_handed_along` is #2611's loop stopped after
+five laps. With the mistake put back, an ordinary build still prints the right
+answer and the stress pass does not. The ratchet row `lapped_read` does that.
+
+The sweep had also stopped reading eight programs. #2591 gave seven benchmarks
+and the ratchet an import of `scripts/needed`, the sweep's staging directory
+did not hold it, and a program that would not build was reported as SKIP, which
+fails nothing. The scripts are staged now, and only a play file may be skipped.
+
+It passed one report by name, a sixteen-byte load past the end of a short
+string that stays inside its page. AddressSanitizer stops a program at its
+first report, so whatever that program did next went unread. The guard on that
+load now asks the sanitizer whether the bytes are readable, in a sanitized
+build only, and the sweep expects no report at all.
+
+## 2026-12-23 — the tab's compare is called, not copied
+
+The nightly ratchet found a blind row. `equal_bcmp` gives the tab's `bcmp` the
+same body as its `memcmp`, and used to turn the browser compile row red: the
+compiler kept one of the two bodies and made `memcmp` a call to it. It keeps
+`memcmp`'s now, so two equal bodies cost nothing and the mutation changed no
+count. Making `bcmp` trap changed none either, since the counted compile never
+calls it.
+
+Writing the call out by hand made the compile lighter, which pointed at the
+real cost. The link had been copying the whole compare into its callers. With
+`memcmp` marked `#[inline(never)]` they call it, `docs/kanso.wasm` goes from
+4,524,948 bytes to 4,405,936, and the compile executes 0.23% fewer
+instructions.
+
+`equal_bcmp`'s mutation now writes the call from `memcmp` to `bcmp` itself,
+and the compile reads 434,135,829. The new row `copied_compare` takes the
+attribute away.
+
+**Rows.** `browser_compile_instructions` goes from 433,542,570 to 432,546,704.
+
+## 2026-12-23 — an argument that may be an effect is not one thrown away
+
+A call whose every arm ignores a position is refused when it is handed an
+effect there, because the effect can never happen (#646). The check asked
+whether the argument might be an effect. A field filled from a list may be
+anything as far as inference knows, so `same q.x q.y` was refused with a number
+in `q.y` (kanso#2612). An argument that may be every kind of value is let
+through now. Asking for a set that holds nothing but an effect would have been
+too much: `os/read_file` answers an effect, and its set also carries the text
+or the record the effect hands over.
+
+`micro/a_value_that_may_be_an_effect_is_ignored` holds the program, and the
+ratchet row `maybe_effect` puts the old question back. Random programs found it
+the first time they were compiled as modules. The same text run as a play file
+was never refused, so the runs before that could not have shown it.
+
+Those module runs were the first of the random programs to be built with
+`--release` and for the browser: 3,200 functions and 6,400, each held to the
+interpreter's answer. This refusal is the only thing they turned up.
 
 ## 2026-12-23 — a host call reads its addresses unsigned
 

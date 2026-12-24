@@ -1,2 +1,0 @@
-prices = [30 10 20]
-prices[9]! .> (v -> print "ninth: {v}")

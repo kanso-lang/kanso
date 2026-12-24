@@ -1,2 +1,2 @@
-error[endpoint]: unhandled err reached the entry: ""one" is not an integer"
-  born in the entry at seq.kso:5
+error[endpoint]: unhandled err reached the entry: "one is not a whole number"
+  born in whole at seq.kso:7

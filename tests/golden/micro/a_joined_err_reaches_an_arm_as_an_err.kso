@@ -9,7 +9,7 @@ fn five _:string
   5
 
 fn shown z
-  bad = text/to_int! "{z} "
+  bad = text/to_bytes [(z + 300)]
   j = text/join ["{bad}" "{z}"] ","
   "{[(five j) (five "a")]}"
 

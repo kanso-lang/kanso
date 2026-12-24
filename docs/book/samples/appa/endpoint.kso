@@ -1,2 +1,3 @@
-steeps = []
-steeps[1]! .> (n -> print "{n}")
+import "std/text"
+
+text/to_bytes [7 300] .> (steeps -> print "{length steeps}")

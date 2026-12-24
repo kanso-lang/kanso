@@ -131,8 +131,8 @@ fn walk(e: &Expr, name: &str, arity: usize, disc: usize, ok: &mut bool) {
 }
 
 fn is_at_call(e: &Expr) -> bool {
-    // lenient indexing (`cs[p]`) is the byte-discriminator shape
-    matches!(e, Expr::Index { strict: false, .. })
+    // an index (`cs[p]`) is the byte-discriminator shape
+    matches!(e, Expr::Index { .. })
 }
 
 #[cfg(test)]

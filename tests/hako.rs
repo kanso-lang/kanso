@@ -175,7 +175,7 @@ fn install_resolves_the_highest_release_and_the_build_reads_the_cache() {
 }
 
 /// An import may name its qualifier, and a hako whose repository name carries
-/// a hyphen has to: `kanso-json/decode!` is not a name, so the only spelling a
+/// a hyphen has to: `kanso-json/decode` is not a name, so the only spelling a
 /// program can use is `import json "kanso-lang/kanso-json"`. The install scan
 /// read only lines beginning `import "`, so it answered "no hakos are
 /// imported" for exactly that program while the build asked for the hako

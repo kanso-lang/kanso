@@ -118380,3 +118380,119 @@ and the site's guides moved to 0.5.5.
   has no `visible?`, and otherwise senro counts the rows the policy shows.
   With the policy check broken in the spec, a visitor's count of likes rose
   from 2 to 3, eve's hidden one leaking. The models guide covers both.
+
+## 2026-11-26 — std/net/http names 206 and 416
+
+senro#153 answers Range requests for stored files, so a player can seek in a
+sound, and its golden showed `HTTP/1.1 206 ` and `HTTP/1.1 416 ` with no
+reason, because `reason_of` in `lib/net/http` had no arm for either code.
+HTTP allows an empty reason, so browsers read those lines; they now say
+"Partial Content" and "Range Not Satisfiable".
+`tests/golden/micro/a_partial_answer_names_its_status` pins 200, 206 and 416
+on both engines; before the change it read `"206 "` and `"416 "`.
+
+The phrases were 24 arms of `reason_of`, and two more arms raised
+compile_instructions by 314 and entry and library by 120 each, by layout,
+since neither corpus imports `std/net/http` and `lib/` is compiled into the
+binary. As one map, `reasons`, read by a single `reason_of`,
+compile_instructions is back where main has it, and the other two rise by
+layout: entry_instructions 120,154,854 -> 120,154,980 and
+library_instructions 64,189,624 -> 64,189,750, as CI measured. The
+floor is lowered by that cost under #2280, as it was for `os/random_bytes`
+and `net/peer`, senro's earlier prerequisites.
+
+## 2026-11-26 — senro 0.5.7: package stylesheets, and files in a bucket
+
+Two more gaps a music app would meet, and the site's guides moved to 0.5.7.
+
+- senro#156 (0.5.6). An app's stylesheets live in `stylesheets/` and may
+  import a package's by name, `@import "bootstrap/dist/css/bootstrap.min.css";`.
+  `senro js install` vendors the file with its source map, fonts and images,
+  and the map's `stylesheets` holds where it came from; senro rewrites the
+  import to the vendored copy as it serves the stylesheet. The pantry's
+  chart takes chartist's stylesheet this way. The JavaScript guide covers it.
+- senro#157 (0.5.7). `SENRO_STORAGE=s3://<bucket>` keeps uploads in an
+  S3-compatible store such as Cloudflare R2: an upload is a presigned PUT,
+  and a download a redirect to a presigned GET, so the store sends the bytes
+  and answers a `Range`. senro's new `objects` module signs with AWS's
+  Signature Version 4. It reproduces AWS's published example and agreed
+  with botocore on 220,000 random cases; `spec/buckets/kept` runs against
+  moto's S3 server, which senro's CI now installs. The uploads guide covers
+  it.
+
+## 2026-11-27 — a derived import into a hako names the hako
+
+The first app built on a released senro, shirabe, failed to check:
+`album.derived.kso:1` held an import of
+`../../../root/.hako/kanso-lang/senro@<sha>/models`, 93 columns, and the
+formatter refused it. A derivation writes its arm's imports
+from its own module, and `reread` rewrote each relative one as a path from
+the module the arm joins. For senro fetched into `~/.hako` that path climbs
+out of the app and back down into the cache, and its length is however far
+apart the two are. senro's own specs import senro by relative path, so none
+of them reached the cache.
+
+`reread` now writes a path that lands in the hako cache by the hako's name,
+`kanso-lang/senro/models`, which is how the app itself imports it and which
+the lock resolves. `tests/hako.rs` gains
+`a_derived_import_into_a_hako_names_the_hako`: a locked hako in a cache far
+from the app writes an arm into the app that imports back into the hako.
+Before the change it was refused with "a line holds at most 80 characters —
+this one has 128"; now it prints `hello there`.
+
+The new branch moves two rows, as CI measured: entry_instructions
+120,154,980 -> 120,155,020 by layout, and browser_compile_instructions
+412,895,722 -> 412,896,104, since the compiler built for the tab carries
+the new code; the compile and library rows stand. A senro app
+installed as a hako could not compile without this, so the floor is lowered
+by that cost under #2280, as it was for kanso#2511.
+
+## 2026-11-27 — std/p256 verifies ES256 signatures
+
+kanso#2515 rules passkeys in, with the password as the fallback, and a
+server that accepts a passkey checks an ECDSA signature over P-256 with
+SHA-256 (ES256). kanso had SHA-256 and nothing for elliptic curves.
+`std/p256` adds `verified? x y message signature`: the key's two
+32-byte coordinates, the message and a DER signature, all byte lists.
+
+The module is kanso over `std/bits`: ten 26-bit limbs per number,
+Montgomery multiplication modulo p and modulo n with constants computed
+from the curve's published values, Jacobian points, Shamir's trick for
+u1 G + u2 Q, and an x comparison against r Z^2 that needs no inversion.
+It refuses a key off the curve, a coordinate of 32 bytes that is not
+below p, non-strict DER, and r or s outside 1..n-1.
+
+Harness first, as the verification rules ask. The first harness was a
+Python script over Python's `cryptography`; CI's python-free gate refused
+it, so scripts/p256_cases does the same in kanso, driving OpenSSL's command
+line: sixteen keys from `openssl ecparam`, signatures from `openssl dgst
+-sign`, tamperings made by moving bytes, and the verdict from `openssl
+pkeyutl -verify`. 51,000 of its cases agreed with the library in every
+verdict, 22,358 accepted and 28,642 refused; the Python
+harness had agreed on 52,000 more before it went.
+
+Both harnesses found disagreements, and each was the reference's. A
+coordinate written as x + p: OpenSSL reduces it and accepts the key, SEC 1
+2.3.4 makes a coordinate a field element below p, so the scripts refuse it
+as the library does. And a signature with a byte after its DER: `openssl
+dgst -verify` reads no more of the signature file than the key's longest
+signature, 72 bytes, so it judged the signature without the byte and
+accepted; `pkeyutl` reads the whole file and refuses it.
+
+tests/p256_agrees_with_openssl.rs runs a committed 240-case corpus with
+OpenSSL's verdicts natively and its first twelve on the interpreter.
+Watched red by comparing the point's y with r: every case read 0.
+lib/p256/p256_test.kso holds RFC 6979 A.2.5's two signatures, each checked
+against OpenSSL before it was written, and watched red the same way
+(three of ten failed).
+
+CI moved four rows. Three are compile rows, by layout, for a module more
+in the binary's table: compile_instructions 22,843,804 -> 22,843,810,
+entry_instructions 120,155,020 -> 120,155,062, library_instructions
+64,189,750 -> 64,189,756. The fourth is browser_compile_instructions
+412,896,104 -> 412,896,154, since the compiler built for the tab carries
+the module's text too. Passkeys are ruled in kanso#2515, so the floor is
+lowered by what these cost, as it was for kanso#2514.
+
+Measured in this container, not CI: about 13 ms a verification at the
+release tier, 34 ms at the development tier, 1.4 s on the interpreter.

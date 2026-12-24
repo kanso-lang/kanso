@@ -10,6 +10,9 @@ fn check text
 fn chosen argv
   if (length argv == 0) "examples/trace_demo/VERSION" argv[1]
 
+fn describe none
+  "no major version"
+
 fn describe v
   "major version {v} detected"
 
@@ -27,7 +30,7 @@ fn dot_hunt cs i
 
 fn major_of text
   cs = text/chars text
-  dot_hunt cs 1 .> (dot -> text/to_int! (text/join (leading cs (dot - 1)) ""))
+  dot_hunt cs 1 .> (dot -> text/to_int (text/join (leading cs (dot - 1)) ""))
 
 # The dot was found inside `cs`, so the slice before it is never none; the arm
 # is there because the checker cannot see that.

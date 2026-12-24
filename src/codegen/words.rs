@@ -246,12 +246,12 @@ fn count_operand(line: &str, name: &str) -> usize {
         .count()
 }
 
-/// One read of a byte run: `x[p + k] == c` or `x[p] == c`, non-strict, with
+/// One read of a byte run: `x[p + k] == c` or `x[p] == c`, with
 /// `c` a byte literal and `k` a small literal. Answers `(x, p, k, c)`.
 fn byte_read(e: &Expr) -> Option<(&str, &str, i64, i64)> {
     use num_traits::ToPrimitive;
     let Expr::BinOp { op: "==", lhs, rhs, .. } = e else { return None };
-    let Expr::Index { base, index, strict: false, .. } = &**lhs else { return None };
+    let Expr::Index { base, index, .. } = &**lhs else { return None };
     let Expr::Ident(x, _, _) = &**base else { return None };
     let Expr::Int(c, _) = &**rhs else { return None };
     let c = c.to_i64().filter(|c| (0..=255).contains(c))?;

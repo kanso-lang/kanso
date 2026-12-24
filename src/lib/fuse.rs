@@ -346,12 +346,8 @@ fn try_fuse(
         ("fold", 3) => (args[1].clone(), args[2].clone()),
         ("tally", 1) => {
             let bump = helpers.get("bump")?;
-            let seen = Expr::Index {
-                base: Box::new(ident(&acc)),
-                index: Box::new(ident(&x)),
-                strict: false,
-                span,
-            };
+            let seen =
+                Expr::Index { base: Box::new(ident(&acc)), index: Box::new(ident(&x)), span };
             let bumped = call(ident(bump), vec![seen]);
             (
                 Expr::MapLit(Vec::new(), span),

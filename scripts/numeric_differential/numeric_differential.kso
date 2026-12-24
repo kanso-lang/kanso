@@ -172,14 +172,20 @@ fn more_chunks cases at acc false
   chunked cases (at + batch_size) (push acc taken)
 
 fn rounds_from given
-  asked_for given (length given == 0)
+  asked_for given[1]
 
-fn asked_for _ true
+fn asked_for none
   effect 200
 
-fn asked_for given false
-  return effect 200 if length given < 1
-  text/to_int! given[1]
+fn asked_for count
+  numbered (text/to_int count) count
+
+fn numbered none count
+  said = "rounds must be a number, got {count}\n"
+  io/write_err said .> (_ -> os/exit 2)
+
+fn numbered rounds _
+  effect rounds
 
 fn started rounds
   fixed = every_edge_case

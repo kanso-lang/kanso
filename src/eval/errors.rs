@@ -137,31 +137,6 @@ fn called_from(mut e: RuntimeError, frame: &Frame, span: Span) -> RuntimeError {
     e
 }
 
-/// Whether a call's head names an insisting form, a function spelled with
-/// `!` (ruled on #1975: such a form names its caller's line).
-fn insists(head: &Expr) -> bool {
-    matches!(head, Expr::Ident(name, _, _) if name.as_str().ends_with('!'))
-}
-
-/// A failure the package `hako` raised, pointed at `at` instead of the line
-/// inside that package that raised it. Who raised it does not change, so an
-/// arm asking that question hears the same answer.
-pub fn restamped(v: Value, at: &Rc<str>, hako: &Rc<str>) -> Value {
-    match v {
-        Value::ErrV(info) if info.hako.as_deref() == Some(&**hako) => {
-            Value::ErrV(Rc::new(ErrInfo {
-                reason: info.reason.clone(),
-                origin: Some(at.clone()),
-                hako: info.hako.clone(),
-                hops: info.hops.clone(),
-                cause: info.cause.clone(),
-                merged: info.merged,
-            }))
-        }
-        other => other,
-    }
-}
-
 pub fn err_value(reason: Value, raised: Raised) -> Value {
     Value::ErrV(Rc::new(ErrInfo {
         reason,

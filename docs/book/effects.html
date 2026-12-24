@@ -343,13 +343,13 @@ yield == none is false</code></pre>
   <div class="code-panel-title">welcome.kso</div>
   <pre><code><span class="k">import</span> <span class="s">"std/os"</span>
 
-<span class="k">fn</span> <span class="f">first</span> xs
-  xs[<span class="n">1</span>]!
+<span class="k">fn</span> <span class="f">greet</span> none
+  <span class="s">"irasshaimase"</span>
 
 <span class="k">fn</span> <span class="f">greet</span> name
   <span class="s">"irasshaimase, <span class="i">{name}</span>"</span>
 
-<span class="f">os/args</span> <span class="o">.&gt;</span> <span class="f">first</span> <span class="o">.&gt;</span> <span class="f">greet</span> <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
+<span class="f">os/args</span> <span class="o">.&gt;</span> (given <span class="o">-&gt;</span> <span class="f">greet</span> given[<span class="n">1</span>]) <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play welcome.kso -- clay</div>
     <pre><code>irasshaimase, clay</code></pre>
@@ -374,29 +374,26 @@ yield == none is false</code></pre>
 
 <h2>failure at the edge</h2>
 
-<p>run <code>welcome.kso</code> with no argument and the strict index inside <code>first</code> fails—at execution time, because that's when the argument list exists:</p>
+<p>run <code>welcome.kso</code> with no argument and there is no first one to read. the list exists only once the program is running, so the compiler cannot know how long it is, and it wants the arm for <code>none</code> written:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">welcome.kso, run bare</div>
   <pre><code><span class="k">import</span> <span class="s">"std/os"</span>
 
-<span class="k">fn</span> <span class="f">first</span> xs
-  xs[<span class="n">1</span>]!
+<span class="k">fn</span> <span class="f">greet</span> none
+  <span class="s">"irasshaimase"</span>
 
 <span class="k">fn</span> <span class="f">greet</span> name
   <span class="s">"irasshaimase, <span class="i">{name}</span>"</span>
 
-<span class="f">os/args</span> <span class="o">.&gt;</span> <span class="f">first</span> <span class="o">.&gt;</span> <span class="f">greet</span> <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
+<span class="f">os/args</span> <span class="o">.&gt;</span> (given <span class="o">-&gt;</span> <span class="f">greet</span> given[<span class="n">1</span>]) <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play welcome.kso</div>
-    <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the executor: "missing index 1"
-  born in first at welcome.kso:4</code></pre>
+    <pre><code>irasshaimase</code></pre>
   </div>
 </div>
 
-<p>read the wording against chapter 04. there the message ended "reached the entry," because the entry was where evaluation stopped. here it ends "reached the executor": evaluation finished long ago and handed back a perfectly healthy io, and the failure happened while the runtime was walking it. the err takes the same path, and the report still names where it was born. only the place it was reported has moved, one step later.</p>
-
-<p>a directory that can't be listed fails the same way, with no line to name because no line of the program bore it:</p>
+<p>a directory that can't be listed is a failure, and it has no line to name because no line of the program bore it:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">missing.kso</div>
@@ -409,7 +406,9 @@ yield == none is false</code></pre>
   </div>
 </div>
 
-<p>a file that isn't there is a different case. a failure born at the edge—the missing directory, the absent argument—arrives after evaluation is over, and like any failure it passes every continuation waiting downstream. an outcome the program can anticipate is a value instead, and an arm takes it:</p>
+<p>read the wording against chapter 04. there the message ended "reached the entry," because the entry was where evaluation stopped. here it ends "reached the executor": evaluation finished long ago and handed back a perfectly healthy io, and the failure happened while the runtime was walking it.</p>
+
+<p>a file that isn't there is a different case. a failure born at the edge arrives after evaluation is over, and like any failure it passes every continuation waiting downstream. an outcome the program can anticipate is a value instead, and an arm takes it:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">fallback.kso</div>

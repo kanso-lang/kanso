@@ -127,23 +127,6 @@ fn the_failure_test_asks_err_and_nothing_else() {
     );
 }
 
-const STRICT_INDEX: &str = "main =
-  xs = [1 2]
-  print \"{xs[1]!}\"
-";
-
-/// The strict index is a different call from the lenient one: it errs where
-/// the lenient form answers none, which is what lets a guarded lookup say so.
-#[test]
-fn the_strict_index_errs_instead_of_answering_none() {
-    let ir = ir_for(STRICT_INDEX);
-    assert!(
-        ir.contains("@k_index("),
-        "`xs[i]!` stopped emitting the erring index, so a miss would answer \
-         none where the author said it cannot happen"
-    );
-}
-
 const GUARD: &str = "main = print (pick 3)
 
 fn pick n

@@ -239,8 +239,6 @@ const DECLARES_CONTEXT_CALLS: &[&str] = &[
     "k_float",
     "k_force",
     "k_force_fast",
-    "k_index",
-    "k_index_fast",
     "k_int",
     "k_json_escaped",
     "k_none",

@@ -1,5 +1,0 @@
-import "std/text"
-
-word = text/trim " seven "
-
-text/to_int! word .> (n -> print "parsed {n}")

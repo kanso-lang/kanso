@@ -1370,28 +1370,6 @@ fn check_predicates(
                 .about(file),
             );
         }
-        // The other suffix, ruled in July and again on 2026-09-03: a `!` name's
-        // answer typeset must include an err type. A bang that cannot fail is a
-        // lie in the name — `foo[k]!` differs from `foo[k]` precisely by being
-        // able to fail, so a declaration wearing the mark and answering a plain
-        // value tells the reader the opposite of what it does.
-        //
-        // Fires on a provable lie only, the same conservatism the `?` direction
-        // takes: an empty set means inference learned nothing, and TOP (what a
-        // generic driver widens to) still holds ERR, so neither is accused.
-        if short.ends_with('!') && set != 0 && set & crate::infer::DESC == 0 {
-            diags.push(
-                Diagnostic::new(
-                    "naming",
-                    format!(
-                        "`{short}` wears a bang: a `!` function answers an effect, \
-                     the box a failure bubbles through"
-                    ),
-                    span,
-                )
-                .about(file),
-            );
-        }
     }
 }
 
@@ -2680,25 +2658,6 @@ fn decidable_failure_at(e: &Expr, diags: &mut Vec<Diagnostic>) {
             };
             diags.push(Diagnostic::new("value", named.to_string(), *span));
         }
-    }
-    if let Expr::App { head, args, .. } = e {
-        if let Expr::Ident(name, _, _) = head.as_ref() {
-            unparseable_conversion(name, args, diags);
-        }
-    }
-}
-
-/// `to_int!` given a literal that will not parse. The plain form answers
-/// none for it, an outcome rather than a failure (#2087).
-fn unparseable_conversion(name: &str, args: &[Expr], diags: &mut Vec<Diagnostic>) {
-    let bare = crate::ast::split_qual(name).map(|(_, s)| s).unwrap_or(name);
-    let Some(Expr::Str(parts, span)) = args.first() else { return };
-    let [TemplatePart::Lit(text)] = parts.as_slice() else { return };
-    // An int has no ceiling, so a literal past a word still parses.
-    let refuses = bare == "to_int!"
-        && (text.contains('_') || text.trim().parse::<num_bigint::BigInt>().is_err());
-    if refuses {
-        diags.push(Diagnostic::new("value", format!("{text:?} is not an integer"), *span));
     }
 }
 

@@ -150,7 +150,7 @@ sum 6 len 3 first 3</code></pre>
   </div>
 </div>
 
-<p>the plain subscript <em>asks</em>: a miss answers <code>none</code> rather than failing. and a <code>none</code> is loud—interpolate it and it prints as <code>&lt;none&gt;</code>, so a miss you forgot to plan for shows up in the output instead of passing as a plausible value. when the index must be there, add the sigil—<code>xs[i]!</code>—and the read answers an effect: a box holding the element, which <code>.&gt;</code> opens, and a miss is a failure that bubbles through the box to the endpoint (chapter 04 draws this line carefully). asking for the ninth element of a three-element list:</p>
+<p>a read past the end answers <code>none</code>, the value that stands for absence. it prints as <code>&lt;none&gt;</code>, so a miss you forgot to plan for shows up in the output. asking for the ninth element of a three-element list:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">at_miss.kso</div>
@@ -162,7 +162,7 @@ sum 6 len 3 first 3</code></pre>
   </div>
 </div>
 
-<p>so one operation has two spellings. <code>xs[i]!</code> says the element is there and hands you a box to open; plain <code>xs[i]</code> says it might not be and hands you the value, or <code>none</code>. which one you write is a claim about your data, and the compiler holds you to it.</p>
+<p>what a program does about the miss is written with an arm that names <code>none</code>, which chapter 04 covers. an operator or a function with no such arm does not take the read at all: <code>xs[9] + 1</code> does not compile until something has said what to do when nothing is there.</p>
 
 <h2>maps</h2>
 
@@ -180,16 +180,15 @@ all: [entry "clay" 47 entry "mai" 8 entry "sam" 30]</code></pre>
   </div>
 </div>
 
-<p>the entries came back <code>clay</code>, <code>mai</code>, <code>sam</code>—alphabetical, though <code>mai</code> was inserted last. a map's entries come back in key order, whatever order they went in. like a list, its lookup carries both spellings. the strict <code>ages["nobody"]!</code> promises the key exists, and a missing key is a failure bubbling from the box:</p>
+<p>the entries came back <code>clay</code>, <code>mai</code>, <code>sam</code>—alphabetical, though <code>mai</code> was inserted last. a map's entries come back in key order, whatever order they went in. a key that is not there reads as <code>none</code>, as a position past the end of a list does:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">map_miss.kso</div>
   <pre><code>ages <span class="o">=</span> { <span class="s">"clay"</span>:<span class="n">47</span> }
-ages[<span class="s">"nobody"</span>]! <span class="o">.&gt;</span> (age <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"<span class="i">{age}</span>"</span>)</code></pre>
+<span class="f">print</span> <span class="s">"<span class="i">{ages[</span>"</span>nobody<span class="s">"]}"</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run map_miss.kso</div>
-    <pre><code><span class="k">error[endpoint]</span>: unhandled err reached the entry: "missing index "nobody""
-  born in the entry at map_miss.kso:2</code></pre>
+    <pre><code>&lt;none&gt;</code></pre>
   </div>
 </div>
 
@@ -378,7 +377,7 @@ x <span class="o">=</span> <span class="n">2</span>
 
 <h2>what you can now do</h2>
 
-<p>you have the whole value vocabulary: exact ints with no ceiling, floats and the one-way widening that joins them, strings that interpolate any expression, lists and maps with strict lookup and a planned-for miss, records you construct positionally and take apart by destructuring, and structural equality that reaches all the way down. you have the two rules that govern names—rebind, but use each version; and never shadow a name already spoken for. with these you can model most of the data a real program touches, and you have met the failure rail—<code>err</code> and <code>none</code> riding to the endpoint—that chapter 04 makes the center of the story. next, chapter 03 turns the <code>type</code> you just met into the language's dispatch mechanism.</p>
+<p>you have the whole value vocabulary: exact ints with no ceiling, floats and the one-way widening that joins them, strings that interpolate any expression, lists and maps whose lookups answer <code>none</code> when nothing is there, records you construct positionally and take apart by destructuring, and structural equality that reaches all the way down. you have the two rules that govern names—rebind, but use each version; and never shadow a name already spoken for. with these you can model most of the data a real program touches, and you have met the failure rail—<code>err</code> and <code>none</code> riding to the endpoint—that chapter 04 makes the center of the story. next, chapter 03 turns the <code>type</code> you just met into the language's dispatch mechanism.</p>
 
 <h2>exercises</h2>
 <ol class="exercises">

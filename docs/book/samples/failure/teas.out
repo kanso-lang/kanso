@@ -1,1 +1,1 @@
-error[endpoint]: unhandled err reached the entry: [""one" is not an integer" ""two" is not an integer"]
+error[endpoint]: unhandled err reached the entry: ["one is not a whole number" "two is not a whole number"]

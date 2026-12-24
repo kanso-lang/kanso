@@ -1,9 +1,9 @@
 import "std/os"
 
-fn first xs
-  xs[1]!
+fn greet none
+  "irasshaimase"
 
 fn greet name
   "irasshaimase, {name}"
 
-os/args .> first .> greet .> print
+os/args .> (given -> greet given[1]) .> print

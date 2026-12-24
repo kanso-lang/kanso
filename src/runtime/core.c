@@ -36,6 +36,22 @@
 #else
 #define K_COUNTING 0
 #endif
+/* KANSO_STRESS is set by scripts/asan/sweep.sh and by nothing that ships. A
+   loop holds its garbage until a quarter megabyte has gathered, so most
+   programs never rewind at all, and what a rewind frees keeps its bytes until
+   something else is written there. A stress build rewinds wherever the
+   compiler said it may, and overwrites what it frees. */
+#ifdef KANSO_STRESS
+#define K_DRIFT_MIN ((size_t)1)
+#define K_DRIFT_WAIT(kc) K_DRIFT_MIN
+#define K_COHORT_MIN 1LL
+#define K_SCRUB(at, n) do { if (n) memset((at), 0xA5, (size_t)(n)); } while (0)
+#else
+#define K_DRIFT_MIN ((size_t)1 << 18)
+#define K_DRIFT_WAIT(kc) (2 * (kc)->last_copy > K_DRIFT_MIN ? 2 * (kc)->last_copy : K_DRIFT_MIN)
+#define K_COHORT_MIN (1LL << 19)
+#define K_SCRUB(at, n) ((void)0)
+#endif
 
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -1541,12 +1557,14 @@ void k_beat_rewind_slow(KMark* m) {
             b->host->cap += sizeof(KBlock) + b->cap;
             continue;
         }
+        K_SCRUB(b + 1, b->cap);
         k_live_block_bytes -= (long long)b->cap;
         b->next = k_spare;
         k_spare = b;
         if (K_COUNTING) k_spare_bytes += (long long)b->cap;
         if (K_COUNTING && k_spare_bytes > k_stat_spare_peak) k_stat_spare_peak = k_spare_bytes;
     }
+    K_SCRUB(m->ptr, m->left);
     k_arena = m->ptr;
     k_arena_left = m->left;
     /* Every address above the mark is free to be handed out again, so the
@@ -1617,6 +1635,7 @@ static inline void k_beat_rewind(KMark* m) {
            `k_seek_note` recorded which marks the string lies under. */
         if (m < k_seek_under)
             k_seek_str = NULL;
+        K_SCRUB(m->ptr, k_arena - m->ptr);
         k_arena = m->ptr;
         k_arena_left = m->left;
         return;

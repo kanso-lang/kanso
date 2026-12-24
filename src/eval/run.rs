@@ -22,9 +22,6 @@ impl<'a> Interp<'a> {
             Desc::Bind(..) | Desc::Rescue(..) | Desc::Annotate(..) => {
                 self.execute_chain(Rc::new(desc.clone()), executor)
             }
-            Desc::Insisted(inner, at, hako) => {
-                Ok(restamped(self.execute(inner, executor)?, at, hako))
-            }
             Desc::Join(_, _) => self.schedule(desc, executor),
             Desc::Sleep(ms) => {
                 executor.sleep(*ms);
@@ -633,21 +630,6 @@ impl<'a> Interp<'a> {
                     Ok(Step::Done(err_value(Value::Str(Text::from(reason)), Raised::default())))
                 }
             },
-            Desc::Insisted(inner, at, hako) => match self.step(inner, executor)? {
-                Step::Blocked(ms, cont) => {
-                    Ok(Step::Blocked(ms, Rc::new(Desc::Insisted(cont, at.clone(), hako.clone()))))
-                }
-                Step::Forked(members, rejoin) => {
-                    let (at, hako) = (at.clone(), hako.clone());
-                    Ok(Step::Forked(
-                        members,
-                        around(rejoin, move |done| {
-                            Rc::new(Desc::Insisted(done, at.clone(), hako.clone()))
-                        }),
-                    ))
-                }
-                Step::Done(v) => Ok(Step::Done(restamped(v, at, hako))),
-            },
             // leaf effects run to completion synchronously
             _ => Ok(Step::Done(self.execute(desc, executor)?)),
         }
@@ -685,10 +667,9 @@ fn waited_socket(work: &Rc<Desc>) -> Option<(i64, bool)> {
     let mut at = work;
     loop {
         match &**at {
-            Desc::Bind(inner, _)
-            | Desc::Rescue(inner, _, _)
-            | Desc::Annotate(inner, _, _)
-            | Desc::Insisted(inner, _, _) => at = inner,
+            Desc::Bind(inner, _) | Desc::Rescue(inner, _, _) | Desc::Annotate(inner, _, _) => {
+                at = inner
+            }
             Desc::Accept(handle) | Desc::Receive(handle) | Desc::ReceiveBytes(handle) => {
                 return Some((*handle, false))
             }
@@ -804,7 +785,6 @@ pub fn render_plan(desc: &Desc, out: &mut String, step: &dyn Fn(&Value) -> Optio
             render_plan(inner, out, step);
             out.push_str("  rescue <continuation>\n");
         }
-        Desc::Insisted(inner, ..) => render_plan(inner, out, step),
         Desc::Annotate(inner, ..) => {
             render_plan(inner, out, step);
             out.push_str("  annotate <continuation>\n");

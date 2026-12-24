@@ -1,0 +1,4 @@
+error[syntax]: an index takes no `!`: a read that finds nothing answers `none`, and an arm takes it
+  --> an_index_takes_no_bang.kso:6:16
+   6 |   print "{xs[2]!}"
+                      ^

@@ -146,8 +146,7 @@ pub enum Value {
     /// What a succeeded effect yields. `none` is absence and nothing else,
     /// so a print, a write or a sleep that finished answers this instead.
     Done,
-    /// A boxed failure: what `err` makes, a strict read's miss, a failed
-    /// effect. It passes every arm and every operator untouched until a
+    /// A boxed failure: what `err` makes, or a failed effect. It passes every arm and every operator untouched until a
     /// chain word opens its box or it reaches the endpoint.
     ErrV(Rc<ErrInfo>),
     /// An err taken out of its box by `rescue` or `annotate`'s callback. It
@@ -302,11 +301,6 @@ pub enum Desc {
     /// deferred, so it holds its answer from the moment it is built and
     /// running it hands the answer over.
     Settled(Value),
-    /// What an insisting form handed back, run where it was called: a
-    /// failure the form's own package raised is re-pointed at the caller's
-    /// line, the place an `!` names (ruled on #1975). The second field is
-    /// that line, the third the form's package.
-    Insisted(Rc<Desc>, Rc<str>, Rc<str>),
 }
 
 /// A read that found nothing answers `none`, the shape `env` already uses for
@@ -956,36 +950,6 @@ impl<'a> Interp<'a> {
         self.eval_body_in(decl, &decl.body, env, &self.frame_for(decl))
     }
 
-    /// What a direct call of an insisting form answered, pointed at the
-    /// caller's line: a failure now, or a box whose failure will be when it
-    /// runs. Every other call answers as it did.
-    #[inline(always)]
-    fn insisted(&self, head: &Expr, answer: Value, span: Span, frame: &Frame) -> Value {
-        // only an err or an effect that may yield one is pointed anywhere,
-        // and nearly every answer is a plain value
-        match matches!(answer, Value::ErrV(_) | Value::Desc(_)) {
-            true => self.insisted_failing(head, answer, span, frame),
-            false => answer,
-        }
-    }
-
-    #[cold]
-    #[inline(never)]
-    fn insisted_failing(&self, head: &Expr, answer: Value, span: Span, frame: &Frame) -> Value {
-        let Expr::Ident(name, _, _) = head else { return answer };
-        if !name.as_str().ends_with('!') {
-            return answer;
-        }
-        let Some(group) = self.fns.get(name.as_str()) else { return answer };
-        let Some(first) = group.first() else { return answer };
-        let Some(at) = origin_at(frame, span).at else { return answer };
-        let hako: Rc<str> = Rc::from(crate::provenance::package_of(&first.file));
-        match answer {
-            Value::Desc(d) => Value::Desc(Rc::new(Desc::Insisted(d, at, hako))),
-            other => restamped(other, &at, &hako),
-        }
-    }
-
     /// A body run whose final expression may hand back a tail call for the
     /// dispatcher's loop instead of recursing. Everything before the last
     /// statement evaluates exactly as eval_body_in does.
@@ -1138,10 +1102,6 @@ impl<'a> Interp<'a> {
             for arg in &args[1..] {
                 values.push(self.eval(arg, env, frame)?);
             }
-            if insists(head) {
-                let answer = self.call(callee, values, *span, frame)?;
-                return Ok(Flow::Done(self.insisted(head, answer, *span, frame)));
-            }
             return match (group_of(&callee), callee) {
                 (Some((_, group)), callee) if self.enters_library(frame, &group, args) => {
                     let answer = self
@@ -1170,12 +1130,6 @@ impl<'a> Interp<'a> {
         let mut values = Vec::with_capacity(args.len());
         for arg in args {
             values.push(self.eval(arg, env, frame)?);
-        }
-        // an insisting form is called rather than looped on, so what it
-        // answers can be pointed at this line on the way back
-        if insists(head) {
-            let answer = self.call(callee, values, *span, frame)?;
-            return Ok(Flow::Done(self.insisted(head, answer, *span, frame)));
         }
         match (group_of(&callee), callee) {
             (Some((_, group)), callee) if self.enters_library(frame, &group, args) => {
@@ -1554,20 +1508,10 @@ impl<'a> Interp<'a> {
                     }),
                 }
             }
-            Expr::Index { base, index, strict, span } => {
+            Expr::Index { base, index, span } => {
                 let container = self.force_thunk(self.eval(base, env, frame)?)?;
                 let key = self.force_thunk(self.eval(index, env, frame)?)?;
-                // the sigil is the choice of channel (ruled 2026-09-16): the
-                // read settles a box holding the element, or the miss, which
-                // is a failure and so a box already (#2087)
-                match index_value(container, key.clone(), *span)? {
-                    Value::NoneV if *strict => Ok(err_value(
-                        Value::Str(format!("missing index {}", render(self, &key, true)).into()),
-                        origin_at(frame, *span),
-                    )),
-                    found if *strict => Ok(Value::Desc(Rc::new(Desc::Settled(found)))),
-                    found => Ok(found),
-                }
+                index_value(container, key, *span)
             }
             // `&f a b` supplies without finishing: it never dispatches at the
             // count it was written with, or `&` would be unreachable whenever
@@ -1618,13 +1562,12 @@ impl<'a> Interp<'a> {
                     for arg in &args[1..] {
                         values.push(self.eval(arg, env, frame)?);
                     }
-                    let answer = self.call(callee, values, *span, frame).map_err(|e| match self
-                        .library_call(head, args)
-                    {
-                        true => called_from(e, frame, *span),
-                        false => e,
-                    })?;
-                    return Ok(self.insisted(head, answer, *span, frame));
+                    return self.call(callee, values, *span, frame).map_err(|e| {
+                        match self.library_call(head, args) {
+                            true => called_from(e, frame, *span),
+                            false => e,
+                        }
+                    });
                 }
                 let callee = self.eval(head, env, frame)?;
                 // `if` in VALUE position, the way `eval_tail` has always done it
@@ -1673,13 +1616,12 @@ impl<'a> Interp<'a> {
                         false => values.push(self.eval(arg, env, frame)?),
                     }
                 }
-                let answer = self.call(callee, values, *span, frame).map_err(|e| {
+                self.call(callee, values, *span, frame).map_err(|e| {
                     match self.library_call(head, args) {
                         true => called_from(e, frame, *span),
                         false => e,
                     }
-                })?;
-                Ok(self.insisted(head, answer, *span, frame))
+                })
             }
             Expr::Lambda { params, body, .. } => Ok(Value::Closure(Rc::new(ClosureData {
                 params: params.iter().map(|(n, _)| Name::new(n)).collect(),

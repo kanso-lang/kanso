@@ -1164,16 +1164,6 @@ KValue k_b_at(KValue container, KValue index) {
     return k_b_at_rest(container, index);
 }
 
-KValue k_index(KValue container, KValue key, const char* origin) {
-    KValue found = k_b_at(container, key);
-    if (found.tag == K_NONE) {
-        return k_err(k_concat(k_str("missing index "), k_render(key, 1)), origin);
-    }
-    /* `!` says demand, so the element is forced here rather than at each
-       builtin that later inspects it. */
-    return k_force(found);
-}
-
 /* A header allocated before the current beat mark survives the rewind that
    ends a step of a bind chain; storage allocated after it does not. Writing
    through an older header leaves a surviving list pointing at a buffer the
@@ -1647,8 +1637,18 @@ KValue k_b_length(KValue v) {
    and the vector loop never opened; one load and a mask over the bytes that
    are the string's answers the same question. The bytes past the end are
    loaded and then masked off, so nothing the answer depends on is read from
-   outside the string. */
+   outside the string.
+
+   AddressSanitizer counts such a load as a read past the end. Built under it
+   (scripts/asan/sweep.sh), this answers no when any of the sixteen bytes are
+   ones it guards, and the caller walks the tail a byte at a time. */
 static inline int k_tail_window(const unsigned char* p) {
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+    extern void* __asan_region_is_poisoned(void*, size_t);
+    if (__asan_region_is_poisoned((void*)p, 16)) return 0;
+#endif
+#endif
     return ((uintptr_t)p & 4095) <= 4096 - 16;
 }
 
