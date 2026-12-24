@@ -20,22 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-16 — the nightly's baseline is green, and its rows outgrew eight shards
-
-The first nightly after kanso#2556 found every gate green before any
-mutation, 35 of them on shard 1, for the first time since 2026-09-30. With
-rows proved at last, all eight shards were cancelled at their ninety-minute
-limit. Shard 1 spent about three minutes on setup and fourteen on the
-baseline, then proved 32 of its 67 rows in 73 minutes; the slowest shard
-proved 20. A row costs about 2.2 minutes on average and 3.7 on the slowest
-shard, and the table has grown from 244 rows when it was split to 536.
-
-The matrix now lists sixteen shards with a three-hour limit: about 34 rows a
-shard, near two hours at the slowest pace seen. `a_nightly_that_skips_a_shard`
-anchors on the matrix's text and moves with it. With it applied,
-`the_matrix_numbers_its_shards_one_through_its_length` failed; restored, the
-spec passed.
-
 ## 2026-12-22 — gavel: there is no error channel, and no `!`
 
 Ruled on #2570, over two sittings. Clay, 2026-12-15: "the more I think about
@@ -1682,3 +1666,11 @@ comparing the two. The run line now divides by `strategy.job-total`, as the
 nightly's does, and the spec holds the list to one through its length. It was
 seen red with a shard missing from the middle of the list, and with a number
 put back on the run line.
+
+## 2026-12-24 — CI measures on glibc 2.39-0ubuntu8.14, and no row moved
+
+Every golden that names its host refused to compare on kanso#2617. The jobs
+that count instructions install valgrind, which brings the archive's newest
+glibc with it, and that is now 8.14. CI measured all ten goldens there, 25 rows, and every row
+reads what it read on 8.13. The measured-on lines are the only change, and
+the floor stays where it was.

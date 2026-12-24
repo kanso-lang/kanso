@@ -118911,3 +118911,19 @@ The ratchet's cheap pass, which CI runs on every change, now lists the
 mutations directory and refuses a script no row's mutation names. With one of
 the new rows left out of its list it said `1 mutation scripts no row names`
 and named the script; with the row back it passed.
+
+## 2026-12-16 — the nightly's baseline is green, and its rows outgrew eight shards
+
+The first nightly after kanso#2556 found every gate green before any
+mutation, 35 of them on shard 1, for the first time since 2026-09-30. With
+rows proved at last, all eight shards were cancelled at their ninety-minute
+limit. Shard 1 spent about three minutes on setup and fourteen on the
+baseline, then proved 32 of its 67 rows in 73 minutes; the slowest shard
+proved 20. A row costs about 2.2 minutes on average and 3.7 on the slowest
+shard, and the table has grown from 244 rows when it was split to 536.
+
+The matrix now lists sixteen shards with a three-hour limit: about 34 rows a
+shard, near two hours at the slowest pace seen. `a_nightly_that_skips_a_shard`
+anchors on the matrix's text and moves with it. With it applied,
+`the_matrix_numbers_its_shards_one_through_its_length` failed; restored, the
+spec passed.
