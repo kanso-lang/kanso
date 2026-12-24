@@ -199,7 +199,7 @@ unbuilt_arm = row
 rows_b1u = list/concat rows_b1v [unbuilt_arm]
 
 # A cycle nothing reaches is not emitted. The mutation starts every definition
-# marked, and the spec's fused-call program defines std/text's to_float again.
+# marked, and the spec's fused-call program defines std/text's slice again.
 dead_cycle = row
   "a cycle nothing reaches emitted"
   true
