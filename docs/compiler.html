@@ -3590,7 +3590,7 @@ welfare                      77.37         82.09</code></pre>
 
 <p>Two things were checked and recorded without a change to the compiler. The wall's rule that two failures merge into one answer was removed on purpose on 2026-08-06, in kanso#783, the same day it was measured, with a sentence in the log saying why. An early return in <code>k_b_utf8_slice_raw</code> for a span outside its string was built and declined: runbench rose 0.07% and jsonbench 0.17%.</p>
 
-<p>A pull request that changed <code>src/runtime.c</code> waited hours for its ratchet job, which proves every mutation whose file the branch touched, 78 of them for that file alone. The job now runs in four parallel shards, each taking every fourth row, and the required check fails unless all four succeed. kanso#1676, which touched the runtime, finished its four shards in 22 to 33 minutes.</p>
+<p>A pull request that changed <code>src/runtime.c</code> waited hours for its ratchet job, which proves every mutation whose file the branch touched, 78 of them for that file alone. The job now runs in parallel shards, each taking every Nth row from its own start, and the required check fails unless all of them succeed. There were four at first, and kanso#1676, which touched the runtime, finished them in 22 to 33 minutes. By December a wide branch selected 160 rows and four shards took two hours, so there are twelve.</p>
 
 <h2 id="mapcolumns"><span class="sec-num">163</span>a map written from its columns</h2>
 

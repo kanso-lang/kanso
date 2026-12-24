@@ -20,25 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-15 — four mutations get their rows, and a script with no row is refused
-
-The weekly sweep found four scripts under `scripts/ratchet/mutations/` that no
-row named, so no run of the ratchet had ever applied them (#2558). Three came
-with "a pass-through helper is judged at each call" (bc1aaa050) and one with
-the concat licence for scalar literals (339d4200e), all on 2026-10-25.
-
-Each was watched red before its row was written: with the mutation applied
-and the compiler rebuilt, `micro_corpus_agrees_across_engines` failed on the
-fixture its comment names. `a_concat_of_strings_crosses_the_rewind` turned
-`a_list_concatenated_in_place_keeps_its_items` red natively. The three linear
-mutations each turned `an_inner_map_held_elsewhere_keeps_what_it_held` red
-natively. The unmutated tree passed the same gate.
-
-The ratchet's cheap pass, which CI runs on every change, now lists the
-mutations directory and refuses a script no row's mutation names. With one of
-the new rows left out of its list it said `1 mutation scripts no row names`
-and named the script; with the row back it passed.
-
 ## 2026-12-16 — the nightly's baseline is green, and its rows outgrew eight shards
 
 The first nightly after kanso#2556 found every gate green before any
@@ -1660,3 +1641,22 @@ carries which outcomes a value can be.
   85,848,749, a release build 280,451,028 where it ran 319,650,704, and
   runbench 1,030,566,318 where it ran 1,064,044,496. The tab compiles in
   415,483,276, from 431,566,053, and runs in 95,198,879, from 100,635,681.
+
+## 2026-12-24 — a wide branch proves its ratchet rows in twelve shards
+
+A pull request proves the ratchet rows its files could have made blind, and it
+did so in four shards. kanso#2605 selected 160 rows. Each shard read its
+baseline in fourteen minutes, then proved forty rows at about 2.4 minutes a
+row, and the four took between 107 and 117 minutes, the last of them ending an
+hour and a half after the specs. The two pull requests behind it took longer.
+
+The rows are most of that, so more shards shorten it nearly in proportion.
+There are twelve now, about fourteen rows each for a branch that wide. A
+branch that selects fewer rows than there are shards leaves some of them
+nothing to do, and each of those costs a build of the compiler.
+
+The count was written twice, in the matrix and on the run line, with a spec
+comparing the two. The run line now divides by `strategy.job-total`, as the
+nightly's does, and the spec holds the list to one through its length. It was
+seen red with a shard missing from the middle of the list, and with a number
+put back on the run line.

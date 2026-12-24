@@ -118892,3 +118892,22 @@ reads as a program's own code and may not name its builtins:
 sets `KANSO_STD` to its own checkout's lib/. In that second worktree the gate
 named both panels MISMATCH without the line and printed `all outputs
 verified` with it.
+
+## 2026-12-15 — four mutations get their rows, and a script with no row is refused
+
+The weekly sweep found four scripts under `scripts/ratchet/mutations/` that no
+row named, so no run of the ratchet had ever applied them (#2558). Three came
+with "a pass-through helper is judged at each call" (bc1aaa050) and one with
+the concat licence for scalar literals (339d4200e), all on 2026-10-25.
+
+Each was watched red before its row was written: with the mutation applied
+and the compiler rebuilt, `micro_corpus_agrees_across_engines` failed on the
+fixture its comment names. `a_concat_of_strings_crosses_the_rewind` turned
+`a_list_concatenated_in_place_keeps_its_items` red natively. The three linear
+mutations each turned `an_inner_map_held_elsewhere_keeps_what_it_held` red
+natively. The unmutated tree passed the same gate.
+
+The ratchet's cheap pass, which CI runs on every change, now lists the
+mutations directory and refuses a script no row's mutation names. With one of
+the new rows left out of its list it said `1 mutation scripts no row names`
+and named the script; with the row back it passed.

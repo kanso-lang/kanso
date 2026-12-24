@@ -10,9 +10,11 @@
 //! shard picks its rows can leave one out, or prove one twice while leaving
 //! another out, with the same green.
 //!
-//! This reads the matrix and the count off ci.yml, makes a branch that touches
-//! src/runtime.c in a worktree of HEAD, and asks the harness which rows each
-//! shard would prove, with `list`, which names them and stops.
+//! The count is the matrix's length: the run line divides by
+//! `strategy.job-total`. This reads the matrix off ci.yml, checks the run line
+//! takes its count from there, makes a branch that touches src/runtime.c in a
+//! worktree of HEAD, and asks the harness which rows each shard would prove,
+//! with `list`, which names them and stops.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -33,8 +35,8 @@ fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
 
-/// The shard numbers the matrix runs, and the count its run line divides by.
-fn matrix() -> (Vec<usize>, usize) {
+/// The shard numbers the matrix runs. The run line divides by their count.
+fn matrix() -> Vec<usize> {
     let line = CI
         .lines()
         .map(str::trim)
@@ -45,12 +47,10 @@ fn matrix() -> (Vec<usize>, usize) {
         .split(',')
         .map(|s| s.trim().parse().expect("a shard is a number"))
         .collect();
-    let run = CI
-        .lines()
-        .find_map(|l| l.split_once("ratchet -- touched origin/main shard ${{ matrix.shard }} "))
-        .expect("the run line proves `touched origin/main shard ${{ matrix.shard }} N`")
-        .1;
-    (shards, run.trim().parse().expect("N is a number"))
+    let run =
+        "ratchet -- touched origin/main shard ${{ matrix.shard }} ${{ strategy.job-total }}\n";
+    assert!(CI.contains(run), "the run line divides by the matrix's own count");
+    shards
 }
 
 /// A worktree of HEAD with one commit on it that adds a line to
@@ -142,14 +142,14 @@ fn discarded(tree: &Path) {
     let _ = std::fs::remove_dir_all(tree);
 }
 
+/// `strategy.job-total` is the list's length, so the list must be one
+/// through that length: `[1, 2, 4]` would run shard 4 of 3 and leave the
+/// rows shard 3 owns unproved.
 #[test]
-fn the_matrix_runs_every_shard_the_count_divides_into() {
-    let (shards, n) = matrix();
-    let every: Vec<usize> = (1..=n).collect();
-    assert_eq!(
-        shards, every,
-        "the matrix runs {shards:?} and the run line divides the rows by {n}"
-    );
+fn the_matrix_numbers_its_shards_one_through_its_length() {
+    let shards = matrix();
+    let every: Vec<usize> = (1..=shards.len()).collect();
+    assert_eq!(shards, every, "the matrix runs {shards:?}");
 }
 
 /// All three questions on one branch, because the worktree and its commit are
@@ -163,7 +163,7 @@ fn the_shards_of_a_runtime_branch_prove_its_rows_once() {
         "a runtime branch selects more than one row, so there is something to divide:\n{whole:?}"
     );
 
-    let (_, n) = matrix();
+    let n = matrix().len();
     let mut seen = BTreeSet::new();
     let mut twice = Vec::new();
     for k in 1..=n {
