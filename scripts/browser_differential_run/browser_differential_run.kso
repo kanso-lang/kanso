@@ -417,11 +417,14 @@ fn stem_of path
 
 # The shell starts where the harness was run from, which is the repo, so it
 # can name the toolchain absolutely before it changes directory. A path
-# written down here would be a path on one machine.
+# written down here would be a path on one machine. Its stdin is empty, as the
+# page's is: a program that reads to the end of a caller's open socket waits
+# for good.
 fn ran_in where verb name
   remembered = "here=$(pwd)"
   toolchain = "\"$here/target/release/kanso\""
-  shell "{remembered}; cd {where} && {pinned} {toolchain} {verb} {name}"
+  asked = "{pinned} {toolchain} {verb} {name} < /dev/null"
+  shell "{remembered}; cd {where} && {asked}"
 
 fn staged path
   here = dir_of path
