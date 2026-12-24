@@ -62,7 +62,7 @@ rows_b1j = list/concat rows_b1i [wide_char_cache ascii_four_blocks]
 
 rows_b1k = list/concat rows_b1j [slice_count_words]
 
-rows_b1l = list/concat rows_b1k [size_walk chain_drift thunk_set]
+rows_b1l = list/concat rows_b1k [size_walk size_keys chain_drift thunk_set]
 
 rows_b1m = list/concat rows_b1l [pop_deep str_words ryu_words rewritten_twice]
 

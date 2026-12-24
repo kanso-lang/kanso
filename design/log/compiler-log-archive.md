@@ -118927,3 +118927,40 @@ shard, near two hours at the slowest pace seen. `a_nightly_that_skips_a_shard`
 anchors on the matrix's text and moves with it. With it applied,
 `the_matrix_numbers_its_shards_one_through_its_length` failed; restored, the
 spec passed.
+
+## 2026-12-22 — gavel: there is no error channel, and no `!`
+
+Ruled on #2570, over two sittings. Clay, 2026-12-15: "the more I think about
+it the more there's not even really any sense in the concept of exceptions",
+and of `!`: "you wouldn't want to have your web server just literally stop".
+On 2026-12-22 he settled it.
+
+**The ruling.** A failure is an ordinary value in a flat union, and dispatch
+handles it, the way `xs[i]` answers `none` and `10 / 0` answers
+`divide_by_zero`. These go, from the checker, every engine and the runtime:
+
+- `err`, the box's failure half, and failures passing through calls,
+  operators and patterns;
+- `.?` (rescue), `.!` (annotate) and the foreign-only rescue licence;
+- `xs[i]!`, `m[k]!` and the nine `pub fn ...!` in lib/.
+
+`os/exit` becomes an ordinary effect. IO failures are named types in the
+return union. A stack overflow and running out of memory stay hard aborts,
+outside the type system. The core has no `Ok`/`Err` or `Some`/`None`; a
+library may define its own.
+
+**Declined, not to be proposed again:** implicit bubbling in any form,
+built-in result wrappers, an operator that forwards a union across calls
+(`foo x y` with a failure in both has no answer that is not invented),
+ranking overlapping unions by size, and algebraic effect handlers.
+
+**Supersedes** 2026-10-26 "an err is born boxed", 2026-09-15 "the box is
+explicit, an err is a value, and a bare err halts where it lands", the bang
+half of 2026-09-03 "failures are for the exceptional", and 2026-11-01 "a
+server rescues its handler's failure in library code". What #2570 owes is
+listed there.
+
+**A correction.** My comments on #2570 said `7 / 0` stops the program, and
+proposed `infinity` and `not_a_number` as its answers. Both engines print
+"division by zero" and go on, as the 2026-08-10 gavel has it. The proposal is
+withdrawn.

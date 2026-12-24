@@ -162,8 +162,11 @@ static size_t k_repair_size(KValue v, const void* p, KMark* m);
 /* `k_copy_size` returns zero for an immediate and for nothing else without
    looking at it, so a caller walking a container can skip the call entirely.
    deepbench folds over lists of ints, and the call it used to make per element
-   existed only to return zero. */
+   existed only to return zero. A string in the token store has nothing to size
+   either, since no rewind reaches it: a document's keys and short words were
+   58% of the calls that sized the one oneshot decodes (kanso#2618). */
 static inline int k_worth_sizing(KValue v) {
+    if (v.tag == K_STR) return !k_token_holds((const void*)(intptr_t)v.payload);
     return k_is_heap(v.tag) || v.tag == K_THUNK;
 }
 

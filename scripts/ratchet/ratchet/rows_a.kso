@@ -1023,6 +1023,17 @@ size_walk = row
   (breaking "a_sizing_walk_that_calls_on_every_immediate")
   benches
 
+# A decoded document's keys lie in the token store and have nothing in them to
+# size. The mutation sizes each one, and past eight arena blocks the mem fixture
+# a_decoded_key_is_not_sized_by_a_walk counts the questions.
+size_keys = row
+  "a sizing walk that asks about every key"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_sizing_walk_that_asks_about_every_key")
+  release
+
 chain_drift = row
   "a chain step that sizes its continuation every step"
   false
