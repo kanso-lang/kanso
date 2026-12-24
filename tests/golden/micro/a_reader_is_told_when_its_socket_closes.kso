@@ -6,20 +6,33 @@ import "std/time"
 # closed one had. The reader waits on its handle, which now names nothing,
 # and is told so. Nothing is ever written to either connection, so a
 # scheduler that waited on the descriptor would wait for good.
-fn refused u
-  effect "the reader was told: {u.reason}"
+fn heard f:net/closed
+  print "the reader was told: {f}"
+
+fn heard words
+  print "read {words}"
 
 fn told near
-  net/read near .? refused .> print
+  net/read near .> heard
 
 fn swapped p near
-  time/sleep 20 .> (_ -> net/close_conn near) .> (_ -> net/dial "127.0.0.1" p)
+  time/sleep 20
+    .> (_ -> net/close_conn near)
+    .> (_ -> net/dial "127.0.0.1" p)
+    .> net/or_exit
 
 fn both p near
   told near
   swapped p near
 
 fn joined l p
-  net/dial "127.0.0.1" p .> (_ -> net/accept l .> (near -> both p near))
+  net/dial "127.0.0.1" p
+    .> net/or_exit
+    .> (_ -> net/accept l)
+    .> net/or_exit
+    .> (near -> both p near)
 
-pub play = net/listen 0 .> (l -> net/port l .> (p -> joined l p))
+fn started l
+  net/port l .> net/or_exit .> (p -> joined l p)
+
+pub play = net/listen 0 .> net/or_exit .> started

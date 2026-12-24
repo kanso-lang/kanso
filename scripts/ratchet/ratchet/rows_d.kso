@@ -454,19 +454,6 @@ kept_box = row
 
 rows_d1zzzzzzy2 = list/concat rows_d1zzzzzzy3 [kept_box]
 
-# A runtime diagnostic names an err it was handed (2026-10-12). The mutation
-# renders it the way a program does, which hands the err back unrendered,
-# and native crashes and reports running out of stack.
-err_shown = row
-  "a diagnostic handed an unrendered err"
-  true
-  "cargo test --release --test golden runtime_corpus"
-  "specs (unit, golden, differential)"
-  (breaking "a_diagnostic_handed_an_unrendered_err")
-  release
-
-rows_d1zzzzzzyd = list/concat rows_d1zzzzzzy2 [err_shown]
-
 # A native build emits only the groups its entry reaches, the walk the tab
 # has made since 2026-10-08 (2026-10-09). The mutation empties the walk's
 # answer, every imported group is emitted and pruned afterwards, and the emit
@@ -479,7 +466,7 @@ native_reached = row
   (breaking "a_native_build_emits_every_group")
   release
 
-rows_d1zzzzzzy1 = list/concat rows_d1zzzzzzyd [native_reached]
+rows_d1zzzzzzy1 = list/concat rows_d1zzzzzzy2 [native_reached]
 
 # kanso test runs its tests on the deep thread `run --interp` uses, so a test
 # that recurses too far fails with the depth diagnostic and the rest still
@@ -1895,14 +1882,6 @@ index_unasked = row
 
 rows_dq74 = list/concat rows_dq73 [index_unasked]
 
-fused_boxed = row
-  "a folded lambda's record joined in registers"
-  true
-  "cargo test --release --test golden micro_corpus_agrees_across_engines"
-  "specs (unit, golden, differential)"
-  (breaking "a_fused_lambda_joins_a_record_in_registers")
-  release
-
 aside_field = row
   "a field read off another record's words"
   true
@@ -1919,7 +1898,7 @@ step_boxed = row
   (breaking "a_step_that_may_refuse_is_boxed")
   release
 
-rows_dq75 = list/concat rows_dq74 [fused_boxed aside_field step_boxed]
+rows_dq75 = list/concat rows_dq74 [aside_field step_boxed]
 
 cohort_whole = row
   "a cohort that counts a new block whole"
@@ -1947,6 +1926,171 @@ settled_walked = row
 
 rows_dq76 = list/concat rows_dq75 [cohort_whole lap_block settled_walked]
 
+# An owner's arm that would tie with one of the module's own stays out of the
+# group a value's arms travel into.
+travel_tie = row
+  "a traveling arm that ties with the module's own"
+  true
+  "cargo test --release --test an_import_stays_in_its_file"
+  "specs (unit, golden, differential)"
+  (breaking "a_traveling_arm_ties_with_the_modules_own")
+  no_setup
+
+rows_dq77 = list/concat rows_dq76 [travel_tie]
+
+# A browser build says nothing of the file its page would read.
+page_reads = row
+  "a page that reads a file is built"
+  true
+  "cargo test --release --test build_wasm"
+  "specs (unit, golden, differential)"
+  (breaking "a_page_is_not_asked_what_it_reads")
+  no_setup
+
+# It reads a name a page binds as the function an import calls by it.
+page_binds = row
+  "a name a page binds read as a function"
+  true
+  "cargo test --release --test build_wasm"
+  "specs (unit, golden, differential)"
+  (breaking "a_name_a_page_binds_read_as_a_function")
+  no_setup
+
+rows_dq78 = list/concat rows_dq77 [page_reads page_binds]
+
+# What a function answers beside its record stays off the heap (#2576).
+named_whole = row
+  "a record its arm names whole and reads by its fields"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_record_named_whole_is_built")
+  release
+
+two_answered = row
+  "two records one group answers"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "two_records_a_group_answers_are_both_built")
+  release
+
+zero_built = row
+  "a zero divisor's answer built each time"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_zero_divisor_builds_its_answer")
+  release
+
+joined_yield = row
+  "a field an effect hands on joins every record"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_field_an_effect_hands_on_joins_every_record")
+  release
+
+asked_again = row
+  "a wrapper asked for an arm of its own"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_wrapper_asked_for_an_arm_of_its_own")
+  release
+
+let_through = row
+  "a none a wrapper prints let through"
+  true
+  "cargo test --release --test golden error_corpus"
+  "specs (unit, golden, differential)"
+  (breaking "a_none_printed_by_a_wrapper_let_through")
+  release
+
+read_as_typeset = row
+  "a binding read as an imported typeset"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_binding_read_as_the_typeset_it_shares_a_name_with")
+  release
+
+called_as_import = row
+  "a parameter called as an import of its name"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_parameter_called_as_the_import_of_its_name")
+  release
+
+every_member = row
+  "a typeset's arm answering every member of it"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_typeset_arm_answering_every_member")
+  release
+
+asked_about = row
+  "a comparison with none asked for an arm"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_comparison_with_none_asked_for_an_arm")
+  release
+
+answers_no_none = row
+  "an arm for none answering a call with no none"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_none_arm_answering_a_call_with_no_none")
+  release
+
+named_as_import = row
+  "a shared name read as the import"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_shared_name_read_as_the_import")
+  release
+
+passed_over = row
+  "an arm for a failure read as dropping a none"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "an_arm_for_a_failure_read_as_dropping_a_none")
+  release
+
+unreached = row
+  "an arm a call cannot reach handing over its answer"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "an_arm_a_call_cannot_reach_handing_over_its_answer")
+  release
+
+none_never = row
+  "a none arm answering where no none can arrive"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_none_arm_answering_where_none_can_arrive")
+  release
+
+rows_dq79 = list/concat rows_dq78 [named_whole two_answered zero_built]
+
+rows_dq80 = list/concat rows_dq79 [joined_yield asked_again let_through]
+
+rows_dq81 = list/concat rows_dq80 [read_as_typeset called_as_import]
+
+rows_dq82 = list/concat rows_dq81 [every_member asked_about answers_no_none]
+
+rows_dq83 = list/concat rows_dq82 [named_as_import passed_over unreached]
+
+rows_dq84 = list/concat rows_dq83 [none_never]
+
 # Each binding of a name is a binding of its own to the analyses behind the
 # emitter (kanso#2604).
 bound_again = row
@@ -1967,9 +2111,7 @@ local_imported = row
   (breaking "a_local_name_read_as_an_imports")
   no_setup
 
-rows_dq77 = list/concat rows_dq76 [local_imported]
-
-rows_dq78 = list/concat rows_dq77 [bound_again]
+rows_dq85 = list/concat rows_dq84 [bound_again local_imported]
 
 # A slot named as a string being extended may hold a value a lap has just made
 # (kanso#2606).
@@ -2008,7 +2150,7 @@ handed_along = row
   (breaking "a_slot_fed_by_a_refilled_one_kept")
   release
 
-rows_dq79 = list/concat rows_dq78 [roomless read_below lifted_past handed_along]
+rows_dq86 = list/concat rows_dq85 [roomless read_below lifted_past handed_along]
 
 # The sanitizer sweep's second pass rewinds at every lap and overwrites what
 # it frees, so a short program shows a value read past its rewind.
@@ -2029,6 +2171,6 @@ copied_compare = row
   (breaking "a_compare_copied_into_its_callers")
   release
 
-rows_dq80 = list/concat rows_dq79 [lapped_read copied_compare]
+rows_dq87 = list/concat rows_dq86 [lapped_read copied_compare]
 
-rows_d = list/concat rows_dq80 [itself]
+rows_d = list/concat rows_dq87 [itself]

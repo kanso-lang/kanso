@@ -1,0 +1,9 @@
+test_a_long_one_is_whole = not torn? (cut 4)
+
+test_a_short_one_is_torn = torn? (cut 1)
+
+fn torn? _:torn
+  true
+
+fn torn? _
+  false

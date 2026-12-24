@@ -2,8 +2,8 @@ import "std/list"
 import "std/os"
 import "std/text"
 
-fn count_lines (file_not_found path)
-  "{path} is not there"
+fn count_lines f:os/failure
+  "{f}"
 
 fn count_lines text
   newlines = list/count (text/chars text) (c -> c == "\n")

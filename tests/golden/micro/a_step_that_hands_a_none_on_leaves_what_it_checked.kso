@@ -1,0 +1,16 @@
+import "std/io"
+import "std/os"
+
+# `sure` ends the program where a command could not be started, and hands on
+# anything else. What `os/run` answers is never a none, so one thing is left
+# after it, and a step that has no use for it may leave it unread.
+fn sure none
+  none
+
+fn sure f:os/failure
+  io/write_err "{f}\n" .> (_ -> os/exit 1)
+
+fn sure answer
+  answer
+
+pub play = os/run "true" [] .> sure .> (_ -> print "ran")

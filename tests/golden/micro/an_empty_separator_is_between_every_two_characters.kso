@@ -1,0 +1,10 @@
+# An empty text stands between every two characters, so `split` on one answers
+# the characters, as `chars` does. An empty text has none.
+import "std/text"
+
+fn both s
+  "{text/split s ""} {text/split s "" == text/chars s}"
+
+pub play = print "{both "añb"}"
+  .> (_ -> print "{both "a"}")
+  .> (_ -> print "{both ""} {length (text/split "" "")}")

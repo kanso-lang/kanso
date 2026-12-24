@@ -1,7 +1,7 @@
 import "std/text"
 
 fn churn_row acc n
-  churn_all (text/append (text/bytes (text/utf8 acc)) "-{n}") (n - 1)
+  churn_all (text/append (raw (text/utf8 acc)) "-{n}") (n - 1)
 
 fn churn_all acc 0
   text/utf8 acc
@@ -9,6 +9,18 @@ fn churn_all acc 0
 fn churn_all acc n
   churn_row acc n
 
+fn raw none
+  text/bytes ""
+
+fn raw s
+  text/bytes s
+
+fn size none
+  0
+
+fn size s
+  length s
+
 pub play =
   seed = text/bytes "go"
-  print "{length (churn_all seed 40)}"
+  print "{size (churn_all seed 40)}"

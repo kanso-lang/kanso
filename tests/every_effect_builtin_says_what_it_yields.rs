@@ -22,15 +22,15 @@
 //! Watched red by deleting `net_read`'s arm: `these builtins answer a
 //! description and desc_yield does not say what they yield: ["net_read"]`.
 
-/// The names whose call answers `DESC`: `builtin_set`'s arm answers it for
+/// The names whose call answers a description: `builtin_set`'s arm answers it for
 /// every name `is_effect_builtin` matches, so the list is read off that
 /// function's body. The checker asks the same function when it decides
 /// whether a declaration's tail answers a box, which is why the names live
 /// in one place and not in the arm.
 fn answer_a_description(source: &str) -> Vec<String> {
     assert!(
-        source.contains("n if is_effect_builtin(n) => DESC | fails,"),
-        "builtin_set no longer answers DESC through is_effect_builtin"
+        source.contains("n if is_effect_builtin(n) => EFFECT,"),
+        "builtin_set no longer answers EFFECT through is_effect_builtin"
     );
     let at = source.find("pub fn is_effect_builtin").expect("is_effect_builtin is there");
     let rest = &source[at..];
@@ -39,8 +39,7 @@ fn answer_a_description(source: &str) -> Vec<String> {
     let rest = &rest[rest.find(".unwrap_or(name),").expect("the body is a matches!")..];
     let end = rest.find("\n}\n").map(|e| e + 2).unwrap_or(rest.len());
     let mut names = literals(&rest[..end]);
-    // `print` is typed on its own, beside `err`, because its answer carries
-    // its argument's failure bit.
+    // `print` is typed on its own, beside `if`.
     assert!(
         source.contains(r#"if name == "print" {"#),
         "print is no longer typed where this expects it"

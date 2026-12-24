@@ -1,0 +1,7 @@
+import "../held"
+
+pub fn shown _:held/held
+  "a held one"
+
+pub fn shown _
+  "something else"

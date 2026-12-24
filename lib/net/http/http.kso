@@ -199,15 +199,31 @@ fn size_of body
   length body
 
 # One request, answered by the handler it is given. `serve_once` is the whole
-# of what a harness needs: a server that answers and stops.
+# of what a harness needs: a server that answers and stops. It answers `done`,
+# or the `net/failure` that kept it from answering.
 pub fn serve_once port handler
   net/listen port .> (l -> taken l handler)
 
+fn taken missed:net/failure _
+  missed
+
 fn taken l handler
-  net/accept l .> (c -> answered c handler) .> (_ -> net/close_listener l)
+  net/accept l .> (c -> answered c handler) .> (r -> shut l r)
+
+fn shut l answer
+  net/close_listener l .> (_ -> answer)
+
+fn answered missed:net/failure _
+  missed
 
 fn answered c handler
-  net/read c .> (raw -> replied c handler raw) .> (_ -> net/close_conn c)
+  net/read c .> (raw -> replied c handler raw) .> (r -> parted c r)
+
+fn parted c answer
+  net/close_conn c .> (_ -> answer)
+
+fn replied _ _ missed:net/failure
+  missed
 
 fn replied c handler raw
   written c (handler (parsed raw))
@@ -219,35 +235,54 @@ fn delivered c h body:string
   net/write c "{h}{body}"
 
 fn delivered c h body
-  net/write c h .> (_ -> net/write c body)
+  net/write c h .> (w -> followed c body w)
+
+fn followed _ _ missed:net/failure
+  missed
+
+fn followed c body _
+  net/write c body
 
 # Many requests, folded. The handler answers a `turn`: the response, and what
 # to carry to the next request. Carrying a `done` closes the door, and what it
 # holds is what `serve_until` answers — a harness decides pass or fail from the
 # report the page posts back, so the value has to survive the stop. That is the
 # whole of what one needs: serve the page, serve its assets, and answer the
-# report.
+# report. A port it cannot listen on is answered as `net/unavailable`. A client
+# that goes away part way through costs that client its answer and nothing else.
 pub fn serve_until port handler seed
   net/listen port .> (l -> serving l handler seed)
 
 # The same server, handed a listener rather than a number. A caller that binds
 # port 0 and reads back what it was given never has to drop the listener and
 # name the port again, which is the gap anything else can bind into.
+#
+# The failure's arm is on `served`: a module that declares a `serving` of its
+# own would have a public one compete for its calls.
 pub fn serving l handler seed
   served l handler seed
+
+fn served missed:net/failure _ _
+  missed
 
 fn served l handler carried
   net/accept l
     .> (c -> asked c handler carried)
     .> (next -> more l handler next)
 
+fn asked missed:net/failure _ _
+  stopped missed
+
 fn asked c handler carried
   net/read c .> (raw -> gathering c handler carried raw)
 
 # A browser opens connections it may never use, and sends nothing down them
 # until it does. Such a connection is not a request and gets no answer: the
-# door closes and the next one is accepted.
+# door closes and the next one is accepted, as it does on one that broke.
 fn gathering c _ carried ""
+  net/close_conn c .> (_ -> carried)
+
+fn gathering c _ carried _:net/failure
   net/close_conn c .> (_ -> carried)
 
 fn gathering c handler carried raw
@@ -264,6 +299,9 @@ fn heard c handler carried raw false
   net/read c .> (nxt -> joined c handler carried raw nxt)
 
 fn joined c _ carried _ ""
+  net/close_conn c .> (_ -> carried)
+
+fn joined c _ carried _ _:net/failure
   net/close_conn c .> (_ -> carried)
 
 fn joined c handler carried raw nxt
@@ -311,7 +349,10 @@ fn promised_or_none n
 
 fn answered_with c handler carried raw
   took = handler (parsed raw) carried
-  written c took.answer .> (_ -> net/close_conn c) .> (_ -> took.carried)
+  written c took.answer .> (r -> parted c r) .> (r -> next_from took r)
+
+fn next_from took _
+  took.carried
 
 fn more l _ (stopped value)
   net/close_listener l .> (_ -> value)

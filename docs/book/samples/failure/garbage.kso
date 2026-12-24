@@ -1,19 +1,16 @@
 import "std/os"
 import "std/text"
 
-fn announce (file_not_found path)
-  print "{path} is not there"
+fn announce f:os/failure
+  "{f}"
 
 fn announce text
-  print "major version {major_of text}"
+  major (text/to_int text) text
 
-fn major_of text
-  whole (text/to_int text) text
+fn major none text
+  "{text} is not a whole number"
 
-fn whole none text
-  err "{text} is not a whole number"
+fn major n _
+  "major version {n}"
 
-fn whole n _
-  n
-
-os/read_file "garbage.txt" .> announce
+os/read_file "garbage.txt" .> (r -> print (announce r))

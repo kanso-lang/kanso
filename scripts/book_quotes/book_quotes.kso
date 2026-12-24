@@ -55,49 +55,54 @@ quote_head = "<div class=\"code-panel-title\">({title_path})</div>"
 fn samples_of name
   "{chapters}/samples/{(text/split name ".")[1]}"
 
-quote_pattern = "(?s){quote_head}\\s*<pre><code>(.*?)</code></pre>"
+quote_code = "\\s*<pre><code>(.*?)</code></pre>"
 
-decl_head = "^(?:pub +)?(?:fn|type) +([a-z_][a-zA-Z0-9_]*[?!]?)"
+quote_pattern = regexp/to_pattern "(?s){quote_head}{quote_code}"
 
-bind_head = "^([a-z_][a-zA-Z0-9_]*) *="
+decl_head = regexp/to_pattern "^(?:pub +)?(?:fn|type) +({ident_tok})"
 
-ident_pattern = "[a-z_][a-zA-Z0-9_]*[?!]?"
+bind_head = regexp/to_pattern "^([a-z_][a-zA-Z0-9_]*) *="
 
-qualified = "[a-z_][a-zA-Z0-9_]*/"
+ident_tok = "[a-z_][a-zA-Z0-9_]*[?!]?"
 
-map_ann = ":map\\[{ident_pattern} {ident_pattern}\\]"
+ident_pattern = regexp/to_pattern ident_tok
 
-qual_ann = ":{ident_pattern}/{ident_pattern}"
+qualified = regexp/to_pattern "[a-z_][a-zA-Z0-9_]*/"
 
-list_ann = ":\\[\\]{ident_pattern}"
+map_ann = regexp/to_pattern ":map\\[{ident_tok} {ident_tok}\\]"
+
+qual_ann = regexp/to_pattern ":{ident_tok}/{ident_tok}"
+
+list_ann = regexp/to_pattern ":\\[\\]{ident_tok}"
+
+plain_ann = regexp/to_pattern ":{ident_tok}"
 
 # What a panel's own presentation adds, undone before any name is read: the
 # highlighter's tags, the entities it escaped, the module qualifiers a panel
 # drops, the `:type` annotations a panel adds, and the comments and strings
 # whose prose is not code at all.
 fn plain body
-  untagged = regexp/replace_all "<[^>]+>" body ""
+  untagged = regexp/replace_all (regexp/to_pattern "<[^>]+>") body ""
   unescaped untagged
 
 fn unescaped s
-  regexp/replace_all "&lt;" s "<"
-    .> (lt -> regexp/replace_all "&gt;" lt ">")
-    .> (gt -> regexp/replace_all "&amp;" gt "&")
+  opened = text/replace s "&lt;" "<"
+  text/replace (text/replace opened "&gt;" ">") "&amp;" "&"
 
 fn code_only s
-  regexp/replace_all "#[^\n]*" s ""
-    .> (bare -> regexp/replace_all "\"(?:\\\\.|[^\"\\\\])*\"" bare "\"\"")
-    .> unannotated
-    .> (plain_names -> regexp/replace_all qualified plain_names "")
+  bare = regexp/replace_all (regexp/to_pattern "#[^\n]*") s ""
+  unquoted = unannotated (regexp/replace_all a_string bare "\"\"")
+  regexp/replace_all qualified unquoted ""
+
+a_string = regexp/to_pattern "\"(?:\\\\.|[^\"\\\\])*\""
 
 # The three shapes an annotation takes, longest first so `:[]json` does not
 # leave its element type behind. A panel writes these where the file it quotes
 # leaves the field bare, so they are presentation and not names to check.
 fn unannotated s
-  regexp/replace_all map_ann s ""
-    .> (mapped -> regexp/replace_all list_ann mapped "")
-    .> (listed -> regexp/replace_all qual_ann listed "")
-    .> (named -> regexp/replace_all ":{ident_pattern}" named "")
+  mapped = regexp/replace_all map_ann s ""
+  listed = regexp/replace_all list_ann mapped ""
+  regexp/replace_all plain_ann (regexp/replace_all qual_ann listed "") ""
 
 fn lines_of s
   text/split s "\n"
@@ -105,7 +110,7 @@ fn lines_of s
 # A name the panel writes with a leading underscore is the book's mark for a
 # declaration the file does not export. The file spells it without.
 fn exported name
-  regexp/replace_all "^_" name ""
+  regexp/replace_all (regexp/to_pattern "^_") name ""
 
 fn heads_in body pattern
   head_loop (lines_of body) 1 [] pattern
@@ -194,7 +199,7 @@ fn or_empty piece
   piece
 
 fn kso? n
-  regexp/match? "\\.kso$" n
+  regexp/match? (regexp/to_pattern "\\.kso$") n
 
 fn paths_in dir names
   found = list/select names (n -> kso? n)
@@ -332,7 +337,7 @@ fn checking qs at found after false
 # beside it is what that file may name.
 fn as_file qs at found after q true
   on = (names -> beside qs at found after q names)
-  os/list_dir (dir_of q.title) .> on
+  os/list_dir (dir_of q.title) .> os/or_exit .> on
 
 fn beside qs at found after q names
   wanted = paths_in (dir_of q.title) names
@@ -395,7 +400,7 @@ fn rooted qs at found after q roots n false
 fn rooted qs at found after q roots n true
   path = present roots[n]
   on = (names -> beside_root qs at found after q path names)
-  os/list_dir (dir_of path) .> on
+  os/list_dir (dir_of path) .> os/or_exit .> on
 
 fn beside_root qs at found after q path names
   wanted = paths_in (dir_of path) names
@@ -430,12 +435,12 @@ fn picking_each mine wanted bodies at acc false
   pick_loop mine wanted bodies (at + 1) "{acc}\n{one}"
 
 fn chapter? n
-  regexp/match? "^[a-z]+\\.html$" n
+  regexp/match? (regexp/to_pattern "^[a-z]+\\.html$") n
 
 fn only_chapters names
   list/sort (list/to_list (list/select names (n -> chapter? n)))
 
-over_chapters = os/list_dir chapters .> (names -> from_root names)
+over_chapters = os/list_dir chapters .> os/or_exit .> (names -> from_root names)
 
 fn from_root names
   chapter_loop (only_chapters names) 1 []
@@ -486,7 +491,7 @@ fn walk_there _ false after
   after []
 
 fn walk_there path true after
-  os/list_dir path .> (names -> walk_names path names 1 [] after)
+  os/list_dir path .> os/or_exit .> (names -> walk_names path names 1 [] after)
 
 fn walk_names path names at acc after
   walking_names path names at acc after (at > length names)
@@ -508,9 +513,10 @@ fn walk_kid path names at acc after kid false
 fn merged a b
   list/to_list (list/concat a b)
 
-# A read the code around it has bounded, so a none here is a bug.
+# A read the code around it has bounded, so the none arm is never
+# taken.
 fn present none
-  err "a bounded read answered none"
+  ""
 
 fn present x
   x

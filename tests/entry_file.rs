@@ -133,13 +133,6 @@ fn currying_survives_qualification() {
 /// A typeset's membership is a list of type names this module declares, and
 /// qualification renames those. The list has to move with them or the set
 /// matches nothing and the typeset arm never fires.
-///
-/// The reasons reach that arm through `std/testing`'s `when_failed`, which is
-/// foreign to the module and therefore licensed to separate a reason from its
-/// failure. The module dispatches on the bare reason record — under gavel 24
-/// it could not dispatch on its own err at all, and a fixture that pinned the
-/// typeset by rescuing an own-origin err would be pinning it through a shape
-/// the language refuses.
 #[test]
 fn a_typeset_keeps_its_members_across_an_import() {
     let fixture = "tests/golden/entryfile/a_typeset_across_the_import/main.kso";
@@ -168,12 +161,12 @@ fn a_typeset_keeps_its_members_across_an_import() {
 /// A record prints its module-qualified name whatever the entry path (RULED
 /// 2026-08-29, "records print qualified, everywhere", Go's `main.T`). Reached
 /// through an import the module is `lane`; run directly the root takes its
-/// file's name, `lane.kso`, so both paths print `lane/slow_lane 7`, and the
-/// reason inside an err renders the same way. Until the ruling was built the
+/// file's name, `lane.kso`, so both paths print `lane/slow_lane 7`, and a
+/// record inside a list renders the same way. Until the ruling was built the
 /// direct path printed `slow_lane 7`, and this test was ignored for it.
 #[test]
 fn a_record_prints_qualified_whatever_the_entry_path() {
-    let dir = "tests/golden/entryfile/an_err_reason_across_the_import";
+    let dir = "tests/golden/entryfile/a_record_across_the_import";
     let answer = |verb: &str, target: &str, engine: &[&str]| {
         let done = Command::new(env!("CARGO_BIN_EXE_kanso"))
             .arg(verb)
@@ -195,7 +188,7 @@ fn a_record_prints_qualified_whatever_the_entry_path() {
     assert_eq!(complaint, "", "native refused a record reached through an import");
     let (interp, _) = answer("run", &format!("{dir}/main.kso"), &["--interp"]);
 
-    assert_eq!(direct, "trouble: [err lane/slow_lane 7] lane/slow_lane 7\n");
+    assert_eq!(direct, "trouble: [lane/slow_lane 7] lane/slow_lane 7\n");
     assert_eq!(imported, direct, "the import changed how the record renders");
     assert_eq!(direct_interp, direct, "the engines disagree on the direct entry");
     assert_eq!(interp, imported, "the engines disagree on an imported record");
@@ -465,4 +458,53 @@ fn an_entry_names_a_group() {
         assert_eq!(String::from_utf8_lossy(&done.stderr), "", "{engine:?}");
         assert_eq!(String::from_utf8_lossy(&done.stdout), "fast\nslow\ndone\n", "{engine:?}");
     }
+}
+
+fn said_by(args: &[&str]) -> (String, String) {
+    let done = Command::new(env!("CARGO_BIN_EXE_kanso"))
+        .args(args)
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .output()
+        .expect("kanso runs");
+    (
+        String::from_utf8_lossy(&done.stdout).into_owned(),
+        String::from_utf8_lossy(&done.stderr).into_owned(),
+    )
+}
+
+/// A type may sit under a type of another module, and a typeset may hold one,
+/// where the declaration is the only place the import is named. The import
+/// read as unused, and the type kept a parent nothing was called.
+#[test]
+fn a_type_may_sit_over_or_under_another_modules() {
+    let fixture = "tests/golden/entryfile/a_type_over_another_modules/main.kso";
+    let want = ("an animal\nsomething else\ntrue false\ntrue\n".to_string(), String::new());
+    assert_eq!(said_by(&["run", fixture]), want);
+    assert_eq!(said_by(&["run", fixture, "--interp"]), want);
+}
+
+/// Nothing reads what a line of a program answers, so a line that can answer a
+/// failure is refused: once each, the last line among them, and the line that
+/// is the whole program too.
+#[test]
+fn a_line_that_can_fail_unread_is_refused_once() {
+    let refused = |at: &str, what: &str, source: &str| {
+        let fixture = format!("tests/golden/entryfile/{at}/main.kso");
+        let line = source.split(':').next().expect("a line number");
+        let text = &source[line.len() + 1..];
+        format!(
+            "error[exhaustive]: this can answer a `{what}`, and nothing reads a line's answer — \
+             hand it on with `.>` to a function with an arm for it\n  --> {fixture}:{line}:1\n   \
+             {line} | {text}\n       ^\n"
+        )
+    };
+    let several = "a_failure_on_a_line_of_its_own";
+    let (_, err) = said_by(&["check", &format!("tests/golden/entryfile/{several}/main.kso")]);
+    let first = refused(several, "os/unwritable", "3:os/write_file \"/nope/first\" \"one\"");
+    let last = refused(several, "os/unwritable", "6:os/write_file \"/nope/last\" \"three\"");
+    assert_eq!(err, format!("{first}{last}"));
+
+    let lone = "a_failure_on_the_only_line";
+    let (_, err) = said_by(&["check", &format!("tests/golden/entryfile/{lone}/main.kso")]);
+    assert_eq!(err, refused(lone, "os/unwritable", "3:os/make_dir \"/nope/first\""));
 }

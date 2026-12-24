@@ -229,7 +229,6 @@ fn accepts(pat: &Pattern, typesets: &HashMap<String, Vec<String>>) -> Want {
             "done" => Want::of(infer::DONE),
             other => Want::record(other),
         },
-        Pattern::Ctor { ty, .. } if ty == "err" => Want::of(infer::UNBOXED),
         Pattern::Ctor { ty, .. } => Want::record(ty),
         Pattern::Keyed { .. } => Want::of(infer::REC | infer::MAP),
     }
@@ -515,7 +514,7 @@ fn param_text(pat: &Pattern, want: &Want) -> String {
 fn type_text(want: &Want) -> String {
     use crate::infer::*;
     let set = want.set & !THUNK;
-    if set & TOP & !(ERR | UNBOXED) == TOP & !(ERR | UNBOXED) && want.recs.is_none() {
+    if set & TOP & !REFUSED == TOP & !REFUSED && want.recs.is_none() {
         return "anything".to_string();
     }
     let mut words: Vec<String> = Vec::new();
@@ -565,9 +564,6 @@ fn type_text(want: &Want) -> String {
     }
     if set & NONE != 0 {
         words.push("none".to_string());
-    }
-    if set & (ERR | UNBOXED) != 0 {
-        words.push("err".to_string());
     }
     match words.is_empty() {
         true => "nothing".to_string(),

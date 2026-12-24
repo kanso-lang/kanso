@@ -1,5 +1,7 @@
 plan:
   write_file "order.txt"
+  . <continuation>
+  . <continuation>
   read_file "order.txt"
   . <continuation>
   . <continuation>

@@ -11,6 +11,9 @@ fn compared a b
 fn positive _:os/file_not_found
   "nothing there"
 
+fn positive f:os/unreadable
+  "{f}"
+
 fn positive t
   t > 0
 

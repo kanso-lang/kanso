@@ -1,0 +1,4 @@
+import "./store"
+
+print (store/label "tea")
+store/shelf .> print

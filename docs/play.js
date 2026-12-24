@@ -213,16 +213,26 @@ torn = "\\{\\"title\\": \\"kanso\\", \\"stars\\": }"
 print (report (json/decode good))
 print (report (json/decode torn))
 `,
-  railway: `fn describe n
-  "half is {n}"
-
-fn half 0
-  err "cannot halve zero"
+  failure: `type odd
+  n
 
 fn half n
+  halved n (n % 2)
+
+fn halved n 0
   n / 2
 
-print (describe (half 42))
+fn halved n _
+  odd n
+
+# take this arm away and the program does not compile
+fn describe (odd n)
+  "{n} has no whole half"
+
+fn describe n
+  "half is {n}"
+
+print (describe (half 42)) .> (_ -> print (describe (half 7)))
 `,
   pipes: `import "std/list"
 
@@ -374,7 +384,6 @@ print "still waiting: {on_250}"
   join: `# two effects with no order between them -- parallel is the default, so
 # plain lines say it. prepare is the group, and the .> after it serves
 # only once both have settled.
-# failures accumulate: if both sides err you get both reasons.
 fn prepare tea
   print "steeping the {tea}"
   print "warming the cups"

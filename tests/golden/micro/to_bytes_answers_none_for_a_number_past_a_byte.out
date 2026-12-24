@@ -1,0 +1,5 @@
+in range: 3 bytes: [0 104 255]
+too large: none
+negative: none
+a string: none
+no numbers: 0 bytes: []

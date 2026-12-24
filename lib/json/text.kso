@@ -97,7 +97,24 @@ fn str_escape _ none p _
   fail p "unterminated string"
 
 fn str_escape _ c p _
-  fail p "invalid escape `\\{text/utf8 [c]}`"
+  fail p (bad_escape c (text/utf8 [c]))
+
+fn bad_escape c none
+  "invalid escape: a backslash before byte {c}"
+
+fn bad_escape _ s
+  "invalid escape `\\{s}`"
+
+# What a message calls the byte the reader met. A byte past 127 is part of a
+# longer character and is no text on its own, so its number is written.
+fn met c
+  named c (text/utf8 [c])
+
+fn named c none
+  "byte {c}"
+
+fn named _ s
+  "`{s}`"
 
 # Four hex digits, or none where one of them is not a hex digit or the text
 # ends first.
@@ -119,8 +136,14 @@ fn str_low _ p _ _ none
 fn str_low cs p acc high low
   scalar = 65536 + (high - 55296) * 1024 + (low - 56320)
   if (56319 < low and low < 57344)
-    str_chars cs (p + 12) (text/append acc (text/from_code scalar))
+    str_joined cs p acc (text/from_code scalar)
     fail p "a high surrogate needs a low surrogate beside it"
+
+fn str_joined _ p _ none
+  fail p "a high surrogate needs a low surrogate beside it"
+
+fn str_joined cs p acc c
+  str_chars cs (p + 12) (text/append acc c)
 
 # the low half is only read once `\u` is seen: past the string's end there
 # are no hex digits to force
@@ -143,9 +166,15 @@ fn unicode_at _ p _ none
   hex_bad p
 
 fn unicode_at cs p acc code
-  if (code < 55296 or 57343 < code)
-    str_chars cs (p + 6) (text/append acc (text/from_code code))
-    str_surrogate cs p acc code
+  str_spelled cs p acc code (text/from_code code)
+
+# Four hex digits stop short of the last character there is, so the only
+# numbers they spell that are no character are the surrogates.
+fn str_spelled cs p acc code none
+  str_surrogate cs p acc code
+
+fn str_spelled cs p acc _ c
+  str_chars cs (p + 6) (text/append acc c)
 
 fn hex_bad p
   fail p "a `\\u` escape needs four hex digits"
@@ -170,9 +199,7 @@ fn string_end cs 92 run
 fn string_end _ none run
   fail (run.to + 1) "unterminated string"
 
-# Bytes that are not utf-8 are std/text's failure, a box this arm takes whole
-# and answers with the decoder's own reason.
-fn string_from at _ _:<some>effect
+fn string_from at _ none
   fail at "invalid utf-8 in string"
 
 fn string_from _ p s

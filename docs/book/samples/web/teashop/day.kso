@@ -1,4 +1,4 @@
 import "./shop"
 import "std/net"
 
-net/listen 0 .> shop/day
+net/listen 0 .> net/or_exit .> shop/day

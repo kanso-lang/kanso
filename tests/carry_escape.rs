@@ -34,7 +34,7 @@ type source_file
   body
 
 fn walk_all path
-  os/list_dir path .> (names -> walk_names path names 1 [])
+  os/list_dir path .> os/or_exit .> (names -> walk_names path names 1 [])
 
 fn walk_names path names at acc
   walking_names path names at acc (at > length names)
@@ -52,7 +52,7 @@ fn walk_kid path names at acc kid true
 
 fn walk_kid path names at acc kid false
   on = (body -> read_one path names at acc kid body)
-  os/read_file kid .> on
+  os/read_file kid .> os/or_exit .> on
 
 fn read_one path names at acc kid body
   walk_names path names (at + 1) (push acc (source_file kid body))

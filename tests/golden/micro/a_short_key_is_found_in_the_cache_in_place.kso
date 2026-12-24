@@ -32,9 +32,6 @@ source = "[{object names},{object (list/reverse names)}]"
 fn shown _:json/parse_failure
   "not JSON"
 
-fn shown (err r)
-  "refused: {r}"
-
 fn shown v
   json/encode v
 

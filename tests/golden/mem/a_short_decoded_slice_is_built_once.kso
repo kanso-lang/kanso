@@ -14,7 +14,7 @@ fn decoded none
 fn decoded piece
   size (text/utf8 piece)
 
-fn size (err _)
+fn size none
   0
 
 fn size s

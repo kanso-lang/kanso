@@ -92,7 +92,7 @@ kanso run bench/jsonbench --interp  0.26s user 0.00s system 99% cpu 0.267 total<
 
 <p>read it as a picture of where the afternoon went. the busiest thing in the whole program, by a wide margin, is <code>d__value_for_3</code>—and that is <em>your</em> function. it's <code>value_for</code>, which chapter 13 read: the little group of overloads that peeks at the next byte and decides whether a value is a string, a number, an object, or an array. below it sit the rest of the parser's own functions and a few runtime primitives for shuffling bytes around.</p>
 
-<p>now look at what's <em>missing</em>. there is no interpreter in this list. no dispatcher walking a table of function pointers. no tag-checking loop, no garbage collector. <code>memmove</code>—raw byte copying, the floor of any parser—has sunk to fifth. the overloads, the pattern matches, the railway you spent nine chapters learning: none of them appear, because by the time the compiler is done they aren't separate things in the program anymore.</p>
+<p>now look at what's <em>missing</em>. there is no interpreter in this list. no dispatcher walking a table of function pointers. no tag-checking loop, no garbage collector. <code>memmove</code>—raw byte copying, the floor of any parser—has sunk to fifth. the overloads and pattern matches you spent nine chapters learning: none of them appear, because by the time the compiler is done they aren't separate things in the program anymore.</p>
 
 <p>take the hottest function as the case study. in the source, <code>value_for</code> is eight arms, one per kind of first byte. you might picture running it as asking each arm in turn whether it matches until one says yes. the machine does something else. the compiler knows all eight arms ahead of time, so it emits one indexed jump: take the byte, go straight to the arm that handles it.</p>
 
@@ -290,8 +290,8 @@ sum 500500</code></pre>
 
 <div class="code-panel">
   <div class="code-panel-title">bench/cost_golden.txt</div>
-  <pre><code>allocs=<span data-golden="decode.allocs">1125024</span>
-alloc_bytes=<span data-golden="decode.alloc_bytes">152572784</span>
+  <pre><code>allocs=<span data-golden="decode.allocs">1125021</span>
+alloc_bytes=<span data-golden="decode.alloc_bytes">152572688</span>
 arena_blocks=<span data-golden="decode.arena_blocks">2</span>
 arena_peak_bytes=<span data-golden="decode.arena_peak_bytes">2097152</span>
 cohort_frees=<span data-golden="decode.cohort_frees">2</span>

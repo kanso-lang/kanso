@@ -16,7 +16,7 @@
 # nothing about whether a digest is correct. That is what it checks and that is
 # what this proves.
 set -e
-grep -qF 'swapped = regexp/replace_all pattern raw "/{one.digested}"' \
+grep -qF '/{one.digested}' \
   scripts/fingerprint/fingerprint.kso || {
   echo "the page rewrite moved; this mutation needs rewriting" >&2
   exit 1
@@ -27,6 +27,6 @@ grep -qF 'swapped = regexp/replace_all pattern raw "/{one.digested}"' \
 # proves the harness builds, which is not the claim. This way the program
 # compiles, runs, reports every asset digested, and rewrites each reference to
 # exactly what it already said.
-sed -i 's|regexp/replace_all pattern raw "/{one.digested}"|regexp/replace_all pattern raw "/{one.asset}"|' \
+sed -i 's|"/{one.digested}"|"/{one.asset}"|' \
   scripts/fingerprint/fingerprint.kso
-grep -qF 'regexp/replace_all pattern raw "/{one.asset}"' scripts/fingerprint/fingerprint.kso
+grep -qF '"/{one.asset}"' scripts/fingerprint/fingerprint.kso

@@ -22,15 +22,16 @@ pub mod inline;
 pub mod int;
 pub mod ir_wasm;
 pub mod lexer;
+pub mod library;
 pub mod linear;
 pub mod lsp;
 pub mod name;
 pub mod outcomes;
 pub mod parser;
-pub mod provenance;
 pub mod read_at;
 pub mod repl;
 pub mod replace;
+pub mod target;
 pub mod trmc;
 pub mod versions;
 pub mod wasm;
@@ -83,6 +84,7 @@ pub fn compile(file: &str, source: &str, require_entry: bool) -> Result<ast::Pro
     desugar_field_reads(&mut program);
     measured_slices_are_slices(&mut program);
     flat::flatten(&mut program);
+    take_records_apart(&mut program);
     prune_unused_getters(&mut program);
     trmc::rewrite(&mut program);
     inline::inline_builtin_wrappers(&mut program);
@@ -221,56 +223,9 @@ fn compile_parsed_entry(
             }
         }
     }
-    mark_bare_quals(&program, &surfaced, &mut quals);
-    mark_reexport_quals(&program, |name| exports.contains_key(name), &mut quals);
-    let mut diags = unused_imports(&program.imports, &quals);
-    // After the import is credited and before the surface is judged: the door
-    // resolves to the owner's spelling, so crediting that owner would leave
-    // the import the caller wrote reading as unused, and asking whether
-    // `geo/order` is pub would ask it of a name nothing declares.
-    open_qualified_doors(&mut program, &surfaced, &exports);
-    for decl in &program.fns {
-        for stmt in &decl.body {
-            private_uses(stmt, &exports, &mut diags);
-        }
-    }
-    foreign_destructures(&program, &mut diags);
-    if !diags.is_empty() {
-        diags.sort_by_key(|d| (d.span.line, d.span.col));
-        return Err(diag::render(&diags, file, source));
-    }
-    // per-file rules for the entry against the dependency globals, then the
-    // merged checks — never file-order rules across module boundaries
-    let mut all_markers = check::marker_names(&program);
-    all_markers.extend(check::marker_names(&dep_program));
-    let mut all_type_names: crate::hash::Set<String> =
-        program.types.iter().map(|t| t.name.clone()).collect();
-    all_type_names.extend(dep_program.types.iter().map(|t| t.name.clone()));
-    let extern_globals = check::declared_names(&dep_program);
-    let shadowable: crate::hash::Set<String> = dep_program
-        .fns
-        .iter()
-        .filter(|d| d.synthetic)
-        .map(|d| d.name.clone())
-        .chain(dep_program.types.iter().filter(|t| t.synthetic).map(|t| t.name.clone()))
-        .collect();
-    let mut diags = check::resolve_markers(&mut program, &all_markers);
-    diags.extend(check::check_typesets(&program, &all_type_names, &Default::default()));
-    let mut travels = Vec::new();
-    diags.extend(check::check_file_shadow(
-        &program,
-        &extern_globals,
-        &shadowable,
-        &Default::default(),
-        &[],
-        &Default::default(),
-        &mut travels,
-    ));
-    diags.sort_by_key(|d| (d.span.line, d.span.col));
-    if !diags.is_empty() {
-        return Err(diag::render(&diags, file, source));
-    }
-    rename_travels(&mut program, &travels);
+    let brought = Dependencies { exports: &exports, surfaced: &surfaced };
+    check_imports(&mut program, None, quals, brought, false, file, source)?;
+    check_beside(&mut program, &dep_program, false, file, source)?;
     let mut merged = ast::Program {
         fns: Vec::new(),
         types: Vec::new(),
@@ -321,6 +276,7 @@ fn compile_parsed_entry(
             phase::watched("desugar_field_reads", || desugar_field_reads(&mut merged));
             measured_slices_are_slices(&mut merged);
             flat::flatten(&mut merged);
+            take_records_apart(&mut merged);
             rewrite::pass();
             phase::watched("prune_unused_getters", || prune_unused_getters(&mut merged));
             rewrite::pass();
@@ -444,61 +400,9 @@ fn compile_one(file: &str, source: &str, drop_unused: bool) -> Result<ast::Progr
     check_reexports(&program, &mut dep_program, &import_list, file, source)?;
     let mut quals = crate::hash::Set::default();
     used_quals(&program, &mut quals);
-    mark_bare_quals(&program, &surfaced, &mut quals);
-    mark_reexport_quals(&program, |name| exports.contains_key(name), &mut quals);
-    let mut diags = unused_imports(&program.imports, &quals);
-    // After the import is credited and before the surface is judged: the door
-    // resolves to the owner's spelling, so crediting that owner would leave
-    // the import the caller wrote reading as unused, and asking whether
-    // `geo/order` is pub would ask it of a name nothing declares.
-    open_qualified_doors(&mut program, &surfaced, &exports);
-    for decl in &program.fns {
-        for stmt in &decl.body {
-            private_uses(stmt, &exports, &mut diags);
-        }
-    }
-    foreign_destructures(&program, &mut diags);
-    if drop_unused {
-        // An import at a prompt is used on the next line, not this one.
-        diags.retain(|d| d.kind != "unused");
-    }
-    if !diags.is_empty() {
-        diags.sort_by_key(|d| (d.span.line, d.span.col));
-        return Err(diag::render(&diags, file, source));
-    }
-    let extern_globals = check::declared_names(&dep_program);
-    let shadowable: crate::hash::Set<String> = dep_program
-        .fns
-        .iter()
-        .filter(|d| d.synthetic)
-        .map(|d| d.name.clone())
-        .chain(dep_program.types.iter().filter(|t| t.synthetic).map(|t| t.name.clone()))
-        .collect();
-    let mut all_markers = check::marker_names(&program);
-    all_markers.extend(check::marker_names(&dep_program));
-    let mut all_type_names: crate::hash::Set<String> =
-        program.types.iter().map(|t| t.name.clone()).collect();
-    all_type_names.extend(dep_program.types.iter().map(|t| t.name.clone()));
-    let mut diags = check::resolve_markers(&mut program, &all_markers);
-    diags.extend(check::check_typesets(&program, &all_type_names, &Default::default()));
-    let mut travels = Vec::new();
-    diags.extend(check::check_file_shadow(
-        &program,
-        &extern_globals,
-        &shadowable,
-        &Default::default(),
-        &[],
-        &Default::default(),
-        &mut travels,
-    ));
-    if drop_unused {
-        diags.retain(|d| d.kind != "unused");
-    }
-    diags.sort_by_key(|d| (d.span.line, d.span.col));
-    if !diags.is_empty() {
-        return Err(diag::render(&diags, file, source));
-    }
-    rename_travels(&mut program, &travels);
+    let brought = Dependencies { exports: &exports, surfaced: &surfaced };
+    check_imports(&mut program, None, quals, brought, drop_unused, file, source)?;
+    check_beside(&mut program, &dep_program, drop_unused, file, source)?;
     program.types.extend(dep_program.types);
     own_types_beat_twins(&mut program);
     program.fns.extend(dep_program.fns);
@@ -532,6 +436,7 @@ fn compile_one(file: &str, source: &str, drop_unused: bool) -> Result<ast::Progr
     desugar_field_reads(&mut program);
     measured_slices_are_slices(&mut program);
     flat::flatten(&mut program);
+    take_records_apart(&mut program);
     prune_unused_getters(&mut program);
     trmc::rewrite(&mut program);
     inline::inline_builtin_wrappers(&mut program);
@@ -776,54 +681,9 @@ fn compile_library_beside(
     check_reexports(&program, &mut dep_program, &import_list, file, source)?;
     let mut quals = crate::hash::Set::default();
     used_quals(&program, &mut quals);
-    mark_bare_quals(&program, &surfaced, &mut quals);
-    mark_reexport_quals(&program, |name| exports.contains_key(name), &mut quals);
-    let mut diags = unused_imports(written.as_deref().unwrap_or(&program.imports), &quals);
-    // After the import is credited and before the surface is judged: the door
-    // resolves to the owner's spelling, so crediting that owner would leave
-    // the import the caller wrote reading as unused, and asking whether
-    // `geo/order` is pub would ask it of a name nothing declares.
-    open_qualified_doors(&mut program, &surfaced, &exports);
-    for decl in &program.fns {
-        for stmt in &decl.body {
-            private_uses(stmt, &exports, &mut diags);
-        }
-    }
-    foreign_destructures(&program, &mut diags);
-    if !diags.is_empty() {
-        diags.sort_by_key(|d| (d.span.line, d.span.col));
-        return Err(diag::render(&diags, file, source));
-    }
-    let extern_globals = check::declared_names(&dep_program);
-    let shadowable: crate::hash::Set<String> = dep_program
-        .fns
-        .iter()
-        .filter(|d| d.synthetic)
-        .map(|d| d.name.clone())
-        .chain(dep_program.types.iter().filter(|t| t.synthetic).map(|t| t.name.clone()))
-        .collect();
-    let mut all_markers = check::marker_names(&program);
-    all_markers.extend(check::marker_names(&dep_program));
-    let mut all_type_names: crate::hash::Set<String> =
-        program.types.iter().map(|t| t.name.clone()).collect();
-    all_type_names.extend(dep_program.types.iter().map(|t| t.name.clone()));
-    let mut diags = check::resolve_markers(&mut program, &all_markers);
-    diags.extend(check::check_typesets(&program, &all_type_names, &Default::default()));
-    let mut travels = Vec::new();
-    diags.extend(check::check_file_shadow(
-        &program,
-        &extern_globals,
-        &shadowable,
-        &Default::default(),
-        &[],
-        &Default::default(),
-        &mut travels,
-    ));
-    diags.sort_by_key(|d| (d.span.line, d.span.col));
-    if !diags.is_empty() {
-        return Err(diag::render(&diags, file, source));
-    }
-    rename_travels(&mut program, &travels);
+    let brought = Dependencies { exports: &exports, surfaced: &surfaced };
+    check_imports(&mut program, written.as_deref(), quals, brought, false, file, source)?;
+    check_beside(&mut program, &dep_program, false, file, source)?;
     program.types.extend(dep_program.types);
     own_types_beat_twins(&mut program);
     program.fns.extend(dep_program.fns);
@@ -865,6 +725,7 @@ fn compile_library_beside(
     desugar_field_reads(&mut program);
     measured_slices_are_slices(&mut program);
     flat::flatten(&mut program);
+    take_records_apart(&mut program);
     prune_unused_getters(&mut program);
     trmc::rewrite(&mut program);
     inline::inline_builtin_wrappers(&mut program);
@@ -1857,6 +1718,21 @@ pub fn canonicalize_types(program: &mut ast::Program) {
             *name = Name::new(canon);
         }
     }
+    // An annotation may hold its type inside a shape, `[]torn` or `effect torn`.
+    fn fix_within(ty: &mut Name, aliases: &crate::hash::Map<String, String>) {
+        if !ty.contains(['[', ' ']) {
+            return fix(ty, aliases);
+        }
+        let mut written = String::with_capacity(ty.len());
+        for part in ty.split_inclusive(['[', ']', ' ']) {
+            let name = part.trim_end_matches(['[', ']', ' ']);
+            written.push_str(aliases.get(name).map_or(name, String::as_str));
+            written.push_str(&part[name.len()..]);
+        }
+        if written != ty.as_str() {
+            *ty = Name::new(&written);
+        }
+    }
     fn walk_pattern(p: &mut ast::Pattern, aliases: &crate::hash::Map<String, String>) {
         match p {
             ast::Pattern::Ctor { ty, fields, .. } => {
@@ -1865,7 +1741,7 @@ pub fn canonicalize_types(program: &mut ast::Program) {
                     walk_pattern(f, aliases);
                 }
             }
-            ast::Pattern::Annotated { ty, .. } => fix(ty, aliases),
+            ast::Pattern::Annotated { ty, .. } => fix_within(ty, aliases),
             _ => {}
         }
     }
@@ -1879,13 +1755,15 @@ pub fn canonicalize_types(program: &mut ast::Program) {
             }
         }
     }
+    let named = |name: &mut String| {
+        if let Some(canon) = aliases.get(name.as_str()) {
+            *name = canon.clone();
+        }
+    };
     for ty in &mut program.types {
+        ty.parent.iter_mut().chain(&mut ty.members).for_each(named);
         for (_, members, _) in &mut ty.fields {
-            for member in members {
-                let mut held = Name::new(member);
-                fix(&mut held, &aliases);
-                *member = held.to_string();
-            }
+            members.iter_mut().for_each(named);
         }
     }
 }
@@ -2664,8 +2542,8 @@ fn ambient_imports(imports: &mut Vec<ast::Import>) {
 /// copies carry the same canonical name and the same source position — so
 /// they are one declaration, and the second is dropped.
 ///
-/// The key uses `canon`, never `file`. `file` is the display path an err
-/// origin prints and the two routes spell it differently; `canon` is the same
+/// The key uses `canon`, never `file`. `file` is the display path a
+/// report prints and the two routes spell it differently; `canon` is the same
 /// file by either route. Leaving the source out of the key altogether was
 /// tried and is UNSOUND: tests/golden/reexports/torn holds two modules that
 /// each declare `strength` on line 1 of their own file, and dropping one as a

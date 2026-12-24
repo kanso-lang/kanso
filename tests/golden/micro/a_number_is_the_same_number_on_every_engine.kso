@@ -15,7 +15,7 @@ fn shown other
 
 # each cut stops a byte short of bytes it was cut from
 fn present none
-  err "a cut inside the bytes answered none"
+  text/bytes ""
 
 fn present cut
   cut
@@ -32,7 +32,7 @@ fn it s
   b = shown (text/to_int (text/bytes s))
   "{a} | {b} | {shown (text/to_int cut)}"
 
-raw = text/to_bytes [49 255 50]
+raw = present (text/to_bytes [49 255 50])
 
 pub play =
   print "space: {fl " 12"}"

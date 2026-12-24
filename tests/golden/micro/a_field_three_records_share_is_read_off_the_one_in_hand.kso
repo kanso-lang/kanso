@@ -1,0 +1,44 @@
+# Three records have a `value`: a `missed`'s is always none, a `held`'s may be
+# anything, and a `taken`'s is text. A read off a `taken` that an effect hands
+# on is not told that it might be none. It was, because what the effect hands
+# on joined every record's field.
+type missed
+  value
+
+type held
+  value
+
+type taken
+  value
+
+# A miss is known to be one before anything reads a `held`.
+nobody = missed none
+
+fn at n
+  taken "x{n}"
+
+fn text_at n
+  (at n).value
+
+fn heard n
+  effect n .> text_at
+
+fn told m:missed
+  offered m.value
+
+fn told text
+  print "got {length text}"
+
+fn offered none
+  print "nothing"
+
+fn offered v
+  print v
+
+fn kept fs
+  held (fs[1] "kept")
+
+pub play = heard 12
+  .> (t -> told t)
+  .> (_ -> told nobody)
+  .> (_ -> offered (kept [(s -> s)]).value)

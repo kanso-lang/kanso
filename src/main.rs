@@ -651,7 +651,10 @@ fn parse_args(args: &[String]) -> Option<(String, String, bool, bool, bool)> {
             // the runtime built for wasm32, as the playground links one. It
             // reaches `build` the way `--strict` reaches the stages it
             // changes, so the tuple stays as it is.
-            "--wasm" if command == "build" => std::env::set_var("KANSO_BUILD_WASM", "1"),
+            "--wasm" if command == "build" => {
+                std::env::set_var("KANSO_BUILD_WASM", "1");
+                kanso::target::build_for(kanso::target::Target::Browser);
+            }
             "--" => break,
             _ => return None,
         }
@@ -731,14 +734,6 @@ fn run_interpreted_on_stack(program: &ast::Program, args: Vec<String>) -> ExitCo
         eval::Value::Desc(desc) => {
             let mut executor = eval::RealExecutor { program_args: args, rng: eval::Rng::seeded() };
             match interp.execute(&desc, &mut executor) {
-                Ok(eval::Value::ErrV(info)) => {
-                    eprint!(
-                        "error[endpoint]: unhandled err reached the executor: {}\n{}",
-                        eval::render(&interp, &info.reason, true),
-                        eval::trace_lines(&interp, &info)
-                    );
-                    ExitCode::FAILURE
-                }
                 Ok(_) => ExitCode::SUCCESS,
                 Err(e) => {
                     if let Some(status) = interp.exited() {
@@ -748,14 +743,6 @@ fn run_interpreted_on_stack(program: &ast::Program, args: Vec<String>) -> ExitCo
                     ExitCode::FAILURE
                 }
             }
-        }
-        eval::Value::ErrV(info) => {
-            eprint!(
-                "error[endpoint]: unhandled err reached the entry: {}\n{}",
-                eval::render(&interp, &info.reason, true),
-                eval::trace_lines(&interp, &info)
-            );
-            ExitCode::FAILURE
         }
         eval::Value::NoneV => {
             eprintln!("error[endpoint]: unhandled none reached the entry");
@@ -1152,27 +1139,16 @@ fn run_tests_on_stack(target: &str, suites: &[(ast::Program, String, String)]) -
             // A test whose value is an effect has not said true or false
             // yet: it is performed, and what it yields is judged below as
             // any test's value is (#2458).
-            let (outcome, performed) = match outcome {
+            let outcome = match outcome {
                 Ok(eval::Value::Desc(desc)) => {
                     let mut executor =
                         eval::RealExecutor { program_args: Vec::new(), rng: eval::Rng::seeded() };
-                    (interp.execute(&desc, &mut executor), true)
+                    interp.execute(&desc, &mut executor)
                 }
-                other => (other, false),
+                other => other,
             };
             match outcome {
                 Ok(eval::Value::True) => println!("{name} ... ok"),
-                // An effect that ended in an err says where the err was
-                // born, as an entry's unhandled err does under `run`.
-                Ok(eval::Value::ErrV(info)) if performed => {
-                    failed += 1;
-                    println!("{name} ... FAILED");
-                    eprint!(
-                        "error[endpoint]: unhandled err reached the executor: {}\n{}",
-                        eval::render(&interp, &info.reason, true),
-                        eval::trace_lines(&interp, &info)
-                    );
-                }
                 Ok(other) => {
                     failed += 1;
                     println!(

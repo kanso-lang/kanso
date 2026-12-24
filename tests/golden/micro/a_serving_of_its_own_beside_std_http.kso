@@ -1,0 +1,16 @@
+# A program that serves over `std/net/http` may have a function called
+# `serving`, as the library does. An arm the library keeps for a listener that
+# failed is private, so it does not compete with the program's own arms.
+import "std/net/http"
+
+fn serving _ none _
+  "no routes"
+
+fn serving at routes _
+  "{length routes} on {at}"
+
+fn told r
+  "{r.status} {r.reason}"
+
+pub play = print (serving 1 none 2) .> (_ -> print (serving 80 ["a"] 2))
+  .> (_ -> print (told (http/text_page "x")))

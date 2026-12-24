@@ -5,8 +5,8 @@ import "std/spec"
 # A spec is a test whose value is an effect: `describe` runs the examples
 # under it and prints them as an outline. Each example gets its hooks run
 # fresh, the outer group's first, so the stack is empty again for the last
-# one. Two examples fail on purpose, one by answering a mismatch and one by
-# ending in a failure, and the hook around them still closes.
+# one. One example fails on purpose, by answering a mismatch, and the hook
+# around it still closes.
 test_a_stack = describe "a stack" [
   around opened
   before (_ -> [])
@@ -21,7 +21,6 @@ test_a_stack = describe "a stack" [
     ]
   ]
   it "is empty again out here" (s -> expect s . to (equal []))
-  it "ends in a failure" (_ -> err "the shelf fell")
 ]
 
 # Says so on the way in and on the way out of every example.

@@ -1,16 +1,20 @@
-error[exhaustive]: this can be a `os/file_not_found` and `+` does not take one — resolve it here (module a_missing_file_nobody_takes)
+error[exhaustive]: this can be a `os/file_not_found` or `os/unreadable` and `+` does not take one — resolve it here (module a_missing_file_nobody_takes)
   --> a_missing_file_nobody_takes.kso:33:25
   33 |   read .> (t -> print "{t + 1} {only t} {onward t} {text/chars t} {seen t}")
                                ^
-error[exhaustive]: this can be a `os/file_not_found` and `only` has no arm for it — resolve it here, or give `only` a `_:os/file_not_found` arm (in a_missing_file_nobody_takes.kso) (module a_missing_file_nobody_takes)
+error[exhaustive]: this can be a `os/file_not_found` or `os/unreadable` and `only` has no arm for it — resolve it here, or give `only` an arm for each (in a_missing_file_nobody_takes.kso) (module a_missing_file_nobody_takes)
   --> a_missing_file_nobody_takes.kso:33:38
   33 |   read .> (t -> print "{t + 1} {only t} {onward t} {text/chars t} {seen t}")
                                             ^
-error[exhaustive]: this can be a `os/file_not_found` and `onward` has no arm for it — resolve it here, or give `onward` a `_:os/file_not_found` arm (in a_missing_file_nobody_takes.kso) (module a_missing_file_nobody_takes)
+error[exhaustive]: this can be a `os/file_not_found` or `os/unreadable` and `onward` has no arm for it — resolve it here, or give `onward` an arm for each (in a_missing_file_nobody_takes.kso) (module a_missing_file_nobody_takes)
   --> a_missing_file_nobody_takes.kso:33:49
   33 |   read .> (t -> print "{t + 1} {only t} {onward t} {text/chars t} {seen t}")
                                                        ^
-error[exhaustive]: this can be a `os/file_not_found` and `text/chars` has no arm for it — resolve it here, or give `text/chars` a `_:os/file_not_found` arm (in a_missing_file_nobody_takes.kso) (module a_missing_file_nobody_takes)
+error[exhaustive]: this can be a `os/file_not_found` or `os/unreadable` and `text/chars` has no arm for it — resolve it here (module a_missing_file_nobody_takes)
   --> a_missing_file_nobody_takes.kso:33:64
   33 |   read .> (t -> print "{t + 1} {only t} {onward t} {text/chars t} {seen t}")
                                                                       ^
+error[exhaustive]: this can be a `os/unreadable` and `seen` has no arm for it — resolve it here, or give `seen` a `_:os/unreadable` arm (in a_missing_file_nobody_takes.kso) (module a_missing_file_nobody_takes)
+  --> a_missing_file_nobody_takes.kso:33:73
+  33 |   read .> (t -> print "{t + 1} {only t} {onward t} {text/chars t} {seen t}")
+                                                                               ^

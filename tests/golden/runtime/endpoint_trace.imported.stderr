@@ -1,3 +1,0 @@
-error[endpoint]: unhandled err reached the entry: ""oops" is not an integer"
-  born in endpoint_trace/whole at endpoint_trace.kso:10
-  passed through endpoint_trace/report ← endpoint_trace/grade

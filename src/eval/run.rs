@@ -19,9 +19,7 @@ impl<'a> Interp<'a> {
                 executor.print(text);
                 Ok(Value::Done)
             }
-            Desc::Bind(..) | Desc::Rescue(..) | Desc::Annotate(..) => {
-                self.execute_chain(Rc::new(desc.clone()), executor)
-            }
+            Desc::Bind(..) => self.execute_chain(Rc::new(desc.clone()), executor),
             Desc::Join(_, _) => self.schedule(desc, executor),
             Desc::Sleep(ms) => {
                 executor.sleep(*ms);
@@ -40,44 +38,41 @@ impl<'a> Interp<'a> {
             }
             Desc::Stdin => Ok(match executor.stdin() {
                 Ok(text) => Value::Str(Text::from(text)),
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             // the line without its ending, or `done` when the input has ended
             Desc::ReadLine => Ok(match executor.read_line() {
                 Ok(Some(line)) => Value::Str(Text::from(line)),
                 Ok(None) => Value::Done,
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             // The text, or `none` for a file that is not there — the std
             // wrapper names the second `file_not_found`, because a builtin
             // cannot name a type declared in kanso.
             Desc::ReadFile(path) => Ok(match executor.read_file(path) {
                 Ok(found) => read_value(found),
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             Desc::ReadBytes(path) => Ok(match executor.read_bytes(path) {
                 Ok(Some(raw)) => Value::Bytes(Rc::new(raw)),
                 Ok(None) => Value::NoneV,
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
-            Desc::RandomBytes(n) => Ok(match executor.random_bytes(*n) {
-                Ok(raw) => Value::Bytes(Rc::new(raw)),
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
-            }),
+            Desc::RandomBytes(n) => match executor.random_bytes(*n) {
+                Ok(raw) => Ok(Value::Bytes(Rc::new(raw))),
+                Err(message) => Err(RuntimeError { at: None, message, span: Span::at(0, 0) }),
+            },
             // three answers in a list, which the std wrapper turns into a
             // record: a builtin cannot name a type declared in kanso.
             Desc::Run(cmd, argv) => Ok(match executor.run(cmd, argv) {
                 Ok(done) => ran_value(done),
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             // Only reached outside a parallel group; step() starts and awaits.
             Desc::Await(handle) => Ok(match executor.finished(*handle) {
                 Ok(Some(done)) => ran_value(done),
-                Ok(None) => err_value(
-                    Value::Str(Text::from("still running".to_string())),
-                    Raised::default(),
-                ),
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Ok(None) => refused("it is still running".to_string()),
+                Err(reason) => refused(reason),
             }),
             Desc::Write(text) => {
                 executor.write(text);
@@ -113,87 +108,85 @@ impl<'a> Interp<'a> {
             Desc::Modified(path) => Ok(match executor.modified(path) {
                 Ok(Some(ms)) => Value::int(ms),
                 Ok(None) => Value::NoneV,
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             Desc::ListDir(path) => Ok(match executor.list_dir(path) {
-                Ok(names) => Value::List(Rc::new(
+                Ok(Some(names)) => Value::List(Rc::new(
                     names.into_iter().map(|arg: String| Value::Str(Text::from(arg))).collect(),
                 )),
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Ok(None) => Value::NoneV,
+                Err(reason) => refused(reason),
             }),
             Desc::MakeDir(path) => Ok(match executor.make_dir(path) {
                 Ok(()) => Value::Done,
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             Desc::WriteFile(path, content) => Ok(match executor.write_file(path, content) {
                 Ok(()) => Value::Done,
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             Desc::WriteBytes(path, raw) => Ok(match executor.write_bytes(path, raw) {
                 Ok(()) => Value::Done,
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             Desc::Start(cmd, argv) => Ok(match executor.start(cmd, argv) {
                 Ok(handle) => Value::int(handle),
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             Desc::Kill(handle) => Ok(match executor.kill(*handle) {
                 Ok(()) => Value::Done,
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             // Outside a group no other fiber can take or give, so a pool that
             // cannot answer now never will.
             Desc::PoolMake(n) => Ok(self.pool_make(*n)),
-            Desc::PoolTake(handle) => Ok(match self.pool_take(*handle) {
-                Some(v) => v,
-                None => pool_stuck(TAKE_STUCK),
-            }),
-            Desc::PoolGive(handle, v) => Ok(match self.pool_give(*handle, v) {
-                Some(v) => v,
-                None => pool_stuck(GIVE_STUCK),
-            }),
+            Desc::PoolTake(handle) => self.pool_take(*handle).ok_or_else(|| stuck(desc)),
+            Desc::PoolGive(handle, v) => match self.pool_give(*handle, v) {
+                true => Ok(Value::Done),
+                false => Err(stuck(desc)),
+            },
             Desc::Listen(port) => Ok(match executor.listen(*port) {
                 Ok(handle) => Value::int(handle),
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             Desc::SocketPort(listener) => Ok(match executor.socket_port(*listener) {
                 Ok(port) => Value::int(port),
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             Desc::Peer(conn) => Ok(match executor.peer(*conn) {
                 Ok(address) => Value::Str(Text::from(address)),
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             // Reached only outside a parallel group; step() yields instead of
             // arriving here. No other fiber can connect then, but a client
             // outside the program can, so this waits for one.
             Desc::Accept(listener) => Ok(match executor.accept_waiting(*listener) {
                 Ok(handle) => Value::int(handle),
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             Desc::Receive(conn) => Ok(match executor.receive(*conn) {
                 Ok(text) => Value::Str(Text::from(text)),
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             Desc::ReceiveBytes(conn) => Ok(match executor.receive_bytes(*conn) {
                 Ok(raw) => Value::Bytes(Rc::new(raw)),
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             Desc::Dial(host, port) => Ok(match executor.dial(host, *port) {
                 Ok(handle) => Value::int(handle),
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             Desc::Secure(conn, host) => Ok(match executor.secure(*conn, host) {
                 Ok(handle) => Value::int(handle),
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             Desc::Send(conn, text) => Ok(match executor.send(*conn, text) {
                 Ok(()) => Value::Done,
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             Desc::SendBytes(conn, raw) => Ok(match executor.send_bytes(*conn, raw) {
                 Ok(()) => Value::Done,
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
             // Outside the scheduler there is no other fiber to run, so a send
             // it began is finished where it stands.
@@ -201,12 +194,12 @@ impl<'a> Interp<'a> {
                 let (conn, raw) = sent_bytes(whole);
                 Ok(match executor.send_bytes(conn, &raw[(*sent).min(raw.len())..]) {
                     Ok(()) => Value::Done,
-                    Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                    Err(reason) => refused(reason),
                 })
             }
             Desc::CloseSocket(handle) => Ok(match executor.close_socket(*handle) {
                 Ok(()) => Value::Done,
-                Err(reason) => err_value(Value::Str(Text::from(reason)), Raised::default()),
+                Err(reason) => refused(reason),
             }),
         }
     }
@@ -223,27 +216,7 @@ impl<'a> Interp<'a> {
             let next = match &*current {
                 Desc::Bind(inner, callee) => {
                     let yielded = self.execute(inner, executor)?;
-                    match self.worded_step(
-                        Word::Bind,
-                        yielded,
-                        callee,
-                        &Raised::default(),
-                        origin,
-                    )? {
-                        Value::Desc(d) => d,
-                        other => return Ok(other),
-                    }
-                }
-                Desc::Rescue(inner, callee, raised) => {
-                    let yielded = self.execute(inner, executor)?;
-                    match self.worded_step(Word::Rescue, yielded, callee, raised, origin)? {
-                        Value::Desc(d) => d,
-                        other => return Ok(other),
-                    }
-                }
-                Desc::Annotate(inner, callee, raised) => {
-                    let yielded = self.execute(inner, executor)?;
-                    match self.worded_step(Word::Annotate, yielded, callee, raised, origin)? {
+                    match self.bound(yielded, callee, origin)? {
                         Value::Desc(d) => d,
                         other => return Ok(other),
                     }
@@ -260,8 +233,7 @@ impl<'a> Interp<'a> {
     /// deterministic — always resume the fiber with the earliest wake time,
     /// ties broken by spawn order — so a concurrent program's output is
     /// byte-identical across engines and runs, which the goldens require.
-    /// Members' *values* are discarded (a group yields none); their failures
-    /// accumulate, exactly as the sequential Join did.
+    /// Members' *values* are discarded: a group yields none.
     fn schedule(&self, join: &Desc, executor: &mut dyn Executor) -> EvalResult {
         let mut members = Vec::new();
         flatten_join(join, &mut members);
@@ -272,12 +244,7 @@ impl<'a> Interp<'a> {
         // member that finishes last.
         let mut fibers: Vec<Fiber> =
             members.into_iter().map(|work| Fiber { wake: 0, work, group: 0 }).collect();
-        let mut groups = vec![Group {
-            remaining: fibers.len(),
-            failures: Vec::new(),
-            parent: None,
-            rejoin: None,
-        }];
+        let mut groups = vec![Group { remaining: fibers.len(), parent: None, rejoin: None }];
         let mut free: Vec<usize> = Vec::new();
         let mut now = 0u64;
         // wall-credit: real time spent computing counts against a pending
@@ -289,7 +256,6 @@ impl<'a> Interp<'a> {
             // A take or give went through: the fibers parked on a pool try
             // again, in spawn order, and nothing is stuck any more.
             if self.pool_moved.replace(false) {
-                self.pool_failing.set(false);
                 for fiber in fibers.iter_mut().filter(|f| f.wake == PARKED) {
                     fiber.wake = now;
                 }
@@ -301,13 +267,10 @@ impl<'a> Interp<'a> {
                 }
             }
             // Every fiber is parked on a pool: nothing can give or take, so
-            // each parked operation is woken to answer that it never will.
+            // the program is stuck, and it ends saying what the first of them
+            // waits for.
             if fibers[pick].wake == PARKED {
-                self.pool_failing.set(true);
-                for fiber in fibers.iter_mut() {
-                    fiber.wake = now;
-                }
-                continue;
+                return Err(stuck(&fibers[pick].work));
             }
             let wake = fibers[pick].wake;
             if wake > now {
@@ -345,7 +308,6 @@ impl<'a> Interp<'a> {
                 Step::Forked(spawned, rejoin) => {
                     let made = Group {
                         remaining: spawned.len(),
-                        failures: Vec::new(),
                         parent: Some(fibers[pick].group),
                         rejoin,
                     };
@@ -365,12 +327,9 @@ impl<'a> Interp<'a> {
                         fibers.insert(at + k, Fiber { wake: now, work, group });
                     }
                 }
-                Step::Done(value) => {
+                Step::Done(_) => {
                     let group = fibers[pick].group;
                     fibers.remove(pick);
-                    if is_failure(&value) {
-                        groups[group].failures.push(value);
-                    }
                     groups[group].remaining -= 1;
                     let Some(parent) = groups[group].parent else { continue };
                     // The member that finishes a group hands its place to the
@@ -378,12 +337,7 @@ impl<'a> Interp<'a> {
                     // reached the join belonged to; that fiber still counts
                     // there, so the parent's count is left alone.
                     if groups[group].remaining == 0 {
-                        let failures = std::mem::take(&mut groups[group].failures);
-                        let yielded = failures
-                            .into_iter()
-                            .reduce(accumulate_failures)
-                            .unwrap_or(Value::NoneV);
-                        let settled = Rc::new(Desc::Settled(yielded));
+                        let settled = Rc::new(Desc::Settled(Value::NoneV));
                         let work = match groups[group].rejoin.take() {
                             Some(rejoin) => rejoin(settled),
                             None => settled,
@@ -391,12 +345,8 @@ impl<'a> Interp<'a> {
                         fibers.insert(pick, Fiber { wake: now, work, group: parent });
                         groups[group].parent = None;
                         free.push(group);
-                    } else if groups[group].remaining == 1
-                        && groups[group].failures.is_empty()
-                        && groups[group].rejoin.is_none()
-                    {
-                        // One member left, nothing failed and nothing after
-                        // the join: what the group will yield is what that
+                    } else if groups[group].remaining == 1 && groups[group].rejoin.is_none() {
+                        // One member left and nothing after the join: what the group will yield is what that
                         // member yields, so the member counts toward the
                         // parent from here and the group goes. A server's
                         // loop is this shape, each request a group the next
@@ -419,8 +369,7 @@ impl<'a> Interp<'a> {
                 }
             }
         }
-        let failures = std::mem::take(&mut groups[0].failures);
-        Ok(failures.into_iter().reduce(accumulate_failures).unwrap_or(Value::NoneV))
+        Ok(Value::NoneV)
     }
 
     /// The scheduler's wait when a fiber is waiting on a socket: `true` when
@@ -489,13 +438,8 @@ impl<'a> Interp<'a> {
         let origin = Span::at(0, 0);
         let mut desc = desc.clone();
         loop {
-            let (inner, callee, word, raised) = match &*desc {
-                Desc::Bind(inner, callee) => (inner, callee, Word::Bind, None),
-                Desc::Rescue(inner, callee, raised) => (inner, callee, Word::Rescue, Some(raised)),
-                Desc::Annotate(inner, callee, raised) => {
-                    (inner, callee, Word::Annotate, Some(raised))
-                }
-                _ => return self.step_leaf(&desc, executor),
+            let Desc::Bind(inner, callee) = &*desc else {
+                return self.step_leaf(&desc, executor);
             };
             match self.step(inner, executor)? {
                 Step::Blocked(ms, cont) => return Ok(Step::Blocked(ms, relinked(&desc, cont))),
@@ -506,14 +450,10 @@ impl<'a> Interp<'a> {
                         around(rejoin, move |done| relinked(&link, done)),
                     ));
                 }
-                Step::Done(yielded) => {
-                    let unraised = Raised::default();
-                    let raised = raised.unwrap_or(&unraised);
-                    match self.worded_step(word, yielded, callee, raised, origin)? {
-                        Value::Desc(next) => desc = next,
-                        other => return Ok(Step::Done(other)),
-                    }
-                }
+                Step::Done(yielded) => match self.bound(yielded, callee, origin)? {
+                    Value::Desc(next) => desc = next,
+                    other => return Ok(Step::Done(other)),
+                },
             }
         }
     }
@@ -543,10 +483,7 @@ impl<'a> Interp<'a> {
                     self.sock_waiting.set(true);
                     return Ok(Step::Blocked(1, Rc::new(Desc::Sending(whole.clone(), sent))));
                 }
-                Err(reason) => {
-                    let said = Value::Str(Text::from(reason));
-                    return Ok(Step::Done(err_value(said, Raised::default())));
-                }
+                Err(reason) => return Ok(Step::Done(refused(reason))),
             }
             if sent >= raw.len() {
                 return Ok(Step::Done(Value::Done));
@@ -573,19 +510,14 @@ impl<'a> Interp<'a> {
             // it goes back in the queue and the group's other statements run,
             // which is how anything ever connects to it.
             // A take from an empty pool, or a give to a full one, parks the
-            // fiber until another fiber gives or takes (#2264). When every
-            // fiber is parked nothing can move, and the scheduler sets
-            // `pool_failing`: each parked operation then answers a failure
-            // that names it, rather than the program waiting forever.
+            // fiber until another fiber gives or takes (#2264).
             Desc::PoolTake(handle) => match self.pool_take(*handle) {
                 Some(v) => Ok(Step::Done(v)),
-                None if self.pool_failing.get() => Ok(Step::Done(pool_stuck(TAKE_STUCK))),
                 None => Ok(Step::Blocked(PARKED, desc.clone())),
             },
             Desc::PoolGive(handle, v) => match self.pool_give(*handle, v) {
-                Some(v) => Ok(Step::Done(v)),
-                None if self.pool_failing.get() => Ok(Step::Done(pool_stuck(GIVE_STUCK))),
-                None => Ok(Step::Blocked(PARKED, desc.clone())),
+                true => Ok(Step::Done(Value::Done)),
+                false => Ok(Step::Blocked(PARKED, desc.clone())),
             },
             Desc::Accept(listener) => match executor.accept(*listener) {
                 Ok(Some(handle)) => Ok(Step::Done(Value::int(handle))),
@@ -593,9 +525,7 @@ impl<'a> Interp<'a> {
                     self.sock_waiting.set(true);
                     Ok(Step::Blocked(1, desc.clone()))
                 }
-                Err(reason) => {
-                    Ok(Step::Done(err_value(Value::Str(Text::from(reason)), Raised::default())))
-                }
+                Err(reason) => Ok(Step::Done(refused(reason))),
             },
             // A read with nothing arrived yet waits the same way, so a program
             // can be both ends of a connection: the fiber reading yields, and
@@ -606,9 +536,7 @@ impl<'a> Interp<'a> {
                     Ok(Step::Blocked(1, desc.clone()))
                 }
                 Ok(true) => Ok(Step::Done(self.execute(desc, executor)?)),
-                Err(reason) => {
-                    Ok(Step::Done(err_value(Value::Str(Text::from(reason)), Raised::default())))
-                }
+                Err(reason) => Ok(Step::Done(refused(reason))),
             },
             // A send the connection has no room for waits the same way, so
             // one client that has stopped reading holds its own fiber and no
@@ -619,16 +547,12 @@ impl<'a> Interp<'a> {
             // the other statements of the group run while it does.
             Desc::Run(cmd, argv) => match executor.start(cmd, argv) {
                 Ok(handle) => Ok(Step::Blocked(1, Rc::new(Desc::Await(handle)))),
-                Err(reason) => {
-                    Ok(Step::Done(err_value(Value::Str(Text::from(reason)), Raised::default())))
-                }
+                Err(reason) => Ok(Step::Done(refused(reason))),
             },
             Desc::Await(handle) => match executor.finished(*handle) {
                 Ok(Some(done)) => Ok(Step::Done(ran_value(done))),
                 Ok(None) => Ok(Step::Blocked(1, desc.clone())),
-                Err(reason) => {
-                    Ok(Step::Done(err_value(Value::Str(Text::from(reason)), Raised::default())))
-                }
+                Err(reason) => Ok(Step::Done(refused(reason))),
             },
             // leaf effects run to completion synchronously
             _ => Ok(Step::Done(self.execute(desc, executor)?)),
@@ -644,15 +568,12 @@ struct Fiber {
     group: usize,
 }
 
-/// A parallel group: how many members are still running, the failures the
-/// finished ones yielded, the group the fiber that reached its join counted
+/// A parallel group: how many members are still running, the group the fiber that reached its join counted
 /// toward, and the work after that join, if the join was not all the fiber
-/// had left. The group a scheduler starts with has no parent; its failures are
-/// what the scheduler answers. A slot whose group has finished has no parent
+/// had left. The group a scheduler starts with has no parent. A slot whose group has finished has no parent
 /// and no members, and the next join takes it.
 struct Group {
     remaining: usize,
-    failures: Vec<Value>,
     parent: Option<usize>,
     rejoin: Option<Rejoin>,
 }
@@ -667,9 +588,7 @@ fn waited_socket(work: &Rc<Desc>) -> Option<(i64, bool)> {
     let mut at = work;
     loop {
         match &**at {
-            Desc::Bind(inner, _) | Desc::Rescue(inner, _, _) | Desc::Annotate(inner, _, _) => {
-                at = inner
-            }
+            Desc::Bind(inner, _) => at = inner,
             Desc::Accept(handle) | Desc::Receive(handle) | Desc::ReceiveBytes(handle) => {
                 return Some((*handle, false))
             }
@@ -693,11 +612,7 @@ fn sent_bytes(send: &Desc) -> (i64, &[u8]) {
 fn relinked(link: &Desc, subject: Rc<Desc>) -> Rc<Desc> {
     Rc::new(match link {
         Desc::Bind(_, callee) => Desc::Bind(subject, callee.clone()),
-        Desc::Rescue(_, callee, raised) => Desc::Rescue(subject, callee.clone(), raised.clone()),
-        Desc::Annotate(_, callee, raised) => {
-            Desc::Annotate(subject, callee.clone(), raised.clone())
-        }
-        _ => unreachable!("only a chain word is relinked"),
+        _ => unreachable!("only a chain is relinked"),
     })
 }
 
@@ -781,14 +696,6 @@ pub fn render_plan(desc: &Desc, out: &mut String, step: &dyn Fn(&Value) -> Optio
                 None => out.push_str("  . <continuation>\n"),
             }
         }
-        Desc::Rescue(inner, ..) => {
-            render_plan(inner, out, step);
-            out.push_str("  rescue <continuation>\n");
-        }
-        Desc::Annotate(inner, ..) => {
-            render_plan(inner, out, step);
-            out.push_str("  annotate <continuation>\n");
-        }
         Desc::PoolMake(n) => out.push_str(&format!("  pool_make {n}\n")),
         Desc::PoolTake(handle) => out.push_str(&format!("  pool_take {handle}\n")),
         Desc::PoolGive(handle, _) => out.push_str(&format!("  pool_give {handle}\n")),
@@ -816,55 +723,60 @@ fn lazy_hint(v: &Value) -> &'static str {
 /// parked, moves it.
 const PARKED: u64 = u64::MAX;
 
-const TAKE_STUCK: &str = "a take from an empty pool that no fiber is left to give to";
-const GIVE_STUCK: &str = "a give to a full pool that no fiber is left to take from";
+/// What an effect answers when the system would not do it: the reason, which
+/// `std/os` and `std/net` turn into the types they declare. A builtin cannot
+/// name a type a program declares.
+#[cold]
+fn refused(reason: String) -> Value {
+    Value::Refused(Text::from(reason))
+}
 
-fn pool_stuck(reason: &str) -> Value {
-    err_value(Value::Str(Text::from(reason)), Raised::default())
+/// What ends a program whose every fiber waits on a pool. No fiber is left to
+/// give or take, so none of them would ever run again.
+#[cold]
+fn stuck(waiting: &Desc) -> RuntimeError {
+    let mut at = waiting;
+    while let Desc::Bind(inner, _) = at {
+        at = inner;
+    }
+    let message = match at {
+        Desc::PoolGive(..) => "a give to a full pool that no fiber is left to take from",
+        _ => "a take from an empty pool that no fiber is left to give to",
+    };
+    RuntimeError { at: None, message: message.to_string(), span: Span::at(0, 0) }
+}
+
+/// A pool by the handle `std/pool` keeps in its record, which only `make` can
+/// have made.
+fn pool_at(pools: &mut [Pool], handle: i64) -> &mut Pool {
+    let at = usize::try_from(handle).expect("a pool's handle counts from zero");
+    &mut pools[at]
 }
 
 impl<'a> Interp<'a> {
     fn pool_make(&self, n: i64) -> Value {
-        if n < 1 {
-            return err_value(
-                Value::Str(Text::from("a pool holds at least one value")),
-                Raised::default(),
-            );
-        }
         let mut pools = self.pools.borrow_mut();
-        pools.push(Pool { cap: n as usize, items: Vec::new() });
+        pools.push(Pool { cap: usize::try_from(n).unwrap_or(0), items: Vec::new() });
         Value::int((pools.len() - 1) as i64)
     }
 
     /// The value a take answers, or `None` while the pool is empty. The last
     /// value given is the one taken.
     fn pool_take(&self, handle: i64) -> Option<Value> {
-        let mut pools = self.pools.borrow_mut();
-        let Some(pool) = usize::try_from(handle).ok().and_then(|h| pools.get_mut(h)) else {
-            return Some(err_value(
-                Value::Str(Text::from("that is not a pool")),
-                Raised::default(),
-            ));
-        };
-        let taken = pool.items.pop()?;
+        let taken = pool_at(&mut self.pools.borrow_mut(), handle).items.pop()?;
         self.pool_moved.set(true);
         Some(taken)
     }
 
-    /// `done` once the value is in the pool, or `None` while it is full.
-    fn pool_give(&self, handle: i64, v: &Value) -> Option<Value> {
+    /// Whether the value went in, which it does not while the pool is full.
+    fn pool_give(&self, handle: i64, v: &Value) -> bool {
         let mut pools = self.pools.borrow_mut();
-        let Some(pool) = usize::try_from(handle).ok().and_then(|h| pools.get_mut(h)) else {
-            return Some(err_value(
-                Value::Str(Text::from("that is not a pool")),
-                Raised::default(),
-            ));
-        };
+        let pool = pool_at(&mut pools, handle);
         if pool.items.len() >= pool.cap {
-            return None;
+            return false;
         }
         pool.items.push(v.clone());
         self.pool_moved.set(true);
-        Some(Value::Done)
+        true
     }
 }

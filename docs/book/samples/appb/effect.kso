@@ -1,6 +1,10 @@
-import "std/text"
+fn asked "tea"
+  print "steeping" .> (_ -> effect 120)
 
-broken = text/split "a" ""
+fn asked _
+  effect 350
 
-effect 5 .> (n -> print "got {n}")
-  .> (_ -> effect broken .? (e -> "rescued {e.reason}") .> print)
+asked "tea"
+  .> (yen -> print "tea is {yen}")
+  .> (_ -> asked "dango")
+  .> (yen -> print "dango is {yen}")

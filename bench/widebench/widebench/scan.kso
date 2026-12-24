@@ -10,7 +10,7 @@ fn expect_check found p c
   if (found == c) (p + 1) (fail p "expected `{text/utf8 [c]}`")
 
 fn fail p reason
-  err (parse_failure p reason)
+  parse_failure p reason
 
 fn skip_ws cs p
   if (ws? cs[p]) (skip_ws cs (p + 1)) p

@@ -11,7 +11,7 @@
 /// Every module the loader serves from the copy embedded in this binary.
 /// `tests/every_shipped_module_checks_clean.rs` holds this list to the
 /// loader's table and compiles each with its merged check asked.
-pub const SHIPPED_MODULES: [&str; 21] = [
+pub const SHIPPED_MODULES: [&str; 20] = [
     "std/render",
     "std/list",
     "std/time",
@@ -21,7 +21,6 @@ pub const SHIPPED_MODULES: [&str; 21] = [
     "std/math",
     "std/bits",
     "std/expect",
-    "std/testing",
     "std/spec",
     "std/net",
     "std/net/http",
@@ -219,7 +218,7 @@ const COMPILER_ROOTS: [&str; 5] = ["fold", "bump", "file_under", "to_string", "t
 ///
 /// A comment's words are left out, from a `#` to the end of its line, and so
 /// is the text of a string outside its `{...}` interpolations. Until #2434
-/// the reach read both, so a comment that said `first` in passing or an err
+/// the reach read both, so a comment that said `first` in passing or a string
 /// that said `nothing to find` kept that group of the shipped library, and
 /// the whole front end then read it. Text holding a `"""` block keeps its
 /// comments' words, because a block's lines are text whatever they open
@@ -1577,7 +1576,7 @@ fn compile_module_loaded(
         diags.extend(check::check_file_shadow(
             program,
             &extern_globals,
-            &shadowable,
+            check::Brought { bare: &shadowable, types: &dep_program.types },
             &module_types,
             &module_decls,
             &module_fns,
@@ -1628,9 +1627,7 @@ fn compile_module_loaded(
     for (file, source, program) in &parsed {
         let mut diags = Vec::new();
         for decl in &program.fns {
-            for stmt in &decl.body {
-                private_uses(stmt, &exports, &mut diags);
-            }
+            private_uses(decl, &exports, &mut diags);
         }
         foreign_destructures(program, &mut diags);
         if !diags.is_empty() {

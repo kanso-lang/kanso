@@ -1,0 +1,242 @@
+//! What a build target's host can do, and the refusal of a program that asks
+//! it for more (#2573).
+//!
+//! A page has no files, processes, sockets or standard input. A program built
+//! for one that reaches a function needing any of them is refused where it is
+//! compiled, with the calls that lead there. What a module merely declares is
+//! no matter: a file the server and the page share may read a file in a
+//! function the page never calls.
+//!
+//! `os/args` and `os/env` are a page's to answer. A program run with no
+//! arguments and nothing set in its environment is an ordinary one, and that is
+//! how a page runs every program.
+
+use crate::ast::{Expr, FnDecl, Program, Stmt, ENTRY};
+use crate::check::for_each_param_name;
+use crate::diag::{Diagnostic, Span};
+
+/// Each builtin a page's host cannot serve, and what it would need. The runtime
+/// built for wasm32 has no code for any of them.
+const NOT_IN_A_PAGE: [(&str, &str); 23] = [
+    ("builtin_accept", "sockets"),
+    ("builtin_dial", "sockets"),
+    ("builtin_exists", "files"),
+    ("builtin_is_dir", "files"),
+    ("builtin_kill", "processes"),
+    ("builtin_list_dir", "files"),
+    ("builtin_listen", "sockets"),
+    ("builtin_make_dir", "files"),
+    ("builtin_modified", "files"),
+    ("builtin_net_close", "sockets"),
+    ("builtin_net_peer", "sockets"),
+    ("builtin_net_port", "sockets"),
+    ("builtin_net_read", "sockets"),
+    ("builtin_net_read_bytes", "sockets"),
+    ("builtin_net_secure", "sockets"),
+    ("builtin_net_write", "sockets"),
+    ("builtin_read_bytes", "files"),
+    ("builtin_read_file", "files"),
+    ("builtin_read_line", "standard input"),
+    ("builtin_run", "processes"),
+    ("builtin_start", "processes"),
+    ("builtin_stdin", "standard input"),
+    ("builtin_write_file", "files"),
+];
+
+/// Where the program is to run.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Target {
+    Native,
+    Browser,
+}
+
+thread_local! {
+    static TARGET: std::cell::Cell<Target> = const {
+        std::cell::Cell::new(match cfg!(target_arch = "wasm32") {
+            true => Target::Browser,
+            false => Target::Native,
+        })
+    };
+}
+
+/// Compiles for `target` from here on.
+pub fn build_for(target: Target) {
+    TARGET.with(|t| t.set(target));
+}
+
+/// What the program reaches that its target cannot do. Nothing is asked of a
+/// native build, or of a program that never loaded a module that could ask.
+pub fn check(program: &Program) -> Vec<Diagnostic> {
+    let asks =
+        |d: &FnDecl| ["std/io/", "std/net/", "std/os/"].iter().any(|m| d.file.starts_with(m));
+    if TARGET.with(|t| t.get()) == Target::Native || !program.fns.iter().any(asks) {
+        return Vec::new();
+    }
+    Reach::of(program).missing()
+}
+
+struct Reach<'a> {
+    program: &'a Program,
+    /// The declaration that calls each one reached, and where; its own index
+    /// for the entry. Every declaration is first reached by a shortest route.
+    called_by: Vec<Option<(usize, Span)>>,
+    /// Each declaration that asks for something: the builtin, what it asks
+    /// for, and where.
+    needs: Vec<(usize, &'static str, &'static str, Span)>,
+}
+
+impl<'a> Reach<'a> {
+    fn of(program: &'a Program) -> Self {
+        let mut named: crate::hash::Map<&str, Vec<usize>> = crate::hash::Map::default();
+        for (i, d) in program.fns.iter().enumerate() {
+            named.entry(d.name.as_str()).or_default().push(i);
+        }
+        let mut called_by = vec![None; program.fns.len()];
+        let mut needs = Vec::new();
+        let mut queue: std::collections::VecDeque<usize> =
+            named.get(ENTRY).into_iter().flatten().copied().collect();
+        for &at in &queue {
+            called_by[at] = Some((at, program.fns[at].span));
+        }
+        while let Some(at) = queue.pop_front() {
+            let mut call = |name: &str, given: Option<usize>, span: Span| {
+                if let Some((asked, what)) = NOT_IN_A_PAGE.iter().find(|(asked, _)| *asked == name)
+                {
+                    needs.push((at, *asked, *what, span));
+                }
+                let Some(group) = named.get(name) else { return };
+                let takes = |i: &usize| given == Some(program.fns[*i].params.len());
+                // A name held as a value, or called with a count no arm takes,
+                // may be any of its arms.
+                let some = group.iter().any(takes);
+                for &i in group.iter().filter(|i| !some || takes(i)) {
+                    if called_by[i].is_none() {
+                        called_by[i] = Some((at, span));
+                        queue.push_back(i);
+                    }
+                }
+            };
+            body_calls(&program.fns[at], &mut call);
+        }
+        Reach { program, called_by, needs }
+    }
+
+    fn missing(&self) -> Vec<Diagnostic> {
+        let mut told: Vec<(usize, Span)> = Vec::new();
+        let mut diags = Vec::new();
+        for &(at, asked, what, span) in &self.needs {
+            // From the entry to the declaration that asks, each with its call.
+            let mut route = vec![at];
+            while let Some((from, _)) =
+                self.called_by[route[0]].filter(|(from, _)| *from != route[0])
+            {
+                route.insert(0, from);
+            }
+            let decl = |i: usize| &self.program.fns[i];
+            let library = |i: usize| crate::library::is_library_file(&decl(i).file);
+            // The program's own last word on the way, which is what its author
+            // can change. A library function that only names its builtin was
+            // written into its caller before this, and the call there is it.
+            let door = route.iter().copied().find(|i| library(*i));
+            let Some(site) = door.map_or(Some((at, span)), |i| self.called_by[i]) else { continue };
+            if told.contains(&site) {
+                continue;
+            }
+            told.push(site);
+            let written_in = door.is_none().then(|| self.wrapper_of(asked)).flatten();
+            route.extend(written_in);
+            let spoken: Vec<String> = route
+                .iter()
+                .copied()
+                .filter(|i| decl(*i).name != ENTRY && (decl(*i).written_pub || !library(*i)))
+                .map(|i| format!("`{}`", crate::ast::frame_name(&decl(i).name)))
+                .collect();
+            let Some(asked) = spoken.last() else { continue };
+            let way = match spoken.len() {
+                1 => String::new(),
+                _ => format!(", and the program reaches it by {}", spoken.join(" → ")),
+            };
+            let message = format!("{asked} needs {what}, which a browser does not have{way}");
+            diags.push(Diagnostic::new("target", message, site.1).about(&decl(site.0).file));
+        }
+        diags.sort_by(|a, b| {
+            (&a.file, a.span.line, a.span.col).cmp(&(&b.file, b.span.line, b.span.col))
+        });
+        diags
+    }
+
+    /// The library's public function over a builtin.
+    fn wrapper_of(&self, builtin: &str) -> Option<usize> {
+        self.program.fns.iter().position(|d| {
+            d.written_pub
+                && !d.synthetic
+                && crate::library::is_library_file(&d.file)
+                && names(d, builtin)
+        })
+    }
+}
+
+/// Whether `d` calls `name`.
+fn names(d: &FnDecl, name: &str) -> bool {
+    let mut found = false;
+    body_calls(d, &mut |called, _, _| found |= called == name);
+    found
+}
+
+/// What hears of each name a body calls or holds, with how many arguments it
+/// is given where it is called.
+type Call<'a, 'f> = &'f mut dyn FnMut(&'a str, Option<usize>, Span);
+
+/// Each of the program's names `d` calls or holds.
+fn body_calls<'a>(d: &'a FnDecl, call: Call<'a, '_>) {
+    let mut bound = Vec::new();
+    d.params.iter().for_each(|p| for_each_param_name(p, &mut |name| bound.push(name)));
+    stmts_call(&d.body, &mut bound, call);
+}
+
+/// A name the body binds is no function of the program's, whatever shares its
+/// spelling, so `bound` holds the ones in reach. A binding is in reach of the
+/// lines under it.
+fn stmts_call<'a>(stmts: &'a [Stmt], bound: &mut Vec<&'a str>, call: Call<'a, '_>) {
+    let outside = bound.len();
+    for stmt in stmts {
+        let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = stmt;
+        calls(expr, bound, call);
+        if let Stmt::Bind { pattern, .. } = stmt {
+            for_each_param_name(pattern, &mut |name| bound.push(name));
+        }
+    }
+    bound.truncate(outside);
+}
+
+fn calls<'a>(e: &'a Expr, bound: &mut Vec<&'a str>, call: Call<'a, '_>) {
+    let declared = |name: &str, bound: &[&str]| !bound.contains(&name);
+    match e {
+        Expr::App { head, args, .. } => {
+            match &**head {
+                Expr::Ident(name, span, _) if declared(name, bound) => {
+                    call(name, Some(args.len()), *span)
+                }
+                Expr::Ident(..) => {}
+                other => calls(other, bound, call),
+            }
+            args.iter().for_each(|a| calls(a, bound, call));
+        }
+        Expr::Ident(name, span, _) | Expr::Partial(name, span) if declared(name, bound) => {
+            call(name, None, *span)
+        }
+        Expr::Lambda { params, body, .. } => {
+            let outside = bound.len();
+            bound.extend(params.iter().map(|(name, _)| name.as_str()));
+            calls(body, bound, call);
+            bound.truncate(outside);
+        }
+        Expr::Block(stmts, _) => stmts_call(stmts, bound, call),
+        Expr::Guard { cond, early, rest, .. } => {
+            calls(cond, bound, call);
+            calls(early, bound, call);
+            stmts_call(rest, bound, call);
+        }
+        _ => crate::for_each_child(e, |child| calls(child, bound, call)),
+    }
+}

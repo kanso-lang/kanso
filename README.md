@@ -56,7 +56,7 @@ cargo build --release
 Three engines run kanso: a tree-walking interpreter, which is the semantics oracle, a native compiler through LLVM, and a browser engine compiled to wasm. Differential goldens hold them byte-identical. The language they run:
 
 - purity, with effects as descriptions: `print`, sequencing with `.> (_ -> ...)`, and `--plan` to read the description without performing it
-- failure as values: `err`, `none` and failure kinds such as `divide_by_zero` propagate until an arm dispatches on them
+- failure as a value: a lookup that finds nothing answers `none`, a division by zero answers `divide_by_zero`, a file that is not there answers `os/file_not_found`, and one that reaches a function with no arm for it is a compile error
 - overload dispatch on literals, types and generics, most specific first
 - single-constructor record types, with fields in the order you declare them, positional construction, positional destructuring and keyed reads
 - typesets: a name for "one of these" that arms dispatch on

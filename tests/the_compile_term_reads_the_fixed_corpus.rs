@@ -62,7 +62,7 @@ fn the_box_stages_the_corpus_it_is_asked_to_check() {
 #[test]
 fn the_corpus_names_the_modules_the_ruling_named() {
     let src = read("bench/compile_corpus/compile_corpus.kso");
-    for m in ["std/json", "std/list", "std/testing", "std/text"] {
+    for m in ["std/json", "std/list", "std/text"] {
         assert!(
             src.contains(&format!("import \"{m}\"")),
             "bench/compile_corpus does not import {m}. The 2026-09-08 ruling \

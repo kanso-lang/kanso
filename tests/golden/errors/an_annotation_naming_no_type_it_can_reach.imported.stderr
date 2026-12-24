@@ -1,0 +1,8 @@
+error[type]: `failure` is both `net/failure` and `os/failure` — write the one you mean
+  --> an_annotation_naming_no_type_it_can_reach.kso:6:9
+   6 | fn told _:failure
+               ^
+error[type]: no type is called `os/file_not_fuond`, so this arm can never match
+  --> an_annotation_naming_no_type_it_can_reach.kso:9:9
+   9 | fn told _:os/file_not_fuond
+               ^

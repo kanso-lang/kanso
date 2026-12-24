@@ -13,7 +13,7 @@ fn go (req none)
 fn go r
   os/read_bytes r.path .> sized
 
-fn sized missing:os/file_not_found
+fn sized missing:os/failure
   io/write "{missing}\n"
 
 fn sized bs

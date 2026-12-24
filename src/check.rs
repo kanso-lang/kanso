@@ -31,8 +31,7 @@ use num_traits::Zero;
 /// cost the tab's compiler and the interpreter more than the scan it
 /// replaced. `AMBIENT` and `BUILTIN_ARITY` come off it sorted, as they were
 /// written.
-pub const BUILTIN_TABLE: [(&str, Option<usize>, u8); 97] = [
-    ("annotate", Some(2), BUILTIN | BARE),
+pub const BUILTIN_TABLE: [(&str, Option<usize>, u8); 94] = [
     ("built_text", Some(1), BUILTIN),
     ("append", Some(2), BUILTIN),
     ("args", Some(0), BUILTIN),
@@ -75,7 +74,6 @@ pub const BUILTIN_TABLE: [(&str, Option<usize>, u8); 97] = [
     ("read_file", Some(1), BUILTIN),
     ("read_line", Some(0), BUILTIN),
     ("render_value", Some(1), BUILTIN),
-    ("rescue", Some(2), BUILTIN | BARE),
     ("run", Some(2), BUILTIN),
     ("start", Some(2), BUILTIN),
     ("kill", Some(1), BUILTIN),
@@ -102,7 +100,6 @@ pub const BUILTIN_TABLE: [(&str, Option<usize>, u8); 97] = [
     ("to_float", Some(1), BUILTIN),
     ("to_int", Some(1), BUILTIN),
     ("utf8", Some(1), BUILTIN),
-    ("wrap_err", Some(2), BUILTIN),
     ("write", Some(1), BUILTIN),
     ("write_err", Some(1), BUILTIN),
     ("exit", Some(1), BUILTIN),
@@ -206,17 +203,14 @@ const fn counts<const N: usize>() -> [(&'static str, usize); N] {
     out
 }
 
-pub const BUILTINS: [&str; 91] = names(BUILTIN);
+pub const BUILTINS: [&str; 88] = names(BUILTIN);
 
 /// The bare-name subset: what resolves without an import. Everything else
-/// in BUILTINS is internal, reached only through std wrapper modules. The
-/// three chain words are here because a chain step is written wherever an
-/// effect is, and importing a module to spell one would be a tax on the
-/// failure channel.
-pub const AMBIENT: [&str; 14] = sorted_names(BARE);
+/// in BUILTINS is internal, reached only through std wrapper modules.
+pub const AMBIENT: [&str; 12] = sorted_names(BARE);
 
 /// What each builtin takes, read off the table and sorted by name.
-pub const BUILTIN_ARITY: [(&str, usize); 96] = counts();
+pub const BUILTIN_ARITY: [(&str, usize); 93] = counts();
 
 /// What a builtin takes, under either spelling. A std wrapper module reaches
 /// a native through the `builtin_` prefix, and that call is a call.
@@ -268,12 +262,6 @@ pub fn check(program: &mut Program, require_entry: bool) -> Vec<Diagnostic> {
 /// position, so there is no reading of the program where the effect happens.
 /// A group where one arm reads the parameter and another does not is a real
 /// question and a different one.
-/// `err` names a raise, and a raise records where it happened. Handed over as
-/// a value the record has nowhere to come from: the interpreter attributes it
-/// to whatever line applies it, deep inside a callee the author never wrote,
-/// and a compiled wrapper has only its own definition to point at. A lambda
-/// puts the mention back in the program — `(reason -> err reason)` reads the
-/// same and carries a line a reader can open.
 /// `flag == true` asks a question that already has its answer in `flag`, and
 /// `flag == false` is `not flag` written the long way. Neither can be anything
 /// but noise, and kanso has no linter layer for noise to live in, so what a
@@ -299,8 +287,7 @@ pub fn check(program: &mut Program, require_entry: bool) -> Vec<Diagnostic> {
 /// PRUNES — taking only the condition of an `if`, because a guarded branch
 /// may be unreachable and refusing it would refuse a program that runs. That
 /// is a reason to stop ASKING at the branches, not a reason to stop walking
-/// them, and `shapes_walk` already carried `raised` for the same shape. It
-/// joined as `decidable_failure_at` under a `decidable` flag.
+/// them. It joined as `decidable_failure_at` under a `decidable` flag.
 ///
 /// What still cannot join is a question about something other than the node:
 /// a check that needs its own bindings in scope, or one whose answer depends
@@ -340,17 +327,14 @@ struct PerNode<'a> {
     named: Named<'a>,
 }
 
-/// What the fused walk knows about where it is standing. Three independent
+/// What the fused walk knows about where it is standing. Two independent
 /// answers, each turned off by a different shape, so they travel together
-/// rather than as three arguments.
+/// rather than as two arguments.
 #[derive(Clone, Copy)]
 struct Flags {
     /// A decidable failure inside a guarded branch is not one the program
     /// meets. Off inside an `if`'s two arms.
     decidable: bool,
-    /// `err` raises, and the head of the call that raises is not a bare
-    /// mention. Off for that head alone.
-    raised: bool,
     /// A read the program may never perform does not join a run of reads on
     /// one value. Off inside a lambda, an `if` arm, a guard's early exit and
     /// the right operand of `and`/`or`.
@@ -461,24 +445,26 @@ fn check_per_node<'a>(
                     crate::ast::has_slash(origin).then_some((ty.name.as_str(), origin))
                 })
                 .collect(),
+            // An import puts its typesets within reach by their bare names,
+            // and a function the module declares under one of those names is
+            // what the name means in an expression.
             annotating: program
                 .types
                 .iter()
                 .filter(|ty| !ty.members.is_empty())
                 .map(|ty| ty.name.as_str())
+                .filter(|name| !program.fns.iter().any(|f| !f.synthetic && f.name == *name))
                 .collect(),
             rewritten,
         },
         scan: FieldScan {
             program,
             root,
-            // an err answers its three readers and an entry its two fields,
-            // whatever the program declares
+            // an entry answers its two fields whatever the program declares
             declared: program
                 .types
                 .iter()
                 .flat_map(|t| t.fields.iter().map(|(f, _, _)| f.as_str()))
-                .chain(crate::ast::ERR_READERS)
                 .chain(crate::ast::ENTRY_FIELDS)
                 .collect(),
             plain: program
@@ -551,7 +537,7 @@ fn check_per_node<'a>(
                 }
             }
         }
-        let flags = Flags { decidable: true, raised: true, certain: true };
+        let flags = Flags { decidable: true, certain: true };
         for stmt in &decl.body {
             let expr = match stmt {
                 Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
@@ -612,9 +598,6 @@ fn per_node_walk<'a>(
     if flags.decidable {
         decidable_failure_at(expr, diags);
     }
-    if flags.raised {
-        err_as_value_at(expr, diags);
-    }
     call_shaped_at(expr, &tables.arities, &state.bound, state.own, diags);
     literal_argument_at(expr, tables, &state.bound, state.file, diags);
     field_read_at(
@@ -632,7 +615,6 @@ fn per_node_walk<'a>(
     // for that shape, in the same order. The arms exist to turn a flag off for
     // some of those children, never to change which children are walked: an
     // arm that dropped one would take the other seven questions with it.
-    let down = |f: Flags| Flags { raised: true, ..f };
     match expr {
         // An `if` arm and the remainder below a guard are statement lists,
         // walked in order with the arm's flags.
@@ -641,13 +623,13 @@ fn per_node_walk<'a>(
                 let inner = match stmt {
                     Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
                 };
-                per_node_walk(inner, tables, state, down(flags), diags);
+                per_node_walk(inner, tables, state, flags, diags);
             }
             return;
         }
         // A lambda may never be called, so a read inside it is not certain.
         Expr::Lambda { body, .. } => {
-            per_node_walk(body, tables, state, Flags { certain: false, ..down(flags) }, diags);
+            per_node_walk(body, tables, state, Flags { certain: false, ..flags }, diags);
             return;
         }
         // An `if` guards its branches, and `and`/`or` are written as one — so
@@ -660,27 +642,16 @@ fn per_node_walk<'a>(
         Expr::App { head, args, .. }
             if matches!(head.as_ref(), Expr::Ident(n, _, _) if n == "if") && args.len() == 3 =>
         {
-            let arm = Flags { decidable: false, certain: false, ..down(flags) };
-            per_node_walk(head, tables, state, down(flags), diags);
-            per_node_walk(&args[0], tables, state, down(flags), diags);
+            let arm = Flags { decidable: false, certain: false };
+            per_node_walk(head, tables, state, flags, diags);
+            per_node_walk(&args[0], tables, state, flags, diags);
             per_node_walk(&args[1], tables, state, arm, diags);
             per_node_walk(&args[2], tables, state, arm, diags);
             return;
         }
-        // The head of a call spelled `err` is the raise itself, not a bare
-        // mention of it.
-        Expr::App { head, args, .. }
-            if matches!(head.as_ref(), Expr::Ident(n, _, _) if n == "err") && !args.is_empty() =>
-        {
-            per_node_walk(head, tables, state, Flags { raised: false, ..flags }, diags);
-            for arg in args {
-                per_node_walk(arg, tables, state, down(flags), diags);
-            }
-            return;
-        }
         Expr::Guard { cond, early, rest, .. } => {
-            let taken = Flags { certain: false, ..down(flags) };
-            per_node_walk(cond, tables, state, down(flags), diags);
+            let taken = Flags { certain: false, ..flags };
+            per_node_walk(cond, tables, state, flags, diags);
             per_node_walk(early, tables, state, taken, diags);
             for stmt in rest.iter() {
                 let inner = match stmt {
@@ -691,13 +662,13 @@ fn per_node_walk<'a>(
             return;
         }
         Expr::BinOp { op, lhs, rhs, .. } if flags.certain && (*op == "and" || *op == "or") => {
-            per_node_walk(lhs, tables, state, down(flags), diags);
-            per_node_walk(rhs, tables, state, Flags { certain: false, ..down(flags) }, diags);
+            per_node_walk(lhs, tables, state, flags, diags);
+            per_node_walk(rhs, tables, state, Flags { certain: false, ..flags }, diags);
             return;
         }
         _ => {}
     }
-    crate::for_each_child(expr, |child| per_node_walk(child, tables, state, down(flags), diags));
+    crate::for_each_child(expr, |child| per_node_walk(child, tables, state, flags, diags));
 }
 
 fn if_arity_at(expr: &Expr, diags: &mut Vec<Diagnostic>) {
@@ -754,12 +725,6 @@ fn said_plainly(op: &str, word: &str) -> String {
 /// There is no guessing involved, because both readings have a spelling: `(f
 /// x)` calls, and `&f` holds. Refusing the bare form costs a sigil and takes
 /// away a shape whose two meanings looked identical.
-/// ONE DESCENT, MANY CHECKS — the pair at the end.
-///
-/// Both refuse a SHAPE that reads two ways: a bare `err` that looks like a
-/// value, and a list element that looks like a call. They are next to each
-/// other in the run above and stay in that order here, so nothing about
-/// which diagnostic comes first changes.
 fn collect_pattern_names<'a>(p: &'a Pattern, out: &mut crate::hash::Set<&'a str>) {
     match p {
         Pattern::Var(name, _) => {
@@ -783,24 +748,6 @@ fn collect_pattern_names<'a>(p: &'a Pattern, out: &mut crate::hash::Set<&'a str>
         }
         _ => {}
     }
-}
-
-/// `err` raises, so a bare mention of it is not a value.
-fn err_as_value_at(expr: &Expr, diags: &mut Vec<Diagnostic>) {
-    let (Expr::Ident(name, span, _) | Expr::Partial(name, span)) = expr else {
-        return;
-    };
-    if name != "err" {
-        return;
-    }
-    diags.push(Diagnostic::new(
-        "name",
-        "`err` raises, so it is a call and not a value — an err records the line it \
-         was raised on, and a bare mention has no line to record. Write \
-         `(reason -> err reason)`"
-            .to_string(),
-        *span,
-    ));
 }
 
 fn call_shaped_at(
@@ -857,6 +804,7 @@ fn call_shaped_at(
     }
 }
 
+mod handed_on;
 include!("check/after_infer.rs");
 
 /// Places diagnostics in the file of the declaration they were raised for,
@@ -1274,7 +1222,7 @@ pub fn check_file(program: &Program, extern_globals: &HashSet<&str>) -> Vec<Diag
     let mut diags = check_file_shadow(
         program,
         extern_globals,
-        &HashSet::default(),
+        Brought { bare: &HashSet::default(), types: &[] },
         &HashSet::default(),
         &[],
         &HashMap::default(),
@@ -1297,15 +1245,14 @@ pub fn check_file(program: &Program, extern_globals: &HashSet<&str>) -> Vec<Diag
 
 /// Merged-namespace coherence for a directory module.
 /// The `?` sigil is enforced through the return-set lattice, both ways: a
-/// `?` name must answer with true/false (err allowed — a predicate over
-/// fallible work stays a predicate), and a group answering only in booleans
+/// `?` name must answer with true/false, and a group answering only in booleans
 /// must carry the `?`. Mixed sets are exempt in the unmarked direction.
 fn check_predicates(
     program: &Program,
     inference: &crate::infer::Inference,
     diags: &mut Vec<Diagnostic>,
 ) {
-    use crate::infer::{ERR, FALSE, TRUE};
+    use crate::infer::{FALSE, TRUE};
     // inference is handed in: one pass serves every check that reads it
     // The file travels with the span: in a module the groups come from every
     // file, and a span alone does not say which one it is in.
@@ -1338,12 +1285,11 @@ fn check_predicates(
     for (name, (set, span, file)) in groups {
         let short = crate::ast::split_qual(name).map(|(_, s)| s).unwrap_or(name);
         let is_question = short.ends_with('?');
-        // only err rides along (a predicate over fallible work is still a
-        // predicate). none is not an answer a question may give — when the
+        // none is not an answer a question may give — when the
         // static absence checker lands, a none-bearing `?` set becomes a
         // compile error; until then a none-polluted set is simply not
         // provably boolean and the unmarked direction stays quiet.
-        let boolish = set != 0 && set & !(TRUE | FALSE | ERR) == 0 && set & (TRUE | FALSE) != 0;
+        let boolish = set != 0 && set & !(TRUE | FALSE) == 0 && set & (TRUE | FALSE) != 0;
         // the marked direction fires only on a provable lie: a `?` group
         // whose set cannot contain a boolean at all. generic drivers widen
         // honest predicates to TOP, and TOP still holds bool.
@@ -1353,7 +1299,7 @@ fn check_predicates(
                     "naming",
                     format!(
                         "`{short}` asks a question: a `?` function answers \
-                     true or false (err may ride along)"
+                     true or false"
                     ),
                     span,
                 )
@@ -1815,6 +1761,9 @@ pub fn check_merged_after_aliases_with<'a>(
     if require_entry {
         check_entry(program, &mut diags);
     }
+    if diags.is_empty() {
+        diags = crate::target::check(program);
+    }
     diags
 }
 
@@ -2071,7 +2020,12 @@ fn named_at<'a>(
         }
     }
     if own && !named.annotating.is_empty() {
+        let from = diags.len();
         typeset_at(e, &named.annotating, diags);
+        // A local binding of the name is no typeset either.
+        if let (true, Expr::Ident(name, ..) | Expr::Partial(name, _)) = (diags.len() > from, e) {
+            shadowable.push((from, diags.len(), name.as_str()));
+        }
     }
 }
 
@@ -2230,8 +2184,6 @@ include!("check/literals.rs");
 fn collect_globals<'a>(program: &'a Program, diags: &mut Vec<Diagnostic>) -> HashSet<&'a str> {
     let mut globals: HashSet<&str> = AMBIENT.iter().copied().collect();
     globals.insert("entry");
-    globals.insert("err");
-    globals.insert("wrap_err");
     for nullary in NULLARY {
         globals.insert(nullary);
     }
@@ -2410,7 +2362,7 @@ fn check_constant_cycles(
     let constants: Vec<&FnDecl> = program.fns.iter().filter(|d| d.params.is_empty()).collect();
     let names: HashSet<&str> = constants.iter().map(|d| d.name.as_str()).collect();
     let own: HashSet<&str> = program.types.iter().map(|t| t.name.as_str()).collect();
-    let types = TypeNames { own: &own, siblings: sibling_types };
+    let types = TypeNames { own: &own, siblings: sibling_types, imported: &[] };
     let mut refs: HashMap<&str, Vec<&str>> =
         HashMap::with_capacity_and_hasher(program.fns.len(), Default::default());
     for decl in &constants {
@@ -2530,6 +2482,11 @@ fn moved_name(name: &str) -> String {
     if name == "text/concat" {
         return " — two lists join with `list/concat`, and two strings by interpolation, `\"{a}{b}\"`".to_string();
     }
+    if name == "err" {
+        return " — name what went wrong with a type of your own and answer a value of it, and the \
+                caller takes it with an arm"
+            .to_string();
+    }
     const MOVED: [&str; 13] = [
         "args",
         "env",
@@ -2553,8 +2510,7 @@ fn moved_name(name: &str) -> String {
     }
 }
 
-/// A non-final statement that is a call answering neither an effect nor a
-/// failure computes something nobody reads.
+/// A non-final statement that is a call answering no effect computes something nobody reads.
 ///
 /// The parser catches the same thing for a literal, where shape alone decides.
 /// A call needs the fixpoint: `print x` and `double 21` are the same shape, and
@@ -2565,7 +2521,7 @@ fn check_discarded_value(
     returns: &HashMap<(&str, usize), crate::infer::Set>,
     diags: &mut Vec<Diagnostic>,
 ) {
-    use crate::infer::{DESC, ERR};
+    use crate::infer::DESC;
 
     // A construction answers its own type and nothing else, so it is refused
     // wherever a call that can only answer a value is. A typeset is a
@@ -2583,10 +2539,8 @@ fn check_discarded_value(
     let refused = |e: &Expr| -> bool {
         let Expr::App { head, args, piped: false, .. } = e else { return false };
         let Expr::Ident(name, _, _) = head.as_ref() else { return false };
-        // An err propagates through the group, so a line that only fails is
-        // still doing something — a call is refused when it can be neither.
         match returns.get(&(name.as_str(), args.len())) {
-            Some(set) => set & (DESC | ERR) == 0,
+            Some(set) => set & DESC == 0,
             None => ctors.contains(&(name.as_str(), args.len())),
         }
     };

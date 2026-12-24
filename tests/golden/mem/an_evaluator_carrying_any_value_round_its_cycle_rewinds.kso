@@ -10,7 +10,8 @@
 #
 # The carried rewind also waits until the lap has left a quarter megabyte
 # behind. `evac_bytes` counts what the stages copied: staging at every edge,
-# as the rewind did before, copies 4,754,864 bytes here.
+# as the rewind did before, copied 4,754,864 bytes when the bytes were made
+# by `text/to_bytes`.
 import "std/text"
 
 type halt
@@ -27,7 +28,7 @@ fn ev n k w
   ret (k_step n k) (note n w) (world (w.count + 1) "step {n}")
 
 fn note n w
-  return text/to_bytes [(n % 256)] if n % 7 == 0
+  return text/bytes "{n % 256}" if n % 7 == 0
   w.last
 
 fn ret halt _ w

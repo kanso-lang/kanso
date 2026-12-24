@@ -1,5 +1,5 @@
 import "./teahouse"
 
 dango = price "dango"
-pocky = price "pocky" .? (e -> "gomen: {e.reason}")
-dango .> describe .> print .> (_ -> print pocky)
+pocky = price "pocky"
+print (describe dango) .> (_ -> print (describe pocky))

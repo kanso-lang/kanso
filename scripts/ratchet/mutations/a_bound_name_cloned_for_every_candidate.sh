@@ -4,10 +4,10 @@
 # at every candidate again, as match_one does. The answer is the same, since
 # the move overwrites the clone; the interpreted run's instruction row sees it.
 set -e
-line='                binds.push((name.clone(), Value::NoneV));'
-[ "$(grep -cxF "$line" src/eval/patterns.rs)" -eq 1 ] || {
+line='            binds.push((name.clone(), Value::NoneV));'
+[ "$(grep -cxF "$line" src/eval/patterns.rs)" -eq 2 ] || {
   echo "the held binding moved; this mutation needs rewriting" >&2
   exit 1
 }
-sed -i 's/^                binds.push((name.clone(), Value::NoneV));$/                binds.push((name.clone(), arg.clone()));/' src/eval/patterns.rs
-grep -qxF '                binds.push((name.clone(), arg.clone()));' src/eval/patterns.rs
+sed -i 's/^            binds.push((name.clone(), Value::NoneV));$/            binds.push((name.clone(), arg.clone()));/' src/eval/patterns.rs
+! grep -qxF "$line" src/eval/patterns.rs

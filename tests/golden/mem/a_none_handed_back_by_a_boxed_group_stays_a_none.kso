@@ -1,0 +1,36 @@
+# A decoder that answers its record in registers can end in a call to a
+# group that stays boxed: here a bare `first`, a name `std/list` exports
+# too, so the call goes to the module's own overload space (#2432). What
+# comes back is a built record, and the return reads the record's words
+# off it. A none comes back the same way, and the read has to ask first: a
+# none has no fields, and its own two words are what travel. Without the ask
+# the words are read off a value that holds none, the caller's record arm
+# matches, and the sum goes on past the end.
+import "std/list"
+import "std/text"
+
+type read
+  next
+  value
+
+fn at bs p
+  first bs[p] (p + 1)
+
+fn first none _
+  none
+
+fn first b p
+  read p b
+
+fn summed _ none acc
+  "stopped with {acc}"
+
+fn summed bs (read p v) acc
+  summed bs (at bs p) (acc + v)
+
+fn told s
+  two = length (list/to_list (list/take list/naturals 2))
+  bs = text/bytes s
+  "{summed bs (at bs 1) 0} after {two}"
+
+pub play = print (told "abc")

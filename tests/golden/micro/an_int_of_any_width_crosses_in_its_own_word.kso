@@ -17,9 +17,6 @@ fn back n
 fn show (parsed p v)
   "{p} {v}"
 
-fn show e@(err _)
-  "failed: {e.reason}"
-
 fn both (parsed p v) (parsed q w)
   "{p + q} {v} {w}"
 

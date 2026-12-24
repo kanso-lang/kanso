@@ -1,0 +1,4 @@
+error[name]: unknown name `err` — name what went wrong with a type of your own and answer a value of it, and the caller takes it with an arm
+  --> a_failure_is_a_type_you_name.kso:5:10
+   5 |   return err "{n} is odd" if n % 2 != 0
+                ^

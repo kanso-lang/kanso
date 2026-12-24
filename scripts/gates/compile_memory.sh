@@ -8,6 +8,8 @@ golden=bench/compile_memory_golden.txt
 sh scripts/gates/library_box.sh
 (cd /tmp/kanso-compile-ir && KANSO_COUNTERS=1 ./kanso check compile_corpus 2>&1 >/dev/null) \
   > counters_compile.txt
+# all three first: the loop below stops at the first that moved
+grep -E '^compile_(rounds|visits|peak_bytes)=' counters_compile.txt
 for k in rounds visits; do
   got=$(grep "^compile_${k}=" counters_compile.txt | cut -d= -f2)
   want=$(grep "^front_end_${k}=" "$golden" | cut -d= -f2)

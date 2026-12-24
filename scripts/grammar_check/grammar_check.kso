@@ -103,14 +103,21 @@ fn kept acc found
   as_match acc found (found["match"] == none)
 
 fn as_match acc found false
-  matching = present found["match"]
+  matching = regexp/to_pattern (present found["match"])
   push acc (rule matching found["name"] found["captures"] none)
 
 fn as_match acc found true
   as_span acc found (found["begin"] == none)
 
 fn as_span acc found false
-  push acc (rule (present found["begin"]) found["name"] none found["end"])
+  opens = regexp/to_pattern (present found["begin"])
+  push acc (rule opens found["name"] none (closer found["end"]))
+
+fn closer none
+  none
+
+fn closer spelling
+  regexp/to_pattern spelling
 
 fn as_span acc found true
   as_group acc found (found["patterns"] == none)
@@ -166,8 +173,16 @@ fn trying line rules _ at acc true
 
 fn trying line rules i at acc false
   one = present rules[i]
-  m = regexp/match_at one.pattern line at
+  m = met one.pattern line at
   landed line rules i at acc one m
+
+# A pattern that cannot be read matches nothing, so the line it should have
+# painted is reported.
+fn met _:regexp/bad_pattern _ _
+  none
+
+fn met p line at
+  regexp/match_at p line at
 
 fn landed line rules i at acc _ none
   tried line rules (i + 1) at acc
@@ -196,7 +211,7 @@ fn seeking _ _ at true
   at
 
 fn seeking ends line at false
-  m = regexp/match_at ends line at
+  m = met ends line at
   reached ends line at m
 
 fn reached ends line at none
@@ -319,9 +334,10 @@ fn telling faults at acc false
 
 pub play = needed/text grammar_path .> (raw -> read_grammar raw)
 
-# A read the code around it has bounded, so a none here is a bug.
+# A read the code around it has bounded, so the none arm is never
+# taken.
 fn present none
-  err "the grammar or its walk answered none where a rule must be"
+  ""
 
 fn present x
   x

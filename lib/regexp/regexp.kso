@@ -11,10 +11,10 @@ import { split:text_split } "std/text"
 # greedy and lazy quantifiers a matter of which order a node offers its
 # choices, and it is why lookahead is one line rather than a rewrite.
 #
-# Written in kanso rather than as a builtin on purpose. Three engines run this
-# library, and one source cannot disagree with itself; three implementations of
-# a matcher across runtime.c, wasm_rt.rs and eval.rs would be three chances to
-# drift and a differential to carry forever.
+# Written in kanso rather than as a builtin on purpose. Every engine runs this
+# library, and one source cannot disagree with itself; a matcher in the C
+# runtime and another in the interpreter would be two chances to drift and a
+# differential to carry forever.
 #
 # A parsed pattern. `seq` and `alt` hold lists so a long pattern is flat.
 type lit
@@ -96,8 +96,9 @@ type grabbed
 # A pattern and the characters a match can begin with. Trying every position
 # in a page is what makes a scan expensive, and most positions cannot start a
 # match at all — `\b(is|are|was|were|does|do)` can only begin at four letters.
-# An empty set means anything may start it, and every position is tried.
-type program
+# An empty set means anything may start it, and every position is tried. Only
+# `to_pattern` builds one, so a function handed one has nothing to refuse.
+pub type pattern
   node
   starters
   wanted
@@ -119,8 +120,12 @@ type flagging
   letters
   pos
 
-pub fn match? pattern s
-  found pattern s . (m -> m.from > 0)
+# What `to_pattern` answers for a spelling it cannot read.
+pub type bad_pattern
+  reason
+
+pub fn match? p:pattern s
+  (scanned p s 1).from > 0
 
 no_hit = hit 0 0 []
 
@@ -128,19 +133,17 @@ no_hit = hit 0 0 []
 # a list built for every position a scan tried.
 no_slots = []
 
-pub fn find pattern s
-  taken s (found pattern s)
+pub fn find p:pattern s
+  taken s (scanned p s 1)
 
-# A pattern that does not compile is a failure, a box that passes every arm
-# here on its way to whoever called.
 fn taken _ (hit 0 _ _)
   none
 
 fn taken s m
   text/slice s m.from (m.to - 1)
 
-pub fn groups pattern s
-  named (found pattern s)
+pub fn groups p:pattern s
+  named (scanned p s 1)
 
 fn named (hit 0 _ _)
   none
@@ -150,20 +153,14 @@ fn named m
 
 # Every match, left to right, never overlapping. A match that consumed nothing
 # still advances one character, or the walk would not end.
-pub fn find_all pattern s
-  gathered (compiled pattern) s
-
-fn gathered prog s
-  gathering prog s 1 []
+pub fn find_all p:pattern s
+  gathering p s 1 []
 
 # Does the pattern match starting exactly here? A scanner walking a line one
 # token at a time asks this rather than "is it anywhere after here", because
 # the answer decides what the character at this position is.
-pub fn match_at pattern s at
-  anchored (compiled pattern) s at
-
-fn anchored prog s at
-  fitting prog s at (at > length s + 1)
+pub fn match_at p:pattern s at
+  fitting p s at (at > length s + 1)
 
 fn fitting _ _ _ true
   none
@@ -186,11 +183,8 @@ fn captured prog end
 
 # The same walk, keeping where each match sat. A caller reporting a finding
 # needs the position to name a line, which the text alone cannot give back.
-pub fn matches pattern s
-  located (compiled pattern) s
-
-fn located prog s
-  spotting prog s 1 []
+pub fn matches p:pattern s
+  spotting p s 1 []
 
 fn spotting prog s at acc
   spotted prog s at acc (at > length s + 1)
@@ -235,11 +229,8 @@ fn moved m true
 fn moved m false
   m.to
 
-pub fn replace_all pattern s repl
-  replaced (compiled pattern) s repl
-
-fn replaced prog s repl
-  rebuilt prog s 1 "" repl
+pub fn replace_all p:pattern s repl
+  rebuilt p s 1 "" repl
 
 fn rebuilt prog s at acc repl
   rebuilding prog s at acc repl (at > length s + 1)
@@ -277,11 +268,8 @@ fn remaining _ _ true
 fn remaining s at false
   text/slice s at (length s)
 
-pub fn split pattern s
-  divided (compiled pattern) s
-
-fn divided prog s
-  cut prog s 1 1 []
+pub fn split p:pattern s
+  cut p s 1 1 []
 
 fn cut prog s from at acc
   cutting prog s from at acc (at > length s + 1)
@@ -308,12 +296,7 @@ fn divided prog s from _ acc m false
   cut prog s m.to m.to (push acc piece)
 
 # The leftmost match of the whole pattern, tried at each start in turn.
-fn found pattern s
-  begun (compiled pattern) s
-
-fn begun prog s
-  scanned prog s 1
-
+#
 # The scan tries every start position, and a position that matches nothing
 # leaves nothing behind, so its loop rewinds the arena at each step. Two things
 # let the compiler see that. The walk's answer is a local rather than an
@@ -436,30 +419,33 @@ fn chosen best _ false
 fn chosen _ text true
   text
 
+# The pattern a spelling reads as, or a `bad_pattern` saying what is wrong with
+# it. A spelling written out in the program is read while the program compiles,
+# so `to_pattern "[a-z]+"` is a pattern and asks for no other arm.
+#
 # `(?i)` and `(?s)` lead a pattern, the way go writes them. They are applied
 # as a rewrite of the parsed tree rather than carried into the matcher: a
 # case-blind literal is a two-member class, and a dot that crosses lines is a
 # dot that stops excluding one character. Nothing downstream learns a mode.
-fn compiled pattern
-  flags = leading_flags pattern 1 ""
-  body = or_empty (text/slice pattern flags.pos (length pattern))
+pub fn to_pattern s
+  flags = leading_flags s 1 ""
+  body = or_empty (text/slice s flags.pos (length s))
   chars = text/chars body
   parsed_body = read_alt chars 1
-  over = flags.pos + parsed_body.pos - length pattern - 2
+  over = flags.pos + parsed_body.pos - length s - 2
   ended parsed_body.node flags.letters over
 
 # A lookbehind has to know how far back to stand, so one whose width varies is
-# refused rather than quietly never matching. The failure reaches whoever
-# called find or match?, which is where a broken pattern belongs.
+# refused rather than quietly never matching.
 fn settled node wanted
   refused node wanted (loose_behind? node)
 
 fn refused _ _ true
-  err "a lookbehind matches one fixed width"
+  bad_pattern "a lookbehind matches one fixed width"
 
 fn refused node wanted false
   first = starters node
-  program (bytewise node) first wanted (required node) (text/bytes first)
+  pattern (bytewise node) first wanted (required node) (text/bytes first)
 
 # The tree the walk reads: each class carries its set's bytes. Testing a
 # character read both the set's and the character's bytes, two allocations per
@@ -505,8 +491,8 @@ fn ended node flags 0
   numbered (flagged node flags) 1 . (n -> settled n.node (n.next - 1))
 
 fn ended _ _ over
-  return err "a `)` in the pattern closes no group" if over < 0
-  err "the pattern ends inside a group, class, count or escape"
+  return bad_pattern "a `)` in the pattern closes no group" if over < 0
+  bad_pattern "the pattern ends inside a group, class, count or escape"
 
 # A literal every match of the node must contain, or "" when none is known.
 # Only a sequence's own literal parts count, and only side by side: each is
@@ -670,34 +656,34 @@ fn needed node false
 fn starters _
   ""
 
-fn leading_flags pattern at seen
-  more_flags pattern at seen (flag_group? pattern at)
+fn leading_flags s at seen
+  more_flags s at seen (flag_group? s at)
 
-fn flag_group? pattern at
-  three = at + 2 <= length pattern
-  opens = three and text/slice pattern at (at + 1) == "(?"
-  opens and in? "is" (letter_at pattern at)
+fn flag_group? s at
+  three = at + 2 <= length s
+  opens = three and text/slice s at (at + 1) == "(?"
+  opens and in? "is" (letter_at s at)
 
-fn letter_at pattern at
-  char_at pattern (at + 2)
+fn letter_at s at
+  char_at s (at + 2)
 
 fn more_flags _ at seen false
   flagging seen at
 
-fn more_flags pattern at seen true
-  closing = flag_end pattern (at + 2)
-  letters = or_empty (text/slice pattern (at + 2) (closing - 1))
-  leading_flags pattern (closing + 1) "{seen}{letters}"
+fn more_flags s at seen true
+  closing = flag_end s (at + 2)
+  letters = or_empty (text/slice s (at + 2) (closing - 1))
+  leading_flags s (closing + 1) "{seen}{letters}"
 
-fn flag_end pattern at
-  beyond = at > length pattern
-  ending_flag pattern at (beyond or text/slice pattern at at == ")")
+fn flag_end s at
+  beyond = at > length s
+  ending_flag s at (beyond or text/slice s at at == ")")
 
 fn ending_flag _ at true
   at
 
-fn ending_flag pattern at false
-  flag_end pattern (at + 1)
+fn ending_flag s at false
+  flag_end s (at + 1)
 
 fn flagged node flags
   blind = in? flags "i"
@@ -772,10 +758,10 @@ fn folded s at acc false
   c = text/slice s at at
   folding s (at + 1) "{acc}{c}{swapped c}"
 
-# `folded` reads `c` at a position its caller has checked, so a none here is a
-# bug in this file.
+# `folded` reads `c` at a position its caller has checked, so the none arm is
+# never taken.
 fn swapped none
-  err "a character inside the class answered none"
+  ""
 
 fn swapped c
   code = text/char_code c
@@ -791,13 +777,21 @@ fn upper_or_neither code
   if (code >= 65 and code <= 90) "upper" ""
 
 fn other code "lower"
-  text/from_code (code - 32)
+  spelled (text/from_code (code - 32))
 
 fn other code "upper"
-  text/from_code (code + 32)
+  spelled (text/from_code (code + 32))
 
 fn other _ _
   ""
+
+# A number with no character of its own adds nothing to a class. The numbers
+# from 55296 to 57343 are the only ones a range can cross.
+fn spelled none
+  ""
+
+fn spelled c
+  c
 
 fn numbered (group node _) at
   inner = numbered node (at + 1)
@@ -983,10 +977,6 @@ fn past after false
   after
 
 no_ceiling = 0 - 1
-
-# `braced` reads the mark at a position it has checked, so a none is a bug
-fn spans none
-  err "a quantifier's mark answered none"
 
 fn spans "*"
   bounds 0 no_ceiling
@@ -1220,7 +1210,7 @@ fn fill _ _ acc true
   acc
 
 fn fill at stop acc false
-  filling (at + 1) stop "{acc}{text/from_code at}"
+  filling (at + 1) stop "{acc}{spelled (text/from_code at)}"
 
 # Every node answers the same question: starting at `at`, can you match, and
 # can `k` accept what is left? The answer is a position or none.

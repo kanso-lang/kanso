@@ -137,10 +137,13 @@ source =
   """
 
 fn asked argv
-  os/run kanso argv
+  os/run kanso argv .> os/or_exit
 
 fn ran src
-  os/write_file probe src .> (_ -> asked ["play" probe]) .> (n -> against n)
+  os/write_file probe src
+    .> os/or_exit
+    .> (_ -> asked ["play" probe])
+    .> (n -> against n)
 
 fn against n
   asked ["play" probe "--interp"] .> (i -> verdict n i)

@@ -28,7 +28,7 @@ impl<'a> Backend<'a> {
             "{t} = call %KValue (%KValue, i32, ...) @k_desc_sleep_pooled(%KValue {ms}, i32 {}{cells})",
             args.len() - 1
         ));
-        f.record(&t, DESC | (f.set_of(&ms) & FAIL));
+        f.record(&t, DESC);
         Ok(t.to_string())
     }
 
@@ -263,11 +263,8 @@ impl<'a> Backend<'a> {
     }
 
     /// `(&g a) b` finished where it is written, lowered to the call `g a b`.
-    /// The held arguments are evaluated first, and a failure among them is the
-    /// answer without entering `g`, as the interpreter answers it at the `&`.
-    /// Entering `g` with it let an arm that ignores the argument answer in its
-    /// place: inference never sees a held argument reach `g`'s parameters, so
-    /// `g` carried no guard for one.
+    /// The held arguments are evaluated first, as the interpreter evaluates
+    /// them at the `&`.
     #[allow(clippy::too_many_arguments)]
     fn emit_finished_partial(
         &mut self,
@@ -280,59 +277,20 @@ impl<'a> Backend<'a> {
         span: Span,
     ) -> Result<String, String> {
         let mut all = Vec::new();
-        let mut asked = Vec::new();
         for a in held {
             let t = self.emit_expr(f, a)?;
             let n = format!("k#held{}", f.tmp().trim_start_matches('%'));
             f.bind(&n, &t);
             all.push(Expr::Ident(Name::new(&n), span, crate::ast::Resolution::default()));
-            if !t.starts_with('{') {
-                asked.push(t);
-            }
         }
         all.extend(rest.iter().cloned());
         let callee = Box::new(Expr::Ident(name.clone(), nspan, crate::ast::Resolution::default()));
-        let Some(last) = asked.last().cloned() else {
-            return self.emit_call_full(f, &callee, &all, piped, span);
-        };
-        let (mut first, mut bad) = (last, "false".to_string());
-        for t in asked.iter().rev() {
-            let ok = inline_not_failure(f, t);
-            let pick = f.tmp();
-            f.line_fmt(format_args!("{pick} = select i1 {ok}, %KValue {first}, %KValue {t}"));
-            let worse = f.tmp();
-            f.line_fmt(format_args!("{worse} = select i1 {ok}, i1 {bad}, i1 true"));
-            (first, bad) = (pick.to_string(), worse.to_string());
-        }
-        let (go, skip, join) = (f.label(), f.label(), f.label());
-        f.line_fmt(format_args!("br i1 {bad}, label %{skip}, label %{go}"));
-        f.start_block(&go);
-        let called = self.emit_call_full(f, &callee, &all, piped, span)?;
-        let called = match f.is_parsed(&called) {
-            true => f.box_parsed(&called),
-            false => called,
-        };
-        let called_from = f.cur_label.clone();
-        f.line_fmt(format_args!("br label %{join}"));
-        f.start_block(&skip);
-        f.line_fmt(format_args!("br label %{join}"));
-        f.start_block(&join);
-        let answer = f.tmp();
-        f.line_fmt(format_args!(
-            "{answer} = phi %KValue [ {called}, %{called_from} ], [ {first}, %{skip} ]"
-        ));
-        let set = f.set_of(&called) | FAIL;
-        f.record(&answer, set);
-        Ok(answer.to_string())
+        self.emit_call_full(f, &callee, &all, piped, span)
     }
 
     /// `&g a b` over a declared group, held by `k_partial{n}` over the value
     /// the group is handed out as. The held arguments are evaluated once, at
-    /// the `&`, as the interpreter evaluates them, and a held failure is the
-    /// partial's answer. Until 2026-09-29 a lambda over the group held the
-    /// argument expressions and ran them at each call, so `&g p v` with `v`
-    /// an err built a function, and an arm that ignored its argument answered
-    /// where the interpreter answered the err.
+    /// the `&`, as the interpreter evaluates them.
     fn emit_declared_partial(
         &mut self,
         f: &mut FnEmit,
@@ -340,11 +298,8 @@ impl<'a> Backend<'a> {
         supplied: &[Expr],
         span: Span,
     ) -> Result<String, String> {
-        // The group's value names the group: a call that turns down a
-        // failing argument says so in the trace, as a direct call does. A
-        // closure over the group answered the failure before entering it,
-        // and the trace lost the group. `partial_lambda` still refuses what
-        // it refuses: several arms, or more arguments than any arm takes.
+        // `partial_lambda` refuses several arms, or more arguments than any
+        // arm takes.
         self.partial_lambda(name, supplied, span)?;
         self.emit_partial_value(f, &Name::new(name), supplied, span)
     }
@@ -376,8 +331,7 @@ impl<'a> Backend<'a> {
         }
         // Past four the runtime's builders stop, so the rest are held by a
         // partial over the first: the runtime settles a partial over a
-        // partial by the count its callee still wants, and a failing
-        // argument answers in the order it was written either way.
+        // partial by the count its callee still wants.
         let mut callee = callee;
         let mut rest: &[String] = &held;
         loop {
@@ -454,7 +408,6 @@ impl<'a> Backend<'a> {
                     span.col as usize,
                 ));
                 let mut acc: Option<Vec<String>> = None;
-                let mut fails: Set = 0;
                 for part in parts {
                     let piece = match part {
                         TemplatePart::Lit(s) => self.str_const(f, s),
@@ -464,9 +417,7 @@ impl<'a> Backend<'a> {
                             // A seed that was not a string, or arrived lazily,
                             // renders to a finished string; the in-place join
                             // makes it the builder when it finds no room.
-                            let (t, failed) = self.render_interp(f, &value);
-                            fails |= failed;
-                            t
+                            self.render_interp(f, &value)
                         }
                     };
                     match acc {
@@ -514,7 +465,7 @@ impl<'a> Backend<'a> {
                     }
                     None => self.str_const(f, ""),
                 };
-                f.record(&out, STR | fails);
+                f.record(&out, STR);
                 Ok(out)
             }
             Expr::Ident(name, _, _) => {
@@ -556,7 +507,7 @@ impl<'a> Backend<'a> {
                     f.line_fmt(format_args!("{t} = call tailcc {callee_ret} @{}()", dsym(name, 0)));
                     // A group that returns its record in registers hands back a
                     // %parsed, and everything downstream of a constant reads a
-                    // %KValue: the failure guard, the return, the field read.
+                    // %KValue: the return, the field read.
                     // Box it here, once, rather than teaching each consumer the
                     // other shape — the saving the register return buys is on
                     // the callee's side, and a constant is evaluated once.
@@ -786,7 +737,7 @@ impl<'a> Backend<'a> {
                 f.line_fmt(format_args!(
                     "{t} = call %KValue @k_desc_join(%KValue {a}, %KValue {b})"
                 ));
-                f.record(&t, (f.set_of(&a) & FAIL) | (f.set_of(&b) & FAIL) | DESC | ERR);
+                f.record(&t, DESC);
                 Ok(t.to_string())
             }
             Expr::BinOp { op, lhs, rhs, span } => {
@@ -927,10 +878,8 @@ impl<'a> Backend<'a> {
     fn entering_deep(&mut self, f: &mut FnEmit, name: &str, arity: usize) -> Option<String> {
         let caller = (f.deep_from.0.as_str(), f.deep_from.1);
         let (decl, span) = self.deep.entering(Some(caller), (name, arity))?;
-        let d = &self.program.fns[decl];
-        let hako = crate::provenance::package_of(&d.file);
         let spelled = crate::deep::spelled(self.program, (decl, span));
-        let (lit, _) = self.intern(&format!("{hako}\0{spelled}\0"));
+        let (lit, _) = self.intern(&format!("{spelled}\0"));
         let saved = f.tmp();
         f.line_fmt(format_args!("{saved} = load ptr, ptr @k_deep_site"));
         let empty = f.tmp();
@@ -953,14 +902,14 @@ impl<'a> Backend<'a> {
     /// to it can be a step of the program's loop and keeps its jump.
     fn crosses_into_library(&self, f: &FnEmit, name: &str) -> bool {
         !crate::flat::made(name)
-            && !crate::provenance::is_library_file(&f.file)
+            && !crate::library::is_library_file(&f.file)
             && self
                 .group_named(name)
                 .first()
-                .is_some_and(|&i| crate::provenance::is_library_file(&self.program.fns[i].file))
+                .is_some_and(|&i| crate::library::is_library_file(&self.program.fns[i].file))
     }
 
-    /// Before a call from the program into the library: the line a failure
+    /// Before a call from the program into the library: the line a death
     /// inside the library names as its caller is saved, and set to this
     /// call's (ruled on #2099). Answers the saved one, which `left_library`
     /// puts back once the call returns, so a program function the library
@@ -1000,11 +949,9 @@ impl<'a> Backend<'a> {
             // comparison branches on its own icmp and an `or` branches arm by
             // arm. Read for a value, `length xs == 0` in json's encode_list
             // became a tagged boolean that `k_truthy` was then asked about.
-            // A failing condition still returns itself: with no merge label
-            // `emit_cond` emits the return.
             let early_label = f.label();
             let rest_label = f.label();
-            self.emit_cond(f, cond, &early_label, &rest_label, None)?;
+            self.emit_cond(f, cond, &early_label, &rest_label)?;
             f.start_block(&early_label);
             self.emit_tail(f, early)?;
             f.start_block(&rest_label);
@@ -1013,8 +960,8 @@ impl<'a> Backend<'a> {
         }
         // A constant of the record this function answers by value, named in
         // tail position: its group answers the three words, and they go back
-        // as they came. Read for a value the constant is built on the heap,
-        // and the return would then take the record for a failure.
+        // as they came. Read for a value the constant is built on the heap
+        // and taken apart again.
         if let Expr::Ident(name, _, _) = expr {
             let answered = self.escape.returns_ty(name, 0).map(str::to_string);
             if let (true, true, Some(ty)) =
@@ -1069,8 +1016,7 @@ impl<'a> Backend<'a> {
         if let Expr::App { head, args, piped, .. } = expr {
             if *piped && !args.is_empty() {
                 // a tail pipe into a literal lambda is the bind, inlined:
-                // guard the failure exactly as k_maybe_bind would, bind the
-                // parameter, and the lambda body becomes this function's own
+                // bind the parameter, and the lambda body becomes this function's own
                 // tail — a self-call there is a real musttail, so beats and
                 // the carry apply through the ordinary machinery
                 if let Expr::Lambda { params, body, .. } = head.as_ref() {
@@ -1120,13 +1066,6 @@ impl<'a> Backend<'a> {
                             self.emit_ret(f, &t);
                             f.start_block(&settled);
                         }
-                        let ok = inline_not_failure(f, &value);
-                        let bail = f.label();
-                        let cont = f.label();
-                        f.line_fmt(format_args!("br i1 {ok}, label %{cont}, label %{bail}"));
-                        f.start_block(&bail);
-                        self.emit_ret(f, &value);
-                        f.start_block(&cont);
                         f.bind(&params[0].0, &value);
                         return self.emit_tail(f, body);
                     }
@@ -1141,13 +1080,9 @@ impl<'a> Backend<'a> {
                         self.emit_ret(f, &t);
                         return Ok(());
                     }
-                    // In tail position a failing condition returns rather than
-                    // joining a phi, which is the whole difference from the
-                    // value form; `emit_cond` takes no merge label and emits
-                    // the return itself.
                     let then_label = f.label();
                     let else_label = f.label();
-                    self.emit_cond(f, &args[0], &then_label, &else_label, None)?;
+                    self.emit_cond(f, &args[0], &then_label, &else_label)?;
                     f.start_block(&then_label);
                     self.emit_tail(f, &args[1])?;
                     f.start_block(&else_label);
@@ -1186,7 +1121,6 @@ impl<'a> Backend<'a> {
                 // n nothing declares is a symbol the module never defines
                 let is_program_fn = f.lookup(name).is_none()
                     && !self.type_ids.contains_key(name.as_str())
-                    && name != "err"
                     && name != "print"
                     && self
                         .program
@@ -1424,14 +1358,14 @@ impl<'a> Backend<'a> {
                                         .iter()
                                         .map(|&j| f.parsed_as(&emitted[j]))
                                         .collect();
-                                    // One that may be another value is staged
-                                    // built too, since it has no fields then.
+                                    //
+                                    // Words set aside cross the same way: the
+                                    // first two are the other value's own once
+                                    // the mark is off, the third is read as an
+                                    // int, and the mark goes back on after.
                                     let apart = positions.len() + held.iter().flatten().count()
-                                        <= CARRY_SLOTS
-                                        && !held
-                                            .iter()
-                                            .flatten()
-                                            .any(|(ty, _, _)| self.escape.aside(ty));
+                                        <= CARRY_SLOTS;
+                                    let mut marks: Vec<Option<String>> = Vec::new();
                                     for ((&j, stage), by_value) in
                                         positions.iter().zip(&stages).zip(&held)
                                     {
@@ -1455,7 +1389,24 @@ impl<'a> Backend<'a> {
                                         f.line_fmt(format_args!(
                                             "{w2} = extractvalue %parsed {p}, 2"
                                         ));
-                                        let (ptag, n, vtag, vpay) = unpack_words(f, &w0, &w1, &w2);
+                                        let aside = by_value
+                                            .as_ref()
+                                            .is_some_and(|(ty, _, _)| self.escape.aside(ty));
+                                        let mut first = w0.to_string();
+                                        marks.push(aside.then(|| {
+                                            let mark = f.tmp();
+                                            f.line_fmt(format_args!(
+                                                "{mark} = and i64 {w0}, {ASIDE}"
+                                            ));
+                                            let bare = f.tmp();
+                                            f.line_fmt(format_args!(
+                                                "{bare} = xor i64 {w0}, {mark}"
+                                            ));
+                                            first = bare.to_string();
+                                            mark.to_string()
+                                        }));
+                                        let (ptag, n, vtag, vpay) =
+                                            unpack_words(f, &first, &w1, &w2);
                                         for (tag, word) in [(vtag, vpay), (ptag, n)] {
                                             let a = f.tmp();
                                             f.line_fmt(format_args!(
@@ -1471,6 +1422,7 @@ impl<'a> Backend<'a> {
                                         }
                                     }
                                     f.line("call void @k_beat_lap_carry()");
+                                    let mut marks = marks.into_iter();
                                     let mut slot = 0;
                                     let mut take = |f: &mut FnEmit| {
                                         let t = f.tmp();
@@ -1493,7 +1445,17 @@ impl<'a> Backend<'a> {
                                             true => {
                                                 let value = take(f);
                                                 let pos = take(f);
-                                                pack_words(f, &pos, &value)
+                                                let (w0, w1, w2) = pack_words(f, &pos, &value);
+                                                match marks.next().flatten() {
+                                                    Some(mark) => {
+                                                        let again = f.tmp();
+                                                        f.line_fmt(format_args!(
+                                                            "{again} = or i64 {w0}, {mark}"
+                                                        ));
+                                                        (again.to_string(), w1, w2)
+                                                    }
+                                                    None => (w0, w1, w2),
+                                                }
                                             }
                                             false => {
                                                 let built = take(f);
@@ -1505,17 +1467,7 @@ impl<'a> Backend<'a> {
                                         emitted[j] = p;
                                     }
                                 };
-                                let failing: Vec<usize> = (0..emitted.len())
-                                    .filter(|j| {
-                                        !positions.contains(j)
-                                            && !words_at.contains(j)
-                                            && packed[*j].is_none()
-                                            && f.set_of(&emitted[*j]) & infer::FAIL != 0
-                                    })
-                                    .collect();
-                                unless_failing(f, &mut emitted, &failing, &mut |f, emitted| {
-                                    lift_around(f, emitted, &lifted, &mut carry)
-                                });
+                                lift_around(f, &mut emitted, &lifted, &mut carry);
                             }
                             None => {
                                 // everything this iteration allocated is
@@ -1535,17 +1487,8 @@ impl<'a> Backend<'a> {
                                                 && f.set_of(&emitted[j]) & infer::BIG != 0
                                         })
                                         .collect();
-                                    let failing: Vec<usize> = (0..emitted.len())
-                                        .filter(|&j| {
-                                            packed[j].is_none()
-                                                && !words_at.contains(&j)
-                                                && f.set_of(&emitted[j]) & infer::FAIL != 0
-                                        })
-                                        .collect();
-                                    unless_failing(f, &mut emitted, &failing, &mut |f, emitted| {
-                                        lift_around(f, emitted, &lifted, &mut |f, _| {
-                                            f.line("call void @k_beat_iter()")
-                                        })
+                                    lift_around(f, &mut emitted, &lifted, &mut |f, _| {
+                                        f.line("call void @k_beat_iter()")
                                     });
                                 }
                             }
@@ -1576,7 +1519,7 @@ impl<'a> Backend<'a> {
                         ));
                         f.line_fmt(format_args!("ret {callee_ret} {t}"));
                     } else {
-                        // A %parsed function tail-calling a KValue failure helper:
+                        // A %parsed function tail-calling a KValue helper:
                         // can't musttail across the type change, so call and wrap.
                         // The other way round is a thunk site, a `%KValue` function
                         // made outside the analysis that matches a tail caller's
@@ -1772,8 +1715,8 @@ impl<'a> Backend<'a> {
     }
 
     /// A guard read for its value: the early answer when the condition
-    /// holds, the rest of the block when it does not, and a phi over the two
-    /// and any failure the condition carried out, as an `if` has.
+    /// holds, the rest of the block when it does not, and a phi over the
+    /// two.
     fn emit_guard_value(
         &mut self,
         f: &mut FnEmit,
@@ -1784,7 +1727,7 @@ impl<'a> Backend<'a> {
         let early_label = f.label();
         let rest_label = f.label();
         let merge = f.label();
-        let asked = self.emit_cond(f, cond, &early_label, &rest_label, Some(&merge))?;
+        self.emit_cond(f, cond, &early_label, &rest_label)?;
         f.start_block(&early_label);
         let early_value = self.emit_expr(f, early)?;
         let early_value = self.as_value(f, &early_value);
@@ -1796,29 +1739,23 @@ impl<'a> Backend<'a> {
         let rest_from = f.cur_label.clone();
         f.line_fmt(format_args!("br label %{merge}"));
         f.start_block(&merge);
-        let mut arms = vec![
+        let arms = [
             format!("[ {early_value}, %{early_from} ]"),
             format!("[ {rest_value}, %{rest_from} ]"),
         ];
-        let mut fail_set = 0;
-        for (v, from) in &asked.failed {
-            arms.push(format!("[ {v}, %{from} ]"));
-            fail_set |= f.set_of(v) & FAIL;
-        }
         let t = f.tmp();
         f.line_fmt(format_args!("{t} = phi %KValue {}", arms.join(", ")));
-        f.record(&t, f.set_of(&early_value) | f.set_of(&rest_value) | fail_set);
+        f.record(&t, f.set_of(&early_value) | f.set_of(&rest_value));
         Ok(t.to_string())
     }
 
     /// An `if` read for its value: the condition asked as a question, each arm
-    /// emitted as a value, and a phi over the arms and any failure the
-    /// condition carried out.
+    /// emitted as a value, and a phi over the arms.
     fn emit_if_value(&mut self, f: &mut FnEmit, args: &[Expr]) -> Result<String, String> {
         let then_label = f.label();
         let else_label = f.label();
         let merge = f.label();
-        let cond = self.emit_cond(f, &args[0], &then_label, &else_label, Some(&merge))?;
+        self.emit_cond(f, &args[0], &then_label, &else_label)?;
         f.start_block(&then_label);
         let then_value = self.emit_expr(f, &args[1])?;
         let then_value = self.as_value(f, &then_value);
@@ -1830,18 +1767,11 @@ impl<'a> Backend<'a> {
         let else_from = f.cur_label.clone();
         f.line_fmt(format_args!("br label %{merge}"));
         f.start_block(&merge);
-        let mut arms = vec![
-            format!("[ {then_value}, %{then_from} ]"),
-            format!("[ {else_value}, %{else_from} ]"),
-        ];
-        let mut fail_set = 0;
-        for (v, from) in &cond.failed {
-            arms.push(format!("[ {v}, %{from} ]"));
-            fail_set |= f.set_of(v) & FAIL;
-        }
+        let arms =
+            [format!("[ {then_value}, %{then_from} ]"), format!("[ {else_value}, %{else_from} ]")];
         let t = f.tmp();
         f.line_fmt(format_args!("{t} = phi %KValue {}", arms.join(", ")));
-        f.record(&t, f.set_of(&then_value) | f.set_of(&else_value) | fail_set);
+        f.record(&t, f.set_of(&then_value) | f.set_of(&else_value));
         Ok(t.to_string())
     }
 
@@ -1851,18 +1781,15 @@ impl<'a> Backend<'a> {
     /// The value form costs eleven instructions where two would do. `b < 32`
     /// in the json escape path emits `icmp slt` and then `select` on it to
     /// build a KValue tagged 2 or 3, which a phi merges with `k_cmp`'s answer
-    /// from the guarded slow arm, and the `if` then calls `k_not_failure` and
-    /// `k_truthy` on the phi and branches on THAT. LLVM folds the pair away
-    /// where the select reaches the branch directly; through the phi it
-    /// cannot, because `k_cmp` may answer with a failure. So `setl` becomes a
+    /// from the guarded slow arm, and the `if` then calls `k_truthy` on the
+    /// phi and branches on THAT. So `setl` becomes a
     /// tag and two instructions later the tag is compared back. Measured on
     /// that one site: 108,174,000 instructions where 19,668,000 would do,
     /// 1.60% of encodebench.
     ///
     /// So the fast arm branches on its own i1 and never builds a value. The
-    /// slow arm is unchanged — it calls the runtime, tests for a failure, asks
-    /// whether the answer is true, and the failure it may carry is one more
-    /// arm of the `if`'s phi. A condition that is not a comparison this can
+    /// slow arm calls the runtime and asks whether the answer is true. A
+    /// condition that is not a comparison this can
     /// fuse is emitted as a value and tested the way it always was.
     fn emit_cond(
         &mut self,
@@ -1870,8 +1797,7 @@ impl<'a> Backend<'a> {
         cond: &Expr,
         then_label: &str,
         else_label: &str,
-        merge: Option<&str>,
-    ) -> Result<Cond, String> {
+    ) -> Result<(), String> {
         // `a and b` parses as `if a b false`, `a or b` as `if a true b` and
         // `not a` as `if a false true`, so a condition is very often another
         // `if`. Asked as a question the inner one costs nothing: each arm is
@@ -1889,15 +1815,11 @@ impl<'a> Backend<'a> {
                     if name == "if" && f.lookup(name).is_none() {
                         let inner_then = f.label();
                         let inner_else = f.label();
-                        let mut failed =
-                            self.emit_cond(f, &args[0], &inner_then, &inner_else, merge)?.failed;
+                        self.emit_cond(f, &args[0], &inner_then, &inner_else)?;
                         f.start_block(&inner_then);
-                        let yes = self.emit_cond(f, &args[1], then_label, else_label, merge)?;
-                        failed.extend(yes.failed);
+                        self.emit_cond(f, &args[1], then_label, else_label)?;
                         f.start_block(&inner_else);
-                        let no = self.emit_cond(f, &args[2], then_label, else_label, merge)?;
-                        failed.extend(no.failed);
-                        return Ok(Cond { failed });
+                        return self.emit_cond(f, &args[2], then_label, else_label);
                     }
                 }
             }
@@ -1908,11 +1830,11 @@ impl<'a> Backend<'a> {
             if f.lookup(name).is_none() {
                 if name == "true" {
                     f.line_fmt(format_args!("br label %{then_label}"));
-                    return Ok(Cond { failed: Vec::new() });
+                    return Ok(());
                 }
                 if name == "false" {
                     f.line_fmt(format_args!("br label %{else_label}"));
-                    return Ok(Cond { failed: Vec::new() });
+                    return Ok(());
                 }
             }
         }
@@ -1930,12 +1852,12 @@ impl<'a> Backend<'a> {
                 let armable = self.declares_at(op, 2);
                 let routed = armable && (f.set_of(&a) | f.set_of(&b)) & REC != 0;
                 if !routed {
-                    return Ok(
-                        self.emit_cmp_branch(f, op, &a, &b, *span, then_label, else_label, merge)
-                    );
+                    self.emit_cmp_branch(f, op, &a, &b, *span, then_label, else_label);
+                    return Ok(());
                 }
                 let v = self.emit_binop(f, op, &a, &b, *span)?;
-                return Ok(self.test_cond_value(f, v, then_label, else_label, merge, *span));
+                self.test_cond_value(f, v, then_label, else_label, *span);
+                return Ok(());
             }
         }
         // A condition the demand analysis deferred arrives as a thunk, and
@@ -1944,40 +1866,21 @@ impl<'a> Backend<'a> {
         // set proves there is no thunk, so a strict condition is unchanged.
         let v = self.emit_expr(f, cond)?;
         let v = self.maybe_force(f, v);
-        Ok(self.test_cond_value(f, v, then_label, else_label, merge, cond.span()))
+        self.test_cond_value(f, v, then_label, else_label, cond.span());
+        Ok(())
     }
 
-    /// The value form: is it a failure, is it true, branch. The failure leaves
-    /// by the `if`'s merge carrying the condition itself, which is what the
-    /// language says an `if` over a failure answers.
+    /// The value form: is it true, branch.
     fn test_cond_value(
         &mut self,
         f: &mut FnEmit,
         v: String,
         then_label: &str,
         else_label: &str,
-        merge: Option<&str>,
         span: Span,
-    ) -> Cond {
-        let ok = inline_not_failure(f, &v);
-        let check = f.label();
-        let failed = match merge {
-            Some(merge) => {
-                let fail_from = f.cur_label.clone();
-                f.line_fmt(format_args!("br i1 {ok}, label %{check}, label %{merge}"));
-                vec![(v.clone(), fail_from)]
-            }
-            None => {
-                let bail = f.label();
-                f.line_fmt(format_args!("br i1 {ok}, label %{check}, label %{bail}"));
-                f.start_block(&bail);
-                self.emit_ret(f, &v);
-                Vec::new()
-            }
-        };
-        f.start_block(&check);
+    ) {
         // only a value that is not a boolean stops the program here
-        if f.set_of(&v) & !(infer::BOOL | FAIL) != 0 {
+        if f.set_of(&v) & !infer::BOOL != 0 {
             self.stamp_site(f, span);
         }
         let tv = f.tmp();
@@ -1985,7 +1888,6 @@ impl<'a> Backend<'a> {
         let tb = f.tmp();
         f.line_fmt(format_args!("{tb} = icmp ne i64 {tv}, 0"));
         f.line_fmt(format_args!("br i1 {tb}, label %{then_label}, label %{else_label}"));
-        Cond { failed }
     }
 
     /// The guarded comparison, branching instead of answering. Two ints take
@@ -2001,8 +1903,7 @@ impl<'a> Backend<'a> {
         span: Span,
         then_label: &str,
         else_label: &str,
-        merge: Option<&str>,
-    ) -> Cond {
+    ) {
         let cmp = match op {
             "==" => "eq",
             "!=" => "ne",
@@ -2017,7 +1918,7 @@ impl<'a> Backend<'a> {
             let c = f.tmp();
             f.line_fmt(format_args!("{c} = icmp {cmp} i64 {pa}, {pb}"));
             f.line_fmt(format_args!("br i1 {c}, label %{then_label}, label %{else_label}"));
-            return Cond { failed: Vec::new() };
+            return;
         }
         let code = match op {
             "==" => 0,
@@ -2045,8 +1946,8 @@ impl<'a> Backend<'a> {
         f.line_fmt(format_args!(
             "{sv} = call %KValue @k_cmp(%KValue {a}, %KValue {b}, i64 {code})"
         ));
-        f.record(&sv, infer::BOOL | FAIL);
-        self.test_cond_value(f, sv.to_string(), then_label, else_label, merge, span)
+        f.record(&sv, infer::BOOL);
+        self.test_cond_value(f, sv.to_string(), then_label, else_label, span)
     }
 
     /// bytes-view indexing inlines to a bounds check and a byte load; every
@@ -2252,7 +2153,7 @@ impl<'a> Backend<'a> {
         // The bound is the LIST bit and nothing weaker. The fast arm is the
         // `insertvalue` written just above, an int. The slow arm is `k_b_at`
         // or the shim in front of it, and their cases answer a byte, a
-        // one-character string, `none`, or a failure they were handed --
+        // one-character string or `none` --
         // except the LIST case, which answers `l->items[i - 1]`, whatever the
         // list holds, thunks included. So the set is safe to narrow exactly
         // when the container cannot be a list.

@@ -817,7 +817,7 @@ qslow:
   %qf = call %KValue @k_b_append_slice(%KValue %acc, %KValue %cs, %KValue %fv, %KValue %tv, i64 %mut)
   ret %KValue %qf
 }
-define internal %KValue @k_b_utf8_slice_fast(%KValue %c, %KValue %f, %KValue %t, ptr %o) alwaysinline {
+define internal %KValue @k_b_utf8_slice_fast(%KValue %c, %KValue %f, %KValue %t) alwaysinline {
   %ct = extractvalue %KValue %c, 0
   %ft = extractvalue %KValue %f, 0
   %tt = extractvalue %KValue %t, 0
@@ -835,10 +835,10 @@ raw:
   %d = load ptr, ptr %dp
   %fv = extractvalue %KValue %f, 1
   %tv = extractvalue %KValue %t, 1
-  %r = call %KValue @k_b_utf8_slice_raw(ptr %d, i64 %blen, i64 %fv, i64 %tv, ptr %o)
+  %r = call %KValue @k_b_utf8_slice_raw(ptr %d, i64 %blen, i64 %fv, i64 %tv)
   ret %KValue %r
 slow:
-  %s = call %KValue @k_b_utf8_slice(%KValue %c, %KValue %f, %KValue %t, ptr %o)
+  %s = call %KValue @k_b_utf8_slice(%KValue %c, %KValue %f, %KValue %t)
   ret %KValue %s
 }
 define internal %KValue @k_b_slice_fast(%KValue %c, %KValue %f, %KValue %t, ptr %site) alwaysinline {
@@ -902,7 +902,7 @@ slow:
   %f = call %KValue @k_b_find2_below(%KValue %cs, %KValue %from, %KValue %a, %KValue %b, %KValue %lim)
   ret %KValue %f
 }
-define internal %KValue @k_b_to_int_slice_fast(%KValue %cs, %KValue %from, %KValue %to, ptr %origin) alwaysinline {
+define internal %KValue @k_b_to_int_slice_fast(%KValue %cs, %KValue %from, %KValue %to) alwaysinline {
   %cst = extractvalue %KValue %cs, 0
   %ft = extractvalue %KValue %from, 0
   %tt = extractvalue %KValue %to, 0
@@ -920,17 +920,17 @@ read:
   %d = load ptr, ptr %dp
   %fv = extractvalue %KValue %from, 1
   %tv = extractvalue %KValue %to, 1
-  %w = call { i64, i64 } @k_b_to_int_slice_raw(ptr %d, i64 %len, i64 %fv, i64 %tv, ptr %origin)
+  %w = call { i64, i64 } @k_b_to_int_slice_raw(ptr %d, i64 %len, i64 %fv, i64 %tv)
   %wt = extractvalue { i64, i64 } %w, 0
   %wp = extractvalue { i64, i64 } %w, 1
   %rt = insertvalue %KValue undef, i64 %wt, 0
   %r = insertvalue %KValue %rt, i64 %wp, 1
   ret %KValue %r
 slow:
-  %s = call %KValue @k_b_to_int_slice(%KValue %cs, %KValue %from, %KValue %to, ptr %origin)
+  %s = call %KValue @k_b_to_int_slice(%KValue %cs, %KValue %from, %KValue %to)
   ret %KValue %s
 }
-define internal %KValue @k_b_to_float_slice_fast(%KValue %cs, %KValue %from, %KValue %to, ptr %origin) alwaysinline {
+define internal %KValue @k_b_to_float_slice_fast(%KValue %cs, %KValue %from, %KValue %to) alwaysinline {
   %cst = extractvalue %KValue %cs, 0
   %ft = extractvalue %KValue %from, 0
   %tt = extractvalue %KValue %to, 0
@@ -948,14 +948,14 @@ read:
   %d = load ptr, ptr %dp
   %fv = extractvalue %KValue %from, 1
   %tv = extractvalue %KValue %to, 1
-  %w = call { i64, i64 } @k_b_to_float_slice_raw(ptr %d, i64 %len, i64 %fv, i64 %tv, ptr %origin)
+  %w = call { i64, i64 } @k_b_to_float_slice_raw(ptr %d, i64 %len, i64 %fv, i64 %tv)
   %wt = extractvalue { i64, i64 } %w, 0
   %wp = extractvalue { i64, i64 } %w, 1
   %rt = insertvalue %KValue undef, i64 %wt, 0
   %r = insertvalue %KValue %rt, i64 %wp, 1
   ret %KValue %r
 slow:
-  %s = call %KValue @k_b_to_float_slice(%KValue %cs, %KValue %from, %KValue %to, ptr %origin)
+  %s = call %KValue @k_b_to_float_slice(%KValue %cs, %KValue %from, %KValue %to)
   ret %KValue %s
 }
 define internal %KValue @k_b_number_span_fast(%KValue %cs, %KValue %from, ptr %site) alwaysinline {
@@ -1065,11 +1065,7 @@ cached:
   %tcv = load %KValue, ptr %tcp
   ret %KValue %tcv
 general:
-  %s = call %KValue @k_b_utf8_slice_raw(ptr %d, i64 %len, i64 %fv, i64 %qi, ptr %site)
-  %st = extractvalue %KValue %s, 0
-  %bad = icmp eq i64 %st, 5
-  br i1 %bad, label %none, label %done
-done:
+  %s = call %KValue @k_b_utf8_slice_raw(ptr %d, i64 %len, i64 %fv, i64 %qi)
   ret %KValue %s
 none:
   ret %KValue { i64 4, i64 0 }
@@ -1158,9 +1154,8 @@ slow:
 ; writes a three-field header into the arena, and the arena bump is already
 ; inline in k_b_append_byte above -- so all thirty instructions it cost were a
 ; call, a tag ladder and a bump the emitter can write itself. One comparison
-; does the whole guard: a failure carries a tag that is not K_STR and goes to
-; %slow, where the C entry owns the message and the propagation exactly as
-; before. The counting path goes to %slow too, so k_stat_sh_bytes can never be
+; does the whole guard: any other tag goes to %slow, where the C entry
+; owns the message. The counting path goes to %slow too, so k_stat_sh_bytes can never be
 ; dropped -- the same arrangement k_b_append_byte uses, for the same reason.
 ; KStr keeps its length in an i32, so the load is sign-extended; a view's cap
 ; is zero, which is what marks the data as borrowed rather than owned.
@@ -1320,7 +1315,7 @@ slow:
 ; does one instruction to them and boxes the answer, and digestbench spends
 ; 7.9% of itself in the five of them at about twenty-two instructions a call.
 ; The twin does the whole thing where the operand tags say int, which is every
-; call the digest makes; anything else — a failure, a float, a shift outside
+; call the digest makes; anything else — a float, a shift outside
 ; nought to sixty-three — falls to the C entry, which answers as it always did
 ; and owns every diagnostic.
 define internal %KValue @k_b_bit_and_fast(%KValue %a, %KValue %b, ptr %site) alwaysinline {
@@ -1445,19 +1440,15 @@ slow:
 ; that its fast path is thirteen instructions. jsonbench makes 1,459,800 of
 ; these a run at 59.7 apiece. Since the born-this-beat test came out of the
 ; fast arm the guard is four loads and two compares, so the whole thing fits
-; here: on the frontier with room, claim the slot and bump both lengths. An
-; err item goes to the C, which answers the err: pushing one hands it on, as
-; every builtin does. A bignum goes to the C as well, which moves it out of
-; the arena when the list outlives the loop's rewind. Where the emitter's sets
-; prove the item is neither -- a field a pattern bound, a literal, arithmetic
-; that cannot fail or widen -- it calls `k_b_push_mut_known` directly and the
+; here: on the frontier with room, claim the slot and bump both lengths. A
+; bignum goes to the C, which moves it out of the arena when the list outlives the loop's rewind. Where the emitter's sets
+; prove the item is none -- a field a pattern bound, a literal, arithmetic
+; that cannot widen -- it calls `k_b_push_mut_known` directly and the
 ; item test is not written at all.
 define internal %KValue @k_b_push_mut_fast(%KValue %lv, %KValue %item, ptr %site) alwaysinline {
   %itag = extractvalue %KValue %item, 0
-  %ierr = icmp eq i64 %itag, 5
   %ibig = icmp eq i64 %itag, 17
-  %islow = or i1 %ierr, %ibig
-  br i1 %islow, label %eslow, label %eknown
+  br i1 %ibig, label %eslow, label %eknown
 eknown:
   %kr = call %KValue @k_b_push_mut_known(%KValue %lv, %KValue %item, ptr %site)
   ret %KValue %kr
@@ -1513,8 +1504,8 @@ lslow:
 ; instructions apiece. A map with no sorted view built is the whole of what
 ; the fast arm needs: `k_map_replace` answers on one branch, the view insert
 ; is a no-op, and the write is two slots at the frontier. Anything else -- a
-; built view, a full buffer, a key that is not an int or a string, a failure
-; in any of the three, a bignum value -- takes the call.
+; built view, a full buffer, a key that is not an int or a string, a
+; bignum value -- takes the call.
 define internal %KValue @k_b_put_mut_fast(%KValue %mv, %KValue %k, %KValue %v, ptr %site) alwaysinline {
   %tm = extractvalue %KValue %mv, 0
   %ismap = icmp eq i64 %tm, 10
@@ -1527,10 +1518,8 @@ pkey:
   br i1 %keyok, label %pval, label %pslow
 pval:
   %tv = extractvalue %KValue %v, 0
-  %verr = icmp eq i64 %tv, 5
   %vbig = icmp eq i64 %tv, 17
-  %vbad = or i1 %verr, %vbig
-  br i1 %vbad, label %pslow, label %pstat
+  br i1 %vbig, label %pslow, label %pstat
 pstat:
   %pso = load i32, ptr @k_stats_on
   %pcounting = icmp ne i32 %pso, 0
@@ -1578,7 +1567,7 @@ pslow:
 ; The index. By call it is 7,237,200 of them in encodebench at thirty-five
 ; instructions apiece. A list slot and a byte are one load each once the bounds are known,
 ; and the two containers keep their length at the same offset. Out of range,
-; a map, a string, a failure: all of it falls through, so `none` and the
+; a map, a string: all of it falls through, so `none` and the
 ; utf-8 seek stay where they were written.
 define internal %KValue @k_b_at_fast(%KValue %c, %KValue %k) alwaysinline {
   %tk = extractvalue %KValue %k, 0
@@ -1676,15 +1665,11 @@ declare %KValue @k_caf_blackhole()
 declare %KValue @k_caf_complete(%KValue, %KValue)
 declare %KValue @k_str_n(ptr, i64)
 declare %KValue @k_str_lit(ptr, i64, ptr)
-declare %KValue @k_err(%KValue, ptr)
-declare %KValue @k_b_wrap_err(%KValue, %KValue, ptr)
 declare %KValue @k_b_effect(%KValue)
-declare %KValue @k_err_hop(%KValue, ptr)
 declare void @llvm.assume(i1 noundef)
 attributes #90 = { noinline }
 declare %KValue @k_unsub(%KValue)
 declare %KValue @k_rec(i64, i64, ptr)
-declare %KValue @k_pair_failure(%KValue, %KValue)
 declare %KValue @k_rec_reuse(i64, i64, ptr, %KValue)
 declare %KValue @k_parsed_box(i64, i64, i64, i64)
 declare %KValue @k_parsed_words(%KValue)
@@ -1702,11 +1687,8 @@ declare %KValue @k_keyed_field(%KValue, ptr)
 declare %KValue @k_b_field(%KValue, ptr)
 declare void @k_no_field(%KValue, ptr)
 declare %KValue @k_field_forced(%KValue, ptr)
-declare %KValue @k_err_read(%KValue, ptr)
-declare i64 @k_is_err(%KValue)
 declare i64 @k_check_some(%KValue)
 declare i64 @k_check_box(%KValue)
-declare %KValue @k_err_inner(%KValue)
 declare i64 @k_check_rec(%KValue, i64, i64)
 declare i64 @k_check_str(%KValue, ptr, i64)
 declare %KValue @k_concat(%KValue, %KValue)
@@ -1754,7 +1736,7 @@ declare %KValue @k_b_chars(%KValue)
 declare %KValue @k_b_split(%KValue, %KValue)
 declare %KValue @k_b_concat(%KValue, %KValue)
 declare %KValue @k_b_concat_mut(%KValue, %KValue)
-declare %KValue @k_b_utf8(%KValue, ptr)
+declare %KValue @k_b_utf8(%KValue)
 declare %KValue @k_b_built_text(%KValue)
 declare %KValue @k_desc_args()
 declare %KValue @k_desc_stdin()
@@ -1766,7 +1748,6 @@ declare %KValue @k_b_write(%KValue)
 declare %KValue @k_b_write_err(%KValue)
 declare %KValue @k_b_exit(%KValue)
 declare %KValue @k_b_env(%KValue)
-declare %KValue @k_b_failed(%KValue)
 declare %KValue @k_b_exists(%KValue)
 declare %KValue @k_b_is_dir(%KValue)
 declare %KValue @k_b_modified(%KValue)
@@ -1793,8 +1774,6 @@ declare %KValue @k_b_pool_give(%KValue, %KValue)
 declare %KValue @k_maybe_bind(%KValue, %KValue)
 declare %KValue @k_bind_settled(%KValue, %KValue)
 declare %KValue @k_b_bind(%KValue, %KValue)
-declare %KValue @k_b_rescue(%KValue, %KValue, ptr)
-declare %KValue @k_b_annotate(%KValue, %KValue, ptr)
 declare %KValue @k_desc_join(%KValue, %KValue)
 declare %KValue @k_desc_sleep(%KValue)
 declare %KValue @k_desc_sleep_pooled(%KValue, i32, ...)
@@ -1822,7 +1801,7 @@ declare %KValue @k_partial4(%KValue, %KValue, %KValue, %KValue, %KValue)
 declare %KValue @k_b_char_code(%KValue)
 declare %KValue @k_b_entries(%KValue)
 declare %KValue @k_b_filter(%KValue, %KValue)
-declare %KValue @k_b_from_code(%KValue, ptr)
+declare %KValue @k_b_from_code(%KValue)
 declare %KValue @k_b_join(%KValue, %KValue)
 declare %KValue @k_b_keys(%KValue)
 declare %KValue @k_b_values(%KValue)
@@ -1841,8 +1820,8 @@ declare %KValue @k_b_put_mut(%KValue, %KValue, %KValue)
 declare %KValue @k_b_slice(%KValue, %KValue, %KValue)
 declare %KValue @k_b_rest_from(%KValue, %KValue)
 declare %KValue @k_b_slice_raw(ptr, i64, i64, i64)
-declare %KValue @k_b_utf8_slice(%KValue, %KValue, %KValue, ptr)
-declare %KValue @k_b_utf8_slice_raw(ptr, i64, i64, i64, ptr)
+declare %KValue @k_b_utf8_slice(%KValue, %KValue, %KValue)
+declare %KValue @k_b_utf8_slice_raw(ptr, i64, i64, i64)
 declare %KValue @k_b_find2(%KValue, %KValue, %KValue, %KValue)
 declare i64 @k_b_find2_raw(ptr, i64, i64, i64, i64)
 declare %KValue @k_b_find2_below(%KValue, %KValue, %KValue, %KValue, %KValue)
@@ -1863,15 +1842,15 @@ declare %KValue @k_b_append_key_mut(%KValue, %KValue)
 declare i64 @k_b_number_span_raw(ptr, i64, i64)
 declare %KValue @k_b_append(%KValue, %KValue)
 declare %KValue @k_b_append_slice(%KValue, %KValue, %KValue, %KValue, i64)
-declare %KValue @k_b_to_int_slice(%KValue, %KValue, %KValue, ptr)
-declare %KValue @k_b_to_float_slice(%KValue, %KValue, %KValue, ptr)
-declare { i64, i64 } @k_b_to_int_slice_raw(ptr, i64, i64, i64, ptr)
-declare { i64, i64 } @k_b_to_float_slice_raw(ptr, i64, i64, i64, ptr)
+declare %KValue @k_b_to_int_slice(%KValue, %KValue, %KValue)
+declare %KValue @k_b_to_float_slice(%KValue, %KValue, %KValue)
+declare { i64, i64 } @k_b_to_int_slice_raw(ptr, i64, i64, i64)
+declare { i64, i64 } @k_b_to_float_slice_raw(ptr, i64, i64, i64)
 declare i64 @k_json_escaped(ptr, i64, i64, i64)
 declare %KValue @k_b_append_rendered(%KValue, %KValue, i64)
 declare %KValue @k_b_sort(%KValue)
 declare %KValue @k_b_sum(%KValue)
-declare %KValue @k_b_to_float(%KValue, ptr)
+declare %KValue @k_b_to_float(%KValue)
 declare %KValue @k_b_bit_and(%KValue, %KValue)
 declare %KValue @k_b_bit_or(%KValue, %KValue)
 declare %KValue @k_b_bit_xor(%KValue, %KValue)
@@ -1881,11 +1860,11 @@ declare %KValue @k_b_bit_shr(%KValue, %KValue)
 declare %KValue @k_b_sqrt(%KValue)
 declare %KValue @k_b_round(%KValue)
 declare %KValue @k_b_tie(%KValue, %KValue, %KValue)
-declare %KValue @k_b_to_int(%KValue, ptr)
-declare %KValue @k_b_to_bytes(%KValue, ptr)
+declare %KValue @k_b_to_int(%KValue)
+declare %KValue @k_b_to_bytes(%KValue)
 declare %KValue @k_b_base64_spell(%KValue)
 declare %KValue @k_b_base64_read(%KValue)
-declare %KValue @k_b_replace(%KValue, %KValue, %KValue, ptr)
+declare %KValue @k_b_replace(%KValue, %KValue, %KValue)
 declare %KValue @k_b_render_value(%KValue)
 declare i64 @k_check_sub_tag(%KValue, i64)
 declare i64 @k_check_sub_bool(%KValue)

@@ -13,7 +13,6 @@
 # Each import is used, because an unused one is a refusal.
 import "std/json"
 import "std/list"
-import "std/testing"
 import "std/text"
 
 pub fn workload s
@@ -29,4 +28,4 @@ fn taken n
   list/to_list (list/take ["a" "b" "c"] n)
 
 pub fn checked? s
-  testing/failed? (workload s)
+  workload s == ""

@@ -1,5 +1,6 @@
 import "std/io"
 import "std/list"
+import "std/os"
 import "std/text"
 
 fn spaced c
@@ -13,4 +14,4 @@ fn words text
   pieces = text/split (text/join (list/to_list marked) "") " "
   list/to_list (list/reject pieces (w -> w == ""))
 
-io/stdin .> (t -> print "{length (words t)} words")
+io/stdin .> os/or_exit .> (t -> print "{length (words t)} words")

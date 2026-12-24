@@ -23,7 +23,7 @@
 # A rise is a regression to explain and a fall is a win to bank: say which in
 # design/compiler-log.md, which holds the history of every move, and
 # regenerate.
-defines=168
-calls=1562
-branches=1304
-lines=14390
+defines=179
+calls=1521
+branches=1157
+lines=13312

@@ -2,7 +2,7 @@
 //! through the library interpreter and must match the same expectations the
 //! native `kanso run` path is held to, byte for byte.
 
-use kanso::eval::{render, trace_lines, Executor, Interp, Value};
+use kanso::eval::{Executor, Interp, Value};
 use std::path::{Path, PathBuf};
 
 fn manifest_dir() -> PathBuf {
@@ -85,15 +85,18 @@ impl Executor for CollectExecutor {
         kanso::eval::pinned_now().unwrap_or(0)
     }
 
-    fn list_dir(&mut self, path: &str) -> Result<Vec<String>, String> {
-        let entries = std::fs::read_dir(path)
-            .map_err(|_| format!("cannot list {path}: no such directory or unreadable"))?;
+    fn list_dir(&mut self, path: &str) -> Result<Option<Vec<String>>, String> {
+        let entries = match std::fs::read_dir(path) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e.to_string()),
+        };
         let mut names: Vec<String> = entries
             .filter_map(Result::ok)
             .map(|e| e.file_name().to_string_lossy().into_owned())
             .collect();
         names.sort();
-        Ok(names)
+        Ok(Some(names))
     }
 
     fn random(&mut self, n: u64) -> u64 {
@@ -127,7 +130,7 @@ impl Executor for CollectExecutor {
         let done = std::process::Command::new(cmd)
             .args(args)
             .output()
-            .map_err(|_| format!("cannot start {cmd}"))?;
+            .map_err(|_| "there is nothing of that name".to_string())?;
         let status = done.status.code().map_or(128, i64::from);
         Ok((
             status,
@@ -249,16 +252,6 @@ fn evaluate_on_stack(program: &kanso::ast::Program, program_args: Vec<String>) -
     // which is the order the native binary emits them in
     let wrote = executor.stderr;
     match outcome {
-        Ok(Value::ErrV(info)) => Evaluation {
-            status: 1,
-            stderr: format!(
-                "{wrote}error[endpoint]: unhandled err reached {reached}: {}\n{}",
-                render(&interp, &info.reason, true),
-                trace_lines(&interp, &info)
-            ),
-            stdout: executor.stdout,
-            thunk_stats,
-        },
         Ok(Value::NoneV) if reached == "the entry" => Evaluation {
             status: 1,
             stderr: format!("{wrote}error[endpoint]: unhandled none reached the entry\n"),
@@ -451,12 +444,12 @@ fn interpreter_reports_each_runtime_endpoint_violation() {
 }
 
 #[test]
-fn interpreter_runs_the_trace_demo_module_with_default_and_explicit_args() {
-    let entry = manifest_dir().join("examples/trace_demo/main.kso");
+fn interpreter_runs_the_version_demo_module_with_default_and_explicit_args() {
+    let entry = manifest_dir().join("examples/version_demo/main.kso");
     let source = std::fs::read_to_string(&entry).expect("the entry reads");
     let program =
-        kanso::compile_entry(&entry.to_string_lossy(), &source).expect("trace_demo compiles");
-    for args in [Vec::new(), vec!["examples/trace_demo/VERSION".to_string()]] {
+        kanso::compile_entry(&entry.to_string_lossy(), &source).expect("version_demo compiles");
+    for args in [Vec::new(), vec!["examples/version_demo/VERSION".to_string()]] {
         let run = evaluate(&program, args.clone());
 
         assert_eq!(run.stdout, "== major version 12 detected ==\n", "stdout for args {args:?}");
@@ -465,23 +458,17 @@ fn interpreter_runs_the_trace_demo_module_with_default_and_explicit_args() {
     }
 }
 
-// broken.txt holds no dot, so the err born four calls deep in `dot_check`
-// reaches the executor with the place it was born, across the module's two
-// files.
+// broken.txt holds no dot, so `dot_check` answers none three calls deep and
+// the module says there is no version to read.
 #[test]
-fn interpreter_traces_the_trace_demo_err_to_where_it_was_born() {
-    let entry = manifest_dir().join("examples/trace_demo/main.kso");
+fn interpreter_says_when_the_version_demo_finds_no_version() {
+    let entry = manifest_dir().join("examples/version_demo/main.kso");
     let source = std::fs::read_to_string(&entry).expect("the entry reads");
     let program =
-        kanso::compile_entry(&entry.to_string_lossy(), &source).expect("trace_demo compiles");
-    let run = evaluate(&program, vec!["examples/trace_demo/broken.txt".to_string()]);
-    let said = run.stderr.replace(&format!("{}/", manifest_dir().display()), "");
+        kanso::compile_entry(&entry.to_string_lossy(), &source).expect("version_demo compiles");
+    let run = evaluate(&program, vec!["examples/version_demo/broken.txt".to_string()]);
 
-    assert_eq!(run.stdout, "");
-    assert_eq!(
-        said,
-        "error[endpoint]: unhandled err reached the executor: \"no dot in version text\"\n  \
-         born in version/dot_check at examples/trace_demo/version.kso:23\n"
-    );
-    assert_eq!(run.status, 1);
+    assert_eq!(run.stdout, "== no major version ==\n");
+    assert_eq!(run.stderr, "");
+    assert_eq!(run.status, 0);
 }

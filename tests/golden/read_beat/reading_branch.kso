@@ -14,8 +14,8 @@ fn pick n
   source = if (n > 0) a b
   source .> fed
 
-fn fed _:os/file_not_found
-  print "not there"
+fn fed f:os/failure
+  print "{f}"
 
 fn fed cs
   print "tallied {tally cs 200 0}"

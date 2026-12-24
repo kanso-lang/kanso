@@ -11,7 +11,13 @@ fn grow 0 acc
 fn grow n acc
   grow (n - 1) (text/append acc "vowels and consonants ")
 
+fn whole none
+  ""
+
+fn whole s
+  s
+
 pub play =
-  subject = text/utf8 (grow 100 (text/bytes ""))
-  hits = regexp/find_all "[aeiou]" subject
+  subject = whole (text/utf8 (grow 100 (text/bytes "")))
+  hits = regexp/find_all (regexp/to_pattern "[aeiou]") subject
   print "found {length hits} in {length subject}"

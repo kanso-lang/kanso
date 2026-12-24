@@ -71,7 +71,7 @@ impl<'a> Backend<'a> {
                 // These answer before the guard and typeset logic below
                 // them in the cascade, so they answer before it here too.
                 if crate::ast::is_effect_type(ty) {
-                    return Some(ArmCase::Tags(vec![K_DESC, K_ERR]));
+                    return Some(ArmCase::Tags(vec![K_DESC]));
                 }
                 if ty.ends_with("[]") {
                     return Some(ArmCase::Tags(vec![9]));
@@ -91,7 +91,7 @@ impl<'a> Backend<'a> {
                     "bool" => Some(ArmCase::Tags(vec![K_TRUE, K_FALSE])),
                     "none" => Some(ArmCase::Tags(vec![K_NONE])),
                     "done" => Some(ArmCase::Tags(vec![K_DONE])),
-                    // `some` is every tag but none and err, which a default
+                    // `some` is every tag but none, which a default
                     // expresses and a case does not.
                     "some" => None,
                     other => Some(ArmCase::Rec(
@@ -234,61 +234,12 @@ impl<'a> Backend<'a> {
         };
         let apart = if self.kept_out.contains(name) { " noinline" } else { "" };
         let header = format!("define tailcc {ret} @{sym_hdr}({}){apart} {{", params.join(", "));
-        let (hop_name, _) = self.intern(&format!("{name}\0"));
         f.start_block("entry");
         self.rebox_params(&mut f, name, arity);
-        self.emit_reader_hole(&mut f, name, arity)?;
         self.record_param_sets(&mut f, name, arity);
         if f.general.is_some() {
             f.arms_effects = Some(f.effects);
         }
-        // any non-discriminator failure means no arm can match: propagate leftmost
-        let mut all_ok: Option<String> = None;
-        for i in 0..arity {
-            if i == disc {
-                continue;
-            }
-            if self.group_param_set(name, arity, i) & FAIL == 0 {
-                continue;
-            }
-            let ok = inline_not_failure(&mut f, &format!("%x{i}"));
-            all_ok = Some(match all_ok {
-                None => ok,
-                Some(prev) => {
-                    let t = f.tmp();
-                    f.line_fmt(format_args!("{t} = and i1 {prev}, {ok}"));
-                    t.to_string()
-                }
-            });
-        }
-        let dispatch = f.label();
-        if let Some(ok) = all_ok {
-            let propagate = f.label();
-            f.line_fmt(format_args!("br i1 {ok}, label %{dispatch}, label %{propagate}"));
-            f.start_block(&propagate);
-            for i in 0..arity {
-                // NOT the folding twin. This block runs only when one of the
-                // arguments IS a failure, which is exactly the case the
-                // parameter sets say cannot happen -- they describe what the
-                // arms accept, and a caller is free to hand over something
-                // else. Asking here is the whole point of the block.
-                let good = not_failure_test(&mut f, &format!("%x{i}"));
-                let next = f.label();
-                let ret_it = f.label();
-                f.line_fmt(format_args!("br i1 {good}, label %{next}, label %{ret_it}"));
-                f.start_block(&ret_it);
-                let hopped = f.tmp();
-                f.line_fmt(format_args!(
-                    "{hopped} = call %KValue @k_err_hop(%KValue %x{i}, ptr @{hop_name})"
-                ));
-                self.emit_ret_failure(&mut f, name, arity, &hopped);
-                f.start_block(&next);
-            }
-            f.line("unreachable");
-        } else {
-            f.line_fmt(format_args!("br label %{dispatch}"));
-        }
-        f.start_block(&dispatch);
         let dv = format!("%x{disc}");
         let tag = inline_tag(&mut f, &dv);
         let mut arm_labels = Vec::new();
@@ -297,8 +248,8 @@ impl<'a> Backend<'a> {
         }
         if by_tag {
             // One case per tag the arms name, and the arms that name none —
-            // the generic one, a value the group does not answer for, and a
-            // failure — share the default. The record arms live inside case 7
+            // the generic one and a value the group does not answer for —
+            // share the default. The record arms live inside case 7
             // together, in the order the cascade would have tried them.
             let mut tag_cases: Vec<(i64, String)> = Vec::new();
             let mut rec_arms: Vec<(i64, usize, String)> = Vec::new();
@@ -346,16 +297,9 @@ impl<'a> Backend<'a> {
                 f.line_fmt(format_args!("br label %{dflt}"));
             }
             f.start_block(&dflt);
-            // With no generic arm both sides of the test are `nomatch`, so
-            // there is nothing to ask.
             match generic_arm {
                 None => f.line("br label %nomatch"),
-                Some(_) => {
-                    let disc_ok = inline_not_failure(&mut f, &dv);
-                    f.line_fmt(format_args!(
-                        "br i1 {disc_ok}, label %{generic_label}, label %nomatch"
-                    ));
-                }
+                Some(_) => f.line_fmt(format_args!("br label %{generic_label}")),
             }
         } else {
             // classify arms
@@ -434,7 +378,7 @@ impl<'a> Backend<'a> {
                     int_cases.iter().map(|(n, l)| format!("    i64 {n}, label %{l}")).collect();
                 f.switch_on(&payload, &generic_label, &cases);
                 f.start_block(&not_int);
-                // nullary tags, then generic (non-failure) or propagation
+                // nullary tags, then generic
                 for (t, l) in &nullary_cases {
                     let hit = f.tmp();
                     f.line_fmt(format_args!("{hit} = icmp eq i64 {tag}, {t}"));
@@ -442,36 +386,15 @@ impl<'a> Backend<'a> {
                     f.line_fmt(format_args!("br i1 {hit}, label %{l}, label %{next}"));
                     f.start_block(&next);
                 }
-                let disc_ok = inline_not_failure(&mut f, &dv);
-                let nomatch = "nomatch".to_string();
-                f.line_fmt(format_args!(
-                    "br i1 {disc_ok}, label %{generic_label}, label %{nomatch}"
-                ));
+                f.line_fmt(format_args!("br label %{generic_label}"));
             }
         }
 
         // A switch whose cases cover every value the discriminator can hold
-        // never falls to `nomatch`, and then the failure path is blocks
-        // nothing reaches, the way a dispatcher's `fail` is.
+        // never falls to `nomatch`, and then it is a block nothing
+        // reaches, the way a dispatcher's `fail` is.
         if branches_to(&f.out, "nomatch") {
             f.start_block("nomatch");
-            // No arm matched, and the discriminator is the only possible
-            // failure here. A none is a value, not a failure (ruled
-            // 2026-07-24), so it is refused like any other value no arm takes.
-            let disc_fail = f.tmp();
-            f.line_fmt(format_args!("{disc_fail} = extractvalue %KValue {dv}, 0"));
-            let failing = f.tmp();
-            f.line_fmt(format_args!("{failing} = icmp eq i64 {disc_fail}, 5"));
-            let ret_disc = f.label();
-            let die = f.label();
-            f.line_fmt(format_args!("br i1 {failing}, label %{ret_disc}, label %{die}"));
-            f.start_block(&ret_disc);
-            let hopped = f.tmp();
-            f.line_fmt(format_args!(
-                "{hopped} = call %KValue @k_err_hop(%KValue {dv}, ptr @{hop_name})"
-            ));
-            self.emit_ret_failure(&mut f, name, arity, &hopped);
-            f.start_block(&die);
             let msg =
                 format!("no overload of `{}` matches these arguments\0", crate::ast::spoken(name));
             let (m, _len) = self.intern(&msg);
@@ -483,7 +406,6 @@ impl<'a> Backend<'a> {
             f.start_block(&arm_labels[k]);
             f.versions.clear();
             f.origin_prefix = format!("{} at {}", crate::ast::frame_name(&decl.name), decl.file);
-            f.hako = crate::provenance::package_of(&decl.file).to_string();
             f.file = decl.file.clone();
             f.synthetic = decl.synthetic;
             for (i, pattern) in decl.params.iter().enumerate() {
@@ -558,7 +480,7 @@ impl<'a> Backend<'a> {
                 continue;
             }
             // A deferred read is a thunk, which passes the `none` arm's tag
-            // test and a variable's failure test alike and may still force
+            // test and may still force
             // to `none`; a deferred position is a thunk whose tag is not an
             // int's.
             let deferred = |i| self.own_param_set(name, arity, i) & crate::infer::THUNK != 0;
@@ -618,7 +540,6 @@ impl<'a> Backend<'a> {
         let subs = !self.sub_parents.is_empty();
         Ok(match ty {
             // a box is a box whatever it yields, and never a subtype
-            // and a failure is a box too, since `err` makes one (#2087)
             t if crate::ast::is_effect_type(t) => format!("call i64 @k_check_box(%KValue {value})"),
             "int" if subs => format!("call i64 @k_check_sub_tag(%KValue {value}, i64 0)"),
             "int" => format!("call i64 @k_check_int_type(%KValue {value})"),
@@ -628,14 +549,13 @@ impl<'a> Backend<'a> {
             "string" => format!("call i64 @k_check_tag(%KValue {value}, i64 6)"),
             "bool" if subs => format!("call i64 @k_check_sub_bool(%KValue {value})"),
             "bool" => format!("call i64 @k_check_bool(%KValue {value})"),
-            "err" => format!("call i64 @k_check_tag(%KValue {value}, i64 {K_ERRV})"),
+            crate::ast::REFUSED => {
+                format!("call i64 @k_check_tag(%KValue {value}, i64 {K_REFUSED})")
+            }
             "none" => format!("call i64 @k_check_tag(%KValue {value}, i64 {K_NONE})"),
             "done" if subs => format!("call i64 @k_check_sub_tag(%KValue {value}, i64 {K_DONE})"),
             "done" => format!("call i64 @k_check_tag(%KValue {value}, i64 {K_DONE})"),
-            // `some` is any value that is not none, and a failure is not a
-            // value: without this arm the backend refused the annotation
-            // outright, where the interpreter took it and the checker had
-            // already passed the program.
+            // `some` is any value that is not none
             "some" => format!("call i64 @k_check_some(%KValue {value})"),
             other => match self.type_ids.get(other) {
                 Some(id) if self.sub_parents.contains_key(other) => {
@@ -664,7 +584,6 @@ impl<'a> Backend<'a> {
             "int" => -1,
             "float64" => -2,
             "string" => -7,
-            "err" => -(K_ERRV + 1),
             "done" => -(K_DONE + 1),
             // the runtime's K_WANT_BOOL and K_WANT_SOME: neither is one tag
             "bool" => -100,
@@ -761,38 +680,6 @@ impl<'a> Backend<'a> {
         Ok(())
     }
 
-    /// The second hole in an err's infectiousness: a reader's getter answers
-    /// the piece at the dispatcher's entry, before any arm is tried, which is
-    /// where the other two engines answer it too. A getter's parameter is
-    /// boxed and its body is a bare binder, so the read needs no convention
-    /// of its own — and a reader group that grew a `%parsed` return would be
-    /// one this hole cannot serve, so that is refused rather than skipped.
-    fn emit_reader_hole(&mut self, f: &mut FnEmit, name: &str, arity: usize) -> Result<(), String> {
-        let Some(field) = crate::ast::err_reader(name) else {
-            return Ok(());
-        };
-        if arity != 1 {
-            return Ok(());
-        }
-        if f.ret_ty != "%KValue" {
-            return Err(format!("the reader `{name}` returns a parsed record"));
-        }
-        let (lit, _) = self.intern(&format!("{field}\0"));
-        let is = f.tmp();
-        f.line_fmt(format_args!("{is} = call i64 @k_is_err(%KValue %x0)"));
-        let err = f.tmp();
-        f.line_fmt(format_args!("{err} = icmp ne i64 {is}, 0"));
-        let read = f.label();
-        let arms = f.label();
-        f.line_fmt(format_args!("br i1 {err}, label %{read}, label %{arms}"));
-        f.start_block(&read);
-        let got = f.tmp();
-        f.line_fmt(format_args!("{got} = call %KValue @k_err_read(%KValue %x0, ptr @{lit})"));
-        f.line_fmt(format_args!("ret %KValue {got}"));
-        f.start_block(&arms);
-        Ok(())
-    }
-
     fn emit_dispatcher_as(
         &mut self,
         sym_hdr: &str,
@@ -817,16 +704,11 @@ impl<'a> Backend<'a> {
         f.arity = arity;
         let apart = if self.kept_out.contains(name) { " noinline" } else { "" };
         let header = format!("define tailcc {ret} @{sym_hdr}({}){apart} {{", params.join(", "));
-        let (hop_name, _) = self.intern(&format!("{name}\0"));
         f.start_block("entry");
         self.rebox_params(&mut f, name, arity);
-        self.emit_reader_hole(&mut f, name, arity)?;
         self.record_param_sets(&mut f, name, arity);
-        // A `%parsed`'s first two words read as the discriminator KValue, once,
-        // so the arms can match failures and the propagation loop can hop. On
-        // the failure path they *are* the failure; on success the first word
-        // (pos.tag << 8 | value.tag) is never the err tag, so `k_not_failure`
-        // still separates the two. The third word is the position's own.
+        // A `%parsed`'s first two words read as a KValue, once, for the arms to
+        // match. The third word is the position's own.
         for i in 0..arity {
             if self.escape.carries_ty(name, arity, i).is_some() {
                 f.line_fmt(format_args!("%x{i}w0 = extractvalue %parsed %x{i}, 0"));
@@ -838,13 +720,13 @@ impl<'a> Backend<'a> {
         }
         // A releasable cell is created inside an arm's body, so it exists only
         // in blocks that body dominates. The next arm's blocks and the
-        // parameter-failure blocks below are reached without running it, and
+        // no-match blocks below are reached without running it, and
         // releasing it there emits a use LLVM's verifier refuses. The cells
         // an arm registers are its own: each arm starts from this watermark.
         let cells_before = f.lazy_cells.len();
         // Whether an arm left a way into the next one. An arm whose every
         // parameter check was proved away never branches to its `fail`, and
-        // then the arms after it and the failure path below are blocks nothing
+        // then the arms after it and the no-match path below are blocks nothing
         // reaches: 13% of the decoder's emitted lines were such blocks, each
         // parsed by clang only to be deleted by its first pass.
         let mut open = true;
@@ -854,7 +736,6 @@ impl<'a> Backend<'a> {
             f.lazy_cells.truncate(cells_before);
             f.versions.clear();
             f.origin_prefix = format!("{} at {}", crate::ast::frame_name(&decl.name), decl.file);
-            f.hako = crate::provenance::package_of(&decl.file).to_string();
             f.file = decl.file.clone();
             f.synthetic = decl.synthetic;
             for (i, pattern) in decl.params.iter().enumerate() {
@@ -889,24 +770,6 @@ impl<'a> Backend<'a> {
             self.room(header.len() + text.len() + 4);
             let _ = writeln!(self.body, "{header}\n{text}}}\n");
             return Ok(());
-        }
-        for i in 0..arity {
-            let val = match self.escape.carries_ty(name, arity, i) {
-                Some(ty) if self.escape.aside(ty) => self.set_aside(&mut f, &format!("%x{i}s")),
-                Some(_) => format!("%x{i}s"),
-                None => format!("%x{i}"),
-            };
-            let ok = inline_not_failure(&mut f, &val);
-            let ret_label = f.label();
-            let next = f.label();
-            f.line_fmt(format_args!("br i1 {ok}, label %{next}, label %{ret_label}"));
-            f.start_block(&ret_label);
-            let hopped = f.tmp();
-            f.line_fmt(format_args!(
-                "{hopped} = call %KValue @k_err_hop(%KValue {val}, ptr @{hop_name})"
-            ));
-            self.emit_ret_failure(&mut f, name, arity, &hopped);
-            f.start_block(&next);
         }
         // a getter that matched nothing is a field error to the reader, and
         // only the runtime can name the value it was handed

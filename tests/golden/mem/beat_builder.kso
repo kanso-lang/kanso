@@ -6,4 +6,10 @@ fn stamp acc 0
 fn stamp acc n
   stamp (text/append acc "line {n};") (n - 1)
 
-pub play = print "{length (text/utf8 (stamp (text/bytes "") 200))}"
+fn size none
+  0
+
+fn size s
+  length s
+
+pub play = print "{size (text/utf8 (stamp (text/bytes "") 200))}"

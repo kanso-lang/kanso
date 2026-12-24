@@ -4,8 +4,8 @@
 # refused as defined in terms of itself, and tests/sibling_types.rs goes red
 # on both engines.
 set -e
-old='    let types = TypeNames { own: &own, siblings: sibling_types };'
+old='    let types = TypeNames { own: &own, siblings: sibling_types, imported: &[] };'
 [ "$(grep -cxF "$old" src/check.rs)" -eq 1 ]
-sed -i.bak 's#^    let types = TypeNames { own: &own, siblings: sibling_types };$#    let types = TypeNames { own: \&own, siblings: \&HashSet::default() };#' src/check.rs
+sed -i.bak '/^    let types = TypeNames { own: &own, siblings: sibling_types, imported/s#siblings: sibling_types#siblings: \&HashSet::default()#' src/check.rs
 rm -f src/check.rs.bak
 ! grep -qxF "$old" src/check.rs

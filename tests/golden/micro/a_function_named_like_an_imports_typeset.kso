@@ -1,0 +1,17 @@
+# `std/os` has a typeset called `failure`, and a module may still have a
+# function of that name: a typeset only annotates, so in an expression the
+# name is the function. `os/failure` annotates beside it.
+import "std/os"
+
+fn failure reason
+  "refused: {reason}"
+
+fn said f:os/failure
+  "the system: {f}"
+
+fn said _
+  failure "it is there"
+
+pub play = print (failure "no")
+  .> (_ -> os/list_dir "/no/such/dir")
+  .> (r -> print (said r))

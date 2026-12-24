@@ -1,0 +1,46 @@
+# A write can fail, and says so by what it answers. A line of its own reads
+# nothing, and a lambda that names its parameter `_` says it will not look, so
+# both are refused. The same line with an arm for the failure, or handed to
+# `os/or_exit`, is not. Neither is dropping a `tally`, which is all `counted`
+# ever answers: other functions answer one beside a none, and here there is
+# nothing to tell apart.
+import "std/os"
+
+type tally
+  n
+  name
+
+fn found true n
+  tally n "found"
+
+fn found _ _
+  none
+
+fn seen none
+  "nothing"
+
+fn seen t
+  t.name
+
+fn counted n
+  effect (tally n "counted") .> (t -> effect t)
+
+fn beside path
+  os/write_file path "one"
+  os/write_file path "two" .> os/or_exit
+
+fn dropped path
+  os/write_file path "one" .> (_ -> print "saved")
+
+fn told f:os/unwritable
+  print "{f}"
+
+fn told _
+  print "saved"
+
+fn kept path
+  os/write_file path "one" .> told
+
+pub play = beside "a" .> (_ -> dropped "b") .> (_ -> kept "c")
+  .> (_ -> counted 1)
+  .> (_ -> print (seen (found true 2)))

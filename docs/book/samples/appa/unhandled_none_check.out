@@ -1,0 +1,4 @@
+error[exhaustive]: this can be a none and `+` does not take one — resolve it here
+  --> unhandled_none_check.kso:2:13
+   2 | print "{menu["dango"] + 50}"
+                   ^

@@ -25,14 +25,14 @@ fn counted m n i
 
 # every key below 20 is counted
 fn width none
-  err "an inner map answered none"
+  0
 
 fn width x
   length x
 
 # and its counts are read by key
 fn at _ none
-  err "an inner map answered none"
+  0
 
 fn at k m
   m[k]

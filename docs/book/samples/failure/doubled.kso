@@ -1,0 +1,10 @@
+import "std/text"
+
+fn doubled none
+  "not a number"
+
+fn doubled n
+  "doubled: {n * 2}"
+
+print (doubled (text/to_int "21"))
+  .> (_ -> print (doubled (text/to_int "many")))

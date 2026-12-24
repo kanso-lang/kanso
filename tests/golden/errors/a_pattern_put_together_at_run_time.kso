@@ -1,0 +1,8 @@
+# `spelled` answers a pattern's text at run time, so reading it can go wrong
+# there, and the program needs an arm for that.
+import "std/regexp"
+
+fn spelled c
+  "[{c}0-9]"
+
+pub play = print "{regexp/split (regexp/to_pattern (spelled "a")) "a1b"}"

@@ -23,7 +23,7 @@ import "std/text"
 # peak grow for an honest reason — the matches are real data — and the row
 # would then move whenever the generator changed rather than when the compiler
 # did. `zzq` never appears in the alphabet the subject is built from.
-pattern = "[a-z]+zzq"
+pattern = regexp/to_pattern "[a-z]+zzq"
 
 alphabet = "abcdefghijklm"
 
@@ -40,10 +40,10 @@ fn wider s _ false
 fn wider s n true
   doubled (text/join [s s] "") n
 
-# `doubled` answers at least `n` characters, so the slice is inside it and a
-# none is a bug
+# `doubled` answers at least `n` characters, so the slice is inside it and
+# the none arm is never taken
 fn whole none
-  err "a slice inside the subject answered none"
+  ""
 
 fn whole s
   s

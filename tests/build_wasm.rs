@@ -7,6 +7,9 @@
 //! named `kanso.link`, as two little-endian u32s. The build writes the runtime
 //! beside the module. This builds a program, reads the section back, links the
 //! module against the runtime written beside it and runs it.
+//!
+//! A page has no files, processes, sockets or standard input, so a program that
+//! reaches a function needing one is refused by the build (#2573).
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -82,4 +85,74 @@ fn a_module_named_runtime_is_refused_its_runtime() {
     let module = std::fs::read(work.join("runtime.wasm")).expect("the module was written");
     assert!(link(&module).is_some(), "runtime.wasm is still the module, not the runtime");
     let _ = std::fs::remove_dir_all(&work);
+}
+
+/// A module the server and the page share: `shelf` reads a file and `label`
+/// does not.
+const STORE: &str = "import \"std/os\"\n\npub fn label title\n  \"[{title}]\"\n\n\
+                     pub shelf = os/read_file \"shelf.txt\" .> os/or_exit\n";
+
+/// Builds `entry` for the browser beside `store.kso`, answering the exit status
+/// and what the build said.
+fn built_beside_the_store(name: &str, entry: &str) -> (Option<i32>, String) {
+    let work: PathBuf =
+        std::env::temp_dir().join(format!("kanso-build-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&work).expect("the work dir makes");
+    std::fs::write(work.join("store.kso"), STORE).expect("the module writes");
+    std::fs::write(work.join("page.kso"), entry).expect("the entry writes");
+    let built = Command::new(env!("CARGO_BIN_EXE_kanso"))
+        .args(["build", "page.kso", "--wasm"])
+        .current_dir(&work)
+        .output()
+        .expect("kanso runs");
+    let _ = std::fs::remove_dir_all(&work);
+    (built.status.code(), String::from_utf8_lossy(&built.stderr).into_owned())
+}
+
+/// The refusal names what the page lacks and the calls that lead to it, and
+/// points at the call its author can change.
+#[test]
+fn a_page_that_reads_a_file_is_refused_with_the_way_there() {
+    let said = built_beside_the_store("page-reads", "import \"./store\"\n\nstore/shelf .> print\n");
+    assert_eq!(
+        said,
+        (
+            Some(2),
+            "error[target]: `os/read_file` needs files, which a browser does not have, and the \
+             program reaches it by `store/shelf` → `os/read_file`\n  \
+             --> store.kso:6:13\n   \
+             6 | pub shelf = os/read_file \"shelf.txt\" .> os/or_exit\n                   ^\n"
+                .to_string()
+        )
+    );
+}
+
+/// What a module declares and the page never calls is no matter to the page.
+#[test]
+fn a_page_may_import_a_module_whose_file_reading_it_never_calls() {
+    if !toolchain() || kanso::RUNTIME_WASM.is_empty() {
+        eprintln!("no wasm32 runtime in this kanso: clang, wasm-ld and wasi-libc are wanted");
+        return;
+    }
+    let said = built_beside_the_store(
+        "page-labels",
+        "import \"./store\"\n\nprint (store/label \"tea\")\n",
+    );
+    assert_eq!(said, (Some(0), String::new()));
+}
+
+/// A name the page binds is the page's own, whatever a module it imports calls
+/// a function.
+#[test]
+fn a_page_may_bind_the_name_of_a_function_that_reads_a_file() {
+    if !toolchain() || kanso::RUNTIME_WASM.is_empty() {
+        eprintln!("no wasm32 runtime in this kanso: clang, wasm-ld and wasi-libc are wanted");
+        return;
+    }
+    let said = built_beside_the_store(
+        "page-binds",
+        "import \"./store\"\n\neffect (store/label \"tea\") .> (shelf -> print shelf)\n",
+    );
+    assert_eq!(said, (Some(0), String::new()));
 }

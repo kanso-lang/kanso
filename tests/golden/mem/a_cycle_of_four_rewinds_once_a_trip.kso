@@ -23,6 +23,12 @@ fn fourth acc n
   first acc n
 
 fn walked n
-  length (text/utf8 (first (text/bytes "") n))
+  size (text/utf8 (first (text/bytes "") n))
+
+fn size none
+  0
+
+fn size s
+  length s
 
 pub play = print "{walked 100000}"

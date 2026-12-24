@@ -1,3 +1,2 @@
 error[runtime]: to_bytes takes a list of byte values
-  failed in text/to_bytes at std/text/text.kso:83
-  called from to_bytes_takes_a_list_of_byte_values.kso:7
+  failed in to_bytes_takes_a_list_of_byte_values/play at to_bytes_takes_a_list_of_byte_values.kso:7

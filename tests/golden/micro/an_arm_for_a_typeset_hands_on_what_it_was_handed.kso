@@ -1,0 +1,52 @@
+import "std/text"
+
+# `then` hands on any of three things that can go wrong. This reader can only
+# be `missing`, so what `then` answers here can only be that or a string, and
+# `said` needs no arm for the other two.
+type missing
+  name
+
+type locked
+  name
+
+type torn
+  name
+
+type wrong locked missing torn
+
+fn found "a"
+  "apple"
+
+fn found name
+  missing name
+
+fn opened "a"
+  locked "a"
+
+fn opened "b"
+  torn "b"
+
+fn opened name
+  name
+
+fn then w:wrong _
+  w
+
+fn then answer go
+  go answer
+
+fn said m:missing
+  "nothing under {m.name}"
+
+fn said s
+  text/uppercase s
+
+fn told w:wrong
+  "could not open {w.name}"
+
+fn told s
+  text/uppercase s
+
+pub play = print (said (then (found "z") (t -> "{t} pie")))
+  .> (_ -> print (said (then (found "a") (t -> "{t} pie"))))
+  .> (_ -> print (told (then (opened "b") (t -> "{t} pie"))))

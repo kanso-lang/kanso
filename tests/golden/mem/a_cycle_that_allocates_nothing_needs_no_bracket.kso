@@ -36,4 +36,10 @@ fn grown acc 0
 fn grown acc n
   grown (text/append acc "abxcdy") (n - 1)
 
-pub play = print "{length (escaped (grown (text/bytes "") 20000))}"
+fn size none
+  0
+
+fn size s
+  length s
+
+pub play = print "{size (escaped (grown (text/bytes "") 20000))}"

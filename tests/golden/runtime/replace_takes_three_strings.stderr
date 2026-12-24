@@ -1,3 +1,2 @@
 error[runtime]: replace takes three strings
-  failed in text/replace at std/text/text.kso:179
-  called from replace_takes_three_strings.kso:9
+  failed in replace_takes_three_strings/play at replace_takes_three_strings.kso:9

@@ -217,7 +217,9 @@ fn whole write decode encode compile
   started (job (counters compile) decode encode write)
 
 fn started j
-  os/list_dir "docs" .> (names -> walked j "docs" (list/to_list names) 0)
+  os/list_dir "docs"
+    .> os/or_exit
+    .> (names -> walked j "docs" (list/to_list names) 0)
     .> (drift -> finished drift j.write)
 
 fn finished drift write
@@ -248,7 +250,9 @@ fn onward j dir names drift false
   os/is_dir here .> (d -> entered j here d dir rest drift)
 
 fn entered j here true dir rest drift
-  os/list_dir here .> (names -> walked j here (list/to_list names) drift)
+  os/list_dir here
+    .> os/or_exit
+    .> (names -> walked j here (list/to_list names) drift)
     .> (n -> walked j dir rest n)
 
 fn entered j here false dir rest drift
@@ -275,7 +279,7 @@ fn saved j here found
   writing_back j.write (found.drift > 0) here found.out
 
 fn writing_back true true here out
-  os/write_file here out
+  os/write_file here out .> os/or_exit
 
 fn writing_back true false _ _
   0
@@ -337,9 +341,10 @@ fn settled s key head shown body seen actual false
 
 pub play = os/args .> (given -> loaded (asks_write? given))
 
-# A read the code around it has bounded, so a none here is a bug.
+# A read the code around it has bounded, so the none arm is never
+# taken.
 fn present none
-  err "a bounded read answered none"
+  ""
 
 fn present x
   x

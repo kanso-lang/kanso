@@ -5,6 +5,7 @@
 #   name_check.out      kanso check name.kso
 #   name_test.out       kanso test name.kso
 #   name_build.out      kanso build name.kso   (run from a temp dir)
+#   name_build_wasm.out kanso build name.kso --wasm
 #   name_plan.out       kanso run name.kso --plan
 #   name_counters.out   KANSO_COUNTERS=1 kanso run name.kso
 #   name@slug.out       kanso run name.kso, given the words in name@slug.args
@@ -38,6 +39,23 @@ fail=0
 # in name order, and a program's run sorts ahead of its install.
 KANSO_HAKO=$(mktemp -d)
 export KANSO_HAKO
+# So is what a hako's owner has tagged since. `kanso list` says a release is
+# out, and a tag nobody here pushed would turn every pull request red on the
+# day it was published. The verbs read a mirror instead, with no release past
+# the one the sample's lock names.
+mirrors=$(mktemp -d)
+find docs/book/samples -name hako.lock -exec cat {} + | sort -u > "$mirrors.locked"
+while read -r name tag _; do
+  git clone --quiet --bare "https://github.com/$name" "$mirrors/$name"
+  git -C "$mirrors/$name" tag | sort -V \
+    | awk -v pinned="$tag" 'past { print } $0 == pinned { past = 1 }' \
+    | while read -r newer; do
+        git -C "$mirrors/$name" tag -d "$newer" >/dev/null
+      done
+done < "$mirrors.locked"
+rm -f "$mirrors.locked"
+KANSO_HAKO_REMOTE="file://$mirrors/"
+export KANSO_HAKO_REMOTE
 for lock in $(find docs/book/samples -name hako.lock | sort); do
   dir=$(dirname "$lock")
   stage=$(mktemp -d)
@@ -74,6 +92,7 @@ for out in docs/book/samples/*/*.out; do
   case "$base" in
     *_check)    mode=check; stripped="${base%_check}" ;;
     *_test)     mode=test;  stripped="${base%_test}" ;;
+    *_build_wasm) mode=build; extra="--wasm"; stripped="${base%_build_wasm}" ;;
     *_build)    mode=build; stripped="${base%_build}" ;;
     # a hako verb runs on a directory, and only when no sample has the whole
     # name: values/long_list.out is a run of long_list.kso
@@ -98,8 +117,8 @@ for out in docs/book/samples/*/*.out; do
   dir=$(dirname "$src"); name=$(basename "$src")
   if [ "$mode" = build ]; then
     tmp=$(mktemp -d)
-    cp "$src" "$tmp/"
-    actual=$( (cd "$tmp" && "$KANSO" build "$name" 2>&1) ) || true
+    cp "$dir"/*.kso "$tmp/"
+    actual=$( (cd "$tmp" && "$KANSO" build "$name" $extra 2>&1) ) || true
     rm -rf "$tmp"
   else
     verb="$mode"
@@ -144,6 +163,26 @@ for out in docs/book/samples/*/*.out; do
     fail=1
   fi
 done
+# The shipping chapter's own cost golden, held the way the chapter tells a
+# reader to hold theirs, and the panel that shows it. No panel's title runs
+# costs.sh, so nothing noticed when costs.txt was left holding half a line.
+costs=$(mktemp -d)
+cp -R docs/book/samples/shipping/. "$costs/"
+mkdir "$costs/bin"
+ln -s "$KANSO" "$costs/bin/kanso"
+(cd "$costs" && PATH="$costs/bin:$PATH" sh costs.sh > costs.now) || true
+if [ -n "$BOOK_WRITE" ]; then
+  cp "$costs/costs.now" docs/book/samples/shipping/costs.txt
+elif ! diff docs/book/samples/shipping/costs.txt "$costs/costs.now"; then
+  echo "MISMATCH: docs/book/samples/shipping/costs.txt"
+  fail=1
+fi
+while read -r line; do
+  grep -q "$line" docs/book/shipping.html && continue
+  echo "PANEL: docs/book/shipping.html does not show costs.txt's \`$line\`"
+  fail=1
+done < docs/book/samples/shipping/costs.txt
+rm -rf "$costs"
 # A panel's title is the command a reader will type, so it has to be the
 # command this harness ran. For years it was not: files with definitions ran
 # under `play` while their panels said `kanso run`, and a reader typing the
@@ -152,7 +191,7 @@ done
 # another way (#2204: `play --plan`; #2205: named groups, constants and
 # siblings in play files).
 waiting=" appb/timing.kso effects/count.kso flow/concurrency.kso "
-waiting="$waiting flow/accumulate.kso flow/dice.kso "
+waiting="$waiting flow/dice.kso "
 waiting="$waiting flow/join.kso modules/shop.kso json/escapes.kso "
 titles=$(for page in docs/book/*.html; do
   ch=$(basename "$page" .html)

@@ -109,19 +109,7 @@ fn pair? l
 fn kept prefix l
   parts = text/split l "="
   return ["{prefix}{l}" 0] if length parts < 2
-  tally = count_of parts[2]
-  ["{prefix}{parts[1]}" tally]
-
-# A golden's count that does not read as a number is a broken golden, so it
-# fails here rather than charting as null.
-fn count_of text
-  read_count (text/to_int text) text
-
-fn read_count none text
-  err "\"{text}\" is not a count"
-
-fn read_count n _
-  n
+  ["{prefix}{parts[1]}" (text/to_int parts[2])]
 
 fn named l
   present (text/split l "=")[1]
@@ -182,7 +170,7 @@ fn amount fs false
   return 0 if length fs < 1
   kv = text/split fs[1] "="
   return 0 if length kv < 2
-  count_of kv[2]
+  text/to_int kv[2]
 
 # The instructions golden is one benchmark to a line, `name count`. It is the
 # only vein here counting the work a process did rather than what it
@@ -206,7 +194,7 @@ fn ir_amount ls false
   return 0 if length ls < 1
   words = text/split ls[1] " "
   return 0 if length words < 2
-  count_of words[2]
+  text/to_int words[2]
 
 ir_benches = ["jsonbench" "encodebench" "oneshot" "basket"]
 
@@ -237,13 +225,15 @@ fn size_amount ls false
   return 0 if length words < 2
   kv = text/split words[2] "="
   return 0 if length kv < 2
-  count_of kv[2]
+  text/to_int kv[2]
 
 # The compile golden is many fields to a line, one line per sample, and the
 # published number is the total across them.
 fn total_for lines key
-  amounts = list/map lines (l -> value_in (fields_of l) key)
-  list/sum (list/to_list amounts)
+  found = list/map lines (l -> value_in (fields_of l) key)
+  amounts = list/to_list found
+  return none if list/any? amounts (a -> a == none)
+  list/sum amounts
 
 fn compile_work text
   lines = list/to_list (list/select (text/split text "\n") body?)
@@ -251,7 +241,7 @@ fn compile_work text
   list/to_list (list/zip work_out (list/to_list totals))
 
 fn asked argv
-  os/run "git" argv
+  os/run "git" argv .> os/or_exit
 
 fn head_line r
   present (text/split r.stdout "\n")[1]
@@ -267,10 +257,12 @@ fn described line
 # takes a command and arguments, not an environment.
 fn compiler_cost _
   argv = ["KANSO_COUNTERS=1" "./target/release/kanso" "check" "lib/json"]
-  os/run "/usr/bin/env" argv
+  os/run "/usr/bin/env" argv .> os/or_exit
 
 fn welfare_score _
   os/run "./target/release/kanso" ["run" "scripts/welfare"]
+    .> os/or_exit
+    .> with_a_score
 
 # THE COUNTER SET THE SCORE WAS MADE OF, asked of the objective rather than
 # assembled here a second time.
@@ -287,6 +279,7 @@ fn welfare_score _
 # enters the row in the same commit, because there is no second list to update.
 fn welfare_counters _
   os/run "./target/release/kanso" ["run" "scripts/welfare" "--" "--counters"]
+    .> os/or_exit
 
 # Every `name=value` the objective printed, unfiltered: the set IS the filter.
 fn scored_counters text
@@ -308,15 +301,21 @@ fn scored_counters text
 # second field, so that is what is asked, and the status goes in the message
 # rather than into the decision.
 fn score_in r
-  head = present (text/split r.stdout "\n")[1]
-  score_of head r (length (text/split head " ") < 2)
+  (words_in_head r)[2]
 
-fn score_of _ r true
-  told = "it exited {r.status} saying: {r.stderr}"
-  err "welfare printed no score, so this row has none to carry. {told}"
+fn words_in_head r
+  text/split (present (text/split r.stdout "\n")[1]) " "
 
-fn score_of head _ false
-  (text/split head " ")[2]
+fn with_a_score r
+  scored_or_not r (length (words_in_head r) < 2)
+
+fn scored_or_not r false
+  effect r
+
+fn scored_or_not r true
+  said = "welfare printed no score, so this row has none to carry"
+  io/write_err "{said}. it exited {r.status} saying: {r.stderr}\n"
+    .> (_ -> os/exit 1)
 
 fn stamped r
   needed/text "bench/cost_golden.txt" .> (d -> with_decode (head_line r) d)
@@ -384,10 +383,24 @@ fn written pairs w t
   sized = [["text_bytes" (size_of t)]]
   worked = list/concat (instructions w) sized
   all = list/concat pairs worked
-  assembled_row all (kept_out all)
+  assembled_row all (kept_out all) (unread all)
 
-fn assembled_row all gone
+# A golden's count that does not read as a number is a broken golden, so it is
+# refused here rather than charted as null.
+fn unread pairs
+  broken = list/select pairs (p -> p[2] == none)
+  list/to_list (list/map broken key_of)
+
+fn assembled_row all gone broken
+  readable all gone broken (length broken == 0)
+
+fn readable all gone _ true
   intact all gone (length gone == 0)
+
+fn readable _ _ broken false
+  listed = text/join broken " "
+  io/write_err "perf_record: not a count in its golden: {listed}\n"
+    .> (_ -> os/exit 1)
 
 fn intact all _ true
   io/write "{json/encode (list/to_h all)}\n"
@@ -398,9 +411,10 @@ fn intact _ gone false
 
 pub play = asked ["log" "-1" "--format=%h %cI %s"] .> stamped
 
-# A read the code around it has bounded, so a none here is a bug.
+# A read the code around it has bounded, so the none arm is never
+# taken.
 fn present none
-  err "a split answered no first line"
+  ""
 
 fn present x
   x

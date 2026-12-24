@@ -279,9 +279,7 @@ err at 1: unexpected character `?`</code></pre>
 <span class="k">fn</span> <span class="f">string_end</span> _ none run
   <span class="f">fail</span> (<span class="f">run</span><span class="o">.</span>to <span class="o">+</span> <span class="n">1</span>) <span class="s">"unterminated string"</span>
 
-<span class="c"># Bytes that are not utf-8 are std/text's failure, a box this arm takes whole</span>
-<span class="c"># and answers with the decoder's own reason.</span>
-<span class="k">fn</span> <span class="f">string_from</span> at _ _:<span class="o">&lt;</span>some<span class="o">&gt;</span>effect
+<span class="k">fn</span> <span class="f">string_from</span> at _ none
   <span class="f">fail</span> at <span class="s">"invalid utf-8 in string"</span>
 
 <span class="k">fn</span> <span class="f">string_from</span> _ p s
@@ -323,7 +321,13 @@ err at 1: unexpected character `?`</code></pre>
   <span class="f">fail</span> p <span class="s">"unterminated string"</span>
 
 <span class="k">fn</span> <span class="f">str_escape</span> _ c p _
-  <span class="f">fail</span> p <span class="s">"invalid escape `\\<span class="i">{text/utf8 [c]}</span>`"</span>
+  <span class="f">fail</span> p (<span class="f">bad_escape</span> c (<span class="f">text/utf8</span> [c]))
+
+<span class="k">fn</span> <span class="f">bad_escape</span> c none
+  <span class="s">"invalid escape: a backslash before byte <span class="i">{c}</span>"</span>
+
+<span class="k">fn</span> <span class="f">bad_escape</span> _ s
+  <span class="s">"invalid escape `\\<span class="i">{s}</span>`"</span>
 
 <span class="c"># Four hex digits, or none where one of them is not a hex digit or the text</span>
 <span class="c"># ends first.</span>
@@ -353,15 +357,21 @@ err at 1: unexpected character `?`</code></pre>
   <span class="f">hex_bad</span> p
 
 <span class="k">fn</span> <span class="f">unicode_at</span> cs p acc code
-  <span class="f">if</span> (code <span class="o">&lt;</span> <span class="n">55296</span> or <span class="n">57343</span> <span class="o">&lt;</span> code)
-    <span class="f">str_chars</span> cs (p <span class="o">+</span> <span class="n">6</span>) (<span class="f">text/append</span> acc (<span class="f">text/from_code</span> code))
-    <span class="f">str_surrogate</span> cs p acc code
+  <span class="f">str_spelled</span> cs p acc code (<span class="f">text/from_code</span> code)
+
+<span class="c"># Four hex digits stop short of the last character there is, so the only</span>
+<span class="c"># numbers they spell that are no character are the surrogates.</span>
+<span class="k">fn</span> <span class="f">str_spelled</span> cs p acc code none
+  <span class="f">str_surrogate</span> cs p acc code
+
+<span class="k">fn</span> <span class="f">str_spelled</span> cs p acc _ c
+  <span class="f">str_chars</span> cs (p <span class="o">+</span> <span class="n">6</span>) (<span class="f">text/append</span> acc c)
 
 <span class="k">fn</span> <span class="f">hex_bad</span> p
   <span class="f">fail</span> p <span class="s">"a `\\u` escape needs four hex digits"</span></code></pre>
 </div>
 
-<p>eight arms handle the one-letter escapes (<code>110</code> is <code>\n</code>), one handles <code>\u</code>, and two name what went wrong: the input ended, or the escape is not one json has. for <code>\uXXXX</code>, <code>str_hex4</code> reads four hex digits into a code point. <code>hex_from</code> goes round once a digit, and a byte that is not one ends the loop there with <code>none</code>. <code>text/from_code</code> turns the code point into a character. a code point in the surrogate range is half a character, and <code>str_surrogate</code> looks for the other half written beside it. the digit functions are small enough to run on their own:</p>
+<p>eight arms handle the one-letter escapes (<code>110</code> is <code>\n</code>), one handles <code>\u</code>, and two name what went wrong: the input ended, or the escape is not one json has. for <code>\uXXXX</code>, <code>str_hex4</code> reads four hex digits into a code point. <code>hex_from</code> goes round once a digit, and a byte that is not one ends the loop there with <code>none</code>. <code>text/from_code</code> turns the code point into a character. a code point in the surrogate range is half a character, for which it answers <code>none</code>, and <code>str_surrogate</code> looks for the other half written beside it. the digit functions are small enough to run on their own:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">unicode.kso</div>
@@ -374,7 +384,13 @@ err at 1: unexpected character `?`</code></pre>
   <span class="s">"four hex digits, please"</span>
 
 <span class="k">fn</span> <span class="f">char_of</span> code
-  <span class="f">text/from_code</span> code
+  <span class="f">whole</span> (<span class="f">text/from_code</span> code)
+
+<span class="k">fn</span> <span class="f">whole</span> none
+  <span class="s">"half a character"</span>
+
+<span class="k">fn</span> <span class="f">whole</span> c
+  <span class="f">c</span>
 
 <span class="k">fn</span> <span class="f">str_hex4</span> cs p
   <span class="f">hex_from</span> cs p (p <span class="o">+</span> <span class="n">4</span>) <span class="n">0</span>
@@ -403,12 +419,14 @@ err at 1: unexpected character `?`</code></pre>
 <span class="f">print</span> (<span class="f">decode_u</span> <span class="s">"00e9"</span>)
 <span class="f">print</span> (<span class="f">decode_u</span> <span class="s">"305f"</span>)
 <span class="f">print</span> (<span class="f">decode_u</span> <span class="s">"7b80"</span>)
+<span class="f">print</span> (<span class="f">decode_u</span> <span class="s">"d83d"</span>)
 <span class="f">print</span> (<span class="f">decode_u</span> <span class="s">"7g80"</span>)</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play unicode.kso</div>
     <pre><code>é
 た
 简
+half a character
 four hex digits, please</code></pre>
   </div>
 </div>
@@ -896,9 +914,10 @@ hex_byte_table <span class="o">=</span> <span class="f">text/bytes</span> <span 
 <span class="k">fn</span> <span class="f">hex_code</span> n
   <span class="f">hex_digit_of</span> hex_byte_table[n <span class="o">+</span> <span class="n">1</span>]
 
-<span class="c"># `n` is a nibble, so the read is inside the table and a none is a bug</span>
+<span class="c"># `n` is a nibble, so the read is inside the table and the none arm is never</span>
+<span class="c"># taken.</span>
 <span class="k">fn</span> <span class="f">hex_digit_of</span> none
-  <span class="f">err</span> <span class="s">"a nibble outside 0 to 15"</span>
+  <span class="n">0</span>
 
 <span class="k">fn</span> <span class="f">hex_digit_of</span> b
   <span class="f">b</span>

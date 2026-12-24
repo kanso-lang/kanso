@@ -6,11 +6,25 @@
 # "abXcd" does not hold, and the first line would find nothing.
 import "std/regexp"
 
-pub play = print "across:   {regexp/find "ab.cd" "xx abXcd"}"
-  .> (_ -> print "longest:  {regexp/find "a[0-9]+xyz" "a12xyz"}")
-  .> (_ -> print "grouped:  {regexp/find "(q+)rst" "qqrst"}")
-  .> (_ -> print "at end:   {regexp/find_all "[a-z]+zzq" "abcabczzq"}")
-  .> (_ -> print "absent:   {regexp/find_all "[a-z]+zzq" "abcabcabc"}")
-  .> (_ -> print "twice:    {regexp/find_all "o+k" "ok, ook"}")
-  .> (_ -> print "blind:    {regexp/find "(?i)zzq" "a ZZQ"}")
-  .> (_ -> print "split:    {regexp/split "--" "a--b--c"}")
+pub play = print "across:   {across}"
+  .> (_ -> print "longest:  {longest}")
+  .> (_ -> print "grouped:  {grouped}")
+  .> (_ -> print "at end:   {at_end}")
+  .> (_ -> print "absent:   {absent}")
+  .> (_ -> print "twice:    {twice}")
+  .> (_ -> print "blind:    {blind}")
+  .> (_ -> print "split:    {regexp/split (regexp/to_pattern "--") "a--b--c"}")
+
+across = regexp/find (regexp/to_pattern "ab.cd") "xx abXcd"
+
+longest = regexp/find (regexp/to_pattern "a[0-9]+xyz") "a12xyz"
+
+grouped = regexp/find (regexp/to_pattern "(q+)rst") "qqrst"
+
+at_end = regexp/find_all (regexp/to_pattern "[a-z]+zzq") "abcabczzq"
+
+absent = regexp/find_all (regexp/to_pattern "[a-z]+zzq") "abcabcabc"
+
+twice = regexp/find_all (regexp/to_pattern "o+k") "ok, ook"
+
+blind = regexp/find (regexp/to_pattern "(?i)zzq") "a ZZQ"

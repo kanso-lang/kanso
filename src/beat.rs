@@ -30,7 +30,7 @@
 
 use crate::ast::{Expr, Pattern, Program, Stmt, TemplatePart};
 use crate::hash::{Map as HashMap, Set as HashSet};
-use crate::infer::{self, Set, BOOL, BYTES, DESC, FAIL, FLOAT, FN, INT, LIST, MAP, NONE, REC, STR};
+use crate::infer::{self, Set, BOOL, BYTES, DESC, FLOAT, FN, INT, LIST, MAP, NONE, REC, STR};
 
 /// A function group: its name and arity.
 pub type Group = (String, usize);
@@ -853,7 +853,7 @@ fn cluster_edges_ok(
     for &g in members {
         for i in 0..groups[g].1 {
             let s = slot_set(g, i);
-            if s != 0 && s & !FAIL & !THREADED == 0 {
+            if s != 0 && s & !THREADED == 0 {
                 threaded.insert((g, i));
             }
         }
@@ -896,7 +896,7 @@ fn cluster_edges_ok(
     for &g in members {
         for i in 0..groups[g].1 {
             let s = slot_set(g, i);
-            if s != 0 && s & !FAIL & !BYTES == 0 {
+            if s != 0 && s & !BYTES == 0 {
                 chain_threaded.insert((g, i));
             }
         }
@@ -932,7 +932,7 @@ fn cluster_edges_ok(
         let locals = local_binds(decl);
         for (i, arg) in args.iter().enumerate() {
             let s = slot_set(*to, i);
-            if (s != 0 && s & !FAIL & !CROSSES == 0)
+            if (s != 0 && s & !CROSSES == 0)
                 || threaded.contains(&(*to, i))
                 || chain_threaded.contains(&(*to, i))
             {
@@ -944,7 +944,7 @@ fn cluster_edges_ok(
             // may hold any value, bytes among the rest, is carried: an
             // interpreter's value register is that slot, and refusing it
             // kept mal's machine from rewinding at all
-            if (s & !FAIL) == BYTES || s == 0 {
+            if (s) == BYTES || s == 0 {
                 return None;
             }
             // read through a name the body bound: `grown = push acc x` handed
@@ -1544,7 +1544,7 @@ fn region_sites<'a>(
             }
             let set = answers(callee, args.len());
             let plain = SCALAR | NONE | BYTES;
-            if set == 0 || set & !(plain | FAIL) != 0 || set & plain == 0 {
+            if set == 0 || set & !plain != 0 || set & plain == 0 {
                 continue;
             }
             if args.iter().any(|a| expr_allocates(a, &fn_names, &none, true, &site)) {
@@ -1717,7 +1717,6 @@ fn expr_allocates(
         "chars",
         "concat",
         "entries",
-        "err",
         "filter",
         "from_code",
         "join",
@@ -1956,7 +1955,7 @@ fn scalar_elem(
                     .position(|pat| matches!(pat, Pattern::Var(v, _) if v == n))
                     .is_some_and(|j| {
                         let set = inference.param(decl_index, j);
-                        set != 0 && set & !FAIL & !ELEM == 0
+                        set != 0 && set & !ELEM == 0
                     })
         }
         // A builtin answers from its own table; a function the program
@@ -1969,7 +1968,7 @@ fn scalar_elem(
         Expr::App { head, args, .. } => match head.as_ref() {
             Expr::Ident(n, _, _) => {
                 let set = infer::builtin_set(n, &vec![infer::TOP; args.len()]);
-                if set != 0 && set & !FAIL & !ELEM == 0 {
+                if set != 0 && set & !ELEM == 0 {
                     return true;
                 }
                 // The declarations are walked rather than indexed by a map the
@@ -1987,7 +1986,7 @@ fn scalar_elem(
                         let handed = handed_back(d).is_some_and(|j| {
                             scalar_elem(&args[j], program, own, decl, inference, decl_index)
                         });
-                        if !handed && (r == 0 || r & !FAIL & !ELEM != 0) {
+                        if !handed && (r == 0 || r & !ELEM != 0) {
                             return false;
                         }
                     }
@@ -2165,7 +2164,7 @@ fn arg_ok(
         let own = decl.params.iter().position(|pat| matches!(pat, Pattern::Var(n, _) if n == p));
         if let Some(j) = own {
             let set = inference.param(decl_index, j);
-            if set & !FAIL & !THREADED == 0 {
+            if set & !THREADED == 0 {
                 return true;
             }
         }
@@ -2185,7 +2184,7 @@ fn arg_ok(
         if let Some(Pattern::Var(own, _)) = decl.params.get(slot) {
             let set = inference.param(decl_index, slot);
             if set != 0
-                && set & !FAIL & !BYTES == 0
+                && set & !BYTES == 0
                 && is_chain(arg, own, decl, &locals, mut_sites, chains, &folds)
             {
                 return true;
@@ -2198,7 +2197,7 @@ fn arg_ok(
     if let Some(Pattern::Var(own, _)) = decl.params.get(position) {
         let set = inference.param(decl_index, position);
         if set != 0
-            && set & !FAIL & !LIST == 0
+            && set & !LIST == 0
             && is_scalar_list_chain(
                 arg, program, own, decl, inference, decl_index, &locals, mut_sites,
             )
@@ -2206,7 +2205,7 @@ fn arg_ok(
             return true;
         }
         if set != 0
-            && set & !FAIL & !MAP == 0
+            && set & !MAP == 0
             && is_scalar_map_chain(
                 arg, program, own, decl, inference, decl_index, &locals, mut_sites,
             )
@@ -2217,7 +2216,7 @@ fn arg_ok(
     // an empty set means inference saw no resolved call site — unknown,
     // never assumed safe
     let callee_set = group_param_set(program, inference, name, arity, position);
-    callee_set != 0 && callee_set & !FAIL & !CROSSES == 0
+    callee_set != 0 && callee_set & !CROSSES == 0
 }
 
 #[inline]

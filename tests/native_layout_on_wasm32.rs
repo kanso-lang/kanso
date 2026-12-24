@@ -24,10 +24,8 @@
 //!   expands it into the two words, so the two sides agree. Kept off the
 //!   object step, the backend keeps the standard ABI for the 128-bit helpers
 //!   wasi-libc calls, which is the ABI wasi-libc was built with.
-//! - `wasm/include`, whose headers declare the process and socket calls the
-//!   effect executor makes, and `wasm/shim.c`, which answers each as a
-//!   failure and supplies the three 128-bit helpers no wasm32 compiler-rt on
-//!   this toolchain has.
+//! - `wasm/shim.c`, which supplies the three 128-bit helpers no wasm32
+//!   compiler-rt on this toolchain has.
 //! - `-mtail-call`, because the emitted module's `musttail` calls stay tail
 //!   calls once their convention is dropped -- all but the ones returning a
 //!   `KValue`. Without the multivalue ABI the backend returns that struct
@@ -36,7 +34,7 @@
 //!   call and no error says so. A pair of groups that call each other two
 //!   hundred thousand times then runs in one frame only because LLVM inlines
 //!   one into the other and the pair becomes a loop.
-//! - `-inline-threshold=2000` on the module, the threshold native's release
+//! - `-inline-threshold=2500` on the module, the threshold native's release
 //!   link uses, for the same reason. At clang's default of 225 the inlining
 //!   that turns such a pair into a loop held until ints could widen
 //!   (2026-10-07): each step's int then carries a test for a bignum and a
@@ -94,8 +92,6 @@ fn runtime(dir: &Path) -> (PathBuf, PathBuf) {
             .args(target)
             .args(["-Xclang", "-target-abi", "-Xclang", "experimental-mv"])
             .args(["-D_WASI_EMULATED_SIGNAL", "-w", "-S", "-emit-llvm"])
-            .arg("-I")
-            .arg(root().join("wasm/include"))
             .arg(root().join("src/runtime.c"))
             .arg("-o")
             .arg(&rt_ll),
@@ -126,7 +122,7 @@ fn link(stage: &Path, entry: &str, rt: &(PathBuf, PathBuf)) -> PathBuf {
     run(
         Command::new("clang")
             .args(["--target=wasm32-wasi", &format!("--sysroot={SYSROOT}"), "-O2", "-mtail-call"])
-            .args(["-mllvm", "-inline-threshold=2000"])
+            .args(["-mllvm", "-inline-threshold=2500"])
             .args(["-w", "-c"])
             .arg(&ll)
             .arg("-o")

@@ -16,14 +16,17 @@
 //!
 //! Since 2026-10-09 a native build walks from its entry before it emits, so a
 //! group no body names is never emitted and the prune has nothing to strike
-//! in the summing program. What it still strikes is a group a body names but
-//! the module never calls: `text/to_float (text/slice ...)` is emitted as one
-//! fused runtime call, so std/text's `to_float` survives the walk and is
-//! called by nothing. Watched red with every definition marked live: the
-//! module defined `d_text/to_float_1`. Since a slice past the end answers none
-//! (#1890) a program cannot write that pair itself, so the test reaches it
-//! through std/json, whose number reader writes it.
+//! in the summing program. What it still strikes is a function a body names
+//! but the module never calls. std/json's number reader writes
+//! `text/to_float (text/slice run)`, which is emitted as one fused runtime
+//! call, so std/text's `slice` survives the walk and is called by nothing.
+//! The test walks the module from what is not a dispatcher and asks for one
+//! it never reached. It named `to_float` until 2026-12-24, by when the walk
+//! had stopped keeping that one and the test watched nothing. Watched red
+//! with every definition marked live: the module defined
+//! `d_text/Flat1_slice_3`.
 
+use std::collections::BTreeMap;
 use std::process::Command;
 
 fn built(name: &str, source: &str) -> (String, String, String) {
@@ -73,12 +76,40 @@ fn a_program_that_sorts_keeps_the_merge() {
     assert!(module.contains(MERGE), "a program that sorts lost the merge");
 }
 
-const TO_FLOAT: &str = "@\"d_text/to_float_1\"(";
+/// The quoted symbols a piece of the module mentions, `@"d_text/slice_3"` as
+/// `d_text/slice_3`.
+fn mentioned(text: &str) -> impl Iterator<Item = &str> {
+    text.split("@\"").skip(1).filter_map(|rest| rest.split('"').next())
+}
+
+/// The dispatchers the module defines and nothing in it reaches, walking out
+/// from every line that is not inside a dispatcher.
+fn unreached(module: &str) -> Vec<&str> {
+    let mut bodies: BTreeMap<&str, &str> = BTreeMap::new();
+    let mut work: Vec<&str> = Vec::new();
+    for piece in module.split("\ndefine ") {
+        let (header, rest) = piece.split_once('\n').unwrap_or((piece, ""));
+        let (body, after) = rest.split_once("\n}\n").unwrap_or(("", rest));
+        work.extend(mentioned(after));
+        match mentioned(header).next().filter(|name| name.starts_with("d_")) {
+            Some(name) if !body.is_empty() => drop(bodies.insert(name, body)),
+            _ => work.extend(mentioned(body)),
+        }
+    }
+    assert!(!bodies.is_empty(), "the module defines no dispatcher to ask about");
+    while let Some(name) = work.pop() {
+        if let Some(body) = bodies.remove(name) {
+            work.extend(mentioned(body));
+        }
+    }
+    bodies.into_keys().collect()
+}
 
 #[test]
 fn a_library_function_only_a_fused_call_names_is_not_emitted() {
     let (module, native, oracle) =
         built("fused", "import \"std/json\"\n\nprint \"{json/decode \"1.5\"}\"\n");
     assert_eq!(native, oracle, "the engines disagree");
-    assert!(!module.contains(TO_FLOAT), "a fused call left the function it replaces in the module");
+    let left = unreached(&module);
+    assert!(left.is_empty(), "the module defines what nothing in it reaches: {left:?}");
 }

@@ -15,9 +15,8 @@
 #   module passes a KValue as two i64 words, which the multivalue ABI gives a
 #   C struct too; the standard ABI stays on the object step, which is the ABI
 #   wasi-libc's 128-bit helpers were built with.
-# - wasm/include and wasm/shim.c answer the process and socket calls the
-#   effect executor makes as failures, and supply three 128-bit helpers no
-#   wasm32 compiler-rt on this toolchain has.
+# - wasm/shim.c has three 128-bit helpers no wasm32 compiler-rt on this
+#   toolchain has.
 # - -mtail-call, because the emitted module's musttail calls stay tail calls.
 # - An 8 MB stack placed first. wasm-ld's default is 64 KB growing down into
 #   the data segment, and a twenty-step `.>` chain overran it.
@@ -30,7 +29,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 target="--target=wasm32-wasi --sysroot=$sysroot -O2 -mtail-call"
 mv="-Xclang -target-abi -Xclang experimental-mv"
-clang $target $mv -D_WASI_EMULATED_SIGNAL -w -S -emit-llvm -I "$root/wasm/include" \
+clang $target $mv -D_WASI_EMULATED_SIGNAL -w -S -emit-llvm \
   "$root/src/runtime.c" -o "$work/runtime.ll"
 clang $target $mv -w -S -emit-llvm "$root/wasm/hooks.c" -o "$work/hooks.ll"
 clang $target -w -c "$work/runtime.ll" -o "$work/runtime.o"

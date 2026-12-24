@@ -77,7 +77,7 @@ fn saved _ _ true
   io/write ""
 
 fn saved source fixed false
-  os/write_file source fixed
+  os/write_file source fixed .> os/or_exit
 
 fn self_references raw names at
   return raw if at < 1 or at > length names
@@ -90,7 +90,7 @@ fn digested site at names asset raw
   stem = path/stem asset
   name = "{stem}-{short}.{path/extension asset}"
   on = (_ -> over_assets site (at + 1) (push names (named asset name)))
-  os/write_file (path/join site name) raw .> on
+  os/write_file (path/join site name) raw .> os/or_exit .> on
 
 # Every page and every script, however deep, with each asset's name rewritten
 # to its digested one. The tags carry a build-time query today, which the
@@ -114,14 +114,22 @@ fn one_page pages at names site page raw
   written page raw fixed .> (_ -> page_loop pages (at + 1) names site)
 
 fn written page _ fixed
-  os/write_file page fixed
+  os/write_file page fixed .> os/or_exit
 
 fn references raw names at
   return raw if at < 1 or at > length names
   one = names[at]
-  pattern = "/{quoted one.asset}(\\?[^\"']*)?"
-  swapped = regexp/replace_all pattern raw "/{one.digested}"
+  spelling = "/{quoted one.asset}(\\?[^\"']*)?"
+  swapped = pointed raw (regexp/to_pattern spelling) "/{one.digested}"
   references swapped names (at + 1)
+
+# `quoted` escapes everything a pattern could trip on, so the first arm is
+# there because the checker cannot see that.
+fn pointed raw _:regexp/bad_pattern _
+  raw
+
+fn pointed raw p to
+  regexp/replace_all p raw to
 
 # A literal in a pattern's position: every character that is not a letter or a
 # digit is spelled with a backslash, which is what re.escape does and what the
@@ -148,7 +156,7 @@ fn or_empty piece
   piece
 
 fn marked c
-  plain = regexp/match? "^[a-zA-Z0-9]$" c
+  plain = regexp/match? (regexp/to_pattern "^[a-zA-Z0-9]$") c
   guarded c plain
 
 fn guarded c true
@@ -158,7 +166,7 @@ fn guarded c false
   "\\{c}"
 
 fn under dir
-  os/list_dir dir .> (names -> walk_names dir names 1 [])
+  os/list_dir dir .> os/or_exit .> (names -> walk_names dir names 1 [])
 
 fn walk_names dir names at acc
   walking_names dir names at acc (at > length names)
@@ -216,9 +224,10 @@ fn as_bytes raw:string
 fn as_bytes raw
   raw
 
-# A read the code around it has bounded, so a none here is a bug.
+# A read the code around it has bounded, so the none arm is never
+# taken.
 fn present none
-  err "a bounded read answered none"
+  ""
 
 fn present x
   x

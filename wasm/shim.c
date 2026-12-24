@@ -1,40 +1,6 @@
-/* What the page cannot do, answered as a failure.
-
-   runtime.c compiles for wasm32 against the headers in wasm/include, which
-   declare the process and socket calls its effect executor makes. The page
-   has neither, so each call here fails the way it fails on a host that
-   refused it, and the arm that made it reports the refusal as it already
-   does there.
-
-   Also the three compiler-rt helpers clang emits for 128-bit integer
-   arithmetic, which no wasm32 compiler-rt on this toolchain provides. */
-#include <errno.h>
+/* The three compiler-rt helpers clang emits for 128-bit integer arithmetic,
+   which no wasm32 compiler-rt on this toolchain provides. */
 #include <stdint.h>
-#include <sys/types.h>
-
-typedef int16_t k_unused_t;
-
-pid_t waitpid(pid_t pid, int* status, int options) { (void)pid; (void)status; (void)options; errno = ENOSYS; return -1; }
-pid_t fork(void) { errno = ENOSYS; return -1; }
-int pipe(int fds[2]) { (void)fds; errno = ENOSYS; return -1; }
-int execvp(const char* file, char* const argv[]) { (void)file; (void)argv; errno = ENOSYS; return -1; }
-int kill(pid_t pid, int sig) { (void)pid; (void)sig; errno = ENOSYS; return -1; }
-int dup2(int from, int to) { (void)from; (void)to; errno = ENOSYS; return -1; }
-
-struct sockaddr;
-typedef uint32_t socklen_t;
-int socket(int d, int t, int p) { (void)d; (void)t; (void)p; errno = ENOSYS; return -1; }
-int setsockopt(int fd, int l, int n, const void* v, socklen_t s) { (void)fd; (void)l; (void)n; (void)v; (void)s; errno = ENOSYS; return -1; }
-int bind(int fd, const struct sockaddr* a, socklen_t s) { (void)fd; (void)a; (void)s; errno = ENOSYS; return -1; }
-int listen(int fd, int b) { (void)fd; (void)b; errno = ENOSYS; return -1; }
-int accept(int fd, struct sockaddr* a, socklen_t* s) { (void)fd; (void)a; (void)s; errno = ENOSYS; return -1; }
-int getsockname(int fd, struct sockaddr* a, socklen_t* s) { (void)fd; (void)a; (void)s; errno = ENOSYS; return -1; }
-int connect(int fd, const struct sockaddr* a, socklen_t s) { (void)fd; (void)a; (void)s; errno = ENOSYS; return -1; }
-
-/* No name resolves, so a dial fails at its first step. */
-struct addrinfo;
-int getaddrinfo(const char* n, const char* s, const struct addrinfo* h, struct addrinfo** f) { (void)n; (void)s; (void)h; *f = 0; return -1; }
-void freeaddrinfo(struct addrinfo* f) { (void)f; }
 
 /* 128-bit helpers, in 64-bit halves. */
 typedef unsigned __int128 u128;

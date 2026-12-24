@@ -115,14 +115,9 @@ h7 = 1541459225
 # every round, the one value that crossed from round to round, and the loop
 # could not hand its arena back between rounds or between blocks.
 #
-# The round constants arrive as the argument `ks` rather than being read from
-# `rounds` directly. `rounds` is built by library calls, and inference gives a
-# library function one answer for every caller, so a read of it may be a
-# failure as far as the compiler knows. An argument never holds a failure,
-# because a call with a failing argument passes the failure on without running
-# the body. With the failure ruled out, every word the round computes is a
-# plain int, the eight words cross from round to round as raw machine words,
-# and the tag tests on each bit operation fold away (kanso#2304).
+# Every word the round computes is a plain int, so the eight words cross from
+# round to round as raw machine words, and the tag tests on each bit operation
+# fold away (kanso#2304).
 fn compress a b c d e f g h w ks at
   rounding a b c d e f g h w ks at (at > 64)
 
@@ -311,18 +306,16 @@ fn after_eight s a b c d e f g h
 fn added a b c d e f g h w
   r = compress a b c d e f g h w rounds 1
   return [] if length r < 8
-  eight (a + r[1] & whole) (b + r[2] & whole) (c + r[3] & whole)
+  [
+    (a + r[1] & whole)
+    (b + r[2] & whole)
+    (c + r[3] & whole)
     (d + r[4] & whole)
     (e + r[5] & whole)
     (f + r[6] & whole)
     (g + r[7] & whole)
     (h + r[8] & whole)
-
-# Eight words as a list. A call rather than a literal, because an argument
-# never holds a failure and a literal's items might, as far as the compiler
-# can tell, which would widen every list read in the program.
-fn eight a b c d e f g h
-  [a b c d e f g h]
+  ]
 
 # The eight words a message leaves, hashed on from the state `s` that whole
 # blocks already left. Each word read out of `s` is masked, though it is

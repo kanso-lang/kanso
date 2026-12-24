@@ -45,7 +45,6 @@ fn hot_predicates_are_inline_definitions_not_declares() {
     };
     let all = [
         "k_truthy",
-        "k_not_failure",
         "k_check_tag",
         "k_check_int",
         "k_check_bool",
@@ -100,30 +99,6 @@ fn linear_list_accumulator_pushes_in_place() {
         ir.contains("@k_b_push_mut("),
         "the linearly-threaded accumulator fell back to copying k_b_push — \
          in-place reuse is un-wired"
-    );
-}
-
-/// The failure test is written twice: once in C, and once in what the emitter
-/// writes at every site that asks. They must test the same tag, and nothing
-/// else in the suite notices when they drift — a program only sees the
-/// difference where a none meets a path that inlines. It was an LLVM twin of
-/// the C predicate until 2026-09-25 and is a compare of the tag with the err
-/// tag since; pin that compare to err alone. The number itself is build.rs's
-/// reading of the runtime's enum.
-#[test]
-fn the_failure_test_asks_err_and_nothing_else() {
-    let ir = ir_for(PREDICATES);
-    let err = format!(", {}", kanso::codegen::K_ERR);
-    let tests: Vec<&str> =
-        ir.lines().filter(|l| l.contains(" = icmp ne i64 ") && l.ends_with(&err)).collect();
-    assert!(!tests.is_empty(), "the program asks no failure test, so this proves nothing");
-    assert!(
-        !ir.contains("@k_not_failure("),
-        "a failure test calls the predicate again rather than comparing the tag"
-    );
-    assert!(
-        !ir.lines().any(|l| l.contains(" = icmp ne i64 ") && l.ends_with(", 4")),
-        "a failure test compares with the none tag — a none is a value, not a failure"
     );
 }
 
@@ -318,53 +293,6 @@ fn an_index_assumes_its_length_is_not_negative() {
     );
 }
 
-/// A record carried in two words is taken apart with one failure test.
-///
-/// A failure in a `%parsed` is the err's own tag word, so its low byte reads
-/// as a failure when the value field is unpacked, and the value field's
-/// pattern refuses it there. The whole word used to be asked first, which is
-/// the same question twice for every record a parser hands on; and the
-/// position, which is an int whatever the word held, was asked a third time.
-const CARRIED_PATTERN: &str = "type step
-  at
-  got
-
-fn read n
-  step (n + 1) (n * 2)
-
-fn take (step p v)
-  p + v
-
-main = print \"{take (read 3)}\"
-";
-
-#[test]
-fn a_carried_record_is_asked_about_failure_once() {
-    let ir = ir_for(CARRIED_PATTERN);
-    let body: String = ir
-        .lines()
-        .skip_while(|l| !(l.starts_with("define") && l.contains("take_1")))
-        .take_while(|l| !l.starts_with('}'))
-        .collect::<Vec<_>>()
-        .join("\n");
-    assert!(
-        body.contains("(%parsed %x0)"),
-        "take no longer receives its record in registers: {body}"
-    );
-    let fail_tests: Vec<&str> = body
-        .split("\nfail0:")
-        .next()
-        .unwrap_or_default()
-        .lines()
-        .filter(|l| l.contains("icmp ne i64") && l.ends_with(", 5"))
-        .collect();
-    assert_eq!(
-        fail_tests.len(),
-        1,
-        "taking the record apart should test for a failure once, on the value field: {body}"
-    );
-}
-
 /// An index asks its two bounds with two branches, and loads the length
 /// between them.
 ///
@@ -412,7 +340,7 @@ fn escaped acc 0
 fn escaped acc n
   escaped (text/append (text/append acc 92) 110) (n - 1)
 
-print (text/utf8 (escaped (text/bytes \"\") 3))
+print \"{text/utf8 (escaped (text/bytes \"\") 3)}\"
 ";
 
 /// Two byte appends in a row onto a builder the function owns are one call

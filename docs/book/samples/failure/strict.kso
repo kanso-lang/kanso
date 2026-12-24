@@ -1,0 +1,11 @@
+import "std/io"
+import "std/os"
+import "std/text"
+
+fn announce none
+  io/write_err "nope.txt holds no whole number\n" .> (_ -> os/exit 1)
+
+fn announce n
+  print "major version {n}"
+
+os/read_file "nope.txt" .> os/or_exit .> (text -> announce (text/to_int text))

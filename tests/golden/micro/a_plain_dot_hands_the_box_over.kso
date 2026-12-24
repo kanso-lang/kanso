@@ -1,10 +1,8 @@
 # The plain dot is an application: `x . f` is `f x`, and a box handed through
 # it stays a box. `held` receives the description itself and hands it back,
-# so the interpolation renders `<io>`, `.>` binds what `held` handed on, and
-# `.?` opens the failure channel of a listing that found no directory. The
-# words are the only doors; the dot opens nothing.
+# so the interpolation renders `<io>` and `.>` binds what `held` handed on.
+# `.>` is the only door; the dot opens nothing.
 import "std/math"
-import "std/os"
 
 fn held e
   e
@@ -14,4 +12,3 @@ fn shown e
 
 pub play = print (shown (math/random 6 . held))
   .> (_ -> math/random 6 . held .> (n -> print "{n < 6}"))
-  .> (_ -> os/list_dir "missing" . held .? (_ -> "no list") .> print)

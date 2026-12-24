@@ -1,0 +1,4 @@
+import "std/os"
+
+os/write_file "order.txt" "one taiyaki"
+print "saved"

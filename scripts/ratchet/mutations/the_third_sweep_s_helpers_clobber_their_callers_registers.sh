@@ -1,7 +1,7 @@
 #!/bin/sh
-# The third cold-frame sweep, 2026-09-15: nine more rare arms of hot runtime
+# The third cold-frame sweep, 2026-09-15: eight more rare arms of hot runtime
 # functions are preserve_most helpers -- the character scan behind an index
-# and a slice, a map view's first build, `entries`' failing-field record,
+# and a slice, a map view's first build,
 # a list grow's permanent buffer, its registration and its release, a bytes
 # grow's malloc regime and its release, and the tenure tier's block opener.
 # A caller of a preserve_most function keeps its live values in caller-saved
@@ -9,7 +9,7 @@
 # k_b_append_grow, k_closure and k_copy_alloc open with one push or none
 # where they opened with five to seven.
 #
-# This strips the attribute from the nine, and from nothing else: the six
+# This strips the attribute from the eight, and from nothing else: the six
 # kanso#1429 marked keep theirs. Every value out is identical, so nothing
 # but the work vein can see it, which is exactly what the row asserts.
 set -e
@@ -18,7 +18,7 @@ set -e
 grep -q "preserve_most)) [^(]* k_str_chars_scan(" src/runtime/text.c
 grep -q "preserve_most)) [^(]* k_map_sort_build(" src/runtime/collections.c
 grep -q "preserve_most)) [^(]* k_ten_block_open(" src/runtime/core.c
-for at in text:k_str_chars_scan collections:k_map_sort_build collections:k_rec_cold \
+for at in text:k_str_chars_scan collections:k_map_sort_build \
           collections:k_buf_perm collections:k_permreg_add text:k_buf_release \
           text:k_bytes_buf_malloc text:k_bytes_buf_release core:k_ten_block_open; do
   f=src/runtime/${at%%:*}.c n=${at#*:}

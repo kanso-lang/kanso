@@ -152,7 +152,7 @@ fn type_admits(ty: &str, kind: LitKind, types: &HashMap<&str, &TypeDecl>) -> boo
         // whatever arithmetic does with the two together
         "float64" => kind == LitKind::Float,
         "string" => kind == LitKind::Str,
-        "bool" | "none" | "done" | "err" => false,
+        "bool" | "none" | "done" => false,
         "some" | "any" => true,
         other => match types.get(other) {
             // a typeset admits what any member admits; a subtype admits what

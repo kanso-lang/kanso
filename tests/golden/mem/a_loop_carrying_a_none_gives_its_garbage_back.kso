@@ -1,0 +1,22 @@
+# A loop that carries a none beside its count. The rewind that hands a lap's
+# garbage back used to be skipped where any carried value was a none or a
+# failure, on the ground that the call would only pass it on. A none is a
+# value an arm takes, so this loop ran every lap without one rewind and held
+# all it had built until it ended. `arena_peak_bytes` is the pin.
+type pair
+  a
+  b
+
+fn walk n none last
+  walk (n - 1) (seen n) (pair last.b "lap {n} of {length last.b}")
+
+fn walk _ found last
+  "{found} {length last.b}"
+
+fn seen 1
+  "ended"
+
+fn seen _
+  none
+
+pub play = print (walk 200000 none (pair "" ""))

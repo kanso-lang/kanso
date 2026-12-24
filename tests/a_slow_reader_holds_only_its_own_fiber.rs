@@ -39,13 +39,13 @@ fn doubled s n
   doubled "{s}{s}" (n - 1)
 
 fn answered c "big"
-  net/write c (doubled "kanso " 21) .> (_ -> net/close_conn c)
+  net/write c (doubled "kanso " 21) .> net/or_exit .> (_ -> net/close_conn c)
 
 fn answered c _
-  net/write c "small" .> (_ -> net/close_conn c)
+  net/write c "small" .> net/or_exit .> (_ -> net/close_conn c)
 
 fn heard c
-  net/read c .> (asked -> answered c asked)
+  net/read c .> net/or_exit .> (asked -> answered c asked)
 
 fn forked l c left
   heard c
@@ -55,12 +55,15 @@ fn served _ 0
   print "took both callers"
 
 fn served l left
-  net/accept l .> (c -> forked l c (left - 1))
+  net/accept l .> net/or_exit .> (c -> forked l c (left - 1))
 
 fn serving_at l p
-  os/write_file "port.txt" "{p}" .> (_ -> served l 2)
+  os/write_file "port.txt" "{p}" .> os/or_exit .> (_ -> served l 2)
 
-net/listen 0 .> (l -> net/port l .> (p -> serving_at l p))
+fn started l
+  net/port l .> net/or_exit .> (p -> serving_at l p)
+
+net/listen 0 .> net/or_exit .> started
 "#;
 
 /// What the big answer weighs: six bytes doubled twenty-one times.

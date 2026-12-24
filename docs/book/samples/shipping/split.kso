@@ -1,9 +1,11 @@
 import "std/io"
 import "std/list"
+import "std/os"
 import "std/regexp"
 import "std/text"
 
-io/stdin
-  .> (t -> regexp/split "[^a-z']+" (text/lowercase t))
-  .> (ws -> list/to_list (list/reject ws (w -> w == "")))
-  .> (ws -> print "{length ws} words")
+fn words text
+  parts = regexp/split (regexp/to_pattern "[^a-z']+") (text/lowercase text)
+  list/to_list (list/reject parts (w -> w == ""))
+
+io/stdin .> os/or_exit .> (t -> print "{length (words t)} words")

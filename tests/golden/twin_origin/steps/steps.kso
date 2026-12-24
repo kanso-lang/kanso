@@ -1,4 +1,0 @@
-import "std/list"
-
-pub fn one n
-  list/yield n []

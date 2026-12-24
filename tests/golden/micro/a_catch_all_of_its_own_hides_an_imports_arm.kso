@@ -1,0 +1,17 @@
+# A module's own arm of a name stands ahead of the import's, and one that
+# takes anything leaves the import's nothing to answer. So `list_dir` here
+# answers a number, and nobody has to handle a directory that is not there.
+import "std/os"
+
+fn list_dir n
+  effect (n + 1)
+
+pub play = list_dir 1
+  .> (n -> print (n + 1))
+  .> (_ -> os/list_dir "/no/such/dir" .> os_said)
+
+fn os_said f:os/failure
+  print "{f}"
+
+fn os_said names
+  print (length names)

@@ -1,16 +1,18 @@
 import "std/pool"
-import "std/text"
 
-# `pool/with` gives the value back even when the work fails, and the failure
-# still rises with its reason. The work here fails inside std/text, so this
-# sample may rescue it and then show the value is back in the pool.
+# `pool/with` gives the value back whatever the work answers, and hands the
+# answer on. The work here answers a type that says it could not be done, and
+# the value is back in the pool afterwards.
+type refused
+  reason
+
 fn counted c
-  text/to_bytes [c]
+  refused "{c} is spoken for"
 
 fn after p
   pool/take p .> (c -> print "back in the pool: {c}")
 
 fn lent p
-  pool/with p counted .? (u -> print "failed: {u.reason}") .> (_ -> after p)
+  pool/with p counted .> (u -> print "failed: {u.reason}") .> (_ -> after p)
 
 pub play = pool/make 1 .> (p -> pool/give p 700 .> (_ -> lent p))

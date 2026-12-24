@@ -12,7 +12,13 @@ fn grow 0 acc
 fn grow n acc
   grow (n - 1) (text/append acc "the quick fox, it's over the lazy dog. ")
 
+fn whole none
+  ""
+
+fn whole s
+  s
+
 pub play =
-  subject = text/utf8 (grow 60 (text/bytes ""))
-  words = regexp/split "[^a-z']+" subject
+  subject = whole (text/utf8 (grow 60 (text/bytes "")))
+  words = regexp/split (regexp/to_pattern "[^a-z']+") subject
   print "{length words} words in {length subject}"

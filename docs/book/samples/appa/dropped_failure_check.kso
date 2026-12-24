@@ -1,0 +1,3 @@
+import "std/os"
+
+os/write_file "bill.txt" "350" .> (_ -> print "saved")

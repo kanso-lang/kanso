@@ -266,7 +266,7 @@ extra_css: /book/book.css
   </div>
 </div>
 
-<p>width is rendering only—it never changes how many statements a body has. an over-wide statement stays one statement, wrapped across continuation lines. the continuation forms are the tokens that express ordering everywhere else: <code>.</code> for a data-flow pipe, and <code>.&gt;</code>, <code>.!</code> and <code>.?</code> for the three chain words. each step lands on its own line, indented two past the statement, one step per line.</p>
+<p>width is rendering only—it never changes how many statements a body has. an over-wide statement stays one statement, wrapped across continuation lines. the continuation forms are the tokens that express ordering everywhere else: <code>.</code> for a data-flow pipe, and <code>.&gt;</code> for a bind. each step lands on its own line, indented two past the statement, one step per line.</p>
 
 <p>here is a sequence too wide for one line. its first step stays on the statement's own line, and the <code>.&gt;</code> step that follows drops to a continuation line at indent plus two:</p>
 
@@ -383,7 +383,7 @@ ranked <span class="o">=</span> [<span class="n">40</span> <span class="n">15</s
 </div>
 </div>
 
-<p>you can now read any diagnostic in the <code>error[formatting]</code> family and know it names a rule with exactly one legal answer, and you can write a file that <code>kanso check</code> passes on the first try: two-space indents, one space around every <code>=</code> and operator, no commas and no call parentheses, parentheses only where they group something, types before functions, one blank line between declarations and none inside a body, one under a header comment, eighty columns with <code>.</code>, <code>.&gt;</code>, <code>.!</code> and <code>.?</code> continuation lines when a statement runs long, a list or map one element to a line when it runs long, snake_case names, and double-quoted strings. each of these is enforced by the compiler, which is why a kanso diff shows only changes someone decided to make.</p>
+<p>you can now read any diagnostic in the <code>error[formatting]</code> family and know it names a rule with exactly one legal answer, and you can write a file that <code>kanso check</code> passes on the first try: two-space indents, one space around every <code>=</code> and operator, no commas and no call parentheses, parentheses only where they group something, types before functions, one blank line between declarations and none inside a body, one under a header comment, eighty columns with <code>.</code> and <code>.&gt;</code> continuation lines when a statement runs long, a list or map one element to a line when it runs long, snake_case names, and double-quoted strings. each of these is enforced by the compiler, which is why a kanso diff shows only changes someone decided to make.</p>
 
 <h2>exercises</h2>
 

@@ -80,9 +80,9 @@ fn check_overlapping_arms(program: &Program, diags: &mut Vec<Diagnostic>) {
 /// and so the one written first wins. Two constructor patterns of one type rank
 /// alike, and so do an annotation and a constructor pattern of its type, so
 /// `(pt n _)` above `(pt 1 _)` leaves the second nothing. Inside a constructor
-/// a binder takes any field, since a field never holds an err, and an
-/// annotation takes a literal of its type. At the top a binder ranks below
-/// every type and a literal above it, so neither is compared there.
+/// a binder takes any field, and an annotation takes a literal of its type. At
+/// the top a binder ranks below every type and a literal above it, so neither
+/// is compared there.
 fn covers(e: &Pattern, l: &Pattern, top: bool) -> bool {
     if same_shape(std::slice::from_ref(e), std::slice::from_ref(l)) {
         return true;
@@ -94,14 +94,6 @@ fn covers(e: &Pattern, l: &Pattern, top: bool) -> bool {
         (Pattern::Annotated { ty, .. }, Pattern::StrLit(..)) => !top && ty == "string",
         (Pattern::Annotated { ty, .. }, Pattern::Nullary(n, _)) => {
             !top && ty == "bool" && (n == "true" || n == "false")
-        }
-        // A bare reason ranks below every named one, so `(err _)` written
-        // first still leaves `(err (woe a))` its errs.
-        (Pattern::Ctor { ty: a, fields: fa, .. }, Pattern::Ctor { .. })
-            if a == "err"
-                && matches!(fa.as_slice(), [Pattern::Var(..) | Pattern::Wildcard(..)]) =>
-        {
-            false
         }
         (Pattern::Ctor { ty: a, fields: fa, .. }, Pattern::Ctor { ty: b, fields: fb, .. }) => {
             a == b && fa.len() == fb.len() && fa.iter().zip(fb).all(|(x, y)| covers(x, y, false))
@@ -394,25 +386,33 @@ fn same_shape(a: &[Pattern], b: &[Pattern]) -> bool {
     })
 }
 
-/// The gaveled tie-rejection: with subtypes, two arms of one group can
-/// overlap without either dominating — a value both accept, where each
-/// arm is the more specific one somewhere. Dispatch would need tiebreak
-/// lore; kanso outlaws the shape instead. The fix is always the same:
-/// write the doubly-specific arm.
-pub fn check_arm_ties(program: &Program, diags: &mut Vec<Diagnostic>) {
-    let parents: crate::hash::Map<&str, &str> = program
-        .types
-        .iter()
-        .filter_map(|t| t.parent.as_deref().map(|p| (t.name.as_str(), p)))
-        .collect();
-    let relation = |a: &str, b: &str| -> Option<i64> {
+/// How two arms' parameters rank against each other, read off a program's
+/// types.
+pub struct ArmOrder<'a> {
+    parents: crate::hash::Map<&'a str, &'a str>,
+    types: HashMap<&'a str, &'a crate::ast::TypeDecl>,
+}
+
+impl<'a> ArmOrder<'a> {
+    pub fn of(program: &'a Program) -> ArmOrder<'a> {
+        ArmOrder {
+            parents: program
+                .types
+                .iter()
+                .filter_map(|t| t.parent.as_deref().map(|p| (t.name.as_str(), p)))
+                .collect(),
+            types: program.types.iter().map(|t| (t.name.as_str(), t)).collect(),
+        }
+    }
+
+    fn relation(&self, a: &str, b: &str) -> Option<i64> {
         // two effect types are one shape at dispatch, whatever they yield
         if a == b || (crate::ast::is_effect_type(a) && crate::ast::is_effect_type(b)) {
             return Some(0);
         }
         let mut cur = a;
         let mut d = 0i64;
-        while let Some(p) = parents.get(cur) {
+        while let Some(p) = self.parents.get(cur) {
             d += 1;
             cur = p;
             if cur == b {
@@ -421,7 +421,7 @@ pub fn check_arm_ties(program: &Program, diags: &mut Vec<Diagnostic>) {
         }
         let mut cur = b;
         let mut d = 0i64;
-        while let Some(p) = parents.get(cur) {
+        while let Some(p) = self.parents.get(cur) {
             d += 1;
             cur = p;
             if cur == a {
@@ -429,15 +429,14 @@ pub fn check_arm_ties(program: &Program, diags: &mut Vec<Diagnostic>) {
             }
         }
         None
-    };
-    let types: HashMap<&str, &crate::ast::TypeDecl> =
-        program.types.iter().map(|t| (t.name.as_str(), t)).collect();
-    // Two patterns no one value can match are disjoint, and the answer is
-    // None: `"+"` and `"eq"`, `none` and `s:string`, `none` and `(flag ..)`.
-    // Ranking alone called each of those pairs equal or ordered, which made
-    // an arm that could never match a call look as if it settled a tie that
-    // call fell into, and made two arms that never meet look tied.
-    let compare = |pa: &Pattern, pb: &Pattern| -> Option<i64> {
+    }
+
+    /// Two patterns no one value can match are disjoint, and the answer is
+    /// None: `"+"` and `"eq"`, `none` and `s:string`, `none` and `(flag ..)`.
+    /// Ranking alone called each of those pairs equal or ordered, which made
+    /// an arm that could never match a call look as if it settled a tie that
+    /// call fell into, and made two arms that never meet look tied.
+    fn compare(&self, pa: &Pattern, pb: &Pattern) -> Option<i64> {
         let rank = |p: &Pattern| p.rank() as i64;
         let literal = |p: &Pattern| match p {
             Pattern::IntLit(..) => Some(LitKind::Int),
@@ -449,11 +448,14 @@ pub fn check_arm_ties(program: &Program, diags: &mut Vec<Diagnostic>) {
         let marker_outside = |n: &str, ty: &str| match ty {
             "int" | "float64" | "string" => true,
             t if t.ends_with("[]") || t.contains('[') => true,
-            t => n != t && types.get(t).is_some_and(|d| d.members.is_empty() && d.parent.is_none()),
+            t => {
+                n != t
+                    && self.types.get(t).is_some_and(|d| d.members.is_empty() && d.parent.is_none())
+            }
         };
         match (pa, pb) {
             (Pattern::Annotated { ty: ta, .. }, Pattern::Annotated { ty: tb, .. }) => {
-                relation(ta, tb)
+                self.relation(ta, tb)
             }
             (Pattern::IntLit(a, _), Pattern::IntLit(b, _)) => (a == b).then_some(0),
             (Pattern::StrLit(a, _), Pattern::StrLit(b, _)) => (a == b).then_some(0),
@@ -483,7 +485,7 @@ pub fn check_arm_ties(program: &Program, diags: &mut Vec<Diagnostic>) {
                 None
             }
             (lit, Pattern::Annotated { ty, .. }) | (Pattern::Annotated { ty, .. }, lit)
-                if literal(lit).is_some_and(|k| !type_admits(ty, k, &types)) =>
+                if literal(lit).is_some_and(|k| !type_admits(ty, k, &self.types)) =>
             {
                 None
             }
@@ -492,15 +494,50 @@ pub fn check_arm_ties(program: &Program, diags: &mut Vec<Diagnostic>) {
                 false => Some(rank(pb) - rank(pa)),
             },
         }
-    };
+    }
+
     /// Is `c` at least as specific as `x` in every position, and able to
     /// match where `x` does? A position they cannot both match disqualifies it.
-    fn covers(c: &FnDecl, x: &FnDecl, compare: &dyn Fn(&Pattern, &Pattern) -> Option<i64>) -> bool {
-        c.params.iter().zip(&x.params).all(|(pc, px)| match compare(pc, px) {
-            Some(v) => v >= 0,
-            None => false,
+    fn covers(&self, c: &[Pattern], x: &[Pattern]) -> bool {
+        c.iter().zip(x).all(|(pc, px)| self.compare(pc, px).is_some_and(|v| v >= 0))
+    }
+
+    /// Whether some call matches both arms and each is the more specific one
+    /// somewhere.
+    fn conflict(&self, a: &[Pattern], b: &[Pattern]) -> bool {
+        let mut a_stricter = false;
+        let mut b_stricter = false;
+        for (pa, pb) in a.iter().zip(b) {
+            match self.compare(pa, pb) {
+                None => return false,
+                Some(c) if c > 0 => a_stricter = true,
+                Some(c) if c < 0 => b_stricter = true,
+                _ => {}
+            }
+        }
+        a_stricter && b_stricter
+    }
+
+    /// Whether `arm` ties with one of `own`, a call matching both having no
+    /// arm of `own` at least as specific as each.
+    pub fn ties_with(&self, arm: &[Pattern], own: &[Vec<Pattern>]) -> bool {
+        let mut rivals = own.iter().filter(|o| o.len() == arm.len());
+        rivals.any(|o| {
+            self.conflict(arm, o)
+                && !own
+                    .iter()
+                    .any(|c| c.len() == arm.len() && self.covers(c, arm) && self.covers(c, o))
         })
     }
+}
+
+/// The gaveled tie-rejection: with subtypes, two arms of one group can
+/// overlap without either dominating — a value both accept, where each
+/// arm is the more specific one somewhere. Dispatch would need tiebreak
+/// lore; kanso outlaws the shape instead. The fix is always the same:
+/// write the doubly-specific arm.
+pub fn check_arm_ties(program: &Program, diags: &mut Vec<Diagnostic>) {
+    let order = ArmOrder::of(program);
     // The arms of each group as one flat vector and a range apiece. A `Vec`
     // per group held two or three references and cost an allocation to say so.
     // Count the arms per group, turn the counts into starts, then place each
@@ -528,20 +565,6 @@ pub fn check_arm_ties(program: &Program, diags: &mut Vec<Diagnostic>) {
             for j in i + 1..arms.len() {
                 let a = &program.fns[arms[i] as usize];
                 let b = &program.fns[arms[j] as usize];
-                let mut a_stricter = false;
-                let mut b_stricter = false;
-                let mut overlap = true;
-                for (pa, pb) in a.params.iter().zip(&b.params) {
-                    match compare(pa, pb) {
-                        None => {
-                            overlap = false;
-                            break;
-                        }
-                        Some(c) if c > 0 => a_stricter = true,
-                        Some(c) if c < 0 => b_stricter = true,
-                        _ => {}
-                    }
-                }
                 // Two arms that each win somewhere are only ambiguous if
                 // nothing settles them. An arm at least as specific as both in
                 // every position is what a call matching both would pick, so
@@ -556,11 +579,14 @@ pub fn check_arm_ties(program: &Program, diags: &mut Vec<Diagnostic>) {
                 // pair, which is most of them — two arms of equal rank in
                 // every position overlap and neither is stricter anywhere, so
                 // the scan ran and said nothing.
-                let conflicting = overlap && a_stricter && b_stricter;
+                let conflicting = order.conflict(&a.params, &b.params);
                 let settled = conflicting
                     && arms.iter().enumerate().any(|(k, c)| {
                         let c = &program.fns[*c as usize];
-                        k != i && k != j && covers(c, a, &compare) && covers(c, b, &compare)
+                        k != i
+                            && k != j
+                            && order.covers(&c.params, &a.params)
+                            && order.covers(&c.params, &b.params)
                     });
                 if conflicting && !settled {
                     diags.push(

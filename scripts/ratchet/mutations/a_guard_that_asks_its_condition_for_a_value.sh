@@ -8,10 +8,10 @@
 set -e
 f=src/codegen/emit.rs
 grep -q 'fn emit_tail(&mut self' src/codegen/emit.rs
-line='            self.emit_cond(f, cond, &early_label, &rest_label, None)?;'
+line='            self.emit_cond(f, cond, &early_label, &rest_label)?;'
 [ "$(grep -cxF "$line" "$f")" -eq 1 ] || {
   echo "the guard's condition moved; this mutation needs rewriting" >&2
   exit 1
 }
-sed -i 's/^            self.emit_cond(f, cond, &early_label, &rest_label, None)?;$/            let v = self.emit_expr(f, cond)?;\n            let v = self.maybe_force(f, v);\n            self.test_cond_value(f, v, \&early_label, \&rest_label, None, cond.span());/' "$f"
+sed -i 's/^            self.emit_cond(f, cond, &early_label, &rest_label)?;$/            let v = self.emit_expr(f, cond)?;\n            let v = self.maybe_force(f, v);\n            self.test_cond_value(f, v, \&early_label, \&rest_label, cond.span());/' "$f"
 if grep -qxF "$line" "$f"; then exit 1; fi

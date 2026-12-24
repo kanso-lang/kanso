@@ -90,68 +90,14 @@ fn div_float(a: f64, b: f64) -> EvalResult {
 }
 
 /// `a & b`: join two descriptions to run with no order between them.
-/// Failures accumulate — two errs merge into one whose reason lists both
-/// (origin-less: the merge has no single birthplace) — and a lone failure
-/// propagates as itself. Anything that isn't a description or a failure
-/// cannot be joined.
 pub fn join_values(left: Value, right: Value, span: Span) -> EvalResult {
-    match (is_failure(&left), is_failure(&right)) {
-        (true, true) => Ok(accumulate_failures(left, right)),
-        (true, false) => Ok(left),
-        (false, true) => Ok(right),
-        (false, false) => match (&left, &right) {
-            (Value::Desc(a), Value::Desc(b)) => {
-                Ok(Value::Desc(Rc::new(Desc::Join(a.clone(), b.clone()))))
-            }
-            _ => Err(RuntimeError {
-                at: None,
-                message: "a group joins descriptions".to_string(),
-                span,
-            }),
-        },
-    }
-}
-
-/// Merge two failures: err + err becomes one err whose reason is the list of
-/// both reasons; a `none` adds nothing to an err; two nones stay none.
-/// Every failure among a call's arguments, merged. Two failures in one call
-/// are two facts, and the one that lost a race to be first is not less true —
-/// the parallel group has always merged them, and Clay ruled (2026-08-05) that
-/// an operation does too.
-fn merged_failures(args: &[Value]) -> Value {
-    args.iter()
-        .filter(|a| is_failure(a))
-        .cloned()
-        .reduce(accumulate_failures)
-        .expect("a caller checked that one argument fails")
-}
-
-pub fn accumulate_failures(left: Value, right: Value) -> Value {
     match (&left, &right) {
-        (Value::ErrV(a), Value::ErrV(b)) => {
-            let mut reasons = reasons_of(a);
-            reasons.extend(reasons_of(b));
-            Value::ErrV(Rc::new(ErrInfo {
-                reason: Value::List(Rc::new(reasons)),
-                origin: None,
-                hako: None,
-                hops: Vec::new(),
-                cause: None,
-                merged: true,
-            }))
+        (Value::Desc(a), Value::Desc(b)) => {
+            Ok(Value::Desc(Rc::new(Desc::Join(a.clone(), b.clone()))))
         }
-        (Value::ErrV(_), _) => left,
-        (_, Value::ErrV(_)) => right,
-        _ => left,
-    }
-}
-
-/// What an err contributes to a merge: the reasons it already carries if it
-/// was itself merged, and otherwise itself, whatever shape its reason has.
-fn reasons_of(info: &Rc<ErrInfo>) -> Vec<Value> {
-    match (info.merged, &info.reason) {
-        (true, Value::List(items)) => items.as_ref().clone(),
-        _ => vec![info.reason.clone()],
+        _ => {
+            Err(RuntimeError { at: None, message: "a group joins descriptions".to_string(), span })
+        }
     }
 }
 
@@ -196,16 +142,6 @@ pub fn eval_binop(
     span: Span,
     cells: &Cells<'_>,
 ) -> EvalResult {
-    // Two failures in one operation merge, exactly as two failures in a
-    // parallel group do (Clay, 2026-08-05): neither side caused the other, so
-    // neither deserves top billing, and the one that loses would otherwise be
-    // discarded without a word. One failure propagates as itself.
-    match (is_failure(&left), is_failure(&right)) {
-        (true, true) => return Ok(accumulate_failures(left, right)),
-        (true, false) => return Ok(left),
-        (false, true) => return Ok(right),
-        (false, false) => {}
-    }
     if op == "==" || op == "!=" {
         // Asking whether two functions are the same function is asking which
         // one you were handed, and that is what dispatch answers. The same
@@ -441,11 +377,7 @@ fn values_equal_seen(
             true
         }
         (Value::Bytes(x), Value::Bytes(y)) => x == y,
-        // an err out of its box is a value, equal to another with an equal
-        // reason, as a record with one field would be
-        (Value::Unboxed(x), Value::Unboxed(y)) => {
-            values_equal_seen(&x.reason, &y.reason, seen, cells, span)?
-        }
+        (Value::Refused(x), Value::Refused(y)) => x == y,
         // `==` crosses where the functions do not, because the compiled engine
         // has compared a byte string against a list of its numbers since it was
         // written (k_bytes_eq_list) and the differential law is what it is.
@@ -653,9 +585,7 @@ fn render_seen(
         Value::False => "false".to_string(),
         Value::NoneV => "<none>".to_string(),
         Value::Done => "<done>".to_string(),
-        Value::ErrV(info) | Value::Unboxed(info) => {
-            format!("err {}", render_seen(interp, &info.reason, true, seen))
-        }
+        Value::Refused(reason) => reason.to_string(),
         // On the path like a record, so a knot that closes through a cell
         // holding this very list prints the list once and says `<cycle>`
         // where it comes round.

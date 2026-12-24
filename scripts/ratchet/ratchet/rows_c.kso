@@ -122,15 +122,15 @@ rows_c1j = list/concat rows_c1i [coverage_native]
 
 rows_c1k = list/concat rows_c1j [coverage_oracle coverage_oracle_format]
 
-rows_c1l = list/concat rows_c1k []
-
-rows_c1m0 = list/concat rows_c1l [beat_cursor rescue_licence raised_err]
+rows_c1m0 = list/concat rows_c1k [beat_cursor]
 
 rows_c1m = list/concat rows_c1m0 [clay_send_filed]
 
-rows_c1m2 = list/concat rows_c1m [carry_failure repaired_mark]
+rows_c1m1 = list/concat rows_c1m [carry_none repaired_mark]
 
-rows_c1n = list/concat rows_c1m2 [err_as_pattern force_chain]
+rows_c1m2 = list/concat rows_c1m1 [carried_none crossed_apart]
+
+rows_c1n = list/concat rows_c1m2 [force_chain]
 
 rows_c1o = list/concat rows_c1n [hand_box]
 
@@ -445,29 +445,6 @@ round_native = row
 
 rows_c1zx = list/concat rows_c1zv [round_exact round_native]
 
-# Pushing an err answers the err on every engine. Without the C push's item
-# test, a push the analysis does not own stores it, and the micro fixture
-# prints a list holding an err.
-push_err = row
-  "a pushed err kept as an element"
-  true
-  "cargo test --release --test golden micro_corpus_agrees_across_engines"
-  "specs (unit, golden, differential)"
-  (breaking "a_pushed_err_kept_as_an_element")
-  release
-
-# A builtin's failing arguments merge. Answering the first alone is what the
-# C did, and the second micro fixture prints one reason where it wants two.
-two_errs = row
-  "two failures answer the first"
-  true
-  "cargo test --release --test golden micro_corpus_agrees_across_engines"
-  "specs (unit, golden, differential)"
-  (breaking "two_failures_answer_the_first")
-  release
-
-rows_c1zy = list/concat rows_c1zx [push_err two_errs]
-
 # A list renders in one pass into one buffer. Copying its text so far after
 # each element, as joining each element onto the rest did, turns the mem
 # fixture's allocation back into the square of the list's length.
@@ -479,7 +456,7 @@ render_pass = row
   (breaking "a_list_rendered_by_joining_each_element")
   release
 
-rows_c1zz = list/concat rows_c1zy [render_pass]
+rows_c1zz = list/concat rows_c1zx [render_pass]
 
 # A lazy cell's site that tail-calls a group returning its record in two
 # registers boxes the pair. Forgetting the pair came back as two words
@@ -521,16 +498,15 @@ render_group = row
 rows_c1zzc = list/concat rows_c1zzb [render_group]
 
 # An integer written as text past int64 is read whole by a compiled build.
-# Answering an err value again lets a program catch it, and std/json turns it
-# into "invalid number".
+# Answering none for it has std/json say "invalid number".
 int_whole = "an_integer_past_int64_reads_whole_on_every_engine"
 
 int_refused = row
-  "an overflowing integer answered as an err"
+  "an overflowing integer answered as none"
   true
   "cargo test --release --test {int_whole}"
   "specs (unit, golden, differential)"
-  (breaking "an_overflowing_integer_answered_as_an_err")
+  (breaking "an_overflowing_integer_answered_as_none")
   no_setup
 
 rows_c1zzd = list/concat rows_c1zzc [int_refused]
@@ -547,45 +523,20 @@ empty_cycle = row
 
 rows_c1zze = list/concat rows_c1zzd [empty_cycle]
 
-# An unhandled err's reason is written by its length. Printed as a C string,
-# a reason holding a NUL stops there, and the runtime corpus reads it cut.
-nul_reason = row
-  "an err reason printed as a C string"
-  true
-  "cargo test --release --test golden runtime_corpus"
-  "specs (unit, golden, differential)"
-  (breaking "an_err_reason_printed_as_a_c_string")
-  release
-
-rows_c1zzf = list/concat rows_c1zze [nul_reason]
-
-# A list literal keeps a failing item, so an element read can answer an err.
-# Typed as never failing, the read lets a compiled build call on with no test
-# of the err, and the runtime corpus reads a trace with a hop missing.
-element_err = row
-  "an element read that never fails"
-  true
-  "cargo test --release --test golden runtime_corpus"
-  "specs (unit, golden, differential)"
-  (breaking "an_element_read_that_never_fails")
-  release
-
-rows_c1zzg = list/concat rows_c1zzf [element_err]
-
-# A zero divisor answers a value. Typed as an err, it lets a compiled build
-# compute on the string as though it were a number, and the runtime corpus
+# A zero divisor answers a value. Typed as a number, it lets a compiled build
+# compute on that value's words, and the runtime corpus
 # reads a number where the refusal of `*` belongs, in the `%` fixture: a
 # remainder by a word is a word, where a quotient may be a bignum whose
 # arithmetic tests the tag.
 zero_divisor = row
-  "a zero divisor answered as an err"
+  "a zero divisor typed as a number"
   true
   "cargo test --release --test golden runtime_corpus"
   "specs (unit, golden, differential)"
-  (breaking "a_zero_divisor_answered_as_an_err")
+  (breaking "a_zero_divisor_typed_as_a_number")
   release
 
-rows_c1zzh = list/concat rows_c1zzg [zero_divisor]
+rows_c1zzh = list/concat rows_c1zze [zero_divisor]
 
 # A release link runs LLVM 19's pipeline without dead-argument elimination.
 # With the pass back, a program declaring a subtype beside std/regexp fails to
@@ -600,19 +551,6 @@ link_dae = row
 
 rows_c1zzi = list/concat rows_c1zzh [link_dae]
 
-# A none is a value. Hopped out of a dispatcher that matched no arm, as though
-# it were an err, it becomes the call's answer, and the runtime corpus reads
-# nothing where the refusal belongs.
-none_hop = row
-  "a none hopped as a failure"
-  true
-  "cargo test --release --test golden runtime_corpus"
-  "specs (unit, golden, differential)"
-  (breaking "a_none_hopped_as_a_failure")
-  release
-
-rows_c1zzj = list/concat rows_c1zzi [none_hop]
-
 # A curried application hands a group on to be called from somewhere no call
 # site describes. Unseen as a value, it lets a parameter qualify as a string
 # builder, and the micro corpus dies natively converting an int.
@@ -624,59 +562,7 @@ curried_unseen = row
   (breaking "a_curried_group_unseen_as_a_value")
   release
 
-rows_c1zzk = list/concat rows_c1zzj [curried_unseen]
-
-# An err interpolated into a string is handed on as it is. Handed to a program's
-# own `render/to_string` group instead, it comes back with a hop the program
-# never wrote, and the runtime corpus reads a trace line the interpreter does
-# not print.
-interp_err_hop = row
-  "an interpolated err handed to the group"
-  true
-  "cargo test --release --test golden runtime_corpus"
-  "specs (unit, golden, differential)"
-  (breaking "an_interpolated_err_handed_to_the_group")
-  release
-
-rows_c1zzl = list/concat rows_c1zzk [interp_err_hop]
-
-# The same at `print`: told its argument cannot be an err, the site hands one to
-# the group, and the printed fixture gains the same trace line.
-print_err_hop = row
-  "a printed err handed to the group"
-  true
-  "cargo test --release --test golden runtime_corpus"
-  "specs (unit, golden, differential)"
-  (breaking "a_printed_err_handed_to_the_group")
-  release
-
-rows_c1zzm = list/concat rows_c1zzl [print_err_hop]
-
-# `text/join` answers the first item that fails, and a list literal can keep
-# one. Typed as text in the emitter, a guard reads `length` of the err as a
-# number and the runtime corpus returns where the interpreter hands it on.
-join_read_as_text = row
-  "a joined list read as text"
-  true
-  "cargo test --release --test golden runtime_corpus"
-  "specs (unit, golden, differential)"
-  (breaking "a_joined_list_read_as_text")
-  release
-
-rows_c1zzn = list/concat rows_c1zzm [join_read_as_text]
-
-# The same answer inferred as text: a release build calls a `string` arm with
-# the err, and the micro corpus prints a number where the interpreter prints
-# the err.
-join_inferred_as_text = row
-  "a joined list inferred as text"
-  true
-  "cargo test --release --test golden micro_corpus_survives_a_release_build"
-  "specs (unit, golden, differential)"
-  (breaking "a_joined_list_inferred_as_text")
-  release
-
-rows_c1zzo = list/concat rows_c1zzn [join_inferred_as_text]
+rows_c1zzk = list/concat rows_c1zzi [curried_unseen]
 
 # A map is indexed by an int or a string. Indexed by any key, a none answers a
 # miss natively, and the runtime corpus prints where the interpreter refuses.
@@ -688,7 +574,7 @@ map_any_key = row
   (breaking "a_map_indexed_by_any_key")
   release
 
-rows_c1zzp = list/concat rows_c1zzo [map_any_key]
+rows_c1zzp = list/concat rows_c1zzk [map_any_key]
 
 # An index reads through a subtype to its base value, as `at` does. Blind to
 # subtypes, a compiled build refuses a subtype of int as a position, and the
@@ -1071,27 +957,6 @@ type_file = row
 
 rows_c1zzzw = list/concat rows_c1zzzv [typeset_parent type_file]
 
-# `&g p v` holds p and v, and the interpreter answers a held err at the `&`.
-# Until 2026-09-29 native built a closure over the held expressions and
-# entered g with a finished partial's held err, and the browser did both too.
-part_closure = row
-  "a partial's held err built into a closure"
-  true
-  "cargo test --release --test golden micro_corpus_agrees_across_engines"
-  "specs (unit, golden, differential)"
-  (breaking "a_partial_held_err_built_into_a_closure")
-  release
-
-part_entered = row
-  "a finished partial entering with its err"
-  true
-  "cargo test --release --test golden runtime_corpus"
-  "specs (unit, golden, differential)"
-  (breaking "a_finished_partial_entering_with_its_err")
-  release
-
-rows_c1zzzx = list/concat rows_c1zzzw [part_closure part_entered]
-
 # A record of an int and a value crosses a call in three words, both tags in
 # the first. An int that is a bignum crosses as its pointer, and only its tag
 # says so; dropped on either side, the pointer reads back as a number.
@@ -1111,7 +976,7 @@ packed_in = row
   (breaking "a_bignum_position_packed_as_a_word")
   release
 
-rows_c1zzzy = list/concat rows_c1zzzx [packed_back packed_in]
+rows_c1zzzy = list/concat rows_c1zzzw [packed_back packed_in]
 
 # A partial over a group hands the group out as a value, so its parameters
 # go TOP as they do for a bare mention. Left narrow, a held subtype of int
@@ -1254,53 +1119,6 @@ closure_words = row
 
 rows_c1zzzzi = list/concat rows_c1zzzzc [closure_words]
 
-# A call through a group value, or a partial over a group, that turns down a
-# failing argument names the group in the trace, as a direct call does.
-# Native and the browser answered the failure before entering the group and
-# named nothing.
-hop_value = row
-  "a group value naming nothing"
-  true
-  "cargo test --release --test golden runtime_corpus"
-  "specs (unit, golden, differential)"
-  (breaking "a_group_value_naming_nothing")
-  release
-
-hop_partial = row
-  "a partial held in a nameless closure"
-  true
-  "cargo test --release --test golden runtime_corpus"
-  "specs (unit, golden, differential)"
-  (breaking "a_partial_held_in_a_nameless_closure")
-  release
-
-rows_c1zzzzd = list/concat rows_c1zzzzi [hop_value hop_partial]
-
-# text/to_bytes keeps its frame like the other wrappers whose builtin can
-# birth an err, so a rescue in the caller's module reaches its callback.
-bytes_frame = row
-  "a to_bytes wrapper inlined"
-  true
-  "cargo test --release --test golden micro_corpus_agrees_across_engines"
-  "specs (unit, golden, differential)"
-  (breaking "a_to_bytes_wrapper_inlined")
-  release
-
-rows_c1zzzzh = list/concat rows_c1zzzzd [bytes_frame]
-
-# A partial over a group of more than four parameters is held over the group's
-# value on both native and the browser, native's dispatcher calls a group value
-# with five or more arguments, a native partial holding more than four is a
-# partial over a partial, and a group of more than eight is a value whose
-# wrapper takes its arguments as one array. Each row puts one of the five back.
-hop_wide = row
-  "a wide partial held in a closure"
-  true
-  "cargo test --release --test golden runtime_corpus"
-  "specs (unit, golden, differential)"
-  (breaking "a_wide_partial_held_in_a_closure")
-  release
-
 wide_call = row
   "a wide group value left uncalled"
   true
@@ -1325,9 +1143,9 @@ nine_value = row
   (breaking "a_nine_wide_group_refused_as_a_value")
   release
 
-wides = [hop_wide wide_call wide_held nine_value]
+wides = [wide_call wide_held nine_value]
 
-rows_c1zzzzg = list/concat rows_c1zzzzh wides
+rows_c1zzzzg = list/concat rows_c1zzzzi wides
 
 # The playground builds its views on the engine's memory from pointers the
 # engine answers as wasm i32s. Past two gibibytes those read negative unless the
@@ -1460,13 +1278,11 @@ push_keeps = row
 rows_c1zzzzzzzza = list/concat rows_c1zzzzzzzz [push_keeps]
 
 # An import's type twin keeps the declaration it came from when the module
-# holding it is imported in turn, so an ascription two imports away matches.
-# This row read the micro corpus until short-name construction was refused
-# (kanso#1762), after which no micro fixture reached the renamed twin.
+# holding it is imported in turn, so a value named two ways is one value.
 origin_once = row
   "an imported origin prefixed twice"
   true
-  "cargo test --release --test a_twin_named_from_two_imports_away"
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
   "specs (unit, golden, differential)"
   (breaking "an_imported_origin_prefixed_twice")
   release
@@ -1515,31 +1331,10 @@ int_counter = row
   (breaking "an_int_counter_left_beside_the_loop")
   release
 
-# A group reached through a function value is entered with its failing
-# arguments, as a direct call is, so its err arm answers on every engine.
-value_err_arm = row
-  "a group value skipping its err arm"
-  true
-  "cargo test --release --test golden micro_corpus_agrees_across_engines"
-  "specs (unit, golden, differential)"
-  (breaking "a_group_value_skipping_its_err_arm")
-  release
+rows_c1zzzzzzzs = list/concat rows_c1zzzzzzzw [int_counter]
 
-# A lambda merges every failing argument, the third as well as the first two.
-lambda_third = row
-  "a lambda dropping its third err"
-  true
-  "cargo test --release --test golden runtime_corpus"
-  "specs (unit, golden, differential)"
-  (breaking "a_lambda_dropping_its_third_err")
-  release
-
-rows_c1zzzzzzzs = list/concat rows_c1zzzzzzzw [int_counter value_err_arm]
-
-rows_c1zzzzzzzt = list/concat rows_c1zzzzzzzs [lambda_third]
-
-# A pattern the parse did not read to its end answers an err, so an open
-# group or a stray `)` is refused rather than matched as a shorter pattern.
+# A pattern the parse did not read to its end answers a `bad_pattern`, so an
+# open group or a stray `)` is refused rather than matched as a shorter pattern.
 unclosed_pattern = row
   "an unclosed pattern matching what it read"
   true
@@ -1548,17 +1343,7 @@ unclosed_pattern = row
   (breaking "an_unclosed_pattern_matching_what_it_read")
   release
 
-rows_c1zzzzzzzr = list/concat rows_c1zzzzzzzt [unclosed_pattern]
-
-# A cell an arm binds keeps its failures in inference, so the group it
-# reaches next keeps the guard that answers its err.
-bound_cell = row
-  "a bound cell losing its errs"
-  true
-  "cargo test --release --test golden runtime_corpus"
-  "specs (unit, golden, differential)"
-  (breaking "a_bound_cell_losing_its_errs")
-  release
+rows_c1zzzzzzzr = list/concat rows_c1zzzzzzzs [unclosed_pattern]
 
 # A position an arm read before the unbuilt-arm prune dropped it still forces
 # the cell handed there, as the interpreter's dispatcher does.
@@ -1570,7 +1355,7 @@ pruned_read = row
   (breaking "a_pruned_arm_leaving_its_cell_unforced")
   release
 
-rows_c1zzzzzzzq = list/concat rows_c1zzzzzzzr [bound_cell pruned_read]
+rows_c1zzzzzzzq = list/concat rows_c1zzzzzzzr [pruned_read]
 
 # The prune names the positions a dropped arm read and no kept arm reads, from
 # the same walk that counts each group's live arms.
@@ -1677,8 +1462,6 @@ number_heads_minus = row
 
 rows_c1zzzzzzzi = list/concat rows_c1zzzzzzzj [spaced_minus number_heads_minus]
 
-rows_c1zzzzzzzh = list/concat rows_c1zzzzzzzi []
-
 # An import's record built by its short name is refused like the qualified
 # spelling, and a local binding of that name is still the binding (ruled
 # 2026-09-30).
@@ -1698,4 +1481,4 @@ short_record_local = row
   (breaking "a_local_named_for_an_imported_record_is_refused")
   release
 
-rows_c = list/concat rows_c1zzzzzzzh [short_record short_record_local]
+rows_c = list/concat rows_c1zzzzzzzi [short_record short_record_local]

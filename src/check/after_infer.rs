@@ -18,6 +18,99 @@ struct AfterInfer<'a, 'r> {
     arrivals: &'r crate::hash::Set<crate::infer::Arrival>,
     /// The outcomes of the program's own among them, by name.
     outcomes: Outcomes<'r>,
+    /// What the calls written out in full answer; see `Inference::told`.
+    told: &'r crate::hash::Map<(usize, Span), String>,
+}
+
+impl AfterInfer<'_, '_> {
+    /// The outcomes nothing takes at a place, as a sentence lists them, how
+    /// many there are, and what to do about them.
+    fn untaken(
+        &self,
+        decl: u32,
+        called: &str,
+        at: Span,
+        pos: usize,
+    ) -> Option<(String, usize, &'static str)> {
+        let named = crate::infer::Outcome::Named;
+        let names = self.outcomes.untaken(crate::infer::Arrival::new(decl, called, at, pos, named));
+        let what = match names.as_slice() {
+            [] => return None,
+            [one] => format!("`{one}`"),
+            [most @ .., last] => format!("`{}` or `{last}`", most.join("`, `")),
+        };
+        let way_out = match names.iter().all(|ty| self.outcomes.lazy(ty)) {
+            true => "a lazy sequence becomes a list with `list/to_list`",
+            false => "resolve it here",
+        };
+        Some((what, names.len(), way_out))
+    }
+
+    /// The other way out of a refused call: an arm in the function called, and
+    /// the file it goes in. A library's function is not the reader's to give
+    /// one, so there it is nothing. The file is named by its last segment,
+    /// since where a build found it tells a reader nothing. `caller` is the
+    /// file of the call, for a group whose own file is not recorded.
+    ///
+    /// The arm's type goes by its bare name where the file is that type's own
+    /// module, and where the module's name is no name a program can write, the
+    /// directory `kanso-json` among them.
+    fn or_an_arm(&self, name: &str, arity: usize, arm: &str, caller: &str) -> String {
+        let file = self.groups.get(&(name, arity)).map_or("", |group| {
+            self.outcomes.program.fns.get(group.last as usize).map_or("", |d| d.file.as_ref())
+        });
+        if crate::library::is_library_file(file) {
+            return String::new();
+        }
+        let file = if file.is_empty() { caller } else { file };
+        let file = file.rsplit_once('/').map_or(file, |(_, last)| last);
+        let arm = match arm.split_once("_:").and_then(|(a, ty)| Some((a, ty.split_once('/')?))) {
+            Some((a, (qual, ty)))
+                if qual.contains('-')
+                    || crate::ast::split_qual(name).is_some_and(|q| q.0 == qual) =>
+            {
+                format!("{a}_:{ty}")
+            }
+            _ => arm.to_string(),
+        };
+        format!(", or give `{name}` {arm} (in {file})")
+    }
+
+    /// Whether `name` only hands what it takes at `pos` to calls that take it,
+    /// by what `taken` reads off a group; see `handed_on`.
+    fn handed_on(&self, name: &str, arity: usize, pos: usize, taken: fn(&Group) -> u64) -> bool {
+        let takes = |name: &str, arity: usize, pos: usize| {
+            let group = self.groups.get(&(name, arity));
+            group.is_some_and(|g| taken(g) & (1u64 << pos.min(63)) != 0)
+        };
+        handed_on::handed_on(self.outcomes.program, name, arity, pos, &takes)
+    }
+
+    /// The record `e` is, where a call written out in full says so: the call
+    /// itself, or a name bound to one in this body or as a constant.
+    fn told(&self, decl: usize, e: &Expr) -> Option<&str> {
+        let (decl, call) = match e {
+            Expr::Ident(name, ..) => {
+                let fns = &self.outcomes.program.fns;
+                let bound = fns[decl].body.iter().find_map(|stmt| match stmt {
+                    Stmt::Bind { pattern: Pattern::Var(n, _), expr } if n == name => Some(expr),
+                    _ => None,
+                });
+                let constant = || {
+                    let at = fns.iter().position(|d| d.params.is_empty() && d.name == *name)?;
+                    match fns[at].body.as_slice() {
+                        [Stmt::Expr(held)] => Some((at, held)),
+                        _ => None,
+                    }
+                };
+                bound.map(|held| (decl, held)).or_else(constant)?
+            }
+            _ => (decl, e),
+        };
+        let Expr::App { head, .. } = call else { return None };
+        let Expr::Ident(_, at, _) = head.as_ref() else { return None };
+        self.told.get(&(decl, *at)).map(String::as_str)
+    }
 }
 
 /// An effect handed to a position every arm throws away never happens. The
@@ -74,7 +167,7 @@ fn lazy_where_a_list_goes(
     shadow: &dyn Fn(&str) -> bool,
     diags: &mut Vec<Diagnostic>,
 ) {
-    use crate::infer::{FAIL, REC};
+    use crate::infer::REC;
     let Expr::App { head, args, piped: false, .. } = e else { return };
     let Expr::Ident(name, _, _) = head.as_ref() else { return };
     // THE CHEAP TEST FIRST: an argument that calls a std/list group, read off
@@ -107,7 +200,7 @@ fn lazy_where_a_list_goes(
             continue;
         }
         let Some(&answers) = returns.get(&(maker.as_str(), inner_args.len())) else { continue };
-        if answers & !FAIL != REC {
+        if answers != REC {
             continue;
         }
         let want = describe_demand(demand);
@@ -137,7 +230,7 @@ fn string_where_a_list_goes(
     shadow: &dyn Fn(&str) -> bool,
     diags: &mut Vec<Diagnostic>,
 ) {
-    use crate::infer::{FAIL, STR};
+    use crate::infer::STR;
     let Expr::App { head, args, piped: false, .. } = e else { return };
     let Expr::Ident(name, _, _) = head.as_ref() else { return };
     if args.len() != 2 || shadow(name.as_str()) {
@@ -158,7 +251,7 @@ fn string_where_a_list_goes(
             Expr::App { head: inner, args: inner_args, piped: false, .. } => match inner.as_ref() {
                 Expr::Ident(maker, _, _) if !shadow(maker.as_str()) => returns
                     .get(&(maker.as_str(), inner_args.len()))
-                    .is_some_and(|answers| answers & !FAIL == STR),
+                    .is_some_and(|&answers| answers == STR),
                 _ => false,
             },
             _ => false,
@@ -190,7 +283,7 @@ fn list_where_a_map_goes(
     decl: &crate::ast::FnDecl,
     diags: &mut Vec<Diagnostic>,
 ) {
-    use crate::infer::{FAIL, LIST};
+    use crate::infer::LIST;
     let Expr::App { head, args, piped: false, .. } = e else { return };
     let Expr::Ident(name, _, _) = head.as_ref() else { return };
     // THE CHEAP TEST FIRST: the callee's last segment, compared in place.
@@ -225,7 +318,7 @@ fn list_where_a_map_goes(
         Expr::Ident(n, _, _) => list_names(decl).contains(&n.as_str()),
         Expr::App { head: inner, args: inner_args, piped: false, .. } => match inner.as_ref() {
             Expr::Ident(maker, _, _) => {
-                returns.get(&(maker.as_str(), inner_args.len())).is_some_and(|&s| s & !FAIL == LIST)
+                returns.get(&(maker.as_str(), inner_args.len())).is_some_and(|&s| s == LIST)
             }
             _ => false,
         },
@@ -262,8 +355,7 @@ fn answered_argument_at(
     if !args.iter().any(|a| matches!(a, Expr::App { piped: false, .. })) {
         return;
     }
-    // A field read is a getter whose arms do not say what it takes or
-    // answers: on an err it reads the err's own reason, cause or origin.
+    // A field read is a getter whose arms do not say what it takes.
     if crate::ast::getter_field(name).is_some() {
         return;
     }
@@ -290,7 +382,7 @@ fn answered_argument_at(
             continue;
         };
         // A thunk is forced before it is matched, so it is the value it forces to.
-        let Some(kind) = sole_kind(set & !crate::infer::FAIL & !crate::infer::THUNK) else {
+        let Some(kind) = sole_kind(set & !crate::infer::THUNK) else {
             continue;
         };
         // The group's arms, threaded through `next` from its first; the
@@ -398,10 +490,8 @@ fn list_names(decl: &crate::ast::FnDecl) -> Vec<&str> {
 /// `*`, `/` and `%` take numbers, and an operator arm routes only a record, so
 /// a string, a list or a map stops the run on every engine (ruled on #1975,
 /// "a run-time failure names the line it happened on"). The operand is known
-/// to be one only when it cannot hold an err, since an operator hands an err
-/// on rather than refusing it: a literal with nothing interpolated, or a call
-/// of such literals into a group whose every arm answers one and none fails.
-/// A group with no err arm hands an err argument on, so a call over a name is
+/// to be one when it is a literal with nothing interpolated, or a call of such
+/// literals into a group whose every arm answers one. A call over a name is
 /// left to the run, which names the line.
 fn wrong_kind_at_an_operator(
     e: &Expr,
@@ -410,7 +500,7 @@ fn wrong_kind_at_an_operator(
     diags: &mut Vec<Diagnostic>,
 ) {
     use crate::infer::{LIST, MAP, STR};
-    // written whole, with no part that could be an err
+    // written whole
     fn plain(e: &Expr) -> bool {
         match e {
             Expr::Int(..) | Expr::Float(..) => true,
@@ -562,17 +652,11 @@ fn none_exhaustive_at(
         }
         let message = match named {
             Some(named) if named & (1u64 << pos.min(63)) != 0 => continue,
-            // an absolute path built from the binary's location tells a
-            // reader nothing; the module name is what they searched for. A
-            // file outside lib/ is named by its own name: the corpus stages
-            // a fixture into a temporary directory before it runs, and a
-            // golden that quoted the staging path would pin that run's
-            // temporary directory rather than the diagnostic.
+            Some(_) if tables.handed_on(name, args.len(), pos, |g| g.named) => continue,
             Some(_) => {
-                let short = short_owner(owner);
+                let way_out = tables.or_an_arm(name, args.len(), "a `none` arm", owner);
                 format!(
-                    "this can be a none and `{name}` has no arm for it — resolve it \
-                     here, or give `{name}` a `none` arm (in {short})"
+                    "this can be a none and `{name}` has no arm for it — resolve it here{way_out}"
                 )
             }
             None if builtin_demand(name, pos).is_none() => continue,
@@ -582,16 +666,6 @@ fn none_exhaustive_at(
         };
         diags.push(Diagnostic::new("exhaustive", message, arg.span()));
     }
-}
-
-/// A file as a diagnostic names it: from `lib/` down for the library's, and
-/// the last segment for anyone else's.
-fn short_owner(owner: &str) -> &str {
-    owner
-        .rsplit_once("/lib/")
-        .map(|(_, m)| m)
-        .or_else(|| owner.rsplit_once('/').map(|(_, f)| f))
-        .unwrap_or(owner)
 }
 
 /// What a zero divisor answers, handed to something with no arm for it
@@ -641,10 +715,12 @@ fn zero_divisor_at(
                         format!("{what}, which has no field `{field}` — resolve it here")
                     }
                     (None, Some(taken)) if taken & (1u64 << pos.min(63)) != 0 => continue,
+                    (None, Some(_)) if tables.handed_on(name, args.len(), pos, |g| g.zero) => {
+                        continue
+                    }
                     (None, Some(_)) => format!(
-                        "{what} and `{name}` has no arm for it — resolve it here, or give \
-                         `{name}` a `divide_by_zero` arm (in {})",
-                        short_owner(owner)
+                        "{what} and `{name}` has no arm for it — resolve it here{}",
+                        tables.or_an_arm(name, args.len(), "a `divide_by_zero` arm", owner)
                     ),
                     // It is a string too, so a builtin that takes one takes it.
                     (None, None) if !crate::check::BUILTINS.contains(&name.as_str()) => continue,
@@ -672,7 +748,7 @@ struct Outcomes<'r> {
 impl Outcomes<'_> {
     /// The names of the outcomes nothing takes there.
     fn untaken(&self, at: crate::infer::Arrival) -> Vec<&str> {
-        let left = self.untaken.get(&at).filter(|left| *left & crate::infer::DESC == 0);
+        let left = self.untaken.get(&at).filter(|left| *left & crate::infer::RUN == 0);
         let Some(left) = left else { return Vec::new() };
         (self.named.iter().enumerate())
             .filter(|(bit, _)| left >> (crate::infer::NAMED_FROM + *bit as u32) & 1 == 1)
@@ -689,6 +765,15 @@ impl Outcomes<'_> {
     }
 }
 
+/// What a line of a body is told when its answer can be one of the outcomes
+/// `what` names.
+fn unread(what: &str) -> String {
+    format!(
+        "this can answer a {what}, and nothing reads a line's answer — hand it on with `.>` \
+         to a function with an arm for it"
+    )
+}
+
 /// An outcome of the program's own handed to something with no arm for it: a
 /// type some declaration answers beside another kind of value, as
 /// `os/read_file` answers a string or a `file_not_found`. The same question
@@ -703,22 +788,7 @@ fn outcome_at(
     mark: usize,
     diags: &mut Vec<Diagnostic>,
 ) {
-    // What arrives there, as a sentence lists it, and what to do about it.
-    let untaken = |called: &str, at: Span, pos: usize| {
-        let named = crate::infer::Outcome::Named;
-        let at = crate::infer::Arrival::new(decl, called, at, pos, named);
-        let names = tables.outcomes.untaken(at);
-        let what = match names.as_slice() {
-            [] => return None,
-            [one] => format!("`{one}`"),
-            [most @ .., last] => format!("`{}` or `{last}`", most.join("`, `")),
-        };
-        let way_out = match names.iter().all(|ty| tables.outcomes.lazy(ty)) {
-            true => "a lazy sequence becomes a list with `list/to_list`",
-            false => "resolve it here",
-        };
-        Some((what, names.len(), way_out))
-    };
+    let untaken = |called: &str, at: Span, pos: usize| tables.untaken(decl, called, at, pos);
     // A value another question already refused is reported once, by the one
     // that knows more about it: a lazy sequence is told how to become a list.
     let mut refuse = |message: String, at: Span| {
@@ -726,51 +796,69 @@ fn outcome_at(
             diags.push(Diagnostic::new("exhaustive", message, at));
         }
     };
+    let this = |e: &Expr, what: &str| match tables.told(decl as usize, e) {
+        Some(told) => format!("this is `{told}`"),
+        None => format!("this can be a {what}"),
+    };
     match e {
         Expr::BinOp { op, lhs, rhs, span } => {
             for (pos, side) in [lhs, rhs].into_iter().enumerate() {
                 if let Some((what, _, way_out)) = untaken(op, *span, pos) {
-                    refuse(
-                        format!("this can be a {what} and `{op}` does not take one — {way_out}"),
-                        side.span(),
-                    );
+                    let this = this(side, &what);
+                    refuse(format!("{this} and `{op}` does not take one — {way_out}"), side.span());
                 }
             }
         }
         Expr::Field { base, name, span } => {
             if let Some((what, _, way_out)) = untaken(name, *span, 0) {
-                refuse(
-                    format!("this can be a {what}, which has no field `{name}` — {way_out}"),
-                    base.span(),
-                );
+                let this = this(base, &what);
+                refuse(format!("{this}, which has no field `{name}` — {way_out}"), base.span());
             }
         }
         Expr::Index { base, span, .. } => {
             if let Some((what, _, way_out)) = untaken(crate::infer::INDEXED, *span, 0) {
-                refuse(
-                    format!("this can be a {what}, which has nothing to index — {way_out}"),
-                    base.span(),
-                );
+                let this = this(base, &what);
+                refuse(format!("{this}, which has nothing to index — {way_out}"), base.span());
+            }
+        }
+        Expr::Join { lhs, rhs, .. } => {
+            for line in [lhs, rhs] {
+                if let Some((what, ..)) = untaken(crate::infer::DROPPED, line.span(), 0) {
+                    refuse(unread(&what), line.span());
+                }
             }
         }
         Expr::App { head, args, .. } => {
+            if let Expr::Lambda { params, .. } = head.as_ref() {
+                if let [(_, at)] = params.as_slice() {
+                    if let Some((what, ..)) = untaken(crate::infer::DROPPED, *at, 0) {
+                        refuse(
+                            format!(
+                                "this can be a {what}, and `_` drops it — hand it to a \
+                                 function with an arm for it"
+                            ),
+                            *at,
+                        );
+                    }
+                }
+            }
             let Expr::Ident(name, at, _) = head.as_ref() else { return };
             for (pos, arg) in args.iter().enumerate() {
                 let Some((what, many, way_out)) = untaken(name, *at, pos) else { continue };
+                let this = this(arg, &what);
                 let message = if let Some(field) = crate::ast::getter_field(name) {
-                    format!("this can be a {what}, which has no field `{field}` — {way_out}")
+                    format!("{this}, which has no field `{field}` — {way_out}")
                 } else if tables.groups.contains_key(&(name.as_str(), args.len())) {
                     let arm = match many {
                         1 => format!("a `_:{}` arm", what.trim_matches('`')),
                         _ => "an arm for each".to_string(),
                     };
                     format!(
-                        "this can be a {what} and `{name}` has no arm for it — {way_out}, \
-                         or give `{name}` {arm} (in {})",
-                        short_owner(owner)
+                        "{this} and `{name}` has no arm for it — {way_out}{}",
+                        tables.or_an_arm(name, args.len(), &arm, owner)
                     )
                 } else {
-                    format!("this can be a {what} and `{name}` does not take one — {way_out}")
+                    format!("{this} and `{name}` does not take one — {way_out}")
                 };
                 refuse(message, arg.span());
             }
@@ -795,7 +883,7 @@ fn check_after_infer<'p>(
     box_diags: &mut Vec<Diagnostic>,
     none_diags: &mut Vec<Diagnostic>,
 ) {
-    use crate::infer::{Set, DESC, FAIL, THUNK, TOP};
+    use crate::infer::{Set, DESC, THUNK, TOP};
     // ONE MAP. Every fact below is about a group, keyed by its name and
     // arity, so they are gathered in one pass and a call site reads them all
     // with one hash of the name (see `Group`). The member list threads each
@@ -868,10 +956,15 @@ fn check_after_infer<'p>(
         group.thrown &= wild & !(1u64 << 63);
     }
     let outcomes = Outcomes { untaken: &inference.untaken, named: &inference.named, program };
-    let tables = AfterInfer { groups: &groups, returns, arrivals: &inference.arrivals, outcomes };
-    // a failure is a box too, since `err` makes one (#2087)
-    let values = TOP & !FAIL & !THUNK & !DESC;
-    let boxed = |s: Set| s & (DESC | FAIL) != 0 && s & values == 0;
+    let tables = AfterInfer {
+        groups: &groups,
+        returns,
+        arrivals: &inference.arrivals,
+        outcomes,
+        told: &inference.told,
+    };
+    let values = TOP & !THUNK & !DESC;
+    let boxed = |s: Set| s & DESC != 0 && s & values == 0;
     // WHETHER ANY NAME IN THE PROGRAM COULD ANSWER A BOX. When none could, a
     // name and a call can never be one, so the two arms below that ask the
     // table answer no without asking -- and the binder set those arms consult
@@ -885,7 +978,7 @@ fn check_after_infer<'p>(
     // walk on `boxed` would hide every such group behind the short circuit.
     // Asking for the bit alone admits a superset of what `boxed` admits, so no
     // refusal is lost, and a program with no io at all still pays nothing.
-    let any_boxed = groups.values().any(|g| g.returns & (DESC | FAIL) != 0);
+    let any_boxed = groups.values().any(|g| g.returns & DESC != 0);
     // a name the declaration binds itself — a parameter, a binding, a
     // lambda's parameter — is that binding, whatever declaration shares
     // its spelling; `fn either ... args` reads its own list, not `os/args`
@@ -916,7 +1009,7 @@ fn check_after_infer<'p>(
             Expr::App { head, args, piped: false, .. }
                 if args.len() == 1
                     && matches!(head.as_ref(), Expr::Ident(name, _, _)
-                        if name == "effect" || name == "print" || name == "err") =>
+                        if name == "effect" || name == "print") =>
             {
                 matches!(head.as_ref(), Expr::Ident(name, _, _) if !shadows(name.as_str()))
             }
@@ -1084,25 +1177,13 @@ fn check_after_infer<'p>(
     let boxed_group = |name: &str, arity: usize| tails.group(name, arity);
     // the builtins that read a value. The words take the box; `print` and an
     // interpolation render it; `is_desc` asks about it; `push` and `put`
-    // store it, which is holding; `err` and `wrap_err` carry it as a reason.
+    // store it, which is holding.
     // A std wrapper calls its builtin under the `builtin_` prefix, and a box a
     // program hands the wrapper reaches the builtin under that spelling.
     let reads_value = |name: &str| {
         let name = name.strip_prefix("builtin_").unwrap_or(name);
         BUILTINS.contains(&name)
-            && !matches!(
-                name,
-                "annotate"
-                    | "bind"
-                    | "rescue"
-                    | "print"
-                    | "is_desc"
-                    | "push"
-                    | "put"
-                    | "err"
-                    | "wrap_err"
-                    | "effect"
-            )
+            && !matches!(name, "bind" | "print" | "is_desc" | "push" | "put" | "effect")
     };
     let refuse = |diags: &mut Vec<Diagnostic>, who: &str, at: Span| {
         diags.push(Diagnostic::new(
@@ -1352,6 +1433,16 @@ fn check_after_infer<'p>(
                 }
                 site(cur, &shadow, &[], &mut handed_here, box_diags);
                 crate::for_each_child(cur, |c| stack.push(c));
+            }
+        }
+        // A program of one line has no join to ask about it.
+        let only = decl.body.last().filter(|_| missing[i] && decl.name == crate::ast::ENTRY);
+        if let Some(Stmt::Expr(line)) = only.filter(|s| !matches!(s, Stmt::Expr(Expr::Join { .. })))
+        {
+            if let Some((what, ..)) =
+                tables.untaken(i as u32, crate::infer::DROPPED, line.span(), 0)
+            {
+                none_diags.push(Diagnostic::new("exhaustive", unread(&what), line.span()));
             }
         }
         handed.extend(handed_here.drain(..).map(|h| (h, i as u32)));

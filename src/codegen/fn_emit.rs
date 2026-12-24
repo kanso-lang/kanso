@@ -62,10 +62,6 @@ struct FnEmit {
     /// wearing an unqualified name, which the cohort license must not read
     /// as user code.
     synthetic: bool,
-    /// The package this arm belongs to. An arm cannot see an err its own
-    /// package raised, and this is the side of that comparison the compiler
-    /// knows; the err carries the other.
-    hako: String,
     /// Registers of releasable lazy cells born in this body; every return
     /// path releases each unless the result aliases it.
     lazy_cells: Vec<String>,
@@ -186,7 +182,6 @@ impl FnEmit {
             aside_in: crate::hash::Map::default(),
             another: crate::hash::Set::default(),
             origin_prefix: String::new(),
-            hako: String::new(),
             file: crate::ast::unstamped(),
             ret_ty: "%KValue".to_string(),
             group: String::new(),
@@ -459,8 +454,6 @@ impl FnEmit {
     /// Undo the by-value convention: rebuild the record the three words hold.
     /// The type is whatever produced the value, which the escape analysis
     /// already knows, because only a returnable type is ever in this shape.
-    /// A failure rides in the first two words and comes back as itself: the
-    /// runtime asks before it builds, which the inline build here did not.
     fn box_parsed(&mut self, e: &str) -> String {
         let (_, id, back) = self.parsed[e];
         let rebuild = if back { "k_parsed_box_back" } else { "k_parsed_box" };

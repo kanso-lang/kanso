@@ -31,10 +31,12 @@ fn program(port: u16, host: &str) -> String {
         "import \"std/net\"\n\n\
          fn spoken c\n  \
          net/write c \"hello\"\n    \
+         .> net/or_exit\n    \
          .> (_ -> net/read c)\n    \
+         .> net/or_exit\n    \
          .> (t -> print \"heard {{t}}\")\n    \
          .> (_ -> net/close_conn c)\n\n\
-         net/dial \"localhost\" {port} .> (c -> net/secured c \"{host}\") .> spoken\n"
+         net/dial \"localhost\" {port}\n  .> net/or_exit\n  .> (c -> net/secured c \"{host}\")\n  .> net/or_exit\n  .> spoken\n"
     )
 }
 
@@ -135,9 +137,7 @@ fn a_server_the_program_cannot_verify_is_refused_alike_on_both_engines() {
         ("misnamed", "example.com", fixture("ca.pem")),
     ];
     for (case, host, roots) in cases {
-        let want = format!(
-            "error[endpoint]: unhandled err reached the executor: \"cannot secure the connection to {host}\"\n"
-        );
+        let want = format!("cannot secure the connection to {host}: the secure handshake failed\n");
         for (engine, interp) in [("native", false), ("interp", true)] {
             let (port, served) = serve_once(true);
             let tag = format!("{case}-{engine}");
@@ -160,11 +160,14 @@ fn a_close_without_goodbye_reads_as_the_end_on_both_engines() {
             "import \"std/net\"\n\n\
              fn spoken c\n  \
              net/write c \"hello\"\n    \
+         .> net/or_exit\n    \
              .> (_ -> net/read c)\n    \
+         .> net/or_exit\n    \
              .> (t -> print \"heard {{t}}\")\n    \
              .> (_ -> net/read c)\n    \
+         .> net/or_exit\n    \
              .> (t -> print \"then {{length t}} bytes\")\n\n\
-             net/dial \"localhost\" {port} .> (c -> net/secured c \"localhost\") .> spoken\n"
+             net/dial \"localhost\" {port}\n  .> net/or_exit\n  .> (c -> net/secured c \"localhost\")\n  .> net/or_exit\n  .> spoken\n"
         );
         let (out, err) = ran(tag, &source, interp, &fixture("ca.pem"));
         let _ = served.join();

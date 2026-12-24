@@ -43,8 +43,8 @@ extra_css: /book/book.css
 
 <span class="c"># The words of a text, lowercased, in the order they appear.</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">words</span> text
-  <span class="f">regexp/split</span> <span class="s">"[^a-z']+"</span> (<span class="f">text/lowercase</span> text)
-    <span class="o">.&gt;</span> (parts <span class="o">-&gt;</span> <span class="f">list/to_list</span> (<span class="f">list/reject</span> parts (w <span class="o">-&gt;</span> w <span class="o">==</span> <span class="s">""</span>)))
+  parts <span class="o">=</span> <span class="f">regexp/split</span> (<span class="f">regexp/to_pattern</span> <span class="s">"[^a-z']+"</span>) (<span class="f">text/lowercase</span> text)
+  <span class="f">list/to_list</span> (<span class="f">list/reject</span> parts (w <span class="o">-&gt;</span> w <span class="o">==</span> <span class="s">""</span>))
 
 <span class="c"># The n most common words, the most common first. A map's entries come in</span>
 <span class="c"># key order and sort_by keeps ties in the order they arrived, so words with</span>
@@ -60,7 +60,7 @@ extra_css: /book/book.css
   <span class="s">"<span class="i">{text/pad_start </span>"</span>{count}<span class="s">" 4 "</span> <span class="s">"}  <span class="i">{word}</span>"</span></code></pre>
 </div>
 
-<p><code>words</code> lowercases the text and splits it on every run of characters that cannot be part of a word, then drops the empty strings a split leaves at the edges. <code>regexp/split</code> answers an effect, because a pattern that does not compile is a failure, so <code>words</code> opens it with <code>.&gt;</code> and answers an effect too. everything after it is plain values.</p>
+<p><code>words</code> lowercases the text and splits it on every run of characters that cannot be part of a word, then drops the empty strings a split leaves at the edges. the pattern is written out in the call, so the compiler reads it before the program runs, and a mistake in it is a compile error.</p>
 
 <p><code>top</code> is three standard-library calls. <code>list/tally</code> counts each word into a map, and <code>entries</code> hands back the map's pairs in key order, so the words arrive alphabetical. <code>list/sort_by</code> orders by the negated count and keeps equal keys in the order they arrived, so words with the same count stay alphabetical without a second sort key. <code>list/take</code> keeps the first <code>n</code>. <code>ranked</code> is a record so the rest of the module can say <code>r.count</code> rather than remembering which end of a pair holds what.</p>
 
@@ -68,7 +68,7 @@ extra_css: /book/book.css
 
 <h2>reading the command line</h2>
 
-<p>a command line is a list of strings, and reading one is a small parser. it can fail, and the failure is something the person at the keyboard did, so it is a value: <code>bad_usage</code> carries a reason written for them. this is chapter 04's rule about designing the sad path. a verdict the caller acts on ships as a value, and <code>err</code> is kept for what nobody should handle.</p>
+<p>a command line is a list of strings, and reading one is a small parser. it can go wrong, and what went wrong is something the person at the keyboard did, so <code>bad_usage</code> carries a reason written for them. this is chapter 04's advice about naming what went wrong: a type of your own, holding what its reader will want to know.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">wordfreq/freq/options.kso</div>
@@ -140,22 +140,22 @@ usage <span class="o">=</span> <span class="s">"usage: wordfreq [--top N] [file]
   <span class="f">io/write_err</span> <span class="s">"wordfreq: <span class="i">{reason}</span>\n<span class="i">{usage}</span>\n"</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">os/exit</span> <span class="n">2</span>)
 
 <span class="k">fn</span> <span class="f">start</span> (<span class="f">options</span> none n)
-  <span class="f">io/stdin</span> <span class="o">.&gt;</span> (text <span class="o">-&gt;</span> <span class="f">report</span> n text)
+  <span class="f">io/stdin</span> <span class="o">.&gt;</span> (got <span class="o">-&gt;</span> <span class="f">opened</span> n got)
 
 <span class="k">fn</span> <span class="f">start</span> (<span class="f">options</span> path n)
-  <span class="f">os/read_file</span> path <span class="o">.&gt;</span> (got <span class="o">-&gt;</span> <span class="f">opened</span> path n got)
+  <span class="f">os/read_file</span> path <span class="o">.&gt;</span> (got <span class="o">-&gt;</span> <span class="f">opened</span> n got)
 
-<span class="k">fn</span> <span class="f">opened</span> path _ (<span class="f">file_not_found</span> _)
-  <span class="f">io/write_err</span> <span class="s">"wordfreq: cannot open <span class="i">{path}</span>\n"</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">os/exit</span> <span class="n">1</span>)
+<span class="k">fn</span> <span class="f">opened</span> _ f:os/failure
+  <span class="f">io/write_err</span> <span class="s">"wordfreq: <span class="i">{f}</span>\n"</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">os/exit</span> <span class="n">1</span>)
 
-<span class="k">fn</span> <span class="f">opened</span> _ n text
+<span class="k">fn</span> <span class="f">opened</span> n text
   <span class="f">report</span> n text
 
 <span class="k">fn</span> <span class="f">report</span> n text
-  <span class="f">words</span> text <span class="o">.&gt;</span> (ws <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">render</span> (<span class="f">top</span> n ws)))</code></pre>
+  <span class="f">print</span> (<span class="f">render</span> (<span class="f">top</span> n (<span class="f">words</span> text)))</code></pre>
 </div>
 
-<p>each arm of <code>start</code> is one way the program can begin. <code>bad_usage</code> writes the reason and the usage line to standard error and exits with status 2, the convention for being called wrongly. an <code>options</code> with no path reads standard input. an <code>options</code> with a path reads the file, and <code>os/read_file</code> answers <code>file_not_found</code> for a missing file, an outcome the program plans for (chapter 05), so <code>opened</code> takes it in an arm and exits with status 1.</p>
+<p>each arm of <code>start</code> is one way the program can begin. <code>bad_usage</code> writes the reason and the usage line to standard error and exits with status 2, the convention for being called wrongly. an <code>options</code> with no path reads standard input. an <code>options</code> with a path reads the file. a read that fails answers an <code>os/failure</code>, whether the file is missing or its bytes are not text (chapter 05), so both reads go to <code>opened</code>, which takes one in an arm, writes it to standard error and exits with status 1.</p>
 
 <p><code>os/exit</code> is an effect that ends the program with a status, from 0 to 255. nothing bound after it runs. the bind in <code>io/write_err "…" .&gt; (_ -&gt; os/exit 2)</code> says the order: the message is written, and then the program stops.</p>
 
@@ -220,10 +220,10 @@ usage: wordfreq [--top N] [file]</code></pre>
 
 <div class="code-panel">
   <div class="code-panel-title">kanso run wordfreq -- nope.txt</div>
-  <pre><code>wordfreq: cannot open nope.txt</code></pre>
+  <pre><code>wordfreq: nope.txt is not there</code></pre>
 </div>
 
-<p>neither message is an <code>error[endpoint]</code> report. those are for failures nobody planned for, and they are addressed to the programmer. a missing file and a bad option were planned for, so the program words them for the person who ran it.</p>
+<p>both messages come from the program, and it words them for the person who ran it. a mistake in the program itself would end it with an <code>error[runtime]</code> report naming a function and a line, which is addressed to you.</p>
 
 <h2>testing it</h2>
 
@@ -235,10 +235,10 @@ usage: wordfreq [--top N] [file]</code></pre>
 
 sample <span class="o">=</span> <span class="s">"The cat and the hat, and THE bat."</span>
 
-test_words_are_lowercased <span class="o">=</span> <span class="f">words</span> <span class="s">"The CAT"</span> <span class="o">.&gt;</span> (ws <span class="o">-&gt;</span> ws <span class="o">==</span> [<span class="s">"the"</span> <span class="s">"cat"</span>])
+test_words_are_lowercased <span class="o">=</span> <span class="f">words</span> <span class="s">"The CAT"</span> <span class="o">==</span> [<span class="s">"the"</span> <span class="s">"cat"</span>]
 
-test_top_two <span class="o">=</span> <span class="f">words</span> sample
-  <span class="o">.&gt;</span> (ws <span class="o">-&gt;</span> <span class="f">expect</span> (<span class="f">render</span> (<span class="f">top</span> <span class="n">2</span> ws)) <span class="o">.</span> <span class="f">to</span> (<span class="f">equal</span> <span class="s">"   3  the\n   2  and"</span>))</code></pre>
+test_top_two <span class="o">=</span> <span class="f">expect</span> (<span class="f">render</span> (<span class="f">top</span> <span class="n">2</span> (<span class="f">words</span> sample)))
+  <span class="o">.</span> <span class="f">to</span> (<span class="f">equal</span> <span class="s">"   3  the\n   2  and"</span>)</code></pre>
 </div>
 
 <p><code>words</code> answers an effect, so each test opens it with <code>.&gt;</code> and answers the boolean from inside. the runner opens a test's effect the way the program's own executor would. <code>test_top_two</code> compares the rendered text, which is what a user sees. a test cannot build a <code>ranked</code> to compare against, because only the module that declares a type may construct one (<code>error[opacity]</code>), and the rendered text is the better thing to pin in any case.</p>
@@ -292,6 +292,36 @@ built ./wordfreq (llvm ir at wordfreq.ll)
 <p>the result is one executable. on linux x86-64 it is about 700 KB and links against nothing but the c library and the maths library, so it can be copied to another machine of the same kind and run there with no kanso installed. the <code>.ll</code> file beside it is the llvm ir the compiler wrote, kept for reading; nothing needs it at run time.</p>
 
 <p><code>kanso build page.kso --wasm</code> writes <code>page.wasm</code> instead: the same program as a webassembly module, for a browser to run. it is the module the playground runs. it links against kanso's runtime built for webassembly, and it carries the two sizes the page needs to link it in a custom section named <code>kanso.link</code>.</p>
+
+<p>a browser has no files, processes, sockets or standard input. a page that reaches a function needing one of them is refused by the build, and the message gives the calls that lead there:</p>
+
+<div class="code-panel">
+  <div class="code-panel-title">store.kso</div>
+  <pre><code><span class="k">import</span> <span class="s">"std/os"</span>
+
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">label</span> title
+  <span class="s">"[<span class="i">{title}</span>]"</span>
+
+<span class="k">pub</span> <span class="f">shelf</span> <span class="o">=</span> <span class="f">os/read_file</span> <span class="s">"shelf.txt"</span> <span class="o">.&gt;</span> <span class="f">os/or_exit</span></code></pre>
+</div>
+
+<div class="code-panel">
+  <div class="code-panel-title">page.kso</div>
+  <pre><code><span class="k">import</span> <span class="s">"./store"</span>
+
+<span class="f">print</span> (<span class="f">store/label</span> <span class="s">"tea"</span>)
+<span class="f">store/shelf</span> <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
+</div>
+
+<div class="code-panel">
+  <div class="code-panel-title">kanso build page.kso --wasm</div>
+  <pre><code><span class="k">error[target]</span>: `os/read_file` needs files, which a browser does not have, and the program reaches it by `store/shelf` → `os/read_file`
+<span class="c">  --&gt; store.kso:6:13</span>
+   6 | pub shelf = os/read_file "shelf.txt" .&gt; os/or_exit
+                   <span class="k">^</span></code></pre>
+</div>
+
+<p>only what the page calls is asked about. without its last line this page builds, though <code>store.kso</code> still reads a file, so one module can serve both the server and the page.</p>
 
 <div class="tip">
 <svg class="sprite" viewBox="0 0 56 58" role="img" aria-label="tsuru" shape-rendering="crispEdges"><title>tsuru - folds your program until it is small enough to fly</title><rect x="39" y="3" width="1" height="1" fill="#dfc9a2"/><rect x="39" y="4" width="1" height="1" fill="#dfc9a2"/><rect x="38" y="5" width="3" height="1" fill="#dfc9a2"/><rect x="38" y="6" width="3" height="1" fill="#dfc9a2"/><rect x="6" y="7" width="1" height="1" fill="#f03a00"/><rect x="37" y="7" width="4" height="1" fill="#dfc9a2"/><rect x="5" y="8" width="3" height="1" fill="#f03a00"/><rect x="37" y="8" width="4" height="1" fill="#dfc9a2"/><rect x="5" y="9" width="5" height="1" fill="#f03a00"/><rect x="36" y="9" width="5" height="1" fill="#dfc9a2"/><rect x="3" y="10" width="2" height="1" fill="#f2e3c8"/><rect x="5" y="10" width="4" height="1" fill="#f03a00"/><rect x="36" y="10" width="6" height="1" fill="#dfc9a2"/><rect x="2" y="11" width="2" height="1" fill="#f2e3c8"/><rect x="4" y="11" width="2" height="1" fill="#f03a00"/><rect x="6" y="11" width="4" height="1" fill="#f2e3c8"/><rect x="35" y="11" width="7" height="1" fill="#dfc9a2"/><rect x="2" y="12" width="1" height="1" fill="#2b2320"/><rect x="3" y="12" width="10" height="1" fill="#f2e3c8"/><rect x="35" y="12" width="7" height="1" fill="#dfc9a2"/><rect x="2" y="13" width="1" height="1" fill="#2b2320"/><rect x="3" y="13" width="9" height="1" fill="#f2e3c8"/><rect x="34" y="13" width="8" height="1" fill="#dfc9a2"/><rect x="1" y="14" width="2" height="1" fill="#2b2320"/><rect x="3" y="14" width="9" height="1" fill="#f2e3c8"/><rect x="34" y="14" width="8" height="1" fill="#dfc9a2"/><rect x="1" y="15" width="3" height="1" fill="#2b2320"/><rect x="4" y="15" width="8" height="1" fill="#f2e3c8"/><rect x="33" y="15" width="10" height="1" fill="#dfc9a2"/><rect x="0" y="16" width="4" height="1" fill="#2b2320"/><rect x="4" y="16" width="9" height="1" fill="#f2e3c8"/><rect x="33" y="16" width="10" height="1" fill="#dfc9a2"/><rect x="2" y="17" width="2" height="1" fill="#2b2320"/><rect x="4" y="17" width="9" height="1" fill="#f2e3c8"/><rect x="32" y="17" width="11" height="1" fill="#dfc9a2"/><rect x="7" y="18" width="6" height="1" fill="#f2e3c8"/><rect x="32" y="18" width="11" height="1" fill="#dfc9a2"/><rect x="7" y="19" width="7" height="1" fill="#f2e3c8"/><rect x="31" y="19" width="12" height="1" fill="#dfc9a2"/><rect x="7" y="20" width="7" height="1" fill="#f2e3c8"/><rect x="31" y="20" width="13" height="1" fill="#dfc9a2"/><rect x="7" y="21" width="7" height="1" fill="#f2e3c8"/><rect x="30" y="21" width="14" height="1" fill="#dfc9a2"/><rect x="8" y="22" width="7" height="1" fill="#f2e3c8"/><rect x="30" y="22" width="14" height="1" fill="#dfc9a2"/><rect x="8" y="23" width="7" height="1" fill="#f2e3c8"/><rect x="29" y="23" width="15" height="1" fill="#dfc9a2"/><rect x="8" y="24" width="7" height="1" fill="#f2e3c8"/><rect x="29" y="24" width="15" height="1" fill="#dfc9a2"/><rect x="8" y="25" width="8" height="1" fill="#f2e3c8"/><rect x="28" y="25" width="17" height="1" fill="#dfc9a2"/><rect x="9" y="26" width="7" height="1" fill="#f2e3c8"/><rect x="28" y="26" width="17" height="1" fill="#dfc9a2"/><rect x="9" y="27" width="7" height="1" fill="#f2e3c8"/><rect x="27" y="27" width="18" height="1" fill="#dfc9a2"/><rect x="9" y="28" width="8" height="1" fill="#f2e3c8"/><rect x="27" y="28" width="18" height="1" fill="#dfc9a2"/><rect x="9" y="29" width="8" height="1" fill="#f2e3c8"/><rect x="25" y="29" width="1" height="1" fill="#f2e3c8"/><rect x="26" y="29" width="19" height="1" fill="#dfc9a2"/><rect x="10" y="30" width="7" height="1" fill="#f2e3c8"/><rect x="24" y="30" width="7" height="1" fill="#f2e3c8"/><rect x="31" y="30" width="15" height="1" fill="#dfc9a2"/><rect x="10" y="31" width="8" height="1" fill="#f2e3c8"/><rect x="23" y="31" width="18" height="1" fill="#f2e3c8"/><rect x="41" y="31" width="5" height="1" fill="#dfc9a2"/><rect x="10" y="32" width="8" height="1" fill="#f2e3c8"/><rect x="22" y="32" width="25" height="1" fill="#f2e3c8"/><rect x="10" y="33" width="8" height="1" fill="#f2e3c8"/><rect x="20" y="33" width="27" height="1" fill="#f2e3c8"/><rect x="11" y="34" width="37" height="1" fill="#f2e3c8"/><rect x="11" y="35" width="37" height="1" fill="#f2e3c8"/><rect x="11" y="36" width="38" height="1" fill="#f2e3c8"/><rect x="11" y="37" width="38" height="1" fill="#f2e3c8"/><rect x="12" y="38" width="37" height="1" fill="#f2e3c8"/><rect x="12" y="39" width="38" height="1" fill="#f2e3c8"/><rect x="12" y="40" width="38" height="1" fill="#f2e3c8"/><rect x="12" y="41" width="1" height="1" fill="#dfc9a2"/><rect x="13" y="41" width="38" height="1" fill="#f2e3c8"/><rect x="11" y="42" width="2" height="1" fill="#dfc9a2"/><rect x="14" y="42" width="37" height="1" fill="#f2e3c8"/><rect x="10" y="43" width="4" height="1" fill="#dfc9a2"/><rect x="15" y="43" width="37" height="1" fill="#f2e3c8"/><rect x="9" y="44" width="5" height="1" fill="#dfc9a2"/><rect x="16" y="44" width="33" height="1" fill="#f2e3c8"/><rect x="8" y="45" width="6" height="1" fill="#dfc9a2"/><rect x="17" y="45" width="27" height="1" fill="#f2e3c8"/><rect x="7" y="46" width="8" height="1" fill="#dfc9a2"/><rect x="18" y="46" width="19" height="1" fill="#f2e3c8"/><rect x="37" y="46" width="2" height="1" fill="#2b2320"/><rect x="6" y="47" width="9" height="1" fill="#dfc9a2"/><rect x="19" y="47" width="8" height="1" fill="#f2e3c8"/><rect x="27" y="47" width="2" height="1" fill="#2b2320"/><rect x="29" y="47" width="5" height="1" fill="#f2e3c8"/><rect x="37" y="47" width="2" height="1" fill="#2b2320"/><rect x="5" y="48" width="10" height="1" fill="#dfc9a2"/><rect x="20" y="48" width="7" height="1" fill="#f2e3c8"/><rect x="27" y="48" width="2" height="1" fill="#2b2320"/><rect x="37" y="48" width="2" height="1" fill="#2b2320"/><rect x="4" y="49" width="12" height="1" fill="#dfc9a2"/><rect x="21" y="49" width="3" height="1" fill="#f2e3c8"/><rect x="27" y="49" width="2" height="1" fill="#2b2320"/><rect x="37" y="49" width="2" height="1" fill="#2b2320"/><rect x="3" y="50" width="10" height="1" fill="#dfc9a2"/><rect x="27" y="50" width="2" height="1" fill="#2b2320"/><rect x="37" y="50" width="2" height="1" fill="#2b2320"/><rect x="2" y="51" width="6" height="1" fill="#dfc9a2"/><rect x="27" y="51" width="2" height="1" fill="#2b2320"/><rect x="37" y="51" width="2" height="1" fill="#2b2320"/><rect x="1" y="52" width="2" height="1" fill="#dfc9a2"/><rect x="27" y="52" width="2" height="1" fill="#2b2320"/><rect x="37" y="52" width="2" height="1" fill="#2b2320"/><rect x="27" y="53" width="2" height="1" fill="#2b2320"/><rect x="37" y="53" width="2" height="1" fill="#2b2320"/><rect x="27" y="54" width="2" height="1" fill="#2b2320"/><rect x="37" y="54" width="2" height="1" fill="#2b2320"/><rect x="27" y="55" width="2" height="1" fill="#2b2320"/><rect x="27" y="56" width="2" height="1" fill="#2b2320"/></svg>

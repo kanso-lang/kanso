@@ -16,7 +16,6 @@ static KValue k_bytes_view(const unsigned char* data, long long len) {
 }
 
 KValue k_b_bytes(KValue sv) {
-    if (!k_not_failure(sv)) return sv;
     if (sv.tag != K_STR) k_die("bytes takes a string");
     KStr* s = k_as_str(sv);
     return k_bytes_view((const unsigned char*)s->data, s->len);
@@ -44,18 +43,16 @@ KValue k_b_bytes_seed(void) {
 }
 
 /* `bytes` covers strings; this covers numbers, and it is what keeps byte data
-   writable now that a list is never ambiently bytes. Loud outside 0-255 rather
-   than truncating, which is the one place this differs from `append`'s single
-   byte: there the number is a byte by position, here the list is the thing
-   being claimed as bytes and a wrong element is a mistake in the claim. */
-KValue k_b_to_bytes(KValue lv, const char* origin) {
-    if (!k_not_failure(lv)) return lv;
+   writable now that a list is never ambiently bytes. An element outside 0-255
+   makes the answer a none rather than a truncated byte, which is the one place
+   this differs from `append`'s single byte: there the number is a byte by
+   position, here the list is the thing being claimed as bytes. */
+KValue k_b_to_bytes(KValue lv) {
     if (lv.tag != K_LIST) k_die("to_bytes takes a list of byte values");
     KList* l = k_as_list(lv);
     unsigned char* data = (unsigned char*)k_alloc((size_t)(l->len ? l->len : 1));
     for (long long i = 0; i < l->len; i++) {
         KValue item = l->items[i];
-        if (!k_not_failure(item)) return item;
         if (item.tag != K_INT || item.payload < 0 || item.payload > 255) {
             /* a subtype of int is an int wherever one goes */
             KValue b = k_sub_base(item);
@@ -63,7 +60,7 @@ KValue k_b_to_bytes(KValue lv, const char* origin) {
                 data[i] = (unsigned char)b.payload;
                 continue;
             }
-            return k_err(k_str("to_bytes takes byte values (0-255)"), origin);
+            return k_none();
         }
         data[i] = (unsigned char)item.payload;
     }
@@ -149,7 +146,6 @@ static long long k_base64_read(const unsigned char* in, long long n, unsigned ch
    holds anything but byte values is a mistake in the caller, and dies as
    `bytes` does for a value that is not a string. */
 KValue k_b_base64_spell(KValue v) {
-    if (!k_not_failure(v)) return v;
     if (K_COUNTING) k_stat_base64++;
     const unsigned char* data;
     long long n;
@@ -163,7 +159,6 @@ KValue k_b_base64_spell(KValue v) {
         unsigned char* held = (unsigned char*)k_alloc((size_t)(n ? n : 1));
         for (long long i = 0; i < n; i++) {
             KValue item = l->items[i];
-            if (!k_not_failure(item)) return item;
             if (item.tag == K_SUB) item = k_sub_base(item);
             if (item.tag != K_INT || item.payload < 0 || item.payload > 255)
                 k_die("base64/encode takes bytes");
@@ -183,7 +178,6 @@ KValue k_b_base64_spell(KValue v) {
 /* `base64/decode`: the bytes a string spells, or none when the string is not
    base64. */
 KValue k_b_base64_read(KValue v) {
-    if (!k_not_failure(v)) return v;
     if (v.tag != K_STR) k_die("base64/decode takes a string");
     if (K_COUNTING) k_stat_base64++;
     KStr* s = k_as_str(v);
@@ -215,7 +209,6 @@ static void k_seq_into(KValue v, KValue* dst) {
 }
 
 KValue k_b_concat(KValue av, KValue bv) {
-    if (__builtin_expect(!k_not_failure(av) || !k_not_failure(bv), 0)) return k_failed2(av, bv);
     long long alen = k_seq_len(av), blen = k_seq_len(bv);
     long long n = alen + blen;
     KValue* items = k_buf(n ? n : 1);
@@ -270,11 +263,9 @@ static int k_all_ascii(const char* data, long long len) {
    now because a short run is cheaper here than in the wide pass, which spends
    seven constant loads and two zeroed accumulators before its first block and
    then reads a trailing zero block whatever the length. 298 instructions to
-   answer for seven bytes was what jsonbench measured. Every arm returns the
-   same sentence the wide pass returns, so which one answered is not
-   observable. */
-static KValue k_utf8_bad_scalar(const char* data, long long len, const char* origin,
-                                long long* chars) {
+   answer for seven bytes was what jsonbench measured. Like the wide pass it
+   answers 1 for bytes that are not text and 0 for bytes that are. */
+static int k_utf8_bad_scalar(const char* data, long long len, long long* chars) {
     long long i = 0;
     long long conts = 0;
     while (i < len) {
@@ -320,22 +311,21 @@ static KValue k_utf8_bad_scalar(const char* data, long long len, const char* ori
         else if (b0 == 0xF0) { w = 4; lo = 0x90; }
         else if (b0 >= 0xF1 && b0 <= 0xF3) { w = 4; }
         else if (b0 == 0xF4) { w = 4; hi = 0x8F; }
-        else return k_err(k_str("invalid utf-8"), origin);
-        if (i + w > len) return k_err(k_str("invalid utf-8"), origin);
+        else return 1;
+        if (i + w > len) return 1;
         unsigned char b1 = (unsigned char)data[i + 1];
-        if (b1 < lo || b1 > hi) return k_err(k_str("invalid utf-8"), origin);
+        if (b1 < lo || b1 > hi) return 1;
         for (long j = 2; j < w; j++) {
-            if (((unsigned char)data[i + j] & 0xc0) != 0x80) return k_err(k_str("invalid utf-8"), origin);
+            if (((unsigned char)data[i + j] & 0xc0) != 0x80) return 1;
         }
         conts += w - 1;
         i += w;
     }
     if (chars) *chars = len - conts;
-    return k_none();
+    return 0;
 }
 
-static KValue k_utf8_bad_wide(const char* data, long long len, const char* origin,
-                              long long* chars);
+static int k_utf8_bad_wide(const char* data, long long len, long long* chars);
 
 /* The front door to utf-8 validation, and it answers without one for every
    token a json document holds. The wide pass below is nearly all setup —
@@ -347,40 +337,36 @@ static KValue k_utf8_bad_wide(const char* data, long long len, const char* origi
    ascii falls through and the wide pass reads it from the start, so nothing
    is scanned twice. */
 static inline __attribute__((always_inline))
-KValue k_utf8_bad(const char* data, long long len, const char* origin,
-                  long long* chars) {
+int k_utf8_bad(const char* data, long long len, long long* chars) {
     if (K_COUNTING) k_stat_utf8_bytes += len;
     if (k_all_ascii(data, len)) {
         if (chars) *chars = len;
-        return k_none();
+        return 0;
     }
-    if (len <= K_UTF8_SCALAR_MAX) return k_utf8_bad_scalar(data, len, origin, chars);
-    return k_utf8_bad_wide(data, len, origin, chars);
+    if (len <= K_UTF8_SCALAR_MAX) return k_utf8_bad_scalar(data, len, chars);
+    return k_utf8_bad_wide(data, len, chars);
 }
 
 /* The same door for a caller whose runs are ascii 98 times in 100: the two
    validators sit behind preserve_most wrappers, so the caller keeps no frame
    for them, and the 2 in 100 pay the wrapper's saves instead. */
 static __attribute__((noinline, cold, preserve_most))
-KValue k_utf8_bad_scalar_cold(const char* data, long long len, const char* origin,
-                              long long* chars) {
-    return k_utf8_bad_scalar(data, len, origin, chars);
+int k_utf8_bad_scalar_cold(const char* data, long long len, long long* chars) {
+    return k_utf8_bad_scalar(data, len, chars);
 }
 static __attribute__((noinline, cold, preserve_most))
-KValue k_utf8_bad_wide_cold(const char* data, long long len, const char* origin,
-                            long long* chars) {
-    return k_utf8_bad_wide(data, len, origin, chars);
+int k_utf8_bad_wide_cold(const char* data, long long len, long long* chars) {
+    return k_utf8_bad_wide(data, len, chars);
 }
 static inline __attribute__((always_inline))
-KValue k_utf8_bad_rare(const char* data, long long len, const char* origin,
-                       long long* chars) {
+int k_utf8_bad_rare(const char* data, long long len, long long* chars) {
     if (K_COUNTING) k_stat_utf8_bytes += len;
     if (k_all_ascii(data, len)) {
         if (chars) *chars = len;
-        return k_none();
+        return 0;
     }
-    if (len <= K_UTF8_SCALAR_MAX) return k_utf8_bad_scalar_cold(data, len, origin, chars);
-    return k_utf8_bad_wide_cold(data, len, origin, chars);
+    if (len <= K_UTF8_SCALAR_MAX) return k_utf8_bad_scalar_cold(data, len, chars);
+    return k_utf8_bad_wide_cold(data, len, chars);
 }
 
 /* A string the validator just read has its character count in hand: every
@@ -391,8 +377,7 @@ KValue k_utf8_bad_rare(const char* data, long long len, const char* origin,
 static inline void k_str_seed_count(KStr* s, long long chars) {
     if (s->cap == 0 && chars < 2147483647LL) s->cap = (int)(-chars - 1);
 }
-static KValue k_utf8_check(char* data, long long len, const char* origin);
-static KValue k_utf8_finish(KValue bv, const char* origin);
+static KValue k_utf8_finish(KValue bv);
 
 /* utf8 of a slice, without the slice. A byte view is twenty-four bytes built
    to be read for a pointer and a length and dropped: k_utf8_finish takes a
@@ -401,17 +386,15 @@ static KValue k_utf8_finish(KValue bv, const char* origin);
    decoder does this three million times, once per scalar token.
 
    Any shape this cannot answer for goes back through both calls, so the
-   out-of-range window, the failing argument and the wrong type all behave
-   exactly as they did. */
+   out-of-range window and the wrong type both behave exactly as they did. */
 KValue k_b_slice(KValue container, KValue fromv, KValue tov);
 static KValue k_b_slice_walk(KStr* s, long long from, long long to);
-K_DOORCC KValue k_b_utf8(KValue lv, const char* origin);
+K_DOORCC KValue k_b_utf8(KValue lv);
 
 /* The bytes arm of `utf8` over a slice, with the KValue convention taken off
-   its inputs. Three KValues and a pointer want seven of the six integer
-   registers the SysV ABI has, so the last argument spills to the stack and the
-   callee reloads it; the arithmetic that follows is a clamp and two adds. The
-   emitter reaches this door through the `k_b_utf8_slice_fast` shim, which
+   its inputs. Three KValues fill the six integer registers the SysV ABI has
+   and the callee takes each apart; the arithmetic that follows is a clamp and
+   two adds. The emitter reaches this door through the `k_b_utf8_slice_fast` shim, which
    tests the three tags itself; `k_b_utf8_slice` below is the same call for
    anything the shim turns away. */
 /* A token of four to seven bytes comes back as the same permanent string the
@@ -428,11 +411,9 @@ uint64_t k_token_key[1 << K_TOKEN_BITS];
 KValue k_token_cache[1 << K_TOKEN_BITS];
 
 static __attribute__((noinline, cold, preserve_most)) KValue k_token_miss(const char* data, long long len,
-                                                                          const char* origin,
                                                                           uint64_t key, unsigned slot) {
     long long chars;
-    KValue bad = k_utf8_bad(data, len, origin, &chars);
-    if (bad.tag == K_ERR) return bad;
+    if (k_utf8_bad(data, len, &chars)) return k_none();
     if (k_token_key[slot] != 0) slot ^= 1;
     if (k_token_key[slot] == 0) {
         /* Its bytes count as permanent the moment the slot is filled, and so
@@ -468,7 +449,7 @@ static __attribute__((noinline, cold, preserve_most)) KValue k_token_miss(const 
 }
 
 /* The cached string for a token of four to seven bytes. */
-static inline KValue k_token_of(const char* data, long long len, const char* origin) {
+static inline KValue k_token_of(const char* data, long long len) {
     uint32_t a, b;
     memcpy(&a, data, 4);
     memcpy(&b, data + len - 4, 4);
@@ -476,11 +457,11 @@ static inline KValue k_token_of(const char* data, long long len, const char* ori
     unsigned slot = (unsigned)((key * 0x9E3779B97F4A7C15ull) >> (64 - K_TOKEN_BITS));
     if (k_token_key[slot] == key) return k_token_cache[slot];
     if (k_token_key[slot ^ 1] == key) return k_token_cache[slot ^ 1];
-    return k_token_miss(data, len, origin, key, slot);
+    return k_token_miss(data, len, key, slot);
 }
 
 KValue k_b_utf8_slice_raw(const unsigned char* bytes, long long blen,
-                          long long from, long long to, const char* origin) {
+                          long long from, long long to) {
     const char* data = (const char*)bytes;
     long long len = 0;
     if (k_span_in(from, to, blen)) {
@@ -491,26 +472,23 @@ KValue k_b_utf8_slice_raw(const unsigned char* bytes, long long blen,
        861,498 of them on runbench, and none of them is asked its length.
        Seeding each one cost 7,728,237 instructions there against 13,280,580
        the whole-string doors below save. */
-    if (len >= 4 && len <= 7) return k_token_of(data, len, origin);
-    KValue bad = k_utf8_bad_rare(data, len, origin, NULL);
-    if (bad.tag == K_ERR) return bad;
+    if (len >= 4 && len <= 7) return k_token_of(data, len);
+    if (k_utf8_bad_rare(data, len, NULL)) return k_none();
     return k_str_n(data, len);
 }
 
-KValue k_b_utf8_slice(KValue container, KValue fromv, KValue tov, const char* origin) {
+KValue k_b_utf8_slice(KValue container, KValue fromv, KValue tov) {
     if (container.tag == K_BYTES && fromv.tag == K_INT && tov.tag == K_INT) {
         KBytes* b = k_as_bytes(container);
-        return k_b_utf8_slice_raw(b->data, b->len, fromv.payload, tov.payload,
-                                  origin);
+        return k_b_utf8_slice_raw(b->data, b->len, fromv.payload, tov.payload);
     }
     KValue sliced = k_b_slice(container, fromv, tov);
-    return k_b_utf8(sliced, origin);
+    return k_b_utf8(sliced);
 }
 
-K_DOORCC KValue k_b_utf8(KValue lv, const char* origin) {
-    if (!k_not_failure(lv)) return lv;
+K_DOORCC KValue k_b_utf8(KValue lv) {
     if (lv.tag == K_BYTES) {
-        return k_utf8_finish(lv, origin);
+        return k_utf8_finish(lv);
     }
     if (lv.tag != K_LIST) k_die("utf8 takes a list of byte values");
     KList* l = k_as_list(lv);
@@ -519,16 +497,14 @@ K_DOORCC KValue k_b_utf8(KValue lv, const char* origin) {
     KStr* s = k_str_alloc(l->len);
     for (long long i = 0; i < l->len; i++) {
         KValue item = l->items[i];
-        if (!k_not_failure(item)) return item;
         if (item.tag != K_INT || item.payload < 0 || item.payload > 255) {
-            return k_err(k_str("utf8 takes byte values (0-255)"), origin);
+            return k_none();
         }
         s->data[i] = (char)item.payload;
     }
     s->data[l->len] = 0;
     long long chars;
-    KValue bad = k_utf8_bad(s->data, l->len, origin, &chars);
-    if (bad.tag == K_ERR) return bad;
+    if (k_utf8_bad(s->data, l->len, &chars)) return k_none();
     k_str_seed_count(s, chars);
     KValue v; v.tag = K_STR; v.payload = k_ptr(s); return v;
 }
@@ -536,8 +512,7 @@ K_DOORCC KValue k_b_utf8(KValue lv, const char* origin) {
 /* Reached only by a run carrying a byte with the high bit set: the ascii test
    and the byte counter both live in `k_utf8_bad` above, inlined at each call
    site. */
-static KValue k_utf8_bad_wide(const char* data, long long len, const char* origin,
-                              long long* chars) {
+static int k_utf8_bad_wide(const char* data, long long len, long long* chars) {
 #if defined(__aarch64__)
     /* keiser & lemire, "validating utf-8 in less than one instruction per
        byte" (2021): three nibble lookups classify every two-byte window,
@@ -631,9 +606,9 @@ static KValue k_utf8_bad_wide(const char* data, long long len, const char* origi
         conts += vaddvq_u8(vshrq_n_u8(cont, 7));
         prev = cur;
     }
-    if (vmaxvq_u8(error) != 0) return k_err(k_str("invalid utf-8"), origin);
+    if (vmaxvq_u8(error) != 0) return 1;
     if (chars) *chars = len - conts;
-    return k_none();
+    return 0;
 #elif defined(__x86_64__)
     /* the same keiser & lemire structure as the neon path, on sse:
        pshufb is the nibble lookup, alignr the shifted windows, subs_epu8
@@ -734,36 +709,26 @@ static KValue k_utf8_bad_wide(const char* data, long long len, const char* origi
         prev = cur;
     }
     if (_mm_movemask_epi8(_mm_cmpeq_epi8(error, _mm_setzero_si128())) != 0xFFFF)
-        return k_err(k_str("invalid utf-8"), origin);
+        return 1;
     long long conts = _mm_cvtsi128_si64(counted)
                     + _mm_cvtsi128_si64(_mm_unpackhi_epi64(counted, counted));
     if (chars) *chars = len - conts;
-    return k_none();
+    return 0;
 #else
-    return k_utf8_bad_scalar(data, len, origin, chars);
+    return k_utf8_bad_scalar(data, len, chars);
 #endif
-}
-
-static KValue k_utf8_check(char* data, long long len, const char* origin) {
-    long long chars;
-    KValue bad = k_utf8_bad(data, len, origin, &chars);
-    if (bad.tag == K_ERR) return bad;
-    KValue v = k_str_n(data, len);
-    k_str_seed_count(k_as_str(v), chars);
-    return v;
 }
 
 #define K_CHARS_UNKNOWN 0x7fffffffffffffffLL
 static KValue k_utf8_take(KBytes* b, long long chars);
 
-static KValue k_utf8_finish(KValue bv, const char* origin) {
+static KValue k_utf8_finish(KValue bv) {
     KBytes* b = k_as_bytes(bv);
     /* A short value shares its token with the fused door's, so a program that
        decodes a slice after asking whether it is none gets the same string. */
-    if (b->len >= 4 && b->len <= 7) return k_token_of((const char*)b->data, b->len, origin);
+    if (b->len >= 4 && b->len <= 7) return k_token_of((const char*)b->data, b->len);
     long long chars;
-    KValue bad = k_utf8_bad((const char*)b->data, b->len, origin, &chars);
-    if (bad.tag == K_ERR) return bad;
+    if (k_utf8_bad((const char*)b->data, b->len, &chars)) return k_none();
     return k_utf8_take(b, chars);
 }
 
@@ -773,7 +738,6 @@ static KValue k_utf8_finish(KValue bv, const char* origin) {
    The JSON encoder ends this way, and on runbench that check read every
    document it wrote, 17 MB over 90 encodes. */
 KValue k_b_built_text(KValue bv) {
-    if (!k_not_failure(bv)) return bv;
     if (bv.tag != K_BYTES) k_die("built_text takes bytes");
     return k_utf8_take(k_as_bytes(bv), K_CHARS_UNKNOWN);
 }
@@ -818,7 +782,6 @@ static KValue k_utf8_take(KBytes* b, long long chars) {
 }
 
 KValue k_b_chars(KValue sv) {
-    if (!k_not_failure(sv)) return sv;
     if (sv.tag != K_STR) k_die("chars takes a string");
     KStr* s = k_as_str(sv);
     long count = 0;
@@ -854,12 +817,13 @@ static long k_split_find(const char* d, long len, const char* sep, long seplen, 
     return -1;
 }
 
+KValue k_b_join(KValue lv, KValue sep);
 KValue k_b_split(KValue sv, KValue sepv) {
-    if (__builtin_expect(!k_not_failure(sv) || !k_not_failure(sepv), 0)) return k_failed2(sv, sepv);
     if (sv.tag != K_STR || sepv.tag != K_STR) k_die("split takes two strings");
     KStr* s = k_as_str(sv);
     KStr* sep = k_as_str(sepv);
-    if (sep->len <= 0) k_die("split needs a separator");
+    /* an empty separator is between every two characters */
+    if (sep->len <= 0) return k_b_chars(sv);
     long count = 1;
     for (long i = 0; ; ) {
         long at = k_split_find(s->data, s->len, sep->data, sep->len, i);
@@ -946,14 +910,13 @@ static long long k_replace_into(const char* s, long long n, const char* from, lo
    occurrences are counted, the answer is allocated once at its length, and
    the bytes are copied. A text that holds no occurrence is handed back as
    it came, as `split` hands back its one piece. An empty text to find
-   occurs everywhere, so it answers an err born at the call. */
-KValue k_b_replace(KValue sv, KValue fromv, KValue tov, const char* origin) {
-    if (__builtin_expect(!k_not_failure(sv) || !k_not_failure(fromv) || !k_not_failure(tov), 0)) return k_failed3(sv, fromv, tov);
+   goes between every two characters, where `split` cuts on one. */
+KValue k_b_replace(KValue sv, KValue fromv, KValue tov) {
     if (sv.tag != K_STR || fromv.tag != K_STR || tov.tag != K_STR) k_die("replace takes three strings");
     KStr* s = k_as_str(sv);
     KStr* from = k_as_str(fromv);
     KStr* to = k_as_str(tov);
-    if (from->len <= 0) return k_err(k_str("replace needs something to find"), origin);
+    if (from->len <= 0) return k_b_join(k_b_chars(sv), tov);
     if (K_COUNTING) k_stat_replace++;
     long long count = k_replace_count(s->data, s->len, from->data, from->len);
     if (count == 0) return sv;
@@ -964,7 +927,6 @@ KValue k_b_replace(KValue sv, KValue fromv, KValue tov, const char* origin) {
 }
 
 KValue k_b_is_desc(KValue v) {
-    if (!k_not_failure(v)) return v;
     return k_bool(v.tag == K_DESC);
 }
 
@@ -1141,7 +1103,6 @@ __attribute__((always_inline)) KValue k_b_at_str(KStr* s, long long want) {
 }
 
 KValue k_b_at(KValue container, KValue index) {
-    if (__builtin_expect(!k_not_failure(container) || !k_not_failure(index), 0)) return k_failed2(container, index);
     /* The STR arm is asked first, ahead of the LIST test, because a string
        index was the one this runtime met most: 690,000 calls on runbench,
        all from tally_4. Those sites have sets that prove a string and an
@@ -1221,10 +1182,6 @@ __attribute__((noinline, cold)) static KValue k_push_onto_bytes(KValue lv, KValu
 }
 
 static KValue k_b_push_into_proven(KValue lv, KValue item, int mutate, int proven) {
-    /* An err item is infectious like any argument: pushing one answers it.
-       Only the list was asked until 2026-09-28, so the compiled engines stored
-       the err as an element where the interpreter handed it on. */
-    if (__builtin_expect(!k_not_failure(lv) || !k_not_failure(item), 0)) return k_failed2(lv, item);
     if (__builtin_expect(lv.tag != K_LIST, 0)) return k_push_onto_bytes(lv, item);
     KList* l = k_as_list(lv);
     if (mutate && !proven && !k_born_this_beat(l)) mutate = 0;
@@ -1347,7 +1304,6 @@ KValue k_b_push(KValue lv, KValue item) { return k_b_push_into(lv, item, 0); }
    everything else, so all nine cost goldens are byte-identical across this
    change. They cost nothing when nobody is counting. */
 KValue k_b_push_mut(KValue lv, KValue item) {
-    if (__builtin_expect(!k_not_failure(lv) || !k_not_failure(item), 0)) return k_failed2(lv, item);
     if (lv.tag != K_LIST) k_die_push_takes(lv);
     KList* l = k_as_list(lv);
     item = k_big_kept(item, l);
@@ -1376,7 +1332,6 @@ KValue k_b_push_mut(KValue lv, KValue item) {
    proves `concat acc acc`, so the second list is not the one being grown. A
    first argument that is bytes keeps the copying concat. */
 KValue k_b_concat_mut(KValue av, KValue bv) {
-    if (__builtin_expect(!k_not_failure(av) || !k_not_failure(bv), 0)) return k_failed2(av, bv);
     if (av.tag != K_LIST) return k_b_concat(av, bv);
     long long blen = k_seq_len(bv);
     if (bv.tag == K_LIST) {
@@ -1592,7 +1547,6 @@ static long k_str_seek(KStr* s, long long from) {
 }
 
 KValue k_b_length(KValue v) {
-    if (!k_not_failure(v)) return v;
     if (v.tag == K_LIST) return k_int(k_as_list(v)->len);
     if (v.tag == K_BYTES) return k_int(k_as_bytes(v)->len);
     if (v.tag == K_MAP) {
@@ -1745,12 +1699,6 @@ static long long k_find2_floor(KValue v) {
 }
 
 KValue k_b_find2(KValue cs, KValue from, KValue a, KValue b) {
-    if (!k_not_failure(cs)) { if (K_COUNTING) k_stat_find2_calls++; return cs; }
-    if (!k_not_failure(from)) { if (K_COUNTING) k_stat_find2_calls++; return from; }
-    if (!k_not_failure(a) || !k_not_failure(b)) {
-        if (K_COUNTING) k_stat_find2_calls++;
-        return k_both_or_either(a, b);
-    }
     /* The fast shim sends here every call whose tags are not bytes and
        three small ints, so these tests cost nothing on the scanning path. */
     if (cs.tag != K_BYTES || !k_find2_int(from) || !k_find2_int(a) || !k_find2_int(b)) {
@@ -1877,7 +1825,7 @@ __attribute__((noinline)) long long k_number_span_scan(const unsigned char* d,
    inputs: a pointer, a length and a position, and the answer as a plain
    integer. The emitter reaches it through the `k_b_number_span_fast` twin,
    which tests the two tags inline, so a call whose bytes and position are
-   what they say skips the failure and tag ladder below; on the run program
+   what they say skips the tag ladder below; on the run program
    that is 417,483 calls. `k_b_number_span` is the same scan for anything the
    twin turns away. The counter is here so both doors count a call once. */
 /* The release build's hot unit holds a copy of this as an inline
@@ -1909,10 +1857,6 @@ __attribute__((always_inline)) long long k_b_number_span_raw(const unsigned char
 }
 
 KValue k_b_number_span(KValue cs, KValue fromv) {
-    if (__builtin_expect(!k_not_failure(cs) || !k_not_failure(fromv), 0)) {
-        if (K_COUNTING) k_stat_number_spans++;
-        return k_failed2(cs, fromv);
-    }
     if (cs.tag != K_BYTES || !K_IS_INT(fromv)) k_die("number_span takes bytes and a position");
     if (fromv.tag == K_BIG) {
         if (K_COUNTING) k_stat_number_spans++;
@@ -1957,7 +1901,6 @@ static inline __attribute__((always_inline)) KValue k_b_append_range(KValue acc,
    local rather than three times, because a store through `unsigned char*`
    aliases every field of the header it is stored into. */
 static KValue k_b_append_into(KValue acc, KValue x, int mutate) {
-    if (__builtin_expect(!k_not_failure(acc) || !k_not_failure(x), 0)) return k_failed2(acc, x);
     if (acc.tag != K_BYTES) k_die("append takes bytes and a string, bytes, or byte");
     KBytes* a = k_as_bytes(acc);
     if (x.tag == K_INT) {
@@ -2063,7 +2006,7 @@ static __attribute__((noinline)) KValue k_b_append_fit(KValue acc, KBytes* a, co
 
 /* The growth, out of line, so the fast path stops paying for it.
 
-   One function used to hold both. The fast path — two failure tests, a tag
+   One function used to hold both. The fast path — a tag
    dispatch, a capacity comparison and a store — needs two registers; the
    growth needs eight, because it decides which allocator the new buffer comes
    from, copies twice and frees the old header. So every append pushed six
@@ -2256,11 +2199,6 @@ __attribute__((noinline, cold)) KValue k_b_append_word_slow(KValue acc, const ch
    standard library's own ranges, which come from a scan of the same bytes. */
 KValue k_b_append_slice(KValue acc, KValue cs, KValue fromv, KValue tov,
                         long long mutate) {
-    if (__builtin_expect(!k_not_failure(acc) || !k_not_failure(cs) || !k_not_failure(fromv)
-                         || !k_not_failure(tov), 0)) {
-        KValue xs[4] = {acc, cs, fromv, tov};
-        return k_failed_of(4, xs);
-    }
     if (cs.tag != K_BYTES || fromv.tag != K_INT || tov.tag != K_INT) {
         return k_b_append_into(acc, k_b_slice(cs, fromv, tov), (int)mutate);
     }
@@ -2287,7 +2225,6 @@ KValue k_b_append_slice(KValue acc, KValue cs, KValue fromv, KValue tov,
    value takes the road it always took, through k_render, so the two
    spellings cannot disagree on a byte. */
 K_DOORCC KValue k_b_append_rendered(KValue acc, KValue v, long long mutate) {
-    if (!k_not_failure(acc)) return acc;
     if (v.tag != K_INT && v.tag != K_FLOAT) {
         return k_b_append_into(acc, k_render(v, 0), (int)mutate);
     }
@@ -2405,13 +2342,6 @@ __attribute__((always_inline)) long long k_b_find2_below_raw(const unsigned char
 }
 
 KValue k_b_find2_below(KValue cs, KValue from, KValue a, KValue b, KValue lim) {
-    if (!k_not_failure(cs)) { if (K_COUNTING) k_stat_find2_calls++; return cs; }
-    if (!k_not_failure(from)) { if (K_COUNTING) k_stat_find2_calls++; return from; }
-    if (!k_not_failure(a) || !k_not_failure(b)) {
-        if (K_COUNTING) k_stat_find2_calls++;
-        return k_both_or_either(a, b);
-    }
-    if (!k_not_failure(lim)) { if (K_COUNTING) k_stat_find2_calls++; return lim; }
     if (cs.tag != K_BYTES || !k_find2_int(from) || !k_find2_int(a) || !k_find2_int(b)
         || !k_find2_int(lim)) {
         if (K_COUNTING) k_stat_find2_calls++;
@@ -2492,7 +2422,6 @@ static void k_slice_skip(KStr* s, long* at, long long* seen, long long next) {
    into each of them: every binary grew 7,216 bytes for fallbacks that run
    only on a bad range. */
 __attribute__((noinline)) KValue k_b_slice(KValue container, KValue fromv, KValue tov) {
-    if (__builtin_expect(!k_not_failure(container) || !k_not_failure(fromv) || !k_not_failure(tov), 0)) return k_failed3(container, fromv, tov);
     if (!K_IS_INT(fromv) || !K_IS_INT(tov)) k_die("slice takes 1-based inclusive positions");
     /* A bound past a word reads as zero, which no slice starts or ends at,
        as the interpreter reads one that is no position at all. */
@@ -2638,7 +2567,6 @@ static __attribute__((noinline, cold)) KValue k_join_wrapped(KList* l, KStr* ss,
             l->items[i] = k_force(l->items[i]);
             k_note_if_carried(l->items[i]);
         }
-        if (!k_not_failure(l->items[i])) return l->items[i];
         if (k_sub_base(l->items[i]).tag != K_STR) k_die("join takes a list of strings");
     }
     long total = 0;
@@ -2667,7 +2595,6 @@ static __attribute__((noinline, cold)) KValue k_join_wrapped(KList* l, KStr* ss,
 }
 
 KValue k_b_join(KValue lv, KValue sep) {
-    if (__builtin_expect(!k_not_failure(lv) || !k_not_failure(sep), 0)) return k_failed2(lv, sep);
     if (lv.tag != K_LIST || sep.tag != K_STR) k_die("join takes a list of strings and a separator");
     KList* l = k_as_list(lv);
     KStr* ss = k_as_str(sep);
@@ -2685,7 +2612,6 @@ KValue k_b_join(KValue lv, KValue sep) {
             l->items[i] = k_force(l->items[i]);
             k_note_if_carried(l->items[i]);
         }
-        if (!k_not_failure(l->items[i])) return l->items[i];
         if (l->items[i].tag != K_STR) return k_join_wrapped(l, ss, i);
         total += k_as_str(l->items[i])->len;
     }
@@ -2735,7 +2661,6 @@ KValue k_b_join(KValue lv, KValue sep) {
 }
 
 KValue k_b_map(KValue lv, KValue f) {
-    if (__builtin_expect(!k_not_failure(lv) || !k_not_failure(f), 0)) return k_failed2(lv, f);
     if (lv.tag != K_LIST) k_die("map takes a list");
     KList* l = k_as_list(lv);
     KValue* items = k_alloc(sizeof(KValue) * (l->len ? l->len : 1));
@@ -2744,7 +2669,6 @@ KValue k_b_map(KValue lv, KValue f) {
 }
 
 KValue k_b_filter(KValue lv, KValue f) {
-    if (__builtin_expect(!k_not_failure(lv) || !k_not_failure(f), 0)) return k_failed2(lv, f);
     if (lv.tag != K_LIST) k_die("filter takes a list");
     KList* l = k_as_list(lv);
     KValue* items = k_alloc(sizeof(KValue) * (l->len ? l->len : 1));
@@ -2762,7 +2686,6 @@ static int k_sort_cmp(const void* pa, const void* pb) {
 }
 
 KValue k_b_sort(KValue lv) {
-    if (!k_not_failure(lv)) return lv;
     if (lv.tag != K_LIST) k_die("sort takes a list");
     KList* l = k_as_list(lv);
     KValue* items = k_alloc(sizeof(KValue) * (l->len ? l->len : 1));
@@ -2772,20 +2695,16 @@ KValue k_b_sort(KValue lv) {
 }
 
 KValue k_b_sum(KValue lv) {
-    if (!k_not_failure(lv)) return lv;
     if (lv.tag != K_LIST) k_die("sum takes a list");
     KList* l = k_as_list(lv);
     long long total = 0;
     for (long long i = 0; i < l->len; i++) {
-        if (!k_not_failure(l->items[i])) return l->items[i];
         if (!K_IS_INT(l->items[i])) k_die("sum takes a list of int");
         long long r;
         if (l->items[i].tag == K_BIG || __builtin_add_overflow(total, l->items[i].payload, &r)) {
-            /* past a word: the rest of the sum is a bignum's, and a failure
-               later in the list still answers in place of it */
+            /* past a word: the rest of the sum is a bignum's */
             KValue big = k_int(total);
             for (long long j = i; j < l->len; j++) {
-                if (!k_not_failure(l->items[j])) return l->items[j];
                 if (!K_IS_INT(l->items[j])) k_die("sum takes a list of int");
                 big = k_int_add(big, l->items[j]);
             }
@@ -2797,7 +2716,6 @@ KValue k_b_sum(KValue lv) {
 }
 
 KValue k_b_char_code(KValue cv) {
-    if (!k_not_failure(cv)) return cv;
     if (cv.tag != K_STR) k_die("char_code takes a one-character string");
     KStr* s = k_as_str(cv);
     unsigned char b0 = (unsigned char)s->data[0];
@@ -2811,12 +2729,11 @@ KValue k_b_char_code(KValue cv) {
     return k_int(cp);
 }
 
-KValue k_b_from_code(KValue nv, const char* origin) {
-    if (!k_not_failure(nv)) return nv;
+KValue k_b_from_code(KValue nv) {
     if (!K_IS_INT(nv)) k_die("from_code takes an int");
     long long cp = nv.tag == K_INT ? nv.payload : -1;
     if (cp < 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) {
-        return k_err(k_str("not a unicode scalar value"), origin);
+        return k_none();
     }
     char data[4];
     long w;

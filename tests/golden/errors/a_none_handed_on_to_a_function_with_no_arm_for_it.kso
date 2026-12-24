@@ -1,0 +1,15 @@
+# `told` only hands its argument on, and `shown` prints it. Neither has an arm
+# for a none, so the call that brings one is refused.
+fn shown x
+  print "{x}"
+
+fn told x
+  shown x
+
+fn found 0
+  none
+
+fn found n
+  n
+
+pub play = told (found 0)

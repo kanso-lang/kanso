@@ -20,437 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-11-27 — a job's install does not read Microsoft's archive
-
-A hosted runner lists Microsoft's package archive among its apt sources,
-for tools the image ships. On 2026-11-27 that archive answered 403 to the
-runners, `apt-get update` exited 100 because a source it reads was no
-longer signed, and the cost-goldens job never installed clang 19. Every
-gate after it then refused to compare, measured on clang 18 against rows
-taken on 19. Two runs of kanso#2517 failed the same way, and nothing in
-that change touches the install.
-
-No job here installs anything from Microsoft's archive: clang, lld,
-wasi-libc, valgrind and jq all come from Ubuntu's. `scripts/apt_ready.sh`,
-which every install already runs first, now removes any source file that
-names packages.microsoft.com. `tests/apt_reads_a_mirror_that_resolves.rs`
-gains `microsofts_archive_is_not_read`, which gives the script a sources
-directory holding the runner's `microsoft-prod.list` line and an Ubuntu
-source and checks that only the Ubuntu one is left. With the removal taken
-out of the script it fails, listing both files.
-
-## 2026-11-30 — an import's twin holds no claim on the module's name
-
-senro's README lists `note/where db field value` among the reads a model
-module answers, and its model derivation writes that finder. In shirabe it
-was refused: "`where` is private to module `track`" (kanso#2522).
-
-A module whose imports export a name gets a bare twin of each export, so a
-bare call inside it dispatches over them. When the module also declares
-the name, the twins share its overload space, and the qualified spelling
-belongs to the module's own declaration (the 2026-08-29 ruling). When the
-module declares no such name, `qualify` gave the twin the qualified
-spelling instead, marked private. On the load a derivation reads, before
-it has written anything, a caller's `note/where` then read as private
-rather than as missing, and the check refused it. `qualify` now treats a
-name that only a twin carries the way it treats a mixed one. The twin goes
-to the bare space, and the qualified spelling is left for a declaration of
-the module's, which here is the derived one.
-
-A twin survives into `qualify` only for some names. In the reduced case it
-survives when two of the module's imports export the name; with one import,
-the module holds no twin and nothing is refused. senro's `comment`, in a
-copy of `spec/db/finders` that imports `models`, held twins of `all`,
-`found`, `shown`, `tables` and `where`, and not of `find`. What selects
-that set there is not isolated yet.
-
-`tests/golden/derive/a_derivation_writes_a_name_two_imports_export`
-is the reduced case: a module importing two libraries that both export
-`where`, a derivation that writes the module's own `where`, and a second
-module that calls it. Without the change it is refused with the same
-error on both engines. With it, both print the derived arm's answer.
-
-CI moved eight rows, all on the front end, where `qualify` now builds the
-set of twin-only names for every module it qualifies. compile_instructions
-went 22,843,810 -> 22,864,036, entry_instructions 120,155,062 ->
-120,394,535, library_instructions 64,189,756 -> 64,308,459, and
-browser_compile_instructions 412,896,154 -> 413,010,153. Beside them,
-interp_allocs went 1,067,977 -> 1,067,991, interp_peak_bytes 1,501,749 ->
-1,501,765 and browser_compile_peak_bytes 984,870 -> 984,883, and
-interp_instructions fell 741,118,066 -> 741,117,683. The fix makes the
-2026-08-29 ruling hold for a name only an import carries, so the floor is
-lowered by what these cost.
-
-## 2026-12-08 — a connection out waits 30 seconds on its peer, then gives up
-
-On 2026-12-06 at 21:35 UTC shirabe.xyz stopped answering for 31 hours.
-Caddy stayed up, the app answered nothing, `/senro.js` included, and the
-process used 8.5 minutes of CPU over four days, so it was waiting rather
-than spinning. The request that stopped it has no line in the log, because
-the server writes a request's line as it answers.
-
-In the native runtime a connection out was blocking with no time limit:
-`k_dial` called `connect` on a blocking socket, `k_secure` ran `SSL_connect`
-on it, and a read through TLS called `SSL_read`. A read with nothing arrived
-already yields its fiber (#2208), but the TLS handshake blocks, and so does
-an `SSL_read` that has part of a record. senro runs a server's requests and
-its jobs on one thread, so a peer that stopped mid-answer held every caller.
-shirabe asks Cloudflare (Turnstile) and Gmail (SMTP) over TLS from inside
-requests and jobs. Which one stalled on 2026-12-06 can't be read after the
-fact.
-
-Each connection out now waits on its peer for `KANSO_NET_WAIT` seconds, 30
-without it. The connect is non-blocking with a `poll` for the wait. Once
-connected, the socket gets the wait as `SO_RCVTIMEO` and `SO_SNDTIMEO`, so
-a blocking handshake, read or write past it fails. The interpreter does the
-same with `connect_timeout` and the stream's read and write timeouts. A
-read that waited out says "no answer within N seconds" on both engines.
-
-`tests/a_program_dials_out.rs` dials a server that accepts and never speaks,
-and asks for TLS on the connection, with the wait at one second. Both
-engines refuse it, "cannot secure the connection to 127.0.0.1", within two
-seconds. Without the change the native program was still waiting when the
-test killed it at 15 seconds. A plain read from a silent peer is left as it
-was: its fiber yields and waits, and the rest of the program runs. Opened as
-kanso#2528; Postgres statement timeouts on senro's pool, for a query waiting
-on a lock, follow there.
-
-CI moved the rows the runtime's new code reaches. Every benchmark binary
-gained 1,040 bytes of text, so the text row, summed over the benchmarks,
-went 6,014,985 -> 6,029,545. Compiling the new code cost
-codegen_instructions_dev 85,822,279 -> 85,846,519 and
-codegen_instructions_release 319,811,536 -> 319,814,931. compile_instructions
-went 22,864,036 -> 22,864,394 and emit_instructions 5,636,195 -> 5,636,330.
-The work rows shifted by layout, a few hundred instructions either way:
-work_encodebench rose 2,335,190,635 -> 2,335,190,768, work_livebench
-938,505,524 -> 938,505,741 and work_oneshot 9,829,937 -> 9,831,085. The
-other twelve fell, among them work_runbench 1,059,683,061 -> 1,059,683,047
-and work_runbench_dev 3,057,096,249 -> 3,057,096,190. Three more rows fell
-by layout: browser_run_instructions 100,428,858 -> 100,331,351,
-entry_instructions 120,394,535 -> 120,393,907 and library_instructions
-64,308,459 -> 64,308,351. The sum fell by about 0.00001, and the floor is
-lowered by that cost, under the rule for a change that makes the language
-work.
-
-## 2026-12-08 — a string builder's storage is freed with its header
-
-shirabe's server grew in a straight line with traffic, about 450 bytes for
-each request that wrote a session cookie (#2526). A server built on
-`std/net/http` alone and nothing else showed the same: 208 bytes a request
-for a plain page and 880 for one that hexed an HMAC. Under valgrind the
-blocks that grew were all string builders: the storage
-`k_b_str_builder` mallocs when a join makes a builder. Joining a fold's
-accumulator does that, and `sha256/hex` joins eight times a call.
-
-A builder's storage is malloc'd so a rewind cannot reach it, and nothing
-freed it, in a server or anywhere else. A loop of 1,000 laps that folds a
-string in each lap read `bytes_malloc=1001` and `bytes_freed=0`. A list's
-escaped buffer has the same arrangement and an owner: `k_permreg_add`
-registers it with the beat whose rewind reclaims the list's header, and
-that rewind frees it. A builder now registers in the same registry. The
-entry names the header, marked by its low bit, and the rewind frees the
-storage while the header still holds a positive cap. A copy of a builder
-already never shares its storage, because the copy strips the cap and
-takes the characters.
-
-The one place that copies a builder's header and keeps the storage is
-`k_carry_stage_kept`, which moves a carried builder's header off the arena
-before a lap's rewind. The arena header's registration then freed storage
-the promoted header still wrote into, and the micro golden
-`a_builder_seeded_with_a_value_not_a_string` printed bytes from freed
-memory. The arena header now gives up its cap when it is promoted, so the
-promoted header keeps the storage as it did before.
-
-`k_concat_arr_mut` counted a regrow's malloc and not its free. It counts
-both now.
-
-The new mem golden `a_string_joined_in_a_lap_is_freed_with_the_lap` folds a
-string in each of 200 laps and pins `bytes_malloc=200` and
-`bytes_freed=200`. With the registration removed it reads
-`bytes_freed=0`. Fourteen other mem goldens and four cost goldens move
-only in `bytes_freed`, upward: basket 13 -> 28, digest 0 -> 10, run
-7,783 -> 7,856 and scan 0 -> 6. The std-only server now holds its
-resident size across 12,000 requests on either route, and the ASan sweep
-is clean on all 165 programs it runs.
-
-CI's rows, which read the same on the Intel and AMD runners the branch ran
-on. Freeing
-costs instructions where storage is now released: work_digestbench
-2,957,816 -> 2,960,355, work_scanbench 116,912 -> 118,572, work_basket
-18,145,315 -> 18,145,389, work_encodebench 2,335,190,768 -> 2,335,191,142,
-work_livebench 938,505,741 -> 938,506,626 and work_runbench_dev
-3,057,096,190 -> 3,057,245,407. work_runbench fell 1,059,683,047 ->
-1,059,664,945, and the other rows moved by ten instructions or less. Each
-benchmark binary gained 96 bytes of text, so the text row, summed over the
-benchmarks, went 6,029,545 -> 6,030,889. Compiling the new code cost
-codegen_instructions_dev 85,846,519 -> 85,859,815 and
-codegen_instructions_release 319,814,931 -> 319,815,470, and
-browser_run_instructions went 100,331,351 -> 100,331,377. The sum fell by
-about 0.000005, and the floor is lowered by that cost under the rule for a
-change that makes the language work: a value nothing can reach is
-reclaimed. The objective could not see the leak itself, because no memory
-term counts a string builder's storage; that is #2532.
-
-## 2026-12-08 — a string builder's storage counts as held memory
-
-`held_peak_bytes` counts storage only `free` releases: a byte builder's
-buffer, a map's sorted view, a cell. A string builder's storage is the
-same kind and wasn't counted, so `run_peak_bytes`, which adds the arena,
-held and permanent peaks, couldn't see it. The leak #2530 fixed was
-invisible to the objective for that reason, and a regression that brought
-it back would have been too (#2532). The storage now counts when
-`k_b_str_builder` mallocs it, when `k_concat_arr_mut` grows it, and when a
-rewind frees it.
-
-`a_string_joined_in_a_lap_is_freed_with_the_lap` now pins
-`held_peak_bytes=41`, one builder's storage at a time, where the leak would
-have held 200 of them. The rows that move are all `held_peak_bytes`, in
-four cost goldens and twenty-two mem goldens: `basket_held_peak_bytes`
-64,016 -> 121,408, `digest_held_peak_bytes` 0 -> 449,
-`scan_held_peak_bytes` 0 -> 246,
-`a_builder_handed_on_is_still_a_builder_held_peak_bytes` 0 -> 109,
-`a_class_asks_by_the_byte_held_peak_bytes` 2,788 -> 3,177,
-`a_digest_holds_every_block_it_walked_held_peak_bytes` 0 -> 449,
-`a_fold_that_joins_onto_its_accumulator_grows_one_string_held_peak_bytes` 0
--> 34,846, `a_join_below_a_guard_is_still_a_builder_held_peak_bytes` 0 ->
-109, `a_join_handed_on_as_an_argument_is_still_a_builder_held_peak_bytes` 0
--> 109, `a_long_chain_in_a_fiber_reclaims_as_it_goes_held_peak_bytes` 0 ->
-200, `a_name_at_two_counts_keeps_its_builder_held_peak_bytes` 0 -> 107,
-`a_node_repaired_by_an_inner_pop_outlives_the_outer_stage_held_peak_bytes`
-0 -> 163, `a_record_field_joined_in_place_held_peak_bytes` 0 -> 4,203,
-`a_repaired_node_below_a_loop_that_copies_nothing_held_peak_bytes` 0 -> 41,
-`a_repaired_node_below_a_loop_that_returns_a_number_held_peak_bytes` 0 ->
-41, `a_scan_keeps_its_place_in_the_text_held_peak_bytes` 346 -> 715,
-`a_scan_that_finds_nothing_keeps_nothing_held_peak_bytes` 302 -> 671,
-`a_split_into_words_asks_each_letter_for_nothing_held_peak_bytes` 3,682 ->
-4,021, `a_split_stops_where_the_separator_does_held_peak_bytes` 562 -> 685,
-`a_string_joined_in_a_lap_is_freed_with_the_lap_held_peak_bytes` 0 -> 41,
-`a_string_that_grows_each_pass_reuses_its_block_held_peak_bytes` 0 ->
-2,097,193,
-`an_interpolated_state_string_is_not_kept_under_the_mark_held_peak_bytes` 0
--> 2,097,193, `append_of_a_slice_boxes_nothing_held_peak_bytes` 0 -> 545,
-`builder_counts_once_held_peak_bytes` 184 -> 11,655,
-`string_builder_shape_held_peak_bytes` 0 -> 4,199, and
-`run_held_peak_bytes` 248,688 -> 384,382. Nothing the programs do
-changed. The rows now read storage they always held, so the
-`run_peak_bytes` baseline is scaled by the new reading over the old,
-296,571,416,079 -> 301,665,915,214, as the baselines were scaled when
-cells joined held memory (kanso#2412). The index and the floor stay where
-they were.
-
-## 2026-12-08 — a group whose arms take several counts is one native value
-
-A shirabe build failed twice with `models/applied cannot be used as a
-function value`. The message named the right group: senro's `applied`
-folds the migrations with two arguments, and a public `applied` with
-three runs them. The native backend handed a group out as a value only
-when all its arms took one count, so it refused `applied`, while the
-interpreter called it with whichever count the call brought. senro's fold
-was never reached until shirabe's new code reached it, which is why the
-error seemed to point at innocent code (#2525).
-
-A group value is now one `KFnref` per count, chained from the smallest
-through a new `next` field. `k_call0` to `k_call4` and the wide call walk
-to the descriptor for the count they bring. The first one answers on every
-call to a group of one count, so that path does the same single compare it
-did before. A count that no arm takes dies as before: no overload of the
-group matches. A partial over such a group is still refused at build time,
-with the message that says so.
-
-`tests/golden/micro/a_group_of_two_counts_is_one_value` passes a group of
-two and three arguments to `twice` and `thrice`, and prints `8 12` on both
-engines. Before, native refused the build. `tests/golden/runtime/
-a_group_value_called_with_a_count_no_arm_takes` calls it with one, and both
-engines refuse with the same message. No allocation counter moved.
-
-CI's rows. A group-value call now walks to the descriptor for its count,
-and the run programs call group values often: work_runbench went
-1,059,664,945 -> 1,059,762,662 and work_runbench_dev 3,057,245,407 ->
-3,057,342,207, about 0.009% each. Each benchmark binary gained 624 bytes
-of text, so the summed text row went 6,030,889 -> 6,039,625. Compiling it
-cost codegen_instructions_dev 85,859,815 -> 85,864,263 and
-codegen_instructions_release 319,815,470 -> 319,821,656, and
-browser_run_instructions went 100,331,377 -> 100,333,681. encodebench,
-oneshot and livebench fell by a few hundred instructions, as did
-emit_instructions and browser_compile_instructions. The sum fell by about
-0.0002, and the floor is lowered by that cost under the rule for a change
-that makes the language work: native now runs programs the interpreter
-runs.
-
-## 2026-12-08 — a module built for the browser comes with its runtime
-
-An app's browser module runs on kanso's runtime built for wasm32. That
-runtime came only from `scripts/build_runtime_wasm.sh` in a kanso checkout,
-and senro's `browser/build.sh` took its path as an argument, so an app made
-with `senro new` could not build a module at all (#2533). It was also
-possible for an app's `runtime.wasm` to come from another kanso than its
-`app.wasm`.
-
-`build.rs` now runs that script when the compiler is built and embeds the
-runtime, as it already embeds the dev tier's runtime object. `kanso build
-<file> --wasm` writes it as `runtime.wasm` beside the module, so the two
-always come from one compiler. A compiler built on a machine without a WASI
-sysroot, wasi-libc and `wasm-ld` carries none. It says so in a note and
-still writes the module. A module named `runtime` is refused, because its
-runtime would overwrite it.
-
-`tests/build_wasm.rs` now expects the second line, checks that the runtime
-written is byte for byte the script's, and runs the module linked against
-it. With the write removed, the test fails on the missing line. A second
-test builds `runtime.kso` and asserts the refusal's whole stderr and exit
-2; with the refusal removed it exits 0. The driver corpus does not read
-Rust tests, so the refusal is listed in `unpinned_diagnostics.txt` with
-where its pin lives, and the IO error on writing the runtime is listed
-beside the other host IO errors. The compiler grows by the runtime, 325,760
-bytes as clang 18 builds it here, and building it adds about seven seconds
-to a cargo build that changes the runtime.
-
-## 2026-12-08 — reason phrases are arms again
-
-kanso#2520. On 2026-11-26 the 26 reason phrases in `lib/net/http` became one
-map, `reasons`, because two more arms of `reason_of` had moved the compile
-rows: compile_instructions by 314 and entry and library by 120 each, all by
-layout, since neither corpus imports `std/net/http`. The map was a constant
-built on its first read, so every program that answered a request paid for
-building it. senro's `bench/pages` rose by 36,653 instructions on each server
-row under the commit that made it.
-
-The phrases are arms again, with a last arm answering the empty phrase.
-`tests/golden/mem/a_reason_phrase_builds_no_table` answers one request with
-201 and pins its counters. Recorded with the map, then run with the arms, it
-moved: perm_allocs 30 to 4, allocs 7 to 5, alloc_bytes 1,216 to 336,
-evac_bytes 960 to 80. A layout move in rows that do not import the module
-is a smaller cost than a table every server builds.
-
-CI read the arms as cheaper for the front end too, all three rows falling:
-compile_instructions 22,864,394 -> 22,864,194, entry_instructions
-120,393,907 -> 120,393,793 and library_instructions 64,308,351 ->
-64,308,237. The map's 26 entries were checked as a constant on every compile
-of the library, where an arm with a literal pattern costs less.
-
-## 2026-12-14 — the runner image moved to glibc 2.39-0ubuntu8.13
-
-The cost-goldens job on kanso#2554 refused every glibc-keyed gate, and the
-nightly ratchet has noted the same rows unproven since 2026-12-08: the rows
-were measured on glibc
-2.39-0ubuntu8.12 and the runner now carries 8.13, with clang 19.1.1 and
-rustc 1.98.1 unchanged. kanso#2555 changes nothing but the record, so its
-CI sitting is main's tree on the new image.
-
-CI measured every row on 8.13, and two sittings agree to the instruction
-(kanso#2555's, and kanso#2554's for the rows that branch does not move).
-Three work rows rose: `work_pendbench` 153,944,188 -> 153,944,277,
-`work_runbench` 1,059,762,662 -> 1,059,762,738 and `work_runbench_dev`
-3,057,342,207 -> 3,057,342,283. The nightly ratchet's sittings since 2026-12-10 read the same
-three. Both codegen rows fell: `codegen_instructions_dev` 85,864,263 ->
-85,860,167 and `codegen_instructions_release` 319,821,656 -> 319,821,640.
-The compile, entry, library, start-up, interpreter, interpreter-memory and
-emit rows read exactly their goldens. The rows are copied from the job log,
-the ten measured-on lines name 8.13, and the welfare floor is re-based by the
-small rise the codegen rows give, as a measurement of outside state (#2017).
-
-## 2026-12-14 — a parameter's call reaches no function of the same name
-
-kanso#2553. The effect check follows a description into the parameter it is
-handed, and to do that it looks a call's head up among the program's function
-groups. It looked up a name the declaration binds as well. In a module check
-the importer's own functions sit in that table under bare names, so a call
-to an imported module's parameter could find one of them. senro's `mail`
-imports `web` and declares `fn reply c had`. A parameter `reply` in `web`
-that was handed a description made `kanso check mail` refuse mail's `reply`
-for holding an effect it never receives.
-
-A call whose head the declaration binds is now left alone, as a call to any
-other local already was when no function shared its name. The check
-under-refuses there, which is the policy the second reading states for a
-name bound twice. `tests/a_parameter_is_not_the_importers_function.rs` runs a
-three-file program, where `lib/run f` calls `f (effect 1)` and app declares
-`fn f n`, on both engines and expects `2`. Before the change both engines
-refused it with "`n` holds an effect — `lib/run` hands `f` one".
-
-The check now does less work. CI, on glibc 8.13: `compile_instructions`
-22,864,194 -> 22,863,091, `entry_instructions` 120,393,793 -> 120,387,295,
-`library_instructions` 64,308,237 -> 64,305,216, and
-`browser_compile_instructions` 413,004,985 -> 413,003,609. A call whose
-head is a parameter or a local now returns before the group table is asked.
-
-## 2026-12-15 — the nightly ratchet has been red since October, on two gates
-
-The nightly ratchet last passed on 2026-09-30, 74 runs ago. The entry for
-2026-12-14 said it had failed since 2026-12-09 because of the glibc move. That
-was wrong twice: the 8.13 rows were only a note ("UNPROVEN THIS RUN"), which
-never fails the run, and the run had been failing for two months before. Its
-baseline pass finds gates red before any mutation, and a red baseline gate
-fails the shard. `site_smoke` was red on every night sampled from 2026-10-08
-on, one in six; `book_check` was red on each of the three nights read for it
-(2026-10-14, 2026-12-03 and 2026-12-15).
-
-`site_smoke` has answered `cannot read docs/kanso-runtime.wasm: no such file`
-since 2026-10-06, when the playground moved onto runtime.c built for wasm32
-(82071b068). ci.yml's site job builds that blob in a step of its own. The
-ratchet's setup for the site rows, `with_blob`, built only `kanso.wasm`. It
-now builds the runtime too, with the wasm clang `toolchain.sh` already
-installs. Reproduced in a clean worktree of main: the old setup, then the
-gate, answers the same error; with the runtime built the gate prints `PASS`.
-
-`book_check` has named two sample panels MISMATCH every night, `suite_test`
-and `using`, under ch08 in October and under json now. Both run lib/json
-through links. The same gate passes in CI's book job and in this container,
-with the same clang 19 and lld 19 the ratchet box selects, and the gate
-printed only the names, so nothing in two months of logs says what differed.
-`book_check` now prints the first eight lines of each panel's diff under its
-MISMATCH line. The ratchet keeps a gate's last 24 lines, which leaves room
-for both. Watched with a wrapper that adds a line to one sample's output: the
-gate printed `3a4` and `> an extra line` under the panel's name.
-
-The cause turned up in a second worktree whose target directory was a link to
-the first's, which is how the ratchet lays its worktrees out. The json
-samples reach lib/json through links, and `book_check` makes them absolute
-in a scratch copy. The compiler treats a file as the standard library only
-under `KANSO_STD`, the lib/ two directories above its binary, or `./lib`
-(`in_shipped_library` in src/check/shadow.rs). From a scratch copy, with a
-binary built in another checkout, the links match none of them, so lib/json
-reads as a program's own code and may not name its builtins:
-"`builtin_built_text` is internal to the standard library". `book_check` now
-sets `KANSO_STD` to its own checkout's lib/. In that second worktree the gate
-named both panels MISMATCH without the line and printed `all outputs
-verified` with it.
-
-## 2026-12-15 — four mutations get their rows, and a script with no row is refused
-
-The weekly sweep found four scripts under `scripts/ratchet/mutations/` that no
-row named, so no run of the ratchet had ever applied them (#2558). Three came
-with "a pass-through helper is judged at each call" (bc1aaa050) and one with
-the concat licence for scalar literals (339d4200e), all on 2026-10-25.
-
-Each was watched red before its row was written: with the mutation applied
-and the compiler rebuilt, `micro_corpus_agrees_across_engines` failed on the
-fixture its comment names. `a_concat_of_strings_crosses_the_rewind` turned
-`a_list_concatenated_in_place_keeps_its_items` red natively. The three linear
-mutations each turned `an_inner_map_held_elsewhere_keeps_what_it_held` red
-natively. The unmutated tree passed the same gate.
-
-The ratchet's cheap pass, which CI runs on every change, now lists the
-mutations directory and refuses a script no row's mutation names. With one of
-the new rows left out of its list it said `1 mutation scripts no row names`
-and named the script; with the row back it passed.
-
-## 2026-12-16 — the nightly's baseline is green, and its rows outgrew eight shards
-
-The first nightly after kanso#2556 found every gate green before any
-mutation, 35 of them on shard 1, for the first time since 2026-09-30. With
-rows proved at last, all eight shards were cancelled at their ninety-minute
-limit. Shard 1 spent about three minutes on setup and fourteen on the
-baseline, then proved 32 of its 67 rows in 73 minutes; the slowest shard
-proved 20. A row costs about 2.2 minutes on average and 3.7 on the slowest
-shard, and the table has grown from 244 rows when it was split to 536.
-
-The matrix now lists sixteen shards with a three-hour limit: about 34 rows a
-shard, near two hours at the slowest pace seen. `a_nightly_that_skips_a_shard`
-anchors on the matrix's text and moves with it. With it applied,
-`the_matrix_numbers_its_shards_one_through_its_length` failed; restored, the
-spec passed.
-
 ## 2026-12-22 — gavel: there is no error channel, and no `!`
 
 Ruled on #2570, over two sittings. Clay, 2026-12-15: "the more I think about
@@ -1180,6 +749,460 @@ instructions and its machine code by 17,056 bytes. `emit_instructions` is
 5,791,027, which is 16,355 below where the entries of the same day after this
 one left it.
 
+## 2026-12-23 — a file, a command or a connection that fails answers a named type
+
+The outside world's refusals leave the error channel, as #2570 asks. The
+committee's decision, on the issue, is which types they take. `std/os` has
+`file_not_found`, `unreadable`, `unwritable` and `not_started`, and `std/net`
+has `closed`, `unavailable`, `unreachable` and `untrusted`. Each module
+gathers its own in a typeset called `failure`, so `f:os/failure` takes any of
+them and `f:os/unwritable` takes one. A `reason` is a phrase for a person,
+and the three engines give the same one.
+
+A typeset was chosen over a parent type because a type under a parent holds
+only the parent's value, and `unreadable` needs a path and a reason. It is also
+closed, so an arm for `os/failure` is known to have taken everything.
+
+**A write answers too.** `os/write_file` answers `done` or an `os/unwritable`,
+and a line that drops the second does not compile: "this can answer a
+`os/unwritable`, and nothing reads a line's answer". `.> (_ -> …)` is refused
+in the same way. `os/or_exit` and `net/or_exit` are for the program that has
+nothing left to do: they hand any other answer on, and for a failure they
+write it to standard error and end with status 1. `scripts/needed` is written
+over the first, where it had looked only for a missing file.
+
+`http/serve_until` answers `net/unavailable` when it cannot have its port. A
+client that hangs up before its answer is written loses that answer and
+nothing else. Killing a process that has already ended does what was asked.
+Listing a missing directory answers `os/file_not_found`, as reading a
+missing file does.
+
+**What inference had to learn.** A chain step's lambda says what the whole
+chain hands on, and `(_ -> r)` was read as handing on anything, which the
+checker takes to mean nothing is known. The lambda's own answer is recorded
+now, and it is what let `http/serving`'s failures reach the programs that call
+it. A type may sit under a parent from another module, or in a typeset beside
+one, where the declaration is the only place the import is named: the import
+read as unused, and the parent kept a name nothing was called. An outcome a
+function hands straight back is still lost, and is filed as #2595.
+
+Building senro against it found two refusals of programs with nothing wrong.
+Its `pg` has a function called `failure`, which was taken for the typeset
+`os/failure`. It also has a `run` of its own that takes anything, and running
+its answer was held to hand on what `os/run` does. Inference has known since
+#2473 which of an import's arms a call never reaches, and the lookup for what
+an effect hands on did not ask. `micro/a_function_named_like_an_imports_typeset`
+and `micro/a_catch_all_of_its_own_hides_an_imports_arm` pin both.
+
+Its `jobs` found a third. It runs a `perform` it is handed and drops the
+answer, and an app that calls `jobs` has a `perform` of its own, so the
+parameter's call was held to answer what the app's function does. That is
+#2553's slip in inference's half of the work, and
+`import_scope/a_parameters_answer_is_not_the_importers` pins it. An answer that
+is only ever of one type may be dropped, because there is nothing in it to tell
+apart. A public arm for `net/failure` on `http/serving` competed with the
+`serving` senro declares, so that arm is on a private function now.
+
+`errors/a_failure_nobody_reads`, three programs in `entryfile/` and the
+runtime corpus pin the refusals. `runtime/list_missing_dir` and
+`runtime/run_cannot_start` were reports at the endpoint and are now a line
+that `os/or_exit` writes. The fixtures that used a missing directory as a handy
+failure use bytes that are not text, which the channel still carries.
+
+What is left of #2570 is what pure code gives up on (`text/split` with an empty
+separator, `text/to_bytes`, `text/utf8`, the patterns `std/regexp` refuses),
+the pools and joins, and then `err`, `.?` and `.!` themselves.
+
+**Rows.** `mem/a_reader_waits_on_its_socket` hands each answer of its sockets
+to `net/or_exit`, so it runs a longer program:
+`a_reader_waits_on_its_socket_allocs` 54,
+`a_reader_waits_on_its_socket_alloc_bytes` 2,256,
+`a_reader_waits_on_its_socket_evac_allocs` 18 and
+`a_reader_waits_on_its_socket_evac_bytes` 624.
+
+## 2026-12-23 — the text functions answer values
+
+`std/text` has no failure left in it. #2570 sorted the errs pure code raised
+into the ones that were a caller's mistake with an answer all along, and the
+ones a caller has to look at.
+
+`text/utf8`, `text/to_bytes` and `text/from_code` answer `none`: for bytes
+that are not text, for a number past a byte, and for a number that is no
+character. Each has one thing to say and the caller holds the argument, so
+there is no reason to carry. The checker asks for the arm, as it does for
+`text/to_int`.
+
+`text/split` and `text/replace` answer every separator now. An empty one is
+between every two characters, so `split "abc" ""` is `["a" "b" "c"]` and
+`replace "abc" "" "-"` is `a-b-c`. That is what `join (split s from) to` has
+always meant for the separators that were allowed, and it leaves neither
+function with a case that fails.
+
+`std/json` met both kinds. A string whose bytes are not text still answers
+the decoder's `parse_failure`, by an arm for `none`. An escape or a value that
+begins with half a character is spelled by its number, "a backslash before
+byte 195", because it cannot be printed. `text/from_code` also tells the
+decoder which `\u` escapes are surrogates, so the range test it made first is
+gone.
+
+**The runtime.** The validators answered a `KValue` holding an err or a none,
+and took the place to blame. They answer an int, and the origin is gone from
+`text.c` and `numbers.c`. The two passes the utf-8 check chooses between are
+copied whole into `scripts/utf8_differential`, which no longer rewrites them on
+the way: 45,589,025 strings against the reference, 8,346,016 character counts
+and 400,000 counts the validator itself makes, with no mismatch. A builtin
+that could raise kept its wrapper, so the report named `text/split` rather than
+its caller. None can, so the inliner has no list to keep, and a call handed the
+wrong kind of thing is reported at the line that made it.
+
+The ratchet's row for `text/to_bytes`'s wrapper went with that list, since
+there is nothing left to mutate. The fixtures that wanted a failure from
+another package use a pattern `std/regexp` cannot read, which is the last one
+pure code raises.
+
+Sixteen fixtures in the runtime corpus carried a `.stderr` beside the
+`.imported.stderr` that is their golden. No test read the first, and at least
+one still quoted a message that had been reworded. They are gone, and the
+corpus refuses a pair as the error corpus does.
+
+## 2026-12-23 — a pattern is a value, and one written out is read as the program compiles
+
+`std/regexp` was the last of the library that raised. `find`, `split` and
+their neighbours read the pattern's text themselves, so each of them could
+fail, and each answered an effect to carry the failure. A program that split
+a line into words had a box to open for it.
+
+`regexp/to_pattern` reads the text and answers a pattern, or a
+`regexp/bad_pattern` with a reason. The other functions take a pattern and
+answer a plain value. A call whose argument is written out in the program is
+settled while it compiles: `to_pattern "[a-z]+"` is known to be a pattern and
+asks for no other arm, and `to_pattern "("` is refused with what is wrong
+with it, "the pattern ends inside a group, class, count or escape". A pattern
+put together at run time can be bad, and the checker asks for the arm.
+
+The committee took the maker over a literal syntax for patterns. A new
+literal would need its own escapes, and the check it buys comes from reading a
+constant, which the compiler can do for any string.
+
+`errors/a_pattern_that_cannot_be_read` and
+`errors/a_pattern_put_together_at_run_time` pin the two refusals, and
+`micro/an_unclosed_pattern_is_a_bad_pattern` the reasons.
+
+The book's `wordfreq` makes 13,257 allocations on its 12.7 KB text where it
+made 15,856, and splitting alone makes 7,876 where it made 15,677. The chapter
+used to end by dropping the regular expression for speed. Measured again, the
+version without it takes the same time on a 1.27 MB text and holds a third
+more memory, so the chapter now measures the replacement and keeps the
+original. The cost golden that chapter shows a reader was written over with
+half a line by #2591, and nothing said so, because nothing ran the script that
+makes it. `book_check` runs it now.
+
+## 2026-12-23 — the error channel is gone
+
+The rest of #2570. `err`, `.?`, `.!`, `rescue`, `annotate` and `wrap_err` are
+no longer in the language, and neither is `std/testing`, which existed to
+look inside a failure. An effect describes something the runtime will do, and
+what it yields says how that went.
+
+With them went what each engine kept for a failure on its way up: the box,
+the trace of functions it passed, the package that raised it, the licence a
+rescue checked against that package, the merge of two failures at a join, and
+the test a compiled function made of each argument before its first arm. `src`
+is about 2,600 lines shorter than before the pattern work. `src/provenance.rs`
+is `src/library.rs` now and says only which files belong to a library.
+
+**What stops a program.** `os/exit`, and a mistake the checker cannot see: an
+element of a mixed list used as a number, recursion past the stack, memory
+running out. The last three print a line and end with status 1, and nothing in
+the program can catch them. A program whose every fiber waits on an empty pool
+is in the same class, and prints the sentence it always did with no place
+beside it, because no one line is at fault.
+
+**Decisions of the committee**, also on the issue:
+
+- A builtin that is refused by the host answers a value only the library can
+  name, `builtin_refused reason`, and the library's own arm turns it into the
+  type a program sees.
+- Standard input that is not text answers `os/unreadable`, as a file does.
+- The words the channel used are ordinary names again.
+- An arm written for a type another module owns travels with the type. Where
+  one would tie with an arm of the module that is calling, the module's own
+  arm wins. An err used to fall between the two. This extends rule 4 of the
+  2026-10-12 gavel.
+
+**What it found.** The book's appendix of diagnostics had no entry for
+`error[exhaustive]` or `error[effect]`, the two families a reader now meets
+most. Rewriting the failure chapter turned up a hole in the check itself: an
+outcome answered beside a value read from a map is not asked about, because an
+unknown value holds every outcome's bit. That is #2597, and it is next.
+
+**What moved in memory.** A lap that carried a `none` or a failure used to
+skip its rewind, on the ground that the call would only pass the value on. A
+none is a value an arm takes, so a loop that carried one never handed its
+garbage back. `mem/a_loop_carrying_a_none_gives_its_garbage_back` held
+33,554,432 bytes and holds 1,048,576.
+
+A scanner's record travels in registers, and its slot stays unboxed beside an
+arm for another type, `e@(parse_failure _ _)`, where only an err's arm was
+excused before. A value that is not the record crosses a loop's rewind in the
+same two words with its mark kept aside, so the record it stands in for is no
+longer built once a lap.
+`mem/a_built_outcome_crosses_a_beat_carry_in_two_words` pins that for an
+outcome with a string of its own.
+
+**What moved in the program's speed.** Measured in this container against the
+branch below, with the same LLVM. Every binary's machine code is 5 to 11%
+smaller. Ten of the fourteen benchmarks ran fewer instructions, deepbench by
+4.8% and runbench by 1.1%, because the tests are gone. jsonbench ran 6.0%
+more: LLVM had inlined `json/obj_value` into its caller at the 2000 threshold,
+and on the shorter code it stopped, for a reason nobody has isolated.
+
+The threshold is 2500 now. Against 2000 on this tree, jsonbench reads
+547,290,660 where it read 581,597,127, runbench 1,031,315,016 where it read
+1,056,531,367, and pendbench 144,239,822 where it read 151,437,154. At 3000
+and 4000 runbench reads 1,032,627,436 and 1,032,650,642. Building runbench
+takes 7.1 seconds of processor time at 2500, 6.5 at 2000 and 7.8 at 4000. The
+branch below took 7.1 at 2000, so a release build costs what it did.
+
+encodebench runs 1.6% more and the threshold does not reach it: LLVM calls
+`esc_byte` from the fold's loop where it used to inline it into the lambda. At
+4000 it comes back, 5.2% under 2000, which is not enough to buy the build.
+
+**What got worse in the counters.** Each of these is small, and each has a
+line here because the trend gate asks for one.
+
+- `a_growing_map_in_a_rewound_loop_waits_for_its_copy_evac_bytes` is
+  22,429,104, from 21,148,784, with
+  `a_growing_map_in_a_rewound_loop_waits_for_its_copy_evac_allocs` 431,
+  `a_growing_map_in_a_rewound_loop_waits_for_its_copy_alloc_bytes` 45,252,736
+  and `a_growing_map_in_a_rewound_loop_waits_for_its_copy_allocs` 80,087. The
+  move arrived with the commit that lets a none cross a rewind in two words.
+  The loop runs the same number of passes. Why its stages copy more has not
+  been isolated.
+- `scan_evac_allocs` is 63 and `scan_evac_bytes` 9,744, from 37 and 8,912.
+  They arrived with the same work, as did the rise in `run_evac_allocs` to
+  2,246, from 2,220. `run_cohort_frees` went from 13 to 16 over the three
+  steps before it.
+- `an_evaluator_carrying_any_value_round_its_cycle_rewinds_sh_str` is
+  1,367,616, from 1,279,776, because the fixture now asks for its bytes from
+  a string. Its `sh_buf` went from 91,456 to nothing, and it allocates less
+  in all.
+- `module_defines` is 132, from 131: the lent module defines one function
+  more, in 1,214 lines where it took 1,311.
+
+The ratchet loses the mutations that broke only the channel. The rest that
+named its lines break the lines that do the work now, some of them under new
+names, and `a_traveling_arm_ties_with_the_modules_own` is new.
+
+## 2026-12-23 — an outcome beside a value from a map is asked about
+
+A function that looks a dish up in a map and names the miss answers a price
+or an `unlisted`. The checker let that answer into arithmetic, and the
+program stopped at run time (#2597).
+
+The issue blamed the outcomes' bits, on the reading that an unknown value
+holds all of them. It holds none. What an unknown value holds is the bit for
+an effect, and an outcome beside that bit is passed over, because an effect's
+set carries what the effect will hand over and that has not arrived. So every
+outcome joined with a value from a map, a list or a function value read as
+one still inside an effect.
+
+A known effect has a bit of its own now, set where one is made: `print`, a
+`.>`, a join, `effect`, and the builtins that answer one. `MISS` sits beside
+`NONE` the same way, and for the same reason. An outcome is passed over
+beside that bit and refused without it.
+
+No program in the repository, nor kq or vse, held the mistake. The code the
+compiler writes for nine benchmarks is the same to the byte, and `kanso check`
+of the compile corpus reads 26,108,172 instructions here where it read
+26,110,828.
+
+## 2026-12-23 — an outcome a function hands back is its caller's
+
+`fn held r` over `r` answers what it was given. A missing file handed to it
+came back with nothing said about it, and `text/chars` stopped at run time on
+the value (#2595). The checker holds an outcome against what a body does with
+its parameter and leaves it out of the body's own set, because that set joins
+every caller. So the answer never held it.
+
+`outcomes::Returned` says for each parameter which outcomes come back: every
+one a bare name takes, less what the arms above took. It reads the tail of a
+body, through `if`, a guard, a block and `effect`, and follows a parameter
+handed on to another function there. The outcomes are added at the call, from
+what that call was handed. An argument written out as a literal picks among
+the arms, and the walk stops there, which refuses less.
+
+The first build refused `os/run .. .> os/or_exit .> (_ -> ..)` in three
+scripts. `os/or_exit` ends in `effect r`, and its set holds what every caller
+hands it, so a finished process read as one kind of answer among several, and
+an answer of several kinds may not be dropped. An arm that is one of its own
+parameters and nothing else now answers what the call was handed there and
+no more, which is the way #2595 asked for.
+
+No program in the repository, kq or vse had the mistake. The code written for
+nine benchmarks is the same to the byte. `kanso check` of `lib/json` reads
+16,830,702 instructions here where it read 16,627,309, and of the compile
+corpus 26,471,649 where it read 26,115,415.
+
+## 2026-12-23 — a refusal says what the reader can do about it
+
+Three things about arms and the types they name (#2598, #2599, #2592).
+
+A call refused for an outcome ended "or give `regexp/split` a
+`_:regexp/bad_pattern` arm (in main.kso)". `regexp/split` is the library's, so
+nobody can, and `main.kso` was the file of the call. The second way out is
+offered only for a function of the program now. It names the file that
+function is in and spells the type as that file would.
+
+`f:torn` over a type `shape` exports was told no type is called `torn`. An
+import brings its functions and its constructors under their bare names, and
+an annotation was the one place its types did not answer to theirs. The
+committee read that as a gap and not a rule: nothing in the log or the archive
+asks for the qualifier, and a test file, which calls its library's functions
+bare, had no way to write the arm at all when the library's directory is
+called `kanso-json`. So `f:torn`, `f:[]torn` and a wrapper over `torn` take the
+imported type. A module's own `torn` wins over an import's, as it does for a
+construction, and a name two imports bring is refused with both spellings, as
+a bare call is. `(torn at)` with two owners took one of them in silence and is
+refused the same way. An import whose only use is a type in a pattern counts
+as used.
+
+The same walk had two more holes. An annotation with a module in it was
+checked by nobody: a comment left it to the import resolver, which never
+asked. `_:os/file_not_fuond` checked clean and was an arm that never ran, and
+the file that was not there went on to the arm below. It is refused in the
+words a bare unknown name is. And `_:held/held` over a type `held` keeps
+private was let through where a call of a private function is refused. No
+program in the repository, kq or vse held either.
+
+## 2026-12-23 — a page is refused what a page does not have
+
+Clay ruled on #2573 that a target declares what its host can do and that a
+program reaching for more is refused where it is compiled. Until now a page
+that read a file was built, and told in the tab that the file was not there.
+
+A page has no files, processes, sockets or standard input. `src/target.rs`
+names the 23 builtins that need one of them. `kanso build --wasm` and the
+playground walk the program from its entry and refuse the first call that
+leads to one, with the way there:
+
+```
+error[target]: `os/read_file` needs files, which a browser does not have, and
+the program reaches it by `store/shelf` → `os/read_file`
+```
+
+Two questions were open. The first was whether to refuse the import of
+`std/os` or only what the page reaches. The committee took what the page
+reaches, because a module the server and the page share is the reason to have
+one language on both sides, and refusing the import would split every such
+module in two.
+
+The second was what counts as missing. `os/args` and `os/env` stay: a program
+run with no arguments and nothing set in its environment is an ordinary
+program, and that is how a page runs every one. The clock, sleep, random
+numbers, both output streams and `os/exit` stay as well. A page has them.
+
+A function that only names its builtin is written into its caller before this
+check runs, so a route can end one step early. The message finds the
+library's function over that builtin and names it, since `builtin_is_dir` is a
+name no program can write.
+
+The code that answered for the missing host is gone. The runtime built for
+wasm32 leaves out its socket, process and file arms, and goes from 320,697
+bytes to 272,008, which is what a page downloads. `wasm/shim.c` keeps the
+three 128-bit helpers and none of its stand-ins, `wasm/include` is deleted,
+and `BrowserExecutor` no longer says that the playground has no filesystem.
+The native runtime compiles to the same machine code, byte for byte.
+
+`tests/golden/native_route_gaps.txt` listed 15 corpus programs the page
+answered differently from native. It lists the 46 the page refuses now, each
+with what it needs. The other 31 were programs that hand an effect the wrong
+kind of value, whose run-time refusal the page no longer reaches.
+`tests/build_wasm.rs` holds the message, and holds that a page may import a
+module whose file reading it never calls. The ratchet's
+`a_page_is_not_asked_what_it_reads` takes the check out and turns the first
+red.
+
+## 2026-12-23 — what a function answers beside its record stays off the heap
+
+#2576 asked for `token | ended` and `int | divide_by_zero` to come back in
+registers, now that a failure is an ordinary value beside an answer. The
+parser's `parsed | parse_failure` already did, since the error channel went.
+Two things kept other programs from it.
+
+**The spelling of the arm.** A scanner whose caller wrote `(token value pos)`
+built nothing. One whose caller wrote `t:token` and read `t.pos` built every
+token, because the analysis takes a record that reaches a name for one that
+escapes. An arm that names a record and only reads its fields is the arm that
+takes them apart, so the compiler rewrites one into the other after the checks
+have run. A loop of a thousand tokens goes from `sh_rec=64,048` to 48, which
+is the one record that says where the text ended. A type that has another type
+under it keeps its name, since the two patterns answer differently for the
+values of the one below.
+
+**Two records in one answer.** With both arms taken apart, `token` and `ended`
+each qualified, and the analysis gave the registers to neither where one group
+could answer both. One of them keeps the registers now and the other is what
+the words are marked for: the type more groups answer, then the one with more
+fields, then the first declared. The choice moves cost and no answer.
+
+**A zero divisor.** Its answer was three allocations, the text, the
+`math_failure` over it and the `divide_by_zero` over that, and it is the same
+value every time. Both of them are built once before main. A loop that meets
+142 zero divisors goes from 428 allocations to 2.
+
+No benchmark's counters move, and no memory golden but the two new ones:
+`a_token_read_by_its_fields_stays_in_registers` and
+`a_zero_divisor_answers_without_building`. The benchmarks' decoders were
+already written the way that paid.
+`micro/an_arm_names_a_record_and_reads_its_fields` walks the shapes where the
+two spellings could have parted. Three ratchet rows take each part out and
+turn the memory corpus red.
+
+The first try rewrote the arms before `src/flat.rs` ran, which carries a span
+as its fields by the name it is taken under, and
+`a_span_handed_on_is_never_built` built nine. The rewrite runs after it.
+
+## 2026-12-23 — the checker asks for an arm only where a value can arrive
+
+senro is about 29,000 lines, written while the language had an error channel,
+and moving it over is the first large test of the checks that replaced it.
+The compiler refused eleven things there that were right as written. Each has a
+fixture now, and a ratchet row that takes the fix out and turns the
+fixture red.
+
+- A field three records share, read off a value one of them could not be, was
+  told of the outcomes in the other two.
+- A binding named for a typeset an import declares was read as the typeset.
+- A function that only hands a none on, or asks `x != none`, was asked for an
+  arm of its own.
+- A parameter called by a name an import has was taken for the import's
+  function.
+- An arm for a typeset answered every member, where the call could be one.
+- `fn blank none` answered its value to calls no none reaches.
+- A module's own `bytes`, beside `import "std/text"`, was held to what
+  `text/bytes` takes. This one is on main too.
+- `fn joined _ _ f:closed`, picked for its third argument, was read as
+  dropping a none in its first.
+- What a call hands over when it runs was read off every arm, including the
+  ones its literal arguments rule out.
+- A step that hands a none on was read as answering one where none arrives,
+  so a finished process left unread after it looked like a choice of two.
+- A page was refused for a function it never calls: the walk took `shape`,
+  bound by a pattern in `list/fold`, for the `shape` another module declares.
+
+In the other direction, a none printed by a wrapper with no arm for one had
+been let through, and is refused.
+
+A page has no file system, so senro's browser module stopped reading its page
+from one. The page's bytes arrive inside the event, as base64, and the wasm
+counter that ran it no longer lends it a file.
+
+The row `an imported origin prefixed twice` had a test of its own that no
+longer went red when the rule was broken. The micro corpus does, on
+`a_bare_imported_unit_is_its_module_s`, so the row reads that and the test is
+gone.
+
 ## 2026-12-23 — `base64/decode` answers bytes
 
 `base64/decode` read a string's bytes and then built a list with a boxed
@@ -1393,25 +1416,6 @@ of its own, and then read the string where the program read its name. It is
 `micro/a_string_repeated_below_a_guard` holds both, and the new row
 `lifted_past` lifts regardless.
 
-## 2026-12-23 — a parameter handed to another slot is as new as its own
-
-`go (pt (p.x + i) p.y) p` carries last lap's `p` in a second slot. A native
-build freed that value and read it back (#2611). Depending on what had landed
-in the storage, a program hung, or stopped with a stack error it had not
-earned.
-
-A bare parameter crosses a loop's rewind uncopied because it arrived at entry
-and lives below the mark. `arg_ok` asked whether the argument was a parameter,
-and did not ask what the loop puts in that parameter's slot. A slot fed from
-one that crosses now crosses as well, until no more do. The rule for a cycle
-of several functions has always run that fixpoint. The rule for a loop that
-calls itself did without.
-
-Two slots that only change places are fed by nothing new, and still cross
-uncopied. `micro/a_parameter_handed_to_another_slot` holds a record, a string,
-a list, a map, a value that moves two slots along, and that swap. The new row
-is `handed_along`.
-
 ## 2026-12-23 — what the random programs covered
 
 Every generated program is checked, then run on both engines. All but the
@@ -1459,6 +1463,25 @@ and the programs' own rows move both ways: `work_basket` falls to 18,078,567,
 while `work_livebench` rises to 938,429,968 and `browser_run_instructions` from
 100,399,074 to 100,459,084. `codegen_instructions_release` reads 319,848,544,
 970 more than before.
+
+## 2026-12-23 — a parameter handed to another slot is as new as its own
+
+`go (pt (p.x + i) p.y) p` carries last lap's `p` in a second slot. A native
+build freed that value and read it back (#2611). Depending on what had landed
+in the storage, a program hung, or stopped with a stack error it had not
+earned.
+
+A bare parameter crosses a loop's rewind uncopied because it arrived at entry
+and lives below the mark. `arg_ok` asked whether the argument was a parameter,
+and did not ask what the loop puts in that parameter's slot. A slot fed from
+one that crosses now crosses as well, until no more do. The rule for a cycle
+of several functions has always run that fixpoint. The rule for a loop that
+calls itself did without.
+
+Two slots that only change places are fed by nothing new, and still cross
+uncopied. `micro/a_parameter_handed_to_another_slot` holds a record, a string,
+a list, a map, a value that moves two slots along, and that swap. The new row
+is `handed_along`.
 
 ## 2026-12-23 — the sanitizer sweep rewinds at every lap
 
@@ -1525,10 +1548,6 @@ ratchet row `maybe_effect` puts the old question back. Random programs found it
 the first time they were compiled as modules. The same text run as a play file
 was never refused, so the runs before that could not have shown it.
 
-Those module runs were the first of the random programs to be built with
-`--release` and for the browser: 3,200 functions and 6,400, each held to the
-interpreter's answer. This refusal is the only thing they turned up.
-
 ## 2026-12-23 — a host call reads its addresses unsigned
 
 wasm hands JavaScript an address as a signed 32-bit number, so one past two
@@ -1541,3 +1560,123 @@ the ones the program asked for. Nothing failed.
 so a call added later is covered. site_smoke asks for eight random bytes at the
 two-gibibyte line and looks at where they went. On main they went elsewhere.
 The new row is `high_calls`.
+
+## 2026-12-23 — four things written more than once, each now written once (#2614, #2615, #2616)
+
+The weekly sweep found the same code in several places, and this puts each in
+one. Nothing a program prints changes, and no output golden moves.
+
+- **The check of a file against its imports** had three copies in
+  `src/lib.rs`, one each for the entry, the prompt and a module. They are
+  `check_imports` and `check_beside` in `src/lib/imports.rs`. Only the prompt
+  differs, since a name nobody used may be used on its next line, and it says
+  so with an argument.
+- **The order of imports** was checked twice in `src/parser.rs`. It is
+  `out_of_order`.
+- **Starting a child process** was written for `run` and again for `start` in
+  `src/runtime/effects.c`. It is `k_start_child`. A `run` whose command does
+  not exist used to read both empty pipes before it said so, and now says so
+  first.
+- **The interpreter** made a deferred binding, and the closure behind a piped
+  effect, in two places each. They are `eval_bind` and `piped_on`. Whether a
+  write may land in the container it was handed was asked in five, and is
+  `written_here`.
+
+The mutation `a_shared_seed_copied_every_lap` counted those five copies, so it
+now breaks the one. The rest of the mutations that edit these files were run
+against them, and each still changes what it means to change.
+
+On one machine, `kanso check` of the compile corpus went from 26,430,862
+instructions to 26,428,319, and the interpreted corpus from 770,659,021 to
+770,852,098, a rise of 0.025 per cent. Forcing the new functions inline gave
+back 26,658 of the 193,077, which was too little to carry the attributes for.
+What the rest is made of was not isolated. The tab compiles the corpus in
+415,483,276 instructions, 11,994 fewer, and runs it in the same number.
+
+**CI's own scripts.** The effects sweep compares what the two engines say, and
+a probe the compiler refuses is refused by both, so it read as agreement. It
+is reported now. The packages chapter installed from GitHub, where a hako's
+next tag changes what `kanso list` prints, so tagging kanso-json turned main's
+book samples red with nothing here having changed. It installs from a mirror
+that stops at the release the lock names.
+
+**Rows.** From CI, for everything from the named io failures to here, against
+the branch below. Checking a program costs more, and building and running one
+costs less. Under callgrind here, `kanso check` of the compile corpus runs
+900,880 instructions more, and 615,538 of them are in `infer`, which now
+carries which outcomes a value can be.
+
+- `compile_instructions` is 25,134,945, from 24,207,868, `compile_allocs`
+  14,242, from 13,879, and `compile_peak_bytes` 632,421, from 589,030.
+  `front_end_rounds` is 22 and was 21, and `front_end_visits` fell to 6,888.
+- `entry_instructions` is 133,778,572, from 129,061,299, and
+  `library_instructions` 70,579,874, from 68,329,243.
+- `interp_allocs` is 1,067,161, from 1,060,257, and `interp_peak_bytes`
+  1,508,283, from 1,493,466. The interpreted run takes 714,876,428
+  instructions, 2.9 per cent fewer.
+- `work_encodebench` is 2,372,134,101, from 2,335,230,676. LLVM calls
+  `esc_byte` where it used to inline it, as the entry on the error channel
+  says.
+- `work_scanbench` is 124,117, from 118,312. It copies more at a rewind, and
+  the same entry has the counters.
+- `emitted_defines` is 179, from 168, and `emitted_other_defines` rose with
+  it, to 2,500. The lines the compiler writes fell by 7.5 per cent for the
+  decoder and by 15 per cent for runbench.
+- Every other row fell. A dev build runs 80,673,289 instructions where it ran
+  85,848,749, a release build 280,451,028 where it ran 319,650,704, and
+  runbench 1,030,566,318 where it ran 1,064,044,496. The tab compiles in
+  415,483,276, from 431,566,053, and runs in 95,198,879, from 100,635,681.
+
+## 2026-12-24 — a wide branch proves its ratchet rows in twelve shards
+
+A pull request proves the ratchet rows its files could have made blind, and it
+did so in four shards. kanso#2605 selected 160 rows. Each shard read its
+baseline in fourteen minutes, then proved forty rows at about 2.4 minutes a
+row, and the four took between 107 and 117 minutes, the last of them ending an
+hour and a half after the specs. kanso#2596 selected 269 rows and took a little
+over three hours. The branch this entry is on selected 441. Its shards took
+between four hours and 48 minutes and five hours and 25, and the fourth was
+cancelled at the six a job is allowed, on row 107 of 110.
+
+The rows are most of that, so more shards shorten it nearly in proportion.
+There are twelve now, 37 rows each for a branch as wide as this one. A branch
+that selects fewer rows than there are shards leaves some of them nothing to
+do, and each of those costs a build of the compiler.
+
+The cancelled shard could not say whether any of its 106 finished rows was
+blind, because the report is written after the last one. A row that proves
+nothing now says so on stderr as soon as it is known.
+
+That run and the one after it found three rows that proved nothing. One mutation keeps every
+definition the prune would strike, and the spec for it asked whether
+std/text's `to_float` was in the module, which this branch no longer leaves
+there. `slice` is what a fused call leaves behind now. The spec walks the
+module from its roots and fails on any dispatcher it does not reach, so it no
+longer depends on which function that is.
+
+Another stops native from forcing a lazy value for an arm it compiled
+without. Its fixture showed which function a failure passed through, and went
+with the error channel. The forcing still matters. A lazy value that stops the
+program, handed to a function whose only reading arm is for a type nothing
+builds, stops the interpreter, and native without the forcing prints its
+answer and exits 0. The new fixture is that program.
+
+The third types `math/round` by all its callers at once, so an int's caller
+inherits the none a float's can be answered and is refused. Its fixture
+rounded the literal 7, and a library call written out in literals is now
+worked out by running it, which never reaches that code. The fixture rounds a
+length instead.
+
+The count was written twice, in the matrix and on the run line, with a spec
+comparing the two. The run line now divides by `strategy.job-total`, as the
+nightly's does, and the spec holds the list to one through its length. It was
+seen red with a shard missing from the middle of the list, and with a number
+put back on the run line.
+
+## 2026-12-24 — CI measures on glibc 2.39-0ubuntu8.14, and no row moved
+
+Every golden that names its host refused to compare on kanso#2617. The jobs
+that count instructions install valgrind, which brings the archive's newest
+glibc with it, and that is now 8.14. CI measured all ten goldens there, 25 rows, and every row
+reads what it read on 8.13. The measured-on lines are the only change, and
+the floor stays where it was.

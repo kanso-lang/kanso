@@ -337,12 +337,9 @@ impl<'a> Resolver<'a> {
             // backends refused the whole program with `unknown type`, and the
             // interpreter said at run time that the value was not one.
             Expr::Upcast { expr, ty, span } => {
-                for name in undeclared_in(ty, self.declared.types) {
-                    self.diags.push(Diagnostic::new(
-                        "type",
-                        format!("no type is called `{name}`, so there is nothing to widen to"),
-                        *span,
-                    ));
+                let so = "there is nothing to widen to";
+                for message in unanswered(ty, self.declared.types, so) {
+                    self.diags.push(Diagnostic::new("type", message, *span));
                 }
                 self.resolve_expr(expr);
             }
@@ -562,6 +559,14 @@ impl<'a> Resolver<'a> {
 /// a shaded call the index of its declaration.
 pub type Travel = (crate::name::Name, Span, Option<usize>);
 
+/// What a file's imports bring it: the bare names they enroll, and their types
+/// under both spellings.
+#[derive(Clone, Copy)]
+pub struct Brought<'a> {
+    pub bare: &'a HashSet<String>,
+    pub types: &'a [crate::ast::TypeDecl],
+}
+
 /// Bare-enrolled imports (synthetic clones) are shadowable: a local binding
 /// named like one is the local's to keep — the enrollment must never make
 /// every stdlib export a forbidden binding name.
@@ -572,7 +577,7 @@ pub type Travel = (crate::name::Name, Span, Option<usize>);
 pub fn check_file_shadow(
     program: &Program,
     extern_globals: &HashSet<&str>,
-    shadowable: &HashSet<String>,
+    brought: Brought,
     sibling_types: &HashSet<String>,
     sibling_decls: &[&crate::ast::TypeDecl],
     sibling_fns: &HashMap<&str, (u32, bool)>,
@@ -593,8 +598,9 @@ pub fn check_file_shadow(
     // as declared as one this file does. Until 2026-09-28 only this file's
     // counted, and `p:pt` with `pt` declared beside it was refused. Asked of
     // both sets in turn rather than merged, which cost an allocation per name.
-    let declared_type_names = TypeNames { own: &own_type_names, siblings: sibling_types };
-    let imported = Imported { globals: extern_globals, enrolled: shadowable };
+    let declared_type_names =
+        TypeNames { own: &own_type_names, siblings: sibling_types, imported: brought.types };
+    let imported = Imported { globals: extern_globals, enrolled: brought.bare };
     check_annotation_names(program, declared_type_names, sibling_decls, imported, &mut diags);
     let mut globals = collect_globals(program, &mut diags);
     globals.extend(extern_globals.iter().copied());
@@ -624,7 +630,7 @@ pub fn check_file_shadow(
             (index, decl),
             &globals,
             &mut diags,
-            shadowable,
+            brought.bare,
             &declared,
             &mut locals,
             travels,

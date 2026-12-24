@@ -29,62 +29,20 @@ impl<'a> Interp<'a> {
         if name == "if" {
             return self.builtin_if(args, span);
         }
-        // the one hole in err's infectiousness: wrap_err's second argument
-        // IS the err being wrapped, so it arrives as a value
-        if name == "wrap_err" {
-            let [reason, original] = arity(args, name, span)?;
-            if is_failure(&reason) {
-                return Ok(reason);
-            }
-            let Value::Unboxed(cause) = original else {
-                return Err(RuntimeError {
-                    at: None,
-                    message: "wrap_err takes a reason and the err it wraps".to_string(),
-                    span,
-                });
-            };
-            let raised = origin_at(frame, span);
-            return Ok(Value::ErrV(Rc::new(ErrInfo {
-                reason,
-                origin: raised.at,
-                hako: raised.hako,
-                hops: Vec::new(),
-                cause: Some(cause),
-                merged: false,
-            })));
-        }
-        // The gavel's three chain words. Like `wrap_err` they must see a
-        // failure rather than be skipped by one — two of them exist to read
-        // exactly that channel — so they sit above the short-circuit below.
-        // An effect defers and becomes a chain node; a value that has already
-        // settled decides here, which is what makes a word mean the same
-        // thing called prefix-style outside a chain.
-        if let Some(word) = chain_word(name) {
+        // An effect becomes a chain node; a value already in hand goes
+        // straight to the function, so `bind` means the same thing called by
+        // name outside a chain.
+        if name == "bind" {
             let [subject, callback] = arity(args, name, span)?;
-            let raised = origin_at(frame, span);
             if let Value::Desc(inner) = subject {
-                return Ok(Value::Desc(Rc::new(match word {
-                    Word::Bind => Desc::Bind(inner, callback),
-                    Word::Rescue => Desc::Rescue(inner, callback, raised),
-                    Word::Annotate => Desc::Annotate(inner, callback, raised),
-                })));
+                return Ok(Value::Desc(Rc::new(Desc::Bind(inner, callback))));
             }
-            return self.worded_step(word, subject, &callback, &raised, span);
+            return self.bound(subject, &callback, span);
         }
-        // the box built by hand: `effect (err r)` holds the failure as its
-        // content, so it is the second hole in err's infectiousness
+        // the box built by hand
         if name == "effect" {
             let [v] = arity(args, name, span)?;
-            // an err out of its box goes back into one, and a failure is a
-            // box already (#2087)
-            match v {
-                Value::Unboxed(info) | Value::ErrV(info) => return Ok(Value::ErrV(info)),
-                _ => {}
-            }
             return Ok(Value::Desc(Rc::new(Desc::Settled(v))));
-        }
-        if args.iter().any(is_failure) {
-            return Ok(merged_failures(&args));
         }
         match name.as_bytes() {
             b"kill" => {
@@ -160,7 +118,6 @@ impl<'a> Interp<'a> {
                         let count = count.to_i64().unwrap_or(0) as usize;
                         Ok(Value::Desc(Rc::new(Desc::RandomBytes(count))))
                     }
-                    other if is_failure(&other) => Ok(other),
                     other => Err(RuntimeError {
                         at: None,
                         message: format!(
@@ -182,17 +139,9 @@ impl<'a> Interp<'a> {
                 };
                 Ok(Value::Desc(Rc::new(Desc::Write(content.to_string()))))
             }
-            // `args`, `stdin` and `now` are the three builtins a program names
-            // without calling, so `eval_ident` answers all three and this
-            // function only ever needed `now` — which is how it came to know
-            // that one and neither of the others. The wasm backend routes
-            // every builtin through here (`wasm_backend.rs` emits a
-            // `RT_BUILTIN` call, `wasm_rt.rs` lands it on `call_builtin`), so
-            // a page that asked for `stdin` got `unknown builtin` where the
-            // same program run natively got a descriptor. `now` reaching the
-            // executor on that engine was a coincidence of coverage, not a
-            // design; these two arms make the coincidence a rule.
-            // `read_line` is a fourth, named the same way (ruled 2026-10-13).
+            // `args`, `stdin`, `read_line` and `now` are the builtins a
+            // program names without calling. `eval_ident` answers the bare
+            // names, and these arms answer the same four asked for as calls.
             b"args" | b"stdin" | b"read_line" | b"now" => {
                 let [] = arity(args, name, span)?;
                 Ok(Value::Desc(Rc::new(match name {
@@ -244,7 +193,6 @@ impl<'a> Interp<'a> {
                 let [status] = arity(args, name, span)?;
                 let said = match &status {
                     Value::Int(n) => n.to_u64().and_then(|n| u8::try_from(n).ok()),
-                    other if is_failure(other) => return Ok(status),
                     _ => None,
                 };
                 match said {
@@ -309,7 +257,6 @@ impl<'a> Interp<'a> {
                     Value::Int(n) => {
                         Ok(Value::Desc(Rc::new(Desc::PoolMake(n.to_i64().unwrap_or(-1)))))
                     }
-                    other if is_failure(&other) => Ok(other),
                     _ => Err(RuntimeError {
                         at: None,
                         message: "a pool's size is a number".to_string(),
@@ -448,7 +395,6 @@ impl<'a> Interp<'a> {
                         let ms = n.to_u64().unwrap_or(0);
                         Ok(Value::Desc(Rc::new(Desc::Sleep(ms))))
                     }
-                    other if is_failure(&other) => Ok(other),
                     other => Err(RuntimeError {
                         at: None,
                         message: format!(
@@ -466,7 +412,6 @@ impl<'a> Interp<'a> {
                         let bound = n.to_u64().unwrap_or(0);
                         Ok(Value::Desc(Rc::new(Desc::Random(bound))))
                     }
-                    other if is_failure(&other) => Ok(other),
                     other => Err(RuntimeError {
                         at: None,
                         message: format!(
@@ -484,13 +429,8 @@ impl<'a> Interp<'a> {
                     // any other value renders through the same ambient
                     // to_string dispatch interpolation uses
                     other => {
-                        if is_failure(&other) {
-                            return Ok(other);
-                        }
-                        match self.render_interpolated(other)? {
-                            Ok(rendered) => Ok(Value::Desc(Rc::new(Desc::Print(rendered, span)))),
-                            Err(failure) => Ok(failure),
-                        }
+                        let rendered = self.render_interpolated(other)?;
+                        Ok(Value::Desc(Rc::new(Desc::Print(rendered, span))))
                     }
                 }
             }
@@ -516,8 +456,7 @@ impl<'a> Interp<'a> {
                     });
                 }
                 let Value::List(items) = list else { unreachable!("checked just above") };
-                let alone = Rc::strong_count(&items) == 2;
-                if self.writes_in_place(span, frame) || (alone && self.moved_here(span, frame)) {
+                if self.written_here(&items, span, frame) {
                     Self::written_in_place(&items).push(item);
                     return Ok(Value::List(items));
                 }
@@ -538,15 +477,7 @@ impl<'a> Interp<'a> {
                     });
                 };
                 let key = map_key(key, span)?;
-                let alone = Rc::strong_count(&entries) == 2;
-                if self.writes_in_place(span, frame) || (alone && self.moved_here(span, frame)) {
-                    let mut cache = self.entries_at.borrow_mut();
-                    if matches!(&*cache,
-                        Some((m, _)) if std::ptr::eq(m.as_ptr(), Rc::as_ptr(&entries)))
-                    {
-                        *cache = None;
-                    }
-                    drop(cache);
+                if self.map_written_here(&entries, span, frame) {
                     Self::written_in_place(&entries).insert(key, value);
                     return Ok(Value::Map(entries));
                 }
@@ -569,15 +500,7 @@ impl<'a> Interp<'a> {
                 };
                 let key = map_key(key, span)?;
                 // a map nobody else holds loses the key where it stands
-                let alone = Rc::strong_count(&entries) == 2;
-                if self.writes_in_place(span, frame) || (alone && self.moved_here(span, frame)) {
-                    let mut cache = self.entries_at.borrow_mut();
-                    if matches!(&*cache,
-                        Some((m, _)) if std::ptr::eq(m.as_ptr(), Rc::as_ptr(&entries)))
-                    {
-                        *cache = None;
-                    }
-                    drop(cache);
+                if self.map_written_here(&entries, span, frame) {
                     Self::written_in_place(&entries).remove(&key);
                     return Ok(Value::Map(entries));
                 }
@@ -653,13 +576,10 @@ impl<'a> Interp<'a> {
             }
             // `text/bytes` covers strings; this covers numbers. Without it the
             // gavel would have taken away the only way to write byte data down
-            // and left nothing in its place. Loud outside 0-255: a number that
-            // is not a byte is a mistake, not a value to truncate.
+            // and left nothing in its place. A number that is not a byte makes
+            // the answer a none, and is never truncated.
             b"to_bytes" => {
                 let [list] = arity(args, name, span)?;
-                if is_failure(&list) {
-                    return Ok(list);
-                }
                 let Value::List(items) = &list else {
                     return Err(RuntimeError {
                         at: None,
@@ -672,29 +592,14 @@ impl<'a> Interp<'a> {
                     match item {
                         Value::Int(n) => match u8::try_from(n) {
                             Ok(b) => raw.push(b),
-                            Err(_) => {
-                                return Ok(err_value(
-                                    Value::Str(Text::from(
-                                        "to_bytes takes byte values (0-255)".to_string(),
-                                    )),
-                                    origin_at(frame, span),
-                                ))
-                            }
+                            Err(_) => return Ok(Value::NoneV),
                         },
-                        bad if is_failure(bad) => return Ok(bad.clone()),
                         // a subtype of int is an int wherever one goes
                         other => match sub_base(other.clone()) {
                             Value::Int(n) if u8::try_from(&n).is_ok() => {
                                 raw.push(u8::try_from(&n).expect("asked"))
                             }
-                            _ => {
-                                return Ok(err_value(
-                                    Value::Str(Text::from(
-                                        "to_bytes takes byte values (0-255)".to_string(),
-                                    )),
-                                    origin_at(frame, span),
-                                ))
-                            }
+                            _ => return Ok(Value::NoneV),
                         },
                     }
                 }
@@ -705,9 +610,6 @@ impl<'a> Interp<'a> {
             // the caller, as a value that is not a string is to `bytes`.
             b"base64_spell" => {
                 let [held] = arity(args, name, span)?;
-                if is_failure(&held) {
-                    return Ok(held);
-                }
                 let refused = || RuntimeError {
                     at: None,
                     message: "base64/encode takes bytes".to_string(),
@@ -718,9 +620,6 @@ impl<'a> Interp<'a> {
                     Value::List(items) => {
                         let mut raw = Vec::with_capacity(items.len());
                         for item in items.iter() {
-                            if is_failure(item) {
-                                return Ok(item.clone());
-                            }
                             match sub_base(item.clone()) {
                                 Value::Int(n) if u8::try_from(&n).is_ok() => {
                                     raw.push(u8::try_from(&n).expect("asked"))
@@ -737,9 +636,6 @@ impl<'a> Interp<'a> {
             // Reading answers bytes, or none for text that is not base64.
             b"base64_read" => {
                 let [text] = arity(args, name, span)?;
-                if is_failure(&text) {
-                    return Ok(text);
-                }
                 let Value::Str(text) = &text else {
                     return Err(RuntimeError {
                         at: None,
@@ -792,9 +688,6 @@ impl<'a> Interp<'a> {
             // on every engine, rather than a list quietly being bytes.
             b"utf8" => {
                 let [list] = arity(args, name, span)?;
-                if is_failure(&list) {
-                    return Ok(list);
-                }
                 let raw = match &list {
                     Value::Bytes(items) => (**items).clone(),
                     Value::List(items) => {
@@ -803,24 +696,9 @@ impl<'a> Interp<'a> {
                             match item {
                                 Value::Int(n) => match u8::try_from(n) {
                                     Ok(b) => raw.push(b),
-                                    Err(_) => {
-                                        return Ok(err_value(
-                                            Value::Str(Text::from(
-                                                "utf8 takes byte values (0-255)".to_string(),
-                                            )),
-                                            origin_at(frame, span),
-                                        ))
-                                    }
+                                    Err(_) => return Ok(Value::NoneV),
                                 },
-                                bad if is_failure(bad) => return Ok(bad.clone()),
-                                _ => {
-                                    return Ok(err_value(
-                                        Value::Str(Text::from(
-                                            "utf8 takes byte values (0-255)".to_string(),
-                                        )),
-                                        origin_at(frame, span),
-                                    ))
-                                }
+                                _ => return Ok(Value::NoneV),
                             }
                         }
                         raw
@@ -835,10 +713,7 @@ impl<'a> Interp<'a> {
                 };
                 match String::from_utf8(raw) {
                     Ok(text) => Ok(Value::Str(Text::from(text))),
-                    Err(_) => Ok(err_value(
-                        Value::Str(Text::from("invalid utf-8".to_string())),
-                        origin_at(frame, span),
-                    )),
+                    Err(_) => Ok(Value::NoneV),
                 }
             }
             // Bytes the standard library assembled from text and ascii bytes
@@ -848,9 +723,6 @@ impl<'a> Interp<'a> {
             // check cannot fail.
             b"built_text" => {
                 let [bytes] = arity(args, name, span)?;
-                if is_failure(&bytes) {
-                    return Ok(bytes);
-                }
                 let Value::Bytes(raw) = &bytes else {
                     return Err(RuntimeError {
                         at: None,
@@ -877,11 +749,7 @@ impl<'a> Interp<'a> {
                     });
                 };
                 if sep.is_empty() {
-                    return Err(RuntimeError {
-                        at: None,
-                        message: "split needs a separator".to_string(),
-                        span,
-                    });
+                    return Ok(characters(text));
                 }
                 let list = text
                     .split(sep.as_str())
@@ -891,8 +759,7 @@ impl<'a> Interp<'a> {
             }
             // `text/replace`: what `join (split text from) to` answers,
             // without the list of pieces between. A text that holds no
-            // occurrence is handed back as it came, and an empty text to
-            // find answers an err born here.
+            // occurrence is handed back as it came.
             b"replace" => {
                 let [text, from, to] = arity(args, name, span)?;
                 let (Value::Str(held), Value::Str(from), Value::Str(to)) = (&text, &from, &to)
@@ -903,12 +770,6 @@ impl<'a> Interp<'a> {
                         span,
                     });
                 };
-                if from.is_empty() {
-                    return Ok(err_value(
-                        Value::Str(Text::from("replace needs something to find".to_string())),
-                        origin_at(frame, span),
-                    ));
-                }
                 Ok(match crate::replace::replaced(held.as_str(), from.as_str(), to.as_str()) {
                     Some(out) => Value::Str(Text::from(out)),
                     None => text.clone(),
@@ -923,8 +784,7 @@ impl<'a> Interp<'a> {
                         span,
                     });
                 };
-                let list = text.chars().map(|c| Value::Str(Text::from(c.to_string()))).collect();
-                Ok(Value::List(Rc::new(list)))
+                Ok(characters(text))
             }
             b"char_code" => {
                 let [c] = arity(args, name, span)?;
@@ -954,10 +814,7 @@ impl<'a> Interp<'a> {
                 let scalar = u32::try_from(n).ok().and_then(char::from_u32);
                 match scalar {
                     Some(c) => Ok(Value::Str(Text::from(c.to_string()))),
-                    None => Ok(err_value(
-                        Value::Str(Text::from("not a unicode scalar value".to_string())),
-                        origin_at(frame, span),
-                    )),
+                    None => Ok(Value::NoneV),
                 }
             }
             b"join" => {
@@ -978,7 +835,6 @@ impl<'a> Interp<'a> {
                     let item = self.force(item.clone())?;
                     match &item {
                         Value::Str(s) => parts.push(s.clone()),
-                        bad if is_failure(bad) => return Ok(item.clone()),
                         // a subtype of string is a string wherever one goes
                         _ => match sub_base(item) {
                             Value::Str(s) => parts.push(s),
@@ -998,11 +854,6 @@ impl<'a> Interp<'a> {
             }
             b"append" => {
                 let [acc, x] = arity(args, name, span)?;
-                for v in [&acc, &x] {
-                    if is_failure(v) {
-                        return Ok(v.clone());
-                    }
-                }
                 let Value::Bytes(items) = acc else {
                     return Err(RuntimeError {
                         at: None,
@@ -1057,11 +908,6 @@ impl<'a> Interp<'a> {
             }
             b"find2_below" => {
                 let [cs, from, a, b, lim] = arity(args, name, span)?;
-                for v in [&cs, &from, &a, &b, &lim] {
-                    if is_failure(v) {
-                        return Ok(v.clone());
-                    }
-                }
                 let (
                     Value::Bytes(items),
                     Value::Int(from),
@@ -1090,11 +936,6 @@ impl<'a> Interp<'a> {
             }
             b"number_span" => {
                 let [cs, from] = arity(args, name, span)?;
-                for v in [&cs, &from] {
-                    if is_failure(v) {
-                        return Ok(v.clone());
-                    }
-                }
                 let (Value::Bytes(items), Value::Int(from)) = (&cs, &from) else {
                     return Err(RuntimeError {
                         at: None,
@@ -1140,11 +981,6 @@ impl<'a> Interp<'a> {
             }
             b"plain_string" => {
                 let [cs, from] = arity(args, name, span)?;
-                for v in [&cs, &from] {
-                    if is_failure(v) {
-                        return Ok(v.clone());
-                    }
-                }
                 let (Value::Bytes(items), Value::Int(from)) = (&cs, &from) else {
                     return Err(RuntimeError {
                         at: None,
@@ -1190,9 +1026,6 @@ impl<'a> Interp<'a> {
             }
             b"entry_count" => {
                 let [map] = arity(args, name, span)?;
-                if is_failure(&map) {
-                    return Ok(map);
-                }
                 let Value::Map(entries) = &map else {
                     return Err(RuntimeError {
                         at: None,
@@ -1204,11 +1037,6 @@ impl<'a> Interp<'a> {
             }
             b"key_at" | b"value_at" => {
                 let [map, at] = arity(args, name, span)?;
-                for v in [&map, &at] {
-                    if is_failure(v) {
-                        return Ok(v.clone());
-                    }
-                }
                 let (Value::Map(entries), Value::Int(at)) = (&map, &at) else {
                     let message = match name {
                         "key_at" => "key_at takes a map and a position",
@@ -1248,11 +1076,6 @@ impl<'a> Interp<'a> {
             }
             b"append_escaped" | b"append_key" | b"append_string" => {
                 let [acc, s] = arity(args, name, span)?;
-                for v in [&acc, &s] {
-                    if is_failure(v) {
-                        return Ok(v.clone());
-                    }
-                }
                 let key = name == "append_key";
                 let quoted = key || name == "append_string";
                 let (Value::Bytes(items), Value::Str(text)) = (acc, &s) else {
@@ -1289,8 +1112,7 @@ impl<'a> Interp<'a> {
                 } else if quoted {
                     escaped.push(b'"');
                 }
-                let alone = Rc::strong_count(&items) == 2;
-                if self.writes_in_place(span, frame) || (alone && self.moved_here(span, frame)) {
+                if self.written_here(&items, span, frame) {
                     Self::written_in_place(&items).extend_from_slice(&escaped);
                     return Ok(Value::Bytes(items));
                 }
@@ -1300,11 +1122,6 @@ impl<'a> Interp<'a> {
             }
             b"unescape" => {
                 let [cs, from, end] = arity(args, name, span)?;
-                for v in [&cs, &from, &end] {
-                    if is_failure(v) {
-                        return Ok(v.clone());
-                    }
-                }
                 let (Value::Bytes(items), Value::Int(from), Value::Int(end)) = (&cs, &from, &end)
                 else {
                     return Err(RuntimeError {
@@ -1352,11 +1169,6 @@ impl<'a> Interp<'a> {
             }
             b"find2" => {
                 let [cs, from, a, b] = arity(args, name, span)?;
-                for v in [&cs, &from, &a, &b] {
-                    if is_failure(v) {
-                        return Ok(v.clone());
-                    }
-                }
                 let (Value::Bytes(items), Value::Int(from), Value::Int(a), Value::Int(b)) =
                     (&cs, &from, &a, &b)
                 else {
@@ -1469,10 +1281,7 @@ impl<'a> Interp<'a> {
             }
             b"bit_and" | b"bit_or" | b"bit_xor" => {
                 let [a, b] = arity(args, name, span)?;
-                let (x, y) = match (whole(a, name, span)?, whole(b, name, span)?) {
-                    (Ok(x), Ok(y)) => (x, y),
-                    (Err(bad), _) | (_, Err(bad)) => return Ok(bad),
-                };
+                let (x, y) = (whole(a, name, span)?, whole(b, name, span)?);
                 let bits = match name {
                     "bit_and" => x & y,
                     "bit_or" => x | y,
@@ -1482,17 +1291,11 @@ impl<'a> Interp<'a> {
             }
             b"bit_not" => {
                 let [a] = arity(args, name, span)?;
-                match whole(a, name, span)? {
-                    Ok(x) => Ok(Value::int(!x)),
-                    Err(bad) => Ok(bad),
-                }
+                Ok(Value::int(!whole(a, name, span)?))
             }
             b"bit_shl" | b"bit_shr" => {
                 let [a, b] = arity(args, name, span)?;
-                let (bits, by) = match (whole(a, name, span)?, whole(b, name, span)?) {
-                    (Ok(x), Ok(y)) => (x, y),
-                    (Err(bad), _) | (_, Err(bad)) => return Ok(bad),
-                };
+                let (bits, by) = (whole(a, name, span)?, whole(b, name, span)?);
                 if !(0..=63).contains(&by) {
                     return Err(RuntimeError {
                         at: None,
@@ -1579,7 +1382,6 @@ impl<'a> Interp<'a> {
                 match x {
                     Value::Float(v) => Ok(Value::Float(v.sqrt())),
                     Value::Int(n) => Ok(Value::Float(int_f(&n).sqrt())),
-                    other if is_failure(&other) => Ok(other),
                     other => Err(RuntimeError {
                         at: None,
                         message: format!(
@@ -1606,7 +1408,6 @@ impl<'a> Interp<'a> {
                     // ordinary arithmetic makes them, so the answer is `none`
                     // for an arm to handle (ruled 2026-09-29).
                     Value::Float(_) => Ok(Value::NoneV),
-                    other if is_failure(&other) => Ok(other),
                     other => Err(RuntimeError {
                         at: None,
                         message: format!(
@@ -1791,7 +1592,6 @@ impl<'a> Interp<'a> {
                 for item in items.iter() {
                     match item {
                         Value::Int(n) => total = total.add(n),
-                        bad if is_failure(bad) => return Ok(bad.clone()),
                         _ => {
                             return Err(RuntimeError {
                                 at: None,
@@ -1806,4 +1606,9 @@ impl<'a> Interp<'a> {
             _ => Err(RuntimeError { at: None, message: format!("unknown builtin `{name}`"), span }),
         }
     }
+}
+
+/// The characters of `text`, each a string of one.
+fn characters(text: &Text) -> Value {
+    Value::List(Rc::new(text.chars().map(|c| Value::Str(Text::from(c.to_string()))).collect()))
 }

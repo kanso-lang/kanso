@@ -1,3 +1,0 @@
-error[endpoint]: unhandled err reached the executor: "config: cannot list no-such-dir: no such directory or unreadable"
-  born in an_annotate_cannot_resurrect/play at an_annotate_cannot_resurrect.kso:11
-  caused by: "cannot list no-such-dir: no such directory or unreadable"

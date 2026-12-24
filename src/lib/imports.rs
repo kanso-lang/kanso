@@ -37,9 +37,6 @@ fn embedded_module(path: &str) -> Option<Embedded> {
         "std/expect" => {
             Some(("expect", &[("expect.kso", include_str!("../../lib/expect/expect.kso"))]))
         }
-        "std/testing" => {
-            Some(("testing", &[("testing.kso", include_str!("../../lib/testing/testing.kso"))]))
-        }
         "std/spec" => Some(("spec", &[("spec.kso", include_str!("../../lib/spec/spec.kso"))])),
         "std/net" => Some(("net", &[("net.kso", include_str!("../../lib/net/net.kso"))])),
         "std/net/http" => {
@@ -442,6 +439,7 @@ fn mark_bare_quals(
             let (ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr)) = stmt;
             collect(expr, asked, bound, bare);
             if let ast::Stmt::Bind { pattern, .. } = stmt {
+                typed(pattern, asked, bare);
                 bind(pattern, asked, bound);
             }
         }
@@ -480,9 +478,26 @@ fn mark_bare_quals(
         }
         bound.truncate(outside);
     }
+    // A type in a pattern names its import as a call of a function does.
+    fn typed<'a>(
+        p: &'a ast::Pattern,
+        asked: &crate::hash::Set<&str>,
+        bare: &mut crate::hash::Set<&'a str>,
+    ) {
+        let (ast::Pattern::Annotated { ty, .. } | ast::Pattern::Ctor { ty, .. }) = p else {
+            return;
+        };
+        bare.extend(ty.split(['[', ']', ' ']).filter(|name| asked.contains(name)));
+        if let ast::Pattern::Ctor { fields, .. } = p {
+            fields.iter().for_each(|f| typed(f, asked, bare));
+        }
+    }
     let mut bound = Vec::new();
     for decl in &program.fns {
-        decl.params.iter().for_each(|p| bind(p, &asked, &mut bound));
+        decl.params.iter().for_each(|p| {
+            typed(p, &asked, &mut bare);
+            bind(p, &asked, &mut bound);
+        });
         stmts(&decl.body, &asked, &mut bound, &mut bare);
         bound.clear();
     }
@@ -552,6 +567,9 @@ fn used_quals(program: &ast::Program, quals: &mut crate::hash::Set<String>) {
         for_each_child(e, |child| walk_expr(child, quals));
     }
     for ty in &program.types {
+        for named in ty.parent.iter().chain(&ty.members) {
+            mark(named, quals);
+        }
         for (_, members, _) in &ty.fields {
             for member in members {
                 mark(member, quals);
@@ -643,30 +661,138 @@ fn expr_span(e: &ast::Expr) -> &diag::Span {
     }
 }
 
-/// A qualified reference to a name its module did not mark pub.
+/// What a file's imports brought it: which of their names are `pub`, and the
+/// bare names their surfaces hand over.
+#[derive(Clone, Copy)]
+struct Dependencies<'a> {
+    exports: &'a crate::hash::Map<String, bool>,
+    surfaced: &'a Surfaced,
+}
+
+/// Whether a file uses every import it wrote, and only the names each one
+/// offers. `written` is the import list to hold the file to where it is not
+/// the program's own, and `quals` the qualifiers its text already used.
+fn check_imports(
+    program: &mut ast::Program,
+    written: Option<&[ast::Import]>,
+    mut quals: crate::hash::Set<String>,
+    brought: Dependencies<'_>,
+    drop_unused: bool,
+    file: &str,
+    source: &str,
+) -> Result<(), String> {
+    let Dependencies { exports, surfaced } = brought;
+    mark_bare_quals(program, surfaced, &mut quals);
+    mark_reexport_quals(program, |name| exports.contains_key(name), &mut quals);
+    let mut diags = unused_imports(written.unwrap_or(&program.imports), &quals);
+    // After the import is credited and before the surface is judged: the door
+    // resolves to the owner's spelling, so crediting that owner would leave
+    // the import the caller wrote reading as unused, and asking whether
+    // `geo/order` is pub would ask it of a name nothing declares.
+    open_qualified_doors(program, surfaced, exports);
+    for decl in &program.fns {
+        private_uses(decl, exports, &mut diags);
+    }
+    foreign_destructures(program, &mut diags);
+    refuse(diags, drop_unused, file, source)
+}
+
+/// One file's rules, held against the names its dependencies declare. The
+/// merged checks come after, once the two programs are one: a rule about the
+/// order of a file never reaches across a module boundary.
+fn check_beside(
+    program: &mut ast::Program,
+    deps: &ast::Program,
+    drop_unused: bool,
+    file: &str,
+    source: &str,
+) -> Result<(), String> {
+    let extern_globals = check::declared_names(deps);
+    let shadowable: crate::hash::Set<String> = deps
+        .fns
+        .iter()
+        .filter(|d| d.synthetic)
+        .map(|d| d.name.clone())
+        .chain(deps.types.iter().filter(|t| t.synthetic).map(|t| t.name.clone()))
+        .collect();
+    let mut all_markers = check::marker_names(program);
+    all_markers.extend(check::marker_names(deps));
+    let mut all_type_names: crate::hash::Set<String> =
+        program.types.iter().map(|t| t.name.clone()).collect();
+    all_type_names.extend(deps.types.iter().map(|t| t.name.clone()));
+    let mut diags = check::resolve_markers(program, &all_markers);
+    diags.extend(check::check_typesets(program, &all_type_names, &Default::default()));
+    let mut travels = Vec::new();
+    diags.extend(check::check_file_shadow(
+        program,
+        &extern_globals,
+        check::Brought { bare: &shadowable, types: &deps.types },
+        &Default::default(),
+        &[],
+        &Default::default(),
+        &mut travels,
+    ));
+    refuse(diags, drop_unused, file, source)?;
+    rename_travels(program, &travels);
+    Ok(())
+}
+
+/// The complaints in the order of the file, or nothing to say. A prompt drops
+/// the ones about a name nobody used: its next line may use it.
+fn refuse(
+    mut diags: Vec<diag::Diagnostic>,
+    drop_unused: bool,
+    file: &str,
+    source: &str,
+) -> Result<(), String> {
+    if drop_unused {
+        diags.retain(|d| d.kind != "unused");
+    }
+    if diags.is_empty() {
+        return Ok(());
+    }
+    diags.sort_by_key(|d| (d.span.line, d.span.col));
+    Err(diag::render(&diags, file, source))
+}
+
+/// A qualified reference to a name its module did not mark pub, in a body or
+/// as the type an arm is written for.
 fn private_uses(
-    stmt: &ast::Stmt,
+    decl: &ast::FnDecl,
     exports: &crate::hash::Map<String, bool>,
     diags: &mut Vec<diag::Diagnostic>,
 ) {
+    fn ask(
+        name: &str,
+        span: diag::Span,
+        exports: &crate::hash::Map<String, bool>,
+        diags: &mut Vec<diag::Diagnostic>,
+    ) {
+        if let Some(false) = exports.get(name) {
+            let (module, base) = ast::split_qual(name).unwrap_or(("", name));
+            let private = format!(
+                "`{base}` is private to module `{module}` — only pub names cross an import"
+            );
+            diags.push(diag::Diagnostic::new("opacity", private, span));
+        }
+    }
     fn walk(
         e: &ast::Expr,
         exports: &crate::hash::Map<String, bool>,
         diags: &mut Vec<diag::Diagnostic>,
     ) {
         if let ast::Expr::Ident(name, span, _) = e {
-            if let Some(false) = exports.get(name.as_str()) {
-                let (module, base) = ast::split_qual(name).unwrap_or(("", name));
-                let private = format!(
-                    "`{base}` is private to module `{module}` — only pub names cross an import"
-                );
-                diags.push(diag::Diagnostic::new("opacity", private, *span));
-            }
+            ask(name, *span, exports, diags);
         }
         for_each_child(e, |child| walk(child, exports, diags));
     }
-    match stmt {
-        ast::Stmt::Bind { expr, .. } => walk(expr, exports, diags),
-        ast::Stmt::Expr(e) => walk(e, exports, diags),
+    for param in &decl.params {
+        if let ast::Pattern::Annotated { ty, span, .. } = param {
+            ty.split(['[', ']', ' ']).for_each(|name| ask(name, *span, exports, diags));
+        }
+    }
+    for stmt in &decl.body {
+        let (ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr)) = stmt;
+        walk(expr, exports, diags);
     }
 }

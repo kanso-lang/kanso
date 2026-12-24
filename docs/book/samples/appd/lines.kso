@@ -6,8 +6,8 @@ fn priced line
   parts = text/split line " "
   "{parts[1]} costs {parts[2]}"
 
-fn report (file_not_found path)
-  "{path} is not there"
+fn report f:os/failure
+  "{f}"
 
 fn report body
   lines = list/reject (text/split body "\n") (l -> l == "")

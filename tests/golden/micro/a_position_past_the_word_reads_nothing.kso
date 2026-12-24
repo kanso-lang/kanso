@@ -10,9 +10,6 @@ big = 18446744073709551616
 fn shown none
   "none"
 
-fn shown (err reason)
-  "err {reason}"
-
 fn shown other
   "{other}"
 

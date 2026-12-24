@@ -8,9 +8,6 @@ type pt
   a
   b
 
-type woe
-  at
-
 fn first (pt n _)
   "any {n}"
 
@@ -32,13 +29,4 @@ fn inner (pt 3 _)
 fn inner _
   "other"
 
-fn why _:err
-  "err"
-
-fn why (err (woe a))
-  "woe {a}"
-
-fn why _
-  "other"
-
-pub play = print "{first (pt 1 2)} {inner (pt 3 4)} {why (err (woe 1))}"
+pub play = print "{first (pt 1 2)} {inner (pt 3 4)}"

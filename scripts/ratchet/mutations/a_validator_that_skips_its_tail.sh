@@ -26,7 +26,7 @@ f=src/runtime/text.c
 # through "$f", so the path appeared on no guard line and this row was
 # invisible to that pass whatever a branch touched -- the same defect
 # kanso#1338 repaired on the two compile-path mutations.
-grep -q 'k_utf8_check' src/runtime/text.c
+grep -q 'k_all_ascii' src/runtime/text.c
 grep -qF 'memcpy(&w, data + len - 8, sizeof w);' "$f" || {
   echo "the overlapping tail read moved; this mutation needs rewriting" >&2
   exit 1

@@ -3,4 +3,4 @@ import "std/os"
 
 # Writes <out>.cases and <out>.want: `kanso run scripts/p256_cases --
 # <count> <out>`. cases.kso says what a case is.
-os/args .> (a -> cases/written a)
+os/args .> (a -> cases/written a) .> os/or_exit

@@ -1,5 +1,5 @@
 // The free helpers the emitter writes words with: symbol names, literal
-// words, the lift around a call that may fail, word arithmetic, and reading
+// words, the lift around a rewind, word arithmetic, and reading
 // and writing a value's inline tag and payload. codegen.rs reads this file
 // with include!, so these items stay in the codegen module.
 
@@ -139,75 +139,6 @@ fn lift_around(
     f.line_fmt(format_args!("br label %{done}"));
     f.start_block(&done);
     merge(f, emitted, &moved, &rewound, &back);
-}
-
-/// Runs `rewind` unless one of the `failing` arguments is an err, and merges
-/// what the rewind changed back into `emitted`. Inference lets a slot that may
-/// hold a failure cross a rewind as a number does, because the err path never
-/// reads the slot again. The err does need its storage, though: one built in
-/// the lap lies above the mark, and the callee answers it by adding a hop,
-/// which the arena places over the record the err wraps. The carry path skips
-/// the rewind on an err in a carried slot; this is the same test for the
-/// arguments it does not carry.
-fn unless_failing(
-    f: &mut FnEmit,
-    emitted: &mut [String],
-    failing: &[usize],
-    rewind: &mut dyn FnMut(&mut FnEmit, &mut [String]),
-) {
-    if failing.is_empty() {
-        rewind(f, emitted);
-        return;
-    }
-    let mut any: Option<String> = None;
-    for &j in failing {
-        let t = inline_tag(f, &emitted[j]);
-        let b = f.tmp();
-        f.line_fmt(format_args!("{b} = icmp eq i64 {t}, {K_ERR}"));
-        any = Some(match any {
-            None => b.to_string(),
-            Some(prev) => {
-                let o = f.tmp();
-                f.line_fmt(format_args!("{o} = or i1 {prev}, {b}"));
-                o.to_string()
-            }
-        });
-    }
-    let any = any.expect("a failing argument was named");
-    let run = f.label();
-    let done = f.label();
-    let before = f.cur_label.clone();
-    f.line_fmt(format_args!("br i1 {any}, label %{done}, label %{run}"));
-    f.start_block(&run);
-    let old: Vec<String> = emitted.to_vec();
-    rewind(f, emitted);
-    let ran = f.cur_label.clone();
-    f.line_fmt(format_args!("br label %{done}"));
-    f.start_block(&done);
-    for j in 0..emitted.len() {
-        if emitted[j] == old[j] {
-            continue;
-        }
-        let v = f.tmp();
-        // A record held by value is three words on both ways in: the carry
-        // hands one back the way it took it.
-        if let Some((ty, id, back)) = f.parsed_as(&emitted[j]) {
-            f.line_fmt(format_args!(
-                "{v} = phi %parsed [ {}, %{before} ], [ {}, %{ran} ]",
-                old[j], emitted[j]
-            ));
-            f.record_parsed(&v, &ty, id, back);
-            emitted[j] = v.to_string();
-            continue;
-        }
-        let set = f.set_of(&emitted[j]);
-        f.line_fmt(format_args!(
-            "{v} = phi %KValue [ {}, %{before} ], [ {}, %{ran} ]",
-            old[j], emitted[j]
-        ));
-        f.record(&v, set);
-        emitted[j] = v.to_string();
-    }
 }
 
 /// An `i1` saying both tags are the int tag, 0. A tag already known to be 0,
@@ -463,12 +394,11 @@ fn direct_bit_op(
         _ => return None,
     };
     // Any operand that may be a word takes the instruction behind a test of
-    // its tag; whatever else it may be, a bignum, a subtype or a failure,
+    // its tag; whatever else it may be, a bignum or a subtype,
     // goes to the call, which answers or dies the way it always has.
     if !args.iter().all(|a| f.set_of(a) & infer::WORD != 0) {
         return None;
     }
-    let fails = args.iter().fold(0, |acc, a| acc | (f.set_of(a) & FAIL));
     // What the answer is known to be: a word, and for the three that cannot
     // widen their operands, no wider than they say (see `bitwise_widths`).
     let known = match (name, args) {
@@ -478,7 +408,7 @@ fn direct_bit_op(
         }
         ("bit_shr", [a, _]) => infer::WORD | infer::widths(f.set_of(a)),
         _ => INT,
-    } | fails;
+    };
     let shifts = matches!(name, "bit_shl" | "bit_shr");
     let pa = inline_payload(f, &args[0]);
     let pb = match name {
@@ -591,8 +521,7 @@ fn assume_length(f: &mut FnEmit, len: &str) {
 /// first, the value's tag in its low byte and the int's above it, then the
 /// value's payload, then the int's word. A bignum's word is its pointer and
 /// crosses as one, so every int packs. The first two words are the value's
-/// own tag and payload whenever the int is a word, which is what lets a
-/// failure ride in the same shape.
+/// own tag and payload whenever the int is a word.
 fn pack_words(f: &mut FnEmit, pos: &str, value: &str) -> (String, String, String) {
     let ptag = f.tmp();
     f.line_fmt(format_args!("{ptag} = extractvalue %KValue {pos}, 0"));
@@ -611,7 +540,7 @@ fn pack_words(f: &mut FnEmit, pos: &str, value: &str) -> (String, String, String
 
 /// Read a `%parsed`'s three words back as the int's tag and word, the
 /// value's tag and the value's payload. The int's tag is a word's or a
-/// bignum's, and saying so lets LLVM drop the thunk and failure tests a
+/// bignum's, and saying so lets LLVM drop the thunk test a
 /// field read would otherwise make of it.
 fn unpack_words(f: &mut FnEmit, w0: &str, w1: &str, w2: &str) -> (String, String, String, String) {
     let ptag = f.tmp();
@@ -655,8 +584,7 @@ fn aside_words(f: &mut FnEmit, value: &str, id: i64, back: bool) -> (String, Str
 }
 
 /// The three words of a record that is built: the runtime reads its two
-/// fields, and hands a failure over as its own two words. `back` says the
-/// int is the second field.
+/// fields. `back` says the int is the second field.
 fn boxed_words(f: &mut FnEmit, built: &str, back: bool) -> (String, String, String) {
     let (words, int) = match back {
         true => ("k_parsed_words_back", "k_parsed_int_back"),
@@ -682,39 +610,4 @@ fn parsed_of(f: &mut FnEmit, w0: &str, w1: &str, w2: &str) -> String {
     let p = f.tmp();
     f.line_fmt(format_args!("{p} = insertvalue %parsed {b}, i64 {w2}, 2"));
     p.to_string()
-}
-
-/// Whether a value is not a failure, as one compare of its tag against the
-/// err tag.
-fn inline_not_failure(f: &mut FnEmit, value: &str) -> String {
-    let set = f.set_of(value);
-    // An EMPTY set is not a proof. `group_param_set` answers 0 for a parameter
-    // the inference reached no shapes for, and 0 satisfies every `& mask == 0`
-    // test written about it -- so the first draft of this fold read "nothing is
-    // known" as "proved to be a boolean" and turned the hop below into `true`.
-    // A group whose argument is a failure then dispatched instead of hopping
-    // and died on `no overload matches these arguments`. The micro corpus
-    // caught it: a_construction_merges_its_failures lost its third line.
-    if set != 0 && set & !infer::BOOL == 0 {
-        return "true".to_string();
-    }
-    not_failure_test(f, value)
-}
-
-/// The same test with no fold, for the one place a set cannot speak: a block
-/// reached BECAUSE a value is outside the set recorded for it.
-///
-/// It was a call to an alwaysinline `k_not_failure`, then a compare of what
-/// that returned. Every module paid for the inliner to open the call, and the
-/// dev tier, which does no other optimising, kept the widening and the second
-/// compare as well. The test is the one the runtime's `k_not_failure` makes,
-/// against the `K_ERR` build.rs reads from the runtime's enum.
-fn not_failure_test(f: &mut FnEmit, value: &str) -> String {
-    let tag = inline_tag(f, value);
-    if let Ok(known) = tag.parse::<i64>() {
-        return (known != K_ERR).to_string();
-    }
-    let ok = f.tmp();
-    f.line_fmt(format_args!("{ok} = icmp ne i64 {tag}, {K_ERR}"));
-    ok.to_string()
 }

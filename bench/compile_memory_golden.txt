@@ -21,7 +21,7 @@
 # design/compiler-log.md, which holds the history of every move, and move the
 # welfare floor with --set in the same pull request.
 # measured-on rustc=1.98.1
-front_end_rounds=21
-front_end_visits=6902
+front_end_rounds=22
+front_end_visits=6888
 
-compile_peak_bytes=589030
+compile_peak_bytes=632421

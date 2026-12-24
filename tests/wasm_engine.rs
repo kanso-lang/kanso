@@ -387,7 +387,7 @@ fn stage_tree(from: &Path, to: &Path) {
 /// goldens pin stdout alone and the wasm engine has one output area, so
 /// comparing against them would compare two different things.
 fn natively(path: &Path) -> (i32, String) {
-    // from the program's own directory, under its bare name: an err stamps
+    // from the program's own directory, under its bare name: a report names
     // the path it was given, and the wasm side is only ever given a basename
     let (dir, entry, verb) = native_entry(path);
     let done = std::process::Command::new(env!("CARGO_BIN_EXE_kanso"))
@@ -628,36 +628,6 @@ fn a_lazy_binding_nobody_reads_never_runs() {
         let Some(mut toolchain) = page() else { return };
         let answer = toolchain.run(name, &format!("{defs}{call}"));
         assert_eq!(format!("{answer:?}"), format!("{want:?}"), "{name}");
-    }
-}
-
-/// Two errs meeting in one operation merge, and a merged err was born
-/// nowhere, so its report has no `born in` line. An err with a single birth
-/// keeps the site it was born at. The older browser engine stamped the
-/// operation's site on the merge.
-#[test]
-fn a_merged_err_reports_no_birth_site() {
-    let defs = "fn bad z\n  return z if z > 9\n  err \"\\\"{z}x\\\" is not a number\"\n\n\
-                fn shown z\n  v = bad z\n";
-    let reason = "\"\"0x\" is not a number\"";
-    for (name, body, want) in [
-        (
-            "merged.kso",
-            "  v / v\n",
-            format!("error[endpoint]: unhandled err reached the entry: [{reason} {reason}]\n"),
-        ),
-        (
-            "single.kso",
-            "  v + 1\n",
-            format!(
-                "error[endpoint]: unhandled err reached the entry: {reason}\n  \
-                 born in bad at single.kso:3\n"
-            ),
-        ),
-    ] {
-        let Some(mut toolchain) = page() else { return };
-        let answer = toolchain.run(name, &format!("{defs}{body}\nprint (shown 0)\n"));
-        assert_eq!(format!("{answer:?}"), format!("{:?}", Answer::Ran(1, want)), "{name}");
     }
 }
 
@@ -1125,7 +1095,7 @@ fn the_page_builds_a_partial_over_a_value() {
     }
 }
 
-/// The native route's gaps: path and the text it answers instead, from
+/// The programs a page is refused: path and what the refusal says, from
 /// tests/golden/native_route_gaps.txt.
 fn route_gaps() -> Vec<(String, String)> {
     let text = std::fs::read_to_string(root().join("tests/golden/native_route_gaps.txt"))
@@ -1178,7 +1148,7 @@ fn the_page_agrees_with_the_golden_corpus() {
                 "{listed} agrees with native now: take it off tests/golden/native_route_gaps.txt"
             )),
             (false, Some((_, said))) => wrong.push(format!(
-                "{listed} is listed as answering `{said}` and answers {:?}",
+                "{listed} is listed as refused with `{said}` and answers {:?}",
                 answer.1.chars().take(300).collect::<String>()
             )),
             (false, None) => wrong.push(format!(

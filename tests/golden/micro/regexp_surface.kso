@@ -1,15 +1,41 @@
 import "std/regexp"
 
-pub play = print "literal:     {regexp/match? "cat" "a cat sat"}"
-  .> (_ -> print "miss:        {regexp/match? "dog" "a cat sat"}")
-  .> (_ -> print "dot star:    {regexp/find "c.t" "a cat sat"}")
-  .> (_ -> print "class:       {regexp/find "[0-9]+" "abc 4711 xyz"}")
-  .> (_ -> print "negated:     {regexp/find "<[^>]+>" "hi <b>there</b>"}")
-  .> (_ -> print "alternation: {regexp/find "cat|dog" "a dog sat"}")
-  .> (_ -> print "anchor:      {regexp/match? "^a" "a cat"}")
-  .> (_ -> print "boundary:    {regexp/find "\\bsat\\b" "a cat sat"}")
-  .> (_ -> print "lazy:        {regexp/find "<.*?>" "<b>x</b>"}")
-  .> (_ -> print "greedy:      {regexp/find "<.*>" "<b>x</b>"}")
-  .> (_ -> print "all:         {regexp/find_all "[a-z]+" "one two three"}")
-  .> (_ -> print "replace:     {regexp/replace_all "[0-9]" "a1b2c3" "#"}")
-  .> (_ -> print "split:       {regexp/split "\\s+" "one  two   three"}")
+pub play = print "literal:     {literal?}"
+  .> (_ -> print "miss:        {miss?}")
+  .> (_ -> print "dot star:    {dot_star}")
+  .> (_ -> print "class:       {class}")
+  .> (_ -> print "negated:     {negated}")
+  .> (_ -> print "alternation: {alternation}")
+  .> (_ -> print "anchor:      {anchor?}")
+  .> (_ -> print "boundary:    {boundary}")
+  .> (_ -> print "lazy:        {lazy}")
+  .> (_ -> print "greedy:      {greedy}")
+  .> (_ -> print "all:         {all}")
+  .> (_ -> print "replace:     {replace}")
+  .> (_ -> print "split:       {split}")
+
+literal? = regexp/match? (regexp/to_pattern "cat") "a cat sat"
+
+miss? = regexp/match? (regexp/to_pattern "dog") "a cat sat"
+
+dot_star = regexp/find (regexp/to_pattern "c.t") "a cat sat"
+
+class = regexp/find (regexp/to_pattern "[0-9]+") "abc 4711 xyz"
+
+negated = regexp/find (regexp/to_pattern "<[^>]+>") "hi <b>there</b>"
+
+alternation = regexp/find (regexp/to_pattern "cat|dog") "a dog sat"
+
+anchor? = regexp/match? (regexp/to_pattern "^a") "a cat"
+
+boundary = regexp/find (regexp/to_pattern "\\bsat\\b") "a cat sat"
+
+lazy = regexp/find (regexp/to_pattern "<.*?>") "<b>x</b>"
+
+greedy = regexp/find (regexp/to_pattern "<.*>") "<b>x</b>"
+
+all = regexp/find_all (regexp/to_pattern "[a-z]+") "one two three"
+
+replace = regexp/replace_all (regexp/to_pattern "[0-9]") "a1b2c3" "#"
+
+split = regexp/split (regexp/to_pattern "\\s+") "one  two   three"

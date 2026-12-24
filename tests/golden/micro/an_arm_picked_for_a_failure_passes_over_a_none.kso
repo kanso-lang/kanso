@@ -1,0 +1,25 @@
+import "std/list"
+
+# `joined` is reached with two outcomes: whether a name is taken, and what the
+# second look-up answered. Its arm for `closed` was picked for the second, and
+# says nothing of the first.
+type closed
+
+fn joined _ _:closed
+  "closed"
+
+fn joined taken by_email
+  "{taken != none} {by_email}"
+
+fn named taken shut
+  joined taken (looked shut)
+
+fn looked true
+  closed
+
+fn looked false
+  "free"
+
+pub play =
+  print (named (list/first []) false)
+  print (named (list/first ["ada"]) true)

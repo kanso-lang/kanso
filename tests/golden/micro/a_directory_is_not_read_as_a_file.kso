@@ -5,14 +5,10 @@
 import "std/io"
 import "std/os"
 
-fn refused (err e)
-  io/write "{e}\n"
-
-fn counted _:os/file_not_found
-  io/write "nothing is there\n"
+fn counted f:os/failure
+  io/write "{f}\n"
 
 fn counted x
   io/write "read {length x}\n"
 
-pub play = rescue (os/read_file "." .> counted) refused
-  .> (_ -> rescue (os/read_bytes "." .> counted) refused)
+pub play = os/read_file "." .> counted .> (_ -> os/read_bytes "." .> counted)

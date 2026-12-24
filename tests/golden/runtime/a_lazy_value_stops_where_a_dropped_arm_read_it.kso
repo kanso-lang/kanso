@@ -1,0 +1,34 @@
+# `keep` has an arm for a type nothing builds, and native compiles the program
+# without it, which leaves `keep` reading nothing at its first position. The
+# interpreter keeps the arm and forces the lazy value to rule it out, so the
+# program stops there. Native forces it too, though no arm it kept asks. It
+# used to pass the value on, print 2 and exit 0.
+type sealed
+  n
+
+fn keep s:sealed _
+  s.n
+
+fn keep _ y
+  y
+
+fn there none
+  0
+
+fn there v
+  v
+
+fn boom x
+  there [x "a"][x] + 1
+
+fn pick 1 _
+  0
+
+fn pick z v
+  keep v z
+
+fn shown z
+  v = boom z
+  "{pick z v}"
+
+pub play = print (shown 2)

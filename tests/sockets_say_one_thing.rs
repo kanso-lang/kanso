@@ -1,22 +1,11 @@
-//! Seven socket failures, and the two engines that can reach them.
+//! What the socket calls answer a value that names no open socket, on the two
+//! engines that have sockets.
 //!
-//! A program hands `net/port`, `net/read`, `net/read_bytes`, `net/write`,
-//! `net/close_*`, `net/accept` or `os/kill` a value that is not the handle it
-//! wants. Native and the interpreter both speak here — neither refuses — so the
-//! differential law requires the same sentence from both, and until this spec
-//! they gave seven different ones:
-//!
-//!     net/port            native "that is not an open socket"  interp "that is not an open listener"
-//!     net/accept          native "nothing connected"           interp "7 is not a listener"
-//!     net/read            native "that is not a connection"    interp "7 is not a connection"
-//!     net/write           native "that is not a connection"    interp "7 is not a connection"
-//!     net/close_listener  native "that is not an open socket"  interp "7 is not an open socket"
-//!     net/close_conn      native "that is not an open socket"  interp "7 is not an open socket"
-//!     os/kill             native "that is not a running process"  interp "999 is not a running process"
-//!
-//! `net/accept` was the bad one. Native's arm never looked at the handle:
-//! "nothing connected" is true of a listener nobody has dialled, and it was
-//! said for a value that is not a listener at all.
+//! A program hands `net/port`, `net/read`, `net/read_bytes`, `net/write` or
+//! `net/accept` a value that is not the handle it wants, and is answered
+//! `net/closed`. Closing it, or killing a process that has ended, is already
+//! done, and says so. Native and the interpreter once gave seven different
+//! sentences here.
 //!
 //! WHY THIS IS A RUST TEST AND NOT A CORPUS FIXTURE. The runtime corpus is
 //! walked by a third engine — the in-process interpreter in tests/oracle.rs —
@@ -63,15 +52,22 @@ fn both_engines(call: &str, import: &str) -> (String, String) {
             cmd.arg("--interp");
         }
         let done = cmd.output().expect("kanso runs");
-        String::from_utf8_lossy(&done.stderr).into_owned()
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&done.stdout),
+            String::from_utf8_lossy(&done.stderr)
+        )
     };
     let said = (run(false), run(true));
     let _ = std::fs::remove_dir_all(&dir);
     said
 }
 
+/// What a call that names no open socket answers, as the failure renders.
+const CLOSED: &str = "the connection ended: it is closed";
+
 fn agreed(call: &str, import: &str, message: &str) {
-    let want = format!("error[endpoint]: unhandled err reached the executor: {message:?}\n");
+    let want = format!("{message}\n");
     let (native, interp) = both_engines(call, import);
     assert_eq!(native, want, "native said something else for `{call}`");
     assert_eq!(interp, want, "the interpreter said something else for `{call}`");
@@ -85,37 +81,37 @@ fn a_port_read_from_a_socket_that_is_not_open() {
     // also what keeps the two arms sharing one string: clang folds their
     // returns into one block, and a distinct wording costs 128 bytes of .text
     // in every compiled binary. Measured; see bench/text_golden.txt.
-    agreed("net/port (opaque (stand_in 7))", "net", "that is not an open socket");
+    agreed("net/port (opaque (stand_in 7))", "net", CLOSED);
 }
 
 #[test]
 fn an_accept_on_something_that_is_not_a_listener() {
-    agreed("net/accept (opaque (stand_in 7))", "net", "that is not a listener");
+    agreed("net/accept (opaque (stand_in 7))", "net", CLOSED);
 }
 
 #[test]
 fn a_read_from_something_that_is_not_a_connection() {
-    agreed("net/read (opaque (stand_in 7))", "net", "that is not a connection");
+    agreed("net/read (opaque (stand_in 7))", "net", CLOSED);
 }
 
 #[test]
 fn a_byte_read_from_something_that_is_not_a_connection() {
-    agreed("net/read_bytes (opaque (stand_in 7))", "net", "that is not a connection");
+    agreed("net/read_bytes (opaque (stand_in 7))", "net", CLOSED);
 }
 
 #[test]
 fn a_write_to_something_that_is_not_a_connection() {
-    agreed("net/write (opaque (stand_in 7)) \"hi\"", "net", "that is not a connection");
+    agreed("net/write (opaque (stand_in 7)) \"hi\"", "net", CLOSED);
 }
 
 #[test]
 fn a_close_of_a_socket_that_is_not_open() {
-    agreed("net/close_conn (opaque (stand_in 7))", "net", "that is not an open socket");
+    agreed("net/close_conn (opaque (stand_in 7))", "net", "<done>");
 }
 
 #[test]
 fn a_kill_of_a_process_that_is_not_running() {
     // No stand_in here: `os/kill` takes the handle itself, and its wrapper
     // reaches the builtin without reading a field first.
-    agreed("os/kill (opaque 999)", "os", "that is not a running process");
+    agreed("os/kill (opaque 999)", "os", "<done>");
 }

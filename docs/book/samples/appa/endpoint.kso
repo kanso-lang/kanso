@@ -1,3 +1,0 @@
-import "std/text"
-
-text/to_bytes [7 300] .> (steeps -> print "{length steeps}")

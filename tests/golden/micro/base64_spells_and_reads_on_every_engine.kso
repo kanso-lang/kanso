@@ -28,13 +28,19 @@ fn grown bs
 fn spelled s
   base64/encode (text/bytes s)
 
+fn encoded none
+  "not bytes"
+
+fn encoded bs
+  base64/encode bs
+
 fn line v
   "[{v}] spells {spelled v} reads {back (spelled v)}"
 
 pub play =
   vectors = ["" "f" "fo" "foo" "foob" "fooba" "foobar"]
   print (text/join (list/to_list (list/map vectors line)) "\n")
-  print (base64/encode (text/to_bytes [0 255 254 63 191]))
+  print (encoded (text/to_bytes [0 255 254 63 191]))
   print (base64/encode [0 255 254 63 191])
   print (back "AP/+P78=")
   print "a pad third: {back "Zg=A"} then more: {back "Zg==Zm8="}"

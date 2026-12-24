@@ -222,9 +222,8 @@ fn a_sibling_is_named_from_where_the_test_runs() {
 
 /// A test whose value is an effect is performed, and what it yields is
 /// judged as any test's value is (#2458): true passes, false and any other
-/// value fail and are printed, and an err the effect ends in fails the test
-/// and says where it was born. The pure test beside them is untouched, and
-/// the test after the err still runs. Watched red on the runner that only
+/// value fail and are printed. The pure test beside them is untouched, and the
+/// test after the failures still runs. Watched red on the runner that only
 /// evaluated: every effectful test read `FAILED (returned <io>)`.
 #[test]
 fn a_test_that_is_an_effect_is_performed_and_judged() {
@@ -236,10 +235,9 @@ fn a_test_that_is_an_effect_is_performed_and_judged() {
         .output()
         .expect("kanso binary runs");
     let out = std::fs::read_to_string(fixture_dir().join("performed.out")).expect("golden");
-    let err = std::fs::read_to_string(fixture_dir().join("performed.stderr")).expect("golden");
 
     assert_eq!(String::from_utf8_lossy(&output.stdout), out);
-    assert_eq!(String::from_utf8_lossy(&output.stderr), err);
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
     assert_eq!(output.status.code(), Some(1));
 }
 
@@ -279,10 +277,8 @@ fn an_entry_that_is_refused_is_what_its_tests_report() {
 /// a spec is a test the runner performs. The golden holds the outline, with
 /// a line from the `around` hook on each side of every example: hooks run
 /// fresh for each one and outermost first, a group inside sees what the
-/// groups around it built, the two examples that fail are named by their
-/// full description with what they answered, and the hook still closes
-/// around the one that ends in a failure. Watched red there: with the
-/// failure caught outside the hooks, that example's `(closed)` line was gone.
+/// groups around it built, the example that fails is named by its full
+/// description with what it answered, and the hook still closes around it.
 #[test]
 fn a_spec_nests_and_its_hooks_close_around_a_failure() {
     let output = in_fixtures(&["test", "nested_spec"]);
@@ -378,4 +374,25 @@ fn a_spec_of_one_example_says_so_in_the_singular() {
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
     assert_eq!(String::from_utf8_lossy(&output.stdout), out);
     assert_eq!(output.status.code(), Some(0));
+}
+
+/// A test file names its library's types as it calls its library's functions,
+/// by their bare names. A directory called `kanso-json` lends a qualifier no
+/// program can write, so the refusal names the type bare as well (#2592).
+/// Watched red: "no type is called `torn`".
+#[test]
+fn a_test_file_annotates_its_librarys_type() {
+    let output = in_fixtures(&["test", "a-hyphened-library"]);
+
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "test_a_long_one_is_whole ... ok\ntest_a_short_one_is_torn ... ok\n2 passed, 0 failed\n"
+    );
+
+    let refused = in_fixtures(&["test", "a-hyphened-refusal"]);
+    let expected =
+        std::fs::read_to_string(fixture_dir().join("a-hyphened-refusal.stderr")).expect("golden");
+
+    assert_eq!(String::from_utf8_lossy(&refused.stderr), expected);
 }

@@ -1,0 +1,5 @@
+pub type torn
+  at
+
+pub fn cut n
+  if (n < 3) (torn n) n

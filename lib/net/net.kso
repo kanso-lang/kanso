@@ -2,46 +2,112 @@
 # something a connection is, and four things you do to one. What a program
 # holds is a record; the number inside it is the operating system's and
 # belongs to this module.
+#
+# What a call answers in place of what it was asked for, as `os/failure` is for
+# files: `closed` where the other end or this program has shut the connection,
+# or nothing came within the wait, `unavailable` for a port that cannot be
+# listened on, `unreachable` for a host that did not take the call, and
+# `untrusted` for one that could not prove who it is.
+pub type failure closed unavailable unreachable untrusted
+
+pub type closed
+  reason
+
+pub type unavailable
+  port
+  reason
+
+pub type unreachable
+  host
+  port
+  reason
+
+pub type untrusted
+  host
+  reason
+
 pub type listener
   handle
 
 pub type conn
   handle
 
+fn to_string f:closed
+  "the connection ended: {f.reason}"
+
+fn to_string f:unavailable
+  "cannot listen on port {f.port}: {f.reason}"
+
+fn to_string f:unreachable
+  "cannot connect to {f.host}:{f.port}: {f.reason}"
+
+fn to_string f:untrusted
+  "cannot secure the connection to {f.host}: {f.reason}"
+
+# Any answer but a failure, handed on as it is; a failure is written to
+# standard error and the program ends with status 1. It is `os/or_exit` for a
+# connection.
+pub fn or_exit f:failure
+  builtin_write_err "{f}\n" .> (_ -> builtin_exit 1)
+
+pub fn or_exit answer
+  answer
+
 # Port 0 asks the operating system for a free one, and `port` reads back
 # what it gave — a program that pinned a number would collide with whatever
 # else the machine is running.
 pub fn listen at
-  builtin_listen at .> held
+  builtin_listen at .> (r -> held at r)
 
-fn held h
+fn held at (builtin_refused reason)
+  unavailable at reason
+
+fn held _ h
   listener h
 
 pub fn port l
-  builtin_net_port l.handle
+  builtin_net_port l.handle .> told
 
 pub fn accept l
   builtin_accept l.handle .> taken
 
+fn taken (builtin_refused reason)
+  closed reason
+
 fn taken h
   conn h
 
-# A connection out, as Go's net.Dial makes one. The host is a name or an
-# address, and a refusal names the host and port it could not reach.
-pub fn dial host at
-  builtin_dial host at .> taken
+fn told (builtin_refused reason)
+  closed reason
 
+fn told answer
+  answer
+
+# A connection out, as Go's net.Dial makes one. The host is a name or an
+# address.
+pub fn dial host at
+  builtin_dial host at .> (r -> reached host at r)
+
+fn reached host at (builtin_refused reason)
+  unreachable host at reason
+
+fn reached _ _ h
+  conn h
+
+# What has arrived, as text, once something has. An empty text is the other
+# end saying it has finished.
 pub fn read c
-  builtin_net_read c.handle
+  builtin_net_read c.handle .> told
 
 # The same read as `read`, handing back the bytes as they arrived. A protocol
 # that frames its messages in binary, as Postgres does, reads with this.
 pub fn read_bytes c
-  builtin_net_read_bytes c.handle
+  builtin_net_read_bytes c.handle .> told
 
 pub fn write c text
-  builtin_net_write c.handle text
+  builtin_net_write c.handle text .> told
 
+# Closing what is closed already is what was asked for.
 pub fn close_conn c
   builtin_net_close c.handle
 
@@ -52,16 +118,28 @@ pub fn close_listener l
 # checks the server's certificate for `host` against the machine's trusted
 # roots (`SSL_CERT_FILE` names others). It upgrades a connection already open
 # because Postgres asks for TLS inside a plain one; a dial straight into TLS
-# is a dial and then this. A refusal names the host.
+# is a dial and then this.
 pub fn secured c host
-  builtin_net_secure c.handle host .> taken
+  builtin_net_secure c.handle host .> (r -> trusted host r)
+
+fn trusted host (builtin_refused reason)
+  untrusted host reason
+
+fn trusted _ h
+  conn h
 
 # A connection out that speaks TLS from its first byte, as HTTPS does.
 pub fn dial_tls host at
-  dial host at .> (c -> secured c host)
+  dial host at .> (c -> wrapped c host)
+
+fn wrapped c:conn host
+  secured c host
+
+fn wrapped missed _
+  missed
 
 # The address of the machine at the other end, as text: "127.0.0.1", or an
 # IPv6 address in its short form. A server reads it to tell one client from
 # another, as a sign-in that counts attempts does.
 pub fn peer c
-  builtin_net_peer c.handle
+  builtin_net_peer c.handle .> told

@@ -1,0 +1,8 @@
+# kanso had `err`, which raised, and `.?` and `.!`, which caught it. What went
+# wrong is now a value of a type the program names, handled by an arm, so the
+# old words say what to write instead.
+fn halved n
+  return err "{n} is odd" if n % 2 != 0
+  n / 2
+
+pub play = print "{halved 3}"

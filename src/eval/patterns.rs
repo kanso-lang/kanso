@@ -50,13 +50,10 @@ fn match_params_into(
 /// body runs and nothing reads it after.
 fn match_top(pattern: &Pattern, arg: &Value, binds: &mut Bindings) -> Option<u8> {
     match pattern {
-        Pattern::Var(name, _) => match is_failure(arg) {
-            true => None,
-            false => {
-                binds.push((name.clone(), Value::NoneV));
-                Some(0)
-            }
-        },
+        Pattern::Var(name, _) => {
+            binds.push((name.clone(), Value::NoneV));
+            Some(0)
+        }
         Pattern::Annotated { name, ty, .. } => {
             let depth = type_match_depth(ty, arg)?;
             binds.push((name.clone(), Value::NoneV));
@@ -183,17 +180,11 @@ fn match_one(pattern: &Pattern, arg: &Value, binds: &mut Bindings) -> Option<u8>
         (Pattern::Nullary(name, _), Value::False) if name == "false" => Some(0),
         (Pattern::Nullary(name, _), Value::NoneV) if name == "none" => Some(0),
         (Pattern::Nullary(name, _), Value::Done) if name == "done" => Some(0),
-        (Pattern::Wildcard(_), _) => match is_failure(arg) {
-            true => None,
-            false => Some(0),
-        },
-        (Pattern::Var(name, _), _) => match is_failure(arg) {
-            true => None,
-            false => {
-                binds.push((name.clone(), arg.clone()));
-                Some(0)
-            }
-        },
+        (Pattern::Wildcard(_), _) => Some(0),
+        (Pattern::Var(name, _), _) => {
+            binds.push((name.clone(), arg.clone()));
+            Some(0)
+        }
         (Pattern::Annotated { name, ty, .. }, _) => match type_match_depth(ty, arg) {
             Some(depth) => {
                 binds.push((name.clone(), arg.clone()));
@@ -202,22 +193,10 @@ fn match_one(pattern: &Pattern, arg: &Value, binds: &mut Bindings) -> Option<u8>
             None => None,
         },
         (Pattern::Keyed { .. }, _) => None,
-        (Pattern::Ctor { ty, fields, whole }, Value::Unboxed(info)) if ty == "err" => {
-            match fields.len() == 1 {
-                true => {
-                    let inner = match_one(&fields[0], &info.reason, binds)?;
-                    bind_whole(whole, arg, binds);
-                    // a bare reason binder demands err-ness but names
-                    // nothing: it ranks below every named reason — leaf
-                    // and typeset alike — and just above the plain
-                    // generics
-                    Some(match &fields[0] {
-                        Pattern::Var(..) | Pattern::Wildcard(_) => 89,
-                        _ => inner,
-                    })
-                }
-                false => None,
-            }
+        (Pattern::Ctor { ty, fields, .. }, Value::Refused(reason))
+            if ty == crate::ast::REFUSED && fields.len() == 1 =>
+        {
+            match_one(&fields[0], &Value::Str(reason.clone()), binds)
         }
         (Pattern::Ctor { ty, fields, whole }, Value::Record { ty: vty, fields: vfields })
             if ty.as_str() == &**vty && fields.len() == vfields.borrow().len() =>

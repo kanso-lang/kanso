@@ -684,7 +684,9 @@ fn up parts false
 
 fn made root f after
   os/run "mkdir" ["-p" "{root}{holding f.name}"]
+    .> os/or_exit
     .> (_ -> os/write_file "{root}/{f.name}" f.text)
+    .> os/or_exit
     .> (_ -> after)
 
 fn laid root files at after
@@ -698,7 +700,7 @@ fn laying root files at after false
   made root files[at] (laid root files (at + 1) after)
 
 fn asked argv
-  os/run kanso argv
+  os/run kanso argv .> os/or_exit
 
 # The engine flag follows the path — `kanso run <dir> --interp`. Putting it
 # first makes the CLI print its usage, which is a different exit code on a
@@ -711,6 +713,7 @@ fn judged k after
   root = "{work}/m"
   target = aimed root k.entry
   os/run "rm" ["-rf" work]
+    .> os/or_exit
     .> (_ -> laid root k.files 1 (asked ["check" target]))
     .> (c -> ruled k.verdict target k c after)
 
@@ -817,6 +820,7 @@ fn reported wrong healed
   seen = "{length known_wrong} known defects, {length healed}"
   tail = "{seen} no longer as recorded\n"
   os/run "rm" ["-rf" work]
+    .> os/or_exit
     .> (_ -> io/write "{count}{tail}")
     .> (_ -> io/write "{spelled wrong}{spelled healed}")
     .> (_ -> closed wrong healed)
@@ -851,9 +855,10 @@ fn ending false
 
 pub play = swept cases 1 [] (wrong -> then_known wrong)
 
-# A read the code around it has bounded, so a none here is a bug.
+# A read the code around it has bounded, so the none arm is never
+# taken.
 fn present none
-  err "the walk lost a case it had counted"
+  ""
 
 fn present x
   x

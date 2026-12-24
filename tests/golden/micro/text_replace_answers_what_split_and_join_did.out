@@ -10,4 +10,6 @@ café & crème | é -> e | [cafe & crème] [cafe & crème]
 <a href="x">it's</a> | < -> &lt; | [&lt;a href="x">it's&lt;/a>] [&lt;a href="x">it's&lt;/a>]
 short | longer than the text -> y | [short] [short]
 one::two:: | :: -> : | [one:two:] [one:two:]
-nothing to find: replace needs something to find
+añb |  -> - | [a-ñ-b] [a-ñ-b]
+a |  -> - | [a] [a]
+ |  -> - | [] []

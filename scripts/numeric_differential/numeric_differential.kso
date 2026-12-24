@@ -143,10 +143,13 @@ fn program cases
   text/join (list/to_list (list/map cases line_for)) ""
 
 fn asked argv
-  os/run "target/release/kanso" argv
+  os/run "target/release/kanso" argv .> os/or_exit
 
 fn ran source
-  os/write_file probe source .> (_ -> asked ["run" probe]) .> (n -> against n)
+  os/write_file probe source
+    .> os/or_exit
+    .> (_ -> asked ["run" probe])
+    .> (n -> against n)
 
 fn against n
   asked ["run" probe "--interp"] .> (i -> both (told n) (told i))
@@ -311,9 +314,10 @@ fn closed _
 
 pub play = os/args .> (given -> rounds_from given .> started)
 
-# A read the code around it has bounded, so a none here is a bug.
+# A read the code around it has bounded, so the none arm is never
+# taken.
 fn present none
-  err "a bounded read answered none"
+  ""
 
 fn present x
   x

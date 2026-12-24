@@ -118496,3 +118496,434 @@ lowered by what these cost, as it was for kanso#2514.
 
 Measured in this container, not CI: about 13 ms a verification at the
 release tier, 34 ms at the development tier, 1.4 s on the interpreter.
+
+## 2026-11-27 — a job's install does not read Microsoft's archive
+
+A hosted runner lists Microsoft's package archive among its apt sources,
+for tools the image ships. On 2026-11-27 that archive answered 403 to the
+runners, `apt-get update` exited 100 because a source it reads was no
+longer signed, and the cost-goldens job never installed clang 19. Every
+gate after it then refused to compare, measured on clang 18 against rows
+taken on 19. Two runs of kanso#2517 failed the same way, and nothing in
+that change touches the install.
+
+No job here installs anything from Microsoft's archive: clang, lld,
+wasi-libc, valgrind and jq all come from Ubuntu's. `scripts/apt_ready.sh`,
+which every install already runs first, now removes any source file that
+names packages.microsoft.com. `tests/apt_reads_a_mirror_that_resolves.rs`
+gains `microsofts_archive_is_not_read`, which gives the script a sources
+directory holding the runner's `microsoft-prod.list` line and an Ubuntu
+source and checks that only the Ubuntu one is left. With the removal taken
+out of the script it fails, listing both files.
+
+## 2026-11-30 — an import's twin holds no claim on the module's name
+
+senro's README lists `note/where db field value` among the reads a model
+module answers, and its model derivation writes that finder. In shirabe it
+was refused: "`where` is private to module `track`" (kanso#2522).
+
+A module whose imports export a name gets a bare twin of each export, so a
+bare call inside it dispatches over them. When the module also declares
+the name, the twins share its overload space, and the qualified spelling
+belongs to the module's own declaration (the 2026-08-29 ruling). When the
+module declares no such name, `qualify` gave the twin the qualified
+spelling instead, marked private. On the load a derivation reads, before
+it has written anything, a caller's `note/where` then read as private
+rather than as missing, and the check refused it. `qualify` now treats a
+name that only a twin carries the way it treats a mixed one. The twin goes
+to the bare space, and the qualified spelling is left for a declaration of
+the module's, which here is the derived one.
+
+A twin survives into `qualify` only for some names. In the reduced case it
+survives when two of the module's imports export the name; with one import,
+the module holds no twin and nothing is refused. senro's `comment`, in a
+copy of `spec/db/finders` that imports `models`, held twins of `all`,
+`found`, `shown`, `tables` and `where`, and not of `find`. What selects
+that set there is not isolated yet.
+
+`tests/golden/derive/a_derivation_writes_a_name_two_imports_export`
+is the reduced case: a module importing two libraries that both export
+`where`, a derivation that writes the module's own `where`, and a second
+module that calls it. Without the change it is refused with the same
+error on both engines. With it, both print the derived arm's answer.
+
+CI moved eight rows, all on the front end, where `qualify` now builds the
+set of twin-only names for every module it qualifies. compile_instructions
+went 22,843,810 -> 22,864,036, entry_instructions 120,155,062 ->
+120,394,535, library_instructions 64,189,756 -> 64,308,459, and
+browser_compile_instructions 412,896,154 -> 413,010,153. Beside them,
+interp_allocs went 1,067,977 -> 1,067,991, interp_peak_bytes 1,501,749 ->
+1,501,765 and browser_compile_peak_bytes 984,870 -> 984,883, and
+interp_instructions fell 741,118,066 -> 741,117,683. The fix makes the
+2026-08-29 ruling hold for a name only an import carries, so the floor is
+lowered by what these cost.
+
+## 2026-12-08 — a connection out waits 30 seconds on its peer, then gives up
+
+On 2026-12-06 at 21:35 UTC shirabe.xyz stopped answering for 31 hours.
+Caddy stayed up, the app answered nothing, `/senro.js` included, and the
+process used 8.5 minutes of CPU over four days, so it was waiting rather
+than spinning. The request that stopped it has no line in the log, because
+the server writes a request's line as it answers.
+
+In the native runtime a connection out was blocking with no time limit:
+`k_dial` called `connect` on a blocking socket, `k_secure` ran `SSL_connect`
+on it, and a read through TLS called `SSL_read`. A read with nothing arrived
+already yields its fiber (#2208), but the TLS handshake blocks, and so does
+an `SSL_read` that has part of a record. senro runs a server's requests and
+its jobs on one thread, so a peer that stopped mid-answer held every caller.
+shirabe asks Cloudflare (Turnstile) and Gmail (SMTP) over TLS from inside
+requests and jobs. Which one stalled on 2026-12-06 can't be read after the
+fact.
+
+Each connection out now waits on its peer for `KANSO_NET_WAIT` seconds, 30
+without it. The connect is non-blocking with a `poll` for the wait. Once
+connected, the socket gets the wait as `SO_RCVTIMEO` and `SO_SNDTIMEO`, so
+a blocking handshake, read or write past it fails. The interpreter does the
+same with `connect_timeout` and the stream's read and write timeouts. A
+read that waited out says "no answer within N seconds" on both engines.
+
+`tests/a_program_dials_out.rs` dials a server that accepts and never speaks,
+and asks for TLS on the connection, with the wait at one second. Both
+engines refuse it, "cannot secure the connection to 127.0.0.1", within two
+seconds. Without the change the native program was still waiting when the
+test killed it at 15 seconds. A plain read from a silent peer is left as it
+was: its fiber yields and waits, and the rest of the program runs. Opened as
+kanso#2528; Postgres statement timeouts on senro's pool, for a query waiting
+on a lock, follow there.
+
+CI moved the rows the runtime's new code reaches. Every benchmark binary
+gained 1,040 bytes of text, so the text row, summed over the benchmarks,
+went 6,014,985 -> 6,029,545. Compiling the new code cost
+codegen_instructions_dev 85,822,279 -> 85,846,519 and
+codegen_instructions_release 319,811,536 -> 319,814,931. compile_instructions
+went 22,864,036 -> 22,864,394 and emit_instructions 5,636,195 -> 5,636,330.
+The work rows shifted by layout, a few hundred instructions either way:
+work_encodebench rose 2,335,190,635 -> 2,335,190,768, work_livebench
+938,505,524 -> 938,505,741 and work_oneshot 9,829,937 -> 9,831,085. The
+other twelve fell, among them work_runbench 1,059,683,061 -> 1,059,683,047
+and work_runbench_dev 3,057,096,249 -> 3,057,096,190. Three more rows fell
+by layout: browser_run_instructions 100,428,858 -> 100,331,351,
+entry_instructions 120,394,535 -> 120,393,907 and library_instructions
+64,308,459 -> 64,308,351. The sum fell by about 0.00001, and the floor is
+lowered by that cost, under the rule for a change that makes the language
+work.
+
+## 2026-12-08 — a string builder's storage is freed with its header
+
+shirabe's server grew in a straight line with traffic, about 450 bytes for
+each request that wrote a session cookie (#2526). A server built on
+`std/net/http` alone and nothing else showed the same: 208 bytes a request
+for a plain page and 880 for one that hexed an HMAC. Under valgrind the
+blocks that grew were all string builders: the storage
+`k_b_str_builder` mallocs when a join makes a builder. Joining a fold's
+accumulator does that, and `sha256/hex` joins eight times a call.
+
+A builder's storage is malloc'd so a rewind cannot reach it, and nothing
+freed it, in a server or anywhere else. A loop of 1,000 laps that folds a
+string in each lap read `bytes_malloc=1001` and `bytes_freed=0`. A list's
+escaped buffer has the same arrangement and an owner: `k_permreg_add`
+registers it with the beat whose rewind reclaims the list's header, and
+that rewind frees it. A builder now registers in the same registry. The
+entry names the header, marked by its low bit, and the rewind frees the
+storage while the header still holds a positive cap. A copy of a builder
+already never shares its storage, because the copy strips the cap and
+takes the characters.
+
+The one place that copies a builder's header and keeps the storage is
+`k_carry_stage_kept`, which moves a carried builder's header off the arena
+before a lap's rewind. The arena header's registration then freed storage
+the promoted header still wrote into, and the micro golden
+`a_builder_seeded_with_a_value_not_a_string` printed bytes from freed
+memory. The arena header now gives up its cap when it is promoted, so the
+promoted header keeps the storage as it did before.
+
+`k_concat_arr_mut` counted a regrow's malloc and not its free. It counts
+both now.
+
+The new mem golden `a_string_joined_in_a_lap_is_freed_with_the_lap` folds a
+string in each of 200 laps and pins `bytes_malloc=200` and
+`bytes_freed=200`. With the registration removed it reads
+`bytes_freed=0`. Fourteen other mem goldens and four cost goldens move
+only in `bytes_freed`, upward: basket 13 -> 28, digest 0 -> 10, run
+7,783 -> 7,856 and scan 0 -> 6. The std-only server now holds its
+resident size across 12,000 requests on either route, and the ASan sweep
+is clean on all 165 programs it runs.
+
+CI's rows, which read the same on the Intel and AMD runners the branch ran
+on. Freeing
+costs instructions where storage is now released: work_digestbench
+2,957,816 -> 2,960,355, work_scanbench 116,912 -> 118,572, work_basket
+18,145,315 -> 18,145,389, work_encodebench 2,335,190,768 -> 2,335,191,142,
+work_livebench 938,505,741 -> 938,506,626 and work_runbench_dev
+3,057,096,190 -> 3,057,245,407. work_runbench fell 1,059,683,047 ->
+1,059,664,945, and the other rows moved by ten instructions or less. Each
+benchmark binary gained 96 bytes of text, so the text row, summed over the
+benchmarks, went 6,029,545 -> 6,030,889. Compiling the new code cost
+codegen_instructions_dev 85,846,519 -> 85,859,815 and
+codegen_instructions_release 319,814,931 -> 319,815,470, and
+browser_run_instructions went 100,331,351 -> 100,331,377. The sum fell by
+about 0.000005, and the floor is lowered by that cost under the rule for a
+change that makes the language work: a value nothing can reach is
+reclaimed. The objective could not see the leak itself, because no memory
+term counts a string builder's storage; that is #2532.
+
+## 2026-12-08 — a string builder's storage counts as held memory
+
+`held_peak_bytes` counts storage only `free` releases: a byte builder's
+buffer, a map's sorted view, a cell. A string builder's storage is the
+same kind and wasn't counted, so `run_peak_bytes`, which adds the arena,
+held and permanent peaks, couldn't see it. The leak #2530 fixed was
+invisible to the objective for that reason, and a regression that brought
+it back would have been too (#2532). The storage now counts when
+`k_b_str_builder` mallocs it, when `k_concat_arr_mut` grows it, and when a
+rewind frees it.
+
+`a_string_joined_in_a_lap_is_freed_with_the_lap` now pins
+`held_peak_bytes=41`, one builder's storage at a time, where the leak would
+have held 200 of them. The rows that move are all `held_peak_bytes`, in
+four cost goldens and twenty-two mem goldens: `basket_held_peak_bytes`
+64,016 -> 121,408, `digest_held_peak_bytes` 0 -> 449,
+`scan_held_peak_bytes` 0 -> 246,
+`a_builder_handed_on_is_still_a_builder_held_peak_bytes` 0 -> 109,
+`a_class_asks_by_the_byte_held_peak_bytes` 2,788 -> 3,177,
+`a_digest_holds_every_block_it_walked_held_peak_bytes` 0 -> 449,
+`a_fold_that_joins_onto_its_accumulator_grows_one_string_held_peak_bytes` 0
+-> 34,846, `a_join_below_a_guard_is_still_a_builder_held_peak_bytes` 0 ->
+109, `a_join_handed_on_as_an_argument_is_still_a_builder_held_peak_bytes` 0
+-> 109, `a_long_chain_in_a_fiber_reclaims_as_it_goes_held_peak_bytes` 0 ->
+200, `a_name_at_two_counts_keeps_its_builder_held_peak_bytes` 0 -> 107,
+`a_node_repaired_by_an_inner_pop_outlives_the_outer_stage_held_peak_bytes`
+0 -> 163, `a_record_field_joined_in_place_held_peak_bytes` 0 -> 4,203,
+`a_repaired_node_below_a_loop_that_copies_nothing_held_peak_bytes` 0 -> 41,
+`a_repaired_node_below_a_loop_that_returns_a_number_held_peak_bytes` 0 ->
+41, `a_scan_keeps_its_place_in_the_text_held_peak_bytes` 346 -> 715,
+`a_scan_that_finds_nothing_keeps_nothing_held_peak_bytes` 302 -> 671,
+`a_split_into_words_asks_each_letter_for_nothing_held_peak_bytes` 3,682 ->
+4,021, `a_split_stops_where_the_separator_does_held_peak_bytes` 562 -> 685,
+`a_string_joined_in_a_lap_is_freed_with_the_lap_held_peak_bytes` 0 -> 41,
+`a_string_that_grows_each_pass_reuses_its_block_held_peak_bytes` 0 ->
+2,097,193,
+`an_interpolated_state_string_is_not_kept_under_the_mark_held_peak_bytes` 0
+-> 2,097,193, `append_of_a_slice_boxes_nothing_held_peak_bytes` 0 -> 545,
+`builder_counts_once_held_peak_bytes` 184 -> 11,655,
+`string_builder_shape_held_peak_bytes` 0 -> 4,199, and
+`run_held_peak_bytes` 248,688 -> 384,382. Nothing the programs do
+changed. The rows now read storage they always held, so the
+`run_peak_bytes` baseline is scaled by the new reading over the old,
+296,571,416,079 -> 301,665,915,214, as the baselines were scaled when
+cells joined held memory (kanso#2412). The index and the floor stay where
+they were.
+
+## 2026-12-08 — a group whose arms take several counts is one native value
+
+A shirabe build failed twice with `models/applied cannot be used as a
+function value`. The message named the right group: senro's `applied`
+folds the migrations with two arguments, and a public `applied` with
+three runs them. The native backend handed a group out as a value only
+when all its arms took one count, so it refused `applied`, while the
+interpreter called it with whichever count the call brought. senro's fold
+was never reached until shirabe's new code reached it, which is why the
+error seemed to point at innocent code (#2525).
+
+A group value is now one `KFnref` per count, chained from the smallest
+through a new `next` field. `k_call0` to `k_call4` and the wide call walk
+to the descriptor for the count they bring. The first one answers on every
+call to a group of one count, so that path does the same single compare it
+did before. A count that no arm takes dies as before: no overload of the
+group matches. A partial over such a group is still refused at build time,
+with the message that says so.
+
+`tests/golden/micro/a_group_of_two_counts_is_one_value` passes a group of
+two and three arguments to `twice` and `thrice`, and prints `8 12` on both
+engines. Before, native refused the build. `tests/golden/runtime/
+a_group_value_called_with_a_count_no_arm_takes` calls it with one, and both
+engines refuse with the same message. No allocation counter moved.
+
+CI's rows. A group-value call now walks to the descriptor for its count,
+and the run programs call group values often: work_runbench went
+1,059,664,945 -> 1,059,762,662 and work_runbench_dev 3,057,245,407 ->
+3,057,342,207, about 0.009% each. Each benchmark binary gained 624 bytes
+of text, so the summed text row went 6,030,889 -> 6,039,625. Compiling it
+cost codegen_instructions_dev 85,859,815 -> 85,864,263 and
+codegen_instructions_release 319,815,470 -> 319,821,656, and
+browser_run_instructions went 100,331,377 -> 100,333,681. encodebench,
+oneshot and livebench fell by a few hundred instructions, as did
+emit_instructions and browser_compile_instructions. The sum fell by about
+0.0002, and the floor is lowered by that cost under the rule for a change
+that makes the language work: native now runs programs the interpreter
+runs.
+
+## 2026-12-08 — a module built for the browser comes with its runtime
+
+An app's browser module runs on kanso's runtime built for wasm32. That
+runtime came only from `scripts/build_runtime_wasm.sh` in a kanso checkout,
+and senro's `browser/build.sh` took its path as an argument, so an app made
+with `senro new` could not build a module at all (#2533). It was also
+possible for an app's `runtime.wasm` to come from another kanso than its
+`app.wasm`.
+
+`build.rs` now runs that script when the compiler is built and embeds the
+runtime, as it already embeds the dev tier's runtime object. `kanso build
+<file> --wasm` writes it as `runtime.wasm` beside the module, so the two
+always come from one compiler. A compiler built on a machine without a WASI
+sysroot, wasi-libc and `wasm-ld` carries none. It says so in a note and
+still writes the module. A module named `runtime` is refused, because its
+runtime would overwrite it.
+
+`tests/build_wasm.rs` now expects the second line, checks that the runtime
+written is byte for byte the script's, and runs the module linked against
+it. With the write removed, the test fails on the missing line. A second
+test builds `runtime.kso` and asserts the refusal's whole stderr and exit
+2; with the refusal removed it exits 0. The driver corpus does not read
+Rust tests, so the refusal is listed in `unpinned_diagnostics.txt` with
+where its pin lives, and the IO error on writing the runtime is listed
+beside the other host IO errors. The compiler grows by the runtime, 325,760
+bytes as clang 18 builds it here, and building it adds about seven seconds
+to a cargo build that changes the runtime.
+
+## 2026-12-08 — reason phrases are arms again
+
+kanso#2520. On 2026-11-26 the 26 reason phrases in `lib/net/http` became one
+map, `reasons`, because two more arms of `reason_of` had moved the compile
+rows: compile_instructions by 314 and entry and library by 120 each, all by
+layout, since neither corpus imports `std/net/http`. The map was a constant
+built on its first read, so every program that answered a request paid for
+building it. senro's `bench/pages` rose by 36,653 instructions on each server
+row under the commit that made it.
+
+The phrases are arms again, with a last arm answering the empty phrase.
+`tests/golden/mem/a_reason_phrase_builds_no_table` answers one request with
+201 and pins its counters. Recorded with the map, then run with the arms, it
+moved: perm_allocs 30 to 4, allocs 7 to 5, alloc_bytes 1,216 to 336,
+evac_bytes 960 to 80. A layout move in rows that do not import the module
+is a smaller cost than a table every server builds.
+
+CI read the arms as cheaper for the front end too, all three rows falling:
+compile_instructions 22,864,394 -> 22,864,194, entry_instructions
+120,393,907 -> 120,393,793 and library_instructions 64,308,351 ->
+64,308,237. The map's 26 entries were checked as a constant on every compile
+of the library, where an arm with a literal pattern costs less.
+
+## 2026-12-14 — the runner image moved to glibc 2.39-0ubuntu8.13
+
+The cost-goldens job on kanso#2554 refused every glibc-keyed gate, and the
+nightly ratchet has noted the same rows unproven since 2026-12-08: the rows
+were measured on glibc
+2.39-0ubuntu8.12 and the runner now carries 8.13, with clang 19.1.1 and
+rustc 1.98.1 unchanged. kanso#2555 changes nothing but the record, so its
+CI sitting is main's tree on the new image.
+
+CI measured every row on 8.13, and two sittings agree to the instruction
+(kanso#2555's, and kanso#2554's for the rows that branch does not move).
+Three work rows rose: `work_pendbench` 153,944,188 -> 153,944,277,
+`work_runbench` 1,059,762,662 -> 1,059,762,738 and `work_runbench_dev`
+3,057,342,207 -> 3,057,342,283. The nightly ratchet's sittings since 2026-12-10 read the same
+three. Both codegen rows fell: `codegen_instructions_dev` 85,864,263 ->
+85,860,167 and `codegen_instructions_release` 319,821,656 -> 319,821,640.
+The compile, entry, library, start-up, interpreter, interpreter-memory and
+emit rows read exactly their goldens. The rows are copied from the job log,
+the ten measured-on lines name 8.13, and the welfare floor is re-based by the
+small rise the codegen rows give, as a measurement of outside state (#2017).
+
+## 2026-12-14 — a parameter's call reaches no function of the same name
+
+kanso#2553. The effect check follows a description into the parameter it is
+handed, and to do that it looks a call's head up among the program's function
+groups. It looked up a name the declaration binds as well. In a module check
+the importer's own functions sit in that table under bare names, so a call
+to an imported module's parameter could find one of them. senro's `mail`
+imports `web` and declares `fn reply c had`. A parameter `reply` in `web`
+that was handed a description made `kanso check mail` refuse mail's `reply`
+for holding an effect it never receives.
+
+A call whose head the declaration binds is now left alone, as a call to any
+other local already was when no function shared its name. The check
+under-refuses there, which is the policy the second reading states for a
+name bound twice. `tests/a_parameter_is_not_the_importers_function.rs` runs a
+three-file program, where `lib/run f` calls `f (effect 1)` and app declares
+`fn f n`, on both engines and expects `2`. Before the change both engines
+refused it with "`n` holds an effect — `lib/run` hands `f` one".
+
+The check now does less work. CI, on glibc 8.13: `compile_instructions`
+22,864,194 -> 22,863,091, `entry_instructions` 120,393,793 -> 120,387,295,
+`library_instructions` 64,308,237 -> 64,305,216, and
+`browser_compile_instructions` 413,004,985 -> 413,003,609. A call whose
+head is a parameter or a local now returns before the group table is asked.
+
+## 2026-12-15 — the nightly ratchet has been red since October, on two gates
+
+The nightly ratchet last passed on 2026-09-30, 74 runs ago. The entry for
+2026-12-14 said it had failed since 2026-12-09 because of the glibc move. That
+was wrong twice: the 8.13 rows were only a note ("UNPROVEN THIS RUN"), which
+never fails the run, and the run had been failing for two months before. Its
+baseline pass finds gates red before any mutation, and a red baseline gate
+fails the shard. `site_smoke` was red on every night sampled from 2026-10-08
+on, one in six; `book_check` was red on each of the three nights read for it
+(2026-10-14, 2026-12-03 and 2026-12-15).
+
+`site_smoke` has answered `cannot read docs/kanso-runtime.wasm: no such file`
+since 2026-10-06, when the playground moved onto runtime.c built for wasm32
+(82071b068). ci.yml's site job builds that blob in a step of its own. The
+ratchet's setup for the site rows, `with_blob`, built only `kanso.wasm`. It
+now builds the runtime too, with the wasm clang `toolchain.sh` already
+installs. Reproduced in a clean worktree of main: the old setup, then the
+gate, answers the same error; with the runtime built the gate prints `PASS`.
+
+`book_check` has named two sample panels MISMATCH every night, `suite_test`
+and `using`, under ch08 in October and under json now. Both run lib/json
+through links. The same gate passes in CI's book job and in this container,
+with the same clang 19 and lld 19 the ratchet box selects, and the gate
+printed only the names, so nothing in two months of logs says what differed.
+`book_check` now prints the first eight lines of each panel's diff under its
+MISMATCH line. The ratchet keeps a gate's last 24 lines, which leaves room
+for both. Watched with a wrapper that adds a line to one sample's output: the
+gate printed `3a4` and `> an extra line` under the panel's name.
+
+The cause turned up in a second worktree whose target directory was a link to
+the first's, which is how the ratchet lays its worktrees out. The json
+samples reach lib/json through links, and `book_check` makes them absolute
+in a scratch copy. The compiler treats a file as the standard library only
+under `KANSO_STD`, the lib/ two directories above its binary, or `./lib`
+(`in_shipped_library` in src/check/shadow.rs). From a scratch copy, with a
+binary built in another checkout, the links match none of them, so lib/json
+reads as a program's own code and may not name its builtins:
+"`builtin_built_text` is internal to the standard library". `book_check` now
+sets `KANSO_STD` to its own checkout's lib/. In that second worktree the gate
+named both panels MISMATCH without the line and printed `all outputs
+verified` with it.
+
+## 2026-12-15 — four mutations get their rows, and a script with no row is refused
+
+The weekly sweep found four scripts under `scripts/ratchet/mutations/` that no
+row named, so no run of the ratchet had ever applied them (#2558). Three came
+with "a pass-through helper is judged at each call" (bc1aaa050) and one with
+the concat licence for scalar literals (339d4200e), all on 2026-10-25.
+
+Each was watched red before its row was written: with the mutation applied
+and the compiler rebuilt, `micro_corpus_agrees_across_engines` failed on the
+fixture its comment names. `a_concat_of_strings_crosses_the_rewind` turned
+`a_list_concatenated_in_place_keeps_its_items` red natively. The three linear
+mutations each turned `an_inner_map_held_elsewhere_keeps_what_it_held` red
+natively. The unmutated tree passed the same gate.
+
+The ratchet's cheap pass, which CI runs on every change, now lists the
+mutations directory and refuses a script no row's mutation names. With one of
+the new rows left out of its list it said `1 mutation scripts no row names`
+and named the script; with the row back it passed.
+
+## 2026-12-16 — the nightly's baseline is green, and its rows outgrew eight shards
+
+The first nightly after kanso#2556 found every gate green before any
+mutation, 35 of them on shard 1, for the first time since 2026-09-30. With
+rows proved at last, all eight shards were cancelled at their ninety-minute
+limit. Shard 1 spent about three minutes on setup and fourteen on the
+baseline, then proved 32 of its 67 rows in 73 minutes; the slowest shard
+proved 20. A row costs about 2.2 minutes on average and 3.7 on the slowest
+shard, and the table has grown from 244 rows when it was split to 536.
+
+The matrix now lists sixteen shards with a three-hour limit: about 34 rows a
+shard, near two hours at the slowest pace seen. `a_nightly_that_skips_a_shard`
+anchors on the matrix's text and moves with it. With it applied,
+`the_matrix_numbers_its_shards_one_through_its_length` failed; restored, the
+spec passed.

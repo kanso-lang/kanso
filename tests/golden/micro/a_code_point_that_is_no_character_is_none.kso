@@ -1,0 +1,24 @@
+# `text/from_code` answers the character with a code point. The numbers from
+# 55296 to 57343 are halves of surrogate pairs, and nothing past 1114111 or
+# below zero is a code point, so each of those answers none.
+import "std/text"
+
+fn shown none
+  "none"
+
+fn shown c
+  "`{c}`"
+
+fn asked n
+  "{n} is {shown (text/from_code n)}"
+
+pub play = print "{asked 65}, {asked 233}, {asked 128512}"
+  .> (_ -> print "{asked 55295 . seen}, {asked 55296}, {asked 57343}")
+  .> (_ -> print "{asked 57344 . seen}, {asked 1114111 . seen}")
+  .> (_ -> print "{asked 1114112}, {asked (0 - 1)}")
+  .> (_ -> print "{asked (4611686018427387904 * 8)}")
+
+# The characters either side of the halves draw nothing, so only that there
+# was one is written.
+fn seen s
+  if (length s > 0) "a character" s

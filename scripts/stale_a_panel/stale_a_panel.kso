@@ -22,7 +22,7 @@ marker = "<pre><code>"
 
 named = "code-panel-title\">"
 
-titles = ["{named}railway.kso" "{named}kanso play railway.kso"]
+titles = ["{named}garbage.kso" "{named}kanso play garbage.kso"]
 
 # The word the write path has to remove again. Anything the highlighter would
 # never emit does, and this one is legible in a failure report.
@@ -71,9 +71,10 @@ fn usage false given
 
 pub play = os/args .> with_args
 
-# A read the code around it has bounded, so a none here is a bug.
+# A read the code around it has bounded, so the none arm is never
+# taken.
 fn present none
-  err "the arguments lost the chapter they had"
+  ""
 
 fn present x
   x

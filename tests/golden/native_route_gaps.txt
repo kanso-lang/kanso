@@ -1,26 +1,60 @@
-# The programs the playground's native route answers differently from native,
-# and what it answers instead. One line per program: the path, a tab, and text
-# the route's output contains. tests/wasm_engine.rs reads this, holds each listed
-# program to its answer, and fails on a listed program that has started agreeing
-# with native: a closed gap left on the list is a lie about the route.
+# The corpus programs that ask for something a page does not have, each with the
+# refusal the page answers. One line per program: the path, a tab, and text its
+# answer contains. tests/wasm_engine.rs reads this, holds each listed program to
+# its refusal, and fails on one the page has started to run.
 #
-# The route runs runtime.c built for wasm32 under a WASI host with no
-# processes, no filesystem and no sockets, so each of these is the runtime's
-# own refusal of a call the host could not serve.
+# A page has no files, processes, sockets or standard input. A program built for
+# one that reaches a function needing any of them is refused where it is
+# compiled, by src/target.rs.
 
-tests/golden/micro/a_command_that_answers_127.kso	cannot start sh
-tests/golden/micro/process_run.kso	cannot start printf
+tests/golden/micro/a_command_that_answers_127.kso	`os/run` needs processes
+tests/golden/micro/a_step_that_hands_a_none_on_leaves_what_it_checked.kso	`os/run` needs processes
+tests/golden/micro/process_run.kso	`os/run` needs processes
+tests/golden/runtime/kill_takes_a_started_process.kso	`os/kill` needs processes
+tests/golden/runtime/run_cannot_start.kso	`os/run` needs processes
+tests/golden/runtime/run_takes_a_command_string.kso	`os/run` needs processes
+tests/golden/runtime/run_takes_argument_strings.kso	`os/run` needs processes
+tests/golden/runtime/start_takes_a_command_string.kso	`os/start` needs processes
+tests/golden/runtime/start_takes_a_list_of_argument_strings.kso	`os/start` needs processes
 
-tests/golden/micro/a_directory_is_not_read_as_a_file.kso	nothing is there
-tests/golden/micro/a_file_that_is_not_text.kso	nothing is there
-tests/golden/micro/dir_listing_is_sorted.kso	cannot list listing: no such directory or unreadable
-tests/golden/micro/is_dir.kso	false
-tests/golden/micro/modified_reads_when_a_file_changed.kso	nothing there true
-tests/golden/micro/make_dir_is_idempotent.kso	cannot make .
+tests/golden/micro/a_catch_all_of_its_own_hides_an_imports_arm.kso	`os/list_dir` needs files
+tests/golden/micro/a_directory_is_not_read_as_a_file.kso	`os/read_file` needs files
+tests/golden/micro/a_file_that_is_not_text.kso	`os/read_file` needs files
+tests/golden/micro/a_binding_named_for_an_imported_typeset.kso	`os/read_file` needs files
+tests/golden/micro/a_function_named_like_an_imports_typeset.kso	`os/list_dir` needs files
+tests/golden/micro/a_missing_file_has_no_modified_time.kso	`os/modified` needs files
+tests/golden/micro/a_path_under_a_file_is_not_found.kso	`os/read_file` needs files
+tests/golden/micro/dir_listing_is_sorted.kso	`os/exists` needs files
+tests/golden/micro/is_dir.kso	`os/is_dir` needs files
+tests/golden/micro/make_dir_is_idempotent.kso	`os/make_dir` needs files
+tests/golden/micro/modified_reads_when_a_file_changed.kso	`os/modified` needs files
+tests/golden/runtime/exists_takes_a_string.kso	`os/exists` needs files
+tests/golden/runtime/is_dir_takes_a_string.kso	`os/is_dir` needs files
+tests/golden/runtime/list_dir_takes_a_string.kso	`os/list_dir` needs files
+tests/golden/runtime/list_missing_dir.kso	`os/list_dir` needs files
+tests/golden/runtime/make_dir_takes_a_path_string.kso	`os/make_dir` needs files
+tests/golden/runtime/modified_takes_a_string_at_run_time.kso	`os/modified` needs files
+tests/golden/runtime/read_bytes_takes_a_path_string.kso	`os/read_bytes` needs files
+tests/golden/runtime/read_file_takes_a_path_string.kso	`os/read_file` needs files
+tests/golden/runtime/write_file_takes_path_and_content.kso	`os/write_file` needs files
 
-tests/golden/micro/a_handle_closed_twice_closes_nothing_else.kso	cannot open a socket
-tests/golden/micro/a_listener_queues_a_hundred_callers.kso	cannot open a socket
-tests/golden/micro/a_program_holds_more_sockets_than_its_first_table.kso	cannot open a socket
-tests/golden/micro/a_reader_is_told_when_its_socket_closes.kso	cannot open a socket
-tests/golden/micro/a_write_to_a_peer_that_left_is_an_err.kso	cannot open a socket
-tests/golden/micro/a_writer_waits_for_its_reader.kso	cannot open a socket
+tests/golden/micro/a_handle_closed_twice_closes_nothing_else.kso	`net/accept` needs sockets
+tests/golden/micro/a_listener_queues_a_hundred_callers.kso	`net/dial` needs sockets
+tests/golden/micro/a_program_holds_more_sockets_than_its_first_table.kso	`net/dial` needs sockets
+tests/golden/micro/a_reader_is_told_when_its_socket_closes.kso	`net/read` needs sockets
+tests/golden/micro/a_serving_of_its_own_beside_std_http.kso	`net/accept` needs sockets
+tests/golden/micro/a_write_to_a_peer_that_left_is_told_so.kso	`net/port` needs sockets
+tests/golden/micro/a_writer_waits_for_its_reader.kso	`net/read` needs sockets
+tests/golden/runtime/accept_takes_a_listener.kso	`net/accept` needs sockets
+tests/golden/runtime/dial_takes_a_host_string_and_a_port_number.kso	`net/dial` needs sockets
+tests/golden/runtime/listen_takes_a_port_number.kso	`net/listen` needs sockets
+tests/golden/runtime/net_close_takes_a_listener_or_a_connection.kso	`net/close_conn` needs sockets
+tests/golden/runtime/net_read_bytes_takes_a_connection.kso	`net/read_bytes` needs sockets
+tests/golden/runtime/net_read_takes_a_connection.kso	`net/read` needs sockets
+tests/golden/runtime/net_secure_takes_a_connection_and_a_host_string.kso	`net/secured` needs sockets
+tests/golden/runtime/net_write_takes_a_connection_and_a_string.kso	`net/write` needs sockets
+tests/golden/runtime/peer_takes_a_connection.kso	`net/peer` needs sockets
+tests/golden/runtime/port_takes_a_listener.kso	`net/port` needs sockets
+
+tests/golden/micro/read_line_at_the_end_of_input_yields_done.kso	`io/read_line` needs standard input
+tests/golden/micro/stdin_reads_what_it_is_given.kso	`io/stdin` needs standard input

@@ -1,1 +1,1 @@
-error[endpoint]: unhandled err reached the executor: "cannot read .: unreadable"
+cannot read .: it is a directory

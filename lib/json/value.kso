@@ -43,7 +43,7 @@ fn array_delim_after _ c p _
   array_bad c p
 
 fn array_bad c p
-  fail p "expected `,` or `]`, found `{text/utf8 [c]}`"
+  fail p "expected `,` or `]`, found {met c}"
 
 # No skip here: `parse_value` opens with its own `skip_ws`, and this one ran
 # on the same position first, so the second walk always found the byte the
@@ -80,7 +80,7 @@ fn array_step cs (parsed p v) acc
   array_delim cs cs[p] p (push acc v)
 
 fn bad_value_char c p
-  fail p "unexpected character `{text/utf8 [c]}`"
+  fail p "unexpected character {met c}"
 
 fn obj_colon cs p k acc
   obj_value cs (parse_value cs p) k acc
@@ -114,7 +114,7 @@ fn obj_delim_after _ c p _
   obj_bad c p
 
 fn obj_bad c p
-  fail p "expected `,` or `}`, found `{text/utf8 [c]}`"
+  fail p "expected `,` or `}`, found {met c}"
 
 fn obj_items cs p acc
   obj_key_start cs cs[p] p acc

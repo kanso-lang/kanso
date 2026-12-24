@@ -12,8 +12,14 @@ pub fn updating dir only
 fn locked _ _ _:os/file_not_found
   refused unlocked
 
+fn locked _ _ f:os/unreadable
+  refused "{f}"
+
 fn locked dir only text
   opened dir only (parse text)
+
+fn opened _ _ b:bad_row
+  refused (unreadable_row b)
 
 fn opened dir only pins
   nothing_pinned = refused "hako.lock pins nothing — run `kanso install` first"
@@ -103,7 +109,7 @@ fn written dir lines moved held
   left = if (held == "") "" "left where they are:\n{held}"
   still = "every hako is already at its highest release\n{left}"
   report = if (moved == "") still "updated:\n{moved}{left}"
-  os/write_file "{dir}/hako.lock" lines .> (_ -> io/write report)
+  os/write_file "{dir}/hako.lock" lines .> os/or_exit .> (_ -> io/write report)
 
 unlocked = "there is no hako.lock here — run `kanso install`"
 

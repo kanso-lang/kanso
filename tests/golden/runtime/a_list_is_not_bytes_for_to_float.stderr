@@ -1,3 +1,2 @@
 error[runtime]: to_float takes a string, bytes, or number, not ["a"]
-  failed in text/to_float at std/text/text.kso:87
-  called from a_list_is_not_bytes_for_to_float.kso:3
+  failed in a_list_is_not_bytes_for_to_float/play at a_list_is_not_bytes_for_to_float.kso:3

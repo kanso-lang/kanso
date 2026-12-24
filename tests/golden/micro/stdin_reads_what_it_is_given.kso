@@ -1,6 +1,10 @@
 import "std/io"
+import "std/os"
 
 pub play = io/stdin .> announce
+
+pub fn announce f:os/unreadable
+  print "{f}"
 
 pub fn announce text
   print "stdin reads {length text} bytes"

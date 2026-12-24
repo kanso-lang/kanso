@@ -687,6 +687,45 @@ fn the_kanso_update_refuses_for_the_stated_reasons() {
     );
 }
 
+/// A line of the lock that is not `owner/repo tag sha` was written by hand, and
+/// every verb that reads the lock names the line. A `--from` with no branch is
+/// refused the same way.
+#[test]
+fn a_line_of_the_lock_that_is_no_pin_is_named() {
+    let root = std::env::temp_dir().join("kanso-hako-bad-row");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).expect("a directory of its own");
+    std::fs::write(root.join("main.kso"), "import \"acme/widgets\"\n\nprint (widgets/greet 0)\n")
+        .expect("the entry writes");
+    let said = |verb: &str, args: &[&str]| {
+        let done = Command::new(env!("CARGO_BIN_EXE_kanso"))
+            .arg(verb)
+            .arg(&root)
+            .args(args)
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .output()
+            .expect("kanso runs");
+        (String::from_utf8_lossy(&done.stderr).into_owned(), done.status.code())
+    };
+
+    for row in ["acme/widgets v0.1.0", "widgets v0.1.0 abc123def4567890 git"] {
+        std::fs::write(root.join("hako.lock"), format!("{row}\n")).expect("the lock writes");
+        let want = format!("error: hako.lock has a line that is not `owner/repo tag sha`: {row}\n");
+        for verb in ["install", "list", "update"] {
+            assert_eq!(said(verb, &[]), (want.clone(), Some(2)), "{verb}");
+        }
+    }
+
+    std::fs::remove_file(root.join("hako.lock")).expect("the lock goes");
+    assert_eq!(
+        said("install", &["--from", "acme/widgets"]),
+        (
+            "error: `acme/widgets` names no branch: write --from owner/repo@branch\n".to_string(),
+            Some(2)
+        )
+    );
+}
+
 /// A machine that sets neither variable names no place to keep a hako, and both
 /// verbs that would write there say so instead of picking the working directory.
 #[test]

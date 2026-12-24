@@ -9,16 +9,33 @@ pub type pin
   sha
   tag
 
+# A line of the lock that is not a pin. Somebody edited the file by hand.
+pub type bad_row
+  row
+
 pub fn parse text
-  lines = text/split text "\n"
-  list/to_list (list/map (list/reject lines empty?) parsed)
+  rows = list/to_list (list/reject (text/split text "\n") empty?)
+  row_checked rows (list/find rows short?)
+
+fn row_checked rows none
+  list/to_list (list/map rows parsed)
+
+fn row_checked _ row
+  bad_row row
+
+fn short? row
+  fields = text/split row " "
+  length fields < 3 or length (text/split fields[1] "/") < 2
+
+pub fn unreadable_row b:bad_row
+  "hako.lock has a line that is not `owner/repo tag sha`: {b.row}"
 
 fn empty? row
   row == ""
 
 fn parsed row
   fields = text/split row " "
-  return err "a lock row is name tag sha, and a protocol" if length fields < 3
+  return pin row "git" "" "" if length fields < 3
   pin fields[1] (protocol_of fields) fields[3] fields[2]
 
 fn protocol_of fields

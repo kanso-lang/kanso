@@ -94,6 +94,12 @@ fn names_lib_uses() -> Vec<String> {
                     end += 1;
                 }
                 let name = text[start..end].to_string();
+                // the pattern `(builtin_refused reason)` is a value a builtin
+                // answers, not one lib calls
+                if name == "refused" {
+                    at = start;
+                    continue;
+                }
                 if !name.is_empty() && !out.contains(&name) {
                     out.push(name);
                 }

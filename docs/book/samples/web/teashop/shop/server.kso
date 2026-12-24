@@ -11,7 +11,7 @@ pub opening = till 0 []
 
 # One request in, one response out, and the till carried to the next request.
 pub fn handle (bad_request reason) t
-  http/reply (http/text_page "not a request: {reason}\n") (seen t)
+  http/reply (http/respond 400 [] "not a request: {reason}\n") (seen t)
 
 pub fn handle (request "GET" "/menu" _ _) t
   http/reply (http/text_page menu) (seen t)
@@ -42,7 +42,7 @@ fn seen (till requests sales)
   till (requests + 1) sales
 
 fn sold none t
-  http/reply (http/text_page "we do not sell that\n") t
+  http/reply (http/respond 422 [] "we do not sell that\n") t
 
 fn sold s t
   said = "{s.qty} {s.item}: {s.yen} yen\n"

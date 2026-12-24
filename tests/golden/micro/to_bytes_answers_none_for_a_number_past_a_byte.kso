@@ -1,0 +1,16 @@
+# `text/to_bytes` makes bytes of a list of numbers. A number outside 0 to 255
+# is no byte, and neither is a string, so a list holding one answers none. It
+# never keeps the low byte, which `append` does for a single number.
+import "std/text"
+
+fn shown none
+  "none"
+
+fn shown bs
+  "{length bs} bytes: {bs}"
+
+pub play = print "in range: {shown (text/to_bytes [0 104 255])}"
+  .> (_ -> print "too large: {shown (text/to_bytes [104 300])}")
+  .> (_ -> print "negative: {shown (text/to_bytes [104 (0 - 1)])}")
+  .> (_ -> print "a string: {shown (text/to_bytes [104 "a"])}")
+  .> (_ -> print "no numbers: {shown (text/to_bytes [])}")

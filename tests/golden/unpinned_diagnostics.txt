@@ -284,13 +284,18 @@ out of memory making a pool
 out of memory giving to a pool
 #
 # A POOL'S HANDLE IS ALWAYS ONE THE POOL MADE. take and give refuse a handle
-# that is not an int, and none reaches them. Only std/pool builds a `pool` (a
-# program outside it is refused with error[opacity]), and the one place it does
-# is `made`, which wraps the int builtin_pool_make answered. A failed make is a
-# failure, and a failure passes through pool/take and pool/give without
-# calling them (#2264).
+# that is not an int, and an int that names no pool, and nothing reaches
+# either. Only std/pool builds a `pool` (a program outside it is refused with
+# error[opacity]), and the one place it does is `made`, which wraps the int
+# builtin_pool_make answered. A pool is never closed (#2264).
 take takes a pool
 give takes a pool
+that is not a pool
+#
+# THE SYSTEM'S RANDOM BYTES. os/random dies here when getrandom fails for a
+# reason other than an interrupted call, which no Linux or macOS the suite runs
+# on does once it has booted, and no program can ask it to.
+the system has no random bytes to give
 #
 # A SCHEDULER INVARIANT. When a group is down to one member that will pass its
 # result up, k_schedule moves that member, a fiber or a nested group, to the

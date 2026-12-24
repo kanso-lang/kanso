@@ -143,15 +143,7 @@ pub fn parse_entry(lexed: &Lexed) -> Result<Program, Vec<Diagnostic>> {
                 }
                 match parse_import(line, &[]) {
                     Ok(import) => {
-                        if let Some(prev) = imports.last() {
-                            if prev.path >= import.path {
-                                let msg = match prev.path == import.path {
-                                    true => format!("duplicate import \"{}\"", import.path),
-                                    false => "imports appear in alphabetical order".to_string(),
-                                };
-                                diags.push(Diagnostic::new("formatting", msg, import.span));
-                            }
-                        }
+                        diags.extend(out_of_order(&imports, &import));
                         imports.push(import);
                     }
                     Err(d) => diags.push(d),
@@ -284,15 +276,7 @@ pub fn parse(lexed: &Lexed) -> Result<Program, Vec<Diagnostic>> {
                                 head_span(line),
                             ));
                         }
-                        if let Some(prev) = imports.last() {
-                            if prev.path >= import.path {
-                                let msg = match prev.path == import.path {
-                                    true => format!("duplicate import \"{}\"", import.path),
-                                    false => "imports appear in alphabetical order".to_string(),
-                                };
-                                diags.push(Diagnostic::new("formatting", msg, import.span));
-                            }
-                        }
+                        diags.extend(out_of_order(&imports, &import));
                         imports.push(import);
                     }
                     Err(d) => diags.push(d),
@@ -330,6 +314,16 @@ pub fn parse(lexed: &Lexed) -> Result<Program, Vec<Diagnostic>> {
     } else {
         Err(diags)
     }
+}
+
+/// The complaint an import earns by where it stands among the ones before it.
+fn out_of_order(before: &[Import], import: &Import) -> Option<Diagnostic> {
+    let prev = before.last().filter(|prev| prev.path >= import.path)?;
+    let msg = match prev.path == import.path {
+        true => format!("duplicate import \"{}\"", import.path),
+        false => "imports appear in alphabetical order".to_string(),
+    };
+    Some(Diagnostic::new("formatting", msg, import.span))
 }
 
 /// `import "path"` — one string, nothing else, no body.
@@ -965,7 +959,7 @@ fn parse_lead_stmts(body: &[Line]) -> Result<Vec<Stmt>, Diagnostic> {
         if !head_is_block
             && children
                 .iter()
-                .all(|c| matches!(c.tokens.first(), Some((Tok::Pipe | Tok::Fused(_), _, _))))
+                .all(|c| matches!(c.tokens.first(), Some((Tok::Pipe | Tok::Chain, _, _))))
         {
             out.push(parse_stmt(&body[idx])?);
             idx += 1;
@@ -1026,7 +1020,7 @@ fn parse_effect_tail(body: &[Line]) -> Result<Vec<Stmt>, Diagnostic> {
         if !head_is_if
             && children
                 .iter()
-                .all(|c| matches!(c.tokens.first(), Some((Tok::Pipe | Tok::Fused(_), _, _))))
+                .all(|c| matches!(c.tokens.first(), Some((Tok::Pipe | Tok::Chain, _, _))))
         {
             units.push(parse_stmt(line)?);
             idx += 1;
@@ -1258,7 +1252,7 @@ fn reject_never_effect(e: &Expr, is_final: bool) -> Result<(), Diagnostic> {
     if never {
         let message = match is_final {
             true => {
-                "a function that does io must return the io (or an err) — this \
+                "a function that does io must return the io — this \
                  trailing value would abandon the effects above it. an io's \
                  yield flows onward through `.`; a plain value result belongs \
                  in a pure function"
@@ -1397,7 +1391,7 @@ fn tolerated_before(tok: Option<&Tok>) -> u8 {
         Some(tok) if ends_an_atom(tok) => ATOM,
         // A chain step takes one atom, so `.> (&f x)` is the only way to
         // hand it a partial with held arguments (#1364).
-        Some(Tok::Fused(_)) => ATOM,
+        Some(Tok::Chain) => ATOM,
         Some(Tok::Pipe) => OR,
         // A container element and a map's value are each exactly one atom —
         // `[one 1]` is two elements and `{ "k":one 1 }` does not parse — so
@@ -1893,13 +1887,10 @@ impl<'a> P<'a> {
                         atom => atom,
                     };
                     if let Expr::Ident(name, _, _) = head {
-                        if let Some(sigil) = crate::lexer::fused_sigil(name.as_str()) {
+                        if name == "bind" {
                             return Err(Diagnostic::new(
                                 "syntax",
-                                format!(
-                                    "in a chain `{name}` is spelled `{sigil}`: write \
-                                     `{sigil} f`"
-                                ),
+                                "in a chain `bind` is spelled `.>`: write `.> f`".to_string(),
                                 span,
                             ));
                         }
@@ -1918,8 +1909,7 @@ impl<'a> P<'a> {
                         }
                     };
                 }
-                Some(Tok::Fused(word)) => {
-                    let word: &'static str = word;
+                Some(Tok::Chain) => {
                     let span = self.span_here();
                     self.pos += 1;
                     self.consumed(LOOSEST);
@@ -1927,34 +1917,19 @@ impl<'a> P<'a> {
                     // or a group — so the common case needs no wrapper lambda
                     let callee = self.parse_atom()?;
                     if self.starts_atom() {
-                        let sigil = crate::lexer::fused_sigil(word).expect("a fused word");
-                        return Err(self.err(format!(
-                            "`{sigil}` takes one function: a lambda, a name or a group; \
-                             held arguments are a partial, `&f x`"
-                        )));
+                        return Err(self.err(
+                            "`.>` takes one function: a lambda, a name or a group; held \
+                             arguments are a partial, `&f x`"
+                                .to_string(),
+                        ));
                     }
                     // `.>` is the piped step: the shape every pass already
                     // reads as a chain step over a description — the beat
                     // keys on a piped lambda, and desugaring to a call of the
                     // word instead lost it (decode's arena peak 2 MB -> 251 MB,
-                    // beat_iters 151 -> 1). The other two words have no
-                    // piped shape and desugar to the call.
-                    expr = match word {
-                        "bind" => Expr::App {
-                            head: Box::new(callee),
-                            args: vec![expr],
-                            span,
-                            piped: true,
-                        },
-                        _ => {
-                            let head = Box::new(Expr::Ident(
-                                Name::new(word),
-                                span,
-                                crate::ast::Resolution::default(),
-                            ));
-                            Expr::App { head, args: vec![expr, callee], span, piped: false }
-                        }
-                    };
+                    // beat_iters 151 -> 1).
+                    expr =
+                        Expr::App { head: Box::new(callee), args: vec![expr], span, piped: true };
                 }
                 _ => return Ok(expr),
             }

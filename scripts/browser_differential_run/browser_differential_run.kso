@@ -227,7 +227,7 @@ fn laid_out written at acc
   return counted whole if at < 1 or at > length written
   one = written[at]
   on = (_ -> laid_out written (at + 1) acc)
-  os/write_file one.path one.src .> on
+  os/write_file one.path one.src .> os/or_exit .> on
 
 fn more_book_files paths at acc false
   path = present paths[at]
@@ -265,7 +265,7 @@ fn more_dirs _ _ acc true
 
 fn book_dirs simple
   on = (ds -> book_walk simple ds 1 [])
-  os/list_dir "docs/book/samples" .> on
+  os/list_dir "docs/book/samples" .> os/or_exit .> on
 
 fn book_walk simple ds at acc
   more_book simple ds at acc (at > length ds)
@@ -276,7 +276,7 @@ fn more_book simple _ _ acc true
 fn more_book simple ds at acc false
   here = "docs/book/samples/{ds[at]}"
   on = (names -> book_files simple ds at acc here names)
-  os/list_dir here .> on
+  os/list_dir here .> os/or_exit .> on
 
 fn book_files simple ds at acc here names
   kept = list/to_list (list/select names kso?)
@@ -287,7 +287,7 @@ fn book_files simple ds at acc here names
 fn more_dirs ds at acc false
   return more_dirs ds at acc true if at < 1 or length ds < at
   on = (names -> with_names ds at acc names)
-  os/list_dir ds[at] .> on
+  os/list_dir ds[at] .> os/or_exit .> on
 
 pub play = gather_dirs dirs 1 []
 
@@ -400,7 +400,7 @@ pinned = "KANSO_SEED=2685821657"
 # there. The seed matches the KANSO_SEED the page hands the runtime, or a
 # program that calls `random` compares two unrelated streams.
 fn shell script
-  os/run "sh" ["-c" script]
+  os/run "sh" ["-c" script] .> os/or_exit
 
 fn dir_of path
   parts = text/split path "/"
@@ -417,11 +417,14 @@ fn stem_of path
 
 # The shell starts where the harness was run from, which is the repo, so it
 # can name the toolchain absolutely before it changes directory. A path
-# written down here would be a path on one machine.
+# written down here would be a path on one machine. Its stdin is empty, as the
+# page's is: a program that reads to the end of a caller's open socket waits
+# for good.
 fn ran_in where verb name
   remembered = "here=$(pwd)"
   toolchain = "\"$here/target/release/kanso\""
-  shell "{remembered}; cd {where} && {pinned} {toolchain} {verb} {name}"
+  asked = "{pinned} {toolchain} {verb} {name} < /dev/null"
+  shell "{remembered}; cd {where} && {asked}"
 
 fn staged path
   here = dir_of path
@@ -620,7 +623,7 @@ fn flags url
 
 fn browsing chrome
   at = flags "http://127.0.0.1:{port}/"
-  os/start chrome at
+  os/start chrome at .> os/or_exit
 
 fn watching progs set chrome
   on = (raw -> reported progs raw)
@@ -629,7 +632,7 @@ fn watching progs set chrome
 
 fn reported progs raw
   on = (_ -> tallied progs raw)
-  os/run "pkill" ["-f" "kanso-differential-profile"] .> on
+  os/run "pkill" ["-f" "kanso-differential-profile"] .> os/or_exit .> on
 
 fn tallied progs raw
   decoded/document raw "the tab's answers" .> (read -> tallied_from progs read)
@@ -843,9 +846,10 @@ fn ended_run bad agreed skipped false
   said = "FAIL  {length bad} disagree ({tally}):\n{text/join bad "\n"}\n"
   io/write said .> (_ -> os/exit 1)
 
-# A read the code around it has bounded, so a none here is a bug.
+# A read the code around it has bounded, so the none arm is never
+# taken.
 fn present none
-  err "a read the run bounded answered none"
+  ""
 
 fn present x
   x

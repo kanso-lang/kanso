@@ -64,14 +64,15 @@ fn a_box_made_by_hand_keeps_its_cohort() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(String::from_utf8_lossy(&output.stdout), "held 400000\n", "{stderr}");
     assert!(stderr.contains("cohort_frees=1"), "the decode kept its garbage: {stderr}");
-    assert!(stderr.contains("evac_bytes=800288"), "another cohort fired: {stderr}");
+    assert!(stderr.contains("evac_bytes=800384"), "another cohort fired: {stderr}");
 }
 
-/// The survivor-ratio guard's pin: a qualified utf8 over sliced bytes
-/// trips the block threshold, and the guard keeps the region because the
-/// string is the growth. Watched red twice: guard disabled reads
-/// cohort_frees=2 (the wasted copy), license narrowed reads
-/// cohort_kept=0 (the wrap never lands). The beat_iters pin was watched red
+/// The survivor-ratio guard's pin: decoding one long string trips the block
+/// threshold, and the guard keeps the region because the string is the growth.
+/// Watched red twice: guard disabled reads cohort_frees=1 (the wasted copy),
+/// license narrowed reads cohort_kept=0 (the wrap never lands). It was a
+/// `text/utf8` over sliced bytes until 2026-12-23, when that call became the
+/// builtin's own and stopped paying for a bracket with nothing to free. The beat_iters pin was watched red
 /// the other way, on 2026-09-07: the bracket came off the growing loop and
 /// the old pin of 150000 went red on CI before this one replaced it.
 #[test]

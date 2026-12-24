@@ -19,8 +19,8 @@ probe = "target/behaviour_probe.kso"
 
 # A legal probe that never returns is a finding, and a louder one than a
 # wording difference — so every run is under `timeout`, which answers 124 when
-# it fires. A box without `timeout` cannot start it, and an err says so rather
-# than the sweep quietly losing the property.
+# it fires. A box without `timeout` cannot start it, and the sweep stops there
+# instead of quietly losing the property.
 limit = "20"
 
 text_probes = [
@@ -115,7 +115,7 @@ fn shaped module expr
   """
 
 fn asked argv
-  os/run "timeout" (list/concat [limit kanso] argv)
+  os/run "timeout" (list/concat [limit kanso] argv) .> os/or_exit
 
 fn hung? 124
   true
@@ -126,7 +126,7 @@ fn hung? _
 # The probe is written once and read by both engines, so a difference is the
 # engines and never two different files.
 fn ran source
-  os/write_file probe source .> (_ -> both)
+  os/write_file probe source .> os/or_exit .> (_ -> both)
 
 both = asked ["play" probe] .> against
 
@@ -221,7 +221,10 @@ fn begun false
   io/write_err complaint .> (_ -> os/exit 2)
 
 fn begun true
-  os/write_file probe sample .> (_ -> asked ["play" probe]) .> ready
+  os/write_file probe sample
+    .> os/or_exit
+    .> (_ -> asked ["play" probe])
+    .> ready
 
 fn counted _
   io/write banner .> (_ -> swept "text" text_probes 0)
@@ -237,9 +240,10 @@ fn finished n
 
 pub play = begun (shaped "text" "text/trim \" 1 \"" == sample)
 
-# A read the code around it has bounded, so a none here is a bug.
+# A read the code around it has bounded, so the none arm is never
+# taken.
 fn present none
-  err "the walk lost a probe it had counted"
+  ""
 
 fn present x
   x

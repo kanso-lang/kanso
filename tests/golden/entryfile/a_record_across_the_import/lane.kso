@@ -1,0 +1,10 @@
+# A record prints its module-qualified name whatever the entry path (RULED
+# 2026-08-29, "records print qualified, everywhere"). Reached through an
+# import this module is `lane`, and run directly its file is `lane.kso`, so
+# the record is `lane/slow_lane 7` both ways, inside a list too.
+type slow_lane
+  minutes
+
+pub play = told
+
+told = print "trouble: {[(slow_lane 7)]} {slow_lane 7}"

@@ -1,8 +1,18 @@
 import "std/regexp"
 
-pub play = print "plain:     {regexp/find "cat" "a CAT sat"}"
-  .> (_ -> print "blind:     {regexp/find "(?i)cat" "a CAT sat"}")
-  .> (_ -> print "blind cls: {regexp/find "(?i)[a-z]+" "XY z"}")
-  .> (_ -> print "dot stops: {regexp/find "a.b" "a\nb"}")
-  .> (_ -> print "dot goes:  {regexp/find "(?s)a.b" "a\nb"}")
-  .> (_ -> print "both:      {regexp/find "(?i)(?s)A.B" "a\nb"}")
+pub play = print "plain:     {plain}"
+  .> (_ -> print "blind:     {blind}")
+  .> (_ -> print "blind cls: {blind_cls}")
+  .> (_ -> print "dot stops: {regexp/find (regexp/to_pattern "a.b") "a\nb"}")
+  .> (_ -> print "dot goes:  {dot_goes}")
+  .> (_ -> print "both:      {both}")
+
+plain = regexp/find (regexp/to_pattern "cat") "a CAT sat"
+
+blind = regexp/find (regexp/to_pattern "(?i)cat") "a CAT sat"
+
+blind_cls = regexp/find (regexp/to_pattern "(?i)[a-z]+") "XY z"
+
+dot_goes = regexp/find (regexp/to_pattern "(?s)a.b") "a\nb"
+
+both = regexp/find (regexp/to_pattern "(?i)(?s)A.B") "a\nb"

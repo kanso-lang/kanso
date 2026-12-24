@@ -37,7 +37,7 @@ fn checked root
   html_under pages .> each
 
 fn html_under dir
-  os/list_dir dir .> (names -> walked dir (list/sort names) [])
+  os/list_dir dir .> os/or_exit .> (names -> walked dir (list/sort names) [])
 
 fn walked dir names found
   return effect found if length names == 0

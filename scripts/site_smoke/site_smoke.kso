@@ -455,7 +455,7 @@ fn flags at url
 
 fn browsing chrome at path
   url = flags at "http://127.0.0.1:{at}{path}"
-  os/start chrome url
+  os/start chrome url .> os/or_exit
 
 # The server listens before `accept` yields, and only then does the browser
 # start, which is what keeps chrome from meeting a closed door.
@@ -468,7 +468,7 @@ fn visiting set chrome at path on
 # serves — nothing carries a value between them. The profile name is unique to
 # this harness, so it is what identifies the browser to stop.
 fn stopping on
-  os/run "pkill" ["-f" "kanso-smoke-profile"] .> on
+  os/run "pkill" ["-f" "kanso-smoke-profile"] .> os/or_exit .> on
 
 fn saw? none _
   false
@@ -644,9 +644,12 @@ fn any_live? none
 fn any_live? live
   live > 0
 
+# The first panel is refused by the checker, and the recorded refusal names
+# `ratio.kso`. The tab calls the same text `playground`, so its name in the
+# answer says the panel was compiled here.
 fn missing_run read acc
   why = "the chapter's first panel did not run"
-  said = said_in? read "ran" "is not a whole number"
+  said = said_in? read "ran" "playground:4:18"
   noted acc why said
 
 fn missing_reader read acc

@@ -1,7 +1,7 @@
 //! Browser playground ABI: raw extern "C" exports, no bindgen. JS writes
 //! UTF-8 into a buffer from `kanso_alloc`, calls an entry point, then reads
 //! the result from `kanso_out_ptr`/`kanso_out_len`.
-use crate::eval::{render, Executor, Interp, Value};
+use crate::eval::{Executor, Interp, Value};
 use crate::repl::{Outcome, Session};
 use std::cell::RefCell;
 
@@ -91,8 +91,8 @@ pub extern "C" fn kanso_forget_sources() {
     crate::forget_sources();
 }
 
-/// Playground executor: print goes to a captured stdout; there is no
-/// filesystem, argv, or stdin in the browser.
+/// Playground executor: print goes to a captured stdout. What a page has none
+/// of is left to the trait, whose body for it never runs.
 struct BrowserExecutor {
     stdout: String,
     /// Kept apart from stdout and appended after it, exactly as a shell
@@ -115,33 +115,19 @@ impl Executor for BrowserExecutor {
         self.stderr.push_str(text);
     }
 
-    /// A page has no environment, so every variable is unset — which is a
-    /// value the language already has.
+    /// A page is run with no arguments and nothing set in its environment.
+    fn args(&mut self) -> Vec<String> {
+        Vec::new()
+    }
+
     fn env(&mut self, _name: &str) -> Option<String> {
         None
-    }
-
-    fn exists(&mut self, _path: &str) -> bool {
-        false
-    }
-
-    fn is_dir(&mut self, _path: &str) -> bool {
-        false
-    }
-
-    /// Nothing is there to have changed, which is how `exists` answers too.
-    fn modified(&mut self, _path: &str) -> Result<Option<i64>, String> {
-        Ok(None)
     }
 
     /// A page has no clock the differential could agree on, so it reads zero
     /// — and a program that timestamps pins KANSO_NOW anyway.
     fn now(&mut self) -> i64 {
         0
-    }
-
-    fn list_dir(&mut self, path: &str) -> Result<Vec<String>, String> {
-        Err(format!("the playground has no filesystem: cannot list {path}"))
     }
 
     fn random(&mut self, n: u64) -> u64 {
@@ -152,38 +138,6 @@ impl Executor for BrowserExecutor {
         let mut out = vec![0u8; n];
         host_random_fill(&mut out);
         Ok(out)
-    }
-
-    fn args(&mut self) -> Vec<String> {
-        Vec::new()
-    }
-
-    fn stdin(&mut self) -> Result<String, String> {
-        Err("the playground has no stdin".to_string())
-    }
-
-    fn read_line(&mut self) -> Result<Option<String>, String> {
-        Err("the playground has no stdin".to_string())
-    }
-
-    fn read_file(&mut self, path: &str) -> Result<Option<String>, String> {
-        Err(format!("the playground has no filesystem: cannot read {path}"))
-    }
-
-    fn read_bytes(&mut self, path: &str) -> Result<Option<Vec<u8>>, String> {
-        Err(format!("the playground has no filesystem: cannot read {path}"))
-    }
-
-    fn run(&mut self, cmd: &str, _args: &[String]) -> Result<(i64, String, String), String> {
-        Err(format!("the playground cannot start processes: cannot run {cmd}"))
-    }
-
-    fn make_dir(&mut self, path: &str) -> Result<(), String> {
-        Err(format!("the playground has no filesystem: cannot make {path}"))
-    }
-
-    fn write_file(&mut self, path: &str, _content: &str) -> Result<(), String> {
-        Err(format!("the playground has no filesystem: cannot write {path}"))
     }
 }
 
@@ -422,17 +376,6 @@ fn finish_run(program: &crate::ast::Program) -> i32 {
         other => ("the entry", Ok(other)),
     };
     match outcome {
-        Ok(Value::ErrV(info)) => {
-            let mut text = executor.stdout;
-            text.push_str(&executor.stderr);
-            text.push_str(&format!(
-                "error[endpoint]: unhandled err reached {reached}: {}\n{}",
-                render(&interp, &info.reason, true),
-                crate::eval::trace_lines(&interp, &info)
-            ));
-            set_out(&text);
-            1
-        }
         Ok(Value::NoneV) if reached == "the entry" => {
             let mut text = executor.stdout;
             text.push_str(&executor.stderr);

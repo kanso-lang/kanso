@@ -1,0 +1,17 @@
+pub type animal
+  name
+
+pub type plough
+  width
+
+pub fn wild name
+  animal name
+
+pub fn furrow width
+  plough width
+
+pub fn told _:animal
+  "an animal"
+
+pub fn told _
+  "something else"

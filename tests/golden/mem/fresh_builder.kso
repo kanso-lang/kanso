@@ -4,8 +4,20 @@ fn churn acc 0
   text/utf8 acc
 
 fn churn acc n
-  churn (text/append (text/bytes (text/utf8 acc)) "-{n}") (n - 1)
+  churn (text/append (raw (text/utf8 acc)) "-{n}") (n - 1)
+
+fn raw none
+  text/bytes ""
+
+fn raw s
+  text/bytes s
+
+fn size none
+  0
+
+fn size s
+  length s
 
 pub play =
   seed = text/bytes "go"
-  print "{length (churn seed 40)}"
+  print "{size (churn seed 40)}"

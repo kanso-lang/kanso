@@ -15,9 +15,23 @@ fn program(read: &str) -> String {
     format!(
         "import \"std/net\"\n\n\
          fn both l port\n  \
-         net/dial \"127.0.0.1\" port .> (c -> net/{read} c) .> (_ -> print \"read\")\n  \
-         net/accept l .> (c -> net/write c \"hello\") .> (_ -> print \"wrote\")\n\n\
-         net/listen 0 .> (l -> net/port l .> (p -> both l p))\n"
+         reader port\n  \
+         writer l\n\n\
+         fn reader port\n  \
+         net/dial \"127.0.0.1\" port\n    \
+         .> net/or_exit\n    \
+         .> (c -> net/{read} c)\n    \
+         .> net/or_exit\n    \
+         .> (_ -> print \"read\")\n\n\
+         fn writer l\n  \
+         net/accept l\n    \
+         .> net/or_exit\n    \
+         .> (c -> net/write c \"hello\")\n    \
+         .> net/or_exit\n    \
+         .> (_ -> print \"wrote\")\n\n\
+         fn started l\n  \
+         net/port l .> net/or_exit .> (p -> both l p)\n\n\
+         net/listen 0 .> net/or_exit .> started\n"
     )
 }
 

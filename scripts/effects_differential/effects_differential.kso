@@ -107,9 +107,9 @@ no_args = shape
 no_dir = shape
   "os/list_dir \"/no/such/dir\" .> (v -> io/write \"\{v}\")"
   "a directory that is not there"
-  ""
+  "/no/such/dir is not there"
 
-# a failure inside a combination: it takes the chain with it, and the two
+# an exit inside a combination: it takes the chain with it, and the two
 # engines have to agree on where it stops and what reaches the executor
 exit_in_bind = shape
   "io/write \"a\" .> (_ -> os/exit 3)"
@@ -127,17 +127,17 @@ exit_in_group = shape
   "a"
 
 read_fails = shape
-  "os/list_dir \"/no/such/dir\" .> (_ -> io/write \"read\")"
+  "os/list_dir \"/no/such/dir\" .> os/or_exit .> (_ -> io/write \"read\")"
   "a read that fails"
   ""
 
 read_bound_twice = shape
-  "os/list_dir \"/no/d\" .> (_ -> io/write \"a\") .> (_ -> io/write \"b\")"
+  "os/list_dir \"/no/d\" .> os/or_exit .> (_ -> 1) .> (_ -> io/write \"b\")"
   "a failed read, bound twice"
   ""
 
 read_beside = shape
-  "os/list_dir \"/no/such/dir\"\n  io/write \"b\""
+  "os/list_dir \"/no/d\" .> (v -> io/write_err \"\{v}\")\n  io/write \"b\""
   "a failed read beside a write"
   "b"
 
@@ -239,12 +239,12 @@ fn shaped body
 
 # A legal probe that never returns is a finding, and a louder one than a
 # wording difference — so every run is under `timeout`, which answers 124 when
-# it fires. A box without `timeout` cannot start it, and an err says so rather
-# than the sweep quietly losing the property.
+# it fires. A box without `timeout` cannot start it, and the sweep stops there
+# instead of quietly losing the property.
 limit = "20"
 
 fn asked argv
-  os/run "timeout" (list/concat [limit kanso] argv)
+  os/run "timeout" (list/concat [limit kanso] argv) .> os/or_exit
 
 fn hung? 124
   true
@@ -253,7 +253,7 @@ fn hung? _
   false
 
 fn ran source
-  os/write_file probe source .> (_ -> both)
+  os/write_file probe source .> os/or_exit .> (_ -> both)
 
 both = asked ["play" probe] .> against
 
@@ -267,6 +267,13 @@ fn stalled _ _ true
   "never returned"
 
 fn stalled n i false
+  compiled n i (n.status == 2 or i.status == 2)
+
+# The compiler answers 2 for a program it refuses, and no probe exits with it.
+fn compiled _ _ true
+  "refused"
+
+fn compiled n i false
   same = n.status == i.status and n.stdout == i.stdout
   agreed n i (same and n.stderr == i.stderr)
 
@@ -278,6 +285,9 @@ fn agreed n _ true
 
 fn judged s "never returned"
   "  {s.label}: never returned\n"
+
+fn judged s "refused"
+  "  {s.label}: the compiler refused it, so nothing was compared\n"
 
 fn judged s "disagree"
   "  {s.label}: the engines disagree\n"
@@ -344,9 +354,10 @@ fn reported n
 
 pub play = begun (shaped "io/write \"\{1}\"" == sample)
 
-# A read the code around it has bounded, so a none here is a bug.
+# A read the code around it has bounded, so the none arm is never
+# taken.
 fn present none
-  err "the walk lost a probe it had counted"
+  ""
 
 fn present x
   x

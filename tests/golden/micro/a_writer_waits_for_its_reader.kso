@@ -19,16 +19,24 @@ fn counted near got words
   drained near (got + length words)
 
 fn drained near got
-  net/read near .> (words -> counted near got words)
+  net/read near .> net/or_exit .> (words -> counted near got words)
 
 fn sent far
-  net/write far (doubled "kanso " 21) .> (_ -> net/close_conn far)
+  net/write far (doubled "kanso " 21)
+    .> net/or_exit
+    .> (_ -> net/close_conn far)
 
 fn both far near
   drained near 0
   sent far
 
 fn joined l p
-  net/dial "127.0.0.1" p .> (far -> net/accept l .> (near -> both far near))
+  net/dial "127.0.0.1" p .> net/or_exit .> (far -> met l far)
 
-pub play = net/listen 0 .> (l -> net/port l .> (p -> joined l p))
+fn met l far
+  net/accept l .> net/or_exit .> (near -> both far near)
+
+fn started l
+  net/port l .> net/or_exit .> (p -> joined l p)
+
+pub play = net/listen 0 .> net/or_exit .> started

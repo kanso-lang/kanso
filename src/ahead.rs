@@ -21,8 +21,8 @@
 //! Each lifted call becomes a constant named `ahead~N`, which no author can
 //! spell, and the call is replaced by a reference to it. A constant builds its
 //! own cell on the first read, so the runtime forcing one early fills the cell
-//! the continuation later reads, and an err the call answers is held in the
-//! cell and answered at that later read.
+//! the continuation later reads, and whatever the call answers is held in the
+//! cell and handed over at that later read.
 //!
 //! Work bound before the first park can move into it. An entry binding is
 //! computed at its own statement, so a closed call bound there runs before

@@ -1,0 +1,8 @@
+length: 3
+listed: [<none> <none> 3]
+mapped: { "k":<none> "ok":7 }
+nested: [{ "inner":<none> }]
+fielded: a_container_can_hold_a_none/held [<none>] 2
+keyed: a_container_can_hold_a_none/held { "k":<none> } 3
+buried: [a_container_can_hold_a_none/held [<none>] 1]
+read back: [<none>]

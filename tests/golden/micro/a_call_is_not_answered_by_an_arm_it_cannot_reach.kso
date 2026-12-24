@@ -1,0 +1,14 @@
+import "std/time"
+
+# `asked "x"` waits and hands over text. The arm for none answers a none, and
+# text never reaches it, so what the call hands over needs no arm for one.
+fn asked none
+  none
+
+fn asked path
+  time/sleep 1 .> (_ -> effect "{path}!")
+
+fn said a
+  "<{a}>"
+
+pub play = asked "x" .> (e -> print (said e))

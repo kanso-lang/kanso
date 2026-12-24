@@ -117,10 +117,7 @@ impl<'a> Backend<'a> {
             f.line_fmt(format_args!(
                 "{t} = phi %KValue [ {uv}, %{user_from} ], [ {bv}, %{builtin_from} ]"
             ));
-            f.record(
-                &t,
-                f.set_of(&bv) | self.group_return_set(op, 2) | ((f.set_of(a) | f.set_of(b)) & FAIL),
-            );
+            f.record(&t, f.set_of(&bv) | self.group_return_set(op, 2));
             return Ok(t.to_string());
         }
         self.emit_binop_builtin(f, op, a, b, span)
@@ -197,19 +194,19 @@ impl<'a> Backend<'a> {
             let t = f.tmp();
             f.line_fmt(format_args!("{t} = {slow_call}"));
             let bound = infer::bitwise_widths(op, f.set_of(a), f.set_of(b));
-            f.record(&t, (f.set_of(a) & FAIL) | (f.set_of(b) & FAIL) | infer::WORD | bound);
+            f.record(&t, infer::WORD | bound);
             return Ok(t.to_string());
         }
         let pure_int = infer::word(f.set_of(a)) && infer::word(f.set_of(b));
-        // Ints of either kind, or a failure riding with one: the quotient
+        // Ints of either kind: the quotient
         // and remainder of two words take the same one instruction behind a
         // test that both tags say word, and the rest goes to the call.
-        let int_like = |s: Set| s & infer::ANY_INT != 0 && s & !(infer::ANY_INT | FAIL) == 0;
+        let int_like = |s: Set| s & infer::ANY_INT != 0 && s & !infer::ANY_INT == 0;
         let guarded = !pure_int && int_like(f.set_of(a)) && int_like(f.set_of(b));
         if (op == "%" || op == "/") && (pure_int || guarded) {
             // Two integers the inference has proved: the remainder or the
             // quotient is one instruction, and the two divisors it cannot
-            // take — zero, whose failure the runtime words, and minus one,
+            // take — zero, whose answer the runtime builds, and minus one,
             // whose quotient overflows at INT64_MIN and traps on x86 — go to
             // the call as before. runbench asked k_mod 2,565,677 times, 43
             // million instructions inside the call, every one of them an
@@ -260,29 +257,19 @@ impl<'a> Backend<'a> {
                 "/" => infer::BIG,
                 _ => f.set_of(b) & infer::BIG,
             };
-            let fails = (f.set_of(a) | f.set_of(b)) & FAIL;
             // a divisor written as a literal other than zero cannot fail
             let refused = match pb.parse::<i64>() {
                 Ok(d) if d != 0 => 0,
-                _ => ERR | self.zero_divisor_set(),
+                _ => self.zero_divisor_set(),
             };
-            f.record(&t, fails | INT | wide | refused);
+            f.record(&t, INT | wide | refused);
             return Ok(t.to_string());
         }
         if op == "/" || op == "%" {
             let t = f.tmp();
             self.stamp_site(f, span);
             f.line_fmt(format_args!("{t} = {slow_call}"));
-            f.record(
-                &t,
-                (f.set_of(a) & FAIL)
-                    | (f.set_of(b) & FAIL)
-                    | INT
-                    | infer::BIG
-                    | FLOAT
-                    | ERR
-                    | self.zero_divisor_set(),
-            );
+            f.record(&t, INT | infer::BIG | FLOAT | self.zero_divisor_set());
             return Ok(t.to_string());
         }
         if pure_int {
@@ -449,8 +436,8 @@ impl<'a> Backend<'a> {
         // comparison then emitted `k_force_fast` on a value that is a boolean
         // by construction. Both arms are known: the fast one is the select or
         // the insertvalue written just above, and the slow one is `k_cmp`,
-        // which answers `k_bool` or the failure it was handed, or `k_add` and
-        // its two siblings, which answer an int, a float or that same failure.
+        // which answers `k_bool`, or `k_add` and its two siblings, which
+        // answer an int or a float.
         // None of the six can answer a thunk.
         f.record(
             &t,
@@ -461,9 +448,9 @@ impl<'a> Backend<'a> {
                         0 => 0,
                         _ => FLOAT,
                     };
-                    (f.set_of(a) & FAIL) | (f.set_of(b) & FAIL) | INT | infer::BIG | float
+                    INT | infer::BIG | float
                 }
-                _ => (f.set_of(a) & FAIL) | (f.set_of(b) & FAIL) | infer::BOOL,
+                _ => infer::BOOL,
             },
         );
         Ok(t.to_string())

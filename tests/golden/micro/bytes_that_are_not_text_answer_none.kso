@@ -1,0 +1,36 @@
+# `text/utf8` reads bytes as text and answers none for bytes that spell none.
+# The bytes come as a slice, whole, and as a list of numbers, which are three
+# doors in a compiled program.
+import "std/text"
+
+fn shown none
+  "none"
+
+fn shown s
+  "`{s}`"
+
+fn whole none
+  text/bytes ""
+
+fn whole bs
+  bs
+
+fn doors bs
+  "{shown (cut (text/slice bs 1 (length bs)))} {shown (text/utf8 bs)}"
+
+fn cut none
+  none
+
+fn cut piece
+  text/utf8 piece
+
+fn asked xs
+  "{doors (whole (text/to_bytes xs))} {shown (text/utf8 xs)}"
+
+pub play = print "text: {asked [104 195 169]}"
+  .> (_ -> print "a lone byte: {asked [104 255 105]}")
+  .> (_ -> print "cut short: {asked [104 195]}")
+  .> (_ -> print "too long a spelling: {asked [192 128]}")
+  .> (_ -> print "half a pair: {asked [237 160 128]}")
+  .> (_ -> print "past a byte: {shown (text/utf8 [104 300])}")
+  .> (_ -> print "a string: {shown (text/utf8 ["a"])}")

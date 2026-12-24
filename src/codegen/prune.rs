@@ -411,7 +411,7 @@ fn kept_out(program: &Program) -> crate::hash::Set<&str> {
     for (at, decl) in program.fns.iter().enumerate() {
         groups.entry((decl.name.as_str(), decl.params.len())).or_default().push(at);
     }
-    // An arm that answers the value its annotation took hands a failure on. It
+    // An arm that answers the value its annotation took hands a case on. It
     // runs once if it runs at all, so it is no call the heavy arms could slow.
     let hands_on = |c: &usize| {
         let decl = &program.fns[*c];

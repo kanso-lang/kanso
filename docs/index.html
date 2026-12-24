@@ -125,7 +125,7 @@ description: "kanso (簡素): a pure language where effects are values, failure 
       <div class="feature">
         <span class="feature-num">02</span>
         <h3>failure is a value</h3>
-        <p>no exceptions, no panics—and no ok/some wrappers either. success is the bare value. an outcome the caller handles is an ordinary value, <code>none</code> or a marker, and a failure is an <code>err</code> that rides past every function to the endpoint, which reports where it was born and everywhere it passed.</p>
+        <p>there are no exceptions, and no ok/some wrappers either. a function that can go wrong answers <code>none</code>, or a value of a type you name for it, and the caller takes it with an arm. where an arm is missing, the program does not compile, and the message says which function needs one.</p>
       </div>
       <div class="feature">
         <span class="feature-num">03</span>
@@ -165,7 +165,7 @@ description: "kanso (簡素): a pure language where effects are values, failure 
 <span class="c"># reasonably-written rust   1.04</span>
 <span class="c"># go encoding/json          2.05</span></code></pre>
     </div>
-    <p>the speed is also a <em>golden file</em>. the gauntlet performs exactly <strong data-golden="decode.allocs">1,125,024</strong> allocations—the same count on every run, on every machine, on both architectures—and ci diffs it like program output. <strong data-golden="decode.arena_blocks">2</strong> arena blocks across 150 decodes is the flat-memory guarantee as a constant; <strong data-golden="decode.beat_iters">150</strong> beat iterations are on the record beside them. in a deterministic language a performance regression shows up as a failing diff in the pull request that caused it. and the counters now count laziness too: kanso computes a value when it's demanded, or never, and on a workload where one value in twenty is used, the counters read <code>thunk_allocs=100000, thunk_evals=5000</code>—95% of the work never born, the clear form running at hand-tuned-rust speed. the mechanics, with the harness to reproduce them, are on the compiler page beside <a href="compiler.html#c04">both scoreboards</a>.</p>
+    <p>the speed is also a <em>golden file</em>. the gauntlet performs exactly <strong data-golden="decode.allocs">1,125,021</strong> allocations—the same count on every run, on every machine, on both architectures—and ci diffs it like program output. <strong data-golden="decode.arena_blocks">2</strong> arena blocks across 150 decodes is the flat-memory guarantee as a constant; <strong data-golden="decode.beat_iters">150</strong> beat iterations are on the record beside them. in a deterministic language a performance regression shows up as a failing diff in the pull request that caused it. and the counters now count laziness too: kanso computes a value when it's demanded, or never, and on a workload where one value in twenty is used, the counters read <code>thunk_allocs=100000, thunk_evals=5000</code>—95% of the work never born, the clear form running at hand-tuned-rust speed. the mechanics, with the harness to reproduce them, are on the compiler page beside <a href="compiler.html#c04">both scoreboards</a>.</p>
   </div>
 </section>
 

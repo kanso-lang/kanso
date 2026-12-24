@@ -14,16 +14,16 @@
 # `needed/text`, a wrapper that ends in `effect`, and still does: on this
 # mutation its cohort_kept reads 0 against 1.
 set -e
-A='                if let Some(y) = group_yield(ctx, n.as_str(), args.len()) {'
+A='                if let Some(y) = group_yield(ctx, n.as_str(), args.len(), *span) {'
 B='                    return y;'
 grep -qF "$A" src/infer.rs && grep -qF "$B" src/infer.rs || {
   echo "the group consult moved; this mutation needs rewriting" >&2
   exit 1
 }
 A="$A" B="$B" awk '
-  $0 == ENVIRON["A"] { print "                if group_yield(ctx, n.as_str(), args.len()).is_some() {"; next }
-  $0 == ENVIRON["B"] { print "                    return TOP & !FAIL;"; next }
+  $0 == ENVIRON["A"] { print "                if group_yield(ctx, n.as_str(), args.len(), *span).is_some() {"; next }
+  $0 == ENVIRON["B"] { print "                    return TOP;"; next }
   { print }
 ' src/infer.rs > src/infer.rs.mut
 mv src/infer.rs.mut src/infer.rs
-grep -qF 'group_yield(ctx, n.as_str(), args.len()).is_some()' src/infer.rs
+grep -qF 'group_yield(ctx, n.as_str(), args.len(), *span).is_some()' src/infer.rs

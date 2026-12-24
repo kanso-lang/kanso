@@ -239,12 +239,11 @@ fn through_doors(ir: String, convention: ClosureConvention) -> String {
 }
 
 /// The dispatcher, inlined at the call site for the shape that actually
-/// happens: a closure of the arity written, with no failure in an argument.
+/// happens: a closure of the arity written.
 ///
-/// `k_call2` is 26 instructions and a fold applies it once a lap. Ten of the
-/// 26 ask about the callable — is it a failure, is it a closure, does its
-/// arity match — and a fold passes the same callable through its self-call
-/// unchanged, so those ten are loop-invariant and LICM can hoist them out of
+/// `k_call2` asks whether the callable is a closure and whether its arity
+/// matches, and a fold passes the same callable through its self-call
+/// unchanged, so those tests are loop-invariant and LICM can hoist them out of
 /// the loop TailCallElim makes of the recursion. It cannot hoist across a
 /// call, which is what the runtime dispatcher is: LTO sees the body and
 /// declines to inline it on cost, and `always_inline` on the C definition is
@@ -252,10 +251,7 @@ fn through_doors(ir: String, convention: ClosureConvention) -> String {
 /// is emitted here instead, in the module the optimizer is already in.
 ///
 /// Every shape the fast arm does not cover falls through to `k_call{n}`,
-/// which re-asks everything and answers exactly as before — a failing
-/// callable, a fnref, a wrong arity, a failing argument. That is why the
-/// order here may differ from the runtime's: the arm only fires where all
-/// the orders agree.
+/// which re-asks everything: a fnref, a partial, a wrong arity.
 fn call_twin(n: usize, convention: ClosureConvention, inline: bool) -> String {
     let args: String = (0..n).map(|i| format!(", %KValue %a{i}")).collect();
     let mut s = String::new();
@@ -270,30 +266,7 @@ fn call_twin(n: usize, convention: ClosureConvention, inline: bool) -> String {
     let _ = writeln!(s, "  %arp = getelementptr i8, ptr %c, i64 20");
     let _ = writeln!(s, "  %ar = load i32, ptr %arp");
     let _ = writeln!(s, "  %okar = icmp eq i32 %ar, {n}");
-    let _ = writeln!(s, "  br i1 %okar, label %args, label %slow");
-    let _ = writeln!(s, "args:");
-    for i in 0..n {
-        let _ = writeln!(s, "  %t{i} = extractvalue %KValue %a{i}, 0");
-        let _ = writeln!(s, "  %e{i} = icmp eq i64 %t{i}, 5");
-    }
-    for i in 1..n {
-        let prev = match i {
-            1 => "%e0".to_string(),
-            _ => format!("%or{}", i - 1),
-        };
-        let _ = writeln!(s, "  %or{i} = or i1 {prev}, %e{i}");
-    }
-    match n {
-        0 => {
-            let _ = writeln!(s, "  br label %go");
-        }
-        1 => {
-            let _ = writeln!(s, "  br i1 %e0, label %slow, label %go");
-        }
-        _ => {
-            let _ = writeln!(s, "  br i1 %or{}, label %slow, label %go", n - 1);
-        }
-    }
+    let _ = writeln!(s, "  br i1 %okar, label %go, label %slow");
     let _ = writeln!(s, "go:");
     let _ = writeln!(s, "  %envp = getelementptr i8, ptr %c, i64 8");
     let _ = writeln!(s, "  %env = load ptr, ptr %envp");
@@ -317,8 +290,8 @@ fn call_twin(n: usize, convention: ClosureConvention, inline: bool) -> String {
 /// value called last jumps to the lambda instead of calling its wrapper: a
 /// loop written in continuation-passing style runs in constant stack, as
 /// Appendix A says a tail call does. Anything the jump does not take (a
-/// closure the runtime built, a partial, a reference to a group, a failing
-/// argument) goes to `k_call{n}`, which answers as before. The caller
+/// closure the runtime built, a partial, a reference to a
+/// group) goes to `k_call{n}`, which answers as before. The caller
 /// reaches this with a musttail of its own, so the helper is a function and
 /// never inlined.
 fn tail_call_twin(n: usize) -> String {
@@ -334,30 +307,7 @@ fn tail_call_twin(n: usize) -> String {
     let _ = writeln!(s, "  %arp = getelementptr i8, ptr %c, i64 20");
     let _ = writeln!(s, "  %ar = load i32, ptr %arp");
     let _ = writeln!(s, "  %okar = icmp eq i32 %ar, {n}");
-    let _ = writeln!(s, "  br i1 %okar, label %args, label %slow");
-    let _ = writeln!(s, "args:");
-    for i in 0..n {
-        let _ = writeln!(s, "  %t{i} = extractvalue %KValue %a{i}, 0");
-        let _ = writeln!(s, "  %e{i} = icmp eq i64 %t{i}, 5");
-    }
-    for i in 1..n {
-        let prev = match i {
-            1 => "%e0".to_string(),
-            _ => format!("%or{}", i - 1),
-        };
-        let _ = writeln!(s, "  %or{i} = or i1 {prev}, %e{i}");
-    }
-    match n {
-        0 => {
-            let _ = writeln!(s, "  br label %body");
-        }
-        1 => {
-            let _ = writeln!(s, "  br i1 %e0, label %slow, label %body");
-        }
-        _ => {
-            let _ = writeln!(s, "  br i1 %or{}, label %slow, label %body", n - 1);
-        }
-    }
+    let _ = writeln!(s, "  br i1 %okar, label %body, label %slow");
     let _ = writeln!(s, "body:");
     let _ = writeln!(s, "  %bodyp = getelementptr i8, ptr %c, i64 24");
     let _ = writeln!(s, "  %lam = load ptr, ptr %bodyp");
@@ -448,7 +398,7 @@ fn site_table(w: &mut impl std::fmt::Write, sites: &[u32], strings: &[(String, V
 /// and most programs have none.
 fn paired_appends(body: String) -> String {
     const CALL: &str = " = call %KValue @k_b_append_mut_int(%KValue ";
-    // the last argument is the site a failure in that append names
+    // the last argument is the site a death in that append names
     fn parse(line: &str) -> Option<(&str, &str, &str, &str)> {
         let rest = line.strip_prefix("  ")?;
         let (name, rest) = rest.split_once(CALL)?;

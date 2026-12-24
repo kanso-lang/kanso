@@ -1,7 +1,7 @@
 #!/bin/sh
 # Type a call to `math/round` by every caller's arguments and none of its own.
-# `plus (math/round 7)` then inherits the none a float caller can be answered
-# and is refused, and the error corpus goes red.
+# `plus (math/round (length xs))` then inherits the none a float caller can be
+# answered and is refused, and the error corpus goes red.
 set -e
 old='                Some(builtin) => ctx.returns[i] & builtin_answer(builtin, arg_sets),'
 [ "$(grep -cxF "$old" src/infer.rs)" -eq 1 ]

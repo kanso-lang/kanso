@@ -26,28 +26,6 @@ fn an_accepting_op_on_the_surface_silences_the_advisory() {
     assert_eq!(advisories, Vec::<String>::new());
 }
 
-/// The case a reason-type proxy cannot see: the err was raised here, and
-/// only its reason was borrowed from elsewhere. Provenance is the raiser.
-#[test]
-fn laundering_an_own_err_through_a_foreign_reason_is_refused() {
-    // GAVEL 1b subsumes the advisory this used to assert. Forging a foreign
-    // reason so your own err can be rescued under a borrowed name is no longer
-    // advised against — it does not compile, because only a reason's owner
-    // builds one. What retires is the forged variant, and this pins the
-    // refusal that replaced it.
-    let dir = std::path::Path::new("tests/golden/advisory/laundered");
-    let said = kanso::compile_module(dir, false).expect_err("the forged reason is refused");
-
-    assert_eq!(
-        said,
-        "error[opacity]: `json/parse_failure` is foreign — only `json` builds a \
-         `parse_failure`; ask it for one through a pub function (module \
-         tests/golden/advisory/laundered)\n  \
-         --> tests/golden/advisory/laundered/laundered.kso:7:8\n   \
-         7 |   err (json/parse_failure 1 \"raised here, not by json\")\n              ^\n"
-    );
-}
-
 /// The fixpoint reaches an answer several hops from where the type is built,
 /// and this pins that it still does.
 ///

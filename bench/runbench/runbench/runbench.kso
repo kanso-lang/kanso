@@ -304,7 +304,7 @@
 #
 #   worded    4,000 words split by a pattern              26,348,749  3.09%
 #
-# `worded` splits a page into its words with `regexp/split "[^a-z']+"`, the
+# `worded` splits a page into its words with `regexp/split` on `[^a-z']+`, the
 # way a word count reads its input. The scan tries every letter, and testing
 # one against the class read the class's bytes and the letter's afresh.
 #
@@ -556,16 +556,8 @@ fn hashed none
 fn hashed piece
   length (sha256/hex (text/bytes piece))
 
-# `decoded` can answer the decode's err, and `+` wants a value, so the sum
-# dispatches on it first.
-fn summed e@(err _) _
-  e
-
-fn summed a b
-  a + b
-
 fn tally raw doc a b
-  bulk = summed (decoded raw decode_rounds 0) (encoded doc encode_rounds 0)
+  bulk = decoded raw decode_rounds 0 + encoded doc encode_rounds 0
   shapes = a + b + escape/total escape_lines + index/total index_chars
   scanned = split/total split_chars
   ported = scatter/total scatter_keys + bump/total bump_steps

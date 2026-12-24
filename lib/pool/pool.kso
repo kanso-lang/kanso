@@ -22,13 +22,11 @@ pub fn take p
 pub fn give p v
   builtin_pool_give p.handle v
 
-# Takes a value, hands it to `work`, and gives it back whether the work
-# succeeds or fails, so a failure part way through cannot lose it. A failure
-# still rises, with the reason and birthplace it had.
+# Takes a value, hands it to `work`, and gives it back once the work has
+# answered, whatever it answered, so work that ran into trouble part way
+# through cannot lose it.
 pub fn with p work
   take p .> (v -> lent p v work)
 
 fn lent p v work
-  work v
-    .? (u -> give p v .> (_ -> effect u))
-    .> (r -> give p v .> (_ -> effect r))
+  work v .> (r -> give p v .> (_ -> effect r))

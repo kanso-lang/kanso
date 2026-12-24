@@ -15,7 +15,13 @@ fn grown acc n
 fn round i
   first = grown (text/bytes "<") 100
   second = grown (text/append first "|{i}|") 150
-  text/utf8 (text/append second ">")
+  whole (text/utf8 (text/append second ">"))
+
+fn whole none
+  ""
+
+fn whole s
+  s
 
 fn agrees a b
   if (a == b) 1 0

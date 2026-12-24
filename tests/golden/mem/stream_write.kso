@@ -2,7 +2,7 @@ import "std/io"
 import "std/text"
 
 fn chunk n
-  text/utf8 (grow (text/bytes "") 8 n)
+  whole (text/utf8 (grow (text/bytes "") 8 n))
 
 fn grow acc 0 _
   acc
@@ -15,5 +15,11 @@ fn stream 0
 
 fn stream n
   io/write (chunk n) .> (_ -> stream (n - 1))
+
+fn whole none
+  ""
+
+fn whole s
+  s
 
 pub play = stream 200

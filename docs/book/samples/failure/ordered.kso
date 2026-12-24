@@ -4,4 +4,7 @@ fn show p
   print "read: [{p.stdout}]"
 
 os/run "sh" ["-c" "sleep 1; printf written > slow.txt"]
-  .> (_ -> os/run "cat" ["slow.txt"] .> show)
+  .> os/or_exit
+  .> (_ -> os/run "cat" ["slow.txt"])
+  .> os/or_exit
+  .> show

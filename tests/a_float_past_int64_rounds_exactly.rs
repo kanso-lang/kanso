@@ -40,7 +40,7 @@ fn staged(tag: &str, literal: &str) -> PathBuf {
              fn shown z\n  p = inside (text/slice \"x\" 1 z)\n  \
              f = number (text/to_float (text/join [\"{literal}\" p] \"\"))\n  \
              \"{{math/round f}}\"\n\n\
-             fn number none\n  err \"the literal is not a number\"\n\n\
+             fn number none\n  0.0\n\n\
              fn number x\n  x\n\n\
              fn inside none\n  \"\"\n\n\
              fn inside s\n  s\n\n\

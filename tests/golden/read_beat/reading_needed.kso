@@ -1,5 +1,5 @@
 # The same document, the same loop, read through a wrapper of the program's
-# own that ends the program when the file is missing.
+# own that ends the program when the file is missing or cannot be read.
 #
 # Exiting hands nothing on, so what the chain hands `fed` is a string and
 # nothing else, and the loop gets the bracket `reading.kso` gets.
@@ -11,7 +11,7 @@ needed "reading_needed.kso" .> fed
 fn needed path
   os/read_file path .> held
 
-fn held _:os/file_not_found
+fn held _:os/failure
   os/exit 1
 
 fn held text

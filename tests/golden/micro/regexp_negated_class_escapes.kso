@@ -4,8 +4,14 @@
 # W and nothing else.
 import "std/regexp"
 
-pub play = print "non-word:  {regexp/find "o\\W" "todo: x"}"
-  .> (_ -> print "not a W:   {regexp/find "o\\W" "toWn"}")
-  .> (_ -> print "non-digit: {regexp/find "\\D+" "123abc456"}")
-  .> (_ -> print "non-space: {regexp/find "\\S+" "  word  "}")
-  .> (_ -> print "between:   {regexp/find "a\\Db" "a1b a-b"}")
+pub play = print "non-word:  {regexp/find (regexp/to_pattern "o\\W") "todo: x"}"
+  .> (_ -> print "not a W:   {regexp/find (regexp/to_pattern "o\\W") "toWn"}")
+  .> (_ -> print "non-digit: {non_digit}")
+  .> (_ -> print "non-space: {non_space}")
+  .> (_ -> print "between:   {between}")
+
+non_digit = regexp/find (regexp/to_pattern "\\D+") "123abc456"
+
+non_space = regexp/find (regexp/to_pattern "\\S+") "  word  "
+
+between = regexp/find (regexp/to_pattern "a\\Db") "a1b a-b"

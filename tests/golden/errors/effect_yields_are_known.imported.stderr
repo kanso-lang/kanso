@@ -2,11 +2,11 @@ error[naming]: `answer` answers only true or false: name it `answer?` (module ef
   --> effect_yields_are_known.kso:7:4
    7 | fn answer b
           ^
-error[naming]: `named?` asks a question: a `?` function answers true or false (err may ride along) (module effect_yields_are_known)
+error[naming]: `named?` asks a question: a `?` function answers true or false (module effect_yields_are_known)
   --> effect_yields_are_known.kso:16:4
   16 | fn named? v
           ^
-error[naming]: `listed?` asks a question: a `?` function answers true or false (err may ride along) (module effect_yields_are_known)
+error[naming]: `listed?` asks a question: a `?` function answers true or false (module effect_yields_are_known)
   --> effect_yields_are_known.kso:19:4
   19 | fn listed? v
           ^

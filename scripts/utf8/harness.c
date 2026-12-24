@@ -5,8 +5,11 @@
 #include <stdint.h>
 #include <string.h>
 
-#define K_UTF8_HARNESS 1
 #include "extracted.h"
+
+/* The runtime's functions answer 1 for bytes that are not text; the
+   references below answer 1 for bytes that are. */
+static int door_valid(const char* s, long long n) { return !k_utf8_bad(s, n, NULL); }
 
 /* the reference: a plain scalar decoder written independently of the
    vector path, straight from the utf-8 grammar in rfc 3629. */
@@ -57,7 +60,7 @@ static int ref_valid(const unsigned char* s, long long n) {
 
 
 /* the second reference: the character count, arrived at by the other route.
-   `harness_utf8_chars` counts the bytes that are not continuations; this
+   `k_utf8_chars` counts the bytes that are not continuations; this
    walks the text a character at a time, taking each character's width from
    its lead byte the way rfc 3629 defines it. Two different questions with
    the same answer on valid utf-8, which is what the sweep below checks. */
@@ -85,7 +88,7 @@ static const unsigned char k_glyph[4][4] = {
    at a time can go wrong. */
 static void widths(unsigned char* buf, long long at, int room,
                    long long* checked, long long* bad) {
-    long long got = harness_utf8_chars(buf, at);
+    long long got = k_utf8_chars(buf, at);
     long long want = ref_chars(buf, at);
     (*checked)++;
     if (got != want) {
@@ -110,7 +113,7 @@ int main(void) {
         for (long long v = 0; v < total; v++) {
             long long x = v;
             for (int k = 0; k < len; k++) { buf[k] = (unsigned char)(x & 0xFF); x >>= 8; }
-            int got = harness_utf8_ok((const char*)buf, len);
+            int got = door_valid((const char*)buf, len);
             int want = ref_valid(buf, len);
             checked++;
             if (got != want) {
@@ -142,7 +145,7 @@ int main(void) {
             /* bias toward ascii and toward lead bytes, where the edges live */
             buf[k] = (st & 3) ? (unsigned char)(st & 0x7F) : (unsigned char)(st & 0xFF);
         }
-        int got = harness_utf8_ok((const char*)buf, len);
+        int got = door_valid((const char*)buf, len);
         int want = ref_valid(buf, len);
         checked++;
         if (got != want) {
@@ -190,7 +193,7 @@ int main(void) {
                 }
                 room -= w;
             }
-            long long got = harness_utf8_chars(wide, at);
+            long long got = k_utf8_chars(wide, at);
             long long want = ref_chars(wide, at);
             cchecked++;
             if (got != want) {
@@ -257,8 +260,8 @@ int main(void) {
             }
             long long want = ref_chars(text, at);
             long long wide_count = -1, scalar_count = -1;
-            int wide_ok = harness_utf8_wide((const char*)text, at, &wide_count);
-            int scalar_ok = harness_utf8_scalar((const char*)text, at, &scalar_count);
+            int wide_ok = !k_utf8_bad_wide((const char*)text, at, &wide_count);
+            int scalar_ok = !k_utf8_bad_scalar((const char*)text, at, &scalar_count);
             vchecked++;
             if (!wide_ok || !scalar_ok || wide_count != want || scalar_count != want) {
                 if (vbad < 5)

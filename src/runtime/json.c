@@ -213,8 +213,6 @@ long long k_json_escaped(const unsigned char* d, long long len, long long from, 
    through `k_b_plain_string_fast`, which tests the tags and runs the common
    case inline. */
 KValue k_b_plain_string(KValue cs, KValue fromv) {
-    if (__builtin_expect(!k_not_failure(cs) || !k_not_failure(fromv), 0))
-        return k_failed2(cs, fromv);
     if (cs.tag != K_BYTES || fromv.tag != K_INT) k_die("plain_string takes bytes and a position");
     KBytes* b = k_as_bytes(cs);
     long long from = fromv.payload;
@@ -225,8 +223,7 @@ KValue k_b_plain_string(KValue cs, KValue fromv) {
         long long e = k_json_quote_after(b->data, b->len, q);
         return e ? k_int(e) : k_none();
     }
-    KValue s = k_b_utf8_slice_raw(b->data, b->len, from, q - 1, k_site_now());
-    return s.tag == K_ERR ? k_none() : s;
+    return k_b_utf8_slice_raw(b->data, b->len, from, q - 1);
 }
 
 /* `unescape cs p e`: the bytes from `p` up to the closing quote at `e`, with
@@ -291,8 +288,6 @@ KValue k_b_unescape_raw(const unsigned char* d, long long len, long long from, l
 }
 
 static __attribute__((noinline)) KValue k_b_unescape_rest(KValue cs, KValue fromv, KValue ev) {
-    if (__builtin_expect(!k_not_failure(cs) || !k_not_failure(fromv) || !k_not_failure(ev), 0))
-        return k_failed3(cs, fromv, ev);
     if (cs.tag != K_BYTES || fromv.tag != K_INT || ev.tag != K_INT)
         k_die("unescape takes bytes and two positions");
     KBytes* b = k_as_bytes(cs);
@@ -485,7 +480,6 @@ static __attribute__((noinline, cold)) KValue k_append_escaped_pieces(KValue acc
    at its buffer's frontier with room for the worst case is written into
    directly, as `k_b_append_rendered` writes its digits. */
 static KValue k_append_escaped(KValue acc, KValue sv, int mutate) {
-    if (!k_not_failure(acc) || !k_not_failure(sv)) return k_failed2(acc, sv);
     if (acc.tag != K_BYTES || sv.tag != K_STR) k_die("append_escaped takes bytes and a string");
     KStr* s = k_as_str(sv);
     const unsigned char* d = (const unsigned char*)s->data;
@@ -516,7 +510,6 @@ KValue k_b_append_escaped_mut(KValue acc, KValue sv) { return k_append_escaped(a
    once for a key the decoder shared as a clean token; this is everything
    else, the three appends the key stands for. */
 static KValue k_append_key(KValue acc, KValue sv, int mutate) {
-    if (!k_not_failure(acc) || !k_not_failure(sv)) return k_failed2(acc, sv);
     if (acc.tag != K_BYTES || sv.tag != K_STR) k_die("append_key takes bytes and a string");
     KValue quote = k_int(34), colon = k_int(58);
     acc = mutate ? k_b_append_mut(acc, quote) : k_b_append(acc, quote);
@@ -531,7 +524,6 @@ KValue k_b_append_key(KValue acc, KValue sv) { return k_append_key(acc, sv, 0); 
    builder at its frontier with room for the worst case takes the quotes and
    the escaped bytes in one claim; anything else is three appends. */
 static KValue k_append_string(KValue acc, KValue sv, int mutate) {
-    if (!k_not_failure(acc) || !k_not_failure(sv)) return k_failed2(acc, sv);
     if (acc.tag != K_BYTES || sv.tag != K_STR) k_die("append_string takes bytes and a string");
     KStr* s = k_as_str(sv);
     long long len = s->len;

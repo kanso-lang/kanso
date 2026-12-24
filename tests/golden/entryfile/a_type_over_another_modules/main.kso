@@ -1,0 +1,8 @@
+import "./beasts"
+import "./farm"
+
+rex = beasts/wild "rex"
+print (beasts/told (farm/tamed rex))
+  .> (_ -> print (beasts/told (beasts/furrow 2)))
+  .> (_ -> print "{farm/owned? (farm/tamed rex)} {farm/owned? rex}")
+  .> (_ -> print (farm/owned? (beasts/furrow 2)))
