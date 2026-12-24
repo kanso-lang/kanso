@@ -118964,3 +118964,12 @@ listed there.
 proposed `infinity` and `not_a_number` as its answers. Both engines print
 "division by zero" and go on, as the 2026-08-10 gavel has it. The proposal is
 withdrawn.
+
+## 2026-12-22 — gavel: a build target declares which host effects exist
+
+Ruled on #2573. `native` and `browser` each declare the host capabilities
+they have, and reaching one a target lacks is a compile error. The runtime
+stubs that answer "the playground has no filesystem" go, and no failure union
+carries a member on account of a target. Modules that touch no host
+capability compile unchanged everywhere. Whether the refusal falls on the
+import or on what the entry reaches is open on the issue. It follows #2570.
