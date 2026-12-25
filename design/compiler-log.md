@@ -1695,7 +1695,7 @@ Asking for the arm costs the compiler a walk over the calls of a program:
 decoder: `emitted_branches` is 1,161 and `emitted_other_branches` 16,222, with
 two calls fewer in each program, and `work_oneshot` is 8,732,522,
 `work_livebench` 921,438,687 and `work_runbench` 1,032,251,477. Every such
-binary's `text` falls by 128 bytes.
+binary's `text` falls by 128 bytes, and `front_end_visits` falls to 6,876.
 
 Two ratchet rows hold the refusal in place: one lets every such value through,
 and one asks for an arm for values the checker cannot name.
