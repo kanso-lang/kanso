@@ -1,0 +1,10 @@
+import "./greet_job"
+import "./table"
+
+derive table/jobs
+
+# `jobs` is the derived table here, and in `table` the function that made it.
+# Named bare, it is the table, and running it is the IO of what it holds.
+kept = table/worked jobs "Ada"
+print "kept: {kept}"
+table/lent (work _ -> work ()) (() -> print "lent")

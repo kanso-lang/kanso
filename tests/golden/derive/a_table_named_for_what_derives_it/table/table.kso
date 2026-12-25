@@ -1,0 +1,31 @@
+import "std/derive"
+import "std/list"
+import "std/text"
+
+pub fn jobs p
+  shown = list/to_list (list/select p.modules job?)
+  table = derive/declare "jobs" "jobs" (list/fold shown {} held)
+  list/fold shown [table] (acc _ -> acc)
+
+fn held acc m
+  greeted acc (list/first m.functions)
+
+fn greeted acc none
+  acc
+
+fn greeted acc f
+  put acc "greet" f.reference
+
+pub fn worked table who
+  ran = list/each (keys table) (name -> did table name who)
+  "{who}, {length ran} job"
+
+fn did table name who
+  table[name] who
+
+fn job? m
+  text/ends_with? m.name "_job"
+
+# What is handed work twice over: an unknown function, which is handed it.
+pub fn lent f work
+  f work 1

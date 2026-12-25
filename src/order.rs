@@ -33,6 +33,7 @@ use crate::hash::Map;
 use crate::name::Name;
 
 mod alike;
+mod handed;
 
 /// The bound value of an IO call the program did not name. Source names are
 /// lowercase, so it collides with nothing.
@@ -634,14 +635,15 @@ impl<'a> Tables<'a> {
         }
         if let Some(group) = self.groups.get(name) {
             let mut out = Does::default();
+            let fns = &self.program.fns;
+            // beside a function of its name, a constant is what the name means
+            if group.iter().any(|&at| fns[at as usize].params.is_empty()) {
+                return self.variant(name, 0, 0);
+            }
             let mask = self.open_mask(group, 0);
             for &at in group {
                 let arity = self.program.fns[at as usize].params.len();
-                let d = self.variant(name, arity, mask);
-                match arity {
-                    0 => out = d,
-                    _ => out.answers |= d.as_function(),
-                }
+                out.answers |= self.variant(name, arity, mask).as_function();
             }
             return out;
         }
@@ -875,7 +877,8 @@ pub fn put_in_order(program: &mut Program) -> Vec<Diagnostic> {
         let (learned, jobs) = learn(&t);
         (learned, jobs, seen.bare)
     };
-    let mut w = Writer { learned: &learned, here: None, next: 0, diags: Vec::new() };
+    let mut w =
+        Writer { learned: &learned, here: None, next: 0, diags: Vec::new(), idle: Vec::new() };
     // A body that does no IO keeps its lines as they are, and a bare one above
     // its last is a line nobody reads.
     let mut written = vec![false; program.fns.len()];
@@ -901,6 +904,7 @@ pub fn put_in_order(program: &mut Program) -> Vec<Diagnostic> {
             w.unread(decl);
         }
     }
+    w.let_off(&program.fns);
     alike::fold(&mut program.fns, &mut copies, &from, &written);
     program.fns.extend(copies);
     // a copy is told what its declaration was, and is written before it
@@ -1096,6 +1100,10 @@ struct Writer<'l> {
     here: Option<(String, usize, Mask)>,
     next: usize,
     diags: Vec<Diagnostic>,
+    /// The lines refused because nothing they do is IO, as places in `diags`,
+    /// each with its expression and the names in scope there. One that may run
+    /// something handed in from outside is let off once every body is written.
+    idle: Vec<(usize, Expr, handed::Held)>,
 }
 
 type Names = Vec<(Name, Acts)>;
@@ -1228,6 +1236,7 @@ impl Writer<'_> {
         // a copy of a declaration repeats what the declaration was told
         if job.mask != 0 && decl.synthetic {
             self.diags.truncate(before);
+            self.idle.retain(|(at, ..)| *at < before);
         }
     }
 
@@ -1270,13 +1279,11 @@ impl Writer<'_> {
         for (i, s) in stmts.into_iter().enumerate() {
             match s {
                 Stmt::Bind { pattern, expr } => {
-                    let unknown = Self::calls_a_local(&expr, env);
                     let (e, d) = self.raw(expr, env, &mut steps);
                     self.bind(&pattern, d.answers, env);
                     // `_ = f x` runs `f x` and says that its answer is not read
                     match (d.io, pattern) {
-                        (false, Pattern::Wildcard(_)) if unknown => {}
-                        (false, Pattern::Wildcard(at)) => self.diags.push(unread(at)),
+                        (false, Pattern::Wildcard(at)) => self.idle(unread(at), &e, env),
                         (false, pattern) => steps.push(Step::Pure(Stmt::Bind { pattern, expr: e })),
                         (true, Pattern::Wildcard(_)) => {
                             steps.push(Step::Run { name: self.fresh(), written: None, what: e });
@@ -1293,16 +1300,15 @@ impl Writer<'_> {
                     }
                 }
                 Stmt::Expr(e) if i < last => {
-                    let (at, unknown) = (e.span(), Self::calls_a_local(&e, env));
+                    let at = e.span();
                     let before = steps.len();
                     let (e, d) = self.raw(e, env, &mut steps);
                     match d.io {
                         true => {
                             steps.push(Step::Run { name: Name::new("_"), written: None, what: e });
                         }
-                        // a function handed to this one may do IO elsewhere
-                        false if unknown || steps.len() > before => {}
-                        false => self.diags.push(unread(at)),
+                        false if steps.len() > before => {}
+                        false => self.idle(unread(at), &e, env),
                     }
                 }
                 Stmt::Expr(Expr::Guard { cond, early, rest, span }) => {
@@ -1347,8 +1353,7 @@ impl Writer<'_> {
         (assembled(steps, tail, at), Does { io: ran | does.io, ..does })
     }
 
-    /// The bare lines above the last one in a body that does no IO. A call of
-    /// something handed in stays: what it is handed elsewhere may do some.
+    /// The bare lines above the last one in a body that does no IO.
     fn unread(&mut self, decl: &FnDecl) {
         let mut env: Names = Vec::new();
         decl.params.iter().for_each(|p| self.bind(p, PURE, &mut env));
@@ -1372,9 +1377,7 @@ impl Writer<'_> {
                 Stmt::Expr(_) if i + 1 == stmts.len() => continue,
                 Stmt::Expr(e) => e.span(),
             };
-            if !Self::calls_a_local(expr, env) {
-                self.diags.push(unread(at));
-            }
+            self.idle(unread(at), expr, env);
         }
         env.truncate(floor);
     }
@@ -1392,13 +1395,22 @@ impl Writer<'_> {
         env.truncate(floor);
     }
 
-    fn calls_a_local(e: &Expr, env: &Names) -> bool {
-        match e {
-            Expr::App { head, .. } => match head.as_ref() {
-                Expr::Ident(n, ..) => Self::local(env, n.as_str()).is_some(),
-                _ => true,
-            },
-            _ => false,
+    /// A line above the last that does no IO.
+    fn idle(&mut self, told: Diagnostic, e: &Expr, env: &Names) {
+        let held = env.iter().map(|(name, _)| name.as_str().to_string()).collect();
+        self.idle.push((self.diags.len(), e.clone(), held));
+        self.diags.push(told);
+    }
+
+    fn let_off(&mut self, fns: &[FnDecl]) {
+        if self.idle.is_empty() {
+            return;
+        }
+        let mut reach = handed::Reach::of(fns);
+        for (at, e, mut held) in std::mem::take(&mut self.idle).into_iter().rev() {
+            if reach.line(&e, &mut held) {
+                self.diags.remove(at);
+            }
         }
     }
 
@@ -1543,16 +1555,17 @@ impl Writer<'_> {
             };
             return (Expr::Ident(name, at, r), does);
         };
+        if counts.contains(&0) {
+            let does = self.copy(name.as_str(), 0, 0).map(|(_, does)| does);
+            return (Expr::Ident(name, at, r), does.unwrap_or_default());
+        }
         let mut does = Does::default();
         let mut to = name.clone();
         let mask = self.open_mask(counts, 0);
         for &arity in counts {
             if let Some((copy, d)) = self.copy(name.as_str(), arity, mask) {
                 to = copy.clone();
-                match arity {
-                    0 => does = d,
-                    _ => does.answers |= d.as_function(),
-                }
+                does.answers |= d.as_function();
             }
         }
         (Expr::Ident(to, at, r), does)

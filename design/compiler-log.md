@@ -1496,11 +1496,16 @@ hand it, and a pure `list/fold` costs what it cost. The pass learns and writes
 in two walks which have to agree on what every call was handed, and an
 assertion in the second walk fails when they do not.
 
-Four mistakes in it were found by programs and not by reading. Work handed to
+Six mistakes in it were found by programs and not by reading. Work handed to
 a function that had itself been handed back was dropped in silence. A group
 taking two different counts, held as one value, got a copy for one of them. A
 test beside an entry was refused for a name it never read. The prompt refused
-every line of i/o as a constant.
+every line of i/o as a constant. A derived table with the name of the function
+that derives it was read as both at once, and a job in it never ran. A library
+that runs a table of functions its caller passes in was refused the line that
+runs them, since on its own it cannot know that they do i/o. A line above the
+last is now let off when it may run something handed to its function, however
+many calls away, and `length table` is refused as before.
 
 The effects differential runs 29 combinations of i/o in arguments, branches,
 lambdas and loops on both engines, and none differs.
@@ -1560,15 +1565,15 @@ folding its check took 17.7 seconds in this container and it now takes about
 pays for the pass. `handed` in `bench/compile_golden_modules.txt` counts the
 folding: 77 visits, and 116 with it taken out.
 
-Naming an answer on its own line also met an old fault in the emitter. What
-follows a step is written as the function that runs when the step's i/o is
-over, and in line for a value that is there already, and both writings met
-the next step. A chain of n steps wrote its last one 2 to the n times. Piped
-code seldom went deep enough to show it. senro's `migrated` spec names twelve
-answers in a row and became a gigabyte of ir. Each function is now written
-once, and a step that always does i/o has no in-line copy at all. `stepped`
-in the same golden counts it: 42 functions, and 2,068 with the memory of what
-was written taken out.
+Naming answers line after line made the emitter write exponentially much.
+What follows a step is written as the function that runs when the step's i/o
+is over, and in line for a value that is there already, and both writings met
+the next step, so a chain of n steps wrote its last one 2 to the n times.
+senro's `migrated` spec names twelve answers in a row and became a gigabyte
+of ir. Each function is now written once, and a step that always does i/o has
+no in-line copy at all. `stepped` in the same golden counts it: 42 functions,
+and 2,068 with the memory of what was written taken out. The same steps piped
+on main, up to eleven deep, come out linear.
 
 ## 2026-12-25 — gavel: no platforms
 

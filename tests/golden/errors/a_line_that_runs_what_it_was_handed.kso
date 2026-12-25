@@ -1,0 +1,42 @@
+# Nobody hands these any i/o. The first three run something their caller
+# hands them, which may do some, and they stand. The last two run nothing they
+# were handed, and nobody reads what they answer.
+import "std/list"
+
+pub type job
+  name
+  work
+
+pub play = print (measured [1 2 3])
+
+pub fn worked table who
+  list/each (keys table) (name -> did table name who)
+  "worked"
+
+fn did table name who
+  table[name] who
+
+pub fn twice work
+  _ = once work
+  once work
+
+fn once work
+  work ()
+
+pub fn done_with j
+  finished j
+  "done"
+
+fn finished (job _ work)
+  work ()
+
+pub fn measured table
+  length table
+  "measured"
+
+pub fn doubled table
+  _ = again table
+  "doubled"
+
+fn again table
+  "{table}{table}"
