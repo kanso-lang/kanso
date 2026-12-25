@@ -1422,6 +1422,7 @@ impl<'a> Interp<'a> {
             }
             Expr::Block(stmts, _) => self.eval_stmts(stmts, env, frame),
             Expr::Float(x, _) => Ok(Value::Float(*x)),
+            Expr::Bytes(held, _) => Ok(Value::Bytes(Rc::new(held.to_vec()))),
             Expr::MapLit(pairs, span) => {
                 let mut entries = Entries::new();
                 for (key_expr, value_expr) in pairs {

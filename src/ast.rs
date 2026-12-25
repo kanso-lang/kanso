@@ -88,6 +88,9 @@ pub enum Expr {
     Float(f64, Span),
     MapLit(Vec<(Expr, Expr)>, Span),
     Str(Vec<TemplatePart>, Span),
+    /// What an imported file holds. No source spells one: the loader writes
+    /// it as the whole body of the file's `bytes`.
+    Bytes(std::sync::Arc<[u8]>, Span),
     Ident(Name, Span, Resolution),
     /// `&name` — the head of a partial application. Bare, it is superfluous
     /// (a name already denotes the function); applied to fewer arguments than
@@ -202,6 +205,7 @@ impl Expr {
             | Expr::Float(_, s)
             | Expr::MapLit(_, s)
             | Expr::Str(_, s)
+            | Expr::Bytes(_, s)
             | Expr::Ident(_, s, _)
             | Expr::Partial(_, s)
             | Expr::List(_, s)
@@ -644,6 +648,30 @@ pub struct Import {
     pub alias: Option<String>,
     /// `import { theirs:yours } "path"` — bare renames on the way in.
     pub renames: Vec<(String, String)>,
+}
+
+impl Import {
+    /// The word the import's names are written after: its alias, or the last
+    /// segment of its path. `import "std/json"` qualifies as `json/...`, and an
+    /// imported file as its name without the extension.
+    pub fn qual(&self) -> &str {
+        match (&self.alias, bare_name(&self.path)) {
+            (Some(alias), _) => alias,
+            (None, last) => match file_named(&self.path) {
+                Some(_) => last.rsplit_once('.').map_or(last, |(stem, _)| stem),
+                None => last,
+            },
+        }
+    }
+}
+
+/// The extension of the file a path names, where it names one rather than a
+/// module: a path beside the importing file whose last segment ends in an
+/// extension that is not `.kso`.
+pub fn file_named(path: &str) -> Option<&str> {
+    let beside = path.starts_with("./") || path.starts_with("../");
+    let (stem, extension) = bare_name(path).rsplit_once('.').filter(|_| beside)?;
+    (!stem.is_empty() && !extension.is_empty() && extension != "kso").then_some(extension)
 }
 
 pub const NULLARY: [&str; 4] = ["done", "false", "none", "true"];

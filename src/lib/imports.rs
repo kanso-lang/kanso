@@ -82,6 +82,9 @@ fn load_dependencies(
     visited: &mut crate::hash::Set<std::path::PathBuf>,
 ) -> Result<Loaded, String> {
     LOAD_DEPTH.with(|d| d.set(d.get() + 1));
+    if LOAD_DEPTH.with(|d| d.get() == 1) {
+        FILES.with(|f| f.borrow_mut().clear());
+    }
     let loaded = load_dependencies_inner(base, imports, visited);
     let outermost = LOAD_DEPTH.with(|d| {
         d.set(d.get() - 1);
@@ -111,16 +114,10 @@ fn load_dependencies_inner(
     let mut exports = crate::hash::Map::default();
     let mut claims: crate::hash::Map<String, u32> = crate::hash::Map::default();
     let mut surfaced: Surfaced = crate::hash::Map::default();
-    for import in imports {
+    for (at, import) in imports.iter().enumerate() {
         let path = &import.path;
-        let qual_owned;
-        let qual = match &import.alias {
-            Some(alias) => alias.as_str(),
-            None => {
-                qual_owned = short_name(path).to_string();
-                &qual_owned
-            }
-        };
+        let qual = import.qual();
+        same_word(&imports[..at], import)?;
         let embedded = embedded_module(path);
         // A handed-in module: the browser has no filesystem, so a program
         // that is a library plus the entry that runs it arrives as sources
@@ -131,6 +128,12 @@ fn load_dependencies_inner(
         let handed = HANDED_SOURCES.with(|c| c.borrow().get(local).cloned());
         if let Some(files) = handed {
             LOADED_ELSEWHERE.with(|c| c.set(true));
+            if let (Some(_), [(name, held)]) = (ast::file_named(path), files.as_slice()) {
+                let mut dep = file_module(import, name, held.as_bytes().to_vec());
+                qualify(&mut dep, qual, &mut exports, &mut claims, &mut surfaced);
+                dep_program.fns.extend(dep.fns);
+                continue;
+            }
             let borrowed: Vec<(&str, &str)> =
                 files.iter().map(|(n, s)| (n.as_str(), s.as_str())).collect();
             let mut dep =
@@ -175,6 +178,15 @@ fn load_dependencies_inner(
         }
         LOADED_ELSEWHERE.with(|c| c.set(true));
         let dep_dir = resolve_import(base, path)?;
+        if ast::file_named(path).is_some() && dep_dir.is_file() && names_a_file(&dep_dir) {
+            let name = shown(&dep_dir);
+            let held = std::fs::read(&dep_dir)
+                .map_err(|io| format!("error: cannot read {name}: {io}\n"))?;
+            let mut dep = file_module(import, &name, held);
+            qualify(&mut dep, qual, &mut exports, &mut claims, &mut surfaced);
+            dep_program.fns.extend(dep.fns);
+            continue;
+        }
         // importing one's own module compiles a second copy of it, so every
         // type gets a twin and a constructor pattern stops matching values
         // built by the other half — a confusing failure a long way from here
@@ -201,7 +213,7 @@ fn load_dependencies_inner(
     let renamed: crate::hash::Set<String> = imports
         .iter()
         .flat_map(|import| {
-            let qual = import.alias.clone().unwrap_or_else(|| short_name(&import.path).to_string());
+            let qual = import.qual().to_string();
             import
                 .renames
                 .iter()
@@ -211,7 +223,7 @@ fn load_dependencies_inner(
         .collect();
     enroll_bare(&mut dep_program, &exports, &renamed);
     for import in imports {
-        let qual = import.alias.clone().unwrap_or_else(|| short_name(&import.path).to_string());
+        let qual = import.qual().to_string();
         for (theirs, yours) in &import.renames {
             let qualified = ast::qualified(&qual, theirs);
             let mut found = false;
@@ -243,12 +255,138 @@ fn load_dependencies_inner(
             }
             dep_program.types.extend(tclones);
             if !found {
-                return Err(format!("error: `{}` exports no `{theirs}` to rename\n", import.path));
+                let why = not_text(&qualified);
+                return Err(format!(
+                    "error: `{}` exports no `{theirs}` to rename{why}\n",
+                    import.path
+                ));
             }
         }
     }
     collapse_diamonds(&mut dep_program);
     Ok((dep_program, exports, surfaced))
+}
+
+/// Refuses a file whose names would be written after the same word as an
+/// earlier import's. `index.html` beside `index.css` is an ordinary pair, and
+/// each is `index` until one is named.
+fn same_word(earlier: &[ast::Import], import: &ast::Import) -> Result<(), String> {
+    let is_file = |i: &ast::Import| ast::file_named(&i.path).is_some();
+    let clash = earlier.iter().find(|other| {
+        other.qual() == import.qual()
+            && other.path != import.path
+            && (is_file(other) || is_file(import))
+    });
+    let Some(other) = clash else { return Ok(()) };
+    let word = import.qual();
+    let extension = ast::file_named(&import.path).or_else(|| ast::file_named(&other.path));
+    let (path, extension) = (&import.path, extension.unwrap_or_default());
+    Err(format!(
+        "error: `{word}` names both \"{}\" and \"{path}\" — give one a word of its \
+         own: `import {extension} \"{path}\"`\n",
+        other.path
+    ))
+}
+
+/// Whether a resolved import is a file that is not kanso source.
+fn names_a_file(at: &std::path::Path) -> bool {
+    at.extension().is_none_or(|e| e != "kso")
+}
+
+/// The module a file is imported as (#2624): `text`, where the file is UTF-8,
+/// and `bytes`. Both are constants, and the emitter writes a run of bytes
+/// once, so a program that uses the two holds the file once.
+fn file_module(import: &ast::Import, file: &str, held: Vec<u8>) -> ast::Program {
+    let constant = |name: &str, value: ast::Expr| ast::FnDecl {
+        name: name.to_string(),
+        is_pub: true,
+        written_pub: true,
+        span: import.span,
+        params: Vec::new(),
+        body: vec![ast::Stmt::Expr(value)],
+        file: ast::unstamped(),
+        synthetic: false,
+        shades: None,
+    };
+    let mut fns = Vec::new();
+    let text = std::str::from_utf8(&held);
+    FILES.with(|f| {
+        f.borrow_mut().push(ImportedFile {
+            file: file.to_string(),
+            word: import.qual().to_string(),
+            path: import.path.clone(),
+            is_text: text.is_ok(),
+        })
+    });
+    if let Ok(text) = text {
+        let parts = vec![ast::TemplatePart::Lit(text.to_string())];
+        fns.push(constant("text", ast::Expr::Str(parts, import.span)));
+    }
+    fns.push(constant("bytes", ast::Expr::Bytes(held.into(), import.span)));
+    let mut program = ast::Program {
+        fns,
+        types: Vec::new(),
+        imports: Vec::new(),
+        reexports: Vec::new(),
+        derives: Vec::new(),
+        root: String::new(),
+    };
+    stamp_file(&mut program, file);
+    program
+}
+
+/// A file some module of this load imports.
+struct ImportedFile {
+    /// The name its declarations carry.
+    file: String,
+    /// The word its names are written after.
+    word: String,
+    /// The path it was imported by.
+    path: String,
+    is_text: bool,
+}
+
+thread_local! {
+    static FILES: std::cell::RefCell<Vec<ImportedFile>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Why a name an imported file would have had is missing, or nothing.
+fn not_text(name: &str) -> String {
+    let (word, base) = ast::split_qual(name).map_or((None, name), |(w, b)| (Some(w), b));
+    if base != "text" {
+        return String::new();
+    }
+    FILES.with(|f| {
+        let files = f.borrow();
+        let asked = files.iter().find(|f| !f.is_text && word.is_none_or(|w| w == f.word));
+        asked.map_or_else(String::new, |f| {
+            format!(" — `{}` is not UTF-8 text, so it has `bytes` and no `text`", f.path)
+        })
+    })
+}
+
+/// The files a module imports, under names of the module's own as it goes to
+/// its importer: `page`'s `index/text` becomes `page~index/text`, spelled with
+/// a mark no source writes. A module is known by the last word of its path
+/// wherever it is imported, and two folders with an `index.html` each are too
+/// ordinary for a file to be.
+fn own_files_names(dep: &mut ast::Program, qual: &str, owned: &mut crate::hash::Map<Name, Owned>) {
+    FILES.with(|files| {
+        let files = files.borrow();
+        if files.is_empty() {
+            return;
+        }
+        for f in &mut dep.fns {
+            let Some((word, base)) = ast::split_qual(&f.name) else { continue };
+            if word.contains(ast::BARE_MARK) || !files.iter().any(|i| *i.file == *f.file) {
+                continue;
+            }
+            let spelling = ast::qualified(&format!("{qual}{}{word}", ast::BARE_MARK), base);
+            let was = std::mem::replace(&mut f.name, spelling.clone());
+            owned.insert(Name::new(&was), Owned { spelling, ty_spelling: None, a_type: false });
+        }
+    })
 }
 
 /// A re-export is a use of the import it names.
@@ -263,7 +401,7 @@ fn mark_reexport_quals(
     quals: &mut crate::hash::Set<String>,
 ) {
     for import in &program.imports {
-        let qual = import.alias.clone().unwrap_or_else(|| short_name(&import.path).to_string());
+        let qual = import.qual().to_string();
         let named = program
             .reexports
             .iter()
@@ -399,8 +537,7 @@ fn mark_bare_quals(
 ) {
     // An import the program already names by its qualifier needs no second
     // use, and in most files every import is one.
-    let qual_of =
-        |i: &ast::Import| i.alias.clone().unwrap_or_else(|| short_name(&i.path).to_string());
+    let qual_of = |i: &ast::Import| i.qual().to_string();
     let open: crate::hash::Set<String> =
         program.imports.iter().map(qual_of).filter(|qual| !quals.contains(qual)).collect();
     if open.is_empty() {
@@ -603,7 +740,7 @@ fn unused_imports(
     imports
         .iter()
         .filter(|i| {
-            let qual = i.alias.clone().unwrap_or_else(|| short_name(&i.path).to_string());
+            let qual = i.qual().to_string();
             !quals.contains(&qual)
         })
         .map(|i| diag::Diagnostic::new("unused", format!("unused import \"{}\"", i.path), i.span))
@@ -658,7 +795,8 @@ fn expr_span(e: &ast::Expr) -> &diag::Span {
         | ast::Expr::MapLit(_, s)
         | ast::Expr::Str(_, s)
         | ast::Expr::Int(_, s)
-        | ast::Expr::Float(_, s) => s,
+        | ast::Expr::Float(_, s)
+        | ast::Expr::Bytes(_, s) => s,
         ast::Expr::Field { span: s, .. } => s,
         ast::Expr::Upcast { span: s, .. } => s,
     }

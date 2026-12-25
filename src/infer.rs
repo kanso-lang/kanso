@@ -2190,6 +2190,7 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
             unless_present(ctx, expr, set)
         }
         Expr::Float(..) => FLOAT,
+        Expr::Bytes(..) => BYTES,
         Expr::Str(parts, _) => {
             for part in parts {
                 if let TemplatePart::Interp(inner) = part {

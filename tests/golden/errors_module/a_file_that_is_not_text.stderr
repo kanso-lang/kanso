@@ -1,0 +1,4 @@
+error[name]: unknown name `logo/text` — `./my-logo.png` is not UTF-8 text, so it has `bytes` and no `text`
+  --> tests/golden/errors_module/a_file_that_is_not_text/main.kso:3:7
+   3 | print logo/text
+             ^

@@ -65,7 +65,7 @@ fn travel_expr(e: &mut ast::Expr, at: &crate::hash::Map<(u32, u32), &str>) {
             }
         }
         ast::Expr::Ident(..) | ast::Expr::Partial(..) => {}
-        ast::Expr::Int(..) | ast::Expr::Float(..) => {}
+        ast::Expr::Int(..) | ast::Expr::Float(..) | ast::Expr::Bytes(..) => {}
         ast::Expr::MapLit(pairs, _) => {
             for (k, v) in pairs {
                 travel_expr(k, at);
@@ -200,7 +200,10 @@ fn expr_travels<'a>(e: &'a ast::Expr, f: &mut impl FnMut(&'a str, diag::Span)) {
                 f(short, *span);
             }
         }
-        ast::Expr::Partial(..) | ast::Expr::Int(..) | ast::Expr::Float(..) => {}
+        ast::Expr::Partial(..)
+        | ast::Expr::Int(..)
+        | ast::Expr::Float(..)
+        | ast::Expr::Bytes(..) => {}
         ast::Expr::MapLit(pairs, _) => {
             for (k, v) in pairs {
                 expr_travels(k, f);
@@ -485,7 +488,10 @@ fn name_expr(
 ) {
     match e {
         ast::Expr::Ident(name, span, _) => f(file, name, *span),
-        ast::Expr::Partial(..) | ast::Expr::Int(..) | ast::Expr::Float(..) => {}
+        ast::Expr::Partial(..)
+        | ast::Expr::Int(..)
+        | ast::Expr::Float(..)
+        | ast::Expr::Bytes(..) => {}
         ast::Expr::MapLit(pairs, _) => {
             for (k, v) in pairs {
                 name_expr(k, file, f);

@@ -500,6 +500,9 @@ fn survey(
                 Some(files) => (std::path::PathBuf::from(local), Some(files), base.clone()),
                 None => {
                     let Ok(dir) = resolve_import(&base, path) else { continue };
+                    if dir.is_file() && names_a_file(&dir) {
+                        continue;
+                    }
                     let inner = match dir.is_file() {
                         true => dir.parent().map(|p| p.to_path_buf()).unwrap_or_default(),
                         false => dir.clone(),
@@ -840,10 +843,7 @@ fn check_reexports(
         .map(|f| f.name.clone())
         .chain(dep_program.types.iter().filter(|t| t.is_pub).map(|t| t.name.clone()))
         .collect();
-    let import_quals: Vec<String> = import_list
-        .iter()
-        .map(|i| i.alias.clone().unwrap_or_else(|| short_name(&i.path).to_string()))
-        .collect();
+    let import_quals: Vec<String> = import_list.iter().map(|i| i.qual().to_string()).collect();
     for re in &program.reexports {
         apply_reexport(dep_program, &was_pub, &import_quals, re)
             .map_err(|d| diag::render(&[d], file, source))?;
@@ -1418,10 +1418,7 @@ fn compile_module_loaded(
     for t in &mut dep_program.types {
         t.is_pub = false;
     }
-    let import_quals: Vec<String> = import_list
-        .iter()
-        .map(|i| i.alias.clone().unwrap_or_else(|| short_name(&i.path).to_string()))
-        .collect();
+    let import_quals: Vec<String> = import_list.iter().map(|i| i.qual().to_string()).collect();
     for (file, source, program) in &parsed {
         for re in &program.reexports {
             apply_reexport(&mut dep_program, &was_pub, &import_quals, re)
@@ -1454,12 +1451,7 @@ fn compile_module_loaded(
         quals.clear();
         used_quals(program, &mut quals);
         named.clear();
-        named.extend(
-            program
-                .imports
-                .iter()
-                .map(|i| i.alias.clone().unwrap_or_else(|| short_name(&i.path).to_string())),
-        );
+        named.extend(program.imports.iter().map(|i| i.qual().to_string()));
         borrowed.clear();
         borrowed.extend(
             quals.iter().filter(|q| !named.contains(*q) && **q != own && *q != "render").cloned(),
@@ -1782,8 +1774,7 @@ fn twins_no_importer_names(
     parsed: &[(String, String, ast::Program)],
     surfaced: &Surfaced,
 ) -> Vec<String> {
-    let qual_of =
-        |i: &ast::Import| i.alias.clone().unwrap_or_else(|| short_name(&i.path).to_string());
+    let qual_of = |i: &ast::Import| i.qual().to_string();
     let declared = |name: &str| parsed.iter().any(|(_, _, p)| p.fns.iter().any(|f| f.name == name));
     let mut away = Vec::new();
     for (name, by) in surfaced {
@@ -1823,8 +1814,7 @@ fn hidden_from<'a>(
     surfaced: &'a Surfaced,
     declared_here: &crate::hash::Set<&str>,
 ) -> crate::hash::Map<&'a str, String> {
-    let qual_of =
-        |i: &ast::Import| i.alias.clone().unwrap_or_else(|| short_name(&i.path).to_string());
+    let qual_of = |i: &ast::Import| i.qual().to_string();
     let mine: crate::hash::Set<String> = program.imports.iter().map(qual_of).collect();
     let mut hidden = crate::hash::Map::default();
     for (name, by) in surfaced {

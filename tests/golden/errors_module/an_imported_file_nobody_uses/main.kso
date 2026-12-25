@@ -1,0 +1,3 @@
+import "./words.txt"
+
+print "nothing"

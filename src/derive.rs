@@ -195,11 +195,8 @@ fn described_at(entry: &Program) -> Vec<(String, &str)> {
     entry
         .imports
         .iter()
-        .filter(|i| i.path.starts_with("./"))
-        .map(|i| match &i.alias {
-            Some(alias) => (alias.to_string(), i.path.as_str()),
-            None => (i.path.rsplit('/').next().unwrap_or_default().to_string(), i.path.as_str()),
-        })
+        .filter(|i| i.path.starts_with("./") && crate::ast::file_named(&i.path).is_none())
+        .map(|i| (i.qual().to_string(), i.path.as_str()))
         .filter(|(name, _)| !deriving.contains(&name.as_str()))
         .collect()
 }
@@ -536,10 +533,7 @@ fn declared(
 /// definition's relative imports are read from.
 fn written_from(entry: &Program, d: &Derive) -> String {
     let module = d.name.split_once('/').map_or(d.name.as_str(), |(m, _)| m);
-    let import = entry.imports.iter().find(|i| match &i.alias {
-        Some(alias) => alias == module,
-        None => i.path.rsplit('/').next() == Some(module),
-    });
+    let import = entry.imports.iter().find(|i| i.qual() == module);
     import.map(|i| i.path.clone()).unwrap_or_default()
 }
 
@@ -551,13 +545,8 @@ fn defined(
     fields: &[Value],
 ) -> Result<Made, Diagnostic> {
     let module = origin.split_once('/').map_or(origin, |(m, _)| m);
-    let import = entry.imports.iter().filter(|i| i.path.starts_with("./")).find(|i| {
-        let qual = match &i.alias {
-            Some(alias) => alias.as_str(),
-            None => i.path.rsplit('/').next().unwrap_or_default(),
-        };
-        qual == module
-    });
+    let import =
+        entry.imports.iter().filter(|i| i.path.starts_with("./")).find(|i| i.qual() == module);
     let Some(import) = import.filter(|_| described(entry).iter().any(|m| m == module)) else {
         let msg = format!(
             "`{}` defined an arm for `{origin}`, and `{module}` is not one of the \

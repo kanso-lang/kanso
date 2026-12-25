@@ -294,7 +294,7 @@ impl<'a> Resolver<'a> {
 
     fn resolve_expr(&mut self, expr: &'a Expr) {
         match expr {
-            Expr::Int(..) | Expr::Float(..) => {}
+            Expr::Int(..) | Expr::Float(..) | Expr::Bytes(..) => {}
             // `&f` reads f exactly as a bare mention does
             Expr::Partial(name, span) => self.resolve_name(name, *span),
             // A block's names are its own and go when it ends.

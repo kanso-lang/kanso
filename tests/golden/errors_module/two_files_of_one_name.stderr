@@ -1,0 +1,1 @@
+error: `index` names both "./index.css" and "./index.html" — give one a word of its own: `import html "./index.html"`

@@ -858,6 +858,7 @@ fn literal_type(e: &Expr) -> Option<&'static str> {
     match e {
         Expr::Int(..) => Some("int"),
         Expr::Float(..) => Some("float64"),
+        Expr::Bytes(..) => Some("bytes"),
         Expr::Str(parts, _) => match parts.iter().all(|p| matches!(p, TemplatePart::Lit(_))) {
             true => Some("string"),
             false => None,
@@ -1097,7 +1098,8 @@ fn resolve_marker_pattern(
 
 fn check_marker_calls(expr: &Expr, markers: &HashSet<String>, diags: &mut Vec<Diagnostic>) {
     match expr {
-        Expr::Int(..) | Expr::Float(..) | Expr::Ident(..) | Expr::Partial(..) => {}
+        Expr::Int(..) | Expr::Float(..) | Expr::Bytes(..) | Expr::Ident(..) | Expr::Partial(..) => {
+        }
         Expr::Block(stmts, _) => {
             for stmt in stmts {
                 match stmt {
@@ -2481,6 +2483,10 @@ include!("check/shadow.rs");
 /// useless: the name is right and the module moved. Answers the empty string
 /// for everything else, so the ordinary unknown name reads as it always did.
 fn moved_name(name: &str) -> String {
+    let not_text = crate::not_text(name);
+    if !not_text.is_empty() {
+        return not_text;
+    }
     if name == "text/concat" {
         return " — two lists join with `list/concat`, and two strings by interpolation, `\"{a}{b}\"`".to_string();
     }

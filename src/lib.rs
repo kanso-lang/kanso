@@ -1154,6 +1154,16 @@ fn resolve_import(base: &std::path::Path, path: &str) -> Result<std::path::PathB
         if file.is_file() {
             return Ok(file);
         }
+        if ast::file_named(path).is_some() {
+            if relative.is_file() {
+                return Ok(relative);
+            }
+            return Err(format!(
+                "error: cannot resolve import \"{path}\" — a path with an extension \
+                 names a file beside the importing one, and there is no such file \
+                 there\n"
+            ));
+        }
         return Err(format!(
             "error: cannot resolve import \"{path}\" — a dot-prefixed path names a \
              module beside the importing one, and there is no such directory or \
@@ -1259,12 +1269,6 @@ fn hako_cache() -> std::path::PathBuf {
         .map(std::path::PathBuf::from)
         .or_else(|_| std::env::var("HOME").map(|h| std::path::PathBuf::from(h).join(".hako")))
         .unwrap_or_default()
-}
-
-/// The last path segment names the module at use sites: `import "std/json"`
-/// qualifies as `json/...`.
-fn short_name(path: &str) -> &str {
-    ast::bare_name(path)
 }
 
 /// The root module's name, the one an importer would write for it: a file's
@@ -1380,6 +1384,7 @@ fn bound_in_expr<'a>(e: &'a ast::Expr, out: &mut impl FnMut(&'a str)) {
         }
         ast::Expr::Int(..)
         | ast::Expr::Float(..)
+        | ast::Expr::Bytes(..)
         | ast::Expr::Ident(..)
         | ast::Expr::Partial(..) => {}
     }
@@ -1596,7 +1601,7 @@ fn alias_expr(e: &mut ast::Expr, aliases: &Aliasing<'_>, wrote: &mut Rewrites) {
                 *name = Name::new(q);
             }
         }
-        ast::Expr::Int(..) | ast::Expr::Float(..) => {}
+        ast::Expr::Int(..) | ast::Expr::Float(..) | ast::Expr::Bytes(..) => {}
         ast::Expr::MapLit(pairs, _) => {
             for (k, v) in pairs {
                 alias_expr(k, aliases, wrote);
@@ -1937,7 +1942,7 @@ fn qualify(
         .filter(|n| !own_bare.contains(*n) && !type_names.contains(*n))
         .map(|n| n.to_string())
         .collect();
-    let owned: crate::hash::Map<Name, Owned> = check::declared_names(dep)
+    let mut owned: crate::hash::Map<Name, Owned> = check::declared_names(dep)
         .into_iter()
         .filter(|n| !getters.contains(*n))
         .filter(|n| !ast::has_slash(n))
@@ -1952,6 +1957,7 @@ fn qualify(
             (Name::new(n), Owned { spelling, ty_spelling, a_type })
         })
         .collect();
+    own_files_names(dep, qual, &mut owned);
     // The prelude's own declarations go, rather than travelling under this
     // module's name: `install_prelude` puts one bare pair back on the merged
     // program, so six modules do not each carry their own `math_failure` for
@@ -2424,7 +2430,7 @@ fn rewrite_expr(e: &mut ast::Expr, owned: &crate::hash::Map<Name, Owned>, bound:
                 }
             }
         }
-        ast::Expr::Int(..) | ast::Expr::Float(..) => {}
+        ast::Expr::Int(..) | ast::Expr::Float(..) | ast::Expr::Bytes(..) => {}
     }
 }
 
@@ -2701,6 +2707,7 @@ fn walk_children<'a, F: FnMut(&'a ast::Expr) -> bool>(e: &'a ast::Expr, f: &mut 
         ast::Expr::Partial(..)
         | ast::Expr::Int(..)
         | ast::Expr::Float(..)
+        | ast::Expr::Bytes(..)
         | ast::Expr::Ident(..) => {}
         ast::Expr::Upcast { expr, .. } => {
             f(expr);

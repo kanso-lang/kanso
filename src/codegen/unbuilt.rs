@@ -45,7 +45,7 @@ fn without_unbuilt_arms(program: &Program) -> Option<(Vec<bool>, UnreadPositions
     }
     fn names_in<'a>(e: &'a Expr, out: &mut Vec<&'a str>) {
         match e {
-            Expr::Int(..) | Expr::Float(..) => {}
+            Expr::Int(..) | Expr::Float(..) | Expr::Bytes(..) => {}
             Expr::Ident(n, _, _) | Expr::Partial(n, _) => out.push(n.as_str()),
             Expr::MapLit(pairs, _) => {
                 for (k, v) in pairs {

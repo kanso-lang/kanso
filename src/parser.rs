@@ -1285,6 +1285,7 @@ fn expr_span(e: &Expr) -> Span {
         | Expr::Field { span: s, .. }
         | Expr::Upcast { span: s, .. }
         | Expr::Float(_, s)
+        | Expr::Bytes(_, s)
         | Expr::MapLit(_, s)
         | Expr::Str(_, s)
         | Expr::Ident(_, s, _)

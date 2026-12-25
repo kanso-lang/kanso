@@ -1,0 +1,3 @@
+import { text:logo } "./my-logo.png"
+
+print logo

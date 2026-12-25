@@ -1,0 +1,1 @@
+error: cannot resolve import "./wrods.txt" — a path with an extension names a file beside the importing one, and there is no such file there
