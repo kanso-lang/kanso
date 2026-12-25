@@ -20,27 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-22 — a field read off a none is refused
-
-`u.name`, where `u` is a lookup that found nothing, checked clean and stopped
-the program at run time. The check had left it out on purpose: a program run
-directly was asked before its field reads became getter calls and an imported
-one after, so the same line would have been refused through an import and run
-direct. #2582 made both routes read a field alike, and that reason went with
-it.
-
-A none known to arrive at a field read is refused at the value being read:
-"this can be a none, and a none has no field `name`". An index a guard
-bounds, or a name tested against `none` first, is settled as it is before an
-operator. A read off a parameter is not asked, because the call that hands
-the parameter a none has to answer for it.
-
-About 75 reads here and in senro's `pg` needed an answer, and none was a bug
-on its own. Most were loops that dispatched on `at > length xs` as a bool and
-indexed in the second arm. They return early on the bound instead, and lose
-an arm apiece. `list/find`, which answers the element or a none, replaced a
-select, a copy and an index in two places.
-
 ## 2026-12-22 — gavel: a division by zero is handled, or it does not compile
 
 Clay, 2026-12-22: "of course something today makes you deal with division by
@@ -1729,3 +1708,41 @@ the wrong way turns it red.
 
 `a_column_of_decimals_summed` adds 2,000 prices and makes 4,006 allocations,
 so what a sum costs is watched.
+
+## 2026-12-25 — a file is imported like a module
+
+Clay approved it on 2026-12-24, from the list of what Roc has that kanso does
+not (#2624).
+
+```
+import "./words.txt"
+
+print "{length words/text} characters"
+```
+
+An import whose path ends in an extension other than `.kso` brings in the file
+as a module of two constants, `text` and `bytes`. It is read while the program
+compiles, and the binary holds it once whichever of the two is used. Aliases,
+renames, re-exports, the unused-import check and `kanso test` work on it as
+they do on any module, because it is one: the loader builds a program of two
+declarations and hands it to the code that loads modules.
+
+- **A file that is not UTF-8 has `bytes` alone.** Asking for `text` is an
+  unknown name, and the message says why it is missing.
+- **Two files of one name are refused.** `index.html` and `index.css` are both
+  `index`, so the message asks for a word for one of them and shows the line.
+- **A file belongs to the module that imports it.** A module is known by the
+  last word of its path everywhere in a program, so two called `sub` in
+  different folders cannot meet in one. Files called `index.html` in two
+  folders are too ordinary for that rule. Each module's file names get the
+  module's own in front as they leave it, with a mark no source can write.
+- **A folder is not imported.** The first program that wants one can say what
+  shape it wants the names and contents in.
+
+The bytes are a new kind of literal in the syntax tree that no source spells,
+since a string there must be UTF-8. Compiled code
+copies them into memory once, the first time a program reads them, as it does
+a string literal.
+
+`Import::qual` now answers what an import's names are written after. Eleven
+places worked it out for themselves.

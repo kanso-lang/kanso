@@ -220,12 +220,17 @@ impl Toolchain {
     }
 
     /// Compile an entry beside the modules it imports by `./`, handed over as
-    /// the page hands them, and run it.
+    /// the page hands them, and run it. A name with an extension is a file
+    /// the program imports as one.
     fn run_beside(&mut self, name: &str, source: &str, modules: &[(&str, &str)]) -> Answer {
         self.call("kanso_forget_sources", &[], &mut []).expect("the sources clear");
         for (stem, text) in modules {
             let (path_ptr, path_len) = self.write(stem);
-            let (file_ptr, file_len) = self.write(&format!("{stem}.kso"));
+            let file = match stem.contains('.') {
+                true => stem.to_string(),
+                false => format!("{stem}.kso"),
+            };
+            let (file_ptr, file_len) = self.write(&file);
             let (src_ptr, src_len) = self.write(text);
             let args = [path_ptr, path_len, file_ptr, file_len, src_ptr, src_len].map(Val::I32);
             self.call("kanso_hand_source", &args, &mut []).expect("the module is accepted");
@@ -610,8 +615,8 @@ fn a_loop_seeded_with_a_list_its_caller_reads_copies_it_once() {
 /// stood and died on `nope` in the first case.
 #[test]
 fn a_lazy_binding_nobody_reads_never_runs() {
-    let defs = "fn nope 1\n  1\n\nfn f4 0 x\n  x\n\nfn f4 _ _\n  7\n\n\
-                fn shown z\n  v = nope 2\n  f4 z v\n\n";
+    let defs = "import \"std/bits\"\n\nfn far n\n  n\n\nfn f4 0 x\n  x\n\nfn f4 _ _\n  7\n\n\
+                fn shown z\n  v = bits/shl 1 (far 99)\n  f4 z v\n\n";
     for (name, call, want) in [
         ("ignored.kso", "print (shown 1)\n", Answer::Ran(0, "7\n".to_string())),
         (
@@ -619,8 +624,8 @@ fn a_lazy_binding_nobody_reads_never_runs() {
             "print (shown 0)\n",
             Answer::Ran(
                 1,
-                "error[runtime]: no overload of `nope` matches these arguments\n  \
-                 failed in shown at read.kso:11\n"
+                "error[runtime]: shl shifts by 0 to 63 places, got 99\n  \
+                 failed in shown at read.kso:13\n"
                     .to_string(),
             ),
         ),
@@ -854,6 +859,7 @@ fn shape(e: &kanso::ast::Expr) -> &'static str {
         Float(..) => "Float",
         MapLit(..) => "MapLit",
         Str(..) => "Str",
+        Bytes(..) => "Bytes",
         Ident(..) => "Ident",
         Partial(..) => "Partial",
         List(..) => "List",
@@ -1091,6 +1097,21 @@ fn the_page_builds_a_partial_over_a_value() {
     match toolchain.run("of_param.kso", program) {
         Answer::Ran(code, out) => assert_eq!((code, out.as_str()), (0, "14\n")),
         Answer::Declined(said) => panic!("the page still declines it: {said}"),
+        Answer::CompileError(said) => panic!("the front door refused it: {said}"),
+    }
+}
+
+/// A page reads an imported file out of the program, since it was read when
+/// the program compiled (#2624).
+#[test]
+fn the_page_holds_an_imported_file() {
+    let Some(mut toolchain) = page() else { return };
+    let program = "import \"./words.txt\"\n\nprint words/text\nprint words/bytes\n";
+    match toolchain.run_beside("main.kso", program, &[("words.txt", "hé")]) {
+        Answer::Ran(code, out) => {
+            assert_eq!((code, out.as_str()), (0, "hé\n[104 195 169]\n"))
+        }
+        Answer::Declined(said) => panic!("the page declines it: {said}"),
         Answer::CompileError(said) => panic!("the front door refused it: {said}"),
     }
 }

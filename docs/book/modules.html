@@ -394,6 +394,29 @@ the alias still reaches: 3.963325623765981</code></pre>
 
 <p>a rename replaces the spelling. after <code>area:disc</code>, this file says <code>disc</code> or <code>g/disc</code>; bare <code>area</code> no longer resolves here. the whole module still enrolls—the braces adjust one token, they never select a subset.</p>
 
+<h2>importing a file</h2>
+
+<p>an import can name a file that isn't kanso. when the path ends in an extension, the file is read while the program compiles, and it arrives as a module with two names, <code>text</code> and <code>bytes</code>. here <code>today.txt</code> sits beside <code>main.kso</code>:</p>
+
+<div class="code-panel">
+  <div class="code-panel-title">menu/main.kso</div>
+  <pre><code><span class="k">import</span> <span class="s">"./today.txt"</span>
+
+<span class="f">print</span> today/text
+<span class="f">print</span> <span class="s">"<span class="i">{length today/bytes}</span> bytes"</span></code></pre>
+  <div class="code-output">
+    <div class="code-panel-title">kanso run menu</div>
+    <pre><code>dango 370
+mochi 290
+
+20 bytes</code></pre>
+  </div>
+</div>
+
+<p>the compiled program carries the file, so it runs on a machine that has never had a <code>today.txt</code>. a stylesheet, a page template or a table of data that belongs to the program is a good fit. when the file may change after the program is built, read it with <code>os/read_file</code> instead.</p>
+
+<p>an image or any other file that isn't utf-8 has <code>bytes</code> and no <code>text</code>, and the compiler says so if you ask for the text. the module's name is the file's without its extension, so <code>index.html</code> and <code>index.css</code> imported together are both <code>index</code>. the compiler asks you to rename one, with the alias you have already seen: <code>import css "./index.css"</code>.</p>
+
 <h2>re-exports shape a surface</h2>
 
 <p>a module's surface is its own <code>pub</code> names. what it imports stays off that surface: depend on a module and you get its exports, never its suppliers'. when a module genuinely wants to pass a name through—the resort below is built on geometry and its guests will need <code>area</code>—it says so with a bare <code>pub</code> line:</p>
@@ -518,6 +541,7 @@ no route for /nowhere</code></pre>
 <li>overloading is the resolution mechanism. specificity picks; a local arm outranks an import on a tie; a head-on collision between imports is an error with a one-word fix.</li>
 <li>a value carries the arms its type's owner wrote: code handed one calls them bare without importing the owner. a value the file made reaches only names its module declares or imports.</li>
 <li><code>import g { theirs:yours } "path"</code> aliases the qualifier and renames a token. a rename replaces the bare spelling.</li>
+<li><code>import "./today.txt"</code> brings in a file as <code>today/text</code> and <code>today/bytes</code>, read when the program compiles and held inside it.</li>
 <li>a surface is a module's own pubs plus its explicit re-exports—<code>pub name</code>, <code>pub qualifier</code>, <code>pub theirs:yours</code>. nothing leaks through on its own.</li>
 <li><code>derive module/fn</code> runs a convention while the entry compiles. it is handed a description of the app's own modules and answers constants, record types and refusals, which are checked like code you wrote.</li>
 </ul>

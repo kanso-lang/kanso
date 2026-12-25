@@ -1,0 +1,4 @@
+error[name]: unknown name `logo/text` — `./logo.png` is not UTF-8 text, so it has `bytes` and no `text`
+  --> page_check.kso:3:7
+   3 | print logo/text
+             ^

@@ -119116,3 +119116,24 @@ lands on 6,043,401. The decoder is written in 72 more lines:
 The other programs together come to `emitted_other_lines` 186,469,
 `emitted_other_calls` 22,382 and `emitted_other_branches` 19,908. The score
 rises.
+
+## 2026-12-22 — a field read off a none is refused
+
+`u.name`, where `u` is a lookup that found nothing, checked clean and stopped
+the program at run time. The check had left it out on purpose: a program run
+directly was asked before its field reads became getter calls and an imported
+one after, so the same line would have been refused through an import and run
+direct. #2582 made both routes read a field alike, and that reason went with
+it.
+
+A none known to arrive at a field read is refused at the value being read:
+"this can be a none, and a none has no field `name`". An index a guard
+bounds, or a name tested against `none` first, is settled as it is before an
+operator. A read off a parameter is not asked, because the call that hands
+the parameter a none has to answer for it.
+
+About 75 reads here and in senro's `pg` needed an answer, and none was a bug
+on its own. Most were loops that dispatched on `at > length xs` as a bool and
+indexed in the second arm. They return early on the bound instead, and lose
+an arm apiece. `list/find`, which answers the element or a none, replaced a
+select, a copy and an index in two places.

@@ -363,6 +363,22 @@ x <span class="o">=</span> <span class="n">2</span>
   </div>
 </div>
 
+<p>an imported file that isn't utf-8 has no <code>text</code>, so asking for it is an unknown name as well, and the message says what the file does have:</p>
+
+<div class="code-panel">
+  <div class="code-panel-title">logo/page_check.kso</div>
+  <pre><code><span class="k">import</span> <span class="s">"./logo.png"</span>
+
+<span class="f">print</span> logo/text</code></pre>
+  <div class="code-output">
+    <div class="code-panel-title">kanso check page_check.kso</div>
+    <pre><code><span class="k">error[name]</span>: unknown name `logo/text` — `./logo.png` is not UTF-8 text, so it has `bytes` and no `text`
+<span class="c">  --&gt; page_check.kso:3:7</span>
+   3 | print logo/text
+             <span class="k">^</span></code></pre>
+  </div>
+</div>
+
 <p>the opposite hazard—a name that resolves to <em>two</em> things—is refused as well. a local binding may not reuse the name of a top-level declaration, because that would quietly shadow it. the fix is to rename the binding, not to reason about scope:</p>
 
 <div class="code-panel">

@@ -1,0 +1,4 @@
+import "./today.txt"
+
+print today/text
+print "{length today/bytes} bytes"
