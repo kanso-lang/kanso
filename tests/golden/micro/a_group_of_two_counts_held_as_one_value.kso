@@ -1,0 +1,13 @@
+# One name with two counts is one value, whichever count its call reaches,
+# and it runs the work it is handed under either.
+fn run work
+  work "one"
+
+fn run work word
+  work word
+
+fn either f
+  f (w -> print "{w} argument")
+  f (w -> print "{w} of them") "two"
+
+pub play = either run

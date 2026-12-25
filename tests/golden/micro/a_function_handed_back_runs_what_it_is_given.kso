@@ -1,0 +1,40 @@
+import "std/list"
+
+# A function that does no IO of its own may be kept by one that does none
+# either, and handed work that does. The work runs where the call stands, in
+# the order written, whichever way the function was kept: by name, as a
+# lambda, or as a partial still waiting for the work.
+fn twice work
+  first = work "first"
+  work "second"
+  "twice after {first}"
+
+fn after_a_word word work
+  said = work word
+  "{word} was {said}"
+
+fn by_name ()
+  &twice
+
+fn by_lambda ()
+  (work ->
+    got = work "inside"
+    "lambda after {got}"
+  )
+
+fn by_partial ()
+  &after_a_word "partial"
+
+fn told word
+  print word
+  length word
+
+pub play =
+  a = by_name ()
+  print (a told)
+  b = by_lambda ()
+  print (b told)
+  c = by_partial ()
+  print (c told)
+  kept = [&twice (&after_a_word "listed")]
+  list/each kept (f -> print (f told))

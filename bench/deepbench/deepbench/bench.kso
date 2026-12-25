@@ -1,9 +1,9 @@
 # The shape the corpus has never had, and the one three earlier attempts
 # missed. widebench carries one long list and asks the same question of it
 # every element; this carries a short accumulator across a line that does IO,
-# with a list of lists still to be read after it, which is what a simulator folding over
-# trials does — vse builds an electorate per trial and reads it through six
-# scoring passes before the next.
+# with a list of lists still to be read after it. A simulator folding over
+# trials does that: vse builds an electorate per trial and reads it through
+# six scoring passes before the next.
 #
 # The cost it exists to price allocates nothing. A survival memo keyed on the
 # list pointer hits when one list is asked about repeatedly and misses when

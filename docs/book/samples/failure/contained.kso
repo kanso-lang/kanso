@@ -13,7 +13,7 @@ fn told n
   print "{n}"
 
 fn page size
-  fiber/contain (_ -> effect (doubled size)) .> told
+  fiber/contain (() -> effect (doubled size)) .> told
 
 sizes = [21 "many" 4]
 page sizes[1] .> (_ -> page sizes[2]) .> (_ -> page sizes[3])

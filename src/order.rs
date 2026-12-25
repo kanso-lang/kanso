@@ -193,11 +193,21 @@ fn local(env: &Env<'_>, name: &str) -> Option<Acts> {
 struct Mentions<'a> {
     names: Map<&'a str, Vec<u32>>,
     fields: Map<&'a str, Vec<u32>>,
+    /// Where a name is read as a value, not called: whoever it reaches may
+    /// hand it work.
+    values: Map<&'a str, Vec<u32>>,
+    /// Where a lambda of each count is written, which is as open.
+    lambdas: Map<usize, Vec<u32>>,
 }
 
 fn mentions(program: &Program) -> Mentions<'_> {
-    let mut out = Mentions { names: Map::default(), fields: Map::default() };
-    fn note<'a>(map: &mut Map<&'a str, Vec<u32>>, name: &'a str, at: u32) {
+    let mut out = Mentions {
+        names: Map::default(),
+        fields: Map::default(),
+        values: Map::default(),
+        lambdas: Map::default(),
+    };
+    fn note<K: std::hash::Hash + Eq>(map: &mut Map<K, Vec<u32>>, name: K, at: u32) {
         let held = map.entry(name).or_default();
         if held.last() != Some(&at) {
             held.push(at);
@@ -214,9 +224,19 @@ fn mentions(program: &Program) -> Mentions<'_> {
     fn expr<'a>(e: &'a Expr, at: u32, out: &mut Mentions<'a>) {
         match e {
             Expr::Ident(name, ..) | Expr::Partial(name, _) => {
-                note(&mut out.names, name.as_str(), at)
+                note(&mut out.names, name.as_str(), at);
+                note(&mut out.values, name.as_str(), at);
             }
-            Expr::Field { name, .. } => note(&mut out.fields, name, at),
+            Expr::App { head, args, .. } => {
+                match head.as_ref() {
+                    Expr::Ident(name, ..) => note(&mut out.names, name.as_str(), at),
+                    head => expr(head, at, out),
+                }
+                args.iter().for_each(|a| expr(a, at, out));
+                return;
+            }
+            Expr::Lambda { params, .. } => note(&mut out.lambdas, params.len(), at),
+            Expr::Field { name, .. } => note(&mut out.fields, name.as_str(), at),
             Expr::Block(stmts, _) => patterns_of(stmts, at, out),
             Expr::Guard { rest, .. } => patterns_of(rest, at, out),
             _ => {}
@@ -426,6 +446,16 @@ impl<'a> Tables<'a> {
                 let d = self.look(base, env);
                 Does { io: d.io, answers: self.field(name.as_str()) }
             }
+            // an operator's answer is a number, a string or a bool
+            Expr::BinOp { lhs, rhs, .. } => {
+                let io = self.look(lhs, env).io | self.look(rhs, env).io;
+                Does { io, answers: PURE }
+            }
+            Expr::Index { base, index, .. } => {
+                let of = self.look(base, env);
+                let io = of.io | self.look(index, env).io;
+                Does { io, answers: of.answers }
+            }
             _ => {
                 let mut out = Does::default();
                 crate::any_child(e, |child| {
@@ -446,9 +476,10 @@ impl<'a> Tables<'a> {
         }
         if let Some(group) = self.groups.get(name).cloned() {
             let mut out = Does::default();
+            let mask = self.open_mask(&group, 0);
             for at in group {
                 let arity = self.program.fns[at as usize].params.len();
-                let d = self.variant(name, arity, self.loose_mask(arity));
+                let d = self.variant(name, arity, mask);
                 match arity {
                     0 => out = d,
                     _ => out.answers |= d.as_function(),
@@ -462,9 +493,9 @@ impl<'a> Tables<'a> {
         }
     }
 
-    /// The arguments an unknown caller may hand a function of `arity`.
-    fn loose_mask(&self, arity: usize) -> Mask {
-        loose_mask(&self.loose, arity)
+    fn open_mask(&self, group: &[u32], held: usize) -> Mask {
+        let counts = group.iter().map(|&i| self.program.fns[i as usize].params.len());
+        open_mask(&self.loose, counts, held)
     }
 
     fn call(&mut self, head: &'a Expr, args: &'a [Expr], env: &mut Env<'a>) -> Does {
@@ -498,6 +529,11 @@ impl<'a> Tables<'a> {
         if let Some(group) = self.groups.get(name).cloned() {
             let mut out = Does { io, answers: PURE };
             let mut seen = 0u64;
+            let given = mask;
+            let mask = match partial {
+                true => mask | self.open_mask(&group, args.len()),
+                false => mask,
+            };
             for at in group {
                 let arity = self.program.fns[at as usize].params.len();
                 // a partial is held for whichever count its call reaches
@@ -512,7 +548,7 @@ impl<'a> Tables<'a> {
                 seen |= bit;
                 let d = self.variant(name, arity, mask);
                 match partial {
-                    true => out.answers |= d.as_function() | held_by_a_partial(mask),
+                    true => out.answers |= d.as_function() | held_by_a_partial(given),
                     false => out = Does { io: out.io | d.io, answers: out.answers | d.answers },
                 }
             }
@@ -538,24 +574,37 @@ impl<'a> Tables<'a> {
     }
 }
 
-/// The arguments an unknown caller may hand a function of `arity`.
-fn loose_mask(loose: &Map<(usize, usize), Acts>, arity: usize) -> Mask {
+/// What an unknown caller may hand a function held as a value, `held` of its
+/// arguments already in it. A group of several counts is one value, so it is
+/// one mask, and one copy, for all of them.
+fn open_mask(
+    loose: &Map<(usize, usize), Acts>,
+    counts: impl Iterator<Item = usize>,
+    held: usize,
+) -> Mask {
     if loose.is_empty() {
         return 0;
     }
-    let place = |k| loose.get(&(arity, k)).map_or(0, |acts| at_place(k, *acts));
-    (0..arity.min(MASKED)).fold(0, |mask, k| mask | place(k))
+    let waiting = |arity: usize, k: usize| match loose.get(&(arity - held, k)) {
+        Some(acts) if k + held < MASKED => at_place(k + held, *acts),
+        _ => 0,
+    };
+    counts
+        .filter(|&arity| arity >= held)
+        .flat_map(|arity| (0..arity - held).map(move |k| waiting(arity, k)))
+        .fold(0, |mask, place| mask | place)
 }
 
 /// A call of something the program does not name, a function in a local or one
-/// written in place. What it was handed may come back in what it answers.
+/// written in place. It may run what it was handed, and may answer it.
 fn unknown_call(head: &Expr, held: Acts, mask: Mask) -> Does {
     let through = held_by_a_partial(mask);
     match head {
         Expr::Partial(..) => Does::pure(held | through),
         _ => {
             let of = Does::calling(held);
-            Does { io: of.io, answers: of.answers | through }
+            let io = of.io || all_of(mask) & RUNS != 0;
+            Does { io, answers: of.answers | through }
         }
     }
 }
@@ -652,21 +701,11 @@ pub fn put_in_order(program: &mut Program) -> Vec<Diagnostic> {
     for (at, done) in written.iter().enumerate() {
         let decl = &mut program.fns[at];
         if !done && decl.body.len() > 1 && !decl.synthetic {
-            unread(decl, &mut w.diags);
+            w.unread(decl);
         }
     }
     program.fns.extend(copies);
     w.diags
-}
-
-/// The bare lines above the last one in a body that does no IO.
-fn unread(decl: &FnDecl, diags: &mut Vec<Diagnostic>) {
-    let above = &decl.body[..decl.body.len() - 1];
-    for s in above {
-        if let Stmt::Expr(e) = s {
-            diags.push(never_read(e.span()).about(&decl.file));
-        }
-    }
 }
 
 pub fn never_read(at: Span) -> Diagnostic {
@@ -693,7 +732,7 @@ fn settle<'a>(t: &mut Tables<'a>, seen: &Mentions<'a>) {
             t.read(t.met[k]);
             k += 1;
         }
-        let mut holding: Vec<u32> = Vec::new();
+        let mut holding = open_to_work(t, seen);
         for n in t.fields.keys().copied().chain(t.slots.keys().map(|(ty, _)| *ty)) {
             holding.extend(seen.fields.get(n).into_iter().flatten());
         }
@@ -702,6 +741,27 @@ fn settle<'a>(t: &mut Tables<'a>, seen: &Mentions<'a>) {
             return;
         }
     }
+}
+
+/// The declarations that keep a function an unknown caller may hand work.
+/// None does until some call of an unknown function is handed any.
+fn open_to_work<'a>(t: &Tables<'a>, seen: &Mentions<'a>) -> Vec<u32> {
+    let mut out = Vec::new();
+    if t.loose.is_empty() {
+        return out;
+    }
+    for (count, _) in t.loose.keys() {
+        out.extend(seen.lambdas.get(count).into_iter().flatten());
+    }
+    for (name, at) in &seen.values {
+        let Some(group) = t.groups.get(name) else { continue };
+        let counts = |&i: &u32| t.program.fns[i as usize].params.len();
+        // a partial is left waiting for fewer than its group takes
+        if group.iter().map(counts).any(|n| t.loose.keys().any(|(count, _)| *count <= n)) {
+            out.extend(at);
+        }
+    }
+    out
 }
 
 fn learn(t: &Tables<'_>) -> (Learned, Vec<Job>) {
@@ -715,17 +775,23 @@ fn learn(t: &Tables<'_>) -> (Learned, Vec<Job>) {
     }
     let mut jobs = Vec::new();
     let widened = |v: &Variant<'_>| t.wider.contains_key(v);
-    for (n, v) in t.met.iter().enumerate().filter(|(_, v)| !widened(v)) {
+    // a copy is numbered by what it is for, so a group's counts stay one name
+    let mut numbers: Map<(&str, Mask), u32> = Map::default();
+    for v in t.met.iter().filter(|v| !widened(v)) {
         let name = match v.mask {
             0 => Name::new(v.name),
             // the compiler's numbering of a second copy, which a reader is
             // never shown
-            _ => Name::new(&crate::ast::numbered(v.name, n as u32 + 2)),
+            mask => {
+                let next = numbers.len() as u32 + 2;
+                let number = *numbers.entry((v.name, mask)).or_insert(next);
+                Name::new(&crate::ast::numbered(v.name, number))
+            }
         };
         let does = t.does[v];
         for &at in &t.groups[v.name] {
             let at = at as usize;
-            if t.program.fns[at].params.len() == v.arity {
+            if t.program.fns[at].params.len() == v.arity && (v.mask != 0 || t.active[at]) {
                 jobs.push(Job { at, mask: v.mask, name: name.clone() });
             }
         }
@@ -1006,6 +1072,20 @@ impl Writer<'_> {
         (assembled(steps, tail, at), Does { io: ran | does.io, ..does })
     }
 
+    /// The bare lines above the last one in a body that does no IO. A call of
+    /// something handed in stays: what it is handed elsewhere may do some.
+    fn unread(&mut self, decl: &FnDecl) {
+        let mut env: Names = Vec::new();
+        decl.params.iter().for_each(|p| self.bind(p, PURE, &mut env));
+        for s in &decl.body[..decl.body.len() - 1] {
+            match s {
+                Stmt::Bind { pattern, .. } => self.bind(pattern, PURE, &mut env),
+                Stmt::Expr(e) if Self::calls_a_local(e, &env) => {}
+                Stmt::Expr(e) => self.diags.push(never_read(e.span()).about(&decl.file)),
+            }
+        }
+    }
+
     fn calls_a_local(e: &Expr, env: &Names) -> bool {
         match e {
             Expr::App { head, .. } => match head.as_ref() {
@@ -1117,8 +1197,8 @@ impl Writer<'_> {
         }
     }
 
-    fn loose_mask(&self, arity: usize) -> Mask {
-        loose_mask(&self.learned.loose, arity)
+    fn open_mask(&self, counts: &[usize], held: usize) -> Mask {
+        open_mask(&self.learned.loose, counts.iter().copied(), held)
     }
 
     /// The copy of a group for these arguments, and what it does. A group
@@ -1148,8 +1228,9 @@ impl Writer<'_> {
         };
         let mut does = Does::default();
         let mut to = name.clone();
+        let mask = self.open_mask(counts, 0);
         for &arity in counts {
-            if let Some((copy, d)) = self.copy(name.as_str(), arity, self.loose_mask(arity)) {
+            if let Some((copy, d)) = self.copy(name.as_str(), arity, mask) {
                 to = copy.clone();
                 match arity {
                     0 => does = d,
@@ -1221,17 +1302,25 @@ impl Writer<'_> {
             }
             let mut does = Does::default();
             let mut to = name.clone();
+            let given = mask;
+            let mask = match partial {
+                true => mask | self.open_mask(counts, n),
+                false => mask,
+            };
             for &arity in counts {
                 let fits = match partial {
                     true => arity >= n,
                     false => arity == n,
                 };
-                let Some((copy, d)) = self.copy(name.as_str(), arity, mask).filter(|_| fits) else {
+                if !fits {
+                    continue;
+                }
+                let Some((copy, d)) = self.copy(name.as_str(), arity, mask) else {
                     continue;
                 };
                 to = copy.clone();
                 match partial {
-                    true => does.answers |= d.as_function() | held_by_a_partial(mask),
+                    true => does.answers |= d.as_function() | held_by_a_partial(given),
                     false => does = d,
                 }
             }
