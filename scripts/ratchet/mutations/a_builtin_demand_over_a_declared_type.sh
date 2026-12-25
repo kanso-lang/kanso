@@ -1,15 +1,19 @@
 #!/bin/sh
-# The checker's literal guard lets a declared type shadow a builtin.
+# A call by a name that is both a declared type and a builtin is read as the
+# builtin.
 #
-# Without it `run 1 2 3` is refused because the builtin `run` takes a
-# string first. a_type_named_like_a_builtin_is_the_files_own sees the
-# refusal.
+# Inference asks whether the program declares a type of the name before it asks
+# what the builtin of that name takes. With a builtin's name left out of the
+# first question, `run 1 2 3` over the file's own `type run` is refused because
+# the builtin `run` takes a string first.
+# a_type_named_like_a_builtin_is_the_files_own sees the refusal.
 set -e
-f=src/check/literals.rs
-line='    let shadowed = !forwards && (declared || types.contains_key(name.as_str()));'
-[ "$(grep -cxF "$line" src/check/literals.rs)" -eq 1 ] || {
-  echo "the literal guard moved; this mutation needs rewriting" >&2
+f=src/infer.rs
+grep -q 'fn builtin_takes(' src/infer.rs
+line='    if let Some(&idx) = may_be_type(&ctx.type_name_slots, name.as_str())'
+[ "$(grep -cxF "$line" "$f")" -eq 1 ] || {
+  echo "the constructor's own reading moved; this mutation needs rewriting" >&2
   exit 1
 }
-sed -i 's/^    let shadowed = !forwards \&\& (declared || types.contains_key(name.as_str()));$/    let shadowed = !forwards \&\& declared;/' "$f"
-grep -qxF '    let shadowed = !forwards && declared;' "$f"
+sed -i 's/^    if let Some(&idx) = may_be_type(&ctx.type_name_slots, name.as_str())$/    if let Some(\&idx) = (builtin_takes(name, 0).is_none() \&\& may_be_type(\&ctx.type_name_slots, name.as_str()))/' "$f"
+grep -qF 'builtin_takes(name, 0).is_none() && may_be_type' "$f"

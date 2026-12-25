@@ -1525,6 +1525,14 @@ Fifty-four programs in the run-time corpus pin what a builtin says when it
 stops a run. Each hands over its wrong value through a function passed in as an
 argument, whose answer the check cannot know, and each message is unchanged.
 
+Two ratchet rows had to move with the check, and CI found both. A type named
+like a builtin was protected by the literal check, and inference protects it
+now, so `a_builtin_demand_over_a_declared_type` breaks inference's reading. The
+mutation that lets a remainder by a literal be a string or a record no longer
+builds the benchmarks, because the operators' check refuses them.
+`a_literal_divisor_that_might_fail` lets a big integer in instead, and the
+emitted code moves.
+
 ## 2026-12-25 — a call is held to what the function does with it
 
 What a parameter holds is joined over every call, so a call with a number hid
