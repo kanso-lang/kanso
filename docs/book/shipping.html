@@ -192,9 +192,9 @@ done</code></pre>
 
 <div class="code-panel">
   <div class="code-panel-title">costs.txt</div>
-  <pre><code>tea.txt allocs=332
-tea10.txt allocs=1040
-tea100.txt allocs=13257</code></pre>
+  <pre><code>tea.txt allocs=333
+tea10.txt allocs=1041
+tea100.txt allocs=13258</code></pre>
 </div>
 
 <p>in ci, the check is one line: <code>sh costs.sh &gt; costs.now &amp;&amp; diff costs.txt costs.now</code>. because the counts are exact, the comparison is equality, with no tolerance band to tune. a change that makes the program cheaper fails the diff too. regenerate <code>costs.txt</code> in the same change and say in the commit which way the number moved and why. a rise then has to be explained in review, and a drop is kept on record.</p>
