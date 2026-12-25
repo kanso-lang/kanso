@@ -20,6 +20,8 @@ struct AfterInfer<'a, 'r> {
     outcomes: Outcomes<'r>,
     /// What the calls written out in full answer; see `Inference::told`.
     told: &'r crate::hash::Map<(usize, Span), String>,
+    /// Each rename of a builtin, and the builtin it stands for.
+    builtins: &'r HashMap<(&'a str, usize), &'a str>,
 }
 
 impl AfterInfer<'_, '_> {
@@ -102,9 +104,9 @@ impl AfterInfer<'_, '_> {
             let taken = param_written_at(owner, span).filter(|&pos| seen.insert((at, pos)));
             let calls = taken.map(|pos| crate::infer::handed_by(self.outcomes.program, at, pos));
             match calls.filter(|calls| !calls.is_empty()) {
-                Some(calls) => {
-                    left.extend(calls.iter().flatten().map(|&(from, span)| (from as usize, span, Some(at))))
-                }
+                Some(calls) => left.extend(
+                    calls.iter().flatten().map(|&(from, span)| (from as usize, span, Some(at))),
+                ),
                 None if crate::library::is_library_file(&owner.file) => {}
                 None => {
                     let through = through.map(|at: usize| fns[at].name.clone());
@@ -273,122 +275,6 @@ fn lazy_where_a_list_goes(
     }
 }
 
-/// A string handed to `list/concat`. Two strings join by interpolation and a
-/// list of them by `text/join` (#1906), and concat stops at run time on every
-/// engine when either side is a string. The argument is known to be one when
-/// it is a string template, or a call of a group whose every arm answers a
-/// string. A string literal is refused already by the literal check; anything
-/// less certain is left to the run.
-fn string_where_a_list_goes(
-    e: &Expr,
-    aliases: &HashMap<(&str, usize), &str>,
-    returns: &HashMap<(&str, usize), crate::infer::Set>,
-    shadow: &dyn Fn(&str) -> bool,
-    diags: &mut Vec<Diagnostic>,
-) {
-    use crate::infer::STR;
-    let Expr::App { head, args, piped: false, .. } = e else { return };
-    let Expr::Ident(name, _, _) = head.as_ref() else { return };
-    if args.len() != 2 || shadow(name.as_str()) {
-        return;
-    }
-    let bare = match aliases.get(&(name.as_str(), args.len())) {
-        Some(builtin) => *builtin,
-        None if returns.contains_key(&(name.as_str(), args.len())) => return,
-        None => name.as_str(),
-    };
-    if bare.strip_prefix("builtin_").unwrap_or(bare) != "concat" {
-        return;
-    }
-    for arg in args {
-        let a_string = match arg {
-            // a plain literal is the literal check's
-            Expr::Str(parts, _) => parts.iter().any(|p| !matches!(p, TemplatePart::Lit(_))),
-            Expr::App { head: inner, args: inner_args, piped: false, .. } => match inner.as_ref() {
-                Expr::Ident(maker, _, _) if !shadow(maker.as_str()) => returns
-                    .get(&(maker.as_str(), inner_args.len()))
-                    .is_some_and(|&answers| answers == STR),
-                _ => false,
-            },
-            _ => false,
-        };
-        if a_string {
-            diags.push(Diagnostic::new(
-                "type",
-                "`list/concat` joins two lists, and this is a string — two strings join by \
-                 interpolation, `\"{a}{b}\"`, and a list of them by `text/join`"
-                    .to_string(),
-                arg.span(),
-            ));
-        }
-    }
-}
-
-/// A list handed where a builtin takes a map: `put`, `delete`, `keys`,
-/// `values` or `entries`. Each stops at run time on a list, on every engine,
-/// and a list literal written in place was refused by the literal check while
-/// the same list bound to a name passed (#2091's fifth item). The argument is
-/// known to be a list when it is a name this declaration binds once to a list
-/// literal, or a call of a group whose every arm answers a list and nothing
-/// else. Anything less certain is left to the run.
-fn list_where_a_map_goes(
-    e: &Expr,
-    aliases: &HashMap<(&str, usize), &str>,
-    returns: &HashMap<(&str, usize), crate::infer::Set>,
-    shadow: &dyn Fn(&str) -> bool,
-    decl: &crate::ast::FnDecl,
-    diags: &mut Vec<Diagnostic>,
-) {
-    use crate::infer::LIST;
-    let Expr::App { head, args, piped: false, .. } = e else { return };
-    let Expr::Ident(name, _, _) = head.as_ref() else { return };
-    // THE CHEAP TEST FIRST: the callee's last segment, compared in place.
-    // Every call in the program reaches this line, and the shadowing test
-    // and the lookups below hash the name. Splitting the name on `/` cost
-    // the front end 0.3% in a memrchr per call.
-    let ends = |w: &str| {
-        name.ends_with(w)
-            && (name.len() == w.len() || name.as_bytes()[name.len() - w.len() - 1] == b'/')
-    };
-    let named = match name.as_bytes().last() {
-        Some(b't') => ends("put"),
-        Some(b'e') => ends("delete"),
-        Some(b's') => ends("keys") || ends("values") || ends("entries"),
-        _ => false,
-    };
-    if !named || shadow(name.as_str()) {
-        return;
-    }
-    let bare = match aliases.get(&(name.as_str(), args.len())) {
-        Some(builtin) => *builtin,
-        None if returns.contains_key(&(name.as_str(), args.len())) => return,
-        None => name.as_str(),
-    };
-    let bare = bare.strip_prefix("builtin_").unwrap_or(bare);
-    let Some(demand) = builtin_demand(bare, 0) else { return };
-    if demand & crate::infer::LIST != 0 || demand & crate::infer::MAP == 0 {
-        return;
-    }
-    let Some(arg) = args.first() else { return };
-    let a_list = match arg {
-        Expr::Ident(n, _, _) => list_names(decl).contains(&n.as_str()),
-        Expr::App { head: inner, args: inner_args, piped: false, .. } => match inner.as_ref() {
-            Expr::Ident(maker, _, _) => {
-                returns.get(&(maker.as_str(), inner_args.len())).is_some_and(|&s| s == LIST)
-            }
-            _ => false,
-        },
-        _ => false,
-    };
-    if a_list {
-        diags.push(Diagnostic::new(
-            "type",
-            format!("`{}` takes a map here, not a list", crate::ast::spoken(name.as_str())),
-            arg.span(),
-        ));
-    }
-}
-
 /// An argument a call answers, of one kind only, where no arm of the callee
 /// takes that kind (kanso#2331). The literal check asks this of an argument
 /// whose kind is on the page; here the kind is what every arm of the
@@ -521,28 +407,6 @@ fn sole_kind(s: crate::infer::Set) -> Option<LitKind> {
     }
 }
 
-/// The names one declaration binds to a list literal, for
-/// `list_where_a_map_goes`, which asks only after it has found a call of
-/// `put` or its kin. A name bound twice is left out.
-fn list_names(decl: &crate::ast::FnDecl) -> Vec<&str> {
-    let mut seen: Vec<&str> = Vec::new();
-    let mut lists: Vec<&str> = Vec::new();
-    for stmt in &decl.body {
-        if let Stmt::Bind { pattern: Pattern::Var(n, _), expr } = stmt {
-            if seen.contains(&n.as_str()) {
-                lists.retain(|l| *l != n.as_str());
-                continue;
-            }
-            seen.push(n.as_str());
-            if matches!(expr, Expr::List(..)) {
-                lists.push(n.as_str());
-            }
-        }
-    }
-    lists
-}
-
-
 /// Whether an arm's pattern names what a zero divisor answers: the type
 /// itself, a type above it, or a typeset with one of those in it. A bare name
 /// and `_` are no more an arm for it than they are for a none.
@@ -588,7 +452,6 @@ fn none_exhaustive_at(
 ) {
     zero_divisor_at(e, tables, decl, owner, diags);
     unlisted_at(e, tables, decl, owner, diags);
-    unfit_at(e, tables, decl, diags);
     let arrives = |called: &str, at: Span, pos: usize| {
         let missing = crate::infer::Outcome::Missing;
         tables.arrivals.contains(&crate::infer::Arrival::new(decl, called, at, pos, missing))
@@ -784,9 +647,16 @@ fn left_out_at(
 /// An operand of a kind its operator never takes, or a pair of kinds no order
 /// is defined for (#2629). Every engine stops on one.
 fn unfit_at(e: &Expr, tables: &AfterInfer, decl: u32, diags: &mut Vec<Diagnostic>) {
+    if let Expr::App { head, args, .. } = e {
+        if let Expr::Ident(name, at, _) = head.as_ref() {
+            unfit_arguments(name, *at, args, tables, decl, diags);
+        }
+        return;
+    }
     let Expr::BinOp { op, lhs, rhs, span } = e else { return };
     let unfit = |pos: usize| {
-        let arrival = crate::infer::Arrival::new(decl, op, *span, pos, crate::infer::Outcome::Unfit);
+        let arrival =
+            crate::infer::Arrival::new(decl, op, *span, pos, crate::infer::Outcome::Unfit);
         tables.arrivals.contains(&arrival).then(|| kind_said(tables.outcomes.untaken[&arrival]))
     };
     let takes = match *op {
@@ -810,6 +680,48 @@ fn unfit_at(e: &Expr, tables: &AfterInfer, decl: u32, diags: &mut Vec<Diagnostic
         };
         Diagnostic { file, ..Diagnostic::new("type", message, span) }
     }));
+}
+
+/// An argument of a kind a builtin never takes (#2631). A std function that
+/// only renames the builtin is spoken of as the builtin.
+fn unfit_arguments(
+    name: &str,
+    at: Span,
+    args: &[Expr],
+    tables: &AfterInfer,
+    decl: u32,
+    diags: &mut Vec<Diagnostic>,
+) {
+    for (pos, arg) in args.iter().enumerate() {
+        let arrival = crate::infer::Arrival::new(decl, name, at, pos, crate::infer::Outcome::Unfit);
+        if !tables.arrivals.contains(&arrival) {
+            continue;
+        }
+        let bare = tables.builtins.get(&(name, args.len())).copied().unwrap_or(name);
+        let bare = bare.strip_prefix("builtin_").unwrap_or(bare);
+        let takes = or_join(describe_demand(crate::infer::builtin_takes(bare, pos).unwrap_or(0)));
+        let what = kind_said(tables.outcomes.untaken[&arrival]);
+        let refused = tables.refused_operand(decl as usize, arg);
+        diags.extend(refused.into_iter().map(|(file, through, span)| {
+            let through =
+                through.filter(|by| crate::ast::split_qual(by).is_none_or(|q| q.1 != bare));
+            let message = match through {
+                None if bare == "concat" && what == "a string" => {
+                    "`list/concat` joins two lists, and \
+                    this is a string — two strings join by interpolation, `\"{a}{b}\"`, and a \
+                    list of them by `text/join`"
+                        .to_string()
+                }
+                None => format!("`{bare}` takes {takes} here, not {what}"),
+                Some(by) => {
+                    format!(
+                        "`{by}` hands this to `{bare}`, which takes {takes}, and this is {what}"
+                    )
+                }
+            };
+            Diagnostic { file, ..Diagnostic::new("type", message, span) }
+        }));
+    }
 }
 
 /// The kinds in a set, as a reader names them.
@@ -1127,6 +1039,7 @@ fn check_after_infer<'p>(
         arrivals: &inference.arrivals,
         outcomes,
         told: &inference.told,
+        builtins: aliases,
     };
     let values = TOP & !THUNK & !DESC;
     let boxed = |s: Set| s & DESC != 0 && s & values == 0;
@@ -1566,6 +1479,7 @@ fn check_after_infer<'p>(
     let mut handed: Vec<(Handed<'p>, u32)> = Vec::new();
     let mut handed_here: Vec<Handed<'p>> = Vec::new();
     let arms_of = ArmsOf { program, next: &next, types: Default::default() };
+    let mut unfit: Vec<Diagnostic> = Vec::new();
     // Most declarations are never handed a none, and those are asked nothing.
     let mut missing = vec![false; program.fns.len()];
     for arrival in &inference.arrivals {
@@ -1587,10 +1501,9 @@ fn check_after_infer<'p>(
                 effect_discarded_at(cur, &tables, effect_diags);
                 if missing[i] {
                     none_exhaustive_at(cur, &tables, i as u32, &decl.file, none_diags);
+                    unfit_at(cur, &tables, i as u32, &mut unfit);
                 }
                 lazy_where_a_list_goes(cur, aliases, returns, &shadow, none_diags);
-                string_where_a_list_goes(cur, aliases, returns, &shadow, none_diags);
-                list_where_a_map_goes(cur, aliases, returns, &shadow, decl, none_diags);
                 answered_argument_at(cur, &tables, &arms_of, &shadow, none_diags);
                 if missing[i] {
                     outcome_at(cur, &tables, i as u32, &decl.file, marks.2, none_diags);
@@ -1619,6 +1532,14 @@ fn check_after_infer<'p>(
         none_diags[marks.2..].sort_by_key(|d| (d.span.line, d.span.col));
         place_in(&mut none_diags[marks.2..], &decl.file);
     }
+    // One value may be noted at everything it is handed on to, and is refused
+    // once. A check that knows more about what it is has spoken already.
+    unfit.sort_by(|a, b| {
+        (&a.file, a.span.line, a.span.col).cmp(&(&b.file, b.span.line, b.span.col))
+    });
+    unfit.dedup_by(|a, b| a.file == b.file && a.span == b.span);
+    unfit.retain(|u| !none_diags.iter().any(|d| d.file == u.file && d.span == u.span));
+    none_diags.append(&mut unfit);
     if handed.is_empty() {
         return;
     }

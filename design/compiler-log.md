@@ -20,47 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — inference reads a group's arms in the order dispatch tries them
-
-A function's arms may sit apart in a file, and dispatch tries the most
-specific one first wherever it is written. Inference read them in the order
-they are written. A `string` arm under a catch-all looked like an arm nothing
-reaches, so the string it answers was left out of what the group can answer.
-Codegen then read the answer as a number and multiplied the text's address:
-
-```
-fn sized _
-  7
-
-fn doubled n
-  n * 2
-
-fn sized s:string
-  "size {s}"
-```
-
-`doubled (sized "x")` printed `280536532705856` from a compiled build, where
-the interpreter refuses it, "`*` is not defined for these values". The check
-that asks arms to appear most specific first compares neighbours, and these
-two have another function between them.
-
-The members of each group are sorted once, most specific first, by what
-`Pattern::rank` says of each parameter. A group already in that order, which
-is nearly all of them, is only looked at.
-`runtime/an_arm_written_under_the_catch_all` pins the refusal on both engines
-and was red without the sort.
-
-Looking at each group costs the compiler a little everywhere:
-`compile_instructions` rises by 9,175 to 23,242,542, `emit_instructions` by
-872 to 5,664,216, `entry_instructions` by 45,814 to 120,976,104,
-`library_instructions` by 25,231 to 64,649,378 and
-`browser_compile_instructions` by 128,840 to 417,023,470. No compiled
-benchmark moves.
-
-The refusal of an outcome nobody handles (#2580) found it: senro's
-`migrations_of` is written this way, and the check asked for an arm that is
-there.
-
 ## 2026-12-23 — an outcome of the program's own is handled, or it does not compile
 
 The last part of #2580. `os/read_file` answers a string or a
@@ -1747,3 +1706,39 @@ come out of a list that holds a number too.
 
 A builtin's argument is still checked only as a literal, so `length (measured 0)`
 passes where `measured` answers 5. That is #2631.
+
+## 2026-12-25 — a builtin handed a kind it never takes is refused when the program compiles
+
+The operators' rule now covers the builtins (#2631). `length (measured 0)`,
+where `measured` answers 5, passed check and ended the program, because the
+check read an argument only where it was written out as a literal. Inference
+notes an argument that can be nothing the builtin's row of `BUILTIN_TAKES`
+allows, and the report is the operators' own: at the argument, or at the call
+that passed it where it came by a parameter.
+
+- **A rename is held at each call.** `text/split` only hands its two
+  arguments to the builtin. Joined over every caller, one call's string would
+  hide another's number, so a call to such a function is held to the builtin
+  itself.
+- **A caller nobody reaches says nothing.** The front end reads only the
+  library functions a program can reach, and reads the whole library again when
+  something is refused. Beside `std/net/http`, whose own calls to
+  `text/trim` pass strings, the second reading accepted `text/trim 5` and the
+  run stopped inside `std/text`. The first reading's refusal now stands where
+  it is about a value handed on. A debug build used to stop on that difference.
+- **Three narrower checks are gone**: the literal check for every builtin but
+  `print`, the one for a string handed to `list/concat`, whose advice moved to
+  the new message, and the one for a list handed to `put` and its kin.
+
+Every program in the library, the scripts, kq and senro compiles as it did.
+One benchmark did not. `bench/compile_corpus` handed `text/append` a string,
+which it has never taken. The compile gates only check that package and never
+run it, so nobody saw. It turns its text into bytes now, and the rows measured
+on it are re-based on the corrected program.
+
+Fifty-four programs in the run-time corpus pin what a builtin says when it
+stops a run. Each hands over its wrong value through a function passed in as an
+argument, whose answer the check cannot know, and each message is unchanged.
+
+One good call to an ordinary function still hides a bad one, since a parameter
+holds what every call hands it. That is #2633.

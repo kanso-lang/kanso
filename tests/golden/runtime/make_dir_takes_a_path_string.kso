@@ -1,6 +1,9 @@
 import "std/os"
 
 pub fn opaque x
-  x
+  answered (y -> y) x
 
 pub play = os/make_dir (opaque 7) .> (made -> print "{made}")
+
+fn answered f x
+  f x

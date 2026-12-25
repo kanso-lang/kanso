@@ -1,0 +1,28 @@
+error[type]: `chars` takes a string here, not an int (module a_builtin_handed_a_kind_it_never_takes)
+  --> a_builtin_handed_a_kind_it_never_takes.kso:23:20
+  23 |   a = "{text/chars n}{length (measured 0)}{length (point 1 2)}"
+                          ^
+error[type]: `length` takes a list, a map, a string, or bytes here, not an int (module a_builtin_handed_a_kind_it_never_takes)
+  --> a_builtin_handed_a_kind_it_never_takes.kso:23:31
+  23 |   a = "{text/chars n}{length (measured 0)}{length (point 1 2)}"
+                                     ^
+error[type]: `length` takes a list, a map, a string, or bytes here, not a record (module a_builtin_handed_a_kind_it_never_takes)
+  --> a_builtin_handed_a_kind_it_never_takes.kso:23:52
+  23 |   a = "{text/chars n}{length (measured 0)}{length (point 1 2)}"
+                                                          ^
+error[type]: `sqrt` takes a float or an int here, not a string (module a_builtin_handed_a_kind_it_never_takes)
+  --> a_builtin_handed_a_kind_it_never_takes.kso:24:19
+  24 |   b = "{math/sqrt "a"}{put { 1:"a" } 2.5 "b"}{text/to_bytes "ab"}"
+                         ^
+error[type]: `put` takes a string or an int here, not a float (module a_builtin_handed_a_kind_it_never_takes)
+  --> a_builtin_handed_a_kind_it_never_takes.kso:24:38
+  24 |   b = "{math/sqrt "a"}{put { 1:"a" } 2.5 "b"}{text/to_bytes "ab"}"
+                                            ^
+error[type]: `to_bytes` takes a list here, not a string (module a_builtin_handed_a_kind_it_never_takes)
+  --> a_builtin_handed_a_kind_it_never_takes.kso:24:61
+  24 |   b = "{math/sqrt "a"}{put { 1:"a" } 2.5 "b"}{text/to_bytes "ab"}"
+                                                                   ^
+error[type]: `wide` hands this to `length`, which takes a list, a map, a string, or bytes, and this is an int (module a_builtin_handed_a_kind_it_never_takes)
+  --> a_builtin_handed_a_kind_it_never_takes.kso:25:14
+  25 |   c = "{wide 3}{length (answered (v -> v) 3)}"
+                    ^

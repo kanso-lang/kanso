@@ -119213,3 +119213,44 @@ the mutation breaks.
   the RangeError it is named for.
 
 No row of any golden moves.
+
+## 2026-12-23 — inference reads a group's arms in the order dispatch tries them
+
+A function's arms may sit apart in a file, and dispatch tries the most
+specific one first wherever it is written. Inference read them in the order
+they are written. A `string` arm under a catch-all looked like an arm nothing
+reaches, so the string it answers was left out of what the group can answer.
+Codegen then read the answer as a number and multiplied the text's address:
+
+```
+fn sized _
+  7
+
+fn doubled n
+  n * 2
+
+fn sized s:string
+  "size {s}"
+```
+
+`doubled (sized "x")` printed `280536532705856` from a compiled build, where
+the interpreter refuses it, "`*` is not defined for these values". The check
+that asks arms to appear most specific first compares neighbours, and these
+two have another function between them.
+
+The members of each group are sorted once, most specific first, by what
+`Pattern::rank` says of each parameter. A group already in that order, which
+is nearly all of them, is only looked at.
+`runtime/an_arm_written_under_the_catch_all` pins the refusal on both engines
+and was red without the sort.
+
+Looking at each group costs the compiler a little everywhere:
+`compile_instructions` rises by 9,175 to 23,242,542, `emit_instructions` by
+872 to 5,664,216, `entry_instructions` by 45,814 to 120,976,104,
+`library_instructions` by 25,231 to 64,649,378 and
+`browser_compile_instructions` by 128,840 to 417,023,470. No compiled
+benchmark moves.
+
+The refusal of an outcome nobody handles (#2580) found it: senro's
+`migrations_of` is written this way, and the check asked for an arm that is
+there.

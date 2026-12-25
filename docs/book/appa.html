@@ -769,18 +769,21 @@ order <span class="o">=</span> <span class="f">text/trim</span> <span class="s">
 
 <h2>error[runtime]—the type mistake that outlives check</h2>
 
-<p>a handful of mistakes are visible only when a value arrives: a builtin handed the wrong shape, or an operator handed something out of a list that holds a mixture. <code>check</code> refuses a builtin's argument written as a literal and an operand it knows the kind of, both shown further down, so what reaches here is a value it could not tell about. these end the run at the point of the call with a message naming the contract, the same words on every engine. they are mistakes in the program, and no arm can take one:</p>
+<p>a handful of mistakes are visible only when a value arrives: a builtin or an operator is handed something out of a list that holds a mixture, and this time it is the wrong thing. <code>check</code> refuses either one when it knows the kind of what is handed over, as shown further down, so what reaches here is a value it could not tell about. these end the run at the point of the call with a message naming the contract, the same words on every engine. they are mistakes in the program, and no arm can take one:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">runtime_mismatch.kso</div>
-  <pre><code><span class="k">fn</span> <span class="f">measured</span> _
-  <span class="n">5</span>
+  <pre><code><span class="k">fn</span> <span class="f">counted</span> none
+  <span class="n">0</span>
 
-<span class="f">print</span> <span class="s">"<span class="i">{length (measured 0)}</span>"</span></code></pre>
+<span class="k">fn</span> <span class="f">counted</span> v
+  <span class="f">length</span> v
+
+<span class="f">print</span> <span class="s">"<span class="i">{counted [5 "five"][1]}</span>"</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play runtime_mismatch.kso</div>
     <pre><code><span class="k">error[runtime]</span>: length takes a list, string, or map, not 5
-  failed in the entry at runtime_mismatch.kso:4</code></pre>
+  failed in counted at runtime_mismatch.kso:5</code></pre>
   </div>
 </div>
 
@@ -837,7 +840,7 @@ order <span class="o">=</span> <span class="f">text/trim</span> <span class="s">
   </div>
 </div>
 
-<p>the builtins are checked the same way, against what each one accepts: <code>length 5</code> is refused where it stands rather than at the call. a std module's function that is a rename over a builtin—<code>text/bytes</code>, <code>math/sqrt</code>—is checked as the builtin it stands for, so the report names that:</p>
+<p>what a builtin accepts is known as well, and there the whole type question is asked: a value inference knows to be a number is refused by <code>length</code> whether it was written out, bound to a name or answered by a function. a std module's function that is a rename over a builtin—<code>text/bytes</code>, <code>math/sqrt</code>—is checked as the builtin it stands for, so the report names that:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">builtin_arg_type.kso</div>

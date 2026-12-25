@@ -1,12 +1,12 @@
-error[type]: `chars` takes a string here, not an int (module a_std_wrapper_does_not_hide_its_builtin)
-  --> a_std_wrapper_does_not_hide_its_builtin.kso:21:28
-  21 | pub play = print "{chopped 5} {text/split 5 ","} {text/bytes 5}"
+error[type]: `chopped` hands this to `chars`, which takes a string, and this is an int (module a_std_wrapper_does_not_hide_its_builtin)
+  --> a_std_wrapper_does_not_hide_its_builtin.kso:18:28
+  18 | pub play = print "{chopped 5} {text/split 5 ","} {text/bytes 5}"
                                   ^
 error[type]: `split` takes a string here, not an int (module a_std_wrapper_does_not_hide_its_builtin)
-  --> a_std_wrapper_does_not_hide_its_builtin.kso:21:43
-  21 | pub play = print "{chopped 5} {text/split 5 ","} {text/bytes 5}"
+  --> a_std_wrapper_does_not_hide_its_builtin.kso:18:43
+  18 | pub play = print "{chopped 5} {text/split 5 ","} {text/bytes 5}"
                                                  ^
 error[type]: `bytes` takes a string here, not an int (module a_std_wrapper_does_not_hide_its_builtin)
-  --> a_std_wrapper_does_not_hide_its_builtin.kso:21:62
-  21 | pub play = print "{chopped 5} {text/split 5 ","} {text/bytes 5}"
+  --> a_std_wrapper_does_not_hide_its_builtin.kso:18:62
+  18 | pub play = print "{chopped 5} {text/split 5 ","} {text/bytes 5}"
                                                                     ^

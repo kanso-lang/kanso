@@ -198,7 +198,8 @@ pub enum Outcome {
     ZeroDivisor,
     /// a number, a string or a bool that no arm written for its kind takes
     Unlisted,
-    /// an operand of a kind its operator never takes, or a pair it never orders
+    /// a value of a kind its operator or its builtin never takes, or a pair an
+    /// operator never orders
     Unfit,
     /// a type of the program's own; `Inference::untaken` says which
     Named,
@@ -638,10 +639,6 @@ fn note_unfit(ctx: &mut Ctx<'_>, op: &str, at: crate::diag::Span, armed: bool, a
         _ => NUMBER | record,
     };
     let string = if ordered { STR | record } else { 0 };
-    let kinds = |set: Set| set & (TOP | NAMED) & !THUNK;
-    // an outcome and an effect have checks of their own, and an operand nothing
-    // reaches is of no kind at all
-    let known = |set: Set| kinds(set) != 0 && set & (KNOWN | NAMED | DESC) == 0;
     let to_the_arms = armed && (a | b) & RECS != 0;
     let never = |set: Set| known(set) && !to_the_arms && kinds(set) & (number | string) == 0;
     let (a_never, b_never) = (never(a), never(b));
@@ -651,15 +648,60 @@ fn note_unfit(ctx: &mut Ctx<'_>, op: &str, at: crate::diag::Span, armed: bool, a
         && known(b)
         && [number, string].iter().all(|k| kinds(a) & k == 0 || kinds(b) & k == 0);
     for (pos, set, unfit) in [(0, a, a_never || apart), (1, b, b_never || apart)] {
-        let arrival = Arrival::new(ctx.current_index as u32, op, at, pos, Outcome::Unfit);
-        // a set only grows, so the last visit says what the operand is
-        if unfit {
-            ctx.arrivals.insert(arrival);
-            ctx.untaken.insert(arrival, kinds(set));
-            ctx.unfit = true;
-        } else if ctx.unfit && ctx.arrivals.remove(&arrival) {
-            ctx.untaken.remove(&arrival);
-        }
+        note_fit(ctx, op, at, pos, set, unfit);
+    }
+}
+
+/// Notes an argument known to be of no kind a builtin takes there (#2631), by
+/// `BUILTIN_TAKES`. A record may stand for a value here as it may beside an
+/// operator, and a none has checks of its own. `name` is what the call wrote,
+/// which may be a rename of the builtin.
+fn note_unfit_arguments(
+    ctx: &mut Ctx<'_>,
+    name: &str,
+    builtin: &str,
+    at: crate::diag::Span,
+    sets: &[Set],
+) {
+    let record = if ctx.stands_for_a_value { RECS } else { 0 };
+    for (pos, &set) in sets.iter().enumerate() {
+        let Some(takes) = builtin_takes(builtin, pos) else { continue };
+        let taken = takes | record | NONE | if takes & INT != 0 { ANY_INT } else { 0 };
+        note_fit(ctx, name, at, pos, set, known(set) && kinds(set) & taken == 0);
+    }
+}
+
+/// What a value is, without the marks that say how it arrived.
+fn kinds(set: Set) -> Set {
+    set & (TOP | NAMED) & !THUNK
+}
+
+/// Whether a set says what a value is. An outcome and an effect have checks of
+/// their own, and a value nothing reaches is of no kind at all.
+fn known(set: Set) -> bool {
+    kinds(set) != 0 && set & (KNOWN | NAMED | DESC) == 0
+}
+
+/// Notes a value handed to something that never takes it, or takes the note
+/// back: a set only grows, so the last visit says what the value is.
+fn note_fit(
+    ctx: &mut Ctx<'_>,
+    called: &str,
+    at: crate::diag::Span,
+    pos: usize,
+    set: Set,
+    unfit: bool,
+) {
+    if !(unfit || ctx.unfit) {
+        return;
+    }
+    let arrival = Arrival::new(ctx.current_index as u32, called, at, pos, Outcome::Unfit);
+    if unfit {
+        ctx.arrivals.insert(arrival);
+        ctx.untaken.insert(arrival, kinds(set));
+        ctx.unfit = true;
+    } else if ctx.arrivals.remove(&arrival) {
+        ctx.untaken.remove(&arrival);
     }
 }
 
@@ -2787,6 +2829,13 @@ fn eval_call<'a>(
             }
         }
         note_unlisted(ctx, name, *name_span, caught_at, arg_sets);
+        // a rename is held to its builtin at each call, whoever else calls it
+        if end - start == 1 {
+            let program = ctx.program;
+            if let Some(builtin) = renamed_builtin(&program.fns[ctx.group_members[start]]) {
+                note_unfit_arguments(ctx, name, builtin, *name_span, arg_sets);
+            }
+        }
         let folded = folded(args, arg_sets, ctx.lambda_answer);
         let receiver = pinned_receiver(name, args, env);
         let mut every = KNOWN | NAMED;
@@ -2904,6 +2953,7 @@ fn eval_call<'a>(
             note_named(ctx, name, *name_span, pos, set, set);
         }
     }
+    note_unfit_arguments(ctx, name, name, *name_span, arg_sets);
     let mut answer = builtin_answer(name, arg_sets);
     if answer & KNOWN != 0 && !piped {
         answer = settled(ctx, head, *name_span, args, env).unwrap_or(answer);
@@ -3291,12 +3341,17 @@ fn desc_yield<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
 /// may round to `none` and an int rounds to itself (ruled 2026-09-29), and
 /// the union would hand one float caller's `none` to every int caller.
 fn per_call_builtin(decl: &FnDecl) -> Option<&str> {
+    renamed_builtin(decl).filter(|&builtin| builtin == "round")
+}
+
+/// The builtin an arm hands its parameters to unchanged, in their own order.
+fn renamed_builtin(decl: &FnDecl) -> Option<&str> {
     let [Stmt::Expr(Expr::App { head, args, piped: false, .. })] = decl.body.as_slice() else {
         return None;
     };
     let Expr::Ident(name, _, _) = head.as_ref() else { return None };
     let builtin = name.strip_prefix("builtin_")?;
-    if builtin != "round" || args.len() != decl.params.len() {
+    if args.len() != decl.params.len() {
         return None;
     }
     let passed = args

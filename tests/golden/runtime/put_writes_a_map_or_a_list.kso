@@ -1,6 +1,9 @@
 pub fn opaque x
-  x
+  answered (y -> y) x
 
 pub play =
   m = put (opaque 7) "k" 1
   print "{m}"
+
+fn answered f x
+  f x

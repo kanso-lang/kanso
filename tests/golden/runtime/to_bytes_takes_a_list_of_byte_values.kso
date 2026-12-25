@@ -1,8 +1,11 @@
 import "std/text"
 
 pub fn opaque x
-  x
+  answered (y -> y) x
 
 pub play =
   bytes = text/to_bytes (opaque 7)
   print "{bytes}"
+
+fn answered f x
+  f x

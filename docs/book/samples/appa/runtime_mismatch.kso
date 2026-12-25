@@ -1,4 +1,7 @@
-fn measured _
-  5
+fn counted none
+  0
 
-print "{length (measured 0)}"
+fn counted v
+  length v
+
+print "{counted [5 "five"][1]}"

@@ -1,3 +1,10 @@
 import "std/text"
 
-pub play = print "{text/find2_below [65 66] 1 65 66 3}"
+pub play = print "{text/find2_below (opaque [65 66]) 1 65 66 3}"
+
+# What a function handed in answers is past what the check knows.
+fn opaque x
+  answered (v -> v) x
+
+fn answered f x
+  f x

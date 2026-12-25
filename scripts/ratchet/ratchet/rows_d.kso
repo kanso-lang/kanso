@@ -910,7 +910,37 @@ operand_misplaced = row
   (breaking "an_operand_blamed_on_its_operator")
   no_setup
 
-operands = [operand_unchecked operand_misplaced]
+# A builtin is held to the same rule (#2631), at each call where a function
+# only renames it, and by no caller the program never reaches.
+argument_unchecked = row
+  "a builtin's argument of a kind it never takes left to the run"
+  true
+  "cargo test --release --test golden error_corpus"
+  "specs (unit, golden, differential)"
+  (breaking "a_builtin_argument_left_to_the_run")
+  no_setup
+
+rename_joined = row
+  "a rename of a builtin judged by every caller at once"
+  true
+  "cargo test --release --test golden error_corpus"
+  "specs (unit, golden, differential)"
+  (breaking "a_rename_joined_over_its_callers")
+  no_setup
+
+unreached_heard = row
+  "a mistake hidden by a caller the program never reaches"
+  true
+  "cargo test --release --test golden error_corpus"
+  "specs (unit, golden, differential)"
+  (breaking "an_unreached_caller_heard")
+  no_setup
+
+of_operators = [operand_unchecked operand_misplaced]
+
+of_builtins = [argument_unchecked rename_joined unreached_heard]
+
+operands = list/concat of_operators of_builtins
 
 rows_dq15 = list/concat rows_dq14 operands
 

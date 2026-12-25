@@ -1,0 +1,9 @@
+import "std/text"
+
+# Another caller's string says nothing about this call's number (#2631).
+# `text/split` only renames its builtin, and `halves` hands it a string, so
+# each call is held to the builtin by itself.
+fn halves s
+  text/split s ","
+
+pub play = print "{length (halves "a,b")}{text/split 5 ","}"

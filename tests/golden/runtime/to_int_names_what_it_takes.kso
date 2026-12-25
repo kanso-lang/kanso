@@ -11,4 +11,11 @@ import "std/text"
 fn measured 0
   3.5
 
-pub play = print "{text/to_int (measured 0)}"
+pub play = print "{text/to_int (opaque (measured 0))}"
+
+# What a function handed in answers is past what the check knows.
+fn opaque x
+  answered (v -> v) x
+
+fn answered f x
+  f x

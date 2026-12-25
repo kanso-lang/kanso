@@ -19,13 +19,13 @@ pub fn workload s
   written (json/decode s) . (t -> text/append t (text/join (taken 2) ","))
 
 fn written _:json/parse_failure
-  ""
+  text/bytes ""
 
 fn written v
-  json/encode v
+  text/bytes (json/encode v)
 
 fn taken n
   list/to_list (list/take ["a" "b" "c"] n)
 
 pub fn checked? s
-  workload s == ""
+  length (workload s) == 0

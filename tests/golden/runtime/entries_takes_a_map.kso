@@ -1,6 +1,9 @@
 pub fn opaque x
-  x
+  answered (y -> y) x
 
 pub play =
   es = entries (opaque 7)
   print "{es}"
+
+fn answered f x
+  f x

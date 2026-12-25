@@ -2,6 +2,9 @@
 # and every engine refuses it in the same words. A list there is refused at
 # check (errors/a_list_handed_to_delete).
 fn same x
-  x
+  answered (y -> y) x
 
 pub play = print "{delete (same 7) 1}"
+
+fn answered f x
+  f x

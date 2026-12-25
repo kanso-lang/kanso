@@ -3,6 +3,9 @@
 import "std/math"
 
 pub fn opaque v
-  v
+  answered (y -> y) v
 
 pub play = print "{math/random (opaque "x")}"
+
+fn answered f x
+  f x

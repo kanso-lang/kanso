@@ -5,5 +5,12 @@
 import "std/text"
 
 pub play =
-  n = 5
+  n = opaque 5
   print "{text/replace n "5" "five"}"
+
+# What a function handed in answers is past what the check knows.
+fn opaque x
+  answered (v -> v) x
+
+fn answered f x
+  f x

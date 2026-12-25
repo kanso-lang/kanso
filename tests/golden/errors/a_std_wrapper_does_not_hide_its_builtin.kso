@@ -8,11 +8,8 @@
 # shadowed the builtin it forwards to, and which builtins got a good message
 # came down to whether somebody had written a wrapper over them.
 #
-# `chopped 5` is refused too: a rename of a rename is still a rename, so the
-# reader's own one-line wrapper over `text/chars` carries the builtin's
-# demand to its call site. The boundary that remains is dataflow — a literal
-# bound to a name first, or an arm that does anything besides forward, is
-# past what the check reads.
+# `chopped 5` is refused too, at the call that passed it: what a parameter is
+# handed is read off every call (#2631).
 import "std/text"
 
 fn chopped s

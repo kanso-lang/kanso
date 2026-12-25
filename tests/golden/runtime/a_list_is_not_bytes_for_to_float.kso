@@ -1,3 +1,10 @@
 import "std/text"
 
-pub play = print "{text/to_float ["a"]}"
+pub play = print "{text/to_float (opaque ["a"])}"
+
+# What a function handed in answers is past what the check knows.
+fn opaque x
+  answered (v -> v) x
+
+fn answered f x
+  f x

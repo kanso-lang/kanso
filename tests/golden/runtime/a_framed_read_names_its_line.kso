@@ -12,4 +12,11 @@ fn scan s
 fn hand x
   scan x
 
-pub play = print (hand 5)
+pub play = print (hand (opaque 5))
+
+# What a function handed in answers is past what the check knows.
+fn opaque x
+  answered (v -> v) x
+
+fn answered f x
+  f x
