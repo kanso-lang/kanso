@@ -102,9 +102,9 @@ impl AfterInfer<'_, '_> {
             let taken = param_written_at(owner, span).filter(|&pos| seen.insert((at, pos)));
             let calls = taken.map(|pos| crate::infer::handed_by(self.outcomes.program, at, pos));
             match calls.filter(|calls| !calls.is_empty()) {
-                Some(calls) => {
-                    left.extend(calls.iter().flatten().map(|&(from, span)| (from as usize, span, Some(at))))
-                }
+                Some(calls) => left.extend(
+                    calls.iter().flatten().map(|&(from, span)| (from as usize, span, Some(at))),
+                ),
                 None if crate::library::is_library_file(&owner.file) => {}
                 None => {
                     let through = through.map(|at: usize| fns[at].name.clone());
@@ -542,7 +542,6 @@ fn list_names(decl: &crate::ast::FnDecl) -> Vec<&str> {
     lists
 }
 
-
 /// Whether an arm's pattern names what a zero divisor answers: the type
 /// itself, a type above it, or a typeset with one of those in it. A bare name
 /// and `_` are no more an arm for it than they are for a none.
@@ -786,7 +785,8 @@ fn left_out_at(
 fn unfit_at(e: &Expr, tables: &AfterInfer, decl: u32, diags: &mut Vec<Diagnostic>) {
     let Expr::BinOp { op, lhs, rhs, span } = e else { return };
     let unfit = |pos: usize| {
-        let arrival = crate::infer::Arrival::new(decl, op, *span, pos, crate::infer::Outcome::Unfit);
+        let arrival =
+            crate::infer::Arrival::new(decl, op, *span, pos, crate::infer::Outcome::Unfit);
         tables.arrivals.contains(&arrival).then(|| kind_said(tables.outcomes.untaken[&arrival]))
     };
     let takes = match *op {
