@@ -1,0 +1,11 @@
+import "std/os"
+
+pub fn told n
+  print "{n}"
+  n + 1
+
+pub fn sure n
+  if (n > 100)
+    os/exit 1
+  else
+    n

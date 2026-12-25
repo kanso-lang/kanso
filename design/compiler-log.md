@@ -1505,6 +1505,71 @@ every line of i/o as a constant.
 The effects differential runs 29 combinations of i/o in arguments, branches,
 lambdas and loops on both engines, and none differs.
 
+Twelve programs of the allocation vein print different counts. Eight were
+rewritten: a line that used to hold a pipe is now several lines, or a function
+handed to `fiber/together`, which allocates a fiber and a list for the
+answers. The other four are as they were, and their lines now run as a chain
+where they ran as a group; three of those evacuate less and
+`three_storage_regimes_share_one_append` more. The counts that rose:
+
+- `a_callback_lets_go_of_the_lazy_binding_it_read_evac_allocs` 108,
+  `a_callback_lets_go_of_the_lazy_binding_it_read_evac_bytes` 4,240,
+  `a_callback_lets_go_of_the_lazy_binding_it_read_held_peak_bytes` 73,968,
+  `a_callback_lets_go_of_the_lazy_binding_it_read_sh_buf` 576;
+- `a_long_chain_in_a_fiber_reclaims_as_it_goes_alloc_bytes` 3,205,360,
+  `a_long_chain_in_a_fiber_reclaims_as_it_goes_allocs` 80,135,
+  `a_long_chain_in_a_fiber_reclaims_as_it_goes_bytes_freed` 0,
+  `a_long_chain_in_a_fiber_reclaims_as_it_goes_evac_allocs` 105,
+  `a_long_chain_in_a_fiber_reclaims_as_it_goes_evac_bytes` 3,856,
+  `a_long_chain_in_a_fiber_reclaims_as_it_goes_perm_allocs` 6,
+  `a_long_chain_in_a_fiber_reclaims_as_it_goes_sh_buf` 1,104,
+  `a_long_chain_in_a_fiber_reclaims_as_it_goes_sh_rec` 224,
+  `a_long_chain_in_a_fiber_reclaims_as_it_goes_survive_slots` 70;
+- `a_reader_waits_on_its_socket_alloc_bytes` 5,200,
+  `a_reader_waits_on_its_socket_allocs` 129,
+  `a_reader_waits_on_its_socket_sh_buf` 496,
+  `a_reader_waits_on_its_socket_sh_rec` 368;
+- `a_server_loop_holds_what_one_request_holds_evac_allocs` 609,
+  `a_server_loop_holds_what_one_request_holds_evac_bytes` 21,728,
+  `a_server_loop_holds_what_one_request_holds_sh_buf` 1,026,944;
+- `a_settled_node_is_walked_once_by_a_loop_carry_dedup` 0;
+- `three_storage_regimes_share_one_append_alloc_bytes` 114,322,
+  `three_storage_regimes_share_one_append_allocs` 1,042,
+  `three_storage_regimes_share_one_append_evac_bytes` 2,320;
+- `work_ahead_forces_inside_a_group_alloc_bytes` 3,760,
+  `work_ahead_forces_inside_a_group_allocs` 92,
+  `work_ahead_forces_inside_a_group_beat_iters` 1,000,
+  `work_ahead_forces_inside_a_group_evac_allocs` 26,
+  `work_ahead_forces_inside_a_group_evac_bytes` 816,
+  `work_ahead_forces_inside_a_group_sh_buf` 608,
+  `work_ahead_forces_inside_a_group_sh_rec` 224;
+- `work_ahead_lifts_a_parking_lambda_alloc_bytes` 608,
+  `work_ahead_lifts_a_parking_lambda_allocs` 17,
+  `work_ahead_lifts_a_parking_lambda_evac_allocs` 6,
+  `work_ahead_lifts_a_parking_lambda_evac_bytes` 240,
+  `work_ahead_lifts_a_parking_lambda_spare_peak_bytes` 1,048,576.
+
+`a_callback_lets_go_of_the_lazy_binding_it_read_allocs` fell to 64,009 from
+68,011 and `a_server_loop_holds_what_one_request_holds_allocs` to 320,083 from
+336,089.
+
+A copy that reads the same as the function it was taken from is folded back
+into it. senro's notebook writes 2,611 copies and keeps 119. Before the
+folding its check took 17.7 seconds in this container and it now takes about
+8, against 5.5 on main, so an app that keeps functions in maps beside strings
+pays for the pass. `handed` in `bench/compile_golden_modules.txt` counts the
+folding: 77 visits, and 116 with it taken out.
+
+Naming an answer on its own line also met an old fault in the emitter. What
+follows a step is written as the function that runs when the step's i/o is
+over, and in line for a value that is there already, and both writings met
+the next step. A chain of n steps wrote its last one 2 to the n times. Piped
+code seldom went deep enough to show it. senro's `migrated` spec names twelve
+answers in a row and became a gigabyte of ir. Each function is now written
+once, and a step that always does i/o has no in-line copy at all. `stepped`
+in the same golden counts it: 42 functions, and 2,068 with the memory of what
+was written taken out.
+
 ## 2026-12-25 — gavel: no platforms
 
 Roc splits a program from the platform it runs on, and a platform is what lets

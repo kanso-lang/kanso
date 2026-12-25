@@ -348,6 +348,7 @@ err at 1: unexpected character `?`</code></pre>
 <span class="k">fn</span> <span class="f">str_surrogate</span> cs p acc high
   <span class="f">if</span> (<span class="n">56319</span> <span class="o">&lt;</span> high)
     <span class="f">fail</span> p <span class="s">"a low surrogate arrived without its high half"</span>
+  <span class="f">else</span>
     <span class="f">str_pair</span> cs p acc high
 
 <span class="k">fn</span> <span class="f">str_unicode</span> cs p acc

@@ -2420,9 +2420,18 @@ like_copies = row
   (breaking "copies_that_read_the_same_kept")
   release
 
+# What follows a step is one function, however many steps are above it.
+one_step = row
+  "a step written again by each step above it"
+  true
+  "cargo test --release --test compile_cost"
+  "specs (unit, golden, differential)"
+  (breaking "each_step_written_twice")
+  release
+
 seen_checks = [shipped_see checked_see early_see]
 
-seen_rows = list/concat seen_checks [met_files lent_names like_copies]
+seen_rows = list/concat seen_checks [met_files lent_names like_copies one_step]
 
 rows_dq91 = list/concat rows_dq90 seen_rows
 

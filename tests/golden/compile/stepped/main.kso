@@ -1,0 +1,12 @@
+import "./steps"
+
+# Each step may stop the program or answer a number, so the compiler writes
+# what follows it twice: as the step that runs when the i/o is over, and in
+# line for a number that is there already. Every step is under the one before,
+# and its function is written once all the same.
+a = steps/sure (steps/told 1)
+b = steps/sure (steps/told a)
+c = steps/sure (steps/told b)
+d = steps/sure (steps/told c)
+e = steps/sure (steps/told d)
+print e

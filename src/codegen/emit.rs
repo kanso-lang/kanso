@@ -641,6 +641,8 @@ impl<'a> Backend<'a> {
                                         )
                                     })
                                     .collect();
+                                // written here and gone after, so nothing
+                                // may be remembered by where it stands
                                 let lambda = Expr::Lambda {
                                     params,
                                     body: Box::new(Expr::App {
@@ -651,7 +653,7 @@ impl<'a> Backend<'a> {
                                     }),
                                     span,
                                 };
-                                self.emit_expr(f, &lambda)
+                                self.emit_made(f, &lambda)
                             }
                             _ => Err(format!(
                                 "native backend: `{name}` as a bare value is not yet supported"
@@ -780,9 +782,7 @@ impl<'a> Backend<'a> {
                         captures.push(name);
                     }
                 }
-                let lifted = format!("klam{}", self.lift_counter);
-                self.lift_counter += 1;
-                self.emit_lifted(&lifted, &param_names, &captures, body, f)?;
+                let (lifted, fresh) = self.lifted_once(f, &param_names, &captures, body)?;
                 // A lambda that captures nothing is the same value every
                 // evaluation, so it builds once into a permanent slot -- the
                 // arrangement `str_const` already uses for a string literal.
@@ -791,7 +791,10 @@ impl<'a> Backend<'a> {
                 if captures.is_empty() {
                     let cell = format!("{lifted}_cell");
                     // the ccc wrapper, never the tailcc fn: C calls this pointer
-                    self.closure_consts.push((cell.clone(), format!("w_{lifted}"), params.len()));
+                    if fresh {
+                        let wrapper = format!("w_{lifted}");
+                        self.closure_consts.push((cell.clone(), wrapper, params.len()));
+                    }
                     let t = f.tmp();
                     f.line_fmt(format_args!("{t} = load %KValue, ptr @{cell}"));
                     return Ok(t.to_string());
@@ -1033,6 +1036,19 @@ impl<'a> Backend<'a> {
                 if let Expr::Lambda { params, body, .. } = head.as_ref() {
                     if params.len() == 1 && args.len() == 1 {
                         let value = self.emit_expr(f, &args[0])?;
+                        // What always does IO always takes the executor's
+                        // bind, and the rest is written once, as its step.
+                        if f.set_of(&value) == DESC {
+                            let closure = self.emit_expr(f, head)?;
+                            let t = f.tmp();
+                            f.line_fmt(format_args!(
+                                "{t} = call %KValue @k_bind_settled(%KValue {value}, %KValue {closure})"
+                            ));
+                            f.record(&t, TOP);
+                            self.emit_ret(f, &t);
+                            return Ok(());
+                        }
+                        self.twice += 1;
                         // a description takes the executor's bind at runtime;
                         // anything else binds the parameter here and the
                         // lambda body becomes this function's own tail — the
@@ -1078,7 +1094,12 @@ impl<'a> Backend<'a> {
                             f.start_block(&settled);
                         }
                         f.bind(&params[0].0, &value);
-                        return self.emit_tail(f, body);
+                        let written = self.emit_tail(f, body);
+                        self.twice -= 1;
+                        if self.twice == 0 {
+                            self.steps.clear();
+                        }
+                        return written;
                     }
                 }
                 let value = self.emit_expr(f, expr)?;

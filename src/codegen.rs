@@ -827,6 +827,9 @@ fn emit_with(
         body: String::new(),
         sealed: Vec::new(),
         lift_counter: 0,
+        twice: 0,
+        steps: HashMap::default(),
+        made: 0,
         fn_value_wrappers: Vec::new(),
         builtin_value_wrappers: Vec::new(),
         defers_self_reference: !knotted.is_empty() || ties(program),
@@ -925,6 +928,16 @@ struct Backend<'a> {
     body: String,
     sealed: Vec<String>,
     lift_counter: usize,
+    /// How many tail pipes the emitter stands inside whose rest is written
+    /// both as a step and in line, and the function each lambda under the
+    /// outermost was lifted to, by where the lambda stands in the program.
+    /// Each pipe under another is met by both writings of the one around it,
+    /// so without this a chain of twenty writes its last step a million times.
+    twice: u32,
+    steps: HashMap<*const Expr, (String, Vec<String>)>,
+    /// How many expressions the emitter made itself it stands inside. Those
+    /// are gone once written, and where one stood another may stand.
+    made: u32,
     fn_value_wrappers: Vec<(String, usize)>,
     /// (builtin, arity) pairs a program hands out as values, each needing a
     /// wrapper a dynamic call can reach.
@@ -2775,6 +2788,40 @@ include!("codegen/operators.rs");
 include!("codegen/calls.rs");
 
 impl<'a> Backend<'a> {
+    /// The function a lambda is lifted to, and whether it was written now.
+    fn lifted_once(
+        &mut self,
+        f: &FnEmit,
+        params: &[String],
+        captures: &[String],
+        body: &Expr,
+    ) -> Result<(String, bool), String> {
+        let at: *const Expr = body;
+        let kept = self.twice > 0 && self.made == 0;
+        if kept {
+            if let Some((lifted, held)) = self.steps.get(&at) {
+                if held == captures {
+                    return Ok((lifted.clone(), false));
+                }
+            }
+        }
+        let lifted = format!("klam{}", self.lift_counter);
+        self.lift_counter += 1;
+        self.emit_lifted(&lifted, params, captures, body, f)?;
+        if kept {
+            self.steps.insert(at, (lifted.clone(), captures.to_vec()));
+        }
+        Ok((lifted, true))
+    }
+
+    /// An expression the emitter made for the purpose.
+    fn emit_made(&mut self, f: &mut FnEmit, made: &Expr) -> Result<String, String> {
+        self.made += 1;
+        let written = self.emit_expr(f, made);
+        self.made -= 1;
+        written
+    }
+
     fn emit_lifted(
         &mut self,
         lifted: &str,
