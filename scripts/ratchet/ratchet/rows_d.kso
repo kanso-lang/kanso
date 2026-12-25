@@ -2410,7 +2410,17 @@ left_in_the_carry = row
   (breaking "an_accumulator_left_in_the_carry")
   release
 
-late_rows = [shipped_see checked_see early_see met_files left_in_the_carry]
+kept_function = row
+  "a write inside a function kept and called twice, taken in place"
+  true
+  "cargo test --release --test a_write_in_place_is_a_copy_nobody_sees"
+  "specs (unit, golden, differential)"
+  (breaking "a_write_inside_a_kept_function")
+  release
+
+moved_rows = [left_in_the_carry kept_function]
+
+late_rows = list/concat [shipped_see checked_see early_see met_files] moved_rows
 
 rows_dq91 = list/concat rows_dq90 late_rows
 

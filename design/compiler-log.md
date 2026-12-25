@@ -1568,7 +1568,7 @@ the demand table it had used for the same job. The one call left to it is
 `print 1.5` and `print [1]` is as it was, and the map is still built for the
 checks that run after inference.
 
-## 2026-12-25 — a list an outer loop moved is grown where the inner loop's rewind cannot reach
+## 2026-12-25 — two writes in place that changed what somebody else held
 
 Native printed `<value>` for the items of a list, and exited clean, when one
 loop handed the list to a second loop that grew it (#2643). A loop that grows
@@ -1590,3 +1590,25 @@ thousand printed something else. No program in the corpus had a loop that
 grows a list inside a loop that had staged it.
 `a_value_an_outer_loop_moved_is_grown_by_an_inner_one` has a list, which printed
 wrong on an ordinary build, and a map, which crashed under the stress sweep.
+
+**A function kept in a name wrote into what it captured** (#2644).
+
+    work = (n -> push xs n)
+    a = work 1
+    b = work 2
+
+`a` and `b` were both `[5 1 2]` for an `xs` of `[5]`, on both engines. The walk
+that chooses which writes go in place skips a function written inside another
+expression, since nobody can say how often it will run. It looked for one among
+an expression's children, so a function that is the whole of a binding, or a
+body's last line, was where the walk started and was read like any other code.
+The walks now stop at a function wherever it stands.
+
+Both engines ask one analysis which writes go in place, so where it is wrong
+they are wrong together, and every differential test passes. With
+`KANSO_COPY_WRITES` set the interpreter copies at every write, which is what a
+write means. `tests/a_write_in_place_is_a_copy_nobody_sees.rs` writes random
+programs of functions, lists, maps and strings and has them print what the
+copying interpreter prints. With the old walk 16 of its 480 functions are
+wrong. With the new one 32,000 functions agree, and so do 34,093 programs from a
+second generator whose answers were worked out in another language.

@@ -133,6 +133,11 @@ macro_rules! grows_first {
 pub(crate) use grows_first;
 
 fn walk_for_moved(decl: &FnDecl, e: &Expr, out: &mut HashSet<(std::sync::Arc<str>, usize, usize)>) {
+    // A lambda may run after the frame that mentions the name once has read it
+    // again, or more than once, so no write inside one is moved.
+    if matches!(e, Expr::Lambda { .. }) {
+        return;
+    }
     if let Expr::App { head, args, span, .. } = e {
         let writes = match head.as_ref() {
             Expr::Ident(n, _, _) => match n.as_str() {
@@ -153,11 +158,6 @@ fn walk_for_moved(decl: &FnDecl, e: &Expr, out: &mut HashSet<(std::sync::Arc<str
         }
     }
     for child in child_exprs(e) {
-        // A lambda may run after the frame that mentions the name once has
-        // read it again, or more than once, so no write inside one is moved.
-        if matches!(child, Expr::Lambda { .. }) {
-            continue;
-        }
         walk_for_moved(decl, child, out);
     }
 }
@@ -1749,6 +1749,15 @@ fn walk_for_push_in(
     out: &mut HashSet<(std::sync::Arc<str>, usize, usize)>,
     scoped: Option<&str>,
 ) {
+    // A lambda body is not walked here. Whether a write inside one is safe
+    // depends on when the lambda runs, and only the shapes handled below
+    // answer that: a folder is applied at once, per element, to the
+    // accumulator the fold owns. Anything else may run twice, or while the
+    // frame that used the value once is still holding it: `f = (n -> push xs
+    // n)` reads as a single use of `xs`, and every call of `f` starts from it.
+    if matches!(e, Expr::Lambda { .. }) {
+        return;
+    }
     if let Expr::App { head, args, span, .. } = e {
         // push extends a list, append extends a byte builder, and each writes
         // into its own frontier when nobody else holds the value
@@ -1788,16 +1797,6 @@ fn walk_for_push_in(
         }
     }
     for child in child_exprs(e) {
-        // A lambda body is not walked here. Whether a write inside one is safe
-        // depends on when the lambda runs, and only the shapes handled above
-        // answer that: a folder is applied at once, per element, to the
-        // accumulator the fold owns. Anything else may be a continuation that
-        // escapes into a suspended effect and runs while the frame that
-        // "used the value once" is still holding it — `xs . (p -> push acc p)`
-        // reads as a single use of `acc` and is not one.
-        if matches!(child, Expr::Lambda { .. }) {
-            continue;
-        }
         walk_for_push_in(a, decl, child, out, scoped);
     }
 }
