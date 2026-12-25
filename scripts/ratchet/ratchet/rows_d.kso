@@ -1016,14 +1016,11 @@ of_calls = [bad_call_hidden path_not_taken arm_not_reached]
 
 own_names = [module_name_taken play_name_taken play_name_misread]
 
-of_modules = [
-  module_by_word
-  library_name_taken
-  numbered_for_derive
-  loaders_words
-  one_word_for_two
-  renames_for_all
-]
+of_places = [module_by_word library_name_taken numbered_for_derive]
+
+of_words = [loaders_words one_word_for_two renames_for_all]
+
+of_modules = list/concat of_places of_words
 
 of_names = list/concat own_names of_modules
 

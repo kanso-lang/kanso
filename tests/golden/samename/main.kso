@@ -1,5 +1,5 @@
 import "./a/shape"
-import "./b/shape"
+import b_shape "./b/shape"
 
 print "{shape/atag shape/blank}"
-print "{shape/btag shape/blank}"
+print "{b_shape/btag b_shape/blank}"

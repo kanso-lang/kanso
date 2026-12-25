@@ -322,8 +322,10 @@ fn known_as(import: &ast::Import, place: &std::path::Path) -> Option<String> {
         let last = import.path_name();
         return (last != import.word()).then(|| last.to_string());
     }
-    // A folder or a file may be called what no name in a program can be.
-    let plain = |c: char| if c.is_ascii_alphanumeric() { c } else { '_' };
+    // A folder or a file may be called what no name in a program can be, and a
+    // character `used_quals` reads as the end of a name is put aside.
+    let named = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '.');
+    let plain = |c: char| if named(c) { c } else { '_' };
     let last: String = import.path_name().chars().map(plain).collect();
     PLACES.with(|p| {
         let mut places = p.borrow_mut();
@@ -693,7 +695,7 @@ fn used_quals(program: &ast::Program, quals: &mut crate::hash::Set<String>) {
             return;
         }
         for part in name.split(|c: char| {
-            !(c.is_ascii_alphanumeric() || matches!(c, '_' | '/' | ast::BARE_MARK))
+            !(c.is_ascii_alphanumeric() || matches!(c, '_' | '/' | '-' | '.' | ast::BARE_MARK))
         }) {
             if let Some((qual, _)) = ast::split_module(part) {
                 quals.insert(qual.to_string());
