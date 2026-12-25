@@ -1718,3 +1718,23 @@ arguments finishing it lower to one call, and the pipe's value counted as an
 argument while it was still an effect. A piped partial goes to the bind as the
 callback it is. `a_partial_piped_into_waits_for_the_answer` pins it, and four
 new ratchet rows cover it and the containment.
+
+**What CI measured.** A program that contains nothing carries the new runtime
+code and seldom runs it. Every binary's `text` grows about 7 KB, to 5,657,592
+over the fourteen, and there is more runtime to compile:
+`codegen_instructions_dev` is 80,820,363 and `codegen_instructions_release` is
+281,335,829. `work_runbench` goes to 1,032,251,008, up 0.27%, and
+`work_runbench_dev` to 2,942,450,756. Which of the additions on the ordinary
+path that is was not isolated. The other benchmarks move by hundreds:
+`work_basket` 17,521,559, `work_deepbench` 188,492,664, `work_digestbench`
+2,596,609, `work_escapebench` 40,160,375, `work_indexbench` 1,739,032,
+`work_jsonbench` 547,290,964, `work_livebench` 921,437,819, `work_oneshot`
+8,731,745, `work_pendbench` 144,282,800, `work_readbench` 4,434,122,
+`work_scanbench` 124,426 and `work_widebench` 27,952,120. In the front end
+`compile_instructions` is 25,135,659 and `entry_instructions` 133,781,013. In
+the tab `browser_compile_instructions` is 415,498,382 and
+`browser_run_instructions` 95,940,295. A constant's cell is marked ready by the
+call that begins building it, so every program emits a line or more fewer.
+
+Welfare falls 0.01, and the floor goes down with it: the feature is ruled, and
+its cost is what CI read.
