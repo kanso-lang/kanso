@@ -1,0 +1,29 @@
+# The lines under an `if` are a body like any other, and so are a lambda's, so
+# a line above the last one there is held to the same rule. Two calls under an
+# `if` were its two answers once, and reading them as a body in silence would
+# change what the program says.
+fn sized n
+  if (n > 9)
+    called "big"
+    called "small"
+
+fn called word
+  "it is {word}"
+
+fn later n
+  held = (m ->
+    called "first"
+    called "{m}"
+  )
+  held n
+
+fn asked work
+  _ = work ()
+  _ = called "nobody"
+  work ()
+
+pub play =
+  print (sized 3)
+  print (later 4)
+  print (asked (() -> "work handed in may do IO elsewhere"))
+  print (asked (() -> print "or it may only read as if it did"))

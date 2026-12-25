@@ -198,6 +198,9 @@ struct Mentions<'a> {
     values: Map<&'a str, Vec<u32>>,
     /// Where a lambda of each count is written, which is as open.
     lambdas: Map<usize, Vec<u32>>,
+    /// The declarations with a line, above the last of some body, that binds
+    /// no name.
+    bare: Vec<u32>,
 }
 
 /// Drops each declaration past the first `own` that nothing kept mentions.
@@ -227,6 +230,7 @@ fn mentions(program: &Program) -> Mentions<'_> {
         fields: Map::default(),
         values: Map::default(),
         lambdas: Map::default(),
+        bare: Vec::new(),
     };
     fn note<K: std::hash::Hash + Eq>(map: &mut Map<K, Vec<u32>>, name: K, at: u32) {
         let held = map.entry(name).or_default();
@@ -268,9 +272,16 @@ fn mentions(program: &Program) -> Mentions<'_> {
         });
     }
     fn patterns_of<'a>(stmts: &'a [Stmt], at: u32, out: &mut Mentions<'a>) {
-        for s in stmts {
-            if let Stmt::Bind { pattern: p, .. } = s {
-                pattern(p, at, out);
+        for (i, s) in stmts.iter().enumerate() {
+            let bare = match s {
+                Stmt::Bind { pattern: p, .. } => {
+                    pattern(p, at, out);
+                    matches!(p, Pattern::Wildcard(_))
+                }
+                Stmt::Expr(_) => i + 1 < stmts.len(),
+            };
+            if bare && out.bare.last() != Some(&at) {
+                out.bare.push(at);
             }
         }
     }
@@ -667,7 +678,7 @@ struct Job {
 
 /// Writes the binds a program's IO needs, and answers what it had to refuse.
 pub fn put_in_order(program: &mut Program) -> Vec<Diagnostic> {
-    let (learned, jobs) = {
+    let (learned, jobs, bare) = {
         let mut t = Tables {
             program,
             groups: Map::default(),
@@ -699,11 +710,12 @@ pub fn put_in_order(program: &mut Program) -> Vec<Diagnostic> {
             .collect();
         t.wake(&seen, first);
         settle(&mut t, &seen);
-        learn(&t)
+        let (learned, jobs) = learn(&t);
+        (learned, jobs, seen.bare)
     };
     let mut w = Writer { learned: &learned, here: None, next: 0, diags: Vec::new() };
-    // A body with two bare lines and no IO has a line nobody reads, and only
-    // the writer says so, so every declaration goes through it.
+    // A body that does no IO keeps its lines as they are, and a bare one above
+    // its last is a line nobody reads.
     let mut written = vec![false; program.fns.len()];
     let mut copies: Vec<FnDecl> = Vec::new();
     // the copies first, from bodies nobody has rewritten yet
@@ -719,13 +731,17 @@ pub fn put_in_order(program: &mut Program) -> Vec<Diagnostic> {
         written[job.at] = true;
         w.decl(&mut program.fns[job.at], job);
     }
-    for (at, done) in written.iter().enumerate() {
-        let decl = &mut program.fns[at];
-        if !done && decl.body.len() > 1 && !decl.synthetic {
+    for at in bare {
+        let decl = &program.fns[at as usize];
+        if !written[at as usize] && !decl.synthetic {
             w.unread(decl);
         }
     }
     program.fns.extend(copies);
+    // a copy is told what its declaration was, and is written before it
+    let place = |d: &Diagnostic| (d.file.clone(), d.span.line, d.span.col);
+    w.diags.sort_by_key(place);
+    w.diags.dedup_by_key(|d| (place(d), d.message.clone()));
     w.diags
 }
 
@@ -735,6 +751,31 @@ pub fn never_read(at: Span) -> Diagnostic {
         "this value is never used: a line above the last one binds a name or does IO".to_string(),
         at,
     )
+}
+
+/// What a line above the last one is told. The parser ends an `if` that has no
+/// `else` with a `()` at the place its first line starts, and a line under one
+/// of those may be the answer somebody meant it to give.
+fn told_unread(stmts: &[Stmt]) -> fn(Span) -> Diagnostic {
+    let written = |s: &Stmt| match s {
+        Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr.span().line,
+    };
+    match stmts {
+        [first, .., Stmt::Expr(Expr::Ident(n, at, _))]
+            if n.as_str() == "done" && at.line <= written(first) =>
+        {
+            |at| {
+                Diagnostic::new(
+                    "unused",
+                    "this value is never used: an `if` with no `else` answers `()`, so the lines \
+                     under it do IO, and an `if` that answers a value has an `else`"
+                        .to_string(),
+                    at,
+                )
+            }
+        }
+        _ => never_read,
+    }
 }
 
 /// Reads every variant until none of them learns anything.
@@ -1024,15 +1065,18 @@ impl Writer<'_> {
         let floor = env.len();
         let mut steps = Vec::new();
         let last = stmts.len().saturating_sub(1);
+        let unread = told_unread(&stmts);
         let mut tail = None;
         for (i, s) in stmts.into_iter().enumerate() {
             match s {
                 Stmt::Bind { pattern, expr } => {
+                    let unknown = Self::calls_a_local(&expr, env);
                     let (e, d) = self.raw(expr, env, &mut steps);
                     self.bind(&pattern, d.answers, env);
                     // `_ = f x` runs `f x` and says that its answer is not read
                     match (d.io, pattern) {
-                        (false, Pattern::Wildcard(at)) => self.diags.push(never_read(at)),
+                        (false, Pattern::Wildcard(_)) if unknown => {}
+                        (false, Pattern::Wildcard(at)) => self.diags.push(unread(at)),
                         (false, pattern) => steps.push(Step::Pure(Stmt::Bind { pattern, expr: e })),
                         (true, Pattern::Wildcard(_)) => {
                             steps.push(Step::Run { name: self.fresh(), written: None, what: e });
@@ -1058,7 +1102,7 @@ impl Writer<'_> {
                         }
                         // a function handed to this one may do IO elsewhere
                         false if unknown || steps.len() > before => {}
-                        false => self.diags.push(never_read(at)),
+                        false => self.diags.push(unread(at)),
                     }
                 }
                 Stmt::Expr(Expr::Guard { cond, early, rest, span }) => {
@@ -1108,13 +1152,44 @@ impl Writer<'_> {
     fn unread(&mut self, decl: &FnDecl) {
         let mut env: Names = Vec::new();
         decl.params.iter().for_each(|p| self.bind(p, PURE, &mut env));
-        for s in &decl.body[..decl.body.len() - 1] {
-            match s {
-                Stmt::Bind { pattern, .. } => self.bind(pattern, PURE, &mut env),
-                Stmt::Expr(e) if Self::calls_a_local(e, &env) => {}
-                Stmt::Expr(e) => self.diags.push(never_read(e.span()).about(&decl.file)),
+        let before = self.diags.len();
+        self.unread_lines(&decl.body, &mut env);
+        self.diags[before..].iter_mut().for_each(|d| d.file = Some(decl.file.clone()));
+    }
+
+    fn unread_lines(&mut self, stmts: &[Stmt], env: &mut Names) {
+        let floor = env.len();
+        let unread = told_unread(stmts);
+        for (i, s) in stmts.iter().enumerate() {
+            let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = s;
+            self.unread_within(expr, env);
+            let at = match s {
+                Stmt::Bind { pattern: Pattern::Wildcard(at), .. } => *at,
+                Stmt::Bind { pattern, .. } => {
+                    self.bind(pattern, PURE, env);
+                    continue;
+                }
+                Stmt::Expr(_) if i + 1 == stmts.len() => continue,
+                Stmt::Expr(e) => e.span(),
+            };
+            if !Self::calls_a_local(expr, env) {
+                self.diags.push(unread(at));
             }
         }
+        env.truncate(floor);
+    }
+
+    fn unread_within(&mut self, e: &Expr, env: &mut Names) {
+        let floor = env.len();
+        match e {
+            Expr::Block(stmts, _) => return self.unread_lines(stmts, env),
+            Expr::Lambda { params, .. } => {
+                env.extend(params.iter().map(|(name, _)| (Name::new(name), PURE)));
+            }
+            _ => {}
+        }
+        crate::for_each_child(e, |child| self.unread_within(child, env));
+        env.truncate(floor);
     }
 
     fn calls_a_local(e: &Expr, env: &Names) -> bool {
