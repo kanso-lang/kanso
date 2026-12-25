@@ -1538,13 +1538,53 @@ now, and `_ =` in front of it is accepted as the bare line is. With both fixed,
 30,000 programs on the interpreter and 1,500 on the native engine print what the
 evaluator says. CI runs 1,000 and 120 of them.
 
+A ratchet row caught what no golden had. "An inner map put back at another key"
+stayed green on this branch, because the map it breaks was no longer written in
+place. The lines below one that does i/o are compiled as a function the program
+did not write, and the analysis that decides which writes may go in place stops
+at a function. A helper that grows a list in a record allocates 1 MB for 20,000
+steps, and it allocated 9 GB when a `print` stood above the call. `order::line`
+now says which functions are only the lines below another, and the analysis
+reads through those: they run once, where they stand.
+
+A loop that does i/o on every step and grows a list had a second copy to lose,
+and had it when the same loop was written with `.>`. The chain that runs such a
+loop staged its state for every quarter megabyte of garbage, whatever the last
+stage had copied, and a list copied to fit makes more than that when it next
+grows. It now waits for four times what the last stage copied. A loop of 20,000
+such steps goes from 7.1 GB to 26 MB.
+
+Writing in place below a line rests on the lines running once. `play` is a
+constant, a constant is worked out once and kept, and what `play` answers is
+the work itself, so an entry that ran it twice found the first run's list
+already grown the second time. A constant that answers work is now worked out
+again each time it is read (`tests/work_run_twice_starts_over.rs`).
+
+Four thousand random programs that build lists, maps, records and strings in
+such loops were run on the stress runtime, which rewinds at every lap and
+overwrites what it frees. Five printed something else. The cause is on main as
+well and is fixed there (#2643). With both fixes, 4,031 more agree with the
+interpreter.
+
+`tests/a_line_above_costs_only_itself.rs` runs every program of the memory
+corpus with a `print` above it and asks that it take two blocks more, and six
+programs are named with what they take instead. With the analysis stopping at
+functions again, fifteen fail.
+`tests/golden/mem/a_value_grown_below_a_line_grows_in_place.kso` pins the
+loops, and
+`tests/golden/micro/a_value_held_across_a_line_keeps_what_it_held.kso` pins the
+values something else still holds.
+
 The nightly ratchet of 2026-12-25 found a row this work had not made. "A shared
-name read as the import" stayed green when its guard was removed, because since
-#2637 a function and an import's function of the same name no longer share a
-group. The guard still has work: an arm that only forwards to a builtin made the
+name read as the import" stayed green when its guard was removed, because a
+function and an import's function of the same name no longer share a group. The guard still has work: an arm that only forwards to a builtin made the
 checker hold the whole group to what the builtin takes.
 `tests/golden/micro/a_wrapper_beside_another_arm_is_no_wrapper.kso` has such a
 group, and the row is named for it.
+
+The same night "one engine wording a failure the other does not" stayed green.
+The checker now refuses a float written as a map key, so neither engine reached
+its own wording. The probe takes the key from a function it was handed.
 
 The effects differential runs 29 combinations of i/o in arguments, branches,
 lambdas and loops on both engines, and none differs.

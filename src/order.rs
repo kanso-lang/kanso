@@ -1209,6 +1209,21 @@ fn bound(what: Expr, name: Name, written: Option<Span>, then: Expr, at: Span) ->
     Expr::App { head: Box::new(step), args: vec![what], span: at, piped: true }
 }
 
+/// The effect and what runs after it, where `e` is a line that does IO with the
+/// lines below it. Nothing holds the step but the line it waits for, so it runs
+/// once for each time the body does, as a line of the body would.
+pub(crate) fn line(e: &Expr) -> Option<(&Expr, &Expr)> {
+    match e {
+        Expr::App { head, args, piped: true, .. } => match (head.as_ref(), args.as_slice()) {
+            (Expr::Lambda { body, span, .. }, [what]) if span.col >> 24 == ON_LAMBDA => {
+                Some((what, body))
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// A body as one expression.
 fn single(mut stmts: Vec<Stmt>, at: Span) -> Expr {
     match stmts.as_slice() {

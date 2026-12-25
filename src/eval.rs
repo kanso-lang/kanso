@@ -2303,6 +2303,13 @@ impl<'a> Interp<'a> {
                 span: Span::at(0, 0),
             });
         }
+        // `play` and its like answer work to be run. The lines in it write in
+        // place what they alone hold, and they hold it for one run, so the
+        // work is made again for the next.
+        if matches!(value, Value::Desc(_)) {
+            self.knots.borrow_mut().remove(name);
+            return Ok(value);
+        }
         *cell.borrow_mut() = ThunkState::Forced(value.clone());
         Ok(value)
     }

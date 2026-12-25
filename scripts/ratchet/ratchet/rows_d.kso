@@ -2464,7 +2464,35 @@ idle_line = row
   (breaking "a_line_that_did_nothing_after_all")
   release
 
-handed_rows = [namesake handed_line held_constant idle_line]
+lines_below = row
+  "the lines below one that does i/o read as somebody else's function"
+  true
+  "cargo test --release --test a_line_above_costs_only_itself"
+  "specs (unit, golden, differential)"
+  (breaking "a_step_no_analysis_reads_through")
+  release
+
+grown_chain = row
+  "a list a chain grows copied again at every growth"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_growing_list_staged_every_step")
+  release
+
+kept_work = row
+  "work a constant answers kept for its second run"
+  true
+  "cargo test --release --test work_run_twice_starts_over"
+  "specs (unit, golden, differential)"
+  (breaking "work_kept_after_its_run")
+  release
+
+grown_rows = [lines_below grown_chain kept_work]
+
+handed_firsts = [namesake handed_line held_constant idle_line]
+
+handed_rows = list/concat handed_firsts grown_rows
 
 seen_checks = [shipped_see checked_see early_see]
 
