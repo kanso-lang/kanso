@@ -1522,8 +1522,8 @@ is 14,952 programs and the same answer.
 It found a second bug, which main has too. A binding whose value a function
 hands back without reading was still waiting to be worked out when its answer
 was called, and both engines stopped with "`<fn>` is not callable". They work it
-out there now, at the point where the call had already failed, so only a call of a
-partial asks anything new.
+out there now, in the arm a call takes when the value is no closure of the right
+count.
 
 The effects differential runs 29 combinations of i/o in arguments, branches,
 lambdas and loops on both engines, and none differs.
