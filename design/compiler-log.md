@@ -1682,10 +1682,14 @@ declaration, and `taker/took (maker/made 4)` answered "something else".
 - **Each file of a module keeps the names it gave an import.** Two files that
   import one folder, one of them renaming a function, had the first file's
   import stand for both, and the other's words were unknown.
+- **A test file calls the module beside it by its folder's name**, though it
+  wrote no import for it. The library's own `lib/json` and `lib/net/http`
+  suites found this: beside the shipped `json`, the folder is `json~2~`, and
+  their arms for `json/parse_failure` named nothing.
 - **An imported file is named the same way**, so `own_files_names`, which
   renamed two folders' `index.html` apart (#2624), is gone.
 
-Seven mutations were each seen red, `two_files_of_one_name_meet` among them,
+Eight mutations were each seen red, `two_files_of_one_name_meet` among them,
 rewritten for its new home.
 
 **`strlen` joins the preloaded functions.** #2632's entry row read 143,041,382

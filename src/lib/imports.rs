@@ -864,6 +864,14 @@ fn speak_as_loaded(
             named.insert(import.word().to_string(), known.clone());
         }
     }
+    // A test file is loaded with the module beside it, which it never wrote an
+    // import for and calls by its folder's name. Its own imports come first.
+    for import in loaded {
+        let Some(known) = &import.known else { continue };
+        if !program.imports.iter().any(|i| i.word() == import.word()) {
+            named.insert(import.word().to_string(), known.clone());
+        }
+    }
     if !clashes.is_empty() {
         return Err(diag::render(&clashes, file, source));
     }

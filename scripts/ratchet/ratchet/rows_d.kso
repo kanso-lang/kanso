@@ -1010,6 +1010,14 @@ renames_for_all = row
   (breaking "one_files_renames_stand_for_all")
   no_setup
 
+module_beside_a_test = row
+  "a test file's own module called by its number"
+  true
+  "cargo test --release --test std_suites every_standard_module"
+  "specs (unit, golden, differential)"
+  (breaking "a_test_files_module_goes_by_its_number")
+  no_setup
+
 of_operands = [operand_unchecked argument_unchecked]
 
 of_calls = [bad_call_hidden path_not_taken arm_not_reached]
@@ -1020,7 +1028,9 @@ of_places = [module_by_word library_name_taken numbered_for_derive]
 
 of_words = [loaders_words one_word_for_two renames_for_all]
 
-of_modules = list/concat of_places of_words
+of_beside = list/concat of_places of_words
+
+of_modules = list/concat of_beside [module_beside_a_test]
 
 of_names = list/concat own_names of_modules
 
