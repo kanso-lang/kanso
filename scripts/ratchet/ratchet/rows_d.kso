@@ -2429,9 +2429,31 @@ one_step = row
   (breaking "each_step_written_twice")
   release
 
+# A constant beside a function of its name, and a line that runs what it was
+# handed: both are what src/order.rs makes of a name it was given.
+namesake = row
+  "a constant read as the function of its name"
+  true
+  "cargo test --release --test derivations"
+  "specs (unit, golden, differential)"
+  (breaking "a_constant_read_as_its_namesake")
+  release
+
+handed_line = row
+  "a library's line refused for running what it was handed"
+  true
+  "cargo test --release --test golden {error_golden}"
+  "specs (unit, golden, differential)"
+  (breaking "a_handed_line_refused")
+  release
+
+handed_rows = [namesake handed_line]
+
 seen_checks = [shipped_see checked_see early_see]
 
-seen_rows = list/concat seen_checks [met_files lent_names like_copies one_step]
+seen_firsts = list/concat seen_checks handed_rows
+
+seen_rows = list/concat seen_firsts [met_files lent_names like_copies one_step]
 
 rows_dq91 = list/concat rows_dq90 seen_rows
 
