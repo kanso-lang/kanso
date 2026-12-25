@@ -344,9 +344,8 @@ struct Ctx<'a> {
     facts: Vec<Fact<'a>>,
     arrivals: crate::hash::Set<Arrival>,
     untaken: HashMap<Arrival, Set>,
-    /// The parameter `handed_by` asks about, and the calls found to reach it.
-    asked: Option<(usize, usize)>,
-    handed_by: Vec<Option<(u32, crate::diag::Span)>>,
+    /// What each group's parameters owe, by the row `groups` names third.
+    owed: Vec<crate::owed::Owed>,
     /// Whether any operand has been noted as one its operator never takes.
     unfit: bool,
     /// Whether some type of the program is built on a number or a string, so a
@@ -628,46 +627,56 @@ fn note_left_out(ctx: &mut Ctx<'_>, op: &str, at: crate::diag::Span, row: usize,
 /// record may still stand for the number or the string its type is built on,
 /// so it is known to be neither only in a program with no such type.
 fn note_unfit(ctx: &mut Ctx<'_>, op: &str, at: crate::diag::Span, armed: bool, a: Set, b: Set) {
-    const NUMBER: Set = ANY_INT | FLOAT;
     if matches!(op, "==" | "!=") {
         return;
     }
     let record = if ctx.stands_for_a_value { RECS } else { 0 };
-    let ordered = matches!(op, "<" | "<=" | ">" | ">=");
-    let number = match op {
-        "&" | "|" | "^" => ANY_INT | record,
-        _ => NUMBER | record,
-    };
-    let string = if ordered { STR | record } else { 0 };
+    let takes = crate::owed::operand(op) | record;
     let to_the_arms = armed && (a | b) & RECS != 0;
-    let never = |set: Set| known(set) && !to_the_arms && kinds(set) & (number | string) == 0;
+    let never = |set: Set| known(set) && !to_the_arms && kinds(set) & takes == 0;
     let (a_never, b_never) = (never(a), never(b));
-    let apart = ordered
-        && !(a_never || b_never || to_the_arms)
-        && known(a)
-        && known(b)
-        && [number, string].iter().all(|k| kinds(a) & k == 0 || kinds(b) & k == 0);
+    let apart =
+        crate::owed::orders(op) && !(a_never || b_never || to_the_arms) && no_order(a, b, record);
     for (pos, set, unfit) in [(0, a, a_never || apart), (1, b, b_never || apart)] {
         note_fit(ctx, op, at, pos, set, unfit);
     }
 }
 
+/// Whether two values are known to be a number and a string, which have no
+/// order between them. `record` is what may stand for either.
+fn no_order(a: Set, b: Set, record: Set) -> bool {
+    let without = |kind: Set| kinds(a) & kind == 0 || kinds(b) & kind == 0;
+    known(a) && known(b) && without(crate::owed::NUMBER | record) && without(STR | record)
+}
+
 /// Notes an argument known to be of no kind a builtin takes there (#2631), by
 /// `BUILTIN_TAKES`. A record may stand for a value here as it may beside an
-/// operator, and a none has checks of its own. `name` is what the call wrote,
-/// which may be a rename of the builtin.
-fn note_unfit_arguments(
-    ctx: &mut Ctx<'_>,
-    name: &str,
-    builtin: &str,
-    at: crate::diag::Span,
-    sets: &[Set],
-) {
+/// operator, and a none has checks of its own.
+fn note_unfit_arguments(ctx: &mut Ctx<'_>, name: &str, at: crate::diag::Span, sets: &[Set]) {
     let record = if ctx.stands_for_a_value { RECS } else { 0 };
     for (pos, &set) in sets.iter().enumerate() {
-        let Some(takes) = builtin_takes(builtin, pos) else { continue };
+        if !(known(set) || ctx.unfit) {
+            continue;
+        }
+        let Some(takes) = builtin_takes(name, pos) else { continue };
         let taken = takes | record | NONE | if takes & INT != 0 { ANY_INT } else { 0 };
         note_fit(ctx, name, at, pos, set, known(set) && kinds(set) & taken == 0);
+    }
+}
+
+/// Notes an argument known to be of no kind that gets past what the function
+/// does with it (`owed`), and a number beside a string where it orders the two.
+fn note_owed(ctx: &mut Ctx<'_>, name: &str, at: crate::diag::Span, row: usize, sets: &[Set]) {
+    let record = if ctx.stands_for_a_value { RECS } else { 0 };
+    for (pos, &set) in sets.iter().enumerate() {
+        let owed = ctx.owed[row + pos];
+        if owed.takes & TOP == TOP && owed.beside == 0 {
+            continue;
+        }
+        let never = known(set) && kinds(set) & (owed.takes | record | NONE) == 0;
+        let apart = (sets.iter().enumerate().take(64))
+            .any(|(i, &other)| owed.beside >> i & 1 == 1 && no_order(set, other, record));
+        note_fit(ctx, name, at, pos, set, never || apart);
     }
 }
 
@@ -684,6 +693,7 @@ fn known(set: Set) -> bool {
 
 /// Notes a value handed to something that never takes it, or takes the note
 /// back: a set only grows, so the last visit says what the value is.
+#[inline(always)]
 fn note_fit(
     ctx: &mut Ctx<'_>,
     called: &str,
@@ -692,9 +702,20 @@ fn note_fit(
     set: Set,
     unfit: bool,
 ) {
-    if !(unfit || ctx.unfit) {
-        return;
+    if unfit || ctx.unfit {
+        note_or_forget(ctx, called, at, pos, set, unfit);
     }
+}
+
+#[cold]
+fn note_or_forget(
+    ctx: &mut Ctx<'_>,
+    called: &str,
+    at: crate::diag::Span,
+    pos: usize,
+    set: Set,
+    unfit: bool,
+) {
     let arrival = Arrival::new(ctx.current_index as u32, called, at, pos, Outcome::Unfit);
     if unfit {
         ctx.arrivals.insert(arrival);
@@ -847,25 +868,6 @@ fn field_readers(program: &Program, type_names: &HashMap<&str, usize>) -> Vec<Ve
 }
 
 pub fn infer(program: &Program) -> Inference {
-    infer_asking(program, None).0
-}
-
-/// The calls that reach a declaration's parameter, each as the declaration it
-/// stands in and its argument there, or none for one handed an outcome, which
-/// is refused by name where it is called. This infers the whole program again, so
-/// it is asked only by a check that has something to refuse.
-pub fn handed_by(
-    program: &Program,
-    decl: usize,
-    pos: usize,
-) -> Vec<Option<(u32, crate::diag::Span)>> {
-    infer_asking(program, Some((decl, pos))).1
-}
-
-fn infer_asking(
-    program: &Program,
-    asked: Option<(usize, usize)>,
-) -> (Inference, Vec<Option<(u32, crate::diag::Span)>>) {
     work::pass();
     // The arms of each dispatch group, as one flat vector and a range apiece.
     // The range table is what the fixpoint reads; the per-group `Vec` this
@@ -1051,12 +1053,23 @@ fn infer_asking(
     }
     let unlisted =
         unlisted(program, &groups, &group_members, &passed_over, &type_names, caught_at as usize);
+    let demand = crate::phase::watched("infer/demand", || crate::demand::analyze(program));
+    let owed = crate::phase::watched("infer/owed", || {
+        let arms = crate::owed::Arms {
+            program,
+            groups: &groups,
+            members: &group_members,
+            demand: &demand,
+            declared: &|ty| type_takes(ty, program, &type_names, 0),
+        };
+        crate::owed::owed(&arms, caught_at as usize)
+    });
     let mut ctx = Ctx {
         consts: literal_consts(program),
         defers_into_containers,
         lambda_answer: TOP,
         program,
-        demand: crate::phase::watched("infer/demand", || crate::demand::analyze(program)),
+        demand,
         current: ("", 0),
         current_index: 0,
         readers: vec![0u64; program.fns.len() * reader_words],
@@ -1082,8 +1095,7 @@ fn infer_asking(
         facts: Vec::new(),
         arrivals: Default::default(),
         untaken: HashMap::default(),
-        asked,
-        handed_by: Vec::new(),
+        owed,
         unfit: false,
         stands_for_a_value: program.types.iter().any(|t| t.parent.is_some()),
         outcomes,
@@ -1240,8 +1252,7 @@ fn infer_asking(
     };
     ctx.returns.iter_mut().for_each(folded);
     ctx.type_fields.iter_mut().flatten().for_each(folded);
-    let handed_by = std::mem::take(&mut ctx.handed_by);
-    let inference = Inference {
+    Inference {
         params: ctx.params,
         param_starts: ctx.param_starts,
         returns: ctx.returns,
@@ -1250,8 +1261,7 @@ fn infer_asking(
         untaken: ctx.untaken,
         named: ctx.outcomes.named,
         told: ctx.told,
-    };
-    (inference, handed_by)
+    }
 }
 
 /// What an enclosing `if` has established about the reads under one of its
@@ -2829,13 +2839,7 @@ fn eval_call<'a>(
             }
         }
         note_unlisted(ctx, name, *name_span, caught_at, arg_sets);
-        // a rename is held to its builtin at each call, whoever else calls it
-        if end - start == 1 {
-            let program = ctx.program;
-            if let Some(builtin) = renamed_builtin(&program.fns[ctx.group_members[start]]) {
-                note_unfit_arguments(ctx, name, builtin, *name_span, arg_sets);
-            }
-        }
+        note_owed(ctx, name, *name_span, caught_at, arg_sets);
         let folded = folded(args, arg_sets, ctx.lambda_answer);
         let receiver = pinned_receiver(name, args, env);
         let mut every = KNOWN | NAMED;
@@ -2864,14 +2868,6 @@ fn eval_call<'a>(
             }
             for (p, set) in arg_sets.iter().enumerate() {
                 widen_param(ctx, i, p, *set);
-            }
-            if let Some((_, p)) = ctx.asked.filter(|&(asked, _)| asked == i) {
-                let from = (ctx.current_index as u32, args[p].span());
-                let spoken_for = arg_sets[p] & (KNOWN | NAMED) != 0;
-                let from = (!spoken_for).then_some(from);
-                if arg_sets[p] != 0 && !ctx.handed_by.contains(&from) {
-                    ctx.handed_by.push(from);
-                }
             }
             // Where nothing says a none arrives, nothing says that what the
             // arm for one answers does. Where one cannot arrive, the arm
@@ -2953,7 +2949,7 @@ fn eval_call<'a>(
             note_named(ctx, name, *name_span, pos, set, set);
         }
     }
-    note_unfit_arguments(ctx, name, name, *name_span, arg_sets);
+    note_unfit_arguments(ctx, name, *name_span, arg_sets);
     let mut answer = builtin_answer(name, arg_sets);
     if answer & KNOWN != 0 && !piped {
         answer = settled(ctx, head, *name_span, args, env).unwrap_or(answer);

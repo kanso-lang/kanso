@@ -892,8 +892,8 @@ pool_rows = list/concat pool_cells (list/concat pool_counts pool_more)
 rows_dq14 = list/concat rows_dq13 pool_rows
 
 # An operand of a kind its operator never takes is refused at check (#1975,
-# #2629), at the call that passed it where it came by a parameter. Left to the
-# run, or blamed on the operator's line, the error corpus says otherwise.
+# #2629), and so is a builtin's argument (#2631). Left to the run, the error
+# corpus holds diagnostics nobody raised.
 operand_unchecked = row
   "an operand its operator never takes left to the run"
   true
@@ -902,16 +902,6 @@ operand_unchecked = row
   (breaking "an_operand_left_to_the_run")
   no_setup
 
-operand_misplaced = row
-  "an operand blamed on its operator"
-  true
-  "cargo test --release --test golden error_corpus"
-  "specs (unit, golden, differential)"
-  (breaking "an_operand_blamed_on_its_operator")
-  no_setup
-
-# A builtin is held to the same rule (#2631), at each call where a function
-# only renames it, and by no caller the program never reaches.
 argument_unchecked = row
   "a builtin's argument of a kind it never takes left to the run"
   true
@@ -920,27 +910,38 @@ argument_unchecked = row
   (breaking "a_builtin_argument_left_to_the_run")
   no_setup
 
-rename_joined = row
-  "a rename of a builtin judged by every caller at once"
+# Each call is held to what the function does with a parameter on every path
+# (#2633): on fewer it misses a mistake, and on more it refuses programs that
+# run.
+bad_call_hidden = row
+  "a good call that hides a bad one"
   true
   "cargo test --release --test golden error_corpus"
   "specs (unit, golden, differential)"
-  (breaking "a_rename_joined_over_its_callers")
+  (breaking "a_good_call_hides_a_bad_one")
   no_setup
 
-unreached_heard = row
-  "a mistake hidden by a caller the program never reaches"
+path_not_taken = row
+  "a call held to a path it never takes"
   true
-  "cargo test --release --test golden error_corpus"
+  "cargo test --release --test golden micro_corpus_agrees"
   "specs (unit, golden, differential)"
-  (breaking "an_unreached_caller_heard")
+  (breaking "a_call_held_to_a_path_it_never_takes")
   no_setup
 
-of_operators = [operand_unchecked operand_misplaced]
+arm_not_reached = row
+  "an arm judged by calls that never reach it"
+  true
+  "cargo test --release --test golden micro_corpus_agrees"
+  "specs (unit, golden, differential)"
+  (breaking "an_arm_judged_by_every_call")
+  no_setup
 
-of_builtins = [argument_unchecked rename_joined unreached_heard]
+of_operands = [operand_unchecked argument_unchecked]
 
-operands = list/concat of_operators of_builtins
+of_calls = [bad_call_hidden path_not_taken arm_not_reached]
+
+operands = list/concat of_operands of_calls
 
 rows_dq15 = list/concat rows_dq14 operands
 

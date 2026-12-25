@@ -20,93 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — an outcome of the program's own is handled, or it does not compile
-
-The last part of #2580. `os/read_file` answers a string or a
-`file_not_found`, and nothing asked what became of the second:
-`os/read_file "notes.txt" .> (t -> print (length (text/chars t)))` checked
-clean and stopped at run time saying "chars takes a string". Inference had one
-bit for every record, so a value that had been past a `file_not_found` arm
-still read as a string or a record, and a check on it would have refused the
-programs that do handle the file.
-
-A type some declaration answers beside another kind of value is an outcome,
-and each now has a bit of its own. An arm that names one, or a type above it,
-or a typeset it belongs to, takes that bit from the arms below, so what a
-handled outcome leaves behind is only the rest (#2575). Where one still
-arrives at an operator, at a builtin that takes no record, at a field it does
-not have, or at a function with no arm for it, the program is refused: "this
-can be a `os/file_not_found` and `text/chars` has no arm for it".
-
-A bare name takes an outcome, unlike a `none` or a `divide_by_zero`, because
-storing a record or handing it on is ordinary. What the body does with the
-name decides. `fn shout t` over `"{t}!"` is left alone, and over `length t` it
-is refused, at the call that handed it the outcome. A parameter joins the
-values of every caller, so the outcome is held against each call and never
-carried into the body, where one caller's missing file would be read as
-everybody's.
-
-A value nothing is known about is not asked: what comes out of a list or a map,
-a function's argument with no caller in sight, a field two unrelated types
-share. There is room for 103 outcomes. The largest program here has 47 among
-its 675 types, and one past the last bit is read as a plain record, which
-refuses less.
-
-A lazy sequence held by a name is caught by the same question. It had been
-refused only where the call was written out, and `length seq` two lines later
-stopped at run time. The message says what it said there, that a lazy sequence
-becomes a list with `list/to_list`.
-
-**What it found.** senro's page of assets answered a request for a file that
-was not there with a run-time error where it now answers 404. senro's
-generator stopped the same way when the directory it copies from had no such
-file, and says which file is missing (senro#206). `std/regexp` had a parsed
-class reach a step that knew only compiled ones, and a pattern's flags shared
-a type with its parse. Four scripts, a benchmark's build test and one fixture
-read a file with no thought for its absence.
-
-A program that declares a function under the name of one of std/list's types,
-such as `bounded`, had the type read in place of its function. Asking about
-types by name showed it, and the function is what the name means now.
-
-`errors/a_missing_file_nobody_takes`,
-`errors/an_outcome_of_the_programs_own_nobody_takes`,
-`errors/a_lazy_sequence_held_by_name` and `micro/an_outcome_an_arm_takes` pin
-what is refused and what is not. The ratchet's
-`an_outcome_reaches_past_its_arm` forgets what an arm took, and the last of
-those goes red.
-
-**Rows.** Following what each body does with a name costs the front end about
-5% on small programs and more on large ones: `compile_instructions` rises by
-1,268,009 to 24,510,551, `entry_instructions` by 8,464,322 to 129,440,426,
-`library_instructions` by 4,364,592 to 69,013,970, `emit_instructions` by
-63,495 to 5,727,711 and `browser_compile_instructions` by 11,325,186 to
-428,348,656. A set of what a value may be is 16 bytes where it was 8, and
-`compile_peak_bytes` rises to 584,158. `compile_allocs` lands on
-13,959, `browser_compile_peak_bytes` on 1,001,184, `front_end_visits` on
-6,913 and `module_visits` on 5,179.
-
-A string that has passed a `file_not_found` arm is known to be a string where
-a function has one arm to give it, and more is freed and shared for it. The
-run program frees one more block it had handed up (`run_ten_blocks` 1) and
-copies a little more to do so: `run_evac_allocs` 2,815, `run_evac_bytes`
-4,631,776, `run_survive_slots` 4,807, `run_allocs` 2,573,635 and
-`run_alloc_bytes` 269,478,819. Its instructions rise by 343,146 to
-1,059,022,495 (`work_runbench`), and by 119,587 to 3,050,277,157 at the dev
-tier. `interp_instructions` rises by 446,296 to 741,787,315. The regular
-expressions' new arms are the emitted rows: `emitted_other_defines` 2,423,
-`emitted_other_calls` 22,396, `emitted_other_branches` 19,919,
-`emitted_other_lines` 186,701 and `text` 6,055,342.
-
-The book's second `wordfreq` shows both sides of that. On its 12.7 KB text the
-allocations go from 3,307 to 8,511, because the words are copied out of what
-`words` built so that it can be freed, and the run costs 15% more
-instructions. On 1.27 MB the peak falls from 244 MB to 154 MB.
-
-#2573 and the rest of #2570 were the other rulings open. This came first
-because #2570 takes the failure channel away, and the check is what takes over
-from it.
-
 ## 2026-12-23 — a file that is not there is always an answer, and its text keeps its type
 
 `os/read_file!` and `os/read_bytes!` are gone, as #2570 asks, after the four
@@ -1684,11 +1597,8 @@ strings. A side that may be the right kind still goes to the run. The check on
 literals is deleted, since inference knows a literal too.
 
 - **The report points at the call.** In `fn twice n = n * 2`, called as
-  `twice "x"`, the mistake is the call. An operand that is a parameter is traced
-  to the calls that pass it, through as many functions as hand it on. Without
-  that, `text/pad_start "a" "4" " "` was refused at a line of `std/text`. The
-  trace infers the program again, and only a program with something to refuse
-  pays for it.
+  `twice "x"`, the mistake is the call. The entry on #2633 below says how a
+  call is held to what the function does.
 - **A library's own line is never the answer.** Where the value came to a
   library's operator some other way, such as out of a list, the run still stops
   there and its report names the program's line that called in (#2099).
@@ -1704,31 +1614,17 @@ change. Five programs in the run-time corpus did. Each pinned what an operator
 says when it stops a run, with a value the compiler can now see. Their values
 come out of a list that holds a number too.
 
-A builtin's argument is still checked only as a literal, so `length (measured 0)`
-passes where `measured` answers 5. That is #2631.
-
 ## 2026-12-25 — a builtin handed a kind it never takes is refused when the program compiles
 
 The operators' rule now covers the builtins (#2631). `length (measured 0)`,
 where `measured` answers 5, passed check and ended the program, because the
 check read an argument only where it was written out as a literal. Inference
 notes an argument that can be nothing the builtin's row of `BUILTIN_TAKES`
-allows, and the report is the operators' own: at the argument, or at the call
-that passed it where it came by a parameter.
+allows.
 
-- **A rename is held at each call.** `text/split` only hands its two
-  arguments to the builtin. Joined over every caller, one call's string would
-  hide another's number, so a call to such a function is held to the builtin
-  itself.
-- **A caller nobody reaches says nothing.** The front end reads only the
-  library functions a program can reach, and reads the whole library again when
-  something is refused. Beside `std/net/http`, whose own calls to
-  `text/trim` pass strings, the second reading accepted `text/trim 5` and the
-  run stopped inside `std/text`. The first reading's refusal now stands where
-  it is about a value handed on. A debug build used to stop on that difference.
-- **Three narrower checks are gone**: the literal check for every builtin but
-  `print`, the one for a string handed to `list/concat`, whose advice moved to
-  the new message, and the one for a list handed to `put` and its kin.
+Three narrower checks are gone: the literal check for every builtin but
+`print`, the one for a string handed to `list/concat`, whose advice moved to
+the new message, and the one for a list handed to `put` and its kin.
 
 Every program in the library, the scripts, kq and senro compiles as it did.
 One benchmark did not. `bench/compile_corpus` handed `text/append` a string,
@@ -1740,5 +1636,48 @@ Fifty-four programs in the run-time corpus pin what a builtin says when it
 stops a run. Each hands over its wrong value through a function passed in as an
 argument, whose answer the check cannot know, and each message is unchanged.
 
-One good call to an ordinary function still hides a bad one, since a parameter
-holds what every call hands it. That is #2633.
+## 2026-12-25 — a call is held to what the function does with it
+
+What a parameter holds is joined over every call, so a call with a number hid
+another with a string (#2633):
+
+```
+fn row n
+  text/pad_start "{n}" 4 " "
+
+print (row 7)
+print (text/pad_start "a" "4" " ")
+```
+
+`src/owed.rs` now reads the bodies and works out what each parameter owes: the
+kinds that get past everything the function does with it. An operand of `-` has
+to be a number. A parameter handed to another function owes what that one asks.
+Every call is held to the answer, whatever the other calls hand over, and the
+last line above is refused where it stands.
+
+**The committee's question was which paths count.** Two readings were on the
+table for `fn shown n more? = if more? (n + 1) n`, called as `shown "a" false`.
+One refuses it, because a branch of the function cannot work with a string. The
+other lets it through, because this call never takes that branch. The committee
+chose the second: a call is refused when every path through the function stops
+on it. The program runs, and a check that refuses a program that runs is wrong
+about it. So the two branches of an `if` are joined, and what stands in a
+lambda or a lazy binding is left out, since it may never run.
+
+- **An arm no longer answers for calls that never reach it.** The first form of
+  #2631 refused `expect s . to (contain 8)` where `s` is a list. `contain` has
+  an arm for text, which splits it at the 8, and one for lists. The arm for
+  text saw only numbers, so it was refused, though no list reaches it. A
+  parameter is now never refused where the body reads it.
+- **Two parameters may be ordered.** `before? 1 "b"` is refused, since `<`
+  compares the two and neither is wrong alone.
+- **Two special cases went.** A function that only renames a builtin needed its
+  own check at each call, and a refusal used to infer the program a second
+  time to find who called. Both follow from the general rule.
+- **What it leaves.** A call that is wrong on one path of two still ends the
+  run when it takes that one, and so does a value that comes out of a list.
+
+The analysis is one more walk over the bodies. `kanso check` of
+`scripts/ratchet` goes from 195,171,689 instructions to 198,061,061, and of
+`bench/entry_corpus` from 138,289,073 to 145,364,768, both counted by callgrind
+in this container.

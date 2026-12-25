@@ -1,0 +1,35 @@
+import "std/text"
+
+# What a parameter holds is joined over every call, so a call with a number
+# used to hide another with a string, and the run stopped inside the function.
+# Each call is held to what the body does with the parameter on every path
+# (#2633): `row` and `left 1` are fine, and the rest are refused where they
+# are written.
+fn row n
+  text/pad_start "{n}" 4 " "
+
+fn left n
+  4 - n
+
+fn further n
+  left n
+
+# both ways through need a number
+fn either_way n up?
+  if up? (n + 1) (n - 1)
+
+# an order is between two numbers or two strings
+fn before? a b
+  a < b
+
+fn higher a b
+  if (before? a b) b a
+
+fn small? n
+  n < 4
+
+pub play = print "{row 7} {left 1} {further 1} {either_way 1 true}"
+  .> (_ -> print "{before? 1 2} {before? "a" "b"} {small? 3} {higher 1 2}")
+  .> (_ -> print "{text/pad_start "a" "4" " "}")
+  .> (_ -> print "{left "a"} {further "a"} {either_way "a" true}")
+  .> (_ -> print "{before? 1 "b"} {small? "a"} {higher "b" 1}")

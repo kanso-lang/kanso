@@ -20,8 +20,6 @@ struct AfterInfer<'a, 'r> {
     outcomes: Outcomes<'r>,
     /// What the calls written out in full answer; see `Inference::told`.
     told: &'r crate::hash::Map<(usize, Span), String>,
-    /// Each rename of a builtin, and the builtin it stands for.
-    builtins: &'r HashMap<(&'a str, usize), &'a str>,
 }
 
 impl AfterInfer<'_, '_> {
@@ -88,33 +86,19 @@ impl AfterInfer<'_, '_> {
         handed_on::handed_on(self.outcomes.program, name, arity, pos, &takes)
     }
 
-    /// Where an operand nobody's operator takes is refused, and the function it
-    /// went through. One that arrives by a parameter is refused at each call
-    /// that hands it over, since that is where the mistake is. A library's
-    /// line is no use to a reader, so an operand of its own that came some
-    /// other way is left to the run, whose report names the program's line
-    /// that called in (ruled on #2099).
-    fn refused_operand(&self, decl: usize, operand: &Expr) -> Vec<RefusedAt> {
-        let fns = &self.outcomes.program.fns;
-        let mut refused = Vec::new();
-        let mut seen = HashSet::default();
-        let mut left = vec![(decl, operand.span(), None)];
-        while let Some((at, span, through)) = left.pop() {
-            let owner = &fns[at];
-            let taken = param_written_at(owner, span).filter(|&pos| seen.insert((at, pos)));
-            let calls = taken.map(|pos| crate::infer::handed_by(self.outcomes.program, at, pos));
-            match calls.filter(|calls| !calls.is_empty()) {
-                Some(calls) => left.extend(
-                    calls.iter().flatten().map(|&(from, span)| (from as usize, span, Some(at))),
-                ),
-                None if crate::library::is_library_file(&owner.file) => {}
-                None => {
-                    let through = through.map(|at: usize| fns[at].name.clone());
-                    refused.push((Some(std::sync::Arc::clone(&owner.file)), through, span));
-                }
-            }
-        }
-        refused
+    /// The kind of a value noted as one that `called` never takes there.
+    fn unfit(&self, decl: u32, called: &str, at: Span, pos: usize) -> Option<crate::infer::Set> {
+        let unfit = crate::infer::Outcome::Unfit;
+        let arrival = crate::infer::Arrival::new(decl, called, at, pos, unfit);
+        self.arrivals.contains(&arrival).then(|| self.outcomes.untaken[&arrival])
+    }
+
+    /// Whether a value is refused where it is written or not at all: it is a
+    /// parameter, which each call answers for, or it stands in a library,
+    /// whose lines a reader cannot change (ruled on #2099).
+    fn left_to_the_calls(&self, decl: u32, e: &Expr) -> bool {
+        let owner = &self.outcomes.program.fns[decl as usize];
+        crate::library::is_library_file(&owner.file) || param_written_at(owner, e.span()).is_some()
     }
 
     /// The record `e` is, where a call written out in full says so: the call
@@ -143,9 +127,6 @@ impl AfterInfer<'_, '_> {
         self.told.get(&(decl, *at)).map(String::as_str)
     }
 }
-
-/// The file a refusal is in, the function that handed the value on, and where.
-type RefusedAt = (Option<std::sync::Arc<str>>, Option<String>, Span);
 
 /// The parameter a declaration reads at `span`, where what is written there is
 /// a bare parameter's name that nothing in the body binds again.
@@ -645,7 +626,12 @@ fn left_out_at(
 }
 
 /// An operand of a kind its operator never takes, or a pair of kinds no order
-/// is defined for (#2629). Every engine stops on one.
+/// is defined for (#2629), and an argument of a kind a call never takes. Every
+/// engine stops on one.
+///
+/// Nothing is said of a parameter where the body reads it. What it holds is
+/// joined over the calls, and the arm that reads it may be one that no such
+/// call reaches, so it is each call that is held to what the body does.
 fn unfit_at(e: &Expr, tables: &AfterInfer, decl: u32, diags: &mut Vec<Diagnostic>) {
     if let Expr::App { head, args, .. } = e {
         if let Expr::Ident(name, at, _) = head.as_ref() {
@@ -654,36 +640,33 @@ fn unfit_at(e: &Expr, tables: &AfterInfer, decl: u32, diags: &mut Vec<Diagnostic
         return;
     }
     let Expr::BinOp { op, lhs, rhs, span } = e else { return };
-    let unfit = |pos: usize| {
-        let arrival =
-            crate::infer::Arrival::new(decl, op, *span, pos, crate::infer::Outcome::Unfit);
-        tables.arrivals.contains(&arrival).then(|| kind_said(tables.outcomes.untaken[&arrival]))
-    };
-    let takes = match *op {
-        "&" | "|" | "^" => "whole numbers",
-        "<" | "<=" | ">" | ">=" => "two numbers or two strings",
-        _ => "numbers",
-    };
+    let unfit = |pos: usize| tables.unfit(decl, op, *span, pos).map(kind_said);
     let (what, at) = match (unfit(0), unfit(1)) {
-        (Some(a), Some(b)) if a != b && takes.starts_with("two") => {
+        (Some(a), Some(b)) if a != b && crate::owed::orders(op) => {
             (format!("these are {a} and {b}"), rhs)
         }
         (Some(a), _) => (format!("this is {a}"), lhs),
         (None, Some(b)) => (format!("this is {b}"), rhs),
         (None, None) => return,
     };
-    let refused = tables.refused_operand(decl as usize, at);
-    diags.extend(refused.into_iter().map(|(file, through, span)| {
-        let message = match through {
-            None => format!("`{op}` takes {takes}, and {what}"),
-            Some(name) => format!("`{name}` hands this to `{op}`, which takes {takes}, and {what}"),
-        };
-        Diagnostic { file, ..Diagnostic::new("type", message, span) }
-    }));
+    if tables.left_to_the_calls(decl, at) {
+        return;
+    }
+    let message = format!("`{op}` takes {}, and {what}", operands_said(op));
+    diags.push(Diagnostic::new("type", message, at.span()));
 }
 
-/// An argument of a kind a builtin never takes (#2631). A std function that
-/// only renames the builtin is spoken of as the builtin.
+/// What an operator takes, as a reader says it.
+fn operands_said(op: &str) -> &'static str {
+    match op {
+        "&" | "|" | "^" => "whole numbers",
+        _ if crate::owed::orders(op) => "two numbers or two strings",
+        _ => "numbers",
+    }
+}
+
+/// An argument of a kind a builtin never takes (#2631), or one that stops the
+/// run on every path through the function called (#2633).
 fn unfit_arguments(
     name: &str,
     at: Span,
@@ -692,36 +675,120 @@ fn unfit_arguments(
     decl: u32,
     diags: &mut Vec<Diagnostic>,
 ) {
+    let program = tables.outcomes.program;
+    let mut beside = None;
     for (pos, arg) in args.iter().enumerate() {
-        let arrival = crate::infer::Arrival::new(decl, name, at, pos, crate::infer::Outcome::Unfit);
-        if !tables.arrivals.contains(&arrival) {
+        let Some(kind) = tables.unfit(decl, name, at, pos) else { continue };
+        if tables.left_to_the_calls(decl, arg) {
             continue;
         }
-        let bare = tables.builtins.get(&(name, args.len())).copied().unwrap_or(name);
-        let bare = bare.strip_prefix("builtin_").unwrap_or(bare);
-        let takes = or_join(describe_demand(crate::infer::builtin_takes(bare, pos).unwrap_or(0)));
-        let what = kind_said(tables.outcomes.untaken[&arrival]);
-        let refused = tables.refused_operand(decl as usize, arg);
-        diags.extend(refused.into_iter().map(|(file, through, span)| {
-            let through =
-                through.filter(|by| crate::ast::split_qual(by).is_none_or(|q| q.1 != bare));
-            let message = match through {
-                None if bare == "concat" && what == "a string" => {
-                    "`list/concat` joins two lists, and \
-                    this is a string — two strings join by interpolation, `\"{a}{b}\"`, and a \
-                    list of them by `text/join`"
+        let what = kind_said(kind);
+        let by = match tables.groups.contains_key(&(name, args.len())) {
+            true => asks(program, (name, args.len(), pos), kind, &mut Vec::new()),
+            false => Some(Asks::Builtin(name, pos)),
+        };
+        let message = match by {
+            // an arm's own pattern, which `unlisted_at` speaks of
+            None => continue,
+            Some(Asks::Operator(op)) => {
+                let fits = crate::owed::operand(op) & kind != 0;
+                let what = match beside.replace(what.clone()).filter(|_| fits) {
+                    Some(first) => format!("these are {first} and {what}"),
+                    // the other of the pair comes after it, and is refused
+                    None if fits
+                        && (pos + 1..args.len())
+                            .any(|pos| tables.unfit(decl, name, at, pos).is_some()) =>
+                    {
+                        continue;
+                    }
+                    None if fits => {
+                        let text = kind & crate::infer::STR != 0;
+                        let other = if text { "a number" } else { "a string" };
+                        format!("this is {what} beside {other}")
+                    }
+                    None => format!("this is {what}"),
+                };
+                format!(
+                    "`{name}` hands this to `{op}`, which takes {}, and {what}",
+                    operands_said(op)
+                )
+            }
+            Some(Asks::Builtin(builtin, pos)) => {
+                let bare = builtin.strip_prefix("builtin_").unwrap_or(builtin);
+                let takes = crate::infer::builtin_takes(bare, pos).unwrap_or(0);
+                let takes = or_join(describe_demand(takes));
+                let named = crate::ast::split_qual(name).map_or(name, |q| q.1);
+                if bare == "concat" && named == bare && what == "a string" {
+                    "`list/concat` joins two lists, and this is a string — two strings join by \
+                     interpolation, `\"{a}{b}\"`, and a list of them by `text/join`"
                         .to_string()
-                }
-                None => format!("`{bare}` takes {takes} here, not {what}"),
-                Some(by) => {
+                } else if named == builtin || named == bare {
+                    format!("`{bare}` takes {takes} here, not {what}")
+                } else {
                     format!(
-                        "`{by}` hands this to `{bare}`, which takes {takes}, and this is {what}"
+                        "`{name}` hands this to `{bare}`, which takes {takes}, and this is {what}"
                     )
                 }
-            };
-            Diagnostic { file, ..Diagnostic::new("type", message, span) }
-        }));
+            }
+        };
+        diags.push(Diagnostic::new("type", message, arg.span()));
     }
+}
+
+/// What a function hands a parameter to that does not take it.
+enum Asks<'a> {
+    Operator(&'a str),
+    Builtin(&'a str, usize),
+}
+
+/// The first operator or builtin that a value of this kind stops the run in,
+/// once a call has handed it to `called`'s parameter. This is asked for the
+/// words of a refusal, so it reads the bodies again rather than keeping what
+/// the walk in `owed` met.
+fn asks<'a>(
+    program: &'a Program,
+    called: (&str, usize, usize),
+    kind: crate::infer::Set,
+    seen: &mut Vec<(u32, usize)>,
+) -> Option<Asks<'a>> {
+    let (name, arity, pos) = called;
+    for (i, d) in program.fns.iter().enumerate() {
+        let Some(Pattern::Var(held, _)) = d.params.get(pos) else { continue };
+        if d.name != name || d.params.len() != arity || seen.contains(&(i as u32, pos)) {
+            continue;
+        }
+        seen.push((i as u32, pos));
+        let is_held = |e: &Expr| matches!(e, Expr::Ident(n, ..) if n == held);
+        let mut stack: Vec<&'a Expr> = d.body.iter().rev().map(stmt_expr).collect();
+        while let Some(e) = stack.pop() {
+            match e {
+                Expr::Lambda { .. } => continue,
+                Expr::BinOp { op, lhs, rhs, .. } if is_held(lhs) || is_held(rhs) => {
+                    if crate::owed::operand(op) & kind == 0 || crate::owed::orders(op) {
+                        return Some(Asks::Operator(op));
+                    }
+                }
+                Expr::App { head, args, piped: false, .. } => {
+                    let at = args.iter().position(is_held);
+                    if let (Expr::Ident(to, ..), Some(at)) = (head.as_ref(), at) {
+                        let takes = crate::infer::builtin_takes(to, at);
+                        if takes.is_some_and(|takes| takes & kind == 0) {
+                            return Some(Asks::Builtin(to, at));
+                        }
+                        let further = asks(program, (to, args.len(), at), kind, seen);
+                        if further.is_some() {
+                            return further;
+                        }
+                    }
+                }
+                _ => {}
+            }
+            let mut children = Vec::new();
+            crate::for_each_child(e, |c| children.push(c));
+            stack.extend(children.into_iter().rev());
+        }
+    }
+    None
 }
 
 /// The kinds in a set, as a reader names them.
@@ -1039,7 +1106,6 @@ fn check_after_infer<'p>(
         arrivals: &inference.arrivals,
         outcomes,
         told: &inference.told,
-        builtins: aliases,
     };
     let values = TOP & !THUNK & !DESC;
     let boxed = |s: Set| s & DESC != 0 && s & values == 0;
@@ -1490,7 +1556,7 @@ fn check_after_infer<'p>(
         // the set behind it is filled on the first ask — so the closure has to
         // be rebuilt per declaration even though nothing else here is.
         let shadow = |n: &str| shadows(i, n);
-        let marks = (effect_diags.len(), box_diags.len(), none_diags.len());
+        let marks = (effect_diags.len(), box_diags.len(), none_diags.len(), unfit.len());
         for stmt in &decl.body {
             let e = match stmt {
                 Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
@@ -1523,10 +1589,11 @@ fn check_after_infer<'p>(
             }
         }
         handed.extend(handed_here.drain(..).map(|h| (h, i as u32)));
-        // All three are about this declaration's statements, and in a module
+        // All four are about this declaration's statements, and in a module
         // the program holds every file's, so each is placed in its file.
         place_in(&mut effect_diags[marks.0..], &decl.file);
         place_in(&mut box_diags[marks.1..], &decl.file);
+        place_in(&mut unfit[marks.3..], &decl.file);
         // The walk takes a statement's last piece first, and a reader fixes
         // a line from its start.
         none_diags[marks.2..].sort_by_key(|d| (d.span.line, d.span.col));

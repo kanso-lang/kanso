@@ -119254,3 +119254,90 @@ benchmark moves.
 The refusal of an outcome nobody handles (#2580) found it: senro's
 `migrations_of` is written this way, and the check asked for an arm that is
 there.
+
+## 2026-12-23 — an outcome of the program's own is handled, or it does not compile
+
+The last part of #2580. `os/read_file` answers a string or a
+`file_not_found`, and nothing asked what became of the second:
+`os/read_file "notes.txt" .> (t -> print (length (text/chars t)))` checked
+clean and stopped at run time saying "chars takes a string". Inference had one
+bit for every record, so a value that had been past a `file_not_found` arm
+still read as a string or a record, and a check on it would have refused the
+programs that do handle the file.
+
+A type some declaration answers beside another kind of value is an outcome,
+and each now has a bit of its own. An arm that names one, or a type above it,
+or a typeset it belongs to, takes that bit from the arms below, so what a
+handled outcome leaves behind is only the rest (#2575). Where one still
+arrives at an operator, at a builtin that takes no record, at a field it does
+not have, or at a function with no arm for it, the program is refused: "this
+can be a `os/file_not_found` and `text/chars` has no arm for it".
+
+A bare name takes an outcome, unlike a `none` or a `divide_by_zero`, because
+storing a record or handing it on is ordinary. What the body does with the
+name decides. `fn shout t` over `"{t}!"` is left alone, and over `length t` it
+is refused, at the call that handed it the outcome. A parameter joins the
+values of every caller, so the outcome is held against each call and never
+carried into the body, where one caller's missing file would be read as
+everybody's.
+
+A value nothing is known about is not asked: what comes out of a list or a map,
+a function's argument with no caller in sight, a field two unrelated types
+share. There is room for 103 outcomes. The largest program here has 47 among
+its 675 types, and one past the last bit is read as a plain record, which
+refuses less.
+
+A lazy sequence held by a name is caught by the same question. It had been
+refused only where the call was written out, and `length seq` two lines later
+stopped at run time. The message says what it said there, that a lazy sequence
+becomes a list with `list/to_list`.
+
+**What it found.** senro's page of assets answered a request for a file that
+was not there with a run-time error where it now answers 404. senro's
+generator stopped the same way when the directory it copies from had no such
+file, and says which file is missing (senro#206). `std/regexp` had a parsed
+class reach a step that knew only compiled ones, and a pattern's flags shared
+a type with its parse. Four scripts, a benchmark's build test and one fixture
+read a file with no thought for its absence.
+
+A program that declares a function under the name of one of std/list's types,
+such as `bounded`, had the type read in place of its function. Asking about
+types by name showed it, and the function is what the name means now.
+
+`errors/a_missing_file_nobody_takes`,
+`errors/an_outcome_of_the_programs_own_nobody_takes`,
+`errors/a_lazy_sequence_held_by_name` and `micro/an_outcome_an_arm_takes` pin
+what is refused and what is not. The ratchet's
+`an_outcome_reaches_past_its_arm` forgets what an arm took, and the last of
+those goes red.
+
+**Rows.** Following what each body does with a name costs the front end about
+5% on small programs and more on large ones: `compile_instructions` rises by
+1,268,009 to 24,510,551, `entry_instructions` by 8,464,322 to 129,440,426,
+`library_instructions` by 4,364,592 to 69,013,970, `emit_instructions` by
+63,495 to 5,727,711 and `browser_compile_instructions` by 11,325,186 to
+428,348,656. A set of what a value may be is 16 bytes where it was 8, and
+`compile_peak_bytes` rises to 584,158. `compile_allocs` lands on
+13,959, `browser_compile_peak_bytes` on 1,001,184, `front_end_visits` on
+6,913 and `module_visits` on 5,179.
+
+A string that has passed a `file_not_found` arm is known to be a string where
+a function has one arm to give it, and more is freed and shared for it. The
+run program frees one more block it had handed up (`run_ten_blocks` 1) and
+copies a little more to do so: `run_evac_allocs` 2,815, `run_evac_bytes`
+4,631,776, `run_survive_slots` 4,807, `run_allocs` 2,573,635 and
+`run_alloc_bytes` 269,478,819. Its instructions rise by 343,146 to
+1,059,022,495 (`work_runbench`), and by 119,587 to 3,050,277,157 at the dev
+tier. `interp_instructions` rises by 446,296 to 741,787,315. The regular
+expressions' new arms are the emitted rows: `emitted_other_defines` 2,423,
+`emitted_other_calls` 22,396, `emitted_other_branches` 19,919,
+`emitted_other_lines` 186,701 and `text` 6,055,342.
+
+The book's second `wordfreq` shows both sides of that. On its 12.7 KB text the
+allocations go from 3,307 to 8,511, because the words are copied out of what
+`words` built so that it can be freed, and the run costs 15% more
+instructions. On 1.27 MB the peak falls from 244 MB to 154 MB.
+
+#2573 and the rest of #2570 were the other rulings open. This came first
+because #2570 takes the failure channel away, and the check is what takes over
+from it.

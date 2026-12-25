@@ -28,6 +28,7 @@ pub mod linear;
 pub mod lsp;
 pub mod name;
 pub mod outcomes;
+pub mod owed;
 pub mod parser;
 pub mod read_at;
 pub mod repl;

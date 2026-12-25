@@ -1,0 +1,25 @@
+import "std/list"
+import "std/text"
+
+# A call is refused when every path through the function stops on what it is
+# handed. `held` splits its second value only beside a string, `shown` adds to
+# one only when it is asked to, and `spelled` makes its own text first, so the
+# calls here run (#2633).
+fn held at:string x
+  text/split at x
+
+fn held at x
+  at == x
+
+fn contains x
+  (v -> held v x)
+
+fn shown n more?
+  if more? (n + 1) n
+
+fn spelled x
+  x = "{x}!"
+  text/split x ","
+
+pub play = print "{list/to_list (list/map [8 9] (contains 8))}"
+  .> (_ -> print "{shown "a" false} {spelled 3}")

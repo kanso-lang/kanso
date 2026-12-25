@@ -571,12 +571,8 @@ fn survey(
 
 /// Runs a root compile with the shipped library read only as far as the
 /// program reaches, and runs it again whole if that fails. The second run is
-/// what reports, so every diagnostic is the one the whole library gives.
-///
-/// The whole library can accept what the pruned one refused for one reason
-/// alone: a library function takes a string from the program and a number from
-/// a caller the program never reaches. The caller nobody runs says nothing
-/// about the program's call, so the refusal stands. Anything else is a name
+/// what reports, so every diagnostic is the one the whole library gives; a
+/// program the whole library accepts and the pruned one refused is a name
 /// this reach missed, which a debug build refuses to hide.
 fn reaching<T>(
     texts: Vec<(String, std::path::PathBuf)>,
@@ -604,19 +600,12 @@ fn reaching<T>(
         Ok(program) => Ok(program),
         Err(refused) => {
             let whole = compile();
-            let about_values = refused
-                .lines()
-                .filter(|line| line.starts_with("error["))
-                .all(|line| line.starts_with("error[type]") && line.contains(" hands this to "));
             debug_assert!(
-                whole.is_err() || about_values,
+                whole.is_err(),
                 "the shipped library read only as far as the program reaches refused \
                  what the whole library accepts:\n{refused}"
             );
-            match whole {
-                Ok(_) if about_values => Err(refused),
-                whole => whole,
-            }
+            whole
         }
     };
     REACH.with(|r| *r.borrow_mut() = outer);

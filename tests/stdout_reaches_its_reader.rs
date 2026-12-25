@@ -48,7 +48,7 @@ fn a_runtime_error_follows_what_was_printed_before_it() {
 
 print "before"
   .> (_ -> os/args)
-  .> (a -> print "{put { 1:"a" } (2.5 + length a) "b"}")
+  .> (a -> print "{put { 1:"a" } [2.5 (length a)][1] "b"}")
 "#,
     );
     let output = Command::new("sh")
