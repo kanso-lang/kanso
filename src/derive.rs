@@ -371,7 +371,7 @@ fn calls_from(e: &Expr, module: &str, caller: &str, calls: &mut Vec<Value>) {
             let fields = vec![
                 text(module),
                 text(caller),
-                text(callee.as_str()),
+                text(&crate::ast::spoken(callee.as_str())),
                 list(args.iter().map(named).collect()),
                 list(args.iter().map(written).collect()),
                 Value::Int((span.line as i64).into()),

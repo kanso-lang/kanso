@@ -1,0 +1,5 @@
+import theirs { made:wrapped } "../b/sub"
+
+pub theirs
+
+pub wrapped

@@ -1,0 +1,6 @@
+import "./conventions"
+import "./text"
+
+derive conventions/listed
+
+print "{text_holds}: {text/shout 1} {text/again 2}"

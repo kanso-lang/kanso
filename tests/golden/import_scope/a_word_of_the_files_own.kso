@@ -1,0 +1,3 @@
+import b "./a_folders_name/b/sub"
+
+print b/nope

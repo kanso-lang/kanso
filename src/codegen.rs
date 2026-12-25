@@ -2690,11 +2690,15 @@ impl<'a> Backend<'a> {
             }
             let id = self.type_ids[ty.name.as_str()] as usize;
             let (name, _len) = self.intern(&format!("{}\0", ty.name));
-            shown[id] = match root.is_empty() || crate::ast::has_slash(&ty.name) {
+            let spoken = match root.is_empty() || crate::ast::has_slash(&ty.name) {
+                true => crate::ast::spoken(&ty.name).into_owned(),
+                false => format!("{root}/{}", ty.name),
+            };
+            shown[id] = match spoken == ty.name {
                 true => name.clone(),
                 false => {
                     differs = true;
-                    self.intern(&format!("{root}/{}\0", ty.name)).0
+                    self.intern(&format!("{spoken}\0")).0
                 }
             };
             names[id] = name;

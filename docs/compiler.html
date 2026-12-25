@@ -4710,6 +4710,12 @@ welfare                      77.37         82.09</code></pre>
 
 <p>A module&#39;s own name also wins over a type its import brings. A library that declared a type with no fields called <code>signed_in</code> used to break any importer with a function of that name, and the interpreter made the same mistake in a play file after the checker had been mended.</p>
 
+<h2 id="where-it-lives"><span class="sec-num">319</span>a module is where it lives</h2>
+
+<p>The loader used to know a module by the word its importer wrote. When two files each imported a folder called <code>sub</code>, their functions went into one group, and importing one of them could change what a call into the other answered. The opposite happened with an alias: a folder imported as <code>b</code> in one file and <code>box</code> in another was loaded as two modules, and an arm for the one's type took none of the other's values. Both engines did this and agreed.</p>
+
+<p>A module&#39;s name now goes with its place on disk. The first folder called <code>sub</code> is <code>sub</code>, and the second is <code>sub~2~</code>, a spelling no program can write and no reader is shown. After a file&#39;s imports load, its own words are read as those names, and a refusal about that file is put back into its words. The library&#39;s names are kept for the library, because the compiler writes calls to <code>list/fold</code> itself. A file imported whole is named the same way, which replaced a rule that had handled two folders with an <code>index.html</code> each.</p>
+
 <h2 id="coda"><span class="sec-num">coda</span>the mushroom test</h2>
 
 <p>every proposal on this page passed the same two filters before it earned a section. the first is the house rule you've met everywhere else on this site: polymorphism over conditionals—if the design answer is "the user writes an if," the design is wrong, because dispatch makes the arms checkable and the conditional unwritable. the second is the mushroom test. a mushroom looks like a new organism; dig, and it's the fruiting body of a mycelium that was already there. that's the question every ruling faces: does this add a concept, or reveal that an existing one already covers it? zero-field types looked like a feature and turned out to be record types with nothing left to remove. enums looked like a feature and turned out to be typesets of markers. the integer tiers looked like machinery and turned out to be one case of speculation under purity. proposals that add a concept wait; proposals that reveal one land.</p>

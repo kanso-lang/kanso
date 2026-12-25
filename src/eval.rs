@@ -529,7 +529,7 @@ pub fn shown_type(ty: &str) -> String {
         let (root, own) = &*r.borrow();
         match !root.is_empty() && own.contains(ty) {
             true => format!("{root}/{ty}"),
-            false => ty.to_string(),
+            false => crate::ast::spoken(ty).into_owned(),
         }
     })
 }

@@ -442,11 +442,20 @@ pub fn bare_space(qual: &str, name: &str) -> String {
     joined
 }
 
+/// Whether a group is a module's bare overload space, or one that travels to
+/// its importer.
+pub fn in_bare_space(name: &str) -> bool {
+    bare_name(name).starts_with(BARE_MARK)
+}
+
 /// A name as a reader may see it: the bare-space mark comes off, so a
 /// sentence about `dep/~join` says `dep/join`, which is what the author
 /// wrote at the call site the sentence points at. A traveling group, `~area`
 /// or a module's `~geo~area`, is spoken as the `area` its calls wrote.
 pub fn spoken(text: &str) -> std::borrow::Cow<'_, str> {
+    if let Some(named) = without_numbers(text) {
+        return std::borrow::Cow::Owned(spoken(&named).into_owned());
+    }
     // a `merge` runs as a group the compiler made for the fields it names, and
     // a value none of its arms takes is a miss of the `merge` the author wrote
     if split_qual(text).map_or(text, |(_, bare)| bare).starts_with("Merge_") {
@@ -469,6 +478,42 @@ pub fn spoken(text: &str) -> std::borrow::Cow<'_, str> {
         true => std::borrow::Cow::Owned(text.replace(&format!("/{BARE_MARK}"), "/")),
         false => std::borrow::Cow::Borrowed(text),
     }
+}
+
+/// What the `n`th module of one name is called inside the compiler: `sub` is
+/// the first, and `sub~2~` the second. Two folders may share a name, and a
+/// reader is shown the name.
+pub fn numbered(name: &str, n: u32) -> String {
+    match n {
+        1 => name.to_string(),
+        _ => format!("{name}{BARE_MARK}{n}{BARE_MARK}"),
+    }
+}
+
+/// `text` with the numbers `numbered` writes taken off, or `None` where it
+/// has none.
+fn without_numbers(text: &str) -> Option<String> {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find(BARE_MARK) {
+        let after = &rest[at + 1..];
+        let digits = after.bytes().take_while(u8::is_ascii_digit).count();
+        match digits > 0 && after[digits..].starts_with(BARE_MARK) {
+            true => {
+                out.push_str(&rest[..at]);
+                rest = &after[digits + 1..];
+            }
+            false => {
+                out.push_str(&rest[..=at]);
+                rest = after;
+            }
+        }
+    }
+    if out.len() + rest.len() == text.len() {
+        return None;
+    }
+    out.push_str(rest);
+    Some(out)
 }
 
 /// The field a getter reads, for diagnostics: a dispatch failure on `Get_name`
@@ -648,20 +693,33 @@ pub struct Import {
     pub alias: Option<String>,
     /// `import { theirs:yours } "path"` — bare renames on the way in.
     pub renames: Vec<(String, String)>,
+    /// What the loader calls the module, once it has loaded it, where that
+    /// is another word than this file's. A module has one name in a program
+    /// however many files import it and whatever each calls it.
+    pub known: Option<String>,
 }
 
 impl Import {
-    /// The word the import's names are written after: its alias, or the last
-    /// segment of its path. `import "std/json"` qualifies as `json/...`, and an
-    /// imported file as its name without the extension.
-    pub fn qual(&self) -> &str {
-        match (&self.alias, bare_name(&self.path)) {
-            (Some(alias), _) => alias,
-            (None, last) => match file_named(&self.path) {
-                Some(_) => last.rsplit_once('.').map_or(last, |(stem, _)| stem),
-                None => last,
-            },
+    /// The word this file writes the import's names after: its alias, or the
+    /// name the path gives.
+    pub fn word(&self) -> &str {
+        self.alias.as_deref().unwrap_or_else(|| self.path_name())
+    }
+
+    /// The last segment of the path. `import "std/json"` qualifies as
+    /// `json/...`, and an imported file as its name without the extension.
+    pub fn path_name(&self) -> &str {
+        let last = bare_name(&self.path);
+        match file_named(&self.path) {
+            Some(_) => last.rsplit_once('.').map_or(last, |(stem, _)| stem),
+            None => last,
         }
+    }
+
+    /// The word the module's names carry in the program: what the loader
+    /// calls it once it is loaded, and this file's word until then.
+    pub fn qual(&self) -> &str {
+        self.known.as_deref().unwrap_or_else(|| self.word())
     }
 }
 

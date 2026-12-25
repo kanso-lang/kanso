@@ -1,0 +1,5 @@
+import ours "../json"
+import "std/json"
+
+pub fn asked n
+  "{json/encode [n]} {ours/encode [n]}"

@@ -1,8 +1,11 @@
 #!/bin/sh
-# A file's names stop belonging to the module that imports it, so two folders
-# with an index.html each hand the program one `index/text` (#2624).
+# Two modules with an `index.html` each are given one name for the two (#2624),
+# as two folders of one name were (#2636).
 set -e
-f=src/lib.rs
-grep -qF '    own_files_names(dep, qual, &mut owned);' src/lib.rs
-sed -i 's/^    own_files_names(dep, qual, &mut owned);$/    let _ = own_files_names;/' "$f"
-[ "$(grep -cF 'let _ = own_files_names;' "$f")" -eq 1 ]
+line='            *n += 1;'
+[ "$(grep -cxF "$line" src/lib/imports.rs)" -eq 1 ] || {
+  echo "where modules of one name are counted moved; this mutation needs rewriting" >&2
+  exit 1
+}
+sed -i 's/^            \*n += 1;$/            *n = 1;/' src/lib/imports.rs
+if grep -qxF "$line" src/lib/imports.rs; then exit 1; fi

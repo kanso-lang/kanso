@@ -20,41 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — an index asks what it was handed
-
-`menu[k][1]` compiled where `menu[k]` may be `none`, and stopped when it ran:
-`indexing takes a list or string with a 1-based position, or a map with a
-key`. A field read of the same value has been refused since 2026-12-22, and so
-has an operator. An index was the read left out, found while moving senro to a
-`json/decode` that answers `json/parse_failure`: `(json/decode raw)["user"]`
-would have gone on compiling with a record where the map should be.
-
-The rule is Clay's of 2026-12-22, that a value with nothing to receive it is a
-compile error, so nothing new was decided. Inference notes a `none`, a
-`divide_by_zero` or a named outcome that reaches the base of an index as it
-notes one that reaches a field read, and a parameter a body indexes is asked
-of whoever handed it the value (`outcomes::Refusals`). The index itself is not
-asked, because a map may hold any value for a key. A lazy sequence is an
-outcome too, so `(list/map xs f)[1]` is told about `list/to_list` when it is
-compiled, where it was told when it ran.
-
-`errors/an_outcome_has_nothing_to_index` holds the four refusals and the four
-reads that are settled, `errors/a_lazy_sequence_has_no_index` the sequence,
-and `an_index_takes_any_outcome` joins the ratchet, watched red.
-
-Read over everything in reach it refused fourteen lines of three scripts,
-eleven of senro's (senro#209) and five fixtures, and nothing in `lib/`, kq,
-vse or kanso-json. One of senro's was live: a stylesheet map that is not JSON
-ended the request with a run-time error. The diff port in
-`entryfile/a_view_left_in_a_carry_buffer` had one too, for a file with no
-lines.
-
-**Rows.** The question costs `library_instructions` 33,491, to 69,056,399, and
-`entry_instructions` 58,756, to 129,515,409. `emit_instructions` lands on
-5,775,621, which is 282 more. Two rows fall: `compile_instructions` by 2,613,
-to 24,510,286, and the browser's compile by 179,652, to 429,412,783. Neither
-fall was traced to a cause.
-
 ## 2026-12-23 — json/decode says what was wrong
 
 `json/decode!` is gone, as #2570 asks. `json/decode` answered `none` for text
@@ -1678,3 +1643,59 @@ program calls `merge` in the library, the scripts, the benchmarks, the
 examples, kq, senro or shirabe, so nothing would run faster. The memory does
 not grow: each lap gives its record back. A program that merges in a loop is
 the reason to look again.
+
+## 2026-12-25 — a module is known by where it lives
+
+Two folders called `sub`, each imported by another module, were one module
+(#2636). `qualify` spelled a dependency's names after the word its importer
+wrote, so both groups were `sub/made`. Where the arms overlapped the program
+was refused, with neither module at fault and, between two packages, nobody
+able to rename. Where they did not overlap it compiled: `two/asked 1` answered
+`anything, says b` alone and `one, says a` once the program imported `one` as
+well, on both engines. A folder called `json` beside `std/json` met the same
+way.
+
+An alias split what a name had joined. `import b "../box"` in one file and
+`import "../box"` in another loaded `b/box` and `box/box`, two types for one
+declaration, and `taker/took (maker/made 4)` answered "something else".
+
+- **The loader names each module once per program**, by the folder or file it
+  resolves to (`Places` in src/lib/imports.rs). The first of a name keeps it,
+  and later ones are numbered with the mark no source can write, `sub~2~`.
+  `ast::spoken` takes the number off, so a printed record, a refusal and a
+  trace all say `sub`.
+- **A shipped module's name is its own** whether or not the program imports
+  it. Fusion, interpolation and the interpreter find `list/`, `text/` and
+  `render/` by name, and a program's own folder called `list` was read as the
+  library's.
+- **Each file's words are read once its imports are loaded**
+  (`speak_as_loaded`), so every pass after that compares one name for one
+  module. Complaints about the file are put back in its words
+  (`in_the_files_words`): `import b "../box"` and `b/nope` is refused as
+  `b/nope`.
+- **One word for two modules in one file is refused**, with an alias to write.
+  Two files of one module may each use the word for their own import.
+- **A derivation is shown the app in the entry's words.** It writes kanso from
+  the names it is handed, and `text~2~/shout` is not kanso. An app's `text`
+  folder can be described and derived into beside `std/text`, which was
+  refused before as reading the app around the description.
+- **Each file of a module keeps the names it gave an import.** Two files that
+  import one folder, one of them renaming a function, had the first file's
+  import stand for both, and the other's words were unknown.
+- **An imported file is named the same way**, so `own_files_names`, which
+  renamed two folders' `index.html` apart (#2624), is gone.
+
+Seven mutations were each seen red, `two_files_of_one_name_meet` among them,
+rewritten for its new home.
+
+**`strlen` joins the preloaded functions.** #2632's entry row read 143,041,382
+in one run and 143,041,389 in the next, from the same source. The profiles
+differ in one function under `main`: glibc's `strlen` costs an eight-byte name
+20 instructions in the middle of a page and 29 where it ends one, and 22 where
+it starts near the end, so a name crossing over costs seven more. The entry
+corpus derives, so its directory is listed, and the disk's own order puts one
+name or another there. The first guess, that the stack had moved, was wrong:
+the strings on it cost the same at every offset tried. The counted runs load a
+`strlen` that takes a byte a step, and `address_blind.sh` refuses to start
+unless a name costs the same at both places. It refused with the function left
+out.

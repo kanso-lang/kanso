@@ -119417,3 +119417,38 @@ work in the compiler: compile_instructions 24,512,899, entry_instructions
 codegen_instructions_dev 85,878,599, codegen_instructions_release 319,745,858,
 browser_compile_instructions 429,592,435, browser_run_instructions
 100,407,690 and interp_allocs 1,067,155.
+
+## 2026-12-23 — an index asks what it was handed
+
+`menu[k][1]` compiled where `menu[k]` may be `none`, and stopped when it ran:
+`indexing takes a list or string with a 1-based position, or a map with a
+key`. A field read of the same value has been refused since 2026-12-22, and so
+has an operator. An index was the read left out, found while moving senro to a
+`json/decode` that answers `json/parse_failure`: `(json/decode raw)["user"]`
+would have gone on compiling with a record where the map should be.
+
+The rule is Clay's of 2026-12-22, that a value with nothing to receive it is a
+compile error, so nothing new was decided. Inference notes a `none`, a
+`divide_by_zero` or a named outcome that reaches the base of an index as it
+notes one that reaches a field read, and a parameter a body indexes is asked
+of whoever handed it the value (`outcomes::Refusals`). The index itself is not
+asked, because a map may hold any value for a key. A lazy sequence is an
+outcome too, so `(list/map xs f)[1]` is told about `list/to_list` when it is
+compiled, where it was told when it ran.
+
+`errors/an_outcome_has_nothing_to_index` holds the four refusals and the four
+reads that are settled, `errors/a_lazy_sequence_has_no_index` the sequence,
+and `an_index_takes_any_outcome` joins the ratchet, watched red.
+
+Read over everything in reach it refused fourteen lines of three scripts,
+eleven of senro's (senro#209) and five fixtures, and nothing in `lib/`, kq,
+vse or kanso-json. One of senro's was live: a stylesheet map that is not JSON
+ended the request with a run-time error. The diff port in
+`entryfile/a_view_left_in_a_carry_buffer` had one too, for a file with no
+lines.
+
+**Rows.** The question costs `library_instructions` 33,491, to 69,056,399, and
+`entry_instructions` 58,756, to 129,515,409. `emit_instructions` lands on
+5,775,621, which is 282 more. Two rows fall: `compile_instructions` by 2,613,
+to 24,510,286, and the browser's compile by 179,652, to 429,412,783. Neither
+fall was traced to a cause.

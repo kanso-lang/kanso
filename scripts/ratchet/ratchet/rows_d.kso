@@ -962,15 +962,74 @@ play_name_misread = row
   (breaking "an_import_answers_for_a_play_files_function")
   no_setup
 
+module_by_word = row
+  "a module known by the word its importer wrote"
+  true
+  "cargo test --release --test a_module_is_where_it_lives two_folders"
+  "specs (unit, golden, differential)"
+  (breaking "a_module_known_by_its_importers_word")
+  no_setup
+
+library_name_taken = row
+  "a folder given a shipped module's name"
+  true
+  "cargo test --release --test a_module_is_where_it_lives two_folders"
+  "specs (unit, golden, differential)"
+  (breaking "a_library_name_given_away")
+  no_setup
+
+numbered_for_derive = row
+  "a derivation shown the number of a module"
+  true
+  "cargo test --release --test derivations"
+  "specs (unit, golden, differential)"
+  (breaking "a_derivation_shown_the_loaders_names")
+  no_setup
+
+loaders_words = row
+  "a refusal in the loader's words for a module"
+  true
+  "cargo test --release --test a_module_is_where_it_lives a_refusal"
+  "specs (unit, golden, differential)"
+  (breaking "a_refusal_in_the_loaders_words")
+  no_setup
+
+one_word_for_two = row
+  "two modules one file calls by one word"
+  true
+  "cargo test --release --test a_module_is_where_it_lives one_file"
+  "specs (unit, golden, differential)"
+  (breaking "one_word_for_two_modules")
+  no_setup
+
+renames_for_all = row
+  "one file's renames read for every file of its module"
+  true
+  "cargo test --release --test a_module_is_where_it_lives each_file"
+  "specs (unit, golden, differential)"
+  (breaking "one_files_renames_stand_for_all")
+  no_setup
+
 of_operands = [operand_unchecked argument_unchecked]
 
 of_calls = [bad_call_hidden path_not_taken arm_not_reached]
 
 own_names = [module_name_taken play_name_taken play_name_misread]
 
+of_modules = [
+  module_by_word
+  library_name_taken
+  numbered_for_derive
+  loaders_words
+  one_word_for_two
+  renames_for_all
+]
+
+of_names = list/concat own_names of_modules
+
 operands = list/concat of_operands of_calls
 
-held_names = list/concat operands own_names
+held_names = list/concat operands of_names
 
 rows_dq15 = list/concat rows_dq14 held_names
 

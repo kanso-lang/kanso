@@ -1,0 +1,14 @@
+import "./both"
+import "./maker"
+import "./one"
+import "./plain"
+import "./surface"
+import "./taker"
+import "./two"
+
+print (one/asked 1)
+print (two/asked 1)
+print (both/asked 2)
+print (plain/asked 3)
+print (taker/took (maker/made 4))
+print "{surface/wrapped 5} {surface/kind 5}"

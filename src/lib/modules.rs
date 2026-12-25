@@ -42,14 +42,19 @@ pub const SHIPPED_MODULES: [&str; 23] = [
 /// fixed when the binary is built; this is where that answer is checked.
 pub fn check_shipped(path: &str) -> Result<(), String> {
     let outer = CHECK_SHIPPED.with(|c| c.replace(true));
-    let import = ast::Import {
+    let mut import = ast::Import {
         path: path.to_string(),
         span: diag::Span::at(0, 0),
         alias: None,
         renames: Vec::new(),
+        known: None,
     };
     let mut visited = crate::hash::Set::default();
-    let loaded = load_dependencies(std::path::Path::new("."), &[import], &mut visited);
+    let loaded = load_dependencies(
+        std::path::Path::new("."),
+        std::slice::from_mut(&mut import),
+        &mut visited,
+    );
     CHECK_SHIPPED.with(|c| c.set(outer));
     loaded.map(|_| ())
 }
@@ -128,7 +133,7 @@ thread_local! {
 /// whether it set any name aside.
 fn load_to_describe(
     base: &std::path::Path,
-    imports: &[ast::Import],
+    imports: &mut [ast::Import],
 ) -> (Result<Loaded, String>, bool) {
     DESCRIBING.with(|d| d.set(true));
     DEFERRED.with(|d| d.set(false));
@@ -732,7 +737,7 @@ fn hako_import(dir: &std::path::Path) -> Option<String> {
 /// defined, each joined to the module it was defined in as one more file.
 fn load_with_definitions(
     base: &std::path::Path,
-    imports: &[ast::Import],
+    imports: &mut [ast::Import],
     definitions: &[(String, String, String)],
 ) -> Result<Loaded, String> {
     // Per module, in the order its first definition arrives: the imports its
@@ -1367,7 +1372,9 @@ fn compile_module_loaded(
     let mut import_list: Vec<ast::Import> = Vec::new();
     for (_, _, program) in &parsed {
         for import in &program.imports {
-            if !import_list.iter().any(|i| i.path == import.path) {
+            // A rename is one file's, so an import with others is another.
+            let same = |i: &ast::Import| i.path == import.path && i.renames == import.renames;
+            if !import_list.iter().any(same) {
                 import_list.push(import.clone());
             }
         }
@@ -1402,7 +1409,10 @@ fn compile_module_loaded(
         false => dir,
     };
     let (mut dep_program, exports, surfaced) =
-        phase::watched("load_dependencies", || load_dependencies(base, &import_list, visited))?;
+        phase::watched("load_dependencies", || load_dependencies(base, &mut import_list, visited))?;
+    for (file, source, program) in &mut parsed {
+        speak_as_loaded(program, &import_list, file, source)?;
+    }
     // A module's surface is its own. Dependency pubs demote at this
     // boundary — importers of this module see none of them — and only an
     // explicit re-export puts an imported name back on the surface, as a
@@ -1616,6 +1626,7 @@ fn compile_module_loaded(
             }
         }
         set_aside(&mut diags);
+        in_the_files_words(&mut diags, &program.imports, file);
         diags.sort_by_key(|d| (d.span.line, d.span.col));
         if !diags.is_empty() {
             return Err(diag::render(&diags, file, source));
@@ -1628,6 +1639,7 @@ fn compile_module_loaded(
         }
         foreign_destructures(program, &mut diags);
         if !diags.is_empty() {
+            in_the_files_words(&mut diags, &program.imports, file);
             diags.sort_by_key(|d| (d.span.line, d.span.col));
             return Err(diag::render(&diags, file, source));
         }
@@ -1821,6 +1833,17 @@ fn hidden_from<'a>(
     let qual_of = |i: &ast::Import| i.qual().to_string();
     let mine: crate::hash::Set<String> = program.imports.iter().map(qual_of).collect();
     let mut hidden = crate::hash::Map::default();
+    // A name this file renamed is spelled the new way here, whatever a file
+    // beside it that imports the same module says.
+    for import in &program.imports {
+        for (theirs, _) in &import.renames {
+            if let Some((name, _)) = surfaced.get_key_value(theirs) {
+                if !declared_here.contains(name.as_str()) && surfaced[name].len() == 1 {
+                    hidden.insert(name.as_str(), import.word().to_string());
+                }
+            }
+        }
+    }
     for (name, by) in surfaced {
         if declared_here.contains(name.as_str())
             || by.keys().any(|q| q == "render" || mine.contains(q))

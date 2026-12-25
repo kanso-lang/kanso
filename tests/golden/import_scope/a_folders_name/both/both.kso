@@ -1,0 +1,16 @@
+import a_sub "../a/sub"
+import "../b/sub"
+
+type any_box a_sub/box sub/box
+
+fn held b:any_box
+  "a box of {b}"
+
+fn boxes all:[]a_sub/box
+  "{all}"
+
+pub fn asked n
+  ours = sub/made n
+  theirs = a_sub/made n
+  told = [(sub/mine? ours) (sub/mine? theirs)]
+  "{told} {held ours} {boxes [theirs]}"

@@ -180,27 +180,30 @@ fn compile_parsed_entry(
             span: diag::Span::at(0, 0),
             alias: None,
             renames: Vec::new(),
+            known: None,
         });
     }
     let (loaded, deferred) = match program.derives.is_empty() {
-        true => (load_dependencies(&base, &import_list, &mut crate::hash::Set::default()), false),
-        false => load_to_describe(&base, &import_list),
+        true => {
+            (load_dependencies(&base, &mut import_list, &mut crate::hash::Set::default()), false)
+        }
+        false => load_to_describe(&base, &mut import_list),
     };
     let (mut dep_program, mut exports, mut surfaced) = loaded?;
     // Before anything reads the entry's names: what a derivation declares
     // mentions the modules it describes, and those imports are in use.
     if !program.derives.is_empty() {
         let root = root_name(std::path::Path::new(file));
-        let made = phase::watched("derive", || {
-            derive::derive(&program, &root, &base, &dep_program, &exports)
-        })
-        .map_err(|d| render_merged(&d, file, source))?;
+        let theirs = in_the_entrys_words(&dep_program, &exports, &import_list);
+        let (shown, open) = theirs.as_ref().map_or((&dep_program, &exports), |(d, e)| (d, e));
+        let made = phase::watched("derive", || derive::derive(&program, &root, &base, shown, open))
+            .map_err(|d| render_merged(&d, file, source))?;
         // An arm a derivation defined belongs to a module the entry imports,
         // and that module compiles it as one of its own files. A name the
         // first load set aside is refused here if nothing defined it.
         if !made.definitions.is_empty() || deferred {
             (dep_program, exports, surfaced) =
-                load_with_definitions(&base, &import_list, &made.definitions)?;
+                load_with_definitions(&base, &mut import_list, &made.definitions)?;
         }
         let stamp: std::sync::Arc<str> = std::sync::Arc::from(file);
         program.fns.extend(made.constants.into_iter().map(|mut d| {
@@ -215,6 +218,7 @@ fn compile_parsed_entry(
             synthesize_getters(&mut program);
         }
     }
+    speak_as_loaded(&mut program, &import_list, file, source)?;
     let mut quals = crate::hash::Set::default();
     used_quals(&program, &mut quals);
     if !program.derives.is_empty() {
@@ -257,7 +261,7 @@ fn compile_parsed_entry(
     let counts = inline::group_sizes(&merged);
     let builtins = inline::aliases_from(&merged, &counts);
     let wrappers = inline::wrapper_table(&builtins, &counts);
-    let merged_diags =
+    let mut merged_diags =
         check::check_merged_after_aliases_with(&merged, true, true, &rewritten, builtins);
     inline::apply_wrappers(&mut merged, &wrappers);
     match merged_diags.is_empty() {
@@ -287,7 +291,10 @@ fn compile_parsed_entry(
             merged.root = root_name(std::path::Path::new(file));
             Ok(merged)
         }
-        false => Err(render_merged(&merged_diags, file, source)),
+        false => {
+            in_the_files_words(&mut merged_diags, &program.imports, file);
+            Err(render_merged(&merged_diags, file, source))
+        }
     }
 }
 
@@ -398,8 +405,9 @@ fn compile_one(file: &str, source: &str, drop_unused: bool) -> Result<ast::Progr
     ambient_imports(&mut import_list);
     let mut visited = crate::hash::Set::default();
     let (mut dep_program, exports, surfaced) = phase::watched("load_dependencies", || {
-        load_dependencies(&base, &import_list, &mut visited)
+        load_dependencies(&base, &mut import_list, &mut visited)
     })?;
+    speak_as_loaded(&mut program, &import_list, file, source)?;
     check_reexports(&program, &mut dep_program, &import_list, file, source)?;
     let mut quals = crate::hash::Set::default();
     used_quals(&program, &mut quals);
@@ -427,8 +435,9 @@ fn compile_one(file: &str, source: &str, drop_unused: bool) -> Result<ast::Progr
     // quotes `m/one` where the source says `one` -- the spelling kanso#1120
     // settled. `Rewrites` is how the check gets told.
     let rewritten = canonicalize_bare_aliases(&mut program);
-    let merged_diags = check::check_merged_after_aliases(&program, false, true, &rewritten);
+    let mut merged_diags = check::check_merged_after_aliases(&program, false, true, &rewritten);
     if !merged_diags.is_empty() {
+        in_the_files_words(&mut merged_diags, &program.imports, file);
         return Err(render_merged(&merged_diags, file, source));
     }
     canonicalize_types(&mut program);
@@ -567,6 +576,7 @@ fn module_beside(file: &str) -> Option<ast::Import> {
         span: diag::Span::at(0, 0),
         alias: None,
         renames: Vec::new(),
+        known: None,
     })
 }
 
@@ -631,7 +641,7 @@ fn compile_library_beside(
     // What the file wrote itself is what can read as an import left unused.
     // The entry beside a test file lends it the rest: each import the test
     // did not write, under the name the entry gave it.
-    let written = around.map(|_| program.imports.clone());
+    let written = around.map(|_| program.imports.len());
     let lent = around.iter().flat_map(|entry| &entry.program.imports);
     for import in lent {
         if !program.imports.iter().any(|mine| mine.path == import.path) {
@@ -652,20 +662,23 @@ fn compile_library_beside(
             span: diag::Span::at(0, 0),
             alias: None,
             renames: Vec::new(),
+            known: None,
         });
     }
     // The entry's derivations run over the entry, as they do when it is the
     // program, and what they declare is declared for the test file.
     let (mut dep_program, exports, surfaced) = match deriving {
-        None => load_dependencies(&base, &import_list, &mut crate::hash::Set::default())?,
+        None => load_dependencies(&base, &mut import_list, &mut crate::hash::Set::default())?,
         Some(entry) => {
-            let (loaded, deferred) = load_to_describe(&base, &import_list);
+            let (loaded, deferred) = load_to_describe(&base, &mut import_list);
             let mut loaded = loaded?;
             let named = root_name(std::path::Path::new(&entry.file));
-            let made = derive::derive(&entry.program, &named, &base, &loaded.0, &loaded.1)
+            let theirs = in_the_entrys_words(&loaded.0, &loaded.1, &import_list);
+            let (shown, open) = theirs.as_ref().map_or((&loaded.0, &loaded.1), |(d, e)| (d, e));
+            let made = derive::derive(&entry.program, &named, &base, shown, open)
                 .map_err(|d| render_merged(&d, &entry.file, &entry.source))?;
             if !made.definitions.is_empty() || deferred {
-                loaded = load_with_definitions(&base, &import_list, &made.definitions)?;
+                loaded = load_with_definitions(&base, &mut import_list, &made.definitions)?;
             }
             let stamp: std::sync::Arc<str> = std::sync::Arc::from(entry.file.as_str());
             program.fns.extend(made.constants.into_iter().map(|mut d| {
@@ -682,10 +695,12 @@ fn compile_library_beside(
             loaded
         }
     };
+    speak_as_loaded(&mut program, &import_list, file, source)?;
     check_reexports(&program, &mut dep_program, &import_list, file, source)?;
     let mut quals = crate::hash::Set::default();
     used_quals(&program, &mut quals);
     let brought = Dependencies { exports: &exports, surfaced: &surfaced };
+    let written = written.map(|w| program.imports[..w].to_vec());
     check_imports(&mut program, written.as_deref(), quals, brought, false, file, source)?;
     check_beside(&mut program, &dep_program, false, file, source)?;
     program.types.extend(dep_program.types);
@@ -717,8 +732,9 @@ fn compile_library_beside(
     // quotes `m/one` where the source says `one` -- the spelling kanso#1120
     // settled. `Rewrites` is how the check gets told.
     let rewritten = canonicalize_bare_aliases(&mut program);
-    let merged_diags = check::check_merged_after_aliases(&program, false, root, &rewritten);
+    let mut merged_diags = check::check_merged_after_aliases(&program, false, root, &rewritten);
     if !merged_diags.is_empty() {
+        in_the_files_words(&mut merged_diags, &program.imports, file);
         return Err(render_merged(&merged_diags, file, source));
     }
     canonicalize_types(&mut program);
@@ -1947,7 +1963,7 @@ fn qualify(
         .filter(|n| !own_bare.contains(*n) && !type_names.contains(*n))
         .map(|n| n.to_string())
         .collect();
-    let mut owned: crate::hash::Map<Name, Owned> = check::declared_names(dep)
+    let owned: crate::hash::Map<Name, Owned> = check::declared_names(dep)
         .into_iter()
         .filter(|n| !getters.contains(*n))
         .filter(|n| !ast::has_slash(n))
@@ -1962,7 +1978,6 @@ fn qualify(
             (Name::new(n), Owned { spelling, ty_spelling, a_type })
         })
         .collect();
-    own_files_names(dep, qual, &mut owned);
     // The prelude's own declarations go, rather than travelling under this
     // module's name: `install_prelude` puts one bare pair back on the merged
     // program, so six modules do not each carry their own `math_failure` for
@@ -2544,6 +2559,7 @@ fn ambient_imports(imports: &mut Vec<ast::Import>) {
             span: diag::Span::at(0, 0),
             alias: None,
             renames: Vec::new(),
+            known: None,
         });
     }
 }

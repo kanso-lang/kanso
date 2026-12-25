@@ -1,0 +1,4 @@
+import g { area:disc } "../lib"
+
+pub fn h n
+  disc n + g/wide n

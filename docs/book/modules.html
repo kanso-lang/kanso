@@ -394,6 +394,8 @@ the alias still reaches: 3.963325623765981</code></pre>
 
 <p>a rename replaces the spelling. after <code>area:disc</code>, this file says <code>disc</code> or <code>g/disc</code>; bare <code>area</code> no longer resolves here. the whole module still enrolls—the braces adjust one token, they never select a subset.</p>
 
+<p>an alias is this file's word and nobody else's. a module is known by where it lives, so a value built through <code>g</code> here is taken by another file's arm for <code>geo/point</code>, and it prints as one. two folders may also share a name. a file that imports <code>"../a/sub"</code> and <code>"../b/sub"</code> has to give one of them an alias, and a program whose files import one each needs nothing.</p>
+
 <h2>importing a file</h2>
 
 <p>an import can name a file that isn't kanso. when the path ends in an extension, the file is read while the program compiles, and it arrives as a module with two names, <code>text</code> and <code>bytes</code>. here <code>today.txt</code> sits beside <code>main.kso</code>:</p>
@@ -541,6 +543,7 @@ no route for /nowhere</code></pre>
 <li>overloading is the resolution mechanism. specificity picks; a local arm outranks an import on a tie; a head-on collision between imports is an error with a one-word fix.</li>
 <li>a value carries the arms its type's owner wrote: code handed one calls them bare without importing the owner. a value the file made reaches only names its module declares or imports.</li>
 <li><code>import g { theirs:yours } "path"</code> aliases the qualifier and renames a token. a rename replaces the bare spelling.</li>
+<li>a module is the folder it lives in, whatever word each file writes for it. two folders of one name are two modules.</li>
 <li><code>import "./today.txt"</code> brings in a file as <code>today/text</code> and <code>today/bytes</code>, read when the program compiles and held inside it.</li>
 <li>a surface is a module's own pubs plus its explicit re-exports—<code>pub name</code>, <code>pub qualifier</code>, <code>pub theirs:yours</code>. nothing leaks through on its own.</li>
 <li><code>derive module/fn</code> runs a convention while the entry compiles. it is handed a description of the app's own modules and answers constants, record types and refusals, which are checked like code you wrote.</li>

@@ -1,0 +1,4 @@
+import "../a/sub"
+
+pub fn asked n
+  "{sub/kind n} {sub/made n} {(sub/made n).a}"

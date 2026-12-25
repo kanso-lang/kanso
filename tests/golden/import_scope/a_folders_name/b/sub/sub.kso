@@ -1,0 +1,17 @@
+pub type box
+  b
+
+pub fn made n
+  box n
+
+pub fn kind _:string
+  "a string, says b"
+
+pub fn kind _
+  "anything, says b"
+
+pub fn mine? _:box
+  true
+
+pub fn mine? _
+  false

@@ -16,9 +16,10 @@
 #
 # EXCLUDED, because it cannot be normalized: `std::io::stdio::_print`
 # inclusive, the one line `kanso check` prints when it finishes. Its cost
-# moves with the binary's layout. The corpus is a single file, so no
-# directory is read and the module row's second exclusion does not arise. The
-# gate subtracts the subtree and prints it as a notice.
+# moves with the binary's layout. The gate subtracts the subtree and prints it
+# as a notice. The corpus derives, so the directory beside its entry is listed,
+# in whatever order the disk keeps; the preloaded strlen makes a name cost the
+# same wherever that puts it.
 #
 # A rise is a regression to explain and a fall is a win to bank: say which in
 # design/compiler-log.md, which holds the history of every move.
