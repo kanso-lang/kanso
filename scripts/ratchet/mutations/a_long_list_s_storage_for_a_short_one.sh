@@ -8,4 +8,4 @@ line='    if (perm && cap < 256) cap = cap <= 32 ? 32 : 256;'
   exit 1
 }
 sed -i 's/^    if (perm \&\& cap < 256) cap = cap <= 32 ? 32 : 256;$/    if (perm \&\& cap < 256) cap = 256;/' src/runtime/text.c
-[ "$(grep -cxF "$line" src/runtime/text.c)" -eq 0 ]
+! grep -qF 'cap = cap <= 32 ? 32 : 256;' src/runtime/text.c

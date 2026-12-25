@@ -1659,31 +1659,58 @@ rewritten: a line that used to hold a pipe is now several lines, or a function
 handed to `fiber/together`, which allocates a fiber and a list for the answers.
 The run program makes 59,000 fewer allocations than it did before the analysis
 read through a line, because as many pushes now grow a list where it stands.
-Its bytes rise, since a list that grows doubles what it holds. A list older
+Its bytes rose with that, since a list that grows doubles what it holds, and
+fell below main's when a short list's first buffer shrank. A list older
 than the lap it grows in takes its storage from malloc, which is where the
 `perm` and `bytes_malloc` rows come from. The counts that rose:
 
-- `pend_allocs` 806,570,
+- `basket_alloc_bytes` 6,175,857,
+  `basket_allocs` 27,251,
+  `basket_bytes_malloc` 34;
+- `escape_alloc_bytes` 41,926,832,
+  `escape_allocs` 68,
+  `escape_bytes_malloc` 60;
+- `pend_allocs` 806,571,
   `pend_beat_iters` 100,
   `pend_buf_reuse` 504,
-  `pend_bytes_malloc` 1,
+  `pend_bytes_malloc` 2,
   `pend_evac_allocs` 3,603,
   `pend_perm_live_bytes` 4,112,
-  `pend_perm_peak_bytes` 4,112;
-- `run_alloc_bytes` 284,222,611,
-  `run_bytes_malloc` 14,872,
-  `run_perm_live_bytes` 56,497,
-  `run_perm_peak_bytes` 1,895,761,
-  `run_push_mut_slow` 1,708,537;
+  `pend_perm_peak_bytes` 4,112,
+  `pend_survive_slots` 97,616;
+- `run_bytes_malloc` 18,752,
+  `run_perm_live_bytes` 49,329,
+  `run_perm_peak_bytes` 1,888,593,
+  `run_push_mut_slow` 1,708,537,
+  `run_survive_slots` 6,169;
 - `a_callback_lets_go_of_the_lazy_binding_it_read_evac_allocs` 99,
   `a_callback_lets_go_of_the_lazy_binding_it_read_evac_bytes` 3,888,
   `a_callback_lets_go_of_the_lazy_binding_it_read_held_peak_bytes` 73,968,
   `a_callback_lets_go_of_the_lazy_binding_it_read_sh_buf` 576;
-- `a_carried_value_written_into_an_older_node_bytes_malloc` 2,
+- `a_carried_list_frees_its_buffer_alloc_bytes` 52,496,
+  `a_carried_list_frees_its_buffer_allocs` 26,
+  `a_carried_list_frees_its_buffer_bytes_malloc` 12;
+- `a_carried_value_written_into_an_older_node_bytes_malloc` 3,
   `a_carried_value_written_into_an_older_node_perm_live_bytes` 8,208,
   `a_carried_value_written_into_an_older_node_perm_peak_bytes` 8,208,
+  `a_carried_value_written_into_an_older_node_survive_slots` 4,226,
   `a_carried_value_written_into_an_older_node_ten_frees` 0;
 - `a_decoded_key_is_not_sized_by_a_walk_chain_finds` 6,567;
+- `a_digest_hashed_again_round_a_loop_alloc_bytes` 3,184,016,
+  `a_digest_hashed_again_round_a_loop_allocs` 36,662,
+  `a_digest_hashed_again_round_a_loop_bytes_malloc` 2;
+- `a_list_held_in_a_record_grows_where_it_stands_alloc_bytes` 1,258,912,
+  `a_list_held_in_a_record_grows_where_it_stands_allocs` 72,
+  `a_list_held_in_a_record_grows_where_it_stands_bytes_malloc` 19;
+- `a_list_in_a_record_grows_from_an_if_arm_alloc_bytes` 1,045,472,
+  `a_list_in_a_record_grows_from_an_if_arm_allocs` 14,
+  `a_list_in_a_record_grows_from_an_if_arm_bytes_malloc` 9;
+- `a_list_in_a_record_grows_under_a_guard_alloc_bytes` 1,045,472,
+  `a_list_in_a_record_grows_under_a_guard_allocs` 14,
+  `a_list_in_a_record_grows_under_a_guard_bytes_malloc` 9;
+- `a_list_written_in_place_is_not_copied_alloc_bytes` 127,872,
+  `a_list_written_in_place_is_not_copied_allocs` 11,
+  `a_list_written_in_place_is_not_copied_bytes_malloc` 6;
 - `a_long_chain_answers_survival_from_its_index_chain_finds` 95,588;
 - `a_long_chain_in_a_fiber_reclaims_as_it_goes_alloc_bytes` 3,205,332,
   `a_long_chain_in_a_fiber_reclaims_as_it_goes_allocs` 80,136,
@@ -1692,26 +1719,82 @@ than the lap it grows in takes its storage from malloc, which is where the
   `a_long_chain_in_a_fiber_reclaims_as_it_goes_sh_buf` 1,024,
   `a_long_chain_in_a_fiber_reclaims_as_it_goes_sh_rec` 224,
   `a_long_chain_in_a_fiber_reclaims_as_it_goes_survive_slots` 66;
+- `a_long_list_renders_in_one_pass_alloc_bytes` 248,800,
+  `a_long_list_renders_in_one_pass_allocs` 2,019,
+  `a_long_list_renders_in_one_pass_bytes_malloc` 6;
 - `a_loop_near_a_blocks_end_stages_by_what_it_wrote_chain_finds` 0;
+- `a_loop_that_only_grows_its_list_takes_no_rewind_alloc_bytes` 8,375,504,
+  `a_loop_that_only_grows_its_list_takes_no_rewind_allocs` 46,
+  `a_loop_that_only_grows_its_list_takes_no_rewind_bytes_malloc` 40;
+- `a_password_stretched_three_hundred_times_alloc_bytes` 1,527,504,
+  `a_password_stretched_three_hundred_times_allocs` 33,962,
+  `a_password_stretched_three_hundred_times_bytes_malloc` 2;
+- `a_pushed_call_keeps_the_sweep_alloc_bytes` 7,785,680,
+  `a_pushed_call_keeps_the_sweep_allocs` 2,402,
+  `a_pushed_call_keeps_the_sweep_bytes_malloc` 1,800;
 - `a_reader_waits_on_its_socket_alloc_bytes` 5,200,
   `a_reader_waits_on_its_socket_allocs` 129,
   `a_reader_waits_on_its_socket_sh_buf` 496,
   `a_reader_waits_on_its_socket_sh_rec` 368;
-- `a_repaired_node_below_the_mark_holds_tenure_allocs` 34,828,
-  `a_repaired_node_below_the_mark_holds_tenure_bytes_malloc` 2,
+- `a_repaired_node_below_the_mark_holds_tenure_allocs` 34,829,
+  `a_repaired_node_below_the_mark_holds_tenure_bytes_malloc` 3,
   `a_repaired_node_below_the_mark_holds_tenure_evac_allocs` 4,041,
   `a_repaired_node_below_the_mark_holds_tenure_evac_bytes` 174,656,
   `a_repaired_node_below_the_mark_holds_tenure_perm_live_bytes` 8,208,
-  `a_repaired_node_below_the_mark_holds_tenure_perm_peak_bytes` 8,208;
+  `a_repaired_node_below_the_mark_holds_tenure_perm_peak_bytes` 8,208,
+  `a_repaired_node_below_the_mark_holds_tenure_survive_slots` 3,920;
 - `a_server_loop_holds_what_one_request_holds_evac_allocs` 598,
   `a_server_loop_holds_what_one_request_holds_evac_bytes` 21,344,
   `a_server_loop_holds_what_one_request_holds_sh_buf` 1,026,944;
-- `a_settled_node_is_walked_once_by_a_loop_carry_dedup` 0;
+- `a_set_in_a_record_admits_without_copying_alloc_bytes` 371,168,
+  `a_set_in_a_record_admits_without_copying_allocs` 34,
+  `a_set_in_a_record_admits_without_copying_bytes_malloc` 14;
+- `a_settled_node_is_walked_once_by_a_loop_carry_dedup` 0,
+  `a_settled_node_is_walked_once_by_a_loop_survive_slots` 1,903;
+- `an_accumulator_regrows_where_it_is_alloc_bytes` 587,632,
+  `an_accumulator_regrows_where_it_is_allocs` 103,
+  `an_accumulator_regrows_where_it_is_bytes_malloc` 80;
 - `an_inner_beat_opens_its_tenure_in_the_block_outside_carry_dedup` 305,
   `an_inner_beat_opens_its_tenure_in_the_block_outside_survive_slots` 35,600,
   `an_inner_beat_opens_its_tenure_in_the_block_outside_ten_frees` 1,
   `an_inner_beat_opens_its_tenure_in_the_block_outside_ten_handups` 2;
+- `contained_crashes_leave_nothing_behind_alloc_bytes` 4,593,648,
+  `contained_crashes_leave_nothing_behind_allocs` 64,751,
+  `contained_crashes_leave_nothing_behind_bytes_malloc` 800;
+- `early_exit_alloc_bytes` 62,752,
+  `early_exit_allocs` 18,
+  `early_exit_bytes_malloc` 5;
 - `effect_push_shape_push_mut_slow` 9;
+- `fold_push_shape_alloc_bytes` 215,520,
+  `fold_push_shape_allocs` 18,
+  `fold_push_shape_bytes_malloc` 6;
+- `fused_map_shape_alloc_bytes` 215,520,
+  `fused_map_shape_allocs` 18,
+  `fused_map_shape_bytes_malloc` 6;
+- `fused_reducer_alloc_bytes` 29,488,
+  `fused_reducer_allocs` 8,
+  `fused_reducer_bytes_malloc` 4;
+- `fused_select_shape_alloc_bytes` 215,552,
+  `fused_select_shape_allocs` 19,
+  `fused_select_shape_bytes_malloc` 6;
+- `fused_tally_alloc_bytes` 44,928,
+  `fused_tally_allocs` 70,
+  `fused_tally_bytes_malloc` 3;
+- `piped_reducer_alloc_bytes` 29,488,
+  `piped_reducer_allocs` 8,
+  `piped_reducer_bytes_malloc` 4;
+- `skip_shape_alloc_bytes` 128,160,
+  `skip_shape_allocs` 14,
+  `skip_shape_bytes_malloc` 6;
+- `sort_shape_alloc_bytes` 207,008,
+  `sort_shape_allocs` 1,639,
+  `sort_shape_bytes_malloc` 3;
+- `take_shape_alloc_bytes` 215,680,
+  `take_shape_allocs` 21,
+  `take_shape_bytes_malloc` 6;
+- `tally_shape_alloc_bytes` 139,984,
+  `tally_shape_allocs` 22,
+  `tally_shape_bytes_malloc` 6;
 - `three_storage_regimes_share_one_append_alloc_bytes` 114,322,
   `three_storage_regimes_share_one_append_allocs` 1,042;
 - `tie_cycle_carry_dedup` 0;
@@ -1720,10 +1803,10 @@ than the lap it grows in takes its storage from malloc, which is where the
   `work_ahead_forces_inside_a_group_beat_iters` 1,000,
   `work_ahead_forces_inside_a_group_sh_buf` 528,
   `work_ahead_forces_inside_a_group_sh_rec` 224;
-- `work_ahead_leaves_an_extending_builtin_alloc_bytes` 4,544,
+- `work_ahead_leaves_an_extending_builtin_alloc_bytes` 960,
   `work_ahead_leaves_an_extending_builtin_bytes_malloc` 1,
-  `work_ahead_leaves_an_extending_builtin_perm_live_bytes` 4,112,
-  `work_ahead_leaves_an_extending_builtin_perm_peak_bytes` 4,112,
+  `work_ahead_leaves_an_extending_builtin_perm_live_bytes` 528,
+  `work_ahead_leaves_an_extending_builtin_perm_peak_bytes` 528,
   `work_ahead_leaves_an_extending_builtin_push_mut_slow` 1;
 - `work_ahead_lifts_a_parking_lambda_alloc_bytes` 608,
   `work_ahead_lifts_a_parking_lambda_allocs` 17,
