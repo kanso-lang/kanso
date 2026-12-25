@@ -2216,7 +2216,7 @@ rows_dq89 = list/concat rows_dq88 [eager_partial]
 unlisted = row
   "a value no arm takes let through"
   true
-  "cargo test --release --test golden error_corpus_reports_each_golden_diagnostic"
+  "cargo test --release --test golden error_corpus"
   "specs (unit, golden, differential)"
   (breaking "a_value_no_arm_takes_let_through")
   release

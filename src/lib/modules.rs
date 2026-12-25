@@ -11,7 +11,7 @@
 /// Every module the loader serves from the copy embedded in this binary.
 /// `tests/every_shipped_module_checks_clean.rs` holds this list to the
 /// loader's table and compiles each with its merged check asked.
-pub const SHIPPED_MODULES: [&str; 21] = [
+pub const SHIPPED_MODULES: [&str; 22] = [
     "std/render",
     "std/list",
     "std/time",
