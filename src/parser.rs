@@ -1043,7 +1043,8 @@ fn parse_block_construct(
             ));
         }
         None => {
-            let nothing = |at| Stmt::Expr(Expr::Ident(Name::new("done"), at, Resolution::default()));
+            let nothing =
+                |at| Stmt::Expr(Expr::Ident(Name::new("done"), at, Resolution::default()));
             then_stmts.push(nothing(tspan));
             (vec![nothing(tspan)], tspan)
         }
@@ -1145,6 +1146,16 @@ fn expr_span(e: &Expr) -> Span {
 }
 
 fn parse_stmt(line: &Line) -> Result<Stmt, Diagnostic> {
+    if let [(Tok::Ident(word), span, _), _, ..] = line.tokens.as_slice() {
+        if word == "else" {
+            return Err(Diagnostic::new(
+                "formatting",
+                "`else` stands alone at the `if`'s indent, with its branch on the lines beneath"
+                    .to_string(),
+                *span,
+            ));
+        }
+    }
     let mut depth = 0usize;
     let mut bind_at = None;
     for (i, (tok, _, _)) in line.tokens.iter().enumerate() {
@@ -1234,9 +1245,6 @@ fn tolerated_before(tok: Option<&Tok>) -> u8 {
     match tok {
         Some(Tok::Op(op)) => level(op) + 1,
         Some(tok) if ends_an_atom(tok) => ATOM,
-        // A chain step takes one atom, so `.> (&f x)` is the only way to
-        // hand it a partial with held arguments (#1364).
-        Some(Tok::Chain) => ATOM,
         Some(Tok::Pipe) => OR,
         // A container element and a map's value are each exactly one atom —
         // `[one 1]` is two elements and `{ "k":one 1 }` does not parse — so
@@ -1436,25 +1444,6 @@ impl<'a> P<'a> {
     already produce, so nothing downstream learns a new shape: `[]int`
     becomes `int[]`, and `map[string int]` keeps its brackets. */
     fn parse_type_expr(&mut self) -> Result<Name, Diagnostic> {
-        // The effect type names its yield in front: `<int>effect`. The
-        // parameter is any type expression, so `<[]int>effect` and
-        // `<<int>effect>effect` read without a second rule.
-        if matches!(self.peek(), Some(Tok::Op("<"))) {
-            self.pos += 1;
-            let inner = self.parse_type_expr()?;
-            match self.peek() {
-                Some(Tok::Op(">")) => self.pos += 1,
-                _ => return Err(self.err("expected `>` — an effect is `<T>effect`".to_string())),
-            }
-            let (head, _) = self.expect_ident("a type")?;
-            if head != "effect" {
-                return Err(self.err(format!(
-                    "`<{inner}>` says what an effect yields, and only `effect` takes a \
-                     yield — `<{inner}>effect`"
-                )));
-            }
-            return Ok(Name::new(&format!("<{inner}>effect")));
-        }
         if matches!(self.peek(), Some(Tok::LBracket)) {
             self.pos += 1;
             match self.peek() {
@@ -1466,7 +1455,7 @@ impl<'a> P<'a> {
         }
         let (mut ty, _) = self.expect_ident("a type")?;
         if ty == "effect" {
-            return Err(self.err("an effect names what it yields: `<int>effect`".to_string()));
+            return Err(self.err(crate::lexer::NO_EFFECT_TYPE.to_string()));
         }
         if ty == "map" && matches!(self.peek(), Some(Tok::LBracket)) {
             self.pos += 1;
@@ -1736,25 +1725,8 @@ impl<'a> P<'a> {
                     // its parentheses: without them it is `f (g x)`
                     self.consumed(LOOSEST);
                     let target = self.parse_app()?;
-                    // in chain position a combinator has one spelling, the
-                    // fused one; the word stays a prefix function elsewhere
-                    let head = match &target {
-                        Expr::App { head, .. } => head.as_ref(),
-                        atom => atom,
-                    };
-                    if let Expr::Ident(name, _, _) = head {
-                        if name == "bind" {
-                            return Err(Diagnostic::new(
-                                "syntax",
-                                "in a chain `bind` is spelled `.>`: write `.> f`".to_string(),
-                                span,
-                            ));
-                        }
-                    }
                     // `x . f a` is `f x a`, an ordinary application: the dot
-                    // supplies the first argument and opens nothing. A box
-                    // handed through it stays a box; `.>` is the step that
-                    // binds one.
+                    // supplies the first argument.
                     expr = match target {
                         Expr::App { head, mut args, .. } => {
                             args.insert(0, expr);
@@ -1764,28 +1736,6 @@ impl<'a> P<'a> {
                             Expr::App { head: Box::new(atom), args: vec![expr], span, piped: false }
                         }
                     };
-                }
-                Some(Tok::Chain) => {
-                    let span = self.span_here();
-                    self.pos += 1;
-                    self.consumed(LOOSEST);
-                    // the right-hand side is one function — a lambda, a name
-                    // or a group — so the common case needs no wrapper lambda
-                    let callee = self.parse_atom()?;
-                    if self.starts_atom() {
-                        return Err(self.err(
-                            "`.>` takes one function: a lambda, a name or a group; held \
-                             arguments are a partial, `&f x`"
-                                .to_string(),
-                        ));
-                    }
-                    // `.>` is the piped step: the shape every pass already
-                    // reads as a chain step over a description — the beat
-                    // keys on a piped lambda, and desugaring to a call of the
-                    // word instead lost it (decode's arena peak 2 MB -> 251 MB,
-                    // beat_iters 151 -> 1).
-                    expr =
-                        Expr::App { head: Box::new(callee), args: vec![expr], span, piped: true };
                 }
                 _ => return Ok(expr),
             }

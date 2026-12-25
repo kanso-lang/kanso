@@ -1,5 +1,0 @@
-fn shout s
-  "{s}!"
-
-print (shout "hi")
-print "bye"

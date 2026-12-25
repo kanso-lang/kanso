@@ -926,10 +926,6 @@ KValue k_b_replace(KValue sv, KValue fromv, KValue tov) {
     KValue out; out.tag = K_STR; out.payload = k_ptr(o); return out;
 }
 
-KValue k_b_is_desc(KValue v) {
-    return k_bool(v.tag == K_DESC);
-}
-
 KValue k_wide_cache[256];
 uint32_t k_wide_key[256];
 unsigned char k_wide_ready[256];

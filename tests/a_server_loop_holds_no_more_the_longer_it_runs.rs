@@ -16,15 +16,24 @@ use std::process::Command;
 
 fn program(n: u64) -> String {
     format!(
-        "import \"std/text\"\n\
-         import \"std/time\"\n\n\
-         fn handled n\n  \
-         page = text/join [\"<p>\" \"request {{n}}\" \"</p>\"] \"\"\n  \
-         time/sleep 0 .> (_ -> effect (length page))\n\n\
-         fn served 0\n  print \"served them all\"\n\n\
-         fn served n\n  handled n\n  \
-         time/sleep 0 .> (_ -> served (n - 1))\n\n\
-         served {n}\n"
+        r#"import "std/text"
+import "std/time"
+
+fn handled n
+  page = text/join ["<p>" "request {{n}}" "</p>"] ""
+  time/sleep 0
+  length page
+
+fn served 0
+  print "served them all"
+
+fn served n
+  handled n
+  time/sleep 0
+  served (n - 1)
+
+served {n}
+"#
     )
 }
 

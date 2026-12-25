@@ -152,47 +152,6 @@ fn param_written_at(decl: &FnDecl, span: Span) -> Option<usize> {
     (!rebound.contains(name)).then_some(pos)
 }
 
-/// An effect handed to a position every arm throws away never happens. The
-/// argument has to be known for one: a field filled from a list may be
-/// anything, an effect included, and is let through (kanso#2612). What an
-/// effect hands over is in its set too, so the set of one that is known holds
-/// more than `DESC`.
-fn effect_discarded_at(e: &Expr, tables: &AfterInfer, diags: &mut Vec<Diagnostic>) {
-    use crate::infer::{Set, DESC, FN, LIST, MAP, REC, STR, WORD};
-    // what a set holds when nothing is known of the value
-    const ANYTHING: Set = WORD | STR | REC | LIST | MAP | FN;
-    let Expr::App { head, args, piped: false, .. } = e else { return };
-    let Expr::Ident(name, _, _) = head.as_ref() else { return };
-    // An effect is a call, so a call handing no call has nothing to lose,
-    // and asking that is a match where asking the table is a hash.
-    if !args.iter().any(|a| matches!(a, Expr::App { piped: false, .. })) {
-        return;
-    }
-    let Some(group) = tables.groups.get(&(name.as_str(), args.len())) else { return };
-    if group.thrown == 0 {
-        return;
-    }
-    let describes = |e: &Expr| -> bool {
-        let Expr::App { head, args, piped: false, .. } = e else { return false };
-        let Expr::Ident(name, _, _) = head.as_ref() else { return false };
-        let answers = tables.returns.get(&(name.as_str(), args.len()));
-        answers.is_some_and(|s| s & DESC != 0 && s & ANYTHING != ANYTHING)
-    };
-    for (pos, arg) in args.iter().enumerate().take(63) {
-        if group.thrown & (1u64 << pos) == 0 || !describes(arg) {
-            continue;
-        }
-        diags.push(Diagnostic::new(
-            "effect",
-            format!(
-                "`{name}` reads none of what it is handed here, so this effect \
-                 never happens — hand it back, or give `{name}` a name for it"
-            ),
-            arg.span(),
-        ));
-    }
-}
-
 /// A lazy sequence handed where a builtin takes a list. `list/map` answers a
 /// record of std/list's that walks its source on demand, and a builtin whose
 /// demand holds a list refuses that record on every engine, at run time and
@@ -360,16 +319,12 @@ struct Group {
     returns: crate::infer::Set,
     /// the last arm; the rest thread back through `next`
     last: u32,
-    /// positions at which some arm binds anything, a box included
-    binds: u64,
     /// positions at which some arm names a none
     named: u64,
     /// positions at which some arm takes what a zero divisor answers
     zero: u64,
     /// positions at which no arm binds bare, for `answered_argument_at`
     restricted: u64,
-    /// positions every arm throws away with `_`
-    thrown: u64,
 }
 
 type Groups<'a> = crate::hash::Map<(&'a str, usize), Group>;
@@ -1023,11 +978,8 @@ fn check_after_infer<'p>(
     inference: &crate::infer::Inference,
     returns: &HashMap<(&str, usize), crate::infer::Set>,
     aliases: &HashMap<(&str, usize), &str>,
-    effect_diags: &mut Vec<Diagnostic>,
-    box_diags: &mut Vec<Diagnostic>,
     none_diags: &mut Vec<Diagnostic>,
 ) {
-    use crate::infer::{Set, DESC, THUNK, TOP};
     // ONE MAP. Every fact below is about a group, keyed by its name and
     // arity, so they are gathered in one pass and a call site reads them all
     // with one hash of the name (see `Group`). The member list threads each
@@ -1042,29 +994,16 @@ fn check_after_infer<'p>(
         let group = groups.entry(key).or_insert(Group {
             returns: 0,
             last: u32::MAX,
-            binds: 0,
             named: 0,
             zero: 0,
             restricted: u64::MAX,
-            thrown: u64::MAX,
         });
         group.returns |= inference.returns[i];
         next[i] = group.last;
         group.last = i as u32;
         let mut bare = 0u64;
-        let mut wild = 0u64;
         for (pos, param) in d.params.iter().enumerate().take(64) {
             let bit = 1u64 << pos;
-            // a bare binder takes a box, and so does an arm that names the
-            // effect type: `e:<int>effect` says it holds the channel
-            let anything = match param {
-                Pattern::Var(..) | Pattern::Wildcard(..) => true,
-                Pattern::Annotated { ty, .. } => crate::ast::is_effect_type(ty),
-                _ => false,
-            };
-            if anything {
-                group.binds |= bit;
-            }
             // Only an arm that NAMES a none handles one. A wildcard binds a
             // none the same way a bare name does, and the ruling's own
             // fixture is a bare name: `fn describe price` runs for a none
@@ -1085,19 +1024,15 @@ fn check_after_infer<'p>(
             if matches!(param, Pattern::Var(..) | Pattern::Wildcard(..) | Pattern::Keyed { .. }) {
                 bare |= bit;
             }
-            if matches!(param, Pattern::Wildcard(_)) {
-                wild |= bit;
-            }
         }
         // A position past the width reads as bound bare and named a none by
-        // some arm, and thrown away by none, which refuses less.
+        // some arm, which refuses less.
         if d.params.len() > 64 {
             bare |= 1u64 << 63;
             group.named |= 1u64 << 63;
             group.zero |= 1u64 << 63;
         }
         group.restricted &= !bare;
-        group.thrown &= wild & !(1u64 << 63);
     }
     let outcomes = Outcomes { untaken: &inference.untaken, named: &inference.named, program };
     let tables = AfterInfer {
@@ -1107,247 +1042,12 @@ fn check_after_infer<'p>(
         outcomes,
         told: &inference.told,
     };
-    let values = TOP & !THUNK & !DESC;
-    let boxed = |s: Set| s & DESC != 0 && s & values == 0;
-    // WHETHER ANY NAME IN THE PROGRAM COULD ANSWER A BOX. When none could, a
-    // name and a call can never be one, so the two arms below that ask the
-    // table answer no without asking -- and the binder set those arms consult
-    // is never read, so it is never built either. What is left is the chain,
-    // which the expression says on its own. A program that never names an
-    // effect pays a walk instead of a walk plus a set.
-    //
-    // The test is the DESCRIPTION BIT, not `boxed`. A wrapper like
-    // `os/read_file` carries its callback's answer beside that bit, so its set
-    // is not `boxed` and the tail walk below is what decides it; gating that
-    // walk on `boxed` would hide every such group behind the short circuit.
-    // Asking for the bit alone admits a superset of what `boxed` admits, so no
-    // refusal is lost, and a program with no io at all still pays nothing.
-    let any_boxed = groups.values().any(|g| g.returns & DESC != 0);
-    // a name the declaration binds itself — a parameter, a binding, a
-    // lambda's parameter — is that binding, whatever declaration shares
-    // its spelling; `fn either ... args` reads its own list, not `os/args`
-    fn yields_box(
-        e: &Expr,
-        boxed_group: &dyn Fn(&str, usize) -> bool,
-        shadows: &dyn Fn(&str) -> bool,
-        any_boxed: bool,
-        held: Option<&dyn Fn(&str) -> bool>,
-    ) -> bool {
-        match e {
-            // a `.>` step answers the chain its subject opened
-            Expr::App { args, piped: true, .. } => {
-                args.first().is_some_and(|a| yields_box(a, boxed_group, shadows, any_boxed, held))
-            }
-            // THE TABLE ANSWERS BEFORE THE BINDER SET DOES, and both are a hash
-            // of the same name. A name the table does not hold, or holds as
-            // something other than a box, is not a box whoever bound it — so
-            // the shadowing question is asked only of the few names that come
-            // back boxed. Asking the binder set first paid its hash on every
-            // name in every expression to short-circuit the locals, and the
-            // locals are the common case only in the arms this pass walks past.
-            // the box built by hand answers one whatever else the program
-            // holds, so it is asked before the short circuit below, and so
-            // does `print`: it is the one effect a program names without an
-            // import, so no group's set need carry the bit that opens the
-            // short circuit, and `is_effect_builtin` does not list it
-            Expr::App { head, args, piped: false, .. }
-                if args.len() == 1
-                    && matches!(head.as_ref(), Expr::Ident(name, _, _)
-                        if name == "effect" || name == "print") =>
-            {
-                matches!(head.as_ref(), Expr::Ident(name, _, _) if !shadows(name.as_str()))
-            }
-            Expr::App { head, args, piped: false, .. } if any_boxed => match head.as_ref() {
-                // both branches of an `if` answering a box makes the `if` one
-                Expr::Ident(name, _, _) if name == "if" && args.len() == 3 => {
-                    yields_box(&args[1], boxed_group, shadows, any_boxed, held)
-                        && yields_box(&args[2], boxed_group, shadows, any_boxed, held)
-                }
-                Expr::Ident(name, _, _) => {
-                    boxed_group(name.as_str(), args.len()) && !shadows(name.as_str())
-                }
-                _ => false,
-            },
-            // a parameter some call hands a box holds one here (ruled
-            // 2026-09-30); `held` is `None` everywhere but the pass that
-            // reads the declarations those calls reach
-            Expr::Ident(name, _, _) if held.is_some_and(|h| h(name.as_str())) => true,
-            Expr::Ident(name, _, _) if any_boxed => {
-                boxed_group(name.as_str(), 0) && !shadows(name.as_str())
-            }
-            Expr::Join { .. } => true,
-            _ => false,
-        }
-    }
-    // A group answers a box when its set says so, or when every arm ENDS in
-    // one. The set alone misses the shape most of std/os takes: `os/read_file`
-    // is `builtin_read_file path .> (r -> found path r)`, and a pipe's set
-    // carries the callback's answer beside the description bit, because the
-    // yield rides in the set — so `length (os/read_file p)` read as a value
-    // and died at run time with `chars takes a string`. The tail can tell: a
-    // `.>` over a box, a join, an effect builtin, or a call of a group
-    // that answers one, followed through the callee's own tail, so a wrapper
-    // of a wrapper is seen. Every arm must agree, which the one-shape rule at
-    // dispatch already asks of them. A group still being decided — a tail
-    // that calls back into its own group — answers no, which refuses nothing.
-    //
-    // Whether the tail's head is a name the arm binds is asked of the arm
-    // itself rather than of a set built per arm: a tail asks it once or
-    // twice, and a set for every declaration is an allocation apiece.
-    struct Tails<'a> {
-        program: &'a Program,
-        returns: &'a Groups<'a>,
-        next: &'a [u32],
-        boxed: &'a dyn Fn(Set) -> bool,
-        state: Vec<std::cell::Cell<u8>>,
-    }
-    const UNKNOWN: u8 = 0;
-    const DECIDING: u8 = 1;
-    const NO: u8 = 2;
-    const YES: u8 = 3;
-    impl Tails<'_> {
-        fn group(&self, name: &str, arity: usize) -> bool {
-            let Some(&Group { returns: set, last: head, .. }) = self.returns.get(&(name, arity))
-            else {
-                return crate::infer::is_effect_builtin(name);
-            };
-            if (self.boxed)(set) {
-                return true;
-            }
-            // the state lives on the group's first member
-            let cell = &self.state[head as usize];
-            match cell.get() {
-                YES => return true,
-                NO | DECIDING => return false,
-                _ => cell.set(DECIDING),
-            }
-            let mut i = head;
-            let mut all = true;
-            while i != u32::MAX && all {
-                let decl = &self.program.fns[i as usize];
-                all = match decl.body.last() {
-                    Some(Stmt::Expr(tail)) => yields_box(
-                        tail,
-                        &|n, a| self.group(n, a),
-                        &|n| binds_name(decl, n),
-                        true,
-                        None,
-                    ),
-                    _ => false,
-                };
-                i = self.next[i as usize];
-            }
-            cell.set(if all { YES } else { NO });
-            all
-        }
-    }
-    /// Every place `param` is handed to something that takes a value: an
-    /// operator, an index, a field read, an `if`'s condition or a builtin that
-    /// reads its argument. A lambda inside that binds the same name hides it.
-    fn read_as_value(
-        e: &Expr,
-        param: &str,
-        reads_value: &dyn Fn(&str) -> bool,
-        found: &mut dyn FnMut(&str, Span),
-    ) {
-        let is_param = |x: &Expr| matches!(x, Expr::Ident(n, _, _) if n == param);
-        match e {
-            Expr::Lambda { params, .. } if params.iter().any(|(n, _)| n == param) => return,
-            Expr::BinOp { op, lhs, rhs, .. } => {
-                for side in [lhs, rhs] {
-                    if is_param(side) {
-                        found(&format!("`{op}`"), side.span());
-                    }
-                }
-            }
-            Expr::Index { base, index, .. } => {
-                for part in [base, index] {
-                    if is_param(part) {
-                        found("an index", part.span());
-                    }
-                }
-            }
-            Expr::Field { base, name, .. } if is_param(base) => {
-                found(&format!("`.{name}`"), base.span());
-            }
-            Expr::App { head, args, piped: false, .. } => {
-                if let Expr::Ident(name, _, _) = head.as_ref() {
-                    let reading = name == "if" || reads_value(name.as_str());
-                    let args = if name == "if" { &args[..args.len().min(1)] } else { &args[..] };
-                    for arg in args.iter().filter(|a| reading && is_param(a)) {
-                        found(&format!("`{name}`"), arg.span());
-                    }
-                }
-            }
-            _ => {}
-        }
-        crate::for_each_child(e, |c| read_as_value(c, param, reads_value, found));
-    }
-    fn binds_name(decl: &FnDecl, name: &str) -> bool {
-        fn lambda_binds(e: &Expr, name: &str) -> bool {
-            if let Expr::Lambda { params, .. } = e {
-                if params.iter().any(|(n, _)| n == name) {
-                    return true;
-                }
-            }
-            let mut hit = false;
-            crate::for_each_child(e, |c| {
-                if !hit {
-                    hit = lambda_binds(c, name);
-                }
-            });
-            hit
-        }
-        let mut hit = false;
-        for param in &decl.params {
-            for_each_param_name(param, &mut |n| hit |= n == name);
-        }
-        hit || decl.body.iter().any(|stmt| match stmt {
-            Stmt::Bind { pattern, expr } => {
-                let mut bound = false;
-                for_each_param_name(pattern, &mut |n| bound |= n == name);
-                bound || lambda_binds(expr, name)
-            }
-            Stmt::Expr(expr) => lambda_binds(expr, name),
-        })
-    }
-    let tails = Tails {
-        program,
-        returns: &groups,
-        next: &next,
-        boxed: &boxed,
-        state: vec![std::cell::Cell::new(UNKNOWN); program.fns.len()],
-    };
-    let boxed_group = |name: &str, arity: usize| tails.group(name, arity);
-    // the builtins that read a value. The words take the box; `print` and an
-    // interpolation render it; `is_desc` asks about it; `push` and `put`
-    // store it, which is holding.
-    // A std wrapper calls its builtin under the `builtin_` prefix, and a box a
-    // program hands the wrapper reaches the builtin under that spelling.
-    let reads_value = |name: &str| {
-        let name = name.strip_prefix("builtin_").unwrap_or(name);
-        BUILTINS.contains(&name)
-            && !matches!(name, "bind" | "print" | "is_desc" | "push" | "put" | "effect")
-    };
-    let refuse = |diags: &mut Vec<Diagnostic>, who: &str, at: Span| {
-        diags.push(Diagnostic::new(
-            "effect",
-            format!(
-                "this is an effect — a box the words open — and {who} takes a value; \
-                 open it with `.>`"
-            ),
-            at,
-        ));
-    };
     // THE BINDER SET IS BUILT ON FIRST ASK, and most declarations never ask.
     // It is a second full traversal of the body -- `bound_in_expr` walks every
     // expression to find the names lambdas and bindings introduce -- and its
-    // only reader is the shadowing test, which now sits behind the returns
-    // table and so runs for the few names the table holds as a box. Filling on
-    // the first of those asks answers it with the same set the eager build
-    // would have handed over, because the fill happens before the answer; a
-    // declaration that never names a box pays one walk over its body instead
-    // of two.
+    // only reader is the shadowing test, which sits behind the returns
+    // table and so runs for few names. The fill happens before the answer, so
+    // a declaration that never asks pays one walk over its body instead of two.
     struct Binders<'b> {
         loaded: usize,
         set: HashSet<&'b str>,
@@ -1372,166 +1072,6 @@ fn check_after_infer<'p>(
         }
         b.set.contains(name)
     };
-    // Whether a standard-library group reads the parameter at `pos` as a
-    // value. A box a program hands `text/utf8` reaches `builtin_utf8` inside
-    // std, and the refusal belongs at the program's call rather than in the
-    // library's body, where the reader cannot change anything.
-    let std_reads = |head: u32, pos: usize| -> bool {
-        let mut j = head;
-        let mut reads = false;
-        while j != u32::MAX && !reads {
-            let decl = &program.fns[j as usize];
-            if !decl.file.starts_with("std/") {
-                return false;
-            }
-            // an arm that names an effect at this position is where a box goes
-            if let Some(Pattern::Annotated { ty, .. }) = decl.params.get(pos) {
-                if crate::ast::is_effect_type(ty) {
-                    return false;
-                }
-            }
-            if let Some(Pattern::Var(param, _)) = decl.params.get(pos) {
-                for stmt in &decl.body {
-                    let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = stmt;
-                    read_as_value(expr, param, &reads_value, &mut |_, _| reads = true);
-                }
-            }
-            j = next[j as usize];
-        }
-        reads
-    };
-    // A parameter some call hands a box: the name, and the call where the box
-    // first went into a parameter, as the declaration making it and the group
-    // it called. A box handed on from one parameter to the next keeps the
-    // first call, since that is where it can be opened.
-    type Held<'a> = (&'a str, &'a str, &'a str);
-    type Handed<'a> = (u32, usize, Option<(&'a str, &'a str)>);
-    let site = |e: &Expr,
-                shadow: &dyn Fn(&str) -> bool,
-                held: &[Held<'p>],
-                handed: &mut Vec<Handed<'p>>,
-                diags: &mut Vec<Diagnostic>| {
-        let holds = |n: &str| held.iter().any(|h| h.0 == n);
-        let holds: Option<&dyn Fn(&str) -> bool> = (!held.is_empty()).then_some(&holds);
-        let is_box = |e: &Expr| yields_box(e, &boxed_group, shadow, any_boxed, holds);
-        let say = |diags: &mut Vec<Diagnostic>, who: &str, at: &Expr| {
-            let from = match at {
-                Expr::Ident(n, _, _) => held.iter().find(|h| h.0 == n.as_str()),
-                _ => None,
-            };
-            let Some((name, caller, callee)) = from else {
-                return refuse(diags, who, at.span());
-            };
-            diags.push(Diagnostic::new(
-                "effect",
-                format!(
-                    "`{name}` holds an effect — `{caller}` hands `{callee}` one — and \
-                     {who} takes a value; open it with `.>` where `{caller}` calls `{callee}`"
-                ),
-                at.span(),
-            ));
-        };
-        match e {
-            Expr::BinOp { op, lhs, rhs, .. } => {
-                for side in [lhs, rhs] {
-                    if is_box(side) {
-                        say(diags, &format!("`{op}`"), side);
-                    }
-                }
-            }
-            Expr::Index { base, index, .. } => {
-                if is_box(base) {
-                    say(diags, "an index", base);
-                }
-                if is_box(index) {
-                    say(diags, "an index", index);
-                }
-            }
-            Expr::Field { base, name, .. } => {
-                if is_box(base) {
-                    say(diags, &format!("`.{name}`"), base);
-                }
-            }
-            // `box . (n -> n - 1)` is the lambda applied to the box, and the
-            // dot opens nothing, so `n` IS the box. The operand the checker
-            // would refuse is a parameter rather than a call, which the test
-            // above cannot see, so the lambda's body is read for the places
-            // that parameter meets something that takes a value.
-            Expr::App { head, args, piped: false, .. }
-                if matches!(head.as_ref(), Expr::Lambda { .. }) =>
-            {
-                let Expr::Lambda { params, body, .. } = head.as_ref() else { return };
-                for ((param, _), arg) in params.iter().zip(args) {
-                    if param != "_" && is_box(arg) {
-                        read_as_value(body, param, &reads_value, &mut |who, at| {
-                            refuse(diags, who, at)
-                        });
-                    }
-                }
-            }
-            Expr::App { head, args, piped: false, .. } => {
-                let Expr::Ident(name, _, _) = head.as_ref() else { return };
-                if name == "if" {
-                    if let Some(cond) = args.first() {
-                        if is_box(cond) {
-                            say(diags, "`if`", cond);
-                        }
-                    }
-                    return;
-                }
-                // NOTHING TO SAY UNLESS AN ARGUMENT IS A BOX, and asking that is a
-                // match on the argument where asking the table is a hash of the
-                // callee's name. A call whose arguments are literals, arithmetic
-                // or field reads answers no on the match alone, so the table is
-                // consulted only where a refusal is actually in question. The
-                // second walk over the arguments below costs a few compares on
-                // the sites that reach it, which are the rare ones.
-                if !args.iter().any(&is_box) {
-                    return;
-                }
-                // A name the declaration binds is a parameter or a local: the
-                // call reaches whatever was handed in, which no group says. In a
-                // module the importer's own functions sit in the table under
-                // bare names, so the lookup below would find one of them for an
-                // imported module's parameter (kanso#2553).
-                if shadow(name.as_str()) {
-                    return;
-                }
-                // one lookup for the whole call: whether the name is a group,
-                // and which of its positions bind anything
-                let found = groups.get(&(name.as_str(), args.len())).copied();
-                if found.is_none() && !reads_value(name.as_str()) {
-                    return;
-                }
-                let binds = found.map_or(0, |g| g.binds);
-                for (pos, arg) in args.iter().enumerate() {
-                    if !is_box(arg) {
-                        continue;
-                    }
-                    if let Some(Group { last: head, .. }) = found {
-                        if pos >= 64 {
-                            continue;
-                        }
-                        if binds & (1u64 << pos) != 0 && std_reads(head, pos) {
-                            say(diags, &format!("`{name}`"), arg);
-                            continue;
-                        }
-                        if binds & (1u64 << pos) != 0 {
-                            let first = match arg {
-                                Expr::Ident(n, _, _) => held.iter().find(|h| h.0 == n.as_str()),
-                                _ => None,
-                            };
-                            handed.push((head, pos, first.map(|h| (h.1, h.2))));
-                            continue;
-                        }
-                    }
-                    say(diags, &format!("`{name}`"), arg);
-                }
-            }
-            _ => {}
-        }
-    };
-
     // One worklist for the whole program rather than one per statement, which
     // keeps the capacity a long declaration earned instead of doubling up from
     // nothing at the next one. The `clear` is what makes that safe: the loop
@@ -1540,10 +1080,6 @@ fn check_after_infer<'p>(
     // green — so the reuse does not rest on it.
     let mut stack: Vec<&Expr> = Vec::new();
     // Asked once: a name read as a value can raise only if some constant does.
-    // every group position a box was let into, with the declaration whose call
-    // let it in, for the pass after this walk
-    let mut handed: Vec<(Handed<'p>, u32)> = Vec::new();
-    let mut handed_here: Vec<Handed<'p>> = Vec::new();
     let arms_of = ArmsOf { program, next: &next, types: Default::default() };
     let mut unfit: Vec<Diagnostic> = Vec::new();
     // Most declarations are never handed a none, and those are asked nothing.
@@ -1556,7 +1092,7 @@ fn check_after_infer<'p>(
         // the set behind it is filled on the first ask — so the closure has to
         // be rebuilt per declaration even though nothing else here is.
         let shadow = |n: &str| shadows(i, n);
-        let marks = (effect_diags.len(), box_diags.len(), none_diags.len(), unfit.len());
+        let marks = (none_diags.len(), unfit.len());
         for stmt in &decl.body {
             let e = match stmt {
                 Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
@@ -1564,7 +1100,6 @@ fn check_after_infer<'p>(
             stack.clear();
             stack.push(e);
             while let Some(cur) = stack.pop() {
-                effect_discarded_at(cur, &tables, effect_diags);
                 if missing[i] {
                     none_exhaustive_at(cur, &tables, i as u32, &decl.file, none_diags);
                     unfit_at(cur, &tables, i as u32, &mut unfit);
@@ -1572,9 +1107,8 @@ fn check_after_infer<'p>(
                 lazy_where_a_list_goes(cur, aliases, returns, &shadow, none_diags);
                 answered_argument_at(cur, &tables, &arms_of, &shadow, none_diags);
                 if missing[i] {
-                    outcome_at(cur, &tables, i as u32, &decl.file, marks.2, none_diags);
+                    outcome_at(cur, &tables, i as u32, &decl.file, marks.0, none_diags);
                 }
-                site(cur, &shadow, &[], &mut handed_here, box_diags);
                 crate::for_each_child(cur, |c| stack.push(c));
             }
         }
@@ -1588,16 +1122,13 @@ fn check_after_infer<'p>(
                 none_diags.push(Diagnostic::new("exhaustive", unread(&what), line.span()));
             }
         }
-        handed.extend(handed_here.drain(..).map(|h| (h, i as u32)));
-        // All four are about this declaration's statements, and in a module
+        // Both are about this declaration's statements, and in a module
         // the program holds every file's, so each is placed in its file.
-        place_in(&mut effect_diags[marks.0..], &decl.file);
-        place_in(&mut box_diags[marks.1..], &decl.file);
-        place_in(&mut unfit[marks.3..], &decl.file);
+        place_in(&mut unfit[marks.1..], &decl.file);
         // The walk takes a statement's last piece first, and a reader fixes
         // a line from its start.
-        none_diags[marks.2..].sort_by_key(|d| (d.span.line, d.span.col));
-        place_in(&mut none_diags[marks.2..], &decl.file);
+        none_diags[marks.0..].sort_by_key(|d| (d.span.line, d.span.col));
+        place_in(&mut none_diags[marks.0..], &decl.file);
     }
     // One value may be noted at everything it is handed on to, and is refused
     // once. A check that knows more about what it is has spoken already.
@@ -1607,93 +1138,4 @@ fn check_after_infer<'p>(
     unfit.dedup_by(|a, b| a.file == b.file && a.span == b.span);
     unfit.retain(|u| !none_diags.iter().any(|d| d.file == u.file && d.span == u.span));
     none_diags.append(&mut unfit);
-    if handed.is_empty() {
-        return;
-    }
-
-    // A BOX HANDED TO A PARAMETER IS A BOX INSIDE THE BODY (ruled 2026-09-30).
-    // The walk above lets a box through wherever the callee's group binds that
-    // position, and a bare binder may hold one: a description reaching a
-    // dispatch lands on the bare arm, and `held e` hands its box back. What
-    // it cannot see is the body. Every arm that NAMES the position now holds a
-    // box under that name, so the body is read again with the name counted as
-    // one, and a box it hands on to a further group is followed the same way.
-    // Names are only ever added and there are finitely many, so the reading
-    // stops. A name the body binds again, in a binding or a lambda, is left
-    // out: the check under-refuses where it cannot tell which one is meant.
-    let mut held: crate::hash::Map<u32, Vec<Held<'p>>> = crate::hash::Map::default();
-    let mut reread: Vec<u32> = Vec::new();
-    let mut rebound: HashSet<&str> = HashSet::default();
-    let read = |j: u32,
-                names: &[Held<'p>],
-                stack: &mut Vec<&'p Expr>,
-                handed: &mut Vec<Handed<'p>>,
-                diags: &mut Vec<Diagnostic>| {
-        let shadow = |n: &str| shadows(j as usize, n);
-        for stmt in &program.fns[j as usize].body {
-            let e = match stmt {
-                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-            };
-            stack.clear();
-            stack.push(e);
-            while let Some(cur) = stack.pop() {
-                site(cur, &shadow, names, handed, diags);
-                crate::for_each_child(cur, |c| stack.push(c));
-            }
-        }
-    };
-    let mut scratch: Vec<Diagnostic> = Vec::new();
-    while !handed.is_empty() {
-        for ((head, pos, first), caller) in handed.drain(..) {
-            let (from, to) = first.unwrap_or((
-                program.fns[caller as usize].name.as_str(),
-                program.fns[head as usize].name.as_str(),
-            ));
-            let mut j = head;
-            while j != u32::MAX {
-                let decl = &program.fns[j as usize];
-                let name = match decl.params.get(pos) {
-                    Some(Pattern::Var(n, _)) => Some(n.as_str()),
-                    Some(Pattern::Annotated { name, ty, .. }) if crate::ast::is_effect_type(ty) => {
-                        Some(name.as_str())
-                    }
-                    _ => None,
-                };
-                if let Some(name) = name.filter(|n| *n != "_") {
-                    rebound.clear();
-                    for stmt in &decl.body {
-                        bound_in_stmt(stmt, &mut rebound);
-                    }
-                    let names = held.entry(j).or_default();
-                    if !rebound.contains(name) && !names.iter().any(|h| h.0 == name) {
-                        names.push((name, from, to));
-                        reread.push(j);
-                    }
-                }
-                j = next[j as usize];
-            }
-        }
-        reread.sort_unstable();
-        reread.dedup();
-        for j in reread.drain(..) {
-            let names = held[&j].clone();
-            read(j, &names, &mut stack, &mut handed_here, &mut scratch);
-            handed.extend(handed_here.drain(..).map(|h| (h, j)));
-        }
-        scratch.clear();
-    }
-    // What the second reading says that the first did not is the refusal of a
-    // held name, so only a refusal at a span the first reading left alone is
-    // kept; everything else there was already said above.
-    let mut order: Vec<u32> = held.iter().filter(|(_, n)| !n.is_empty()).map(|(j, _)| *j).collect();
-    order.sort_unstable();
-    for j in order {
-        let mut before: Vec<Diagnostic> = Vec::new();
-        read(j, &[], &mut stack, &mut handed_here, &mut before);
-        read(j, &held[&j], &mut stack, &mut handed_here, &mut scratch);
-        handed_here.clear();
-        let mark = box_diags.len();
-        box_diags.extend(scratch.drain(..).filter(|d| !before.iter().any(|b| b.span == d.span)));
-        place_in(&mut box_diags[mark..], &program.fns[j as usize].file);
-    }
 }

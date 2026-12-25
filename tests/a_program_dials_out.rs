@@ -20,15 +20,16 @@ const ANSWER: [u8; 9] = [b'R', 0, 0, 0, 8, 0, 0, 0xff, 0x0a];
 
 fn program(port: u16) -> String {
     format!(
-        "import \"std/net\"\n\n\
-         fn spoken c\n  \
-         net/write c \"hello\"\n    \
-         .> net/or_exit\n    \
-         .> (_ -> net/read_bytes c)\n    \
-         .> net/or_exit\n    \
-         .> (b -> print \"{{length b}} bytes: {{b}}\")\n    \
-         .> (_ -> net/close_conn c)\n\n\
-         net/dial \"localhost\" {port} .> net/or_exit .> spoken\n"
+        r#"import "std/net"
+
+fn spoken c
+  net/or_exit (net/write c "hello")
+  b = net/or_exit (net/read_bytes c)
+  print "{{length b}} bytes: {{b}}"
+  net/close_conn c
+
+spoken (net/or_exit (net/dial "localhost" {port}))
+"#
     )
 }
 
@@ -88,7 +89,10 @@ fn a_dial_that_nothing_answers_names_the_address_on_both_engines() {
         held.local_addr().expect("the port it was given").port()
     };
     let source = format!(
-        "import \"std/net\"\n\nnet/dial \"127.0.0.1\" {port} .> net/or_exit .> net/close_conn\n"
+        r#"import "std/net"
+
+net/close_conn (net/or_exit (net/dial "127.0.0.1" {port}))
+"#
     );
     let want = format!("cannot connect to 127.0.0.1:{port}: it refused the connection\n");
     for (tag, interp) in [("native-refused", false), ("interp-refused", true)] {
@@ -162,7 +166,12 @@ fn silent() -> (u16, std::thread::JoinHandle<()>) {
 fn a_handshake_a_peer_never_answers_is_refused_in_time_on_both_engines() {
     for (tag, interp) in [("native-silent", false), ("interp-silent", true)] {
         let (port, held) = silent();
-        let source = format!("import \"std/net\"\n\nnet/dial_tls \"127.0.0.1\" {port} .> net/or_exit .> net/close_conn\n");
+        let source = format!(
+            r#"import "std/net"
+
+net/close_conn (net/or_exit (net/dial_tls "127.0.0.1" {port}))
+"#
+        );
         let err = ran_within(tag, &source, interp, "1", 15);
         drop(held);
         let err = err

@@ -1,0 +1,4 @@
+error[name]: unknown name `bind` — name the first answer on a line of its own, `x = first ()`, and use it on the next
+  --> there_is_no_bind.kso:3:8
+   3 | print (bind [1 2] length)
+              ^

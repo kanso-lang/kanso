@@ -37,19 +37,22 @@ fn made i
   item "{pad}{pad}-{i}" i
 
 fn inner acc 0
-  io/write "" .> (_ -> acc)
+  io/write ""
+  acc
 
 fn inner acc j
   grown = list/concat acc [(made j)]
-  io/write "" .> (_ -> inner grown (j - 1))
+  io/write ""
+  inner grown (j - 1)
 
 fn onward found 0
-  io/write "" .> (_ -> found)
+  io/write ""
+  found
 
 fn onward found i
-  inner [] 30
-    .> (batch -> list/concat found batch)
-    .> (grown -> onward grown (i - 1))
+  batch = inner [] 30
+  grown = list/concat found batch
+  onward grown (i - 1)
 
 fn key_of m
   m.key
@@ -62,7 +65,10 @@ fn shown ms
   all = text/join (list/to_list (list/map ms key_of)) "-"
   io/write "{length ms} {length all} {total}\n"
 
-pub play = onward [] 280 .> (ms -> onward ms 280) .> (more -> shown more)
+pub play =
+  ms = onward [] 280
+  more = onward ms 280
+  shown more
 "#;
 
 const ENTRY: &str = r#"import "./lib"

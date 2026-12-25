@@ -1,8 +1,4 @@
-error[exhaustive]: this can answer a `os/unwritable`, and nothing reads a line's answer — hand it on with `.>` to a function with an arm for it (module a_failure_nobody_reads)
-  --> a_failure_nobody_reads.kso:29:3
-  29 |   os/write_file path "one"
-         ^
 error[exhaustive]: this can be a `os/unwritable`, and `_` drops it — hand it to a function with an arm for it (module a_failure_nobody_reads)
-  --> a_failure_nobody_reads.kso:33:32
-  33 |   os/write_file path "one" .> (_ -> print "saved")
-                                      ^
+  --> a_failure_nobody_reads.kso:30:3
+  30 |   os/write_file path "one"
+         ^

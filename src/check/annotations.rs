@@ -328,9 +328,6 @@ fn ctor_never_matches(
 /// folds `[]T` to `T[]` and `map[K V]` to `map[K V]`, so both are read back
 /// here rather than at each comparison — one place that knows the spelling.
 fn annotation_names(ty: &str) -> Vec<&str> {
-    if let Some(yield_) = crate::ast::effect_yield(ty) {
-        return annotation_names(yield_);
-    }
     if let Some(rest) = ty.strip_prefix("map[").and_then(|r| r.strip_suffix(']')) {
         return rest.split_whitespace().filter(|n| *n != "map").collect();
     }

@@ -142,10 +142,8 @@ pub fn eval_binop(
 ) -> EvalResult {
     if op == "==" || op == "!=" {
         // Asking whether two functions are the same function is asking which
-        // one you were handed, and that is what dispatch answers. The same
-        // goes for an effect: if the answer would change what you do next,
-        // an arm names it. So the question is refused rather than answered
-        // falsely — the way `<` already refuses it on the same values.
+        // one you were handed, and that is what dispatch answers. So
+        // the question is refused rather than answered falsely — the way `<` already refuses it on the same values.
         if opaque_to_equality(&left) || opaque_to_equality(&right) {
             return Err(RuntimeError { at: None, message: EQUALITY_REFUSED.to_string(), span });
         }
@@ -259,7 +257,7 @@ fn thunk_identity(v: &Value) -> Option<usize> {
 /// The refusal `==` gives a function or an effect, wherever in its operands
 /// the walk meets one.
 const EQUALITY_REFUSED: &str =
-    "equality is not defined on a function or an effect — write an arm for the case you mean";
+    "equality is not defined on a function — write an arm for the case you mean";
 
 /// A partial is a function as much as a lambda is. Until 2026-09-29 it was
 /// not listed, and `(&f 1) == 3` answered false on the interpreter where

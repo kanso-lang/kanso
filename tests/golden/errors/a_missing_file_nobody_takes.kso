@@ -29,5 +29,5 @@ fn seen t
   "{taken t} {same t} {same 3 + 1}"
 
 pub play =
-  read = os/read_file "a"
-  read .> (t -> print "{t + 1} {only t} {onward t} {text/chars t} {seen t}")
+  t = os/read_file "a"
+  print "{t + 1} {only t} {onward t} {text/chars t} {seen t}"

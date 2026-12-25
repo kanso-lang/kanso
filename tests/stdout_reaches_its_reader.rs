@@ -28,8 +28,13 @@ fn built(name: &str, source: &str) -> std::path::PathBuf {
 fn stdout_written_first_arrives_first() {
     let binary = built(
         "order",
-        "import \"std/io\"\nimport \"std/os\"\n\n\
-io/write \"first, on stdout\\n\"\n  .> (_ -> io/write_err \"second, on stderr\\n\")\n  .> (_ -> os/exit 1)\n",
+        r#"import "std/io"
+import "std/os"
+
+io/write "first, on stdout\n"
+io/write_err "second, on stderr\n"
+os/exit 1
+"#,
     );
     // Both streams into one pipe, as `2>&1 | cat` makes them.
     let output = Command::new("sh")
@@ -47,8 +52,8 @@ fn a_runtime_error_follows_what_was_printed_before_it() {
         r#"import "std/os"
 
 print "before"
-  .> (_ -> os/args)
-  .> (a -> print "{put { 1:"a" } [2.5 (length a)][1] "b"}")
+a = os/args ()
+print "{put { 1:"a" } [2.5 (length a)][1] "b"}"
 "#,
     );
     let output = Command::new("sh")
@@ -62,8 +67,14 @@ print "before"
 
 #[test]
 fn a_program_killed_while_it_waits_keeps_what_it_printed() {
-    let binary =
-        built("killed", "import \"std/time\"\n\nprint \"started\" .> (_ -> time/sleep 60000)\n");
+    let binary = built(
+        "killed",
+        r#"import "std/time"
+
+print "started"
+time/sleep 60000
+"#,
+    );
     let out = binary.with_file_name("out.txt");
     let file = std::fs::File::create(&out).expect("out.txt opens");
     let mut child =

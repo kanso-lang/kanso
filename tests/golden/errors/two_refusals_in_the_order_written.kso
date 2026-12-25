@@ -1,0 +1,15 @@
+import "std/os"
+
+# A none and a missing file, each reaching something that has no arm for it.
+# Both are reported, in the order they are written.
+fn double x
+  x * 2
+
+xs = [1 2 3]
+
+fn shout n
+  print (double xs[n])
+
+pub play =
+  shout 9
+  print (length (os/read_file "a.txt"))

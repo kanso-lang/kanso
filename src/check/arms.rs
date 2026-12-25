@@ -340,14 +340,12 @@ fn check_bare_ambiguity(program: &Program, diags: &mut Vec<Diagnostic>) {
     }
 }
 
-/// What an arm can learn about a value from an annotation. Every effect is one
-/// kind, and a list or a map is asked only whether it is one, whatever the
-/// annotation says it holds, so `_:[]int` and `_:[]string` take the same
+/// What an arm can learn about a value from an annotation. A
+/// list or a map is asked only whether it is one, whatever the annotation
+/// says it holds, so `_:[]int` and `_:[]string` take the same
 /// values. Any other annotation names what it tests.
 fn tested_as(ty: &str) -> &str {
-    if crate::ast::is_effect_type(ty) {
-        "an effect"
-    } else if ty.ends_with("[]") {
+    if ty.ends_with("[]") {
         "a list"
     } else if ty.contains('[') {
         "a map"
@@ -406,8 +404,7 @@ impl<'a> ArmOrder<'a> {
     }
 
     fn relation(&self, a: &str, b: &str) -> Option<i64> {
-        // two effect types are one shape at dispatch, whatever they yield
-        if a == b || (crate::ast::is_effect_type(a) && crate::ast::is_effect_type(b)) {
+        if a == b {
             return Some(0);
         }
         let mut cur = a;

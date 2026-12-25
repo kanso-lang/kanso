@@ -1,0 +1,21 @@
+import "std/time"
+
+# A call that sleeps, written as an argument: `told` is handed what it
+# answers.
+fn told name v
+  print "{name} was told {v}"
+
+fn work n
+  time/sleep 1
+  n
+
+fn plain n
+  n + 1
+
+fn all _
+  told "a" 4
+  told "b" (work 5)
+
+pub play =
+  all 0
+  told "c" (plain 6)

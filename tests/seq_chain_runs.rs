@@ -15,8 +15,17 @@ fn ran(engine: &[&str]) -> String {
     std::fs::create_dir_all(&dir).expect("a directory to run in");
     std::fs::write(
         dir.join("run.kso"),
-        "import \"std/io\"\n\nfn step 400000\n  io/write \"done\\n\"\n\n\
-         fn step n\n  io/write \"\" .> (_ -> step (n + 1))\n\nstep 0\n",
+        r#"import "std/io"
+
+fn step 400000
+  io/write "done\n"
+
+fn step n
+  io/write ""
+  step (n + 1)
+
+step 0
+"#,
     )
     .expect("the program writes");
 

@@ -1,9 +1,9 @@
 # A write can fail, and says so by what it answers. A line of its own reads
-# nothing, and a lambda that names its parameter `_` says it will not look, so
-# both are refused. The same line with an arm for the failure, or handed to
-# `os/or_exit`, is not. Neither is dropping a `tally`, which is all `counted`
-# ever answers: other functions answer one beside a none, and here there is
-# nothing to tell apart.
+# nothing, so it is refused. The same line handed to a function with an arm for
+# the failure, or to `os/or_exit`, is not, and neither is `_ =`, which says out
+# loud that nobody will look. Neither is dropping a `tally`, which is all
+# `counted` ever answers: other functions answer one beside a none, and here
+# there is nothing to tell apart.
 import "std/os"
 
 type tally
@@ -23,14 +23,16 @@ fn seen t
   t.name
 
 fn counted n
-  effect (tally n "counted") .> (t -> effect t)
+  print "counting"
+  tally n "counted"
 
 fn beside path
   os/write_file path "one"
-  os/write_file path "two" .> os/or_exit
+  os/or_exit (os/write_file path "two")
 
 fn dropped path
-  os/write_file path "one" .> (_ -> print "saved")
+  _ = os/write_file path "one"
+  print "saved"
 
 fn told f:os/unwritable
   print "{f}"
@@ -39,8 +41,11 @@ fn told _
   print "saved"
 
 fn kept path
-  os/write_file path "one" .> told
+  told (os/write_file path "one")
 
-pub play = beside "a" .> (_ -> dropped "b") .> (_ -> kept "c")
-  .> (_ -> counted 1)
-  .> (_ -> print (seen (found true 2)))
+pub play =
+  beside "a"
+  dropped "b"
+  kept "c"
+  counted 1
+  print (seen (found true 2))

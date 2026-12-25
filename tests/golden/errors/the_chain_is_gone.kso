@@ -1,0 +1,5 @@
+# `.>` handed what one line answered to the next step. Lines run in the order
+# they are written, so the answer gets a name and the next line reads it.
+import "std/os"
+
+os/read_file "menu.txt" .> print

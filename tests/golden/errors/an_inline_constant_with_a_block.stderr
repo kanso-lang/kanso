@@ -1,4 +1,0 @@
-error[formatting]: branches without bindings use the expression form: `if cond a b`, or indented arguments
-  --> an_inline_constant_with_a_block.kso:5:1
-   5 | two = if (1 < 2)
-       ^

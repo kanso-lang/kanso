@@ -31,7 +31,7 @@ use num_traits::Zero;
 /// cost the tab's compiler and the interpreter more than the scan it
 /// replaced. `AMBIENT` and `BUILTIN_ARITY` come off it sorted, as they were
 /// written.
-pub const BUILTIN_TABLE: [(&str, Option<usize>, u8); 97] = [
+pub const BUILTIN_TABLE: [(&str, Option<usize>, u8); 94] = [
     ("built_text", Some(1), BUILTIN),
     ("append", Some(2), BUILTIN),
     ("args", Some(0), BUILTIN),
@@ -60,8 +60,6 @@ pub const BUILTIN_TABLE: [(&str, Option<usize>, u8); 97] = [
     ("list_dir", Some(1), BUILTIN),
     ("now", Some(0), BUILTIN),
     ("if", None, BUILTIN | BARE),
-    ("is_desc", Some(1), BUILTIN),
-    ("effect", Some(1), BUILTIN | BARE),
     ("join", Some(2), BUILTIN),
     ("length", Some(1), BUILTIN | BARE),
     ("print", Some(1), BUILTIN | BARE),
@@ -90,7 +88,6 @@ pub const BUILTIN_TABLE: [(&str, Option<usize>, u8); 97] = [
     ("bit_xor", Some(2), BUILTIN),
     ("bit_not", Some(1), BUILTIN),
     ("bit_shl", Some(2), BUILTIN),
-    ("bind", Some(2), BUILTIN | BARE),
     ("bit_shr", Some(2), BUILTIN),
     ("env", Some(1), BUILTIN),
     ("exists", Some(1), BUILTIN),
@@ -1751,23 +1748,10 @@ fn check_whole<'a>(
     diags.extend(named_diags);
     check_binding_patterns(program, &mut diags);
     check_overlapping_arms(program, &mut diags);
-    // The three questions inference makes answerable are asked on ONE descent,
-    // and their answers are spliced in where each check used to push: the
-    // effect answers here, the exhaustiveness and box answers after
-    // the rotation.
-    let mut effect_diags = Vec::new();
-    let mut box_diags = Vec::new();
+    // What inference makes answerable is asked on one descent, and its answers
+    // are spliced in after the rotation, where each check used to push.
     let mut none_diags = Vec::new();
-    check_after_infer(
-        program,
-        &inference,
-        &returns,
-        &builtins,
-        &mut effect_diags,
-        &mut box_diags,
-        &mut none_diags,
-    );
-    diags.append(&mut effect_diags);
+    check_after_infer(program, &inference, &returns, &builtins, &mut none_diags);
     // This route hands its diagnostics back in push order — only the gated
     // return above sorts — so where a check pushes is what a reader sees.
     // The walk ran first and its two non-gating questions belong where the
@@ -1776,7 +1760,6 @@ fn check_whole<'a>(
     // there and leaves both halves in their own order.
     diags.rotate_left(walked);
     diags.append(&mut none_diags);
-    diags.append(&mut box_diags);
     if require_entry {
         check_entry(program, &mut diags);
     }
@@ -2500,6 +2483,14 @@ fn moved_name(name: &str) -> String {
     let not_text = crate::not_text(name);
     if !not_text.is_empty() {
         return not_text;
+    }
+    if name == "effect" {
+        return " — a value is an answer already, so write it without the word".to_string();
+    }
+    if name == "bind" {
+        return " — name the first answer on a line of its own, `x = first ()`, and use it on the \
+                next"
+            .to_string();
     }
     if name == "text/concat" {
         return " — two lists join with `list/concat`, and two strings by interpolation, `\"{a}{b}\"`".to_string();

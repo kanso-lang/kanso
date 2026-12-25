@@ -1,5 +1,5 @@
 # `.?` gave a function the failure in a chain and nothing else. A failure is a
-# value like any other now, so `.>` hands it on and an arm takes it.
+# value like any other now, so a function is handed it and an arm takes it.
 import "std/os"
 
 fn missing _

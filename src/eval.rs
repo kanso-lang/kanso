@@ -2325,32 +2325,6 @@ impl<'a> Interp<'a> {
         self.force_thunk(value.clone())
     }
 
-    /// The description a bind's callback builds when it ignores what it is
-    /// handed, for the plan. Only `_ -> step` qualifies: any other callback
-    /// reads its argument, and the plan has no value to give it.
-    pub fn ignoring_step(&self, callee: &Value) -> Option<Rc<Desc>> {
-        let Value::Closure(c) = callee else { return None };
-        // `a .> (_ -> step)` arrives as a closure over `__piped` whose body
-        // applies the written lambda to it, so the lambda is one level in.
-        let ignores = |params: &[(String, Span)]| params.len() == 1 && params[0].0 == "_";
-        let ignored = match &c.body {
-            Expr::App { head, args, .. } if args.len() == 1 => {
-                matches!(head.as_ref(), Expr::Lambda { params, .. } if ignores(params))
-            }
-            _ => false,
-        };
-        if !ignored {
-            return None;
-        }
-        match self
-            .call(callee.clone(), vec![Value::Done], Span::at(0, 0), &None)
-            .and_then(|v| self.demand(&v))
-        {
-            Ok(Value::Desc(d)) => Some(d),
-            _ => None,
-        }
-    }
-
     /// Most values are not cells, and asking was a call of its own: 10.6
     /// million instructions of the interpreted corpus in this function's own
     /// frame. The question inlines at every caller and the loop stays out of
@@ -2624,9 +2598,6 @@ fn type_match_depth(ty: &str, arg: &Value) -> Option<u8> {
             return Some(0);
         }
         return type_match_depth(ty, inner).map(|d| d.saturating_add(1));
-    }
-    if crate::ast::is_effect_type(ty) {
-        return matches!(arg, Value::Desc(_)).then_some(0);
     }
     if ty.ends_with("[]") {
         return matches!(arg, Value::List(_)).then_some(0);

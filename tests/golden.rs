@@ -124,8 +124,12 @@ fn a_program_a_golden_runs_may_allocate_only_so_much() {
     let _ = std::fs::remove_dir_all(&stage);
     std::fs::create_dir_all(&stage).expect("the staging directory is made");
     let program = stage.join("bounded.kso");
-    let text = "import \"std/io\"\nimport \"std/os\"\n\n\
-                os/run \"sh\" [\"-c\" \"ulimit -d\"] .> os/or_exit .> (ran -> io/write ran.stdout)\n";
+    let text = r#"import "std/io"
+import "std/os"
+
+ran = os/or_exit (os/run "sh" ["-c" "ulimit -d"])
+io/write ran.stdout
+"#;
     std::fs::write(&program, text).expect("the program writes");
 
     for extra in [&[][..], &["--interp"][..]] {
@@ -163,19 +167,6 @@ fn examples_print_their_golden_stdout() {
         );
         assert!(output.status.success(), "expected success for {program:?}");
     }
-}
-
-#[test]
-fn plan_prints_the_description_without_executing_it() {
-    let program = manifest_dir().join("examples/effects.kso");
-    let golden = manifest_dir().join("tests/golden/examples/effects.plan");
-    let output = run_kanso(&program, &["--plan"]);
-
-    assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
-        std::fs::read_to_string(&golden).expect("effects.plan exists"),
-        "plan mismatch"
-    );
 }
 
 /// What a fixture that stops says when it runs as a library. A message that
@@ -346,7 +337,13 @@ fn a_pinned_clock_reads_the_same_in_both_engines() {
     let program = staged.join("clock_probe.kso");
     std::fs::write(
         &program,
-        "import \"std/time\"\n\npub play = time/now .> show\n\npub fn show t\n  print \"{t}\"\n",
+        r#"import "std/time"
+
+pub play = show (time/now ())
+
+pub fn show t
+  print "{t}"
+"#,
     )
     .expect("program writes");
 

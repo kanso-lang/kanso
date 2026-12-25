@@ -70,9 +70,6 @@ impl<'a> Backend<'a> {
             Pattern::Annotated { ty, .. } => {
                 // These answer before the guard and typeset logic below
                 // them in the cascade, so they answer before it here too.
-                if crate::ast::is_effect_type(ty) {
-                    return Some(ArmCase::Tags(vec![K_DESC]));
-                }
                 if ty.ends_with("[]") {
                     return Some(ArmCase::Tags(vec![9]));
                 }
@@ -545,8 +542,6 @@ impl<'a> Backend<'a> {
     fn type_check_call(&self, value: &str, ty: &str) -> Result<String, String> {
         let subs = !self.sub_parents.is_empty();
         Ok(match ty {
-            // a box is a box whatever it yields, and never a subtype
-            t if crate::ast::is_effect_type(t) => format!("call i64 @k_check_box(%KValue {value})"),
             "int" if subs => format!("call i64 @k_check_sub_tag(%KValue {value}, i64 0)"),
             "int" => format!("call i64 @k_check_int_type(%KValue {value})"),
             "float64" if subs => format!("call i64 @k_check_sub_tag(%KValue {value}, i64 1)"),

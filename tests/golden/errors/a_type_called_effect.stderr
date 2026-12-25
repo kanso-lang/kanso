@@ -1,0 +1,4 @@
+error[syntax]: there is no effect type: a function that does IO answers what its last line answers, so write that one's type
+  --> a_type_called_effect.kso:1:11
+   1 | fn held e:effect
+                 ^

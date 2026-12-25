@@ -1,0 +1,6 @@
+fn size n
+  word = if (n > 9)
+    "big"
+  "{word}"
+
+pub play = print (size 10)

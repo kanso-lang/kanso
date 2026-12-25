@@ -1,0 +1,4 @@
+error[name]: unknown name `effect` — a value is an answer already, so write it without the word
+  --> there_is_no_effect_word.kso:3:8
+   3 | print (effect 3)
+              ^

@@ -47,10 +47,7 @@ fn a_mistake_is_named_before_the_usage() {
         (&["nonsense"], "kanso: `nonsense` is not a verb"),
         (&["check"], "kanso: `check` wants a file or directory"),
         (&["play"], "kanso: `play` wants a file or directory"),
-        (
-            &["check", "tests/golden/play_plan/shout.kso", "--plan"],
-            "kanso: `check` does not take `--plan`",
-        ),
+        (&["check", "examples/hello.kso", "--interp"], "kanso: `check` does not take `--interp`"),
     ];
     for (args, said) in cases {
         let (out, err, code) = kanso(args);

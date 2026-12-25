@@ -22,7 +22,7 @@ fn pick true
 fn pick false
   1.5
 
-pub play = effect ""
-  .> (_ -> print "{money 3 + 0.5} {4 + money 3} {money 3 * 2}")
-  .> (_ -> print "{money 3 * half 3} {money 3 < 2}")
-  .> (_ -> print "{money 3 * pick (length "abc" > 2)} {money 1 == 0.5}")
+pub play =
+  print "{money 3 + 0.5} {4 + money 3} {money 3 * 2}"
+  print "{money 3 * half 3} {money 3 < 2}"
+  print "{money 3 * pick (length "abc" > 2)} {money 1 == 0.5}"

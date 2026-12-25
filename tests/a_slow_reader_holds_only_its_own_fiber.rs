@@ -29,7 +29,8 @@ use std::net::TcpStream;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-const SERVER: &str = r#"import "std/net"
+const SERVER: &str = r#"import "std/fiber"
+import "std/net"
 import "std/os"
 
 fn doubled s 0
@@ -39,31 +40,36 @@ fn doubled s n
   doubled "{s}{s}" (n - 1)
 
 fn answered c "big"
-  net/write c (doubled "kanso " 21) .> net/or_exit .> (_ -> net/close_conn c)
+  net/or_exit (net/write c (doubled "kanso " 21))
+  net/close_conn c
 
 fn answered c _
-  net/write c "small" .> net/or_exit .> (_ -> net/close_conn c)
+  net/or_exit (net/write c "small")
+  net/close_conn c
 
 fn heard c
-  net/read c .> net/or_exit .> (asked -> answered c asked)
+  asked = net/or_exit (net/read c)
+  answered c asked
 
 fn forked l c left
-  heard c
-  served l left
+  fiber/beside (() -> heard c) (() -> served l left)
 
 fn served _ 0
   print "took both callers"
 
 fn served l left
-  net/accept l .> net/or_exit .> (c -> forked l c (left - 1))
+  c = net/or_exit (net/accept l)
+  forked l c (left - 1)
 
 fn serving_at l p
-  os/write_file "port.txt" "{p}" .> os/or_exit .> (_ -> served l 2)
+  os/or_exit (os/write_file "port.txt" "{p}")
+  served l 2
 
 fn started l
-  net/port l .> net/or_exit .> (p -> serving_at l p)
+  p = net/or_exit (net/port l)
+  serving_at l p
 
-net/listen 0 .> net/or_exit .> started
+started (net/or_exit (net/listen 0))
 "#;
 
 /// What the big answer weighs: six bytes doubled twenty-one times.

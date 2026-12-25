@@ -6,10 +6,10 @@ type receipt
 # A function of this module that shares its name with lib's parameter. It
 # answers one of two things, which lib does not know and does not drop.
 pub fn job 0
-  effect "nothing to do"
+  "nothing to do"
 
 pub fn job n
-  effect (receipt n)
+  receipt n
 
 fn read r:receipt
   "receipt {r.n}"
@@ -17,7 +17,8 @@ fn read r:receipt
 fn read said
   said
 
-pub ran = lib/run job 0
-  .> (_ -> lib/run job 2)
-  .> (_ -> job 3)
-  .> (r -> print (read r))
+pub ran =
+  lib/run job 0
+  lib/run job 2
+  r = job 3
+  print (read r)

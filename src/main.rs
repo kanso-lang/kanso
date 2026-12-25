@@ -341,9 +341,8 @@ const VERBS: [&str; 11] = [
 
 const USAGE: &str = "usage: kanso <verb> [arguments]
 
-  run <file|dir> [--plan|--interp]   compile and run; --plan shows the effects
-                                     it would perform, --interp uses the oracle
-  play <file> [--plan|--interp]      run a little program: definitions and
+  run <file|dir> [--interp]          compile and run; --interp uses the oracle
+  play <file> [--interp]             run a little program: definitions and
                                      statements in one file, stdlib imports only
   check <file|dir>                   report what run would refuse, and stop
   derived <file|dir>                 print what the entry's `derive` lines
@@ -400,7 +399,7 @@ fn driven() -> ExitCode {
         print!("{USAGE}");
         return ExitCode::SUCCESS;
     }
-    let (command, file, plan, release, interp) = match parse_args(&args) {
+    let (command, file, release, interp) = match parse_args(&args) {
         Some(parsed) => parsed,
         None => {
             // What was wrong comes before what to do about it: a bare usage
@@ -445,7 +444,7 @@ fn driven() -> ExitCode {
                 return ExitCode::from(2);
             }
         };
-        if !interp && !plan {
+        if !interp {
             if let Some(played) = played_before(&file, &source) {
                 return execute(&played, ended_by_signal);
             }
@@ -457,9 +456,6 @@ fn driven() -> ExitCode {
                 return ExitCode::from(2);
             }
         };
-        if plan {
-            return run_plan(&program, &file, &source);
-        }
         if interp {
             return run_interpreted(&program, program_args());
         }
@@ -534,9 +530,9 @@ fn driven() -> ExitCode {
         return test(&file);
     }
     let path = std::path::Path::new(&file);
-    let (program, source) = match path.is_dir() {
+    let program = match path.is_dir() {
         true => match kanso::compile_module(path, require_entry) {
-            Ok(program) => (program, String::new()),
+            Ok(program) => program,
             Err(rendered) => {
                 eprint!("{}", diag::paint(&rendered));
                 return ExitCode::from(2);
@@ -554,7 +550,7 @@ fn driven() -> ExitCode {
                 kanso::derive::show();
             }
             match kanso::compile_source(&command, &file, &source) {
-                Ok(program) => (program, source),
+                Ok(program) => program,
                 Err(rendered) => {
                     eprint!("{}", diag::paint(&rendered));
                     return ExitCode::from(2);
@@ -591,7 +587,7 @@ fn driven() -> ExitCode {
     if interp {
         return run_interpreted(&program, program_args());
     }
-    run(&program, &file, typed.as_deref().unwrap_or(&file), &source, plan)
+    run(&program, typed.as_deref().unwrap_or(&file))
 }
 
 /// `kanso update <dir> [hako]` — the one verb that takes a name after its
@@ -606,7 +602,7 @@ fn hako_overrides() -> Vec<String> {
     args.windows(2).filter(|pair| pair[0] == "--from").map(|pair| pair[1].clone()).collect()
 }
 
-fn parse_args(args: &[String]) -> Option<(String, String, bool, bool, bool)> {
+fn parse_args(args: &[String]) -> Option<(String, String, bool, bool)> {
     let command = args.first()?.clone();
     if command != "run"
         && command != "check"
@@ -623,13 +619,11 @@ fn parse_args(args: &[String]) -> Option<(String, String, bool, bool, bool)> {
     let file = args.get(1)?.clone();
     // `update` names a hako after its directory; every other verb takes flags
     let mut rest = args.iter().skip(2 + usize::from(command == "update"));
-    let mut plan = false;
     let mut release = false;
     let mut interp = false;
     let mut counters = false;
     while let Some(arg) = rest.next() {
         match arg.as_str() {
-            "--plan" => plan = true,
             "--release" => {
                 release = true;
                 kanso::target::build_release();
@@ -662,9 +656,6 @@ fn parse_args(args: &[String]) -> Option<(String, String, bool, bool, bool)> {
             _ => return None,
         }
     }
-    if plan && command != "run" && command != "play" {
-        return None;
-    }
     if interp && command != "run" && command != "play" {
         return None;
     }
@@ -680,7 +671,7 @@ fn parse_args(args: &[String]) -> Option<(String, String, bool, bool, bool)> {
     if counters {
         std::env::set_var("KANSO_COUNTERS_BUILD", "1");
     }
-    Some((command, file, plan, release, interp))
+    Some((command, file, release, interp))
 }
 
 /// Execute `main` on the reference interpreter — the semantics oracle. `run`

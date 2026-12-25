@@ -12,16 +12,18 @@ pub fn first_arg a
   a[1]
 
 pub fn read missing:os/failure
-  io/write_err "cannot read the cases: {missing}\n" .> (_ -> os/exit 1)
+  io/write_err "cannot read the cases: {missing}\n"
+  os/exit 1
 
 pub fn read text
   judged (text/split text "\n") 1
 
 fn judged lines at
-  return effect "" if at < 1 or at > length lines
+  return "" if at < 1 or at > length lines
   line = lines[at]
   return judged lines (at + 1) if line == ""
-  io/write "{verdict (text/split line " ")}\n" .> (_ -> judged lines (at + 1))
+  io/write "{verdict (text/split line " ")}\n"
+  judged lines (at + 1)
 
 fn verdict fields
   return 0 if length fields != 4

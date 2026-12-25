@@ -14,14 +14,10 @@ use std::process::Command;
 const START_AND_KILL: &str = r#"import "std/os"
 import "std/time"
 
-fn asked _
-  os/exists "late" .> (there -> print "the late file arrived: {there}")
-
-os/start "sh" ["-c" "sleep 2 && echo late > late"]
-  .> os/or_exit
-  .> os/kill
-  .> (_ -> time/sleep 3000)
-  .> asked
+os/kill (os/or_exit (os/start "sh" ["-c" "sleep 2 && echo late > late"]))
+time/sleep 3000
+there = os/exists "late"
+print "the late file arrived: {there}"
 "#;
 
 fn ran(engine: &[&str], dir: &std::path::Path) -> String {

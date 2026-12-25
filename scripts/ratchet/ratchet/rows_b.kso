@@ -895,20 +895,9 @@ wall_refused = row
   (breaking "the_wall_lexes_again")
   release
 
-# `--plan` renders the step after `_ ->`, which ignores the value it is handed.
-plan_ignoring = row
-  "a plan that stops at every bind, even one whose callback ignores its value"
-  true
-  "cargo test --release --test golden {plan_golden}"
-  "specs (unit, golden, differential)"
-  (breaking "a_plan_that_stops_at_every_bind")
-  release
-
-plan_golden = "plan_prints_the_description_without_executing_it"
-
 error_golden = "error_corpus_reports_each_golden_diagnostic"
 
-rows_b1wg = list/concat rows_b1ta [wall_refused plan_ignoring]
+rows_b1wg = list/concat rows_b1ta [wall_refused]
 
 # A builtin sees a subtype's value as its parent's on every engine.
 subtype_unwrapped = row

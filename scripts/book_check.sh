@@ -6,7 +6,6 @@
 #   name_test.out       kanso test name.kso
 #   name_build.out      kanso build name.kso   (run from a temp dir)
 #   name_build_wasm.out kanso build name.kso --wasm
-#   name_plan.out       kanso run name.kso --plan
 #   name_counters.out   KANSO_COUNTERS=1 kanso run name.kso
 #   name@slug.out       kanso run name.kso, given the words in name@slug.args
 #   name_install.out    kanso install name   (and _list, _update the same way)
@@ -100,7 +99,6 @@ for out in docs/book/samples/*/*.out; do
       if [ ! -e "$base.kso" ] && [ ! -e "$base" ]; then
         mode=${base##*_}; stripped="${base%_*}"
       fi ;;
-    *_plan)     mode=run; extra="--plan"; stripped="${base%_plan}" ;;
     *_counters) mode=run; env_prefix="KANSO_COUNTERS=1"; stripped="${base%_counters}" ;;
   esac
   src=""

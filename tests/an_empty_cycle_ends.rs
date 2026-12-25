@@ -29,11 +29,17 @@ fn staged(tag: &str) -> PathBuf {
     std::fs::create_dir_all(stage.join("defs")).expect("a staging directory");
     std::fs::write(
         stage.join("defs/defs.kso"),
-        "import \"std/list\"\nimport \"std/os\"\n\n\
-         fn shown z\n  \
-         none_left = list/to_list (list/take (list/cycle (list/take [1 2] z)) 4)\n  \
-         \"{none_left}\"\n\n\
-         pub play = os/args .> (a -> print (shown (length a)))\n",
+        r#"import "std/list"
+import "std/os"
+
+fn shown z
+  none_left = list/to_list (list/take (list/cycle (list/take [1 2] z)) 4)
+  "{none_left}"
+
+pub play =
+  a = os/args ()
+  print (shown (length a))
+"#,
     )
     .expect("the module writes");
     std::fs::write(stage.join("main.kso"), "import \"./defs\"\n\ndefs/play\n")

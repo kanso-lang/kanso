@@ -6,13 +6,9 @@
 // CI's format job checks the files under src/'s subdirectories itself.
 
 /// `run` builds and executes: a dev-mode native binary, cached by IR hash so
-/// an unchanged program re-runs with no clang at all. `--plan` stays on the
-/// interpreter — it renders the effect DAG instead of executing it. `asked`
-/// is the path as the user typed it, before a directory was taken to its entry.
-fn run(program: &ast::Program, file: &str, asked: &str, source: &str, plan: bool) -> ExitCode {
-    if plan {
-        return run_plan(program, file, source);
-    }
+/// an unchanged program re-runs with no clang at all. `asked` is the path as
+/// the user typed it, before a directory was taken to its entry.
+fn run(program: &ast::Program, asked: &str) -> ExitCode {
     match built_binary(program, "run", asked) {
         Ok(binary) => execute(&binary, ended_by_signal),
         Err(code) => code,
@@ -36,7 +32,7 @@ fn play(program: &ast::Program, file: &str, source: &str) -> ExitCode {
         false => None,
     };
     let Some(played) = played else {
-        return run(program, file, file, source, false);
+        return run(program, file);
     };
     let explain = ended_by_signal;
     if played.exists() {
@@ -347,29 +343,4 @@ fn cached_program_binary(ir: &str) -> std::io::Result<std::path::PathBuf> {
     // path above needs no such line because `rename` consumes it.
     let _ = std::fs::remove_file(&ll_path);
     Ok(binary)
-}
-
-fn run_plan(program: &ast::Program, file: &str, source: &str) -> ExitCode {
-    let interp = eval::Interp::new(program);
-    let result = match interp.run_main() {
-        Ok(value) => value,
-        Err(runtime) => {
-            let d = diag::Diagnostic::new("runtime", runtime.message, runtime.span);
-            eprint!("{}", diag::paint(&diag::render(&[d], file, source)));
-            return ExitCode::FAILURE;
-        }
-    };
-    match result {
-        eval::Value::Desc(desc) => {
-            let mut out = String::from("plan:\n");
-            let step = |callee: &eval::Value| interp.ignoring_step(callee);
-            eval::render_plan(&desc, &mut out, &step);
-            print!("{out}");
-            ExitCode::SUCCESS
-        }
-        _ => {
-            eprintln!("error: main is not an io; there is no plan to show");
-            ExitCode::FAILURE
-        }
-    }
 }

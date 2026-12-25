@@ -67,14 +67,12 @@ fn ties(program: &Program) -> bool {
     program.fns.iter().filter(|d| !d.name.starts_with("list/")).any(|d| d.body.iter().any(stmt))
 }
 
-pub(crate) const BUILTIN_CALLS: [&str; 85] = [
-    "effect",
+pub(crate) const BUILTIN_CALLS: [&str; 82] = [
     "built_text",
     "net_port",
     "start",
     "kill",
     "at",
-    "is_desc",
     "append",
     "find2",
     "find2_below",
@@ -92,7 +90,6 @@ pub(crate) const BUILTIN_CALLS: [&str; 85] = [
     "base64_spell",
     "base64_read",
     "replace",
-    "bind",
     "read_file",
     "read_bytes",
     "random_bytes",

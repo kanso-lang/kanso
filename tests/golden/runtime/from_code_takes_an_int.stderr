@@ -1,2 +1,2 @@
 error[runtime]: from_code takes an int
-  failed in from_code_takes_an_int/play at from_code_takes_an_int.kso:8
+  failed in from_code_takes_an_int/play at from_code_takes_an_int.kso:10

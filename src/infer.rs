@@ -551,7 +551,7 @@ fn type_takes(ty: &str, program: &Program, types: &HashMap<&str, usize>, steps: 
         "float64" => FLOAT,
         "bytes" | "none" | "done" => 0,
         "some" | "any" => TOP,
-        _ if ty.contains('[') || crate::ast::is_effect_type(ty) => 0,
+        _ if ty.contains('[') => 0,
         _ => {
             // a name nothing declares is reported where it is written, and a
             // type that names itself by way of another is too
@@ -2887,22 +2887,19 @@ fn eval_call<'a>(
             // An arm that is one of its own parameters answers what this call
             // was handed there. Its own set joins every caller's. An effect
             // is left to that set, since what it hands over is not known here.
-            let whole = ctx.returned.whole.get(i).copied().flatten().and_then(|(p, inside)| {
+            let whole = ctx.returned.whole.get(i).copied().flatten().and_then(|p| {
                 let at = ctx.param_starts[i] as usize + p as usize;
                 let held = match ctx.program.fns[i].params[p as usize] {
                     Pattern::Annotated { .. } => as_named(ctx.returns[i], arg_sets[p as usize]),
                     _ => arg_sets[p as usize] & !ctx.shadow[at] & !KNOWN,
                 };
-                (held & DESC == 0 && k - start < 64).then_some((held, inside))
+                (held & DESC == 0 && k - start < 64).then_some(held)
             });
-            if let Some((held, inside)) = whole {
+            if let Some(held) = whole {
                 mark_reader(ctx, i);
                 handed |= held;
                 alone |= 1 << (k - start);
-                out |= match inside {
-                    true => ctx.returns[i],
-                    false => (ctx.returns[i] & THUNK) | held,
-                };
+                out |= (ctx.returns[i] & THUNK) | held;
                 every &= ctx.returns[i] | held;
                 continue;
             }
@@ -2939,10 +2936,6 @@ fn eval_call<'a>(
             }
         }
         return out | piped_bits;
-    }
-    // what the box was made around is what running it hands over
-    if name.strip_prefix("builtin_").unwrap_or(name) == "effect" {
-        *ctx.boxed.entry((ctx.current_index, *name_span)).or_insert(0) |= arg_sets[0];
     }
     for (pos, &set) in arg_sets.iter().enumerate().filter(|(_, s)| *s & NAMED != 0) {
         if builtin_checked(name, pos).is_some_and(|takes| takes & REC == 0) {
@@ -3226,7 +3219,7 @@ fn desc_yield<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
                 // program's and no builtin says what it hands on. In a module
                 // the importer's functions sit in the table under bare names,
                 // and an imported module's parameter may share one's.
-                if base(n) != "effect" && ctx.boxed.contains_key(&(ctx.current_index, *span)) {
+                if ctx.boxed.contains_key(&(ctx.current_index, *span)) {
                     return TOP;
                 }
                 if let Some(y) = group_yield(ctx, n.as_str(), args.len(), *span) {
@@ -3237,15 +3230,6 @@ fn desc_yield<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
                 return TOP;
             }
             match head.as_ref() {
-                // `effect x` hands over what `x` is. An `x` that is itself an
-                // effect is run in its turn, and what that hands over is not
-                // known here.
-                Expr::Ident(n, span, _) if base(n) == "effect" => {
-                    match ctx.boxed.get(&(ctx.current_index, *span)) {
-                        Some(&held) if held & (DESC | REFUSED) == 0 => held,
-                        _ => TOP,
-                    }
-                }
                 // a file that is not there yields none, which os/read_file names
                 // `file_not_found`; the text arm keeps its type, which the loop
                 // analyses read
@@ -3579,7 +3563,6 @@ pub fn annotated_set(ty: &str) -> Set {
         "float64" => FLOAT,
         "string" => STR,
         "bool" => BOOL,
-        t if is_effect_type(t) => DESC,
         t if t.ends_with("[]") => LIST,
         t if t.contains('[') => MAP,
         _ => REC,
@@ -3595,8 +3578,6 @@ fn builtin_answer(name: &str, args: &[Set]) -> Set {
     let name = name.strip_prefix("builtin_").unwrap_or(name);
     let arg = |at: usize| args.get(at).copied().unwrap_or(TOP);
     match name {
-        // the box built by hand
-        "effect" => EFFECT,
         "at" => {
             let mut out = MISSING;
             if args[0] & BYTES != 0 {
@@ -3611,7 +3592,6 @@ fn builtin_answer(name: &str, args: &[Set]) -> Set {
             out
         }
         "append" => BYTES,
-        "is_desc" => BOOL,
         "bytes" => BYTES,
         "to_bytes" => BYTES | MISSING,
         "see" => NONE,
@@ -3684,9 +3664,6 @@ fn builtin_answer(name: &str, args: &[Set]) -> Set {
             true => ANY_INT | MISSING,
             false => args[0] & ANY_INT,
         },
-        // a worded chain step answers a description when its subject is one,
-        // and whatever its callback answers when the subject has settled
-        "bind" => TOP,
         n if is_effect_builtin(n) => EFFECT,
         _ => TOP,
     }

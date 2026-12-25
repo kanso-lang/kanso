@@ -89,8 +89,14 @@ fn a_module_named_runtime_is_refused_its_runtime() {
 
 /// A module the server and the page share: `shelf` reads a file and `label`
 /// does not.
-const STORE: &str = "import \"std/os\"\n\npub fn label title\n  \"[{title}]\"\n\n\
-                     pub shelf = os/read_file \"shelf.txt\" .> os/or_exit\n";
+const STORE: &str = r#"import "std/os"
+
+pub fn label title
+  "[{title}]"
+
+pub fn shelf ()
+  os/or_exit (os/read_file "shelf.txt")
+"#;
 
 /// Builds `entry` for the browser beside `store.kso`, answering the exit status
 /// and what the build said.
@@ -114,15 +120,21 @@ fn built_beside_the_store(name: &str, entry: &str) -> (Option<i32>, String) {
 /// points at the call its author can change.
 #[test]
 fn a_page_that_reads_a_file_is_refused_with_the_way_there() {
-    let said = built_beside_the_store("page-reads", "import \"./store\"\n\nstore/shelf .> print\n");
+    let said = built_beside_the_store(
+        "page-reads",
+        r#"import "./store"
+
+print (store/shelf ())
+"#,
+    );
     assert_eq!(
         said,
         (
             Some(2),
             "error[target]: `os/read_file` needs files, which a browser does not have, and the \
              program reaches it by `store/shelf` → `os/read_file`\n  \
-             --> store.kso:6:13\n   \
-             6 | pub shelf = os/read_file \"shelf.txt\" .> os/or_exit\n                   ^\n"
+             --> store.kso:7:15\n   \
+             7 |   os/or_exit (os/read_file \"shelf.txt\")\n                   ^\n"
                 .to_string()
         )
     );
@@ -134,14 +146,17 @@ fn a_page_that_reads_a_file_is_refused_with_the_way_there() {
 fn a_page_that_contains_a_crash_is_refused() {
     let said = built_beside_the_store(
         "page-contains",
-        "import \"std/fiber\"\n\nfiber/contain (_ -> print \"a\") .> print\n",
+        r#"import "std/fiber"
+
+print (fiber/contain (() -> print "a"))
+"#,
     );
     assert_eq!(
         said,
         (
             Some(2),
             "error[target]: `fiber/contain` needs a way to outlive a crash, which a browser does \
-             not have\n  --> page.kso:3:1\n   3 | fiber/contain (_ -> print \"a\") .> print\n       \
+             not have\n  --> page.kso:3:8\n   3 | print (fiber/contain (() -> print \"a\"))\n         \
              ^\n"
                 .to_string()
         )
@@ -172,7 +187,11 @@ fn a_page_may_bind_the_name_of_a_function_that_reads_a_file() {
     }
     let said = built_beside_the_store(
         "page-binds",
-        "import \"./store\"\n\neffect (store/label \"tea\") .> (shelf -> print shelf)\n",
+        r#"import "./store"
+
+shelf = store/label "tea"
+print shelf
+"#,
     );
     assert_eq!(said, (Some(0), String::new()));
 }

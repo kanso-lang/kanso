@@ -132,16 +132,12 @@ fn huge _
   18446744073709551616
 ";
 
-const CONNECTED: &str = "
+const CONNECTED: &str = r#"
 fn connected use
-  net/listen 0
-    .> net/or_exit
-    .> (l -> net/port l)
-    .> net/or_exit
-    .> (p -> net/dial \"localhost\" p)
-    .> net/or_exit
-    .> use
-";
+  l = net/or_exit (net/listen 0)
+  p = net/or_exit (net/port l)
+  use (net/or_exit (net/dial "localhost" p))
+"#;
 
 /// An argument as the formatter wants it: bare when it is one token or
 /// brackets itself, parenthesized otherwise.
@@ -166,7 +162,7 @@ fn program(name: &str, args: &[String]) -> String {
         call = call.replace(&format!("{{{i}}}"), a);
     }
     let body = match effect {
-        true => format!("{call} .> (a -> print \"{{a}}\")\n"),
+        true => format!("a = {call}\nprint \"{{a}}\"\n"),
         false => format!("got = {call}\nprint \"{{got}}\"\n"),
     };
     let connected = body.contains("connected");

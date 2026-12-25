@@ -4,4 +4,4 @@ import "../lib"
 fn f n
   n + 1
 
-pub shown = lib/run (d -> d .> (n -> effect (n * 2)))
+pub shown = lib/run (d -> d * 2)

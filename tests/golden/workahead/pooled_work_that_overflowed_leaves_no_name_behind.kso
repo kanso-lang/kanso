@@ -21,6 +21,8 @@ fn depth k
   0.5 + depth (k - 1)
 
 fn report n
-  sleep 10 .> (_ -> print "first {depth n}") .> (_ -> print "then {size n}")
+  sleep 10
+  print "first {depth n}"
+  print "then {size n}"
 
 report 1000000

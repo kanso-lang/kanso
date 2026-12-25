@@ -1,0 +1,3 @@
+# `bind first next` handed one step's answer to the next. A line does that by
+# naming its answer.
+print (bind [1 2] length)

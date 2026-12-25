@@ -754,8 +754,13 @@ fn a_program_that_runs_out_of_stack_leaves_the_engine_usable() {
 #[test]
 fn a_deliberate_exit_carries_its_code_out_of_the_page() {
     let Some(mut toolchain) = page() else { return };
-    let source = "import \"std/io\"\nimport \"std/os\"\n\n\
-                  pub play = io/write \"before\" .> (_ -> os/exit 3)\n";
+    let source = r#"import "std/io"
+import "std/os"
+
+pub play =
+  io/write "before"
+  os/exit 3
+"#;
 
     let answer = toolchain.run("a_deliberate_exit.kso", source);
 

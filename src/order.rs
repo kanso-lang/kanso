@@ -98,7 +98,9 @@ fn acts_when_named(name: &str) -> bool {
 }
 
 fn effect(name: &str) -> bool {
-    bare(name) == "print" || crate::infer::is_effect_builtin(name)
+    matches!(bare(name), "print")
+        || name == "builtin_beside"
+        || crate::infer::is_effect_builtin(name)
 }
 
 /// The constants a verb runs: the entry, a file's `play`, and a test.
@@ -136,7 +138,9 @@ fn mentions(program: &Program) -> Mentions<'_> {
     }
     fn expr<'a>(e: &'a Expr, at: u32, out: &mut Mentions<'a>) {
         match e {
-            Expr::Ident(name, ..) | Expr::Partial(name, _) => note(&mut out.names, name.as_str(), at),
+            Expr::Ident(name, ..) | Expr::Partial(name, _) => {
+                note(&mut out.names, name.as_str(), at)
+            }
             Expr::Field { name, .. } => note(&mut out.fields, name, at),
             Expr::Block(stmts, _) => patterns_of(stmts, at, out),
             Expr::Guard { rest, .. } => patterns_of(rest, at, out),
@@ -337,10 +341,7 @@ impl<'a> Tables<'a> {
                 let asked = self.look(cond, env);
                 let soon = self.look(early, env);
                 let late = self.body(rest, env);
-                Does {
-                    io: asked.io | soon.io | late.io,
-                    answers: soon.answers | late.answers,
-                }
+                Does { io: asked.io | soon.io | late.io, answers: soon.answers | late.answers }
             }
             Expr::App { head, args, .. } => self.call(head, args, env),
             Expr::Field { base, name, .. } => {
@@ -455,7 +456,7 @@ impl<'a> Tables<'a> {
             }
             return Does { io, answers: false };
         }
-        if bare(name) == "beside" && args.len() == 2 && !partial {
+        if name == "builtin_beside" && args.len() == 2 && !partial {
             return Does { io: true, answers: false };
         }
         match (name, args) {
@@ -685,7 +686,11 @@ fn ident(name: Name, at: Span) -> Expr {
 /// `what .> (name -> then)`, where `at` is the effect whose answer `name` is.
 fn bound(what: Expr, name: Name, then: Expr, at: Span) -> Expr {
     let at = marked(at, ON_LAMBDA);
-    let step = Expr::Lambda { params: vec![(name.as_str().to_string(), at)], body: Box::new(then), span: at };
+    let step = Expr::Lambda {
+        params: vec![(name.as_str().to_string(), at)],
+        body: Box::new(then),
+        span: at,
+    };
     Expr::App { head: Box::new(step), args: vec![what], span: at, piped: true }
 }
 
@@ -777,7 +782,7 @@ impl Writer<'_> {
         if decl.params.is_empty() && io && !runs(&decl.name) {
             let name = crate::ast::spoken(crate::ast::bare_name(&decl.name)).into_owned();
             self.diags.push(Diagnostic::new(
-                "effect",
+                "io",
                 format!(
                     "`{name}` does IO, and a constant is worked out once: a function does it \
                      each time it is called, `fn {name} ()`"
@@ -960,7 +965,10 @@ impl Writer<'_> {
                 let (stmts, io) = self.body(stmts, env, at);
                 env.truncate(floor);
                 self.works = io;
-                (Expr::Lambda { params, body: Box::new(single(stmts, at)), span }, pure(io | answers))
+                (
+                    Expr::Lambda { params, body: Box::new(single(stmts, at)), span },
+                    pure(io | answers),
+                )
             }
             Expr::Block(stmts, at) => {
                 let answers = match stmts.last() {
@@ -1043,7 +1051,7 @@ impl Writer<'_> {
         Some((&found.name, found.does))
     }
 
-    fn named(&self, name: Name, at: Span, r: Resolution, env: &Names) -> (Expr, Does) {
+    fn named(&mut self, name: Name, at: Span, r: Resolution, env: &Names) -> (Expr, Does) {
         if let Some(answers) = Self::local(env, name.as_str()) {
             return (Expr::Ident(name, at, r), Does { io: false, answers });
         }
@@ -1056,15 +1064,18 @@ impl Writer<'_> {
         };
         let mut does = Does::default();
         let mut to = name.clone();
+        let mut works = false;
         for &arity in counts {
             if let Some((copy, d)) = self.copy(name.as_str(), arity, self.loose_mask(arity)) {
                 to = copy.clone();
+                works |= d.io;
                 match arity {
                     0 => does = d,
                     _ => does.answers |= d.io | d.answers,
                 }
             }
         }
+        self.works = works;
         (Expr::Ident(to, at, r), does)
     }
 
@@ -1106,7 +1117,8 @@ impl Writer<'_> {
             }
             out.push(a);
         }
-        let with = |head: Expr, args: Vec<Expr>| Expr::App { head: Box::new(head), args, span, piped };
+        let with =
+            |head: Expr, args: Vec<Expr>| Expr::App { head: Box::new(head), args, span, piped };
         let Some((name, partial)) = known else {
             let does = Does { io: head_acts && !kept, answers: head_acts | (mask != 0) };
             return (with(head, out), does);
@@ -1120,7 +1132,7 @@ impl Writer<'_> {
             if let Some(at) = first.filter(|_| LAZY.contains(&name.as_str())) {
                 let name = name.as_str();
                 self.diags.push(Diagnostic::new(
-                    "effect",
+                    "io",
                     format!(
                         "`{name}` runs an item when somebody reads it, so IO in it would happen \
                          at a moment nobody wrote — `list/each` runs every item now, in order, \
@@ -1131,6 +1143,7 @@ impl Writer<'_> {
             }
             let mut does = Does::default();
             let mut to = name.clone();
+            let mut works = mask != 0;
             for &arity in counts {
                 let fits = match partial {
                     true => arity >= n,
@@ -1140,11 +1153,13 @@ impl Writer<'_> {
                     continue;
                 };
                 to = copy.clone();
+                works |= d.io;
                 match partial {
                     true => does.answers |= d.io | d.answers | (mask != 0),
                     false => does = d,
                 }
             }
+            self.works = works;
             let head = match head {
                 Expr::Ident(_, at, r) => Expr::Ident(to, at, r),
                 Expr::Partial(_, at) => Expr::Partial(to, at),
@@ -1155,7 +1170,7 @@ impl Writer<'_> {
         if self.learned.slots.contains_key(name.as_str()) {
             return (with(head, out), Does::default());
         }
-        if bare(name.as_str()) == "beside" && n == 2 && !partial {
+        if name.as_str() == "builtin_beside" && n == 2 && !partial {
             // both run at once, each a function of `()`
             let mut sides = out.into_iter().map(|f| {
                 let at = f.span();

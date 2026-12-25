@@ -1,6 +1,5 @@
 // Running an IO description: the impl Interp block that executes a Desc
-// against an Executor (execute, execute_chain, schedule, step) and the plan
-// renderer that prints one. eval.rs reads this file with include!, so the
+// against an Executor (execute, execute_chain, schedule, step). eval.rs reads this file with include!, so the
 // items stay in the eval module and the compiler builds to the same
 // instructions it did when they sat in eval.rs (kanso#1867). cargo fmt does
 // not reach an included file, so CI's format job checks the files under
@@ -799,77 +798,6 @@ fn flatten_join(desc: &Desc, out: &mut Vec<Rc<Desc>>) {
             flatten_join(b, out);
         }
         other => out.push(Rc::new(other.clone())),
-    }
-}
-
-/// A plan describes without running. A bind's callback cannot be called
-/// without the value it is handed, except when it ignores that value:
-/// `_ -> step` builds the same description whatever arrives, and `step` is
-/// how the plan reaches it. Any other callback is shown as a continuation.
-pub fn render_plan(desc: &Desc, out: &mut String, step: &dyn Fn(&Value) -> Option<Rc<Desc>>) {
-    match desc {
-        Desc::Print(text, span) => {
-            out.push_str(&format!("  print {text:?}    # from line {}\n", span.line));
-        }
-        Desc::Join(a, b) => {
-            out.push_str("  join {\n");
-            render_plan(a, out, step);
-            render_plan(b, out, step);
-            out.push_str("  } # unordered; both run\n");
-        }
-        Desc::Args => out.push_str("  args\n"),
-        Desc::Stdin => out.push_str("  stdin\n"),
-        Desc::ReadLine => out.push_str("  read_line\n"),
-        Desc::ReadFile(path) => out.push_str(&format!("  read_file {path:?}\n")),
-        Desc::ReadBytes(path) => out.push_str(&format!("  read_bytes {path:?}\n")),
-        Desc::RandomBytes(n) => out.push_str(&format!("  random_bytes {n}\n")),
-        Desc::Run(cmd, argv) => out.push_str(&format!("  run {cmd:?} {argv:?}\n")),
-        Desc::Start(cmd, argv) => out.push_str(&format!("  start {cmd:?} {argv:?}\n")),
-        Desc::Kill(handle) => out.push_str(&format!("  kill {handle}\n")),
-        Desc::Await(handle) => out.push_str(&format!("  await {handle}\n")),
-        Desc::Write(text) => out.push_str(&format!("  write {text:?}\n")),
-        Desc::WriteErr(text) => out.push_str(&format!("  write_err {text:?}\n")),
-        Desc::Exit(status) => out.push_str(&format!("  exit {status}\n")),
-        Desc::Env(name) => out.push_str(&format!("  env {name:?}\n")),
-        Desc::Exists(path) => out.push_str(&format!("  exists {path:?}\n")),
-        Desc::IsDir(path) => out.push_str(&format!("  is_dir {path:?}\n")),
-        Desc::Modified(path) => out.push_str(&format!("  modified {path:?}\n")),
-        Desc::Now => out.push_str("  now\n"),
-        Desc::ListDir(path) => out.push_str(&format!("  list_dir {path:?}\n")),
-        Desc::MakeDir(path) => out.push_str(&format!("  make_dir {path:?}\n")),
-        Desc::WriteFile(path, _) => out.push_str(&format!("  write_file {path:?}\n")),
-        Desc::WriteBytes(path, _) => out.push_str(&format!("  write_file {path:?}\n")),
-        Desc::Listen(port) => out.push_str(&format!("  listen {port}\n")),
-        Desc::SocketPort(l) => out.push_str(&format!("  port {l}\n")),
-        Desc::Peer(c) => out.push_str(&format!("  peer {c}\n")),
-        Desc::Accept(listener) => out.push_str(&format!("  accept {listener}\n")),
-        Desc::Receive(conn) => out.push_str(&format!("  receive {conn}\n")),
-        Desc::ReceiveBytes(conn) => out.push_str(&format!("  receive_bytes {conn}\n")),
-        Desc::Dial(host, port) => out.push_str(&format!("  dial {host:?} {port}\n")),
-        Desc::Secure(conn, host) => out.push_str(&format!("  secure {conn} {host:?}\n")),
-        Desc::Send(conn, _) => out.push_str(&format!("  send {conn}\n")),
-        Desc::SendBytes(conn, _) => out.push_str(&format!("  send {conn}\n")),
-        Desc::Sending(whole, _) => out.push_str(&format!("  send {}\n", sent_bytes(whole).0)),
-        Desc::CloseSocket(handle) => out.push_str(&format!("  close_socket {handle}\n")),
-        Desc::Bind(inner, callee) => {
-            render_plan(inner, out, step);
-            match step(callee) {
-                Some(next) => render_plan(&next, out, step),
-                None => out.push_str("  . <continuation>\n"),
-            }
-        }
-        Desc::PoolMake(n) => out.push_str(&format!("  pool_make {n}\n")),
-        Desc::PoolTake(handle) => out.push_str(&format!("  pool_take {handle}\n")),
-        Desc::PoolGive(handle, _) => out.push_str(&format!("  pool_give {handle}\n")),
-        Desc::Contain(work) => {
-            out.push_str("  contain {\n");
-            render_plan(work, out, step);
-            out.push_str("  }\n");
-        }
-        Desc::Sleep(ms) => out.push_str(&format!("  sleep {ms}\n")),
-        Desc::Random(n) => out.push_str(&format!("  random {n}\n")),
-        Desc::Nil => {}
-        Desc::Settled(_) => out.push_str("  settled\n"),
     }
 }
 

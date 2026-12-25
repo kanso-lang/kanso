@@ -28,8 +28,9 @@ fn higher a b
 fn small? n
   n < 4
 
-pub play = print "{row 7} {left 1} {further 1} {either_way 1 true}"
-  .> (_ -> print "{before? 1 2} {before? "a" "b"} {small? 3} {higher 1 2}")
-  .> (_ -> print "{text/pad_start "a" "4" " "}")
-  .> (_ -> print "{left "a"} {further "a"} {either_way "a" true}")
-  .> (_ -> print "{before? 1 "b"} {small? "a"} {higher "b" 1}")
+pub play =
+  print "{row 7} {left 1} {further 1} {either_way 1 true}"
+  print "{before? 1 2} {before? "a" "b"} {small? 3} {higher 1 2}"
+  print "{text/pad_start "a" "4" " "}"
+  print "{left "a"} {further "a"} {either_way "a" true}"
+  print "{before? 1 "b"} {small? "a"} {higher "b" 1}"

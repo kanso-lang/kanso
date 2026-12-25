@@ -1,0 +1,17 @@
+# `list/map` runs its function when somebody reads the item, which may be
+# later, twice or never. `list/each` runs every item now. A function that
+# answers a function doing IO has done none yet, so `later` may be mapped.
+import "std/fiber"
+import "std/list"
+import "std/time"
+
+fn told n
+  print "{n}"
+
+fn later n
+  (() -> told n)
+
+pub play =
+  fiber/together (list/map [1 2] later)
+  time/sleep 1
+  list/map [3 4] told
