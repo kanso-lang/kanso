@@ -268,11 +268,7 @@ impl Writer {
                     Line::EachLines(self.numbers(), name, body)
                 }
                 11 | 12 if deep == 2 => {
-                    // an `if` in the answer would need a name (#2642)
-                    let early = match self.num(env, 1, reach) {
-                        n if loose_if(&n.text()) => self.still(env),
-                        n => n,
-                    };
+                    let early = self.num(env, 1, reach);
                     Line::Return(early, self.still(env), self.rng.digit())
                 }
                 // a line that can print nothing is refused as one nobody reads
@@ -298,16 +294,6 @@ fn with(env: &Names, name: &str, function: bool) -> Names {
     let mut env = env.clone();
     env.push((name.to_string(), function));
     env
-}
-
-/// Whether an `if` stands outside every parenthesis of an expression.
-fn loose_if(text: &str) -> bool {
-    let mut deep = 0;
-    text.split_inclusive(['(', ')', ' ']).any(|word| {
-        let found = deep == 0 && word.trim() == "if";
-        deep += word.matches('(').count() as i64 - word.matches(')').count() as i64;
-        found
-    })
 }
 
 fn atom(text: String) -> String {
@@ -465,7 +451,11 @@ fn write(line: &Line, deep: usize, out: &mut String) {
             return;
         }
         Line::Return(early, n, least) => {
-            format!("return {} if {} < {least}", early.text(), n.text())
+            let early = match early {
+                Num::If(..) => early.atom(),
+                _ => early.text(),
+            };
+            format!("return {early} if {} < {least}", n.text())
         }
     };
     out.push_str(&format!("{pad}{text}\n"));
