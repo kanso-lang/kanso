@@ -1,0 +1,13 @@
+# An arm between a type and an int is still the type's module's, and builds
+# its records when it is imported. The `n:int` was read as a type of the
+# importer's own, and `a + cents n` was refused as building a foreign one.
+type cents
+  n
+
+fn + (cents a) (cents b)
+  cents (a + b)
+
+fn + a:cents n:int
+  a + cents n
+
+pub play = print "{cents 3 + 4}"
