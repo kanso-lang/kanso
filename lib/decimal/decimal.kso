@@ -1,0 +1,241 @@
+# Exact decimals (#2623): the digits as an int, and how many of them follow
+# the point. An int here grows past a word, so sums and products are exact at
+# any size. Zeros at the end are dropped when one is built, so a number has
+# one spelling, and `==` on two of them compares the numbers.
+import "std/list"
+import "std/text"
+
+pub type decimal
+  units
+  places
+
+pub type malformed
+  text
+
+# `scaled 1999 2` is 19.99. A negative count of places moves the point the
+# other way: `scaled 5 -2` is 500.
+pub fn scaled units:int places:int
+  return decimal (units * tens (0 - places)) 0 if places < 0
+  trimmed units places
+
+fn trimmed units:int places:int
+  return decimal units places if places == 0 or units % 10 != 0
+  trimmed (units / 10) (places - 1)
+
+fn tens n:int
+  tens_onto n 1
+
+fn tens_onto n:int acc:int
+  return acc if n < 1
+  tens_onto (n - 1) (acc * 10)
+
+# The units of a number with `from` places, written with `to` of them. The
+# fields go to parameters that say `int` before any arithmetic is done on
+# them: this module's own arms make `+` a thing two decimals can meet at.
+fn raised units:int from:int to:int
+  units * tens (to - from)
+
+fn wider p:int q:int
+  if (p < q) q p
+
+fn to_string d:decimal
+  spelled d.units d.places d.places
+
+fn to_string m:malformed
+  "`{m.text}` is not a decimal"
+
+pub fn + a:decimal b:decimal
+  places = wider a.places b.places
+  units = raised a.units a.places places + raised b.units b.places places
+  scaled units places
+
+pub fn + a:decimal n:int
+  a + decimal n 0
+
+pub fn + n:int b:decimal
+  decimal n 0 + b
+
+pub fn - a:decimal b:decimal
+  places = wider a.places b.places
+  units = raised a.units a.places places - raised b.units b.places places
+  scaled units places
+
+pub fn - a:decimal n:int
+  a - decimal n 0
+
+pub fn - n:int b:decimal
+  decimal n 0 - b
+
+pub fn * a:decimal b:decimal
+  multiplied a.units a.places b.units b.places
+
+pub fn * a:decimal n:int
+  multiplied a.units a.places n 0
+
+pub fn * n:int b:decimal
+  multiplied n 0 b.units b.places
+
+fn multiplied m:int p:int n:int q:int
+  scaled (m * n) (p + q)
+
+pub fn < a:decimal b:decimal
+  places = wider a.places b.places
+  raised a.units a.places places < raised b.units b.places places
+
+pub fn < a:decimal n:int
+  a < decimal n 0
+
+pub fn < n:int b:decimal
+  decimal n 0 < b
+
+pub fn > a:decimal b:decimal
+  places = wider a.places b.places
+  raised a.units a.places places > raised b.units b.places places
+
+pub fn > a:decimal n:int
+  a > decimal n 0
+
+pub fn > n:int b:decimal
+  decimal n 0 > b
+
+pub fn <= a:decimal b:decimal
+  places = wider a.places b.places
+  raised a.units a.places places <= raised b.units b.places places
+
+pub fn <= a:decimal n:int
+  a <= decimal n 0
+
+pub fn <= n:int b:decimal
+  decimal n 0 <= b
+
+pub fn >= a:decimal b:decimal
+  places = wider a.places b.places
+  raised a.units a.places places >= raised b.units b.places places
+
+pub fn >= a:decimal n:int
+  a >= decimal n 0
+
+pub fn >= n:int b:decimal
+  decimal n 0 >= b
+
+# A decimal with no places is the int it holds. Two decimals need no arm:
+# one number has one spelling, so the records are equal when the numbers are.
+pub fn == a:decimal n:int
+  a.places == 0 and a.units == n
+
+pub fn == n:int b:decimal
+  b.places == 0 and b.units == n
+
+# To the nearest number with this many places, and to the even one on a tie,
+# so a long column of ties does not drift upward.
+pub fn round d:decimal places:int
+  rounded d.units d.places places
+
+pub fn round n:int places:int
+  rounded n 0 places
+
+fn rounded units:int from:int to:int
+  return scaled units from if from <= to
+  scaled (nearest units (tens (from - to))) to
+
+# The answer may never end, so the caller says how many places it wants. The
+# last one is rounded as `round` does it.
+pub fn divide a:decimal b:decimal places:int
+  divided a.units a.places b.units b.places places
+
+pub fn divide a:decimal n:int places:int
+  divided a.units a.places n 0 places
+
+pub fn divide n:int b:decimal places:int
+  divided n 0 b.units b.places places
+
+pub fn divide m:int n:int places:int
+  divided m 0 n 0 places
+
+fn divided m:int p:int n:int q:int places:int
+  return m / n if n == 0
+  return divided (0 - m) p (0 - n) q places if n < 0
+  shift = q + places - p
+  return scaled (nearest (m * tens shift) n) places if shift > 0
+  scaled (nearest m (n * tens (0 - shift))) places
+
+# `n / by` to the nearest int, `by` being above zero.
+fn nearest n:int by:int
+  return 0 - nearest (0 - n) by if n < 0
+  return n if by == 0
+  settled (n / by) (n % by) by
+
+fn settled down:int rest:int by:int
+  return down if rest * 2 < by
+  return down + 1 if rest * 2 > by
+  down + down % 2
+
+# A price is written with two places whether it needs them or not.
+pub fn fixed d places
+  shown (round d places) places
+
+fn shown d:decimal places:int
+  spelled d.units d.places places
+
+fn spelled units:int from:int to:int
+  return "-{spelled (0 - units) from to}" if units < 0
+  digits = text/pad_start "{raised units from to}" (to + 1) "0"
+  return digits if to < 1
+  point = length digits - to
+  "{text/slice digits 1 point}.{text/slice digits (point + 1) (length digits)}"
+
+# Digits, a point with digits after it, and a `-` in front if it is negative.
+# Anything else is `malformed`: an exponent, a `+`, a space, a bare point.
+pub fn of s
+  read_signed s (text/starts_with? s "-")
+
+fn read_signed s true
+  negated (read (text/slice s 2 (length s)) s)
+
+fn read_signed s false
+  read s s
+
+fn negated m:malformed
+  m
+
+fn negated d
+  0 - d
+
+fn read none s
+  malformed s
+
+fn read unsigned s
+  parts = text/split unsigned "."
+  return malformed s if length parts > 2
+  joined (kept parts[1]) parts[2] s
+
+fn kept none
+  ""
+
+fn kept piece
+  piece
+
+fn joined _ "" s
+  malformed s
+
+fn joined whole none s
+  counted whole whole 0 s
+
+fn joined whole part s
+  counted whole "{whole}{part}" (length part) s
+
+fn counted "" _ _ s
+  malformed s
+
+fn counted _ digits places s
+  return malformed s if not digits? digits
+  read_units (text/to_int digits) places s
+
+fn read_units none _ s
+  malformed s
+
+fn read_units units places _
+  scaled units places
+
+fn digits? s
+  list/all? (text/bytes s) (b -> b > 47 and b < 58)
