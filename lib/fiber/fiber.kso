@@ -1,0 +1,34 @@
+# Work that may crash without ending the program. A crash is a run the
+# language has no answer for: a call no arm takes, a function called with the
+# wrong count, a shift by a thousand places. Left alone it ends the whole
+# program, and every fiber in it, which is right for a command and wrong for a
+# server answering a hundred people. `contain` ends the work that crashed and
+# nothing else (#2581).
+#
+# `why` says what the program would have said on its way out: the message, and
+# under it the place in the code.
+pub type crashed
+  why
+
+fn to_string c:crashed
+  c.why
+
+# Runs `work` and answers what it answered, or `crashed` if it could not go
+# on. `work` is a function so that nothing in it has begun when `contain`
+# starts to watch: `fiber/contain (_ -> answer request) .> page`.
+#
+# Everything `work` does is inside, the fibers it starts among them: when one
+# crashes the rest stop where they are, and what follows is handed `crashed`
+# once. What the work had already done stays done, so a value it took from a
+# pool and had not given back is gone. Take the value outside and lend it.
+#
+# Running out of stack or memory ends the program as it always did, and so
+# does `os/exit`.
+pub fn contain work
+  builtin_contain work .> ended
+
+fn ended (builtin_refused why)
+  crashed why
+
+fn ended answer
+  answer

@@ -20,7 +20,7 @@ impl<'a> Interp<'a> {
                 Ok(Value::Done)
             }
             Desc::Bind(..) => self.execute_chain(Rc::new(desc.clone()), executor),
-            Desc::Join(_, _) => self.schedule(desc, executor),
+            Desc::Join(..) | Desc::Contain(_) => self.schedule(desc, executor),
             Desc::Sleep(ms) => {
                 executor.sleep(*ms);
                 Ok(Value::Done)
@@ -233,7 +233,8 @@ impl<'a> Interp<'a> {
     /// deterministic — always resume the fiber with the earliest wake time,
     /// ties broken by spawn order — so a concurrent program's output is
     /// byte-identical across engines and runs, which the goldens require.
-    /// Members' *values* are discarded: a group yields none.
+    /// Members' *values* are discarded: a group yields none. Contained work
+    /// with no group around it is a group of one, and yields what it answered.
     fn schedule(&self, join: &Desc, executor: &mut dyn Executor) -> EvalResult {
         let mut members = Vec::new();
         flatten_join(join, &mut members);
@@ -247,6 +248,7 @@ impl<'a> Interp<'a> {
         let mut groups = vec![Group { remaining: fibers.len(), parent: None, rejoin: None }];
         let mut free: Vec<usize> = Vec::new();
         let mut now = 0u64;
+        let mut answered = Value::NoneV;
         // wall-credit: real time spent computing counts against a pending
         // wait, so compute overlaps sleeps in wall-clock. the transcript
         // stays purely logical — only the physical wait shrinks.
@@ -300,7 +302,15 @@ impl<'a> Interp<'a> {
                 now = wake;
             }
             let work = fibers[pick].work.clone();
-            match self.step(&work, executor)? {
+            let step = match self.step(&work, executor) {
+                Ok(step) => step,
+                Err(died) => {
+                    contained(&mut fibers, &mut groups, &mut free, pick, now, self.why(died)?)?;
+                    self.crashes_contained.set(self.crashes_contained.get() + 1);
+                    continue;
+                }
+            };
+            match step {
                 Step::Blocked(ms, cont) => {
                     fibers[pick].wake = if ms == PARKED { PARKED } else { now + ms };
                     fibers[pick].work = cont;
@@ -327,11 +337,14 @@ impl<'a> Interp<'a> {
                         fibers.insert(at + k, Fiber { wake: now, work, group });
                     }
                 }
-                Step::Done(_) => {
+                Step::Done(v) => {
                     let group = fibers[pick].group;
                     fibers.remove(pick);
                     groups[group].remaining -= 1;
-                    let Some(parent) = groups[group].parent else { continue };
+                    let Some(parent) = groups[group].parent else {
+                        answered = v;
+                        continue;
+                    };
                     // The member that finishes a group hands its place to the
                     // work after the join, in the group the fiber that
                     // reached the join belonged to; that fiber still counts
@@ -369,7 +382,78 @@ impl<'a> Interp<'a> {
                 }
             }
         }
-        Ok(Value::NoneV)
+        Ok(match join {
+            Desc::Contain(_) => answered,
+            _ => Value::NoneV,
+        })
+    }
+
+    /// What a crash says, for the work that contains it: the message, and
+    /// under it the place. A program that ended itself or ran out of stack
+    /// has not crashed in this sense, and nothing contains it.
+    #[cold]
+    fn why(&self, died: RuntimeError) -> Result<Crash, RuntimeError> {
+        if self.exited.get().is_some() || died.message == OUT_OF_STACK {
+            return Err(died);
+        }
+        Ok(Crash(died))
+    }
+
+    /// One step of contained work. What it answers is finished before it is
+    /// handed over: a binding nobody has read yet may still crash, and it is
+    /// the work's to crash with.
+    #[cold]
+    #[inline(never)]
+    fn step_contained(
+        &self,
+        work: &Rc<Desc>,
+        executor: &mut dyn Executor,
+    ) -> Result<Step, RuntimeError> {
+        let wrap = |left| Rc::new(Desc::Contain(left));
+        let stepped = self.step(work, executor).and_then(|step| {
+            Ok(match step {
+                Step::Blocked(ms, left) => Step::Blocked(ms, wrap(left)),
+                Step::Forked(members, rejoin) => Step::Forked(members, around(rejoin, wrap)),
+                Step::Done(v) => Step::Done(self.finished(v)?),
+            })
+        });
+        match stepped {
+            Ok(step) => Ok(step),
+            Err(died) => {
+                let crash = self.why(died)?;
+                self.crashes_contained.set(self.crashes_contained.get() + 1);
+                Ok(Step::Done(crash.answer()))
+            }
+        }
+    }
+
+    /// The value with every binding in it computed, first to last. What a
+    /// function holds is left alone, since nothing here calls it. The values
+    /// still to look at are kept in a list, so a long chain of records costs
+    /// no stack.
+    fn finished(&self, value: Value) -> EvalResult {
+        let value = self.force_thunk(value)?;
+        let mut seen: crate::hash::Set<*const ()> = crate::hash::Set::default();
+        let mut left = vec![value.clone()];
+        while let Some(next) = left.pop() {
+            let next = self.force_thunk(next)?;
+            let from = left.len();
+            match &next {
+                Value::Record { fields, .. } if seen.insert(Rc::as_ptr(fields).cast()) => {
+                    left.extend(fields.borrow().iter().cloned());
+                }
+                Value::List(items) if seen.insert(Rc::as_ptr(items).cast()) => {
+                    left.extend(items.iter().cloned());
+                }
+                Value::Map(entries) if seen.insert(Rc::as_ptr(entries).cast()) => {
+                    left.extend(entries.iter().map(|(_, v)| v.clone()));
+                }
+                Value::Sub { inner, .. } => left.push((**inner).clone()),
+                _ => {}
+            }
+            left[from..].reverse();
+        }
+        Ok(value)
     }
 
     /// The scheduler's wait when a fiber is waiting on a socket: `true` when
@@ -506,6 +590,7 @@ impl<'a> Interp<'a> {
                 flatten_join(desc, &mut members);
                 Ok(Step::Forked(members, None))
             }
+            Desc::Contain(work) => self.step_contained(work, executor),
             // A fiber waiting for a connection is a fiber with nothing to do:
             // it goes back in the queue and the group's other statements run,
             // which is how anything ever connects to it.
@@ -578,6 +663,87 @@ struct Group {
     rejoin: Option<Rejoin>,
 }
 
+/// A crash that some work around it may contain.
+struct Crash(RuntimeError);
+
+impl Crash {
+    /// What the contained work answers in its place, which `std/fiber` names
+    /// `crashed`.
+    fn answer(&self) -> Value {
+        let said = format!("{}\n{}", self.0.message, self.0.place());
+        refused(said.trim_end().to_string())
+    }
+}
+
+/// A fiber crashed with nothing in its own work to contain it. The join it
+/// was started by may stand inside contained work, or the one that started
+/// that: the nearest such ends every fiber started under it, and its place
+/// goes to what follows the work. With none the crash is the program's.
+#[cold]
+#[inline(never)]
+fn contained(
+    fibers: &mut Vec<Fiber>,
+    groups: &mut [Group],
+    free: &mut Vec<usize>,
+    pick: usize,
+    now: u64,
+    crash: Crash,
+) -> Result<(), RuntimeError> {
+    let mut at = fibers[pick].group;
+    let (parent, work) = loop {
+        let Some(parent) = groups[at].parent else { return Err(crash.0) };
+        let after = groups[at].rejoin.as_ref().map(|r| r(Rc::new(Desc::Nil)));
+        match after.and_then(|after| cut(&after, &crash)) {
+            Some(work) => break (parent, work),
+            None => at = parent,
+        }
+    };
+    let under = |mut group: usize, groups: &[Group]| loop {
+        if group == at {
+            return true;
+        }
+        match groups[group].parent {
+            Some(up) => group = up,
+            None => return false,
+        }
+    };
+    let ended: Vec<bool> = fibers.iter().map(|f| under(f.group, groups)).collect();
+    let place = ended.iter().position(|e| *e).expect("the fiber that crashed is under it");
+    let mut each = ended.iter();
+    fibers.retain(|_| !each.next().expect("one answer a fiber"));
+    let gone: Vec<usize> =
+        (0..groups.len()).filter(|g| groups[*g].parent.is_some() && under(*g, groups)).collect();
+    for group in gone {
+        groups[group] = Group { remaining: 0, parent: None, rejoin: None };
+        free.push(group);
+    }
+    fibers.insert(place, Fiber { wake: now, work, group: parent });
+    Ok(())
+}
+
+/// The work after a join with its innermost contained part ended by `crash`,
+/// or `None` when no part of it is contained.
+fn cut(work: &Rc<Desc>, crash: &Crash) -> Option<Rc<Desc>> {
+    match &**work {
+        Desc::Bind(inner, _) => cut(inner, crash).map(|inner| relinked(work, inner)),
+        Desc::Contain(inner) => Some(match cut(inner, crash) {
+            Some(inner) => Rc::new(Desc::Contain(inner)),
+            None => Rc::new(Desc::Settled(crash.answer())),
+        }),
+        _ => None,
+    }
+}
+
+/// The step a fiber stands at, under the chain words and the contained work
+/// around it.
+fn innermost(work: &Desc) -> &Desc {
+    let mut at = work;
+    while let Desc::Bind(inner, _) | Desc::Contain(inner) = at {
+        at = inner;
+    }
+    at
+}
+
 /// The socket a fiber is waiting on, by its handle, and whether it waits to
 /// write: a listener nobody has called, a connection nothing has arrived on,
 /// or one with no room for the rest of a send, found under the chain words
@@ -585,16 +751,12 @@ struct Group {
 /// its work asked it and was told not yet.
 #[cfg(not(target_arch = "wasm32"))]
 fn waited_socket(work: &Rc<Desc>) -> Option<(i64, bool)> {
-    let mut at = work;
-    loop {
-        match &**at {
-            Desc::Bind(inner, _) => at = inner,
-            Desc::Accept(handle) | Desc::Receive(handle) | Desc::ReceiveBytes(handle) => {
-                return Some((*handle, false))
-            }
-            Desc::Sending(whole, _) => return Some((sent_bytes(whole).0, true)),
-            _ => return None,
+    match innermost(work) {
+        Desc::Accept(handle) | Desc::Receive(handle) | Desc::ReceiveBytes(handle) => {
+            Some((*handle, false))
         }
+        Desc::Sending(whole, _) => Some((sent_bytes(whole).0, true)),
+        _ => None,
     }
 }
 
@@ -699,6 +861,11 @@ pub fn render_plan(desc: &Desc, out: &mut String, step: &dyn Fn(&Value) -> Optio
         Desc::PoolMake(n) => out.push_str(&format!("  pool_make {n}\n")),
         Desc::PoolTake(handle) => out.push_str(&format!("  pool_take {handle}\n")),
         Desc::PoolGive(handle, _) => out.push_str(&format!("  pool_give {handle}\n")),
+        Desc::Contain(work) => {
+            out.push_str("  contain {\n");
+            render_plan(work, out, step);
+            out.push_str("  }\n");
+        }
         Desc::Sleep(ms) => out.push_str(&format!("  sleep {ms}\n")),
         Desc::Random(n) => out.push_str(&format!("  random {n}\n")),
         Desc::Nil => {}
@@ -735,11 +902,7 @@ fn refused(reason: String) -> Value {
 /// give or take, so none of them would ever run again.
 #[cold]
 fn stuck(waiting: &Desc) -> RuntimeError {
-    let mut at = waiting;
-    while let Desc::Bind(inner, _) = at {
-        at = inner;
-    }
-    let message = match at {
+    let message = match innermost(waiting) {
         Desc::PoolGive(..) => "a give to a full pool that no fiber is left to take from",
         _ => "a take from an empty pool that no fiber is left to give to",
     };

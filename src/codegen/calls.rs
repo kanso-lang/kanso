@@ -45,7 +45,23 @@ impl<'a> Backend<'a> {
                 f.record(&t, TOP);
                 return Ok(t.to_string());
             }
-            // no description can flow here: an ordinary call
+            // no description can flow here: an ordinary call, and one of a
+            // partial is the call it finishes
+            if let Expr::App { head: inner, args: held, .. } = head {
+                if let Expr::Partial(name, nspan) = inner.as_ref() {
+                    if self.declared(name) {
+                        let n = format!("k#piped{}", f.tmp().trim_start_matches('%'));
+                        f.bind(&n, &piped_value);
+                        let mut rest = vec![Expr::Ident(
+                            Name::new(&n),
+                            span,
+                            crate::ast::Resolution::default(),
+                        )];
+                        rest.extend(args[1..].iter().cloned());
+                        return self.emit_finished_partial(f, name, *nspan, held, &rest, span);
+                    }
+                }
+            }
             return self.emit_call_rest(f, head, args, Some(piped_value), span);
         }
         self.emit_call_rest(f, head, args, None, span)

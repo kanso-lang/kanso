@@ -118973,3 +118973,146 @@ stubs that answer "the playground has no filesystem" go, and no failure union
 carries a member on account of a target. Modules that touch no host
 capability compile unchanged everywhere. Whether the refusal falls on the
 import or on what the entry reaches is open on the issue. It follows #2570.
+
+## 2026-12-22 — `os/exit` is an effect that ends the program
+
+The first step of #2570. `os/exit` was a failure carrying a status, and the
+two endpoints read the reason to tell it from a real one. That made three
+things wrong. A rescue caught it. In a group, `io/write "a"` beside
+`os/exit 3` printed nothing. And `os/exit 256` was a success from a compiled
+program, where the shell sees the low eight bits, and a 1 from the
+interpreter.
+
+It is now an effect like any other, which runs in its turn and ends the
+program there. Whatever ran before it has happened and nothing after it
+does. The status is an int from 0 to 255, and anything else is refused with
+`exit takes a status from 0 to 255, got 256` on both engines. A test that
+exits is reported as failed, with the status it ended on.
+
+The endpoints lose `deliberate_exit` and `k_exit_status`, which picked an
+exit out of the failures. `scripts/effects_differential` compares 26
+arrangements of effects and an exit across the engines, and none differ.
+
+The runtime gains the effect and every benchmark's machine code carries it,
+so `text` rises by 128 bytes in each of the fourteen, 6,039,625 to 6,041,417
+over all of them. The decoder and seven other programs emit three lines
+fewer.
+
+The instruction rows are CI's. The interpreter's corpus falls by 149,950 to
+740,967,733 and the release build by 101,792 to 319,719,848. The compiler
+has one more builtin to know, and its rows rise by thousandths of a percent:
+`compile_instructions` to 22,865,108, `entry_instructions` to 120,396,844,
+`library_instructions` to 64,309,189, `emit_instructions` to 5,637,047,
+`browser_compile_instructions` to 413,033,476 and `browser_run_instructions`
+to 100,345,688. The programs move by a few instructions each way. Those that
+rose are `work_oneshot` by 714 to 9,830,829, `work_livebench` by 77 to
+938,505,485, `work_runbench_dev` by 29 to 3,057,342,312, and by 21 each
+`work_jsonbench` to 549,188,907, `work_widebench` to 28,551,552,
+`work_digestbench` to 2,960,376 and `work_readbench` to 4,434,737. The score
+rises.
+
+## 2026-12-22 — four `!` functions nobody needed are gone
+
+The second step of #2570. `math/round!`, `base64/decode!`, `text/to_float!`
+and `list/tie!` each called a plain function and failed where that one
+answers a value: `none` for the first three, and `list/broken_link` for the
+fourth. The only caller outside the tests was the Postgres sign-in in senro,
+which now takes the `none` in an arm (senro#202).
+
+The specs that covered them keep what they say about the plain forms. A
+fixture that needed a failure from a conversion gets it from `text/to_int!`,
+which stays for now with `text/slice!`, `json/decode!`, `os/read_file!`,
+`os/read_bytes!`, `xs[i]!`, `.?` and `.!`. Those have callers, and
+`text/slice!` a compiled path of its own, so each goes with the rewrite of
+its callers. The ratchet row that broke `math/round!` is removed with it.
+
+## 2026-12-22 — a `none` that nothing takes is refused where it arrives
+
+The first part of #2580. The 2026-07-24 ruling made a value arriving where
+no arm accepts it a compile error, and the check behind it asked only about
+calls written in place: `length (text/slice t 2 9)` was refused, and
+`xs[1] + 1`, `os/env "X" .> greet` and a read bound to a name two lines
+earlier were not. Each stopped the program at run time instead.
+
+Inference now carries the none itself. A bit beside `NONE` says the none is
+known to have come from somewhere: a read nothing bounds, a conversion that
+can miss, an unset variable. It follows the value through a binding, a
+call's answer, a `.>` and a record's field, and it goes where a `none` arm, a
+test against `none`, or a bound on the index has settled it. Where one still
+arrives at an operator, a builtin or a group with no `none` arm, the program
+is refused at the argument. `==`, `!=` and text take one, as before.
+
+Reading a field of the none itself, `u.name` where `u` is a lookup that found
+nothing, is still the runtime's sentence. Refusing it names about 75 more
+places here, in senro and in kq, and it follows as its own change.
+
+Two cases are left to run time, since a none there is possible and not known.
+`put` on a value that may be a map or a list answers none only for the list.
+And a field read off a value whose type nobody wrote is refused when every
+record with a field of that name can hold a none, so another type's empty
+field never refuses the program. A pattern that takes a record apart asks
+nothing, because an arm above it may have taken the none.
+
+What it found, in programs that passed every test they had:
+
+- kq answered `kq .missing` with a runtime error where jq prints `null`, and
+  compared a byte that was not there for a path cut off inside an index
+  (kq#252).
+- senro's sign-in stopped with a runtime error on a stored digest whose
+  rounds were not a number, and on a passkey whose key map had a null key
+  (senro#203).
+- `kanso install` and `kanso update` stopped with a runtime error on a machine
+  that sets neither `HOME` nor `KANSO_HAKO`. They say which to set.
+
+The rest were reads their program had bounded some way the compiler cannot
+see. The library, the scripts, the benchmarks, the book and the examples say
+what each one means, mostly through an `or_zero` or an `or_empty` with two
+arms.
+
+An `or_empty` was wrong in one of those places. `kanso list` read an unset
+`KANSO_HAKO_REMOTE` as an empty address, where the none had meant GitHub, and
+called every pin unreachable. Every test of the listing set the variable, and
+the book's samples in CI caught it.
+`a_name_is_asked_for_at_github_when_no_remote_is_set` now holds the default.
+
+That helper also cost a loop its rewind. `put m "k1" (or_zero m["k1"] + n)` stores
+a number wherever `m["k1"] + n` does, and the licence that rewinds the arena
+between passes could not see through an arm that hands its argument back, so
+sixteen times the passes took four times the arena.
+`tests/accumulator_growth.rs` caught it. The licence now reads such an arm as
+answering what it was given. `a_list_written_in_place_is_not_copied` gained a
+rewind its loop never had, so
+`a_list_written_in_place_is_not_copied_beat_iters` goes from 0 to 4,000, with
+every allocation row where it was.
+
+A module checked alone still holds its field reads as field reads, where a
+whole program holds getter calls, and the two routes gave one program two
+verdicts. Both now ask the records that have the field.
+`check_gives_a_library_and_its_entry_one_verdict_on_a_field_read` holds each
+verdict, the accepting one and the refusing one.
+
+The rows are CI's, and the moves are from the entry above. The compiler
+carries one more bit through every binding, call and field, and
+`compile_instructions` rises by 211,830 to 23,076,938, `emit_instructions` by
+18,497 to 5,655,544, `compile_allocs` by 39 to 13,547 and
+`browser_compile_instructions` by 738,064 to 413,771,540. The two larger
+compiles fall, `entry_instructions` by 205,054 to 120,191,790 and
+`library_instructions` by 74,186 to 64,235,003. The corpus those rows compile
+gained seven lines of arms as well, and nothing here separates its share. The
+benchmark that both
+interpreters run was given its arms, and `interp_instructions` rises by
+1,279,455 to 742,247,188 and `browser_run_instructions` by 24,033 to
+100,369,721. The compiled programs fall: `work_runbench` by 1,080,997 to
+1,058,680,607, `work_runbench_dev` by 7,186,404 to 3,050,155,908 and
+`work_jsonbench` by 1,640,067 to 547,548,840.
+
+The front end visits 30 more declarations on that corpus, `front_end_visits`
+to 6,900, and holds 3,771 bytes more at its widest, `compile_peak_bytes` to
+550,597. The interpreter holds 10,420 fewer, `interp_peak_bytes` to
+1,491,345. The library's arms add machine code to the programs that read
+JSON, 1,344 bytes in each of three, and `runbench` loses 2,064, so `text`
+lands on 6,043,401. The decoder is written in 72 more lines:
+`emitted_lines` 14,308, `emitted_calls` 1,534 and `emitted_branches` 1,314.
+The other programs together come to `emitted_other_lines` 186,469,
+`emitted_other_calls` 22,382 and `emitted_other_branches` 19,908. The score
+rises.

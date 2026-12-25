@@ -389,11 +389,18 @@ static long long k_pools_cap = 0;
 static int k_pool_moved = 0;
 #define K_PARKED (~0ULL)
 
+/* The step a fiber stands at, under the binds (6) and the contained work (44)
+   around it. */
+static KDesc* k_innermost(KDesc* d) {
+    while (d->dtag == 6 || d->dtag == 44) d = k_as_desc(d->x);
+    return d;
+}
+
 /* Every fiber waits on a pool, so none of them would ever run again. `d` is
    the work of the one that has waited longest. The last line a fiber ran is
    not where the program stopped, so no place is printed. */
 static __attribute__((noreturn, noinline, cold)) void k_pool_stuck(KDesc* d) {
-    while (d->dtag == 6) d = k_as_desc(d->x);
+    d = k_innermost(d);
     k_site = 0; k_site_id = 0;
     k_die(d->dtag == 39 ? "a give to a full pool that no fiber is left to take from"
                         : "a take from an empty pool that no fiber is left to give to");
@@ -408,7 +415,7 @@ static KValue k_pool_make(KValue n) {
     if (k_npools == k_pools_cap) {
         k_pools_cap = k_pools_cap ? 2 * k_pools_cap : 4;
         k_pools = realloc(k_pools, sizeof(KPool) * (size_t)k_pools_cap);
-        if (!k_pools) k_die("out of memory making a pool");
+        if (!k_pools) k_out_of_memory("making a pool");
     }
     KPool* pool = &k_pools[k_npools];
     pool->cap = n.payload;
@@ -416,7 +423,7 @@ static KValue k_pool_make(KValue n) {
     size_t room = n.payload > 0 ? (size_t)n.payload : 1;
     pool->items = malloc(sizeof(KValue) * room);
     pool->bufs = malloc(sizeof(KCarryBuf*) * room);
-    if (!pool->items || !pool->bufs) k_die("out of memory making a pool");
+    if (!pool->items || !pool->bufs) k_out_of_memory("making a pool");
     return k_int(k_npools++);
 }
 
@@ -429,9 +436,9 @@ static KValue k_pool_kept(KValue v, KCarryBuf** held) {
     k_copy_seen_live = 0;
     size_t need = k_copy_size(v, &none);
     KCarryBuf* buf = malloc(sizeof(KCarryBuf));
-    if (!buf) k_die("out of memory giving to a pool");
+    if (!buf) k_out_of_memory("giving to a pool");
     buf->data = malloc(need ? need : 16);
-    if (!buf->data) k_die("out of memory giving to a pool");
+    if (!buf->data) k_out_of_memory("giving to a pool");
     buf->cap = need ? need : 16;
     buf->used = 0;
     KCopy cp = { buf, &none, 0, 0, 0, 1 };
@@ -491,6 +498,13 @@ KValue k_b_pool_make(KValue n) {
 KValue k_b_pool_take(KValue handle) {
     if (handle.tag != K_INT) k_die("take takes a pool");
     return k_mkdesc(38, handle, k_none());
+}
+
+/* The work's own call is the chain's first link, so it happens inside. */
+KValue k_b_contain(KValue work) {
+    if (work.tag != K_CLOSURE && work.tag != K_FNREF)
+        k_die("contain takes a function, the work to do");
+    return k_mkdesc(44, k_mkdesc(6, k_settled(k_none()), work), k_none());
 }
 
 KValue k_b_pool_give(KValue handle, KValue v) {
@@ -611,18 +625,17 @@ static KValue* k_ahead_queue = NULL;
 static long long k_ahead_queued = 0, k_ahead_room = 0;
 
 /* One piece of pooled work: `run` builds a cell. A death on the way jumps
-   back here. The cells table pairs each constant's cell with its ready flag;
-   a cell still holding its builder's blackhole was being built when the work
-   died, and clearing its flag leaves it unbuilt. A run-time cell the work
-   died in is left as it was, unforced, so the read that demands it runs the
-   work again and dies where the program as written dies. Answers whether the
-   pool may go on. */
-static int k_ahead_guard(void (*run)(void*), void* arg, void** cells, long long n) {
+   back here, and the constants it was building go back to unbuilt. A run-time
+   cell the work died in is left as it was, unforced, so the read that demands
+   it runs the work again and dies where the program as written dies. Answers
+   whether the pool may go on. */
+static int k_ahead_guard(void (*run)(void*), void* arg) {
 #ifdef __wasm__
-    (void)run; (void)arg; (void)cells; (void)n;
+    (void)run; (void)arg;
     return 0;
 #else
     int depth = k_beat_depth;
+    long long building = k_caf_depth;
     /* a jump out of pooled work skips the put-backs of the calls it unwinds,
        so the overflow record is put back here (src/deep.rs) */
     const char* deep_site = k_deep_site;
@@ -638,15 +651,7 @@ static int k_ahead_guard(void (*run)(void*), void* arg, void** cells, long long 
     } else {
         ok = 0;
         if (K_COUNTING) k_stat_ahead_dropped++;
-        for (long long i = 0; i < n; i++) {
-            KValue* cell = (KValue*)cells[2 * i];
-            char* ready = (char*)cells[2 * i + 1];
-            if (*ready && cell->tag == K_THUNK
-                && ((KThunk*)cell->payload)->site == K_SITE_BLACKHOLE
-                && ((KThunk*)cell->payload)->forced == K_MEMO_NONE) {
-                *ready = 0;
-            }
-        }
+        k_caf_abandon(building);
         /* the beats the work died inside were never popped; what they held
            died with the work */
         for (int d = K_BEAT_MAX - 1; d >= depth; d--) k_cellreg_end(d);
@@ -670,8 +675,8 @@ static void k_ahead_run_cell(void* cell) {
 }
 
 /* One pooled constant: `force` reads it, which builds its cell. */
-int k_ahead_try(void (*force)(void), void** cells, long long n) {
-    return k_ahead_guard(k_ahead_run_constant, (void*)force, cells, n);
+int k_ahead_try(void (*force)(void)) {
+    return k_ahead_guard(k_ahead_run_constant, (void*)force);
 }
 
 /* A parked sleep's cells join the queue in the order the chain names them. */
@@ -694,11 +699,11 @@ static __attribute__((unused)) void k_ahead_enqueue(KValue cells) {
 /* The compiled pool calls this at every park: each waiting cell is forced in
    the order it joined, under the same try as a constant, and let go of. A
    cell some earlier read already forced costs nothing here. */
-void k_ahead_drain(void** cells, long long n) {
+void k_ahead_drain(void) {
     for (long long i = 0; i < k_ahead_queued; i++) {
         KValue c = k_ahead_queue[i];
         KThunk* t = (KThunk*)c.payload;
-        if (t->forced != K_MEMO_KEPT) k_ahead_guard(k_ahead_run_cell, &c, cells, n);
+        if (t->forced != K_MEMO_KEPT) k_ahead_guard(k_ahead_run_cell, &c);
         k_thunk_release_cell(t);
     }
     k_ahead_queued = 0;
@@ -795,7 +800,9 @@ static long long k_rng_below(long long n) {
    again at once, so nothing about the order of the program changes (#2276).
    blocked=4 is a fiber parked on a pool: a take found it empty, or a give
    found it full. It waits with no deadline until a take or a give moves the
-   pool, and `cont` retries the operation (#2264). */
+   pool, and `cont` retries the operation (#2264).
+   blocked=5 is a crash that k_step_caught caught, and `value` says why
+   (#2581). */
 typedef struct {
     int blocked;
     unsigned long long ms;
@@ -1354,6 +1361,7 @@ static KValue k_exec(KDesc* d) {
             return shut == 0 ? k_done() : k_refused_by(errno);
         }
 #endif
+        case 44:
         case 7: {
             /* no order between the sides, and both always run. each side is
                a beat: its yield is discarded. */
@@ -1783,6 +1791,123 @@ static __attribute__((noinline)) KStep k_step_write(KDesc* d) {
 
 #endif
 
+/* Everything a value holds that is still waiting to be computed, computed:
+   what contained work hands on may not crash later in someone else's hands.
+   First to last, as the interpreter does it, with the values still to look at
+   in a list of their own, so a long chain of records costs no stack. What a
+   function holds is left alone, since nothing here calls it. */
+static KValue* k_finish_left = NULL;
+static long long k_finish_cap = 0;
+static KPtrMap k_finish_seen;
+static size_t k_finish_seen_live = 0;
+
+static int k_finish_worth(KValue v) {
+    return v.tag == K_THUNK || v.tag == K_REC || v.tag == K_LIST || v.tag == K_MAP
+        || v.tag == K_SUB;
+}
+
+static __attribute__((noinline)) KValue k_finished(KValue v) {
+    v = k_force(v);
+    if (!k_finish_worth(v)) return v;
+    k_ptrmap_begin(&k_finish_seen);
+    k_finish_seen_live = 0;
+    long long n = 0;
+    KValue next = v;
+    for (;;) {
+        KValue* slots = NULL;
+        long long count = 0, step = 1;
+        void* p = (void*)(intptr_t)next.payload;
+        if (next.tag == K_REC) {
+            slots = k_as_rec(next)->fields;
+            count = k_as_rec(next)->nfields;
+        } else if (next.tag == K_LIST) {
+            slots = k_as_list(next)->items;
+            count = k_as_list(next)->len;
+        } else if (next.tag == K_SUB) {
+            slots = &((KSub*)p)->inner;
+            count = 1;
+        } else if (next.tag == K_MAP) {
+            KMap* m = (KMap*)p;
+            int any = 0;
+            for (long long i = 0; i < m->len && !any; i++) any = k_finish_worth(m->pairs[2 * i + 1]);
+            if (any) slots = k_map_sorted(m, &count) + 1;
+            step = 2;
+        }
+        if (slots) {
+            KPtrSlot* slot = k_ptrmap_at(&k_finish_seen, p, &k_finish_seen_live);
+            if (slot->gen == k_finish_seen.gen && slot->key == p) {
+                count = 0;
+            } else {
+                if (slot->gen != k_finish_seen.gen) k_finish_seen_live++;
+                slot->gen = k_finish_seen.gen;
+                slot->key = p;
+            }
+        }
+        for (long long i = count - 1; i >= 0; i--) {
+            if (!k_finish_worth(slots[i * step])) continue;
+            if (n == k_finish_cap) {
+                k_finish_cap = k_finish_cap ? 2 * k_finish_cap : 64;
+                k_finish_left = realloc(k_finish_left, sizeof(KValue) * (size_t)k_finish_cap);
+                if (!k_finish_left) k_out_of_memory("finishing contained work");
+            }
+            k_finish_left[n++] = slots[i * step];
+        }
+        if (n == 0) return v;
+        next = k_force(k_finish_left[--n]);
+    }
+}
+
+/* One step of `d` with its crashes caught: a crash comes back as kind 5, with
+   why in `value`, and everything the dead frames had open is closed. `whole`
+   asks for what a finished step answers to be finished too. */
+static __attribute__((noinline)) KStep k_step_caught(KDesc* d, int whole) {
+#ifdef __wasm__
+    /* a program built for a page that contains anything is refused */
+    (void)whole;
+    return k_step(d);
+#else
+    KContain here;
+    here.up = k_containing;
+    int depth = k_beat_depth;
+    long long ties = k_tie_depth, building = k_caf_depth;
+    long long born = k_born_n, born_from = k_born_from;
+    int rendering = k_render_depth;
+    const char* deep_site = k_deep_site;
+    const char* from = k_from;
+    k_containing = &here;
+    k_born_from = born;
+    KStep s;
+    if (_setjmp(here.out) == 0) {
+        s = k_step(d);
+        if (whole && !s.blocked) s.value = k_finished(s.value);
+    } else {
+        k_born_from = -1;
+        k_caf_abandon(building);
+        k_beat_abandon(depth);
+        k_born_abandon(born);
+        k_tie_depth = ties;
+        k_render_depth = rendering;
+        k_deep_site = deep_site;
+        k_from = from;
+        if (K_COUNTING) k_stat_crashes_contained++;
+        KStep died = {5, 0, k_none(), k_refused(k_crash_said)};
+        s = died;
+    }
+    k_containing = here.up;
+    /* work around this one may crash yet, still holding what this one made */
+    if (born_from < 0) k_born_n = born;
+    k_born_from = born_from;
+    return s;
+#endif
+}
+
+static __attribute__((noinline)) KStep k_step_contained(KDesc* d) {
+    KStep s = k_step_caught(k_as_desc(d->x), 1);
+    if (s.blocked == 5) s.blocked = 0;
+    else if (s.blocked) s.cont = k_mkdesc(44, s.cont, k_none());
+    return s;
+}
+
 /* Links walked inside steps, so the drift test below runs on one link in 256:
    asked after every link it cost runbench 650,000 instructions, and a stage
    that comes 255 links late still keeps the region inside its budget. */
@@ -1934,6 +2059,7 @@ static KStep k_step(KDesc* d) {
             d = k_as_desc(next);
             continue;
         }
+        case 44: return k_step_contained(d);
         case 7: {
             /* A join the fiber reaches is the scheduler's to run beside the
                fibers already running, rather than a second scheduler inside
@@ -1975,7 +2101,7 @@ static void k_flatten_join(KDesc* d, KValue** out, int* n, int* cap) {
         if (*n >= *cap) {
             *cap = *cap ? *cap * 2 : 8;
             *out = realloc(*out, sizeof(KValue) * (size_t)*cap);
-            if (!*out) k_die("out of memory growing a parallel group");
+            if (!*out) k_out_of_memory("growing a parallel group");
         }
         KValue v; v.tag = K_DESC; v.payload = k_ptr(d);
         (*out)[(*n)++] = v;
@@ -2003,7 +2129,7 @@ static void k_fibers_insert(KFibers* f, int at, unsigned long long wake, KValue 
     if (f->n >= f->cap) {
         f->cap = f->cap ? f->cap * 2 : 8;
         f->at = realloc(f->at, sizeof(KFiber) * (size_t)f->cap);
-        if (!f->at) k_die("out of memory growing a parallel group");
+        if (!f->at) k_out_of_memory("growing a parallel group");
     }
     memmove(f->at + at + 1, f->at + at, sizeof(KFiber) * (size_t)(f->n - at));
     f->at[at].wake = wake;
@@ -2020,13 +2146,12 @@ static void k_fibers_remove(KFibers* f, int at) {
 /* The socket a fiber is waiting on, by its handle, or 0: a listener nobody
    has called (21), a connection nothing has arrived on (22, 35), or one with
    no room for the rest of a write (42, which sets `writing`), found under
-   the binds (6) around it. A fiber the scheduler holds with one of
+   what is around it. A fiber the scheduler holds with one of
    these at the bottom of its work asked it and was told not yet. An accept
    the system refused for another reason carries an int and is left to its
    tick. */
 static long long k_waited_socket(KValue work, int* writing) {
-    KDesc* d = k_as_desc(work);
-    while (d->dtag == 6) d = k_as_desc(d->x);
+    KDesc* d = k_innermost(k_as_desc(work));
     *writing = d->dtag == 42;
     if (d->dtag == 42) return k_as_desc(d->x)->x.payload;
     if (d->dtag == 22 || d->dtag == 35) return d->x.payload;
@@ -2057,7 +2182,7 @@ static long long k_ms_since(const struct timespec* t0);
 static __attribute__((noinline, cold)) int k_sched_await(KFibers* f, unsigned long long* now, struct timespec* t0) {
     struct pollfd* fds = malloc(sizeof(struct pollfd) * (size_t)f->n);
     int* who = malloc(sizeof(int) * (size_t)f->n);
-    if (!fds || !who) k_die("out of memory growing a parallel group");
+    if (!fds || !who) k_out_of_memory("growing a parallel group");
     int nfds = 0;
     int clocked = 0;
     int gone = 0;
@@ -2125,6 +2250,7 @@ typedef struct {
     KDesc* hole;
     int parent;
     int tail;
+    int contained; /* whether contained work stands around this group's join */
 } KGroup;
 
 /* Run a parallel group as cooperative green threads: each member a fiber,
@@ -2142,14 +2268,9 @@ static long long k_ms_since(const struct timespec* t0) {
         + (long long)(tn.tv_nsec - t0->tv_nsec) / 1000000LL;
 }
 
-/* The settled node a join's continuation was built around. Only binds
-   wrap one (k_step's case 6), and each keeps what it wraps in x, so the walk
-   down x ends there. */
-static KDesc* k_hole_of(KValue cont) {
-    KDesc* d = k_as_desc(cont);
-    while (d->dtag == 6) d = k_as_desc(d->x);
-    return d;
-}
+/* The settled node a join's continuation was built around. Binds and
+   contained work wrap one, and each keeps what it wraps in x. */
+static KDesc* k_hole_of(KValue cont) { return k_innermost(k_as_desc(cont)); }
 
 /* What a scheduler holds, carried across a rewind of its beat. A server runs
    inside one scheduler for its whole life, and everything its requests
@@ -2200,6 +2321,64 @@ static void k_sched_stage(KFibers* f, KGroup* groups, int ngroups) {
     kc->at_blocks = (const void*)k_blocks;
 }
 
+/* The work after a join with its innermost contained part (44) ended by `why`.
+   Built afresh, since what the group holds may sit below a mark. */
+static KValue k_cut(KValue cont, KValue why) {
+    KDesc* innermost = NULL;
+    for (KDesc* d = k_as_desc(cont); d->dtag == 6 || d->dtag == 44; d = k_as_desc(d->x))
+        if (d->dtag == 44) innermost = d;
+    KValue out = k_none();
+    KValue* at = &out;
+    for (KDesc* d = k_as_desc(cont); d != innermost; d = k_as_desc(d->x)) {
+        *at = k_mkdesc(d->dtag, k_none(), d->y);
+        at = &k_as_desc(*at)->x;
+    }
+    *at = k_settled(why);
+    return out;
+}
+
+static int k_holds_contained(KValue cont) {
+    for (KDesc* d = k_as_desc(cont); d->dtag == 6 || d->dtag == 44; d = k_as_desc(d->x))
+        if (d->dtag == 44) return 1;
+    return 0;
+}
+
+static int k_under(const KGroup* groups, int g, int top) {
+    while (g >= 0 && g != top) g = groups[g].parent;
+    return g == top;
+}
+
+/* A fiber crashed with nothing in its own work to contain it, inside a join
+   that contained work reached. The nearest such join ends with every fiber
+   started under it, and the first one's place goes to what follows the work.
+   The groups that ended are given back through `spare`, which has room for
+   every group there is. */
+static __attribute__((noinline, cold)) void k_sched_contain(KFibers* f, KGroup* groups, int ngroups,
+                                                           int* spare, int* nspare, int pick,
+                                                           unsigned long long now, KValue why) {
+    int top = f->at[pick].group;
+    while (!k_holds_contained(groups[top].cont)) top = groups[top].parent;
+    KValue rest = k_cut(groups[top].cont, why);
+    int parent = groups[top].parent;
+    int place = -1, kept = 0;
+    for (int i = 0; i < f->n; i++) {
+        if (k_under(groups, f->at[i].group, top)) {
+            if (place < 0) place = i;
+            continue;
+        }
+        f->at[kept++] = f->at[i];
+    }
+    f->n = kept;
+    int first = *nspare;
+    for (int g = 1; g < ngroups; g++)
+        if (groups[g].parent >= 0 && k_under(groups, g, top)) spare[(*nspare)++] = g;
+    for (int i = first; i < *nspare; i++) {
+        KGroup none = {0, k_none(), NULL, -1, 0, 0};
+        groups[spare[i]] = none;
+    }
+    k_fibers_insert(f, place, now, rest, parent);
+}
+
 /* Kept out of line natively: k_exec is the one caller, and inlining this
    loop there widens every k_exec call's frame and prologue, which a program
    that never forks pays on each effect it runs. Under wasm the inlined loop
@@ -2221,12 +2400,15 @@ static __attribute__((noinline)) KValue k_schedule(KDesc* join) {
     free(first);
     int ngroups = 1, gcap = 8;
     KGroup* groups = malloc(sizeof(KGroup) * (size_t)gcap);
-    if (!groups) k_die("out of memory growing a parallel group");
+    if (!groups) k_out_of_memory("growing a parallel group");
     groups[0].remaining = n;
     groups[0].cont = k_none();
     groups[0].hole = NULL;
     groups[0].parent = -1;
     groups[0].tail = 0;
+    groups[0].contained = 0;
+    KValue answered = k_none();
+    int alone = join->dtag == 44;
     int* spare = NULL;
     int nspare = 0, sparecap = 0;
     unsigned long long now = 0;
@@ -2295,7 +2477,9 @@ static __attribute__((noinline)) KValue k_schedule(KDesc* join) {
             }
             now = f.at[pick].wake;
         }
-        KStep s = k_step(k_as_desc(f.at[pick].work));
+        KDesc* work = k_as_desc(f.at[pick].work);
+        KStep s = __builtin_expect(groups[f.at[pick].group].contained, 0) ? k_step_caught(work, 0)
+                                                                          : k_step(work);
         /* A chain that stopped to be staged (3) keeps its wake time. The
            stage at the top of the loop reclaims, and the pick that follows
            falls on this fiber again, since nothing else moved. A loop here
@@ -2317,7 +2501,7 @@ static __attribute__((noinline)) KValue k_schedule(KDesc* join) {
                 if (ngroups >= gcap) {
                     gcap *= 2;
                     groups = realloc(groups, sizeof(KGroup) * (size_t)gcap);
-                    if (!groups) k_die("out of memory growing a parallel group");
+                    if (!groups) k_out_of_memory("growing a parallel group");
                 }
                 g = ngroups++;
             }
@@ -2329,9 +2513,18 @@ static __attribute__((noinline)) KValue k_schedule(KDesc* join) {
             groups[g].hole = s.hole;
             groups[g].parent = f.at[pick].group;
             groups[g].tail = s.cont.tag == K_DESC && k_as_desc(s.cont) == s.hole;
+            groups[g].contained = groups[groups[g].parent].contained
+                || (!groups[g].tail && k_holds_contained(s.cont));
             k_fibers_remove(&f, pick);
             for (int i = 0; i < m; i++) k_fibers_insert(&f, pick + i, now, members[i], g);
             free(members);
+        } else if (__builtin_expect(s.blocked == 5, 0)) {
+            if (sparecap < ngroups) {
+                sparecap = ngroups;
+                spare = realloc(spare, sizeof(int) * (size_t)sparecap);
+                if (!spare) k_out_of_memory("growing a parallel group");
+            }
+            k_sched_contain(&f, groups, ngroups, spare, &nspare, pick, now, s.value);
         } else {
             int g = f.at[pick].group;
             k_fibers_remove(&f, pick);
@@ -2340,7 +2533,10 @@ static __attribute__((noinline)) KValue k_schedule(KDesc* join) {
                after the join, in the group the fiber that reached the join
                counted toward; that fiber still counts there. */
             int parent = groups[g].parent;
-            if (parent < 0) continue;
+            if (parent < 0) {
+                answered = s.value;
+                continue;
+            }
             int done = groups[g].remaining == 0;
             /* One member left and nothing after the join: the member counts toward the parent from here and the group goes. A
                server's loop is this shape, each request a group the next
@@ -2360,7 +2556,7 @@ static __attribute__((noinline)) KValue k_schedule(KDesc* join) {
                         moved = 1;
                     }
                 }
-                if (!moved) k_die("a group's last member is neither a fiber nor a group");
+                if (!moved) k_broken("a group's last member is neither a fiber nor a group");
             }
             if (done || passes) {
                 groups[g].parent = -1;
@@ -2370,14 +2566,16 @@ static __attribute__((noinline)) KValue k_schedule(KDesc* join) {
                 if (nspare >= sparecap) {
                     sparecap = sparecap ? sparecap * 2 : 8;
                     spare = realloc(spare, sizeof(int) * (size_t)sparecap);
-                    if (!spare) k_die("out of memory growing a parallel group");
+                    if (!spare) k_out_of_memory("growing a parallel group");
                 }
                 spare[nspare++] = g;
             }
         }
     }
     free(f.at); free(groups); free(spare);
-    return k_beat_pop(k_none());
+    /* contained work on its own is a group of one, and what it answered goes
+       on; a join's members answer nobody */
+    return k_beat_pop(alone ? answered : k_none());
 }
 
 /* Exported (not static): the codegen prelude's inline k_truthy calls this on

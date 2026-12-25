@@ -3156,6 +3156,8 @@ fn desc_yield<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
                 Expr::Ident(n, _, _) if base(n) == "exit" => 0,
                 // whatever some fiber gave the pool, which may be anything
                 Expr::Ident(n, _, _) if base(n) == "pool_take" => TOP,
+                // whatever the work answers, or why it could not go on
+                Expr::Ident(n, _, _) if base(n) == "contain" => TOP,
                 // an unset variable yields none, which is a value the consumer
                 // dispatches on; an effect with nothing to answer yields `done` when it finished
                 Expr::Ident(n, _, _)
@@ -3625,6 +3627,7 @@ pub const BUILTIN_TAKES: &[(&str, &[Set], usize)] = &[
     ("net_write", &[TOP, STR | BYTES], 2),
     ("net_secure", &[TOP, STR], 2),
     ("pool_make", &[ANY_INT], 1),
+    ("contain", &[FN], 1),
 ];
 
 /// What a builtin takes at a position, by its bare name or its `builtin_`
@@ -3688,6 +3691,7 @@ pub fn is_effect_builtin(name: &str) -> bool {
             | "pool_make"
             | "pool_take"
             | "pool_give"
+            | "contain"
             | "args"
             | "stdin"
             | "read_line"

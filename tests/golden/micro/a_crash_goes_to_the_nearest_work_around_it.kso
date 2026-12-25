@@ -1,0 +1,25 @@
+import "std/bits"
+import "std/fiber"
+
+# One piece of contained work inside another. The inner one takes the crash,
+# the outer one goes on, and a crash after that is the outer one's.
+pub fn opaque v
+  v
+
+fn shifted n
+  effect (bits/shl 1 (opaque n))
+
+fn told name _:fiber/crashed
+  print "{name} crashed"
+
+fn told name v
+  print "{name} answered {v}"
+
+fn inner _
+  fiber/contain (_ -> shifted 70) .> (&told "inner") .> (_ -> shifted 80)
+
+fn beside _
+  fiber/contain inner .> (&told "outer")
+  fiber/contain (_ -> shifted 4) .> (&told "beside")
+
+pub play = beside 0
