@@ -186,11 +186,8 @@ rm -rf "$costs"
 # under `play` while their panels said `kanso run`, and a reader typing the
 # title got "is a library — nothing to run". A `play` export has no command at
 # all; the samples named here keep one until the toolchain can run them
-# another way (#2204: `play --plan`; #2205: named groups, constants and
-# siblings in play files).
-waiting=" appb/timing.kso effects/count.kso flow/concurrency.kso "
-waiting="$waiting flow/dice.kso "
-waiting="$waiting flow/join.kso modules/shop.kso json/escapes.kso "
+# another way (#2205: siblings in play files).
+waiting=" modules/shop.kso json/escapes.kso "
 titles=$(for page in docs/book/*.html; do
   ch=$(basename "$page" .html)
   grep -oE 'code-panel-title">(KANSO_COUNTERS=1 )?kanso (run|play) [a-z_0-9/]+\.kso' "$page" \
