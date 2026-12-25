@@ -116,6 +116,8 @@ mixed <span class="o">=</span> <span class="n">3</span> <span class="o">+</span>
 
 <p>an int can also be written in hex or binary. <code>0xff</code> and <code>0xFF</code> are both 255, and <code>0b1010</code> is 10. the prefix is lower case, and hex digits may be either. a float can carry an exponent, as in <code>1e-8</code> or <code>6.02e23</code>, and a literal with an <code>e</code> in it is always a float, so <code>1e3</code> is <code>1000.0</code>. a minus touching any of these forms is part of the number, as it is in <code>-3</code>.</p>
 
+<p>a byte can be written as the character it stands for, in single quotes. <code>','</code> is 44, <code>'0'</code> is 48 and <code>'\n'</code> is 10, and each is an ordinary int from there on. code that reads text a byte at a time is where you will want it. the quotes hold one ascii character, or one of the escapes <code>\n</code>, <code>\r</code>, <code>\t</code>, <code>\\</code> and <code>\'</code>. a string always takes double quotes, so <code>'hello'</code> does not compile.</p>
+
 <h2>strings interpolate</h2>
 
 <p>strings are utf-8 text in double quotes. the one piece of machinery they carry is interpolation—<code>{expression}</code>—and because the braces take a full expression, you rarely need to concatenate anything. build the sentence you want directly:</p>

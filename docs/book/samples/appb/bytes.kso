@@ -3,4 +3,4 @@ import "std/text"
 bs = text/bytes "café"
 print "bytes {bs}"
   .> (_ -> print "utf8 {text/utf8 bs}")
-  .> (_ -> print "find2 {text/find2 (text/bytes "a,b;c") 1 44 59}")
+  .> (_ -> print "find2 {text/find2 (text/bytes "a,b;c") 1 ',' ';'}")

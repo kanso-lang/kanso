@@ -1,0 +1,2 @@
+# No character between the quotes.
+pub play = print ''

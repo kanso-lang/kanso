@@ -20,155 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — json/decode says what was wrong
-
-`json/decode!` is gone, as #2570 asks. `json/decode` answered `none` for text
-that is not JSON and `json/decode!` was the only way to learn why, so taking
-the second away would have taken the reason with it. The committee's decision,
-on #2570: **`json/decode` answers the document or a `json/parse_failure`**,
-the record with the `position` and the `reason` that `json/decode!` raised. A
-caller with something to say about bad input has both in its arm, and one
-without writes `_:json/parse_failure`. Two alternatives were weighed. Keeping
-`none` and adding a second function that explains a refusal would parse the
-text twice, or give the library two answers to one question again. Making the
-reason a string would take the position away from whoever wants to point at it.
-
-Nothing in the decoder raises a failure now. Each step answers a `parsed` or
-the refusal, and hands a refusal on by an arm of its own. The one failure it
-still meets is `std/text`'s, for bytes that are not utf-8.
-
-**A step that may refuse still comes back in registers.** The decoder's
-`parsed` was returned by value because it was the only kind of value any of
-its groups answered, and a failure had words of its own. With a second record
-in the answer the rule gave the convention up, and the decode built a record
-for every value it read. The rule is now per type: when everything a type's
-groups answer beside it is another value, that value crosses in the same three
-words with a bit set above both tags. An arm that takes the type asks for the
-bit and an arm for the rest reads the words as they are. A group that only
-ever answers other records, as `fail` does, sets the bit without asking what
-it holds.
-
-`micro/a_step_answers_its_record_or_says_why_not` takes such an answer apart
-several ways on both engines, and `mem/a_step_that_may_refuse_is_answered_by_value`
-holds a loop of fifty steps to the one record it needs. The two are ratchet
-rows, `a_field_read_off_the_words_of_another_record` and
-`a_step_that_may_refuse_is_boxed`.
-
-**A program that was right did not build.** The first fixture mapped a list
-through a function whose record comes back in registers. A lambda folded into
-its loop joins its answer with a failure passing through, the join holds one
-boxed value, and the record was put into it unbuilt: clang refused the module.
-main does the same with a record and no refusal. The three joins that could do
-it, a folded lambda, an `if` read for its value and a guard read for its value,
-build the record first. `micro/a_record_in_registers_leaves_a_fused_lambda_built`
-and the ratchet's `a_fused_lambda_joins_a_record_in_registers` hold it.
-
-A beat that carries such a record across its rewind builds it, stages it and
-takes it apart again, once a turn. It did before this too, and it is filed as
-#2590.
-
-The library's `test_plain_decode_answers_none` became a test of the reason.
-The fixtures that met a bad document with a `none` arm meet it with the
-record, and two micro fixtures are gone:
-`foreign_err_trap` and `a_field_read_twice_through_an_err` were about an err
-whose reason is a record, and `json/decode!` was the last thing in the library
-that raised one. The fixtures for the chain words read `text/to_bytes`, which
-still raises. The book's json chapter, its unicode sample and two of appendix
-D's recipes are rewritten, and the playground's sample with them. kq, vse
-and kanso-json needed nothing, and senro was moved in #209.
-
-**Rows.** This entry and the three before it land in one pull request, and the
-values here are where every row they share ends up. The decoder's records now
-share their answers with a refusal, and each one asks the bit before it is
-taken apart. That is `work_jsonbench` 548,829,327, up 1,270,767,
-`work_oneshot` 9,837,853, `work_livebench` 938,508,520 and `work_encodebench`
-2,335,231,227. The run program pays most, `work_runbench` 1,072,243,993 and
-`work_runbench_dev` 3,062,271,468. A profile of it before and after puts 8.4
-of the 10.8 million in `array_items`, the state that takes each element's
-answer apart, and 1.7 in the object states. It also hands one block up and
-frees it: `run_allocs` 2,573,640, `run_alloc_bytes` 269,478,963,
-`run_evac_allocs` 2,835, `run_evac_bytes` 4,632,400 and `run_survive_slots`
-4,811.
-
-More types qualify for the registers, so more is written for them:
-`emitted_calls` 1,562, `emitted_defines` 168 and `emitted_lines` 14,399 in the
-decoder, and `emitted_other_branches` 20,309, `emitted_other_calls` 22,747,
-`emitted_other_defines` 2,473 and `emitted_other_lines` 192,274 across the
-others. The machine code is smaller for it where the record used to be built:
-`text` falls in the decoders and in the run program, by 10,864 bytes there.
-
-Working out what each group answers beside its record is the compiler's own
-cost: `emit_instructions` 5,778,283, `compile_instructions` 24,659,161,
-`entry_instructions` 129,518,553, `library_instructions` 69,062,975,
-`compile_allocs` 13,999, `compile_peak_bytes` 589,265,
-`codegen_instructions_dev` 85,880,975 and `codegen_instructions_release`
-319,825,165. The library's new arms take the front end to `front_end_rounds`
-21 over 6,902 `front_end_visits`. The interpreter lands on
-`interp_instructions` 744,067,249 and `interp_peak_bytes` 1,496,324, and the
-browser on `browser_compile_instructions` 434,319,814,
-`browser_compile_peak_bytes` 996,985 and `browser_run_instructions`
-100,558,657. The floor goes down by what this costs, because #2570 asks for
-it.
-
-## 2026-12-23 — a loop near a block's end stages by what it wrote, and walks a settled node once
-
-Taking `!` out of the run program's `insist` made that part cheaper and the
-program 19% dearer: 1,072,532,690 instructions before and 1,275,886,237 after.
-Nothing in `insist` was to blame. It used to run inside a bind and became a
-plain loop, which moved where later parts start in the arena and what was
-waiting when it ran. Three measures in the runtime were wrong for the new
-position, and each is one a program can fall into by changing an unrelated
-line.
-
-**A settled node was walked on every lap.** A pop can repair a record older
-than the loop it runs in, and the record goes on a list so that the loop's
-rewind does not strand what it points at (2026-10-23). The first rewind moves
-that below the loop's mark. The record stayed listed for the enclosing loop,
-so every later lap found it and walked it again. `pend` leaves 30 cards with an
-unread field, a walk cannot stop at one of those, and 5,000 laps each walked
-all 30. The list now holds the depth a node was settled at. A plain rewind at
-that depth or inside it leaves the node alone, unless something is registered
-to be freed there. That was 131,282,815 of the instructions.
-
-**A new block counted at its full size.** `k_cohort_pop` copies a call's
-answer out when the call left half a megabyte behind, and it read that from
-the blocks opened. A call that starts at a block's end opens one for a few
-hundred bytes, and `padded` was evacuated on 62 of its 75 rows. It asks what
-was written now.
-
-**So did a loop that carries its state.** `k_beat_lap_carry` waits for a
-quarter megabyte before it stages, except that a loop whose stages copy little
-staged whenever a block opened. The stage puts the arena back at the block's
-end, the next lap opens the block again, and `framed` staged on 96,000 laps in
-a row. The measure that counts a new block by what it holds was already there
-for loops with a large carry. Every loop uses it now, unless it has sorted views or
-unread fields registered, which would be held through the wait: letting those
-loops wait too raised the run program's held memory from 384,382 bytes to
-538,030. The staging was 77,395,899 of the instructions. The first lap to end
-in a new block adds up what was written and moves the loop's starting point
-into that block, so the laps after it ask one subtraction as before. The two
-cases that call something left the function a lap runs, which no longer opens a
-frame, and a lap costs less than it did: `basket` spends 40,000 fewer.
-
-On main, where nothing had moved yet, the run program goes from 1,072,243,993
-instructions to 1,070,111,584, most of it the shorter lap. Tenure is not reached in it any more, so `run_ten_frees` goes 1 -> 0 and
-`run_ten_handups` 6 -> 0 with the block they counted. `run_cohort_frees` goes
-12 -> 13.
-
-`mem/a_loop_near_a_blocks_end_stages_by_what_it_wrote` evacuated 859 values and
-freed 30 cohorts before, and 3 and none after.
-`mem/a_settled_node_is_walked_once_by_a_loop` read 55,683 slots and reads
-1,683. Three ratchet rows put the old rules back one at a time.
-
-**Rows.** The runtime is longer by the walk that adds up the blocks and the two
-functions a lap no longer holds, so `text` is 6,063,757. The programs that run
-none of it move by what the longer file does to their layout:
-`work_digestbench` 2,970,102, `work_encodebench` 2,335,231,453,
-`work_escapebench` 40,160,318, `work_indexbench` 1,739,195, `work_pendbench`
-153,909,347, `work_scanbench` 118,312 and `work_widebench` 28,561,223.
-Compiling it takes `codegen_instructions_dev` to 85,881,766 and
-`codegen_instructions_release` to 319,855,635.
-
 ## 2026-12-23 — no name takes a `!`
 
 The last three forms are gone, as #2570 asks: `xs[i]!`, `text/to_int!` and
@@ -1726,3 +1577,39 @@ import, and the longest rises are where the most is imported.
 `strlen`: one binary counted under both sets of preloaded functions differs by
 3,687 here. The same comparison puts 5,490 of the entry row's rise and 316 of
 the compile row's down to it.
+
+## 2026-12-25 — gavel: a byte written as the character it stands for
+
+Clay: "yeah you can build the byte characters." `','` is the int 44. #1889
+ruled hex, binary and exponent numbers on 2026-10-13 and left the byte literal
+open (#2638).
+
+- **One ascii character in single quotes, or an escape**: `\n`, `\r`, `\t`,
+  `\\` and `\'`. A brace takes no backslash, since nothing interpolates there.
+- **It is an int token**, so nothing past the lexer knows how it was spelled:
+  a pattern, a map key and an operand all read it as they read 44.
+- **Six refusals, each with a golden.** `'hello'` is told to use double
+  quotes, `'é'` that it is two bytes, and `''`, `'''`, an unknown escape and a
+  literal nobody closed each have their own.
+- **`'"'` opens no string and `'#'` no comment.** Six scans walk a line's
+  bytes tracking quotes, for text blocks, lists that span lines and what a
+  shipped module must keep, and an interpolation counts its braces. All of
+  them step over a byte literal with one function, `past_apostrophe`.
+- **The shipped library is written this way.** lib/json matches `'{'` where it
+  matched 123, with a comment above it that said which number was which. The
+  comments went. `47 < c and c < 58` is now `c >= '0' and c <= '9'`.
+
+The book's json chapter quotes that library, so its panels and their prose
+moved with it. `book_quotes` and `book_panels` read kanso with a pattern for
+strings, and both learned the byte first: `'"'` in `string_end` hid the next
+line from the first of them. The editor grammar and the playground's
+highlighter paint it.
+
+## 2026-12-25 — the literal check asks about print and nothing else a builtin takes
+
+#2637 gave a call to a builtin its own check on what the arguments are, and the
+older check on literals went on carrying the alias map, the shadowing test and
+the demand table it had used for the same job. The one call left to it is
+`print` of a literal, which it now names. Every message for `print 5`,
+`print 1.5` and `print [1]` is as it was, and the map is still built for the
+checks that run after inference.

@@ -1,0 +1,2 @@
+# The quote itself takes a backslash.
+pub play = print '''

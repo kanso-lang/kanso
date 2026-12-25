@@ -483,11 +483,11 @@ shipping/order "tea" 2 "placed"</code></pre>
 
 bs <span class="o">=</span> <span class="f">text/bytes</span> <span class="s">"key=value;next"</span>
 tab <span class="o">=</span> <span class="f">text/bytes</span> <span class="s">"ab\tc"</span>
-<span class="f">print</span> <span class="s">"key <span class="i">{shown (text/span_to bs 1 61 59)}</span>"</span>
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"value <span class="i">{shown (text/span_to bs 5 61 59)}</span>"</span>)
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"end <span class="i">{shown (text/span_to bs 15 61 59)}</span>"</span>)
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"outside <span class="i">{shown (text/span_to bs 0 61 59)}</span>"</span>)
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"below <span class="i">{shown (text/span_to_below tab 1 44 59 32)}</span>"</span>)</code></pre>
+<span class="f">print</span> <span class="s">"key <span class="i">{shown (text/span_to bs 1 '=' ';')}</span>"</span>
+  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"value <span class="i">{shown (text/span_to bs 5 '=' ';')}</span>"</span>)
+  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"end <span class="i">{shown (text/span_to bs 15 '=' ';')}</span>"</span>)
+  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"outside <span class="i">{shown (text/span_to bs 0 '=' ';')}</span>"</span>)
+  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"below <span class="i">{shown (text/span_to_below tab 1 ',' ';' ' ')}</span>"</span>)</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play spans.kso</div>
     <pre><code>key 1..3 key
@@ -498,7 +498,7 @@ below 1..2 ab</code></pre>
   </div>
 </div>
 
-<p>the first span runs from position 1 to the byte before the <code>=</code> (<code>61</code>). the third starts one past the fourteen bytes, so it is empty, and the fourth starts outside them and is <code>none</code>. the last stops at the tab, byte <code>9</code>, which is below the limit of <code>32</code>.</p>
+<p>the first span runs from position 1 to the byte before the <code>=</code>. the third starts one past the fourteen bytes, so it is empty, and the fourth starts outside them and is <code>none</code>. the last stops at the tab, byte 9, which is below the limit, <code>' '</code> or 32.</p>
 
 <h3 id="b-to_span"><code>text/to_span</code></h3>
 <p class="builtin-sig"><code>text/to_span (string | int[]) int int → text/span | none</code></p>
@@ -515,7 +515,7 @@ below 1..2 ab</code></pre>
 bs <span class="o">=</span> <span class="f">text/bytes</span> <span class="s">"café"</span>
 <span class="f">print</span> <span class="s">"bytes <span class="i">{bs}</span>"</span>
   <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"utf8 <span class="i">{text/utf8 bs}</span>"</span>)
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"find2 <span class="i">{text/find2 (text/bytes </span>"</span>a,b;c<span class="s">") 1 44 59}"</span>)</code></pre>
+  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"find2 <span class="i">{text/find2 (text/bytes </span>"</span>a,b;c<span class="s">") 1 ',' ';'}"</span>)</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run bytes.kso</div>
     <pre><code>bytes [99 97 102 195 169]
@@ -524,7 +524,7 @@ find2 2</code></pre>
   </div>
 </div>
 
-<p>the <code>find2</code> call searches the bytes of <code>"a,b;c"</code> from position 1 for a comma (<code>44</code>) or a semicolon (<code>59</code>). the comma sits at position 2, so that is the answer; had neither appeared, the result would have been <code>6</code>—one past the five bytes.</p>
+<p>the <code>find2</code> call searches the bytes of <code>"a,b;c"</code> from position 1 for a comma or a semicolon. the comma sits at position 2, so that is the answer; had neither appeared, the result would have been <code>6</code>—one past the five bytes.</p>
 
 <h2>choosing</h2>
 

@@ -771,10 +771,10 @@ fn swapped c
 # below each won a position and neither won both, and the state that made them
 # tie — a code claiming to be lower and upper at once — cannot be written.
 fn case_of code
-  if (code >= 97 and code <= 122) "lower" (upper_or_neither code)
+  if (code >= 'a' and code <= 'z') "lower" (upper_or_neither code)
 
 fn upper_or_neither code
-  if (code >= 65 and code <= 90) "upper" ""
+  if (code >= 'A' and code <= 'Z') "upper" ""
 
 fn other code "lower"
   spelled (text/from_code (code - 32))

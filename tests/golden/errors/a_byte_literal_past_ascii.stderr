@@ -1,0 +1,4 @@
+error[syntax]: `é` is 2 bytes of utf-8, and a byte literal holds one
+  --> a_byte_literal_past_ascii.kso:2:18
+   2 | pub play = print 'é'
+                        ^

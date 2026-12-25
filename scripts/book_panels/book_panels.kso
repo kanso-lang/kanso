@@ -55,6 +55,9 @@ ops = ["->" "==" "!=" "<=" ">=" "=" "<" ">" "+" "-" "*" "/" "."]
 # The chain dot pressed against the bracket of a bind.
 fused = [".>"]
 
+# A byte in single quotes, matched ahead of a string because `'"'` opens none.
+byte_tok = "'(?:\\\\.|[^\\\\])'"
+
 str_tok = "\"(?:\\\\.|[^\"\\\\])*\""
 
 ident_tok = "[a-z_][a-zA-Z0-9_/]*[?!]?"
@@ -65,11 +68,11 @@ op_tok = "->|==|!=|<=|>=|\\.[>!?]|[=<>+\\-*/.]"
 
 code_tok = "{ident_tok}|{num_tok}|{op_tok}"
 
-token_pattern = regexp/to_pattern "{str_tok}|#[^\n]*|{code_tok}|."
+token_pattern = regexp/to_pattern "{byte_tok}|{str_tok}|#[^\n]*|{code_tok}|."
 
 whole_ident = regexp/to_pattern "^{ident_tok}$"
 
-whole_num = regexp/to_pattern "^(?:[0-9]+\\.[0-9]+|[0-9]+)$"
+whole_num = regexp/to_pattern "^(?:{byte_tok}|[0-9]+\\.[0-9]+|[0-9]+)$"
 
 code_body = "\\s*<pre><code>)(.*?)(</code></pre>)"
 

@@ -19,7 +19,7 @@ pub fn decode s
 # one byte accumulator threads the whole tree, so every emitted byte is
 # copied once into the builder and once into the final string
 fn elem_onto acc x
-  encode_onto (text/append acc 44) x
+  encode_onto (text/append acc ',') x
 
 # Everything the encoder appends is text or an ascii byte, so the bytes it
 # hands back are text already and `built_text` takes them without checking.
@@ -34,16 +34,16 @@ fn encode_items acc xs i
 
 fn encode_list acc xs
   return text/append acc "[]" if length xs == 0
-  opened = encode_onto (text/append acc 91) xs[1]
-  text/append (encode_items opened xs 2) 93
+  opened = encode_onto (text/append acc '[') xs[1]
+  text/append (encode_items opened xs 2) ']'
 
 # A map is written from its entries in place: position i of `key_at` and
 # `value_at` is the pair at position i of `entries m`, and reading them builds
 # nothing, where `keys m` and `values m` allocated a column each per map.
 fn encode_map acc m n
   return text/append acc "\{}" if n == 0
-  opened = entry_onto (text/append acc 123) m 1
-  text/append (encode_pairs opened m 2 n) 125
+  opened = entry_onto (text/append acc '{') m 1
+  text/append (encode_pairs opened m 2 n) '}'
 
 fn encode_onto acc true
   text/append acc "true"
@@ -71,7 +71,7 @@ fn encode_onto acc m:map[string some]
 
 fn encode_pairs acc m i n
   return acc if i < 1 or n < i
-  opened = text/append acc 44
+  opened = text/append acc ','
   encode_pairs (entry_onto opened m i) m (i + 1) n
 
 fn entry_onto acc m i

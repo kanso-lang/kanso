@@ -378,6 +378,22 @@ pub fn lex(source: &str) -> Result<Lexed, Vec<Diagnostic>> {
     }
 }
 
+/// How far a scan steps at the `'` in `bytes[i]`: over a whole byte literal,
+/// `','` or `'\\n'`, or one byte when it opens none. Every scan that tracks
+/// quoting asks, because `'"'` opens no string and `'#'` no comment.
+///
+/// Inside a string only `'"'` is stepped over. It can only be a literal in an
+/// interpolation there: a `"` that closed the string would have a space or a
+/// closing bracket after it. Any other apostrophe may be the text's own.
+pub(crate) fn past_apostrophe(bytes: &[u8], i: usize, in_str: bool) -> usize {
+    match &bytes[i..] {
+        [_, b'"', b'\'', ..] => 3,
+        [_, b'\\', _, b'\'', ..] if !in_str => 4,
+        [_, held, b'\'', ..] if !in_str && *held != b'\\' => 3,
+        _ => 1,
+    }
+}
+
 /// The column a text block opens at, when its line ends with one. A `"""`
 /// inside a string is not an opener, so the scan tracks quoting the way the
 /// lexer does; anything after the three quotes is refused where the block is
@@ -411,6 +427,7 @@ fn block_opener(content: &str) -> Option<usize> {
                 in_str = true;
                 i += 1;
             }
+            b'\'' => i += past_apostrophe(bytes, i, in_str),
             b'#' if !in_str => return None,
             _ => i += 1,
         }
@@ -522,6 +539,10 @@ fn span_opener(content: &str) -> Option<u8> {
                 last = b'"';
                 i += 1;
             }
+            b'\'' => {
+                last = b'\'';
+                i += past_apostrophe(bytes, i, in_str);
+            }
             b'#' if !in_str => break,
             b' ' if !in_str => i += 1,
             b => {
@@ -543,6 +564,7 @@ fn spaced_at_top(content: &str) -> bool {
         match bytes[i] {
             b'\\' if in_str => i += 1,
             b'"' => in_str = !in_str,
+            b'\'' => i += past_apostrophe(bytes, i, in_str) - 1,
             b'(' | b'[' | b'{' if !in_str => depth += 1,
             b')' | b']' | b'}' if !in_str => depth = depth.saturating_sub(1),
             b' ' if !in_str && depth == 0 => return true,
@@ -562,6 +584,7 @@ fn holds_literal(content: &str) -> bool {
         match bytes[i] {
             b'\\' if in_str => i += 1,
             b'"' => in_str = !in_str,
+            b'\'' => i += past_apostrophe(bytes, i, in_str) - 1,
             b'#' if !in_str => return false,
             b'[' | b'{'
                 if !in_str && (i == 0 || matches!(bytes[i - 1], b' ' | b'(' | b'[' | b'{')) =>
@@ -584,6 +607,7 @@ fn closes_early(content: &str) -> bool {
         match bytes[i] {
             b'\\' if in_str => i += 1,
             b'"' => in_str = !in_str,
+            b'\'' => i += past_apostrophe(bytes, i, in_str) - 1,
             b'#' if !in_str => break,
             b'(' | b'[' | b'{' if !in_str => depth += 1,
             b')' | b']' | b'}' if !in_str => {
@@ -1177,6 +1201,11 @@ fn lex_line(content: &str, line: usize, col_offset: usize) -> Result<LexedLine, 
             tokens.push((tok, span, s.span().col));
             continue;
         }
+        if c == '\'' {
+            let tok = s.lex_byte()?;
+            tokens.push((tok, span, s.span().col));
+            continue;
+        }
         if c == ',' {
             return Err(Diagnostic::new(
                 "formatting",
@@ -1285,6 +1314,15 @@ impl Scanner<'_> {
         Span::at(self.line, self.col_offset + self.pos)
     }
 
+    /// `past_apostrophe` over the scanner's characters.
+    fn past_apostrophe(&self) -> usize {
+        match (self.peek(1), self.peek(2), self.peek(3)) {
+            (Some('\\'), Some(_), Some('\'')) => 4,
+            (Some(held), Some('\''), _) if held != '\\' => 3,
+            _ => 1,
+        }
+    }
+
     fn peek(&self, ahead: usize) -> Option<char> {
         self.chars.get(self.pos + ahead).copied()
     }
@@ -1329,6 +1367,55 @@ impl Scanner<'_> {
         let text: String = self.chars[start..self.pos].iter().collect();
         let value = text.parse::<BigInt>().expect("digits parse as BigInt");
         Ok(Tok::Int(value))
+    }
+
+    /// `','` is the int 44: a byte written as the character it stands for
+    /// (ruled 2026-12-25). It is an int token, so nothing past the lexer
+    /// knows how it was spelled.
+    #[cold]
+    fn lex_byte(&mut self) -> Result<Tok, Diagnostic> {
+        let span = self.span();
+        let refused = |said: String| Err(Diagnostic::new("syntax", said, span));
+        let rest = &self.chars[self.pos + 1..];
+        let (byte, wide) = match rest {
+            ['\\', escaped, '\'', ..] => match escaped {
+                '\'' | '\\' => (*escaped, 4),
+                'n' => ('\n', 4),
+                'r' => ('\r', 4),
+                't' => ('\t', 4),
+                other => return refused(format!("unknown escape `\\{other}`")),
+            },
+            ['\'', '\'', ..] => {
+                return refused("the byte of a single quote is written `'\\''`".to_string());
+            }
+            ['\'', ..] => {
+                return refused(
+                    "a byte literal holds one character, and `''` has none".to_string(),
+                );
+            }
+            [held, '\'', ..] if *held != '\\' => (*held, 3),
+            _ => return refused(self.more_than_a_byte(rest)),
+        };
+        if !byte.is_ascii() {
+            let bytes = byte.len_utf8();
+            return refused(format!(
+                "`{byte}` is {bytes} bytes of utf-8, and a byte literal holds one"
+            ));
+        }
+        self.pos += wide;
+        Ok(Tok::Int(BigInt::from(u32::from(byte))))
+    }
+
+    /// What to say of a `'` that no single character and `'` follow: a string
+    /// in the wrong quotes when it closes further on, or one left open.
+    fn more_than_a_byte(&self, rest: &[char]) -> String {
+        match rest.iter().position(|c| *c == '\'') {
+            Some(end) => {
+                let held: String = rest[..end].iter().collect();
+                format!("single quotes hold one byte; a string is written `\"{held}\"`")
+            }
+            None => "a byte literal closes with a `'` after its one character".to_string(),
+        }
     }
 
     fn lex_radix(&mut self, start: usize) -> Result<Tok, Diagnostic> {
@@ -1478,6 +1565,7 @@ impl Scanner<'_> {
             match self.peek(0) {
                 Some('{') => depth += 1,
                 Some('}') => depth -= 1,
+                Some('\'') => self.pos += self.past_apostrophe() - 1,
                 Some(_) => {}
                 None => {
                     let msg = "unterminated interpolation".to_string();

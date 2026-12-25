@@ -1,0 +1,2 @@
+# A quote with nothing to close it.
+pub play = print 'a

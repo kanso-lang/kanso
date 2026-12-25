@@ -1,0 +1,4 @@
+error[syntax]: a byte literal holds one character, and `''` has none
+  --> a_byte_literal_holding_nothing.kso:2:18
+   2 | pub play = print ''
+                        ^

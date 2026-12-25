@@ -35,18 +35,18 @@ fn digit? none
   false
 
 fn digit? c
-  47 < c and c < 58
+  c >= '0' and c <= '9'
 
-fn ws? 9
+fn ws? '\t'
   true
 
-fn ws? 10
+fn ws? '\n'
   true
 
-fn ws? 13
+fn ws? '\r'
   true
 
-fn ws? 32
+fn ws? ' '
   true
 
 fn ws? none

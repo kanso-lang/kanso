@@ -1,0 +1,4 @@
+error[syntax]: a byte literal closes with a `'` after its one character
+  --> a_byte_literal_left_open.kso:2:18
+   2 | pub play = print 'a
+                        ^
