@@ -55,9 +55,6 @@ ops = ["->" "==" "!=" "<=" ">=" "=" "<" ">" "+" "-" "*" "/" "."]
 # A byte in single quotes, matched ahead of a string because `'"'` opens none.
 byte_tok = "'(?:\\\\.|[^\\\\])'"
 
-# A byte in single quotes, matched ahead of a string because `'"'` opens none.
-byte_tok = "'(?:\\\\.|[^\\\\])'"
-
 str_tok = "\"(?:\\\\.|[^\"\\\\])*\""
 
 ident_tok = "[a-z_][a-zA-Z0-9_/]*[?!]?"

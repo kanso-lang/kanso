@@ -347,9 +347,9 @@ built ./wordfreq (llvm ir at wordfreq.ll)
 <div class="code-panel">
   <div class="code-panel-title">kanso build page.kso --wasm</div>
   <pre><code><span class="k">error[target]</span>: `os/read_file` needs files, which a browser does not have, and the program reaches it by `store/shelf` → `os/read_file`
-<span class="c">  --&gt; store.kso:6:13</span>
-   6 | pub shelf = os/read_file "shelf.txt" .&gt; os/or_exit
-                   <span class="k">^</span></code></pre>
+<span class="c">  --&gt; store.kso:7:15</span>
+   7 |   os/or_exit (os/read_file "shelf.txt")
+                     <span class="k">^</span></code></pre>
 </div>
 
 <p>only what the page calls is asked about. without its last line this page builds, though <code>store.kso</code> still reads a file, so one module can serve both the server and the page.</p>
