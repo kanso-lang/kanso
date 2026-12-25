@@ -2430,7 +2430,8 @@ one_step = row
   release
 
 # A constant beside a function of its name, a line that runs what it was handed,
-# and a constant that holds a function: all three are what src/order.rs makes of a name it was given.
+# and a constant that holds a function: all three are what src/order.rs makes of
+# a name it was given.
 namesake = row
   "a constant read as the function of its name"
   true
