@@ -29,6 +29,9 @@ fn split n:int m:int
   return "none" if m == 0
   "{told (n / m)} {money 3 * (n / m)}"
 
+fn asked m:int
+  "{seen (7 % m)}, {handed (7 / m)}"
+
 pub play = effect ""
-  .> (_ -> print "{split 6 3}, {split 1 0}, {told "x"}")
-  .> (_ -> print "{seen (7 % 0)}, {handed (length "abc" / 0)}")
+  .> (_ -> print "{split 6 3}, {split 1 0}, {told "x"}, {seen "x"}")
+  .> (_ -> print "{asked 0}, {asked 2}")
