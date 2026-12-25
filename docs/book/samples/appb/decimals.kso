@@ -1,0 +1,9 @@
+import "std/decimal"
+
+price = decimal/scaled 1999 2
+print "as floats: {0.1 + 0.2}"
+  .> (_ -> print "exactly: {decimal/of "0.1" + decimal/of "0.2"}")
+  .> (_ -> print "three: {price * 3}")
+  .> (_ -> print "a third: {decimal/divide price 3 2}")
+  .> (_ -> print "under twenty: {price < 20}")
+  .> (_ -> print "ten, on the tag: {decimal/fixed (price * 10) 2}")

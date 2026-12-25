@@ -48,6 +48,9 @@ fn embedded_module(path: &str) -> Option<Embedded> {
             Some(("sha256", &[("sha256.kso", include_str!("../../lib/sha256/sha256.kso"))]))
         }
         "std/p256" => Some(("p256", &[("p256.kso", include_str!("../../lib/p256/p256.kso"))])),
+        "std/decimal" => {
+            Some(("decimal", &[("decimal.kso", include_str!("../../lib/decimal/decimal.kso"))]))
+        }
         "std/base64" => {
             Some(("base64", &[("base64.kso", include_str!("../../lib/base64/base64.kso"))]))
         }

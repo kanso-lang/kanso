@@ -1,0 +1,5 @@
+import "./cases"
+import "std/os"
+
+# Prints an answer for each case in the file os/args names (cases.kso).
+os/args .> (a -> os/read_file (cases/first_arg a)) .> cases/read

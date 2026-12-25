@@ -1877,7 +1877,9 @@ fn imported_arm(decl: &FnDecl) -> bool {
         if let Pattern::Ctor { ty, .. } | Pattern::Annotated { ty, .. } = p {
             match crate::ast::has_slash(ty) {
                 true => qualified = true,
-                false => local = true,
+                // `n:int` beside the owned type says nothing about whose arm
+                // it is
+                false => local |= !BUILT_IN_TYPES.contains(&&**ty),
             }
         }
     }

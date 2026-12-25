@@ -395,11 +395,17 @@ impl<'a> Backend<'a> {
         // reaches, the way a dispatcher's `fail` is.
         if branches_to(&f.out, "nomatch") {
             f.start_block("nomatch");
-            let msg =
-                format!("no overload of `{}` matches these arguments\0", crate::ast::spoken(name));
-            let (m, _len) = self.intern(&msg);
-            f.line_fmt(format_args!("call void @k_die(ptr @{m})"));
-            f.line("unreachable");
+            if name == "==" {
+                self.emit_structural_equality(&mut f);
+            } else {
+                let msg = format!(
+                    "no overload of `{}` matches these arguments\0",
+                    crate::ast::spoken(name)
+                );
+                let (m, _len) = self.intern(&msg);
+                f.line_fmt(format_args!("call void @k_die(ptr @{m})"));
+                f.line("unreachable");
+            }
         }
         // arm bodies: patterns are known matched, only bind generics
         for (k, decl) in decls.iter().enumerate() {
@@ -788,6 +794,7 @@ impl<'a> Backend<'a> {
                     self.emit_ret(&mut f, &got);
                 }
             }
+            _ if name == "==" => self.emit_structural_equality(&mut f),
             _ => {
                 let msg = format!(
                     "no overload of `{}` matches these arguments",
@@ -803,6 +810,15 @@ impl<'a> Backend<'a> {
         self.room(header.len() + text.len() + 4);
         let _ = writeln!(self.body, "{header}\n{text}}}\n");
         Ok(())
+    }
+
+    /// The answer where no arm of `==` takes the two values. An arm adds to
+    /// `==`, which answers for any two, so the pair is compared as it was
+    /// before the arm was written.
+    fn emit_structural_equality(&self, f: &mut FnEmit) {
+        let same = f.tmp();
+        f.line_fmt(format_args!("{same} = call %KValue @k_cmp(%KValue %x0, %KValue %x1, i64 0)"));
+        self.emit_ret(f, &same);
     }
 
     /// The header of a definition the dev tier folds into its callers, which
