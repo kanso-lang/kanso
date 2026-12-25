@@ -58,14 +58,14 @@ failures <span class="o">=</span> <span class="f">models/column</span> <span cla
   <pre><code>notes <span class="o">=</span> <span class="f">models/create_table</span> <span class="s">"notes"</span> [body]</code></pre>
 </div>
 
-<p><code>models/add_unique_index table column</code> gives a column a unique index, as Rails' <code>add_index</code> with <code>unique: true</code> does, and <code>generate authentication</code> gives <code>users.email</code> one. the derivation reads the index from the migrations, or from a unique index or constraint in <code>schema.sql</code>, and the model names the column. the model's <code>create</code> then inserts with <code>on conflict do nothing</code>, so when two requests race for one address, the one that loses answers <code>models/invalid</code> with "That is taken." on the field rather than an error. its <code>update</code> asks before it writes.</p>
+<p><code>models/add_unique_index table column</code> gives a column a unique index, as Rails' <code>add_index</code> with <code>unique: true</code> does, and <code>generate authentication</code> gives <code>users.email</code> one. the derivation reads the index from the migrations, or from a unique index or constraint in <code>schema.sql</code>, and the model names the column. the model's <code>create</code> then inserts with <code>on conflict do nothing</code>, so when two requests race for one address, the one that loses answers <code>web/invalid</code> with "That is taken." on the field rather than an error. its <code>update</code> asks before it writes.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">spec/db/unique/migrations.kso</div>
   <pre><code>accounts_handle <span class="o">=</span> <span class="f">models/add_unique_index</span> <span class="s">"accounts"</span> <span class="s">"handle"</span></code></pre>
 </div>
 
-<p>given a list of columns, the index lets a combination of values appear once, as Rails' <code>add_index [:user_id, :track_id], unique: true</code> does. a like is held once for each handle and track, while two handles may like one track and one handle may like two. a write that would repeat a pair answers <code>models/invalid</code> with the problem on the last column, where Rails' <code>uniqueness: { scope: }</code> puts it. an update is checked against every index the change touches, with the index's other columns read from the row as the change leaves it:</p>
+<p>given a list of columns, the index lets a combination of values appear once, as Rails' <code>add_index [:user_id, :track_id], unique: true</code> does. a like is held once for each handle and track, while two handles may like one track and one handle may like two. a write that would repeat a pair answers <code>web/invalid</code> with the problem on the last column, where Rails' <code>uniqueness: { scope: }</code> puts it. an update is checked against every index the change touches, with the index's other columns read from the row as the change leaves it:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">spec/db/unique/migrations.kso</div>
@@ -133,8 +133,8 @@ pub type signature
 <tr><td><code>note/where db "title" t</code></td><td>the records whose field holds the value</td></tr>
 <tr><td><code>note/paged db number per</code></td><td>one page of the records, oldest first</td></tr>
 <tr><td><code>note/paged db "author" a number per</code></td><td>one page of the records whose field holds the value</td></tr>
-<tr><td><code>note/create db fields</code></td><td>the record as stored, or <code>models/invalid</code></td></tr>
-<tr><td><code>note/update db id changes</code></td><td>the record as changed, or <code>models/invalid</code></td></tr>
+<tr><td><code>note/create db fields</code></td><td>the record as stored, or <code>web/invalid</code></td></tr>
+<tr><td><code>note/update db id changes</code></td><td>the record as changed, or <code>web/invalid</code></td></tr>
 <tr><td><code>note/destroy db id</code></td><td>the record as it was</td></tr>
 <tr><td><code>note/increment db id "views"</code></td><td>the record after one is added to the column</td></tr>
 <tr><td><code>note/count_of db "author" a</code></td><td>how many records hold the value in the field</td></tr>
@@ -222,7 +222,7 @@ hail's likes: 0
 
 <h2>rules</h2>
 
-<p><code>problems</code> takes a record and answers <code>models/problems</code> of a list of <code>models/rule field broken message</code>. the model's <code>create</code> and <code>update</code> check it, the second on the record as the change leaves it. senro writes the rules a Rails model reaches for first. <code>models/present field value</code> is <code>presence: true</code>, and a value of nothing but spaces is as blank as none. <code>models/at_most field n value</code> and <code>models/at_least field n value</code> bound a value's length in characters, as <code>length: { maximum:, minimum: }</code> does. <code>models/one_of field choices value</code> is <code>inclusion: { in: choices }</code>, and the value must equal a choice whole, so a select can post only what the app knows. <code>models/email_address field value</code> asks for one @ with something on each side of it and no spaces. a record that breaks a rule comes back as <code>models/invalid</code>, holding each broken field's message and the record as given, so the action can answer the form again with both. the guestbook's <code>entries/create</code> does that with a 422:</p>
+<p><code>problems</code> takes a record and answers <code>models/problems</code> of a list of <code>models/rule field broken message</code>. the model's <code>create</code> and <code>update</code> check it, the second on the record as the change leaves it. senro writes the rules a Rails model reaches for first. <code>models/present field value</code> is <code>presence: true</code>, and a value of nothing but spaces is as blank as none. <code>models/at_most field n value</code> and <code>models/at_least field n value</code> bound a value's length in characters, as <code>length: { maximum:, minimum: }</code> does. <code>models/one_of field choices value</code> is <code>inclusion: { in: choices }</code>, and the value must equal a choice whole, so a select can post only what the app knows. <code>models/email_address field value</code> asks for one @ with something on each side of it and no spaces. a record that breaks a rule comes back as <code>web/invalid</code>, holding each broken field's message and the record as given, so the action can answer the form again with both. the guestbook's <code>entries/create</code> does that with a 422:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">examples/guestbook/entries.kso</div>
@@ -237,32 +237,36 @@ hail's likes: 0
 
 <span class="c"># A signature the rules turned back: the page again, answered 422, with the</span>
 <span class="c"># form as the visitor filled it in and what to fix.</span>
-<span class="k">fn</span> <span class="f">signed</span> req db w:<span class="f">models/invalid</span>
+<span class="k">fn</span> <span class="f">signed</span> req db w:<span class="f">web/invalid</span>
   s <span class="o">=</span> <span class="f">web/session</span> req
   form <span class="o">=</span> filled w.record.message w.problems
-  <span class="f">signature/newest</span> db <span class="o">.&gt;</span> (book <span class="o">-&gt;</span> shown req book s form 422)
+  <span class="f">signature/newest</span> db <span class="o">.&gt;</span> (book <span class="o">-&gt;</span> shown req book s form <span class="n">422</span>)
 
 <span class="c"># A signature kept. The answer sends the browser back to the list, so</span>
 <span class="c"># reloading it does not sign the book again.</span>
-<span class="k">fn</span> <span class="f">signed</span> _ _ _
-  effect (<span class="f">web/redirect</span> (<span class="f">routes/path_to</span> <span class="s">"home/index"</span>) <span class="s">"Thank you for signing."</span>)</code></pre>
+<span class="k">fn</span> <span class="f">signed</span> _ _ f:<span class="f">web/refused</span>
+  f</code></pre>
 </div>
 
 <h2>underneath</h2>
 
-<p>the calls by name are written over functions of the <code>models</code> module that take the viewer and the model as arguments. the derivation describes each model as a value for them, <code>signature_model</code>. <code>models/found viewer db model id</code> reads a record by its id and answers none when no row has it or the model's <code>visible?</code> hides it from the viewer, as Rails' <code>find_by(id:)</code> answers nil. <code>models/where viewer db model field value</code> answers the records whose field holds the value, oldest first, that the viewer may see. a post's comments are <code>models/where viewer db comment/comment_model "post_id" id</code>. the field is checked as it is in a call by name. senro's spec calls both, once with a field in a variable that names no column:</p>
+<p>the calls by name are written over functions of the <code>models</code> module that take the viewer and the model as arguments. the derivation describes each model as a value for them, <code>signature_model</code>. <code>models/found viewer db model id</code> reads a record by its id and answers <code>web/absent</code> when no row has it or the model's <code>visible?</code> hides it from the viewer, as Rails' <code>find_by(id:)</code> answers nil. <code>models/where viewer db model field value</code> answers the records whose field holds the value, oldest first, that the viewer may see. a post's comments are <code>models/where viewer db comment/comment_model "post_id" id</code>. the field is checked as it is in a call by name. senro's spec calls both, once with a field in a variable that names no column:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">spec/db/finders/reading.kso</div>
   <pre><code><span class="k">import</span> <span class="s">"../../../models"</span>
+<span class="k">import</span> <span class="s">"../../../web"</span>
+<span class="k">import</span> <span class="s">"../../step"</span>
 <span class="k">import</span> <span class="s">"./comment"</span>
 <span class="k">import</span> <span class="s">"./post"</span>
 <span class="k">import</span> <span class="s">"std/list"</span>
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">post</span> db id
-  <span class="f">models/found</span> <span class="s">""</span> db <span class="f">post/post_model</span> id <span class="o">.&gt;</span> (p <span class="o">-&gt;</span> said db (titled p))
+  <span class="f">models/found</span> <span class="s">""</span> db <span class="f">post/post_model</span> id
+    <span class="o">.&gt;</span> <span class="f">step/asked</span>
+    <span class="o">.&gt;</span> (p <span class="o">-&gt;</span> said db (titled p))
 
-<span class="k">fn</span> <span class="f">titled</span> none
+<span class="k">fn</span> <span class="f">titled</span> _:<span class="f">web/absent</span>
   <span class="s">"no post"</span>
 
 <span class="k">fn</span> <span class="f">titled</span> p
@@ -270,6 +274,7 @@ hail's likes: 0
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">comments</span> viewer db id
   <span class="f">models/where</span> viewer db <span class="f">comment/comment_model</span> <span class="s">"post_id"</span> id
+    <span class="o">.&gt;</span> <span class="f">step/asked</span>
     <span class="o">.&gt;</span> (cs <span class="o">-&gt;</span> said db <span class="s">"as [{viewer}]: {bodies cs}"</span>)
 
 <span class="k">fn</span> <span class="f">bodies</span> cs
@@ -277,9 +282,7 @@ hail's likes: 0
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">unread</span> db
   field <span class="o">=</span> <span class="s">"author_id"</span>
-  <span class="f">models/where</span> <span class="s">""</span> db <span class="f">comment/comment_model</span> field 1
-    <span class="o">.&gt;</span> (cs <span class="o">-&gt;</span> said db <span class="s">"read {length cs}"</span>)
-    <span class="o">.?</span> (e <span class="o">-&gt;</span> said db <span class="s">"refused: {e.reason}"</span>)
+  <span class="f">models/where</span> <span class="s">""</span> db <span class="f">comment/comment_model</span> field <span class="n">1</span> <span class="o">.&gt;</span> <span class="f">step/told</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> db)
 
 <span class="k">fn</span> <span class="f">said</span> db line
   print line <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> effect db)</code></pre>
@@ -300,6 +303,7 @@ hail's likes: 0
 <div class="code-panel">
   <div class="code-panel-title">spec/db/associated/reading.kso</div>
   <pre><code><span class="k">import</span> <span class="s">"../../../models"</span>
+<span class="k">import</span> <span class="s">"../../step"</span>
 <span class="k">import</span> <span class="s">"./cover"</span>
 <span class="k">import</span> <span class="s">"./note"</span>
 <span class="k">import</span> <span class="s">"./page"</span>
@@ -308,27 +312,37 @@ hail's likes: 0
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">pages_of</span> db id
   <span class="f">models/find</span> db <span class="f">note/note_model</span> id
+    <span class="o">.&gt;</span> <span class="f">step/sure</span>
     <span class="o">.&gt;</span> (n <span class="o">-&gt;</span> <span class="f">page/of_note</span> db n)
+    <span class="o">.&gt;</span> <span class="f">step/sure</span>
     <span class="o">.&gt;</span> (ps <span class="o">-&gt;</span> said db <span class="s">"note {id}: {list/to_list (list/map ps page/bodied)}"</span>)
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">note_of</span> db id
   <span class="f">models/find</span> db <span class="f">page/page_model</span> id
+    <span class="o">.&gt;</span> <span class="f">step/sure</span>
     <span class="o">.&gt;</span> (p <span class="o">-&gt;</span> <span class="f">note/of_page</span> db p)
+    <span class="o">.&gt;</span> <span class="f">step/sure</span>
     <span class="o">.&gt;</span> (n <span class="o">-&gt;</span> said db <span class="s">"page {id}: {note/titled n}"</span>)
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">notes_by</span> db id
   <span class="f">models/find</span> db <span class="f">writer/writer_model</span> id
+    <span class="o">.&gt;</span> <span class="f">step/sure</span>
     <span class="o">.&gt;</span> (w <span class="o">-&gt;</span> <span class="f">note/of_author</span> db w)
+    <span class="o">.&gt;</span> <span class="f">step/sure</span>
     <span class="o">.&gt;</span> (ns <span class="o">-&gt;</span> said db <span class="s">"writer {id}: {list/to_list (list/map ns note/titled)}"</span>)
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">author_of</span> db id
   <span class="f">models/find</span> db <span class="f">note/note_model</span> id
+    <span class="o">.&gt;</span> <span class="f">step/sure</span>
     <span class="o">.&gt;</span> (n <span class="o">-&gt;</span> <span class="f">writer/author_of_note</span> db n)
+    <span class="o">.&gt;</span> <span class="f">step/sure</span>
     <span class="o">.&gt;</span> (w <span class="o">-&gt;</span> said db <span class="s">"note {id}: {writer/named w}"</span>)
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">cover_of</span> db id
   <span class="f">models/find</span> db <span class="f">note/note_model</span> id
+    <span class="o">.&gt;</span> <span class="f">step/sure</span>
     <span class="o">.&gt;</span> (n <span class="o">-&gt;</span> <span class="f">cover/of_note</span> db n)
+    <span class="o">.&gt;</span> <span class="f">step/sure</span>
     <span class="o">.&gt;</span> (c <span class="o">-&gt;</span> said db <span class="s">"note {id}: {shown c}"</span>)
 
 <span class="k">fn</span> <span class="f">shown</span> none
@@ -367,7 +381,7 @@ cover 1: note: second</code></pre>
   n <span class="o">=</span> length params
   limited <span class="o">=</span> <span class="s">"{sql} limit ${n + 1} offset ${n + 2}"</span>
   asked <span class="o">=</span> <span class="f">list/concat</span> params [<span class="s">"{per + 1}"</span> <span class="s">"{(number - 1) * per}"</span>]
-  <span class="f">pg/query</span> db limited asked <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> effect (page_of r.rows number per))
+  <span class="f">pg/query</span> db limited asked <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> paged_out r number per)
 
 <span class="k">fn</span> <span class="f">page_of</span> rows number per
   on_it <span class="o">=</span> <span class="f">list/to_list</span> (<span class="f">list/take</span> rows per)

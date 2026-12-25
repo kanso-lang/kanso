@@ -69,9 +69,9 @@ notice_cookie <span class="o">=</span> <span class="s">"senro_notice"</span>
   <span class="f">http/respond</span> r.status (push kept_lines <span class="s">"{line}; SameSite=Lax"</span>) r.body
 
 <span class="c"># The notice the request carries, which the answer before it left with</span>
-<span class="c"># `noticed`, or "" when it carries none.</span>
+<span class="c"># `noticed`, or "" when it carries none, or bytes that spell no text.</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">notice</span> req
-  percent_decoded (cookie req.headers[<span class="s">"cookie"</span>] notice_cookie)</code></pre>
+  blank_if_none (percent_decoded (cookie req.headers[<span class="s">"cookie"</span>] notice_cookie))</code></pre>
 </div>
 
 <h2>making an account</h2>
@@ -115,13 +115,11 @@ notice_cookie <span class="o">=</span> <span class="s">"senro_notice"</span>
 <span class="c"># password: the guestbook chooses one and shows it once (kanso#2515). Both</span>
 <span class="c"># are looked up before the password is stretched, so a sign-up that cannot</span>
 <span class="c"># succeed costs no hashing.</span>
-<span class="k">pub</span> <span class="k">fn</span> create req db
-  f <span class="o">=</span> web<span class="o">/</span>input req
-  name <span class="o">=</span> text<span class="o">/</span>trim (web<span class="o">/</span>value f <span class="s">"name"</span>)
-  email <span class="o">=</span> text<span class="o">/</span>lowercase (text<span class="o">/</span>trim (web<span class="o">/</span>value f <span class="s">"email"</span>))
-  by_email <span class="o">=</span> account<span class="o">/</span>find_by db <span class="s">"email"</span> email
-  account<span class="o">/</span>find_by db <span class="s">"name"</span> name
-    <span class="o">.&gt;</span> (n <span class="o">-&gt;</span> by_email <span class="o">.&gt;</span> (m <span class="o">-&gt;</span> joined req db (signup name email) n m))
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">create</span> req db
+  f <span class="o">=</span> <span class="f">web/input</span> req
+  name <span class="o">=</span> <span class="f">text/trim</span> (<span class="f">web/value</span> f <span class="s">"name"</span>)
+  email <span class="o">=</span> <span class="f">text/lowercase</span> (<span class="f">text/trim</span> (<span class="f">web/value</span> f <span class="s">"email"</span>))
+  <span class="f">account/find_by</span> db <span class="s">"name"</span> name <span class="o">.&gt;</span> (n <span class="o">-&gt;</span> named req db (signup name email) n)
 
 <span class="k">fn</span> joined req db asked by_name by_email
   name <span class="o">=</span> asked.name
@@ -147,13 +145,13 @@ notice_cookie <span class="o">=</span> <span class="s">"senro_notice"</span>
 <span class="c"># page that answers shows the password the guestbook chose, the only time</span>
 <span class="c"># it is shown. A mail that cannot be queued is logged, as the worker logs</span>
 <span class="c"># one it cannot send, and the account can ask again by signing in.</span>
-<span class="k">fn</span> made req db kept:account<span class="o">/</span>account password
-  account_mailer<span class="o">/</span>confirmation req db kept.id kept.email
-    .? (u <span class="o">-&gt;</span> io<span class="o">/</span>write_err <span class="s">"guestbook: no confirmation mail: {u.reason}\n"</span>)
+<span class="k">fn</span> <span class="f">made</span> req db kept:<span class="f">account/account</span> password
+  <span class="f">account_mailer/confirmation</span> req db kept.id kept.email
+    <span class="o">.&gt;</span> (m <span class="o">-&gt;</span> <span class="f">mail/told_of</span> <span class="s">"no confirmation mail"</span> m)
     <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> effect (shown req kept.name password))
 
-<span class="k">fn</span> made _ _ _ _
-  effect web<span class="o">/</span>denied
+<span class="k">fn</span> <span class="f">made</span> _ _ w _
+  w
 
 <span class="k">fn</span> shown req name password
   heading <span class="o">=</span> <span class="s">"Welcome, {name}"</span>
@@ -183,7 +181,7 @@ saved <span class="o">=</span> <span class="s">"Save this password in your passw
   <pre><code><span class="k">fn</span> <span class="f">confirmed</span> _ db a
   <span class="f">time/now</span>
     <span class="o">.&gt;</span> (t <span class="o">-&gt;</span> <span class="f">account/update</span> (<span class="f">models/as_app</span> db) a.id { <span class="s">"confirmed"</span>:<span class="s">"{t}"</span> })
-    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> effect (<span class="f">web/redirect</span> home confirmed_notice))</code></pre>
+    <span class="o">.&gt;</span> (w <span class="o">-&gt;</span> <span class="f">web/then</span> w (_ <span class="o">-&gt;</span> <span class="f">web/redirect</span> home confirmed_notice))</code></pre>
 </div>
 
 <p>a write as the app follows one rule: the id comes from a token the app checked or a record it just read, and the changes are written out at the call, never taken from a form.</p>
@@ -219,7 +217,7 @@ saved <span class="o">=</span> <span class="s">"Save this password in your passw
   remember <span class="o">=</span> <span class="f">web/value</span> f <span class="s">"remember"</span> <span class="o">==</span> <span class="s">"yes"</span>
   <span class="f">account/find_by</span> db <span class="s">"name"</span> name
     <span class="o">.&gt;</span> (found <span class="o">-&gt;</span> held found)
-    <span class="o">.&gt;</span> (a <span class="o">-&gt;</span> <span class="f">time/now</span> <span class="o">.&gt;</span> (t <span class="o">-&gt;</span> entered req db name a password remember t))
+    <span class="o">.&gt;</span> (a <span class="o">-&gt;</span> <span class="f">web/then</span> a (h <span class="o">-&gt;</span> timed req db name h password remember))
 
 <span class="k">fn</span> <span class="f">held</span> none
   <span class="f">passwords/stand_in</span> <span class="o">.&gt;</span> (d <span class="o">-&gt;</span> effect (holder <span class="s">""</span> d <span class="s">""</span> <span class="s">""</span> <span class="s">""</span> <span class="s">""</span> false))
@@ -244,7 +242,7 @@ saved <span class="o">=</span> <span class="s">"Save this password in your passw
   <span class="k">return</span> shut req name <span class="k">if</span> v.outcome <span class="o">==</span> <span class="s">"locked"</span>
   <span class="k">return</span> refused req name <span class="k">if</span> v.stamp <span class="o">==</span> <span class="s">""</span>
   <span class="f">account_mailer/unlock</span> req db a.id a.email v.stamp
-    <span class="o">.?</span> (u <span class="o">-&gt;</span> <span class="f">io/write_err</span> <span class="s">"guestbook: no unlock mail: {u.reason}\n"</span>)
+    <span class="o">.&gt;</span> (m <span class="o">-&gt;</span> <span class="f">mail/told_of</span> <span class="s">"no unlock mail"</span> m)
     <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> refused req name)
 
 <span class="k">fn</span> <span class="f">signed</span> req name a remember
@@ -268,8 +266,8 @@ saved <span class="o">=</span> <span class="s">"Save this password in your passw
 <span class="k">fn</span> <span class="f">unconfirmed</span> req db name a
   first <span class="o">=</span> <span class="s">"Confirm your address first. We have sent the link again."</span>
   <span class="f">account_mailer/confirmation</span> req db a.id a.email
-    <span class="o">.?</span> (u <span class="o">-&gt;</span> <span class="f">io/write_err</span> <span class="s">"guestbook: no confirmation mail: {u.reason}\n"</span>)
-    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> effect (opened req name { <span class="s">"password"</span>:first } 403))
+    <span class="o">.&gt;</span> (m <span class="o">-&gt;</span> <span class="f">mail/told_of</span> <span class="s">"no confirmation mail"</span> m)
+    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> effect (opened req name { <span class="s">"password"</span>:first } <span class="n">403</span>))
 
 <span class="k">fn</span> <span class="f">refused</span> req name
   wrong <span class="o">=</span> { <span class="s">"password"</span>:<span class="s">"That name and password do not match."</span> }
@@ -361,10 +359,10 @@ saved <span class="o">=</span> <span class="s">"Save this password in your passw
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">attempt</span> req db model a password after minutes t
   right <span class="o">=</span> <span class="f">passwords/matches?</span> password a.digest
   <span class="k">return</span> effect (verdict (shut right) <span class="s">""</span>) <span class="k">if</span> locked? a.locked minutes t
-  <span class="k">return</span> missed_by db model a after t <span class="k">if</span> <span class="k">not</span> right
-  <span class="k">return</span> effect (verdict <span class="s">"inactive"</span> <span class="s">""</span>) <span class="k">if</span> <span class="k">not</span> a.active
+  <span class="k">return</span> missed_by db model a after t <span class="k">if</span> not right
+  <span class="k">return</span> effect (verdict <span class="s">"inactive"</span> <span class="s">""</span>) <span class="k">if</span> not a.active
   arrived req db model a.id a.was_at a.was_ip t
-    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> effect (verdict <span class="s">"signed"</span> <span class="s">""</span>))
+    <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> <span class="f">web/then</span> r (_ <span class="o">-&gt;</span> verdict <span class="s">"signed"</span> <span class="s">""</span>))
 
 <span class="k">fn</span> <span class="f">shut</span> true
   <span class="s">"locked"</span>
@@ -384,7 +382,7 @@ saved <span class="o">=</span> <span class="s">"Save this password in your passw
 
 <span class="k">fn</span> <span class="f">locking</span> db model id counted after t
   <span class="k">return</span> effect (verdict <span class="s">"wrong"</span> <span class="s">""</span>) <span class="k">if</span> counted.failures <span class="o">!=</span> after
-  locked_at db model id t <span class="o">.&gt;</span> (stamp <span class="o">-&gt;</span> effect (verdict <span class="s">"wrong"</span> stamp))
+  locked_at db model id t <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> <span class="f">web/then</span> r (stamp <span class="o">-&gt;</span> verdict <span class="s">"wrong"</span> stamp))
 
 <span class="c"># Whether an account locked at `stamp`, the moment in milliseconds as text</span>
 <span class="c"># or "" for one that is open, is still locked at `t`, when a lock lasts</span>
@@ -406,21 +404,21 @@ saved <span class="o">=</span> <span class="s">"Save this password in your passw
 <span class="c"># sees the run reach a given length.</span>
 <span class="k">fn</span> <span class="f">missed</span> db model id locked
   reopened db model id locked
-    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">models/increment</span> (<span class="f">models/as_app</span> db) model id <span class="s">"failures"</span>)
+    <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> <span class="f">web/then</span> r (_ <span class="o">-&gt;</span> again_wrong db model id))
 
 <span class="k">fn</span> <span class="f">reopened</span> _ _ _ <span class="s">""</span>
   effect <span class="s">""</span>
 
 <span class="k">fn</span> <span class="f">reopened</span> db model id _
   open <span class="o">=</span> { <span class="s">"failures"</span>:<span class="s">"0"</span> <span class="s">"locked"</span>:<span class="s">""</span> }
-  <span class="f">models/update</span> (<span class="f">models/as_app</span> db) model id open <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> effect <span class="s">""</span>)
+  <span class="f">models/update</span> (<span class="f">models/as_app</span> db) model id open
 
 <span class="c"># Locks the account `id` at `t`, answering the stamp the lock is kept</span>
 <span class="c"># under, which a link that unlocks it is bound to.</span>
 <span class="k">fn</span> <span class="f">locked_at</span> db model id t
   stamp <span class="o">=</span> <span class="s">"{t}"</span>
   <span class="f">models/update</span> (<span class="f">models/as_app</span> db) model id { <span class="s">"locked"</span>:stamp }
-    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> effect stamp)</code></pre>
+    <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> <span class="f">web/then</span> r (_ <span class="o">-&gt;</span> stamp))</code></pre>
 </div>
 
 <p><code>missed</code> counts a wrong password with <code>models/increment (models/as_app db) model id "failures"</code>. the increment adds one in the statement that answers the record, so several wrong passwords that arrive at once each see a count of their own, and exactly one of them sees the count reach <code>locks_after</code>. that request stamps <code>locked</code> with the moment, and its verdict carries the stamp, so the guestbook mails the account a link to unlock it. senro's <code>spec/db/counted</code> runs eight increments at once on eight connections, and they see the counts 1 through 8. a lock that has run out is cleared before the count, in <code>reopened</code>, so the run starts again at one.</p>
@@ -436,7 +434,7 @@ saved <span class="o">=</span> <span class="s">"Save this password in your passw
 <span class="c"># scanner that fetches every link it sees unlocks nothing. The `id` the</span>
 <span class="c"># member routes take is the token `account_mailer/unlock` signed over the</span>
 <span class="c"># moment of the lock.</span>
-<span class="k">pub</span> <span class="f">without_sign_in</span> <span class="o">=</span> [<span class="s">"edit"</span> <span class="s">"update"</span>]
+<span class="k">pub</span> without_sign_in <span class="o">=</span> [<span class="s">"edit"</span> <span class="s">"update"</span>]
 
 <span class="c"># Unlocking clears the lock and the count of wrong passwords, which also</span>
 <span class="c"># retires the link: it was bound to the moment of the lock.</span>
@@ -449,17 +447,24 @@ saved <span class="o">=</span> <span class="s">"Save this password in your passw
 <span class="k">fn</span> <span class="f">opened</span> _ db token true
   id <span class="o">=</span> id_text (<span class="f">tokens/id_of</span> token)
   <span class="f">account/update</span> (<span class="f">models/as_app</span> db) id { <span class="s">"failures"</span>:<span class="s">"0"</span> <span class="s">"locked"</span>:<span class="s">""</span> }
-    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> effect (<span class="f">web/redirect</span> home <span class="s">"Your account is unlocked. Sign in."</span>))
+    <span class="o">.&gt;</span> (w <span class="o">-&gt;</span> <span class="f">web/then</span> w (_ <span class="o">-&gt;</span> <span class="f">web/redirect</span> home unlocked_notice))
+
+<span class="k">fn</span> <span class="f">opened</span> _ _ _ false
+  effect (<span class="f">web/redirect</span> (<span class="f">routes/path_to</span> <span class="s">"home/index"</span>) stale)
 
 <span class="c"># Whether `token` is good now for the account it names.</span>
 <span class="k">fn</span> <span class="f">held</span> req db token
   id <span class="o">=</span> id_text (<span class="f">tokens/id_of</span> token)
-  <span class="f">account/find</span> db id <span class="o">.&gt;</span> (a <span class="o">-&gt;</span> <span class="f">time/now</span> <span class="o">.&gt;</span> (t <span class="o">-&gt;</span> effect (good? req token a t)))
+  <span class="f">account/find</span> db id
+    <span class="o">.&gt;</span> (a <span class="o">-&gt;</span> <span class="f">time/now</span> <span class="o">.&gt;</span> (t <span class="o">-&gt;</span> effect (standing req token a t)))
 
-<span class="k">fn</span> <span class="f">good?</span> _ _ none _
+<span class="k">fn</span> <span class="f">standing</span> _ _ _:<span class="f">web/absent</span> _
   false
 
-<span class="k">fn</span> <span class="f">good?</span> req token a t
+<span class="k">fn</span> <span class="f">standing</span> _ _ f:<span class="f">web/refused</span> _
+  f
+
+<span class="k">fn</span> <span class="f">standing</span> req token a t
   <span class="f">accounts/unlocks?</span> req token a.locked t</code></pre>
 </div>
 
@@ -483,7 +488,7 @@ saved <span class="o">=</span> <span class="s">"Save this password in your passw
     <span class="s">"locked"</span>:<span class="s">""</span>
   }
   <span class="f">models/update</span> (<span class="f">models/as_app</span> db) model id changes
-    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">models/increment</span> (<span class="f">models/as_app</span> db) model id <span class="s">"sign_in_count"</span>)</code></pre>
+    <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> <span class="f">web/then</span> r (_ <span class="o">-&gt;</span> tallied db model id))</code></pre>
 </div>
 
 <p>the account page shows the count and, from the second sign-in on, when and from where the one before came. a holder who does not recognize that time or address has reason to change the password, which ends every other sign-in. <code>arrivals</code>, in the password panel below, reads the columns from the account record.</p>
@@ -559,10 +564,9 @@ HTTP/1.1 303 See Other, setting a session to /session/new</code></pre>
 <span class="c"># is a singular resource, since a visitor only ever changes their own.</span>
 <span class="c"># The page says how often the account has signed in and where the sign-in</span>
 <span class="c"># before this one came from, so a holder can see one that was not theirs.</span>
-<span class="k">pub</span> <span class="k">fn</span> edit req db
-  name <span class="o">=</span> web<span class="o">/</span>viewer req
-  account<span class="o">/</span>find_by db <span class="s">"name"</span> name
-    <span class="o">.&gt;</span> (a <span class="o">-&gt;</span> effect (changing req {} 200 (arrivals a)))
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">edit</span> req db
+  name <span class="o">=</span> <span class="f">web/viewer</span> req
+  <span class="f">account/find_by</span> db <span class="s">"name"</span> name <span class="o">.&gt;</span> (a <span class="o">-&gt;</span> seen_by req a)
 
 <span class="k">fn</span> arrivals <span class="k">none</span>
   <span class="s">""</span>
@@ -593,9 +597,9 @@ HTTP/1.1 303 See Other, setting a session to /session/new</code></pre>
   <span class="k">return</span> effect (changing req wrong 422 <span class="s">""</span>) <span class="k">if</span> <span class="k">not</span> right
   passwords<span class="o">/</span>chosen <span class="o">.&gt;</span> (p <span class="o">-&gt;</span> passwords<span class="o">/</span>digested p <span class="o">.&gt;</span> (d <span class="o">-&gt;</span> set req db a d p))
 
-<span class="k">fn</span> set req db a digest password
-  account<span class="o">/</span>update db a.id { <span class="s">"digest"</span>:digest }
-    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> kept_on req a digest password)
+<span class="k">fn</span> <span class="f">set</span> req db a digest password
+  <span class="f">account/update</span> db a.id { <span class="s">"digest"</span>:digest }
+    <span class="o">.&gt;</span> (w <span class="o">-&gt;</span> <span class="f">web/then</span> w (_ <span class="o">-&gt;</span> kept_on req a digest password))
 
 <span class="k">fn</span> kept_on req a digest password
   s <span class="o">=</span> web<span class="o">/</span>session req
@@ -627,72 +631,82 @@ changed_told <span class="o">=</span> <span class="s">"Save this password in you
 <span class="c"># whether or not the mail could be queued, so the form says nothing about</span>
 <span class="c"># which addresses are registered. A failure to queue goes to standard error,</span>
 <span class="c"># and the worker logs a failure to send.</span>
-<span class="k">pub</span> <span class="k">fn</span> create req db
-  f <span class="o">=</span> web<span class="o">/</span>input req
-  email <span class="o">=</span> text<span class="o">/</span>lowercase (text<span class="o">/</span>trim (web<span class="o">/</span>value f <span class="s">"email"</span>))
-  account<span class="o">/</span>find_by db <span class="s">"email"</span> email
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">create</span> req db
+  f <span class="o">=</span> <span class="f">web/input</span> req
+  email <span class="o">=</span> <span class="f">text/lowercase</span> (<span class="f">text/trim</span> (<span class="f">web/value</span> f <span class="s">"email"</span>))
+  <span class="f">account/find_by</span> db <span class="s">"email"</span> email
     <span class="o">.&gt;</span> (a <span class="o">-&gt;</span> sent req db a)
-    .? (u <span class="o">-&gt;</span> io<span class="o">/</span>write_err <span class="s">"guestbook: no reset mail: {u.reason}\n"</span>)
-    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> effect (web<span class="o">/</span>redirect (routes<span class="o">/</span>path_to <span class="s">"home/index"</span>) on_its_way))
+    <span class="o">.&gt;</span> (m <span class="o">-&gt;</span> <span class="f">mail/told_of</span> <span class="s">"no reset mail"</span> m)
+    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> effect (<span class="f">web/redirect</span> (<span class="f">routes/path_to</span> <span class="s">"home/index"</span>) on_its_way))
 
-<span class="k">fn</span> sent _ _ <span class="k">none</span>
-  effect <span class="s">""</span>
+<span class="k">fn</span> <span class="f">sent</span> _ _ none
+  <span class="s">""</span>
 
-<span class="k">fn</span> sent req db a
-  account_mailer<span class="o">/</span>reset req db a.id a.email a.digest
+<span class="k">fn</span> <span class="f">sent</span> _ _ f:<span class="f">web/refused</span>
+  f
+
+<span class="k">fn</span> <span class="f">sent</span> req db a
+  <span class="f">account_mailer/reset</span> req db a.id a.email a.digest
 
 <span class="c"># A new password, chosen by the guestbook and shown once, set through a</span>
 <span class="c"># link that is still good. Following the link only shows a button, so a</span>
 <span class="c"># mail scanner that opens links changes nothing. Setting it changes the</span>
 <span class="c"># digest, which is what retires the link.</span>
-<span class="k">pub</span> <span class="k">fn</span> update req db id
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">update</span> req db id
   checked req db id <span class="o">.&gt;</span> (good <span class="o">-&gt;</span> chose req db id good)
 
-<span class="k">fn</span> chose _ _ _ <span class="k">false</span>
-  effect (web<span class="o">/</span>redirect (routes<span class="o">/</span>path_to <span class="s">"resets/new"</span>) expired)
+<span class="k">fn</span> <span class="f">chose</span> _ _ _ false
+  effect (<span class="f">web/redirect</span> (<span class="f">routes/path_to</span> <span class="s">"resets/new"</span>) expired)
 
-<span class="k">fn</span> chose req db token <span class="k">true</span>
-  id <span class="o">=</span> id_text (tokens<span class="o">/</span>id_of token)
-  passwords<span class="o">/</span>chosen <span class="o">.&gt;</span> (p <span class="o">-&gt;</span> passwords<span class="o">/</span>digested p <span class="o">.&gt;</span> (d <span class="o">-&gt;</span> set req db id d p))
+<span class="k">fn</span> <span class="f">chose</span> req db token true
+  id <span class="o">=</span> id_text (<span class="f">tokens/id_of</span> token)
+  <span class="f">passwords/chosen</span> <span class="o">.&gt;</span> (p <span class="o">-&gt;</span> <span class="f">passwords/digested</span> p <span class="o">.&gt;</span> (d <span class="o">-&gt;</span> set req db id d p))
 
-<span class="k">fn</span> set req db id d password
-  time<span class="o">/</span>now
-    <span class="o">.&gt;</span> (t <span class="o">-&gt;</span> account<span class="o">/</span>find db id <span class="o">.&gt;</span> (a <span class="o">-&gt;</span> renewed db a d t))
-    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> effect (shown req password))
+<span class="k">fn</span> <span class="f">chose</span> _ _ _ false
+  effect (<span class="f">web/redirect</span> (<span class="f">routes/path_to</span> <span class="s">"resets/new"</span>) expired)
+
+<span class="k">fn</span> <span class="f">set</span> req db id d password
+  <span class="f">time/now</span>
+    <span class="o">.&gt;</span> (t <span class="o">-&gt;</span> <span class="f">account/find</span> db id <span class="o">.&gt;</span> (a <span class="o">-&gt;</span> renewed db a d t))
+    <span class="o">.&gt;</span> (w <span class="o">-&gt;</span> <span class="f">web/then</span> w (_ <span class="o">-&gt;</span> shown req password))
 
 <span class="c"># A reset link proves the address as well as a confirmation link does, so</span>
 <span class="c"># setting a password through one confirms an address that was not yet, and</span>
 <span class="c"># it unlocks an account that wrong passwords locked, as Devise's does.</span>
 <span class="c"># Nobody is signed in, so the app writes it on its own account, to the</span>
 <span class="c"># account the checked token names.</span>
-<span class="k">fn</span> renewed _ <span class="k">none</span> _ _
-  effect web<span class="o">/</span>absent
+<span class="k">fn</span> <span class="f">renewed</span> _ f:<span class="f">web/refused</span> _ _
+  f
 
-<span class="k">fn</span> renewed db a d t
+<span class="k">fn</span> <span class="f">renewed</span> db a d t
   changes <span class="o">=</span> {
     <span class="s">"confirmed"</span>:(first_of a.confirmed <span class="s">"{t}"</span>)
     <span class="s">"digest"</span>:d
     <span class="s">"failures"</span>:<span class="s">"0"</span>
     <span class="s">"locked"</span>:<span class="s">""</span>
   }
-  account<span class="o">/</span>update (models<span class="o">/</span>as_app db) a.id changes
+  <span class="f">account/update</span> (<span class="f">models/as_app</span> db) a.id changes
 
-<span class="k">fn</span> shown req password
-  page <span class="o">=</span> views<span class="o">/</span>password_shown_view <span class="s">"Your new password"</span> password changed
-  views<span class="o">/</span>answer req 200 <span class="s">"Your new password · Guestbook"</span> page
+<span class="k">fn</span> <span class="f">shown</span> req password
+  page <span class="o">=</span> <span class="f">views/password_shown_view</span> <span class="s">"Your new password"</span> password changed
+  <span class="f">views/answer</span> req <span class="n">200</span> <span class="s">"Your new password · Guestbook"</span> page
 
 changed <span class="o">=</span> <span class="s">"Save this password in your password manager: it is shown once."</span>
 
 <span class="c"># Whether `token` is good now for the account it names.</span>
-<span class="k">fn</span> checked req db token
-  id <span class="o">=</span> id_text (tokens<span class="o">/</span>id_of token)
-  account<span class="o">/</span>find db id <span class="o">.&gt;</span> (a <span class="o">-&gt;</span> time<span class="o">/</span>now <span class="o">.&gt;</span> (t <span class="o">-&gt;</span> effect (good? req token a t)))
+<span class="k">fn</span> <span class="f">checked</span> req db token
+  id <span class="o">=</span> id_text (<span class="f">tokens/id_of</span> token)
+  <span class="f">account/find</span> db id
+    <span class="o">.&gt;</span> (a <span class="o">-&gt;</span> <span class="f">time/now</span> <span class="o">.&gt;</span> (t <span class="o">-&gt;</span> effect (standing req token a t)))
 
-<span class="k">fn</span> good? _ _ <span class="k">none</span> _
-  <span class="k">false</span>
+<span class="k">fn</span> <span class="f">standing</span> _ _ _:<span class="f">web/absent</span> _
+  false
 
-<span class="k">fn</span> good? req token a t
-  tokens<span class="o">/</span>valid? <span class="s">"reset"</span> req token a.digest t</code></pre>
+<span class="k">fn</span> <span class="f">standing</span> _ _ f:<span class="f">web/refused</span> _
+  f
+
+<span class="k">fn</span> <span class="f">standing</span> req token a t
+  <span class="f">tokens/valid?</span> <span class="s">"reset"</span> req token a.digest t</code></pre>
 </div>
 
 <p><code>create</code> reads the account by its address with <code>account/find_by</code>, and <code>checked</code> reads the one a token names with <code>account/find</code>. nobody is signed in when the link is followed, so <code>renewed</code> writes as the app, to the account the checked token names. besides setting the digest it ends a run of wrong passwords and clears a lock, and it stamps <code>confirmed</code> for an address that was not confirmed yet. <code>first_of</code> keeps the stamp of one that was.</p>
@@ -819,7 +833,7 @@ changed <span class="o">=</span> <span class="s">"Save this password in your pas
 <span class="k">fn</span> <span class="f">confirmed</span> _ db a
   <span class="f">time/now</span>
     <span class="o">.&gt;</span> (t <span class="o">-&gt;</span> <span class="f">account/update</span> (<span class="f">models/as_app</span> db) a.id { <span class="s">"confirmed"</span>:<span class="s">"{t}"</span> })
-    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> effect (<span class="f">web/redirect</span> home confirmed_notice))
+    <span class="o">.&gt;</span> (w <span class="o">-&gt;</span> <span class="f">web/then</span> w (_ <span class="o">-&gt;</span> <span class="f">web/redirect</span> home confirmed_notice))
 
 <span class="c"># The account a token confirms now, or none when the token is no good for</span>
 <span class="c"># the account it names.</span>
@@ -828,7 +842,7 @@ changed <span class="o">=</span> <span class="s">"Save this password in your pas
   confirms <span class="o">=</span> (a t <span class="o">-&gt;</span> checked req token id a t)
   <span class="f">account/find</span> db id <span class="o">.&gt;</span> (a <span class="o">-&gt;</span> <span class="f">time/now</span> <span class="o">.&gt;</span> (t <span class="o">-&gt;</span> effect (confirms a t)))
 
-<span class="k">fn</span> <span class="f">checked</span> _ _ _ none _
+<span class="k">fn</span> <span class="f">checked</span> _ _ _ _:<span class="f">web/absent</span> _
   none
 
 <span class="k">fn</span> <span class="f">checked</span> req token id a t

@@ -119,11 +119,11 @@ sender <span class="o">=</span> <span class="s">"noreply@example.com"</span>
 <span class="c"># `deliver_later` does. A worker running `mail/performers` sends it the way</span>
 <span class="c"># `delivered` does. A message `delivered` would refuse is refused here, before</span>
 <span class="c"># it is queued.</span>
-<span class="k">pub</span> <span class="k">fn</span> delivered_later db m
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">delivered_later</span> db m
   why <span class="o">=</span> refusal m
-  <span class="k">return</span> err why <span class="k">if</span> why !<span class="o">=</span> <span class="s">""</span>
+  <span class="k">return</span> effect (unsent why) <span class="k">if</span> why <span class="o">!=</span> <span class="s">""</span>
   fields <span class="o">=</span> { <span class="s">"body"</span>:m.body <span class="s">"from"</span>:m.from <span class="s">"subject"</span>:m.subject <span class="s">"to"</span>:m.to }
-  <span class="f">time/now</span> .&gt; (t -&gt; <span class="f">jobs/later</span> db <span class="s">"mail"</span> <span class="s">"deliver"</span> fields t)</code></pre>
+  <span class="f">time/now</span> <span class="o">.&gt;</span> (t <span class="o">-&gt;</span> <span class="f">jobs/later</span> db <span class="s">"mail"</span> <span class="s">"deliver"</span> fields t)</code></pre>
 </div>
 
 <p>it refuses a letter <code>delivered</code> would refuse before anything is written, so a bad address fails the request that asked for it and never waits in the queue.</p>
@@ -151,7 +151,7 @@ smtp+insecure://host:1025      SMTP in the clear, for a mail catcher</code></pre
   <div class="code-panel-title">smtp:// to a server with no STARTTLS</div>
   <pre><code>C: EHLO guestbook.test
 C: QUIT
-not sent: err "the mail server at 127.0.0.1 offers no STARTTLS, and smtp:// sends only through TLS"</code></pre>
+not sent: the mail server at 127.0.0.1 offers no STARTTLS, and smtp:// sends only through TLS"</code></pre>
 </div>
 
 <h2>what a message looks like</h2>
