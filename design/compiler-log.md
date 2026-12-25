@@ -1615,8 +1615,8 @@ on main, up to eleven deep, come out linear.
 
 What it costs and what it saves, as CI counts it. The front end does less than
 before, for all that it has one more pass: `compile_instructions` fell to
-26,443,766 from 26,757,547, `entry_instructions` to 141,992,225 from
-142,622,965, `library_instructions` to 73,589,114 from 75,614,339,
+26,443,915 from 26,757,547, `entry_instructions` to 141,992,790 from
+142,622,965, `library_instructions` to 73,589,132 from 75,614,339,
 `compile_allocs` to 13,680 from 14,349 and `compile_peak_bytes` to 636,205
 from 644,305. The corpora and the library were
 rewritten in the same change, so none of that is the pass alone.
@@ -1630,8 +1630,8 @@ These rose. `work_pendbench` landed on 151,480,898, up 7,198,098, because clang
 no longer copies `render/to_string` into the lambda that calls it 800,000
 times. The function reads the same as on main and only the caller around it
 changed, so that is the inliner's choice. `interp_instructions` landed on
-717,423,191 and `interp_allocs` on 1,099,702, and the browser on
-`browser_compile_instructions` 430,832,803, `browser_compile_peak_bytes`
+717,423,191 and `interp_allocs` on 1,099,704, and the browser on
+`browser_compile_instructions` 430,834,306, `browser_compile_peak_bytes`
 896,850 and `browser_run_peak_bytes` 1,638,400, one wasm page more. The arm
 that works out a function still waiting to be read adds seven lines to each
 module that calls one: `module_lines` 4,350, `module_calls` 497 and
