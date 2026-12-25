@@ -119137,3 +119137,55 @@ on its own. Most were loops that dispatched on `at > length xs` as a bool and
 indexed in the second arm. They return early on the bound instead, and lose
 an arm apiece. `list/find`, which answers the element or a none, replaced a
 select, a copy and an index in two places.
+
+## 2026-12-22 — gavel: a division by zero is handled, or it does not compile
+
+Clay, 2026-12-22: "of course something today makes you deal with division by
+zero. if you get back that value and there's not any handler that receives it,
+that would be a compiler error." It had been put to him as an open question
+and was not one: it is the ruling of 2026-07-24, that a value arriving where
+no arm accepts it is a compile error, asked of what `/` answers. The compiler
+did not enforce it. `share 100 0 + 1` checked clean and stopped at run time.
+
+A division whose divisor may be zero now carries that fact the way a lookup
+carries its none, through bindings, calls, fields and `.>`. Handed to an
+operator, a field read, a function or a builtin that takes no text, it is
+refused: "this can be a `divide_by_zero` and `+` does not take one". An arm
+for `divide_by_zero`, for `math_failure` above it or for `string` above that
+takes it. A bare name and `_` do not, as they do not take a none. Printing one,
+comparing it with `==` and returning it are all left alone.
+
+The compiler leaves out a division whose divisor it can show is not zero: a
+number worked out from literals and constants, a length plus one, the length
+of a constant list, a value a guard or an `if` tested, or a parameter whose
+zero an arm above takes. A literal `0` takes no `0.0`, so a parameter written
+`b:float64` is not excused by that arm. A bare `b` is, and a `0.0` that
+reaches it still stops at run time: an arm that divides there has to say
+`b == 0`, which holds of both. Two floats that are each not zero
+can still multiply to `0.0`, so a product is excused only where one side is
+one or more.
+
+Thirty-one places in the tree needed an answer: twenty-four in scripts, two in
+benchmarks, one in an example and four in fixtures. No library module was
+among them. Three of the fixtures pinned the run-time failure this refuses.
+Two reach it through a list now, which forgets what it was handed, and one
+through a field that two records share. The two benchmarks drain a map by `i * 7919 % n + 1` and return early where `n` is
+zero. The book's voting programs divide by the spread of a ballot, which is
+zero for a voter who likes every candidate the same, and their `or_zero`
+takes that case now.
+
+**Rows**, this entry's and the field read's together, since they are one
+change. The front end carries a second outcome and asks about it at each
+operator, call and field read: `compile_instructions` rises to 23,233,367,
+`entry_instructions` to 120,930,290, `library_instructions` to 64,624,147,
+`emit_instructions` to 5,663,344, `browser_compile_instructions` to
+416,894,630, `browser_compile_peak_bytes` to 985,208, `compile_allocs` to
+13,550 and `compile_peak_bytes` to 551,254. The benchmarks' early returns
+write `emitted_other_lines` 186,480, `emitted_other_calls` 22,383 and
+`emitted_other_branches` 19,910, a `text` of 6,043,545 and a
+`work_runbench_dev` of 3,050,157,570, where the release build reads 1,258
+fewer. The interpreter's corpus lands on `interp_allocs` 1,065,797,
+`interp_peak_bytes` 1,491,792 and `browser_run_instructions` 100,372,464, with
+`interp_instructions` at 741,341,019, which is 906,169 below the stage before
+this one. The floor goes down by what this costs, because the ruling asks for
+it.

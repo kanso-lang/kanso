@@ -193,11 +193,7 @@ impl<'a> Interp<'a> {
             b"see" => {
                 let [line] = arity(args, name, span)?;
                 let Value::Str(line) = line else {
-                    return Err(RuntimeError {
-                        at: None,
-                        message: "see writes a string".to_string(),
-                        span,
-                    });
+                    unreachable!("std/debug hands it the line it made")
                 };
                 crate::debug::say(&line);
                 Ok(Value::NoneV)

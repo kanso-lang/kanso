@@ -539,9 +539,9 @@ KValue k_b_write_err(KValue content) {
     return k_mkdesc(12, content, k_none());
 }
 
-/* `debug/see`'s line, written where the value is worked out (#2622). */
+/* `debug/see`'s line, written where the value is worked out (#2622).
+   `std/debug` is the only caller, and hands it a string it has just made. */
 KValue k_b_see(KValue line) {
-    if (line.tag != K_STR) k_die("see writes a string");
     KStr* s = k_as_str(line);
     k_out_settle();
     fwrite(s->data, 1, s->len, stderr);

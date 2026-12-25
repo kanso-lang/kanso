@@ -52,9 +52,7 @@ fn embedded_module(path: &str) -> Option<Embedded> {
         "std/decimal" => {
             Some(("decimal", &[("decimal.kso", include_str!("../../lib/decimal/decimal.kso"))]))
         }
-        "std/debug" => {
-            Some(("debug", &[("debug.kso", include_str!("../../lib/debug/debug.kso"))]))
-        }
+        "std/debug" => Some(("debug", &[("debug.kso", include_str!("../../lib/debug/debug.kso"))])),
         "std/base64" => {
             Some(("base64", &[("base64.kso", include_str!("../../lib/base64/base64.kso"))]))
         }

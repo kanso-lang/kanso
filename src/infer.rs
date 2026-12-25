@@ -3610,7 +3610,6 @@ pub const BUILTIN_TAKES: &[(&str, &[Set], usize)] = &[
     ("sleep", &[ANY_INT], 1),
     ("write", &[STR], 1),
     ("write_err", &[STR], 1),
-    ("see", &[STR], 1),
     ("exit", &[ANY_INT], 1),
     ("env", &[STR], 1),
     ("exists", &[STR], 1),
