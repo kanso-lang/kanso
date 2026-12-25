@@ -1525,17 +1525,18 @@ was called, and both engines stopped with "`<fn>` is not callable". They work it
 out there now, in the arm a call takes when the value is no closure of the right
 count.
 
-The eighth came from programs written at random. A generator outside the tree
-writes functions that call each other with loops, branches, returns, lambdas and
-functions kept in records, lists and tables, and works out for itself what each
-program prints. `_ = f n` in a function whose caller handed it something that
-does no i/o was refused by both engines when it ran, as a pattern a binding
-cannot have. Such a line is now a name nobody asks for, so it is checked and
-never worked out. A line whose argument does i/o, `add (say 1) "x"`, had the
-same gap: the call around the i/o was dropped before the checker saw it. It is
-kept for the checker now, and `_ =` in front of it is accepted as the bare line
-is. With that fixed, 6,335 programs print what the generator says
-on the interpreter and 278 on the native engine.
+The eighth came from programs written at random.
+`tests/random_programs_print_in_order.rs` writes functions that call each other
+with loops, branches, returns, lambdas and functions kept in records, lists and
+tables, and works out what each program prints with an evaluator of its own.
+`_ = f n` in a function whose caller handed it something that does no i/o was
+refused by both engines when it ran, as a pattern a binding cannot have. Such a
+line is now a name nobody asks for, so it is checked and never worked out. A
+line whose argument does i/o, `add (say 1) "x"`, had a gap beside it: the call
+around the i/o was dropped before the checker saw it. It is kept for the checker
+now, and `_ =` in front of it is accepted as the bare line is. With both fixed,
+30,000 programs on the interpreter and 1,500 on the native engine print what the
+evaluator says. CI runs 1,000 and 120 of them.
 
 The effects differential runs 29 combinations of i/o in arguments, branches,
 lambdas and loops on both engines, and none differs.
