@@ -2429,8 +2429,8 @@ one_step = row
   (breaking "each_step_written_twice")
   release
 
-# A constant beside a function of its name, and a line that runs what it was
-# handed: both are what src/order.rs makes of a name it was given.
+# A constant beside a function of its name, a line that runs what it was handed,
+# and a constant that holds a function: all three are what src/order.rs makes of a name it was given.
 namesake = row
   "a constant read as the function of its name"
   true
@@ -2447,7 +2447,15 @@ handed_line = row
   (breaking "a_handed_line_refused")
   release
 
-handed_rows = [namesake handed_line]
+held_constant = row
+  "a constant that holds a function called as if it ran nothing"
+  true
+  "cargo test --release --test work_handed_by_every_route_runs"
+  "specs (unit, golden, differential)"
+  (breaking "a_held_constant_takes_nothing")
+  release
+
+handed_rows = [namesake handed_line held_constant]
 
 seen_checks = [shipped_see checked_see early_see]
 

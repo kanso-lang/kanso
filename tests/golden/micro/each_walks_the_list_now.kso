@@ -4,13 +4,14 @@ fn doubled n
   print "at {n}"
   n * 2
 
-answers = list/each [1 2 3] doubled
-print answers
-seen = list/each "ab" (c -> print "char {c}")
-print (length seen)
-print (list/each [] print)
-sum = list/fold [1 2 3] 0 (acc n ->
-  print "adding {n}"
-  acc + n
-)
-print sum
+pub play =
+  answers = list/each [1 2 3] doubled
+  print answers
+  seen = list/each "ab" (c -> print "char {c}")
+  print (length seen)
+  print (list/each [] print)
+  sum = list/fold [1 2 3] 0 (acc n ->
+    print "adding {n}"
+    acc + n
+  )
+  print sum

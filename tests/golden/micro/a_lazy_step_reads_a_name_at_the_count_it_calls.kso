@@ -9,5 +9,6 @@ fn heard line
 fn heard line times
   io/write "{line}, {times} times\n"
 
-print (list/to_list (list/map ["a" "b"] heard))
-heard "c" 2
+pub play =
+  print (list/to_list (list/map ["a" "b"] heard))
+  heard "c" 2

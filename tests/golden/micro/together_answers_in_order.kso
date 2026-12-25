@@ -6,10 +6,11 @@ fn slow word wait
   print "{word} is up"
   word
 
-answers = fiber/together [
-  (() -> slow "first" 30)
-  (() -> slow "second" 10)
-  (() -> slow "third" 20)
-]
-print answers
-print (fiber/together [])
+pub play =
+  answers = fiber/together [
+    (() -> slow "first" 30)
+    (() -> slow "second" 10)
+    (() -> slow "third" 20)
+  ]
+  print answers
+  print (fiber/together [])

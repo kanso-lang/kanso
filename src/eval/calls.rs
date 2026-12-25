@@ -11,6 +11,11 @@ impl<'a> Interp<'a> {
                 all.extend(args);
                 self.apply_partial(callee.as_ref().clone(), all, span, frame)
             }
+            // a lazy binding handed back by a function that did not read it
+            Value::Thunk(_) => {
+                let callee = self.force_thunk(callee)?;
+                self.call(callee, args, span, frame)
+            }
             other => Err(RuntimeError {
                 at: None,
                 message: format!("`{}` is not callable", render(self, &other, false)),
@@ -20,8 +25,8 @@ impl<'a> Interp<'a> {
     }
 
     /// Every argument count the callee answers, smallest first.
-    fn arities_of(&self, callee: &Value) -> Vec<usize> {
-        match callee {
+    fn arities_of(&self, callee: &Value) -> Result<Vec<usize>, RuntimeError> {
+        Ok(match callee {
             // A reference answers by what it calls. A constructor takes its
             // fields, a subtype's takes the one value it wraps, and a builtin
             // takes the count the checker holds for it. Answering only for
@@ -50,13 +55,14 @@ impl<'a> Interp<'a> {
             // third partial where native ran `g p 3 1`, and `h 3 1` beside it
             // ran here too.
             Value::Partial(inner, held) => self
-                .arities_of(inner)
+                .arities_of(inner)?
                 .into_iter()
                 .filter(|a| *a >= held.len())
                 .map(|a| a - held.len())
                 .collect(),
+            Value::Thunk(_) => return self.arities_of(&self.force_thunk(callee.clone())?),
             _ => Vec::new(),
-        }
+        })
     }
 
     fn call_closure(&self, closure: &ClosureData, args: Vec<Value>, span: Span) -> EvalResult {
@@ -138,7 +144,7 @@ impl<'a> Interp<'a> {
         span: Span,
         frame: &Frame,
     ) -> EvalResult {
-        let arities = self.arities_of(&callee);
+        let arities = self.arities_of(&callee)?;
         if arities.contains(&args.len()) {
             return self.call(callee, args, span, frame);
         }

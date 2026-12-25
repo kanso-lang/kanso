@@ -16,9 +16,10 @@ fn sized n
     "small"
   "{n}: {size}"
 
-shown 1
-shown 2
-print (sized 1)
-print (sized 2)
-_ = sized 3
-print (shown 1 == ())
+pub play =
+  shown 1
+  shown 2
+  print (sized 1)
+  print (sized 2)
+  _ = sized 3
+  print (shown 1 == ())

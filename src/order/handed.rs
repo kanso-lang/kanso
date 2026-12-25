@@ -95,11 +95,14 @@ impl<'a> Reach<'a> {
         }
         self.calls.insert(asked.clone(), false);
         let group = self.groups.get(name).cloned().unwrap_or_default();
-        let found = group.iter().filter(|f| f.params.len() == arity).any(|f| {
-            let mut held = Held::new();
-            names(&f.params[k], &mut held);
-            self.lines(&f.body, &mut held)
-        });
+        // what a constant of the name holds is somebody's function
+        let counts = group.iter().map(|f| f.params.len());
+        let found = super::called_through(counts, arity, false)
+            || group.iter().filter(|f| f.params.len() == arity).any(|f| {
+                let mut held = Held::new();
+                names(&f.params[k], &mut held);
+                self.lines(&f.body, &mut held)
+            });
         self.calls.insert(asked, found);
         found
     }

@@ -1496,7 +1496,7 @@ hand it, and a pure `list/fold` costs what it cost. The pass learns and writes
 in two walks which have to agree on what every call was handed, and an
 assertion in the second walk fails when they do not.
 
-Six mistakes in it were found by programs and not by reading. Work handed to
+Seven mistakes in it were found by programs and not by reading. Work handed to
 a function that had itself been handed back was dropped in silence. A group
 taking two different counts, held as one value, got a copy for one of them. A
 test beside an entry was refused for a name it never read. The prompt refused
@@ -1505,7 +1505,25 @@ that derives it was read as both at once, and a job in it never ran. A library
 that runs a table of functions its caller passes in was refused the line that
 runs them, since on its own it cannot know that they do i/o. A line above the
 last is now let off when it may run something handed to its function, however
-many calls away, and `length table` is refused as before.
+many calls away, and `length table` is refused as before. A constant that holds
+a function, `pick = held[1]`, was looked up as a function of no arguments when
+it was called with some, so in a library the line `pick print 2` lost whatever
+came before its last print.
+
+That last one was silent on every engine, because all of them run what the pass
+wrote and none of them disagrees. `tests/work_handed_by_every_route_runs.rs`
+looks for the whole family: it writes 3,012 programs that each hand a function
+its work by a different route (a local, a constant, a list, a map, a record, an
+arm, a partial, a fold, and every pair of them) and checks the lines they print.
+230 are refused, since a list or a map may hold nothing at the place asked; the
+others print what they should. Three routes deep, which `KANSO_ROUTES=3` runs, it
+is 14,952 programs and the same answer.
+
+It found a second bug, which main has too. A binding whose value a function
+hands back without reading was still waiting to be worked out when its answer
+was called, and both engines stopped with "`<fn>` is not callable". They work it
+out there now, at the point where the call had already failed, so only a call of a
+partial asks anything new.
 
 The effects differential runs 29 combinations of i/o in arguments, branches,
 lambdas and loops on both engines, and none differs.
@@ -1561,9 +1579,16 @@ where they ran as a group; three of those evacuate less and
 A copy that reads the same as the function it was taken from is folded back
 into it. senro's notebook writes 2,611 copies and keeps 119. Before the
 folding its check took 17.7 seconds in this container and it now takes about
-8, against 5.5 on main, so an app that keeps functions in maps beside strings
-pays for the pass. `handed` in `bench/compile_golden_modules.txt` counts the
-folding: 77 visits, and 116 with it taken out.
+6.5, against 5.5 on main, so an app that keeps functions in maps beside
+strings pays for the pass. `handed` in `bench/compile_golden_modules.txt`
+counts the folding: 77 visits, and 116 with it taken out.
+
+A library is put in order to be checked and handed on as it was written,
+because whether its calls do i/o depends on the program it goes into. The
+first version checked a copy of the whole program. The pass now sets aside
+the declarations it rewrites and puts them back, and it rewrites only those
+that do i/o or call a copy, so what the front end holds on the compile corpus
+is within 4 KB of what it held before the change.
 
 Naming answers line after line made the emitter write exponentially much.
 What follows a step is written as the function that runs when the step's i/o
