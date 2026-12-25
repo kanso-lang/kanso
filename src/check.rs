@@ -2092,10 +2092,15 @@ fn bound_in_expr<'a>(e: &'a Expr, out: &mut HashSet<&'a str>) {
     // the statements after a `return .. if` bind names too: until this walk
     // read them, a name bound behind a guard was taken for the declaration
     // sharing its spelling, and `start = text/split ..` read as the effect
-    if let Expr::Guard { rest, .. } = e {
-        for stmt in rest.iter() {
-            bound_in_stmt(stmt, out);
-        }
+    // and so do the lines of a block, which is what a body becomes once the
+    // binds its IO needs are written
+    let lines: &[Stmt] = match e {
+        Expr::Guard { rest, .. } => rest,
+        Expr::Block(stmts, _) => stmts,
+        _ => &[],
+    };
+    for stmt in lines {
+        bound_in_stmt(stmt, out);
     }
     crate::for_each_child(e, |child| bound_in_expr(child, out));
 }

@@ -635,8 +635,7 @@ fn unknown_call(head: &Expr, held: Acts, mask: Mask) -> Does {
         Expr::Partial(..) => Does::pure(held | through),
         _ => {
             let of = Does::calling(held);
-            let io = of.io || all_of(mask) & RUNS != 0;
-            Does { io, answers: of.answers | through }
+            Does { io: of.io, answers: of.answers | through }
         }
     }
 }
