@@ -1620,6 +1620,7 @@ static KValue k_exec(KDesc* d) {
             KValue cur;
             cur.tag = K_DESC;
             cur.payload = k_ptr(d);
+            size_t wait = K_DRIFT_MIN;
             for (;;) {
                 KDesc* dd = k_as_desc(cur);
                 if (dd->dtag != 6) {
@@ -1643,14 +1644,17 @@ static KValue k_exec(KDesc* d) {
                    large value re-walked every step; a step that does not
                    walk cannot re-walk. The drift test alone keeps the mark
                    inside its block and the garbage under a quarter
-                   megabyte past the last staged top, and the stage that
+                   megabyte past the last staged top, or under four times
+                   what that stage copied where that is more, so a list a
+                   program grows a line at a time is copied for a share of
+                   its growth and not for every item. The stage that
                    ends a drift sizes and copies whatever the steps since
                    left, small or large: the same choices as before, made
                    once a drift instead of once a step. */
                 KCarry* kc = &k_carries[k_beat_depth - 1];
                 if (kc->at_blocks == (const void*)k_blocks
                     && kc->at_arena
-                    && (size_t)(k_arena - kc->at_arena) < K_DRIFT_MIN) {
+                    && (size_t)(k_arena - kc->at_arena) < wait) {
                     kc->skipped = 1;
                     cur = next;
                     continue;
@@ -1696,6 +1700,7 @@ static KValue k_exec(KDesc* d) {
                     cur = k_carry_take(0);
                     kc->at_arena = k_arena;
                     kc->at_blocks = (const void*)k_blocks;
+                    wait = K_CHAIN_WAIT(kc);
                 }
             }
         }

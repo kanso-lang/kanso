@@ -134,6 +134,11 @@ pub struct Beats {
     pub regions: RegionSites,
     /// The groups whose evaluation may allocate, by name: see `alloc_groups`.
     pub allocating: HashSet<String>,
+    /// The parameters a loop grows in place and hands itself by identity: the
+    /// lists and maps `arg_ok` licensed as chains. The licence reads "the
+    /// header is below the mark", so an entry that brings one whose header is
+    /// outside the arena moves the header in first (`k_home`).
+    pub grown: HashMap<Group, Vec<usize>>,
     /// Loops that allocate nothing but the bignum an int argument can become:
     /// see `widens`. Their word twin, which carries words only, skips the
     /// rewind; the general body, which a bignum reaches, rewinds.
@@ -278,7 +283,52 @@ pub fn beat_loops(program: &Program, inference: &infer::Inference, mut_sites: &M
             || !grows_only_itself(program, mut_sites, &regions, &allocating, from)
     });
     let allocating = allocating.into_iter().map(str::to_string).collect();
-    Beats { ids, demoted, carried, rewind, regions, allocating, widening }
+    let grown = grown_in_place(program, inference, &ids, &carried);
+    Beats { ids, demoted, carried, rewind, regions, allocating, grown, widening }
+}
+
+/// Each loop's list and map slots that take something other than a bare
+/// parameter round and are not carried. `arg_ok` lets such an argument cross
+/// the rewind only as a chain of in-place writes to the slot's own value.
+fn grown_in_place(
+    program: &Program,
+    inference: &infer::Inference,
+    ids: &HashMap<Group, usize>,
+    carried: &HashMap<Group, Vec<usize>>,
+) -> HashMap<Group, Vec<usize>> {
+    let mut grown: HashMap<Group, Vec<usize>> = HashMap::default();
+    for decl in &program.fns {
+        let group = (decl.name.clone(), decl.params.len());
+        if !ids.contains_key(&group) {
+            continue;
+        }
+        for tail in tail_exprs(decl.body.last()) {
+            let Expr::App { head, args, piped: false, .. } = tail else { continue };
+            let Expr::Ident(callee, _, _) = head.as_ref() else { continue };
+            if *callee != group.0 || args.len() != group.1 {
+                continue;
+            }
+            for (i, arg) in args.iter().enumerate() {
+                let set = group_param_set(program, inference, callee, args.len(), i);
+                if set == 0
+                    || (set & !LIST != 0 && set & !MAP != 0)
+                    || matches!(arg, Expr::Ident(n, _, _) if names_a_param(decl, n))
+                    || carried.get(&group).is_some_and(|at| at.contains(&i))
+                {
+                    continue;
+                }
+                let slots = grown.entry(group.clone()).or_default();
+                if !slots.contains(&i) {
+                    slots.push(i);
+                }
+            }
+        }
+    }
+    grown
+}
+
+fn names_a_param(decl: &crate::ast::FnDecl, name: &str) -> bool {
+    decl.params.iter().any(|p| matches!(p, Pattern::Var(n, _) if n == name))
 }
 
 /// The loops that hand themselves an int that can leave the word. Arithmetic

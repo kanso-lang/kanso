@@ -119901,3 +119901,26 @@ line here because the trend gate asks for one.
 The ratchet loses the mutations that broke only the channel. The rest that
 named its lines break the lines that do the work now, some of them under new
 names, and `a_traveling_arm_ties_with_the_modules_own` is new.
+
+## 2026-12-23 — an outcome beside a value from a map is asked about
+
+A function that looks a dish up in a map and names the miss answers a price
+or an `unlisted`. The checker let that answer into arithmetic, and the
+program stopped at run time (#2597).
+
+The issue blamed the outcomes' bits, on the reading that an unknown value
+holds all of them. It holds none. What an unknown value holds is the bit for
+an effect, and an outcome beside that bit is passed over, because an effect's
+set carries what the effect will hand over and that has not arrived. So every
+outcome joined with a value from a map, a list or a function value read as
+one still inside an effect.
+
+A known effect has a bit of its own now, set where one is made: `print`, a
+`.>`, a join, `effect`, and the builtins that answer one. `MISS` sits beside
+`NONE` the same way, and for the same reason. An outcome is passed over
+beside that bit and refused without it.
+
+No program in the repository, nor kq or vse, held the mistake. The code the
+compiler writes for nine benchmarks is the same to the byte, and `kanso check`
+of the compile corpus reads 26,108,172 instructions here where it read
+26,110,828.

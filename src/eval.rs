@@ -1949,6 +1949,15 @@ impl<'a> Interp<'a> {
     }
 }
 
+/// What a write means is a copy with one thing changed, and writing in place
+/// is a shortcut the analysis has to prove nobody sees. With
+/// `KANSO_COPY_WRITES` set the interpreter never takes it, so its answer is
+/// what the shortcut is checked against.
+#[cold]
+fn copies_at_every_write() -> bool {
+    std::env::var_os("KANSO_COPY_WRITES").is_some()
+}
+
 include!("eval/calls.rs");
 
 impl<'a> Interp<'a> {
@@ -1993,7 +2002,10 @@ impl<'a> Interp<'a> {
 
     /// The sets `linear::for_the_interpreter` answers, built on first use.
     fn linearity(&self) -> &(Sites, Sites) {
-        self.linearity.get_or_init(|| crate::linear::for_the_interpreter(self.program))
+        self.linearity.get_or_init(|| match copies_at_every_write() {
+            true => Default::default(),
+            false => crate::linear::for_the_interpreter(self.program),
+        })
     }
 
     /// Whether `linear::string_builders` licensed this template to join onto
@@ -2020,7 +2032,10 @@ impl<'a> Interp<'a> {
     fn moved_here(&self, span: Span, frame: &Frame) -> bool {
         let Some(site) = frame else { return false };
         let sites = site.moved.get_or_init(|| {
-            let all = self.moved.get_or_init(|| crate::linear::moved_writes(self.program));
+            let all = self.moved.get_or_init(|| match copies_at_every_write() {
+                true => Default::default(),
+                false => crate::linear::moved_writes(self.program),
+            });
             all.iter()
                 .filter(|(file, _, _)| **file == *site.file)
                 .map(|(_, l, c)| (*l, *c))
@@ -2042,8 +2057,10 @@ impl<'a> Interp<'a> {
     /// pointer at the same sites and has since kanso#1359. Taking the contents
     /// leaves an empty vector behind for a holder that never looks.
     ///
-    /// The differential law is what keeps this honest rather than argued: the
-    /// two engines must agree, and five specs go red the moment this fires
+    /// Both engines read the same analysis, so where it is wrong they are
+    /// wrong together. `tests/a_write_in_place_is_a_copy_nobody_sees.rs` runs
+    /// random programs against `copies_at_every_write`. The two engines must
+    /// agree as well, and five specs go red the moment this fires
     /// where the analysis did not say so --
     /// `a_list_held_twice_is_not_pushed_into`,
     /// `a_builder_passed_twice_through_a_wrapper_is_not_written_through`,
@@ -2302,6 +2319,13 @@ impl<'a> Interp<'a> {
                 message: "a lazy binding demands its own value".to_string(),
                 span: Span::at(0, 0),
             });
+        }
+        // `play` and its like answer work to be run. The lines in it write in
+        // place what they alone hold, and they hold it for one run, so the
+        // work is made again for the next.
+        if matches!(value, Value::Desc(_)) {
+            self.knots.borrow_mut().remove(name);
+            return Ok(value);
         }
         *cell.borrow_mut() = ThunkState::Forced(value.clone());
         Ok(value)

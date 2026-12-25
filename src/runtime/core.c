@@ -43,11 +43,15 @@
 #ifdef KANSO_STRESS
 #define K_DRIFT_MIN ((size_t)1)
 #define K_DRIFT_WAIT(kc) K_DRIFT_MIN
+#define K_CHAIN_WAIT(kc) K_DRIFT_MIN
 #define K_COHORT_MIN 1LL
 #define K_SCRUB(at, n) do { if (n) memset((at), 0xA5, (size_t)(n)); } while (0)
 #else
 #define K_DRIFT_MIN ((size_t)1 << 18)
 #define K_DRIFT_WAIT(kc) (2 * (kc)->last_copy > K_DRIFT_MIN ? 2 * (kc)->last_copy : K_DRIFT_MIN)
+/* A list copied to fit takes up to four times its bytes when it next grows,
+   and a chain that waited for less would copy it again for that growth alone. */
+#define K_CHAIN_WAIT(kc) (4 * (kc)->last_copy > K_DRIFT_MIN ? 4 * (kc)->last_copy : K_DRIFT_MIN)
 #define K_COHORT_MIN (1LL << 19)
 #define K_SCRUB(at, n) ((void)0)
 #endif

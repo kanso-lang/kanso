@@ -104,8 +104,8 @@ fn direct_aliases<'a>(
                 break;
             }
         }
-        // A module's own function shares its name with an import's arm when it
-        // declares one of that name, and a call reaches its own first.
+        // An arm that only forwards is no wrapper when another arm stands
+        // beside it: that one may take what the builtin refuses.
         let alone = || counts.get(&(decl.name.as_str(), decl.params.len())) == Some(&1);
         if threads && alone() {
             found.insert((decl.name.as_str(), decl.params.len()), target);
