@@ -1588,7 +1588,7 @@ because whether its calls do i/o depends on the program it goes into. The
 first version checked a copy of the whole program. The pass now sets aside
 the declarations it rewrites and puts them back, and it rewrites only those
 that do i/o or call a copy, so what the front end holds on the compile corpus
-is within 4 KB of what it held before the change.
+is a little under what it held before the change.
 
 Naming answers line after line made the emitter write exponentially much.
 What follows a step is written as the function that runs when the step's i/o
