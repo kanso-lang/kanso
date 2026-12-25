@@ -1,3 +1,6 @@
 3 8
 crashed: shl shifts by 0 to 63 places, got 90
-  failed in contained_work_answers_finished/made at contained_work_answers_finished.kso:15
+  failed in contained_work_answers_finished/made at contained_work_answers_finished.kso:22
+held 8
+crashed: shl shifts by 0 to 63 places, got 90
+  failed in contained_work_answers_finished/listed at contained_work_answers_finished.kso:26

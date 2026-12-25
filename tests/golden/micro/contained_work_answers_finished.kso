@@ -1,9 +1,10 @@
 import "std/bits"
 import "std/fiber"
 
-# The work answers a record whose second field nobody has read. Reading it is
-# what crashes, so `contain` reads it before handing the record over, and the
-# crash is the work's.
+# What the work answers holds something nobody has read yet: a record's second
+# field in one, and in the other a binding a list was handed unread. Reading
+# it is what crashes, so `contain` reads it before handing the answer over,
+# and the crash is the work's.
 type pair
   a
   b
@@ -11,9 +12,19 @@ type pair
 pub fn opaque v
   v
 
+fn held false _
+  0
+
+fn held true late
+  late
+
 fn made n
   b = bits/shl 1 (opaque n)
   pair n b
+
+fn listed n
+  b = bits/shl 1 (opaque n)
+  [(held true b)]
 
 fn told c:fiber/crashed
   print "crashed: {c.why}"
@@ -21,8 +32,13 @@ fn told c:fiber/crashed
 fn told p:pair
   print "{p.a} {p.b}"
 
-fn both _
-  fiber/contain (_ -> made 3) .> told
-  fiber/contain (_ -> made 90) .> told
+fn told xs
+  print "held {xs[1]}"
 
-pub play = both 0
+fn both make
+  fiber/contain (_ -> make 3) .> told
+  fiber/contain (_ -> make 90) .> told
+
+pub play =
+  both made
+  both listed
