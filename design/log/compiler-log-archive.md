@@ -119601,3 +119601,174 @@ none of it move by what the longer file does to their layout:
 153,909,347, `work_scanbench` 118,312 and `work_widebench` 28,561,223.
 Compiling it takes `codegen_instructions_dev` to 85,881,766 and
 `codegen_instructions_release` to 319,855,635.
+
+## 2026-12-23 — no name takes a `!`
+
+The last three forms are gone, as #2570 asks: `xs[i]!`, `text/to_int!` and
+`text/slice!`. The ruling names every `!` in the library, and left open what
+becomes of one a program writes for itself. The committee's reading, on
+#2570: **a `!` ends no name.** It said that a function might end the program
+through the error channel, and with the channel going there is nothing for it
+to say. Leaving it legal as decoration would keep a convention nobody can
+check.
+
+The lexer refuses it in two places, and each refusal says what to write
+instead. After a name: "a name takes no `!`: `to_int` answers what went wrong
+as a value, and an arm takes it". After a subscript: "an index takes no `!`: a
+read that finds nothing answers `none`, and an arm takes it". `n!=4` is still
+a comparison. `errors/a_name_takes_no_bang`, `errors/an_index_takes_no_bang`
+and `errors/a_call_takes_no_bang` hold them.
+
+**What the compiler lost.** `xs[i]!` was an index with a flag, and the flag
+reached the parser, inference, the checker, the three engines and the runtime.
+`text/slice!` had a pass of its own from #1943, which took apart the slice and
+the box when the answer went straight into `to_int` or `utf8`. Its benchmark,
+`insist`, reads the same three ranges with `text/slice` and an arm for the
+range past the end. Built alone, 5,000 laps cost 8,881,862 instructions before
+and 5,066,935 now, against 349,884 for an empty program, so nothing replaces
+the pass. The emitter's own fusion of a conversion written directly over a
+slice is untouched.
+
+The fixtures that used a `!` as a handy failure use another. The ones about
+the form itself are deleted, and three ratchet mutations with them. A golden
+row the welfare script cannot find is named and exits 2, where it was a
+failure at the endpoint. The book's samples say in an arm what they insisted
+on before. The failure chapter keeps its shape until `err` goes, when it is
+rewritten.
+
+kanso-json had a `decode!` too. Its `decode` answers a `parse_failure` as
+`std/json`'s does (kanso-json#33), and v0.2.0 is the release that compiles
+here. kq, vse, senro and shirabe used none of this.
+
+A test file can name a library function bare and cannot name its type bare in
+an annotation, and a hako whose directory has a hyphen has no other spelling
+for it. A pattern that takes the type apart works, and that is what
+kanso-json's tests use. The gap is filed as #2592.
+
+**Rows.** `insist` is a plain loop now, where it was a chain of binds, and the
+run program allocates 45,003 fewer values. The loop's laps count as beats, so
+`run_beat_iters` is 619,802, and its slices are values rather than steps, so
+`run_sh_bytes` is 1,267,392 and `run_sh_rec` 10,866,784. `run_perm_peak_bytes`
+is 1,887,537, `run_survive_slots` 4,919 and `run_cohort_frees` 16.
+`run_sh_buf` is 96,484,096, which is 2,080 bytes more. Two more rows rose by less than a fifth of a percent, and nobody has isolated why:
+`browser_run_instructions` to 100,635,681 and `work_livebench` to
+938,430,521. The other rows CI measured fell, `runbench` by 5,319,337
+instructions and its machine code by 17,056 bytes. `emit_instructions` is
+5,791,027, which is 16,355 below where the entries of the same day after this
+one left it.
+
+## 2026-12-23 — a file, a command or a connection that fails answers a named type
+
+The outside world's refusals leave the error channel, as #2570 asks. The
+committee's decision, on the issue, is which types they take. `std/os` has
+`file_not_found`, `unreadable`, `unwritable` and `not_started`, and `std/net`
+has `closed`, `unavailable`, `unreachable` and `untrusted`. Each module
+gathers its own in a typeset called `failure`, so `f:os/failure` takes any of
+them and `f:os/unwritable` takes one. A `reason` is a phrase for a person,
+and the three engines give the same one.
+
+A typeset was chosen over a parent type because a type under a parent holds
+only the parent's value, and `unreadable` needs a path and a reason. It is also
+closed, so an arm for `os/failure` is known to have taken everything.
+
+**A write answers too.** `os/write_file` answers `done` or an `os/unwritable`,
+and a line that drops the second does not compile: "this can answer a
+`os/unwritable`, and nothing reads a line's answer". `.> (_ -> …)` is refused
+in the same way. `os/or_exit` and `net/or_exit` are for the program that has
+nothing left to do: they hand any other answer on, and for a failure they
+write it to standard error and end with status 1. `scripts/needed` is written
+over the first, where it had looked only for a missing file.
+
+`http/serve_until` answers `net/unavailable` when it cannot have its port. A
+client that hangs up before its answer is written loses that answer and
+nothing else. Killing a process that has already ended does what was asked.
+Listing a missing directory answers `os/file_not_found`, as reading a
+missing file does.
+
+**What inference had to learn.** A chain step's lambda says what the whole
+chain hands on, and `(_ -> r)` was read as handing on anything, which the
+checker takes to mean nothing is known. The lambda's own answer is recorded
+now, and it is what let `http/serving`'s failures reach the programs that call
+it. A type may sit under a parent from another module, or in a typeset beside
+one, where the declaration is the only place the import is named: the import
+read as unused, and the parent kept a name nothing was called. An outcome a
+function hands straight back is still lost, and is filed as #2595.
+
+Building senro against it found two refusals of programs with nothing wrong.
+Its `pg` has a function called `failure`, which was taken for the typeset
+`os/failure`. It also has a `run` of its own that takes anything, and running
+its answer was held to hand on what `os/run` does. Inference has known since
+#2473 which of an import's arms a call never reaches, and the lookup for what
+an effect hands on did not ask. `micro/a_function_named_like_an_imports_typeset`
+and `micro/a_catch_all_of_its_own_hides_an_imports_arm` pin both.
+
+Its `jobs` found a third. It runs a `perform` it is handed and drops the
+answer, and an app that calls `jobs` has a `perform` of its own, so the
+parameter's call was held to answer what the app's function does. That is
+#2553's slip in inference's half of the work, and
+`import_scope/a_parameters_answer_is_not_the_importers` pins it. An answer that
+is only ever of one type may be dropped, because there is nothing in it to tell
+apart. A public arm for `net/failure` on `http/serving` competed with the
+`serving` senro declares, so that arm is on a private function now.
+
+`errors/a_failure_nobody_reads`, three programs in `entryfile/` and the
+runtime corpus pin the refusals. `runtime/list_missing_dir` and
+`runtime/run_cannot_start` were reports at the endpoint and are now a line
+that `os/or_exit` writes. The fixtures that used a missing directory as a handy
+failure use bytes that are not text, which the channel still carries.
+
+What is left of #2570 is what pure code gives up on (`text/split` with an empty
+separator, `text/to_bytes`, `text/utf8`, the patterns `std/regexp` refuses),
+the pools and joins, and then `err`, `.?` and `.!` themselves.
+
+**Rows.** `mem/a_reader_waits_on_its_socket` hands each answer of its sockets
+to `net/or_exit`, so it runs a longer program:
+`a_reader_waits_on_its_socket_allocs` 54,
+`a_reader_waits_on_its_socket_alloc_bytes` 2,256,
+`a_reader_waits_on_its_socket_evac_allocs` 18 and
+`a_reader_waits_on_its_socket_evac_bytes` 624.
+
+## 2026-12-23 — the text functions answer values
+
+`std/text` has no failure left in it. #2570 sorted the errs pure code raised
+into the ones that were a caller's mistake with an answer all along, and the
+ones a caller has to look at.
+
+`text/utf8`, `text/to_bytes` and `text/from_code` answer `none`: for bytes
+that are not text, for a number past a byte, and for a number that is no
+character. Each has one thing to say and the caller holds the argument, so
+there is no reason to carry. The checker asks for the arm, as it does for
+`text/to_int`.
+
+`text/split` and `text/replace` answer every separator now. An empty one is
+between every two characters, so `split "abc" ""` is `["a" "b" "c"]` and
+`replace "abc" "" "-"` is `a-b-c`. That is what `join (split s from) to` has
+always meant for the separators that were allowed, and it leaves neither
+function with a case that fails.
+
+`std/json` met both kinds. A string whose bytes are not text still answers
+the decoder's `parse_failure`, by an arm for `none`. An escape or a value that
+begins with half a character is spelled by its number, "a backslash before
+byte 195", because it cannot be printed. `text/from_code` also tells the
+decoder which `\u` escapes are surrogates, so the range test it made first is
+gone.
+
+**The runtime.** The validators answered a `KValue` holding an err or a none,
+and took the place to blame. They answer an int, and the origin is gone from
+`text.c` and `numbers.c`. The two passes the utf-8 check chooses between are
+copied whole into `scripts/utf8_differential`, which no longer rewrites them on
+the way: 45,589,025 strings against the reference, 8,346,016 character counts
+and 400,000 counts the validator itself makes, with no mismatch. A builtin
+that could raise kept its wrapper, so the report named `text/split` rather than
+its caller. None can, so the inliner has no list to keep, and a call handed the
+wrong kind of thing is reported at the line that made it.
+
+The ratchet's row for `text/to_bytes`'s wrapper went with that list, since
+there is nothing left to mutate. The fixtures that wanted a failure from
+another package use a pattern `std/regexp` cannot read, which is the last one
+pure code raises.
+
+Sixteen fixtures in the runtime corpus carried a `.stderr` beside the
+`.imported.stderr` that is their golden. No test read the first, and at least
+one still quoted a message that had been reworded. They are gone, and the
+corpus refuses a pair as the error corpus does.
