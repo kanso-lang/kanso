@@ -967,13 +967,16 @@ fn ordered(program: &mut Program, mut before: impl FnMut(usize, &FnDecl)) -> Vec
         before(job.at, &program.fns[job.at]);
         w.decl(&mut program.fns[job.at], job);
     }
-    for at in bare {
-        let decl = &program.fns[at as usize];
-        if !written[at as usize] && !decl.synthetic {
-            w.unread(decl);
-        }
+    let bare = bare.into_iter().map(|at| at as usize).filter(|&at| !written[at]);
+    for at in bare.clone().filter(|&at| !program.fns[at].synthetic) {
+        w.unread(&program.fns[at]);
     }
     w.let_off(&program.fns);
+    for at in bare {
+        before(at, &program.fns[at]);
+        w.next = 0;
+        w.name_unread(&mut program.fns[at].body);
+    }
     alike::fold(&mut program.fns, &mut copies, &from, &written);
     program.fns.extend(copies);
     // a copy is told what its declaration was, and is written before it
@@ -989,6 +992,12 @@ pub fn never_read(at: Span) -> Diagnostic {
         "this value is never used: a line above the last one binds a name or does IO".to_string(),
         at,
     )
+}
+
+/// A line that did no IO after all, as a name nobody asks for: the check still
+/// reads it, and nothing works it out.
+fn unasked(name: Name, e: Expr) -> Stmt {
+    Stmt::Bind { pattern: Pattern::Var(name, e.span()), expr: e }
 }
 
 /// What a line above the last one is told. The parser ends an `if` that has no
@@ -1350,7 +1359,10 @@ impl Writer<'_> {
                     self.bind(&pattern, d.answers, env);
                     // `_ = f x` runs `f x` and says that its answer is not read
                     match (d.io, pattern) {
-                        (false, Pattern::Wildcard(at)) => self.idle(unread(at), &e, env),
+                        (false, Pattern::Wildcard(at)) => {
+                            self.idle(unread(at), &e, env);
+                            steps.push(Step::Pure(unasked(self.fresh(), e)));
+                        }
                         (false, pattern) => steps.push(Step::Pure(Stmt::Bind { pattern, expr: e })),
                         (true, Pattern::Wildcard(_)) => {
                             steps.push(Step::Run { name: self.fresh(), written: None, what: e });
@@ -1375,7 +1387,10 @@ impl Writer<'_> {
                             steps.push(Step::Run { name: Name::new("_"), written: None, what: e });
                         }
                         false if steps.len() > before => {}
-                        false => self.idle(unread(at), &e, env),
+                        false => {
+                            self.idle(unread(at), &e, env);
+                            steps.push(Step::Pure(unasked(self.fresh(), e)));
+                        }
                     }
                 }
                 Stmt::Expr(Expr::Guard { cond, early, rest, span }) => {
@@ -1447,6 +1462,35 @@ impl Writer<'_> {
             self.idle(unread(at), expr, env);
         }
         env.truncate(floor);
+    }
+
+    /// The same lines, each given a name nobody asks for.
+    fn name_unread(&mut self, stmts: &mut [Stmt]) {
+        let last = stmts.len().saturating_sub(1);
+        for (i, s) in stmts.iter_mut().enumerate() {
+            let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = &mut *s;
+            self.name_unread_within(expr);
+            let named =
+                matches!(s, Stmt::Bind { pattern, .. } if !matches!(pattern, Pattern::Wildcard(_)));
+            if named || i == last {
+                continue;
+            }
+            let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = &mut *s;
+            let e = std::mem::replace(expr, Expr::Block(Vec::new(), Span::at(0, 0)));
+            *s = unasked(self.fresh(), e);
+        }
+    }
+
+    fn name_unread_within(&mut self, e: &mut Expr) {
+        if let Expr::Block(stmts, _) = e {
+            return self.name_unread(stmts);
+        }
+        if let Expr::Guard { cond, early, rest, .. } = e {
+            self.name_unread_within(cond);
+            self.name_unread_within(early);
+            return self.name_unread(rest);
+        }
+        crate::for_each_child_mut(e, &mut |child| self.name_unread_within(child));
     }
 
     fn unread_within(&mut self, e: &Expr, env: &mut Names) {

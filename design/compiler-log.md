@@ -1464,7 +1464,7 @@ hand it, and a pure `list/fold` costs what it cost. The pass learns and writes
 in two walks which have to agree on what every call was handed, and an
 assertion in the second walk fails when they do not.
 
-Seven mistakes in it were found by programs and not by reading. Work handed to
+Eight mistakes in it were found by programs and not by reading. Work handed to
 a function that had itself been handed back was dropped in silence. A group
 taking two different counts, held as one value, got a copy for one of them. A
 test beside an entry was refused for a name it never read. The prompt refused
@@ -1492,6 +1492,15 @@ hands back without reading was still waiting to be worked out when its answer
 was called, and both engines stopped with "`<fn>` is not callable". They work it
 out there now, in the arm a call takes when the value is no closure of the right
 count.
+
+The eighth came from programs written at random. A generator outside the tree
+writes functions that call each other with loops, branches, returns, lambdas and
+functions kept in records, lists and tables, and works out for itself what each
+program prints. `_ = f n` in a function whose caller handed it something that
+does no i/o was refused by both engines when it ran, as a pattern a binding
+cannot have. Such a line is now a name nobody asks for, so it is checked and
+never worked out. With that fixed, 9,806 programs print what the generator says
+on the interpreter and 278 on the native engine.
 
 The effects differential runs 29 combinations of i/o in arguments, branches,
 lambdas and loops on both engines, and none differs.
@@ -1567,6 +1576,36 @@ of ir. Each function is now written once, and a step that always does i/o has
 no in-line copy at all. `stepped` in the same golden counts it: 42 functions,
 and 2,068 with the memory of what was written taken out. The same steps piped
 on main, up to eleven deep, come out linear.
+
+What it costs and what it saves, as CI counts it. The front end does less than
+before, for all that it has one more pass: `compile_instructions` fell to
+26,443,766 from 26,757,547, `entry_instructions` to 141,992,225 from
+142,622,965, `library_instructions` to 73,589,114 from 75,614,339,
+`compile_allocs` to 13,680 from 14,349 and `compile_peak_bytes` to 636,205
+from 644,305. The corpora and the library were
+rewritten in the same change, so none of that is the pass alone.
+
+Programs run faster where a loop does i/o: `work_runbench` fell to
+1,013,578,419 from 1,032,251,491, and its allocations by 192,200;
+`work_deepbench` to 173,512,663 from 188,492,664. The browser's
+`browser_run_instructions` fell to 90,144,834 from 95,940,295.
+
+These rose. `work_pendbench` landed on 151,480,898, up 7,198,098, because clang
+no longer copies `render/to_string` into the lambda that calls it 800,000
+times. The function reads the same as on main and only the caller around it
+changed, so that is the inliner's choice. `interp_instructions` landed on
+717,423,191 and `interp_allocs` on 1,099,702, and the browser on
+`browser_compile_instructions` 430,832,803, `browser_compile_peak_bytes`
+896,850 and `browser_run_peak_bytes` 1,638,400, one wasm page more. The arm
+that works out a function still waiting to be read adds seven lines to each
+module that calls one: `module_lines` 4,350, `module_calls` 497 and
+`module_branches` 200, and with them `emit_instructions` 5,571,033,
+`codegen_instructions_dev` 81,328,460 and `codegen_instructions_release`
+282,209,928. The decoder's own `emitted_lines` is 13,313, two more. `text`,
+the fourteen binaries added up, is 5,661,703, and five rows moved by fewer than
+170 instructions: `work_digestbench` 2,596,621, `work_encodebench`
+2,372,134,159, `work_jsonbench` 547,290,976, `work_oneshot` 8,732,093 and
+`work_readbench` 4,434,135.
 
 ## 2026-12-25 — gavel: no platforms
 
