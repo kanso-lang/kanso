@@ -20,38 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — a pattern is a value, and one written out is read as the program compiles
-
-`std/regexp` was the last of the library that raised. `find`, `split` and
-their neighbours read the pattern's text themselves, so each of them could
-fail, and each answered an effect to carry the failure. A program that split
-a line into words had a box to open for it.
-
-`regexp/to_pattern` reads the text and answers a pattern, or a
-`regexp/bad_pattern` with a reason. The other functions take a pattern and
-answer a plain value. A call whose argument is written out in the program is
-settled while it compiles: `to_pattern "[a-z]+"` is known to be a pattern and
-asks for no other arm, and `to_pattern "("` is refused with what is wrong
-with it, "the pattern ends inside a group, class, count or escape". A pattern
-put together at run time can be bad, and the checker asks for the arm.
-
-The committee took the maker over a literal syntax for patterns. A new
-literal would need its own escapes, and the check it buys comes from reading a
-constant, which the compiler can do for any string.
-
-`errors/a_pattern_that_cannot_be_read` and
-`errors/a_pattern_put_together_at_run_time` pin the two refusals, and
-`micro/an_unclosed_pattern_is_a_bad_pattern` the reasons.
-
-The book's `wordfreq` makes 13,257 allocations on its 12.7 KB text where it
-made 15,856, and splitting alone makes 7,876 where it made 15,677. The chapter
-used to end by dropping the regular expression for speed. Measured again, the
-version without it takes the same time on a 1.27 MB text and holds a third
-more memory, so the chapter now measures the replacement and keeps the
-original. The cost golden that chapter shows a reader was written over with
-half a line by #2591, and nothing said so, because nothing ran the script that
-makes it. `book_check` runs it now.
-
 ## 2026-12-23 — the error channel is gone
 
 The rest of #2570. `err`, `.?`, `.!`, `rescue`, `annotate` and `wrap_err` are
@@ -1616,3 +1584,25 @@ a model's `associations`. `models/through "taggings"` reads posts by tag
 through a joining table. `models/legacy_foreign_key name column parent` names
 the row such a column holds, and a build stops when a column breaks the
 convention and nothing says so.
+
+## 2026-12-25 — a held name stands wherever an argument does
+
+`&run` names a function partly applied and `a & b` is the bitwise operator.
+After any value kanso read `&` as the operator, so `list/map [1 2] &run` and
+`[&run &run]` were refused with advice to add a space, which writes a bitwise
+operation on a list (#2641). The two were already apart in canonical form: the
+operator has a space on both sides and the sigil hugs its name. The lexer now
+gives the sigil a token of its own, `Held`, where a space or a bracket comes
+before it and a name straight after. `x&y` and `x& y` are refused as before,
+and `x &y`, which was refused for its spacing, calls `x`.
+
+The issue says `(&run)` works as an argument. Parentheses around one name
+group nothing, so it was refused too, and a bare held name could only be passed
+through a binding.
+
+Letting one through found a mistake in the pass that turns
+`list/to_list (list/map xs f)` into one walk. It writes a call of `f` itself,
+and `&run x` holds `x` where `run x` calls. The list came back full of
+functions. The pass calls the name now.
+`tests/golden/micro/a_held_call_stands_anywhere.kso` holds a sigil in a list, in
+a map and as an argument to each of the functions that pass rewrites.

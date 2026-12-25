@@ -119772,3 +119772,35 @@ Sixteen fixtures in the runtime corpus carried a `.stderr` beside the
 `.imported.stderr` that is their golden. No test read the first, and at least
 one still quoted a message that had been reworded. They are gone, and the
 corpus refuses a pair as the error corpus does.
+
+## 2026-12-23 — a pattern is a value, and one written out is read as the program compiles
+
+`std/regexp` was the last of the library that raised. `find`, `split` and
+their neighbours read the pattern's text themselves, so each of them could
+fail, and each answered an effect to carry the failure. A program that split
+a line into words had a box to open for it.
+
+`regexp/to_pattern` reads the text and answers a pattern, or a
+`regexp/bad_pattern` with a reason. The other functions take a pattern and
+answer a plain value. A call whose argument is written out in the program is
+settled while it compiles: `to_pattern "[a-z]+"` is known to be a pattern and
+asks for no other arm, and `to_pattern "("` is refused with what is wrong
+with it, "the pattern ends inside a group, class, count or escape". A pattern
+put together at run time can be bad, and the checker asks for the arm.
+
+The committee took the maker over a literal syntax for patterns. A new
+literal would need its own escapes, and the check it buys comes from reading a
+constant, which the compiler can do for any string.
+
+`errors/a_pattern_that_cannot_be_read` and
+`errors/a_pattern_put_together_at_run_time` pin the two refusals, and
+`micro/an_unclosed_pattern_is_a_bad_pattern` the reasons.
+
+The book's `wordfreq` makes 13,257 allocations on its 12.7 KB text where it
+made 15,856, and splitting alone makes 7,876 where it made 15,677. The chapter
+used to end by dropping the regular expression for speed. Measured again, the
+version without it takes the same time on a 1.27 MB text and holds a third
+more memory, so the chapter now measures the replacement and keeps the
+original. The cost golden that chapter shows a reader was written over with
+half a line by #2591, and nothing said so, because nothing ran the script that
+makes it. `book_check` runs it now.
