@@ -20,38 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — a pattern is a value, and one written out is read as the program compiles
-
-`std/regexp` was the last of the library that raised. `find`, `split` and
-their neighbours read the pattern's text themselves, so each of them could
-fail, and each answered an effect to carry the failure. A program that split
-a line into words had a box to open for it.
-
-`regexp/to_pattern` reads the text and answers a pattern, or a
-`regexp/bad_pattern` with a reason. The other functions take a pattern and
-answer a plain value. A call whose argument is written out in the program is
-settled while it compiles: `to_pattern "[a-z]+"` is known to be a pattern and
-asks for no other arm, and `to_pattern "("` is refused with what is wrong
-with it, "the pattern ends inside a group, class, count or escape". A pattern
-put together at run time can be bad, and the checker asks for the arm.
-
-The committee took the maker over a literal syntax for patterns. A new
-literal would need its own escapes, and the check it buys comes from reading a
-constant, which the compiler can do for any string.
-
-`errors/a_pattern_that_cannot_be_read` and
-`errors/a_pattern_put_together_at_run_time` pin the two refusals, and
-`micro/an_unclosed_pattern_is_a_bad_pattern` the reasons.
-
-The book's `wordfreq` makes 13,257 allocations on its 12.7 KB text where it
-made 15,856, and splitting alone makes 7,876 where it made 15,677. The chapter
-used to end by dropping the regular expression for speed. Measured again, the
-version without it takes the same time on a 1.27 MB text and holds a third
-more memory, so the chapter now measures the replacement and keeps the
-original. The cost golden that chapter shows a reader was written over with
-half a line by #2591, and nothing said so, because nothing ran the script that
-makes it. `book_check` runs it now.
-
 ## 2026-12-23 — the error channel is gone
 
 The rest of #2570. `err`, `.?`, `.!`, `rescue`, `annotate` and `wrap_err` are
@@ -1452,6 +1420,51 @@ the demand table it had used for the same job. The one call left to it is
 `print 1.5` and `print [1]` is as it was, and the map is still built for the
 checks that run after inference.
 
+## 2026-12-25 — two writes in place that changed what somebody else held
+
+Native printed `<value>` for the items of a list, and exited clean, when one
+loop handed the list to a second loop that grew it (#2643). A loop that grows
+its own list by `push` rewinds the arena on every lap and stages nothing. That
+is sound while the list's header lies in the arena below the loop's mark,
+because a list older than the mark takes its new storage outside the arena. An
+outer loop that has staged moves what it carries into its carry pair, which is
+malloc'd, and `k_outlives_beat` answers no for a header there. The list's next
+buffer was cut from the lap, and the rewind gave it back.
+
+An entry to such a loop now passes the list or map through `k_home`, which
+copies a header from outside the arena into it before the mark is taken. The
+items stay where they are. A header already in the arena is handed back after
+two compares when it lies in the newest block.
+
+The bug was found by running random programs from #2640's branch on the stress
+runtime, which rewinds at every lap and overwrites what it frees. Five of four
+thousand printed something else. No program in the corpus had a loop that
+grows a list inside a loop that had staged it.
+`a_value_an_outer_loop_moved_is_grown_by_an_inner_one` has a list, which printed
+wrong on an ordinary build, and a map, which crashed under the stress sweep.
+
+**A function kept in a name wrote into what it captured** (#2644).
+
+    work = (n -> push xs n)
+    a = work 1
+    b = work 2
+
+`a` and `b` were both `[5 1 2]` for an `xs` of `[5]`, on both engines. The walk
+that chooses which writes go in place skips a function written inside another
+expression, since nobody can say how often it will run. It looked for one among
+an expression's children, so a function that is the whole of a binding, or a
+body's last line, was where the walk started and was read like any other code.
+The walks now stop at a function wherever it stands.
+
+Both engines ask one analysis which writes go in place, so where it is wrong
+they are wrong together, and every differential test passes. With
+`KANSO_COPY_WRITES` set the interpreter copies at every write, which is what a
+write means. `tests/a_write_in_place_is_a_copy_nobody_sees.rs` writes random
+programs of functions, lists, maps and strings and has them print what the
+copying interpreter prints. With the old walk 16 of its 480 functions are
+wrong. With the new one 32,000 functions agree, and so do 34,093 programs from a
+second generator whose answers were worked out in another language.
+
 ## 2026-12-25 — gavel: a line that does i/o runs where it stands
 
 Clay asked whether the language needs `.>` and the box if it is not built on
@@ -1564,7 +1577,9 @@ Four thousand random programs that build lists, maps, records and strings in
 such loops were run on the stress runtime, which rewinds at every lap and
 overwrites what it frees. Five printed something else. The cause is on main as
 well and is fixed there (#2643). With both fixes, 4,031 more agree with the
-interpreter.
+interpreter. `tests/a_write_in_place_is_a_copy_nobody_sees.rs` now writes
+functions that print between and inside their writes and runs each file's
+`play` twice, and 40,000 functions agree with the interpreter that copies.
 
 `tests/a_line_above_costs_only_itself.rs` runs every program of the memory
 corpus with a `print` above it and asks that it take two blocks more, and six

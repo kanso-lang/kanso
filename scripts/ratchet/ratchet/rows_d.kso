@@ -2402,6 +2402,24 @@ met_files = row
   (breaking "two_files_of_one_name_meet")
   release
 
+left_in_the_carry = row
+  "a loop grows a list whose header an outer loop moved out of the arena"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "an_accumulator_left_in_the_carry")
+  release
+
+kept_function = row
+  "a write inside a function kept and called twice, taken in place"
+  true
+  "cargo test --release --test a_write_in_place_is_a_copy_nobody_sees"
+  "specs (unit, golden, differential)"
+  (breaking "a_write_inside_a_kept_function")
+  release
+
+moved_rows = [left_in_the_carry kept_function]
+
 # A test beside an entry is lent the names it reads and no others.
 lent_names = row
   "a test beside an entry lent every name it binds"
@@ -2492,7 +2510,9 @@ grown_rows = [lines_below grown_chain kept_work]
 
 handed_firsts = [namesake handed_line held_constant idle_line]
 
-handed_rows = list/concat handed_firsts grown_rows
+held_rows = list/concat grown_rows moved_rows
+
+handed_rows = list/concat handed_firsts held_rows
 
 seen_checks = [shipped_see checked_see early_see]
 
