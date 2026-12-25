@@ -1613,6 +1613,18 @@ copying interpreter prints. With the old walk 16 of its 480 functions are
 wrong. With the new one 32,000 functions agree, and so do 34,093 programs from a
 second generator whose answers were worked out in another language.
 
+The nightly ratchet of 2026-12-25 found two rows that no longer proved
+anything, and both are repaired here. "A shared name read as the import" stayed
+green when its guard was removed, because a function and an import's function
+of the same name no longer share a group. The guard still has work: an arm
+that only forwards to a builtin made the checker hold the whole group to what
+the builtin takes.
+`tests/golden/micro/a_wrapper_beside_another_arm_is_no_wrapper.kso` has such a
+group, and the row is named for it. "One engine wording a failure the other
+does not" stayed green because the checker now refuses a float written as a map
+key, so neither engine reached its own wording. The probe takes the key from a
+function it was handed.
+
 No allocation counter moved. A call that enters a loop growing its own list or
 map has one more call before it, to `k_home`, and every binary carries that
 function. The rows that rose:

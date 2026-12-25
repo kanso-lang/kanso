@@ -2185,11 +2185,11 @@ answers_no_none = row
   release
 
 named_as_import = row
-  "a shared name read as the import"
+  "a wrapper beside another arm read as the builtin"
   true
   "cargo test --release --test golden micro_corpus_agrees_across_engines"
   "specs (unit, golden, differential)"
-  (breaking "a_shared_name_read_as_the_import")
+  (breaking "a_wrapper_beside_another_arm")
   release
 
 passed_over = row

@@ -1,0 +1,18 @@
+import "std/list"
+import "std/text"
+
+# A function that writes one of its arms as a builtin's wrapper is asked for
+# what all of its arms take. The first arm here takes the lazy sequence that
+# `text/join` alone would refuse.
+fn joined parts:list/mapped sep
+  text/join (list/to_list parts) sep
+
+fn joined parts sep
+  text/join parts sep
+
+named = list/map ["b" "a"] (s -> "{s}!")
+
+pub play =
+  print (joined (list/map ["a" "b"] (s -> "{s}{s}")) "-")
+  print (joined ["c" "d"] "+")
+  print (joined named "/")
