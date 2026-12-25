@@ -20,112 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-22 — four `!` functions nobody needed are gone
-
-The second step of #2570. `math/round!`, `base64/decode!`, `text/to_float!`
-and `list/tie!` each called a plain function and failed where that one
-answers a value: `none` for the first three, and `list/broken_link` for the
-fourth. The only caller outside the tests was the Postgres sign-in in senro,
-which now takes the `none` in an arm (senro#202).
-
-The specs that covered them keep what they say about the plain forms. A
-fixture that needed a failure from a conversion gets it from `text/to_int!`,
-which stays for now with `text/slice!`, `json/decode!`, `os/read_file!`,
-`os/read_bytes!`, `xs[i]!`, `.?` and `.!`. Those have callers, and
-`text/slice!` a compiled path of its own, so each goes with the rewrite of
-its callers. The ratchet row that broke `math/round!` is removed with it.
-
-## 2026-12-22 — a `none` that nothing takes is refused where it arrives
-
-The first part of #2580. The 2026-07-24 ruling made a value arriving where
-no arm accepts it a compile error, and the check behind it asked only about
-calls written in place: `length (text/slice t 2 9)` was refused, and
-`xs[1] + 1`, `os/env "X" .> greet` and a read bound to a name two lines
-earlier were not. Each stopped the program at run time instead.
-
-Inference now carries the none itself. A bit beside `NONE` says the none is
-known to have come from somewhere: a read nothing bounds, a conversion that
-can miss, an unset variable. It follows the value through a binding, a
-call's answer, a `.>` and a record's field, and it goes where a `none` arm, a
-test against `none`, or a bound on the index has settled it. Where one still
-arrives at an operator, a builtin or a group with no `none` arm, the program
-is refused at the argument. `==`, `!=` and text take one, as before.
-
-Reading a field of the none itself, `u.name` where `u` is a lookup that found
-nothing, is still the runtime's sentence. Refusing it names about 75 more
-places here, in senro and in kq, and it follows as its own change.
-
-Two cases are left to run time, since a none there is possible and not known.
-`put` on a value that may be a map or a list answers none only for the list.
-And a field read off a value whose type nobody wrote is refused when every
-record with a field of that name can hold a none, so another type's empty
-field never refuses the program. A pattern that takes a record apart asks
-nothing, because an arm above it may have taken the none.
-
-What it found, in programs that passed every test they had:
-
-- kq answered `kq .missing` with a runtime error where jq prints `null`, and
-  compared a byte that was not there for a path cut off inside an index
-  (kq#252).
-- senro's sign-in stopped with a runtime error on a stored digest whose
-  rounds were not a number, and on a passkey whose key map had a null key
-  (senro#203).
-- `kanso install` and `kanso update` stopped with a runtime error on a machine
-  that sets neither `HOME` nor `KANSO_HAKO`. They say which to set.
-
-The rest were reads their program had bounded some way the compiler cannot
-see. The library, the scripts, the benchmarks, the book and the examples say
-what each one means, mostly through an `or_zero` or an `or_empty` with two
-arms.
-
-An `or_empty` was wrong in one of those places. `kanso list` read an unset
-`KANSO_HAKO_REMOTE` as an empty address, where the none had meant GitHub, and
-called every pin unreachable. Every test of the listing set the variable, and
-the book's samples in CI caught it.
-`a_name_is_asked_for_at_github_when_no_remote_is_set` now holds the default.
-
-That helper also cost a loop its rewind. `put m "k1" (or_zero m["k1"] + n)` stores
-a number wherever `m["k1"] + n` does, and the licence that rewinds the arena
-between passes could not see through an arm that hands its argument back, so
-sixteen times the passes took four times the arena.
-`tests/accumulator_growth.rs` caught it. The licence now reads such an arm as
-answering what it was given. `a_list_written_in_place_is_not_copied` gained a
-rewind its loop never had, so
-`a_list_written_in_place_is_not_copied_beat_iters` goes from 0 to 4,000, with
-every allocation row where it was.
-
-A module checked alone still holds its field reads as field reads, where a
-whole program holds getter calls, and the two routes gave one program two
-verdicts. Both now ask the records that have the field.
-`check_gives_a_library_and_its_entry_one_verdict_on_a_field_read` holds each
-verdict, the accepting one and the refusing one.
-
-The rows are CI's, and the moves are from the entry above. The compiler
-carries one more bit through every binding, call and field, and
-`compile_instructions` rises by 211,830 to 23,076,938, `emit_instructions` by
-18,497 to 5,655,544, `compile_allocs` by 39 to 13,547 and
-`browser_compile_instructions` by 738,064 to 413,771,540. The two larger
-compiles fall, `entry_instructions` by 205,054 to 120,191,790 and
-`library_instructions` by 74,186 to 64,235,003. The corpus those rows compile
-gained seven lines of arms as well, and nothing here separates its share. The
-benchmark that both
-interpreters run was given its arms, and `interp_instructions` rises by
-1,279,455 to 742,247,188 and `browser_run_instructions` by 24,033 to
-100,369,721. The compiled programs fall: `work_runbench` by 1,080,997 to
-1,058,680,607, `work_runbench_dev` by 7,186,404 to 3,050,155,908 and
-`work_jsonbench` by 1,640,067 to 547,548,840.
-
-The front end visits 30 more declarations on that corpus, `front_end_visits`
-to 6,900, and holds 3,771 bytes more at its widest, `compile_peak_bytes` to
-550,597. The interpreter holds 10,420 fewer, `interp_peak_bytes` to
-1,491,345. The library's arms add machine code to the programs that read
-JSON, 1,344 bytes in each of three, and `runbench` loses 2,064, so `text`
-lands on 6,043,401. The decoder is written in 72 more lines:
-`emitted_lines` 14,308, `emitted_calls` 1,534 and `emitted_branches` 1,314.
-The other programs together come to `emitted_other_lines` 186,469,
-`emitted_other_calls` 22,382 and `emitted_other_branches` 19,908. The score
-rises.
-
 ## 2026-12-22 — a field read off a none is refused
 
 `u.name`, where `u` is a lookup that found nothing, checked clean and stopped
@@ -1738,3 +1632,100 @@ call that begins building it, so every program emits a line or more fewer.
 
 Welfare falls 0.01, and the floor goes down with it: the feature is ruled, and
 its cost is what CI read.
+
+## 2026-12-25 — a value no arm takes is refused when the program compiles
+
+Clay on 2026-07-24, on #2621: a number that no arm takes passed `kanso check`
+and ended the program at the call. The ruling of 2026-12-22, that a value
+nobody receives is a compile error, already covered it.
+
+```
+fn size 0
+  "none"
+
+fn size 1
+  "one"
+
+print (size (length xs))
+```
+
+The checker now asks `size` for an arm that takes the rest: a name, `_`, `int`,
+or a type above it. The same goes for a string and for a bool, where `true` and
+`false` are an arm each. A value written out in the call is judged by what it
+is, so `size 1` passes and `size 9` is refused. The checker does not follow
+which numbers a value can be, so `size (n % 2)` is asked for a third arm.
+
+**What it found.** Five places across the library, the scripts, the book, kq
+and the test corpus. One was a real bug: `headed` in
+`scripts/diagnostic_coverage` had its `false` arm written with one parameter
+too many, so a diagnostic built from a word and a value would have ended the
+script. json's `string_end` and kq's copy of it had no arm for a byte that
+cannot arrive. Giving kq's an arm made it cheaper: kq#258 banked `path_big`
+at 109,478,044 instructions, from 111,361,376.
+
+**What it cannot see.** A value the checker knows nothing about still reaches
+its call and stops the program there if no arm takes it. A count of those over
+the library, the scripts, kq and senro found none, and one in the test corpus.
+A `pub fn` in a library checked by itself says nothing about its parameters,
+and the program that calls it is where they are checked.
+
+**The same mistake through an operator (#2628).** `price + 0.5`, with arms for
+`price` and `price` alone, was the likeliest way to make it, and no check
+looked. An operator beside a value that is surely a record, or a subtype, is
+held to its arms the same way. To do that without refusing good programs the
+checker learned that a division answers a number once the divisor is shown not
+to be zero. It had said a string, as a division on two unknown values may.
+
+**An arm for `==` took the rest of `==` away (#2627).** `==` answers for any
+two values. Once a type had an arm for it, comparing that type with anything
+the arm did not name ended the program: `money 3 == none` crashed where it had
+been `false`. A pair no arm takes is now compared the way it was before the arm
+was written, on both engines.
+
+**Two false refusals went with it.** An operator arm between a type and an
+`int`, imported from another module, was refused building its own module's
+record, because `int` was counted as one of the importer's types. And
+`doc "a" + "b"` was refused where an arm takes a string on its right.
+
+Two ratchet rows hold the refusal in place: one lets every such value through,
+and one asks for an arm for values the checker cannot name.
+
+## 2026-12-25 — `std/decimal`, exact decimal numbers
+
+Clay approved it on 2026-12-24, from a list of what Roc has that kanso does
+not (#2623).
+
+```
+import "std/decimal"
+
+price = decimal/scaled 1999 2
+print "{price * 3}"
+```
+
+prints `59.97`. A decimal is a record of two ints: the digits, and how many of
+them follow the point. kanso's ints grow past a word, so sums and products are
+exact at any size. The operators are arms the library writes, as a program may
+for a type of its own, between two decimals or a decimal and an int. A float
+has no arm, and with the check above `price + 0.5` is refused when it compiles.
+
+- **One form for one number.** Zeros at the end go when a decimal is built, so
+  `1.50 == 1.5`. `decimal/fixed price 2` writes the places a price wants.
+- **Reading one.** `decimal/of "19.99"` answers a decimal or
+  `decimal/malformed`.
+- **Division is `decimal/divide a b 4`.** The answer may never end, so the
+  caller says how many places it wants. A tie goes to the even digit, and
+  nothing over zero is `divide_by_zero`, as it is for `/`.
+- **It is not a map key.** No record is, so a program that wants to look one up
+  uses the string.
+
+**How it was checked.** The reference came first. A generator wrote random
+arithmetic, and the library's answers were compared with Python's `fractions`
+and `decimal` modules over 13,600,000 cases with no difference. That harness is
+outside the repository, which holds no Python. The one that stays works the
+answers out on exact fractions in `tests/decimal_agrees_with_fractions.rs`: it
+runs 20,000 cases compiled and 1,000 interpreted on every push, and
+`KANSO_DECIMAL_CASES` asks for more. A run of 1,000,000 passed. Rounding ties
+the wrong way turns it red.
+
+`a_column_of_decimals_summed` adds 2,000 prices and makes 4,006 allocations,
+so what a sum costs is watched.
