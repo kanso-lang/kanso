@@ -30,7 +30,9 @@ fn a_module_calls_its_own_function_and_builds_its_own_type() {
     prints("run", "main.kso", "own/halted 3 lib/halted lib/stopped 3\n");
 }
 
-/// Watched red with the same words, of `json_null`.
+/// Watched red with the same words, of `json_null`. With only the check mended
+/// the interpreter stopped at "`json/json_null` is not callable", where native
+/// code called the function.
 #[test]
 fn a_play_file_calls_its_own_function() {
     prints("play", "play.kso", "[3]\n");

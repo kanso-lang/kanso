@@ -954,11 +954,19 @@ play_name_taken = row
   (breaking "an_import_takes_a_play_files_name")
   no_setup
 
+play_name_misread = row
+  "an import's type answering for a play file's function when it is run"
+  true
+  "cargo test --release --test a_name_of_its_own a_play"
+  "specs (unit, golden, differential)"
+  (breaking "an_import_answers_for_a_play_files_function")
+  no_setup
+
 of_operands = [operand_unchecked argument_unchecked]
 
 of_calls = [bad_call_hidden path_not_taken arm_not_reached]
 
-own_names = [module_name_taken play_name_taken]
+own_names = [module_name_taken play_name_taken play_name_misread]
 
 operands = list/concat of_operands of_calls
 

@@ -1619,6 +1619,11 @@ A name the module declares for itself is now left out of what its imports
 bring. Two places gather these names, one for a module and one for a file a
 person plays, and each has a ratchet row.
 
+With that mended the two engines disagreed about a play file. Native code
+called the file's function and the interpreter read the name as the import's
+type. The interpreter already held that a declared name wins over what an
+import brought, for every kind of thing but this one.
+
 A parameter spelled like an imported type with no fields still matches that
 type and nothing else. An import's `pub` names arrive bare, so that is what the
 spelling says, and the refusal at the call names the type.
