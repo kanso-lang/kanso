@@ -1592,6 +1592,40 @@ stage had copied, and a list copied to fit makes more than that when it next
 grows. It now waits for four times what the last stage copied. A loop of 20,000
 such steps goes from 7.1 GB to 26 MB.
 
+The cost goldens then showed deepbench at 245,531,872 instructions, where main
+has it near 188 million: it grows short lists a line at a time. Two things made
+the rise. A loop that calls itself below a line had been given a beat, because
+the walk that looks for self-calls reads through the line, and the call returns
+before the next step runs, so the beat was a push and a pop round nothing. And
+the first buffer such a list takes from malloc held 256 slots, 4 KB for a list
+of eight. A self-call below a line no longer makes a loop, and a short list
+takes 32 slots. deepbench allocates 108 MB where it allocated 292 MB.
+
+Longer lists in the same shape were still quadratic, and no counter said so.
+The chain measures what it carries before it stages it, and it counted a list's
+or a map's malloc'd storage as bytes to copy, which the stage leaves where they
+are for a list. Past 256 KB the chain took the value for too large to stage,
+moved its mark up, and measured again at the next step. The map is now left
+where it stands as the list was, neither is counted, and a value that is
+rebuilt large at every step is measured once for every four times its size that
+goes by. `survive_slots` counts these walks now. These are instructions, and the
+column before has the first two repairs in it.
+
+| steps | before | after |
+|---|---|---|
+| a list of 20,000 | 1,133,676,455 | 9,651,676 |
+| a map of 20,000 | 5,325,778,268 | 26,572,010 |
+| five maps in a map, 100,000 | 16,709,689,631 | 262,672,638 |
+
+The last of those hid a memory bug. A chain that moved its mark up left what it
+had staged in the carry pair, which is below no mark, and the next chain at that
+depth freed the pair and then read it. The mark now moves by the pop that a
+chain ends with, which brings the value back into the arena.
+`tests/golden/mem/a_value_too_large_to_stage_leaves_the_carry.kso` read freed
+storage before it, and crashed once the beat above was gone. The stress runtime moves the mark up at 1 KB
+rather than 256, so small programs reach it, and 474 random programs on it agree
+with the interpreter.
+
 Writing in place below a line rests on the lines running once. `play` is a
 constant, a constant is worked out once and kept, and what `play` answers is
 the work itself, so an entry that ran it twice found the first run's list

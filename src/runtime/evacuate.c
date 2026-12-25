@@ -159,6 +159,9 @@ static size_t k_copy_size_ptr(const void* p, size_t n, KMark* m) {
 
 static size_t k_repair_size(KValue v, const void* p, KMark* m);
 
+/* The slots of the lists and maps a stage repaired where they stand. */
+static size_t k_repair_walked = 0;
+
 /* `k_copy_size` returns zero for an immediate and for nothing else without
    looking at it, so a caller walking a container can skip the call entirely.
    deepbench folds over lists of ints, and the call it used to make per element
@@ -302,16 +305,20 @@ static size_t k_repair_size(KValue v, const void* p, KMark* m) {
         }
         case K_LIST: {
             KList* l = (KList*)p;
-            if (!k_survives_x(l->items, m))
+            /* The repair leaves storage of a list's own where it is, so it is
+               no part of what the copy will take. */
+            if (!k_survives_x(l->items, m) && !k_buf_malloced(k_buf_of(l->items)))
                 n += k_copy_size_ptr(l->items, sizeof(KBuf) + sizeof(KValue) * (size_t)(l->len ? l->len : 1), m);
+            if (K_COUNTING) k_stat_survive_slots += l->len;
             for (long long i = 0; i < l->len; i++)
                 if (k_worth_sizing(l->items[i])) n += k_copy_size(l->items[i], m);
             break;
         }
         case K_MAP: {
             KMap* mp = (KMap*)p;
-            if (!k_survives_x(mp->pairs, m))
+            if (!k_survives_x(mp->pairs, m) && !k_buf_malloced(k_buf_of(mp->pairs)))
                 n += k_copy_size_ptr(mp->pairs, sizeof(KBuf) + sizeof(KValue) * (size_t)(2 * (mp->len ? mp->len : 1)), m);
+            if (K_COUNTING) k_stat_survive_slots += 2 * mp->len;
             for (long long i = 0; i < 2 * mp->len; i++)
                 if (k_worth_sizing(mp->pairs[i])) n += k_copy_size(mp->pairs[i], m);
             break;
@@ -749,13 +756,14 @@ static void k_repair_interior(KValue v, void* p, KCopy* cp) {
                 memcpy(nb + 1, l->items, sizeof(KValue) * (size_t)l->len);
                 l->items = (KValue*)(nb + 1);
             }
+            k_repair_walked += (size_t)l->len;
             for (long long i = 0; i < l->len; i++) l->items[i] = k_deep_copy(l->items[i], cp);
             break;
         }
         case K_MAP: {
             KMap* mp = (KMap*)p;
             if (k_map_has_gone(mp)) k_map_close_gone(mp);
-            if (!k_survives_x(mp->pairs, cp->mark)) {
+            if (!k_survives_x(mp->pairs, cp->mark) && !k_buf_malloced(k_buf_of(mp->pairs))) {
                 long long cap = 2 * (mp->len ? mp->len : 1);
                 KBuf* nb = k_copy_alloc(cp, sizeof(KBuf) + sizeof(KValue) * (size_t)cap);
                 k_buf_set_cap(nb, cap, 0);
@@ -772,6 +780,7 @@ static void k_repair_interior(KValue v, void* p, KCopy* cp) {
                still names the old one, and a lookup that searches the view
                reads storage the next stage at this depth writes over. */
             int moved = 0;
+            k_repair_walked += 2 * (size_t)mp->len;
             for (long long i = 0; i < 2 * mp->len; i++) {
                 KValue nv = k_deep_copy(mp->pairs[i], cp);
                 moved |= nv.payload != mp->pairs[i].payload;

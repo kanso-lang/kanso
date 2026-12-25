@@ -2506,11 +2506,55 @@ kept_work = row
   (breaking "work_kept_after_its_run")
   release
 
+lined_beat = row
+  "a loop that steps line by line given a beat"
+  true
+  "cargo test --release --test golden mem_corpus"
+  "specs (unit, golden, differential)"
+  (breaking "a_beat_round_a_loop_of_lines")
+  release
+
+short_storage = row
+  "a short list's storage sized for a long one"
+  true
+  "cargo test --release --test golden mem_corpus"
+  "specs (unit, golden, differential)"
+  (breaking "a_long_list_s_storage_for_a_short_one")
+  release
+
+floored_carry = row
+  "a value left in the carry when its chain stops staging"
+  true
+  "cargo test --release --test golden mem_corpus"
+  "specs (unit, golden, differential)"
+  (breaking "a_floor_over_the_carry")
+  release
+
+map_measured = row
+  "a map's own storage measured as if it were copied"
+  true
+  "cargo test --release --test golden mem_corpus"
+  "specs (unit, golden, differential)"
+  (breaking "a_map_s_own_storage_measured")
+  release
+
+floor_steps = row
+  "a large value measured at every step that rebuilds it"
+  true
+  "cargo test --release --test golden mem_corpus"
+  "specs (unit, golden, differential)"
+  (breaking "a_floor_measured_at_every_step")
+  release
+
+floor_rows = [floored_carry map_measured floor_steps]
+
+swept_rows = list/concat [lined_beat short_storage] floor_rows
+
 grown_rows = [lines_below grown_chain kept_work]
 
 handed_firsts = [namesake handed_line held_constant idle_line]
 
-held_rows = list/concat grown_rows moved_rows
+held_rows = list/concat (list/concat grown_rows moved_rows) swept_rows
 
 handed_rows = list/concat handed_firsts held_rows
 
