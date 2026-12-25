@@ -557,7 +557,7 @@ static KValue k_deep_copy(KValue v, KCopy* cp) {
     void* p = (void*)(intptr_t)v.payload;
     if (k_survives_x(p, cp->mark)) {
         if (!cp->deep && !(cp->fresh && k_where(p, cp->fresh) == K_WHERE_ABOVE)
-            && k_interior_survives(v, p, cp->mark)) return v;
+            && k_interior_survives(v, p, cp->fresh ? cp->fresh : cp->mark)) return v;
         /* A constant from k_alloc_const is never written after it is built,
            so what it points at is as permanent as it is, and repairing it
            would write into a constant -- a marker record's NULL field array

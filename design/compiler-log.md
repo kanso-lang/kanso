@@ -1846,13 +1846,22 @@ answer back out. The pop stopped at any arena node whose own slots survive, so
 it found a carried value under `[acc]` and passed over one under `[[acc]]`,
 and the next loop at that depth wrote over it. Three such loops in a row
 printed `[[[[2 3 4]]] [[[2 3 4]]] [[[1 2 3]]]]` for three lists of `[1 2 3]`.
+A map older than the loop, given `[acc]` on the last lap, lost it the same way.
 Since 2026-10-10 a pop after a skipped lap walks the whole value for this same
-reason. A pop now also walks through every node above its mark, which are the only ones
-made since the stage, and asks nothing when none was. Three `survive_slots`
-rows fell with it and no allocation counter moved. The micro golden is
-`a_result_built_on_the_last_lap`. A chain of i/o lines ends the same way, and
-the sweep had never reached one because a stress build kept the ordinary
-quarter megabyte before a chain stops staging. It is a kilobyte there now.
+reason. A pop now also walks through every node above its mark, which are the
+only ones made since the stage, and asks of an older node whether its slots
+survive that mark. When nothing was made since the stage it does neither. Three
+`survive_slots` rows fell with it and no allocation counter moved. The micro
+goldens are `a_result_built_on_the_last_lap` and
+`a_map_written_on_the_last_lap`. A generator of loops that end in nested lists,
+maps and records, run under the stress runtime, found 1,280 of 1,280 agreeing
+with the interpreter, where 17 of 92 did not before. The latch that made a pop
+walk deep after an in-place write now changes nothing any of those programs
+prints, and #2647 asks for its removal.
+
+A chain of i/o lines ends the same way. The sweep had never reached one,
+because a stress build kept the ordinary quarter megabyte before a chain stops
+staging. It is a kilobyte there now.
 
 What it costs and what it saves, as CI counts it. The front end does less than
 before, for all that it has one more pass: `compile_instructions` fell to
@@ -1862,15 +1871,15 @@ before, for all that it has one more pass: `compile_instructions` fell to
 from 644,305. The corpora and the library were
 rewritten in the same change, so none of that is the pass alone.
 
-`work_runbench` fell to 1,019,380,427 from 1,032,317,407, and its allocations
-by 247,739. `work_widebench` fell to 26,964,299 from 27,952,120, the browser's
-`browser_run_instructions` to 90,157,528 from 95,940,671, and `text`, the
-fourteen binaries added up, to 5,656,612 from 5,663,966.
+`work_runbench` fell to 1,019,385,357 from 1,032,317,407, and its allocations
+by 247,739. `work_widebench` fell to 26,964,399 from 27,952,120, the browser's
+`browser_run_instructions` to 90,157,564 from 95,940,671, and `text`, the
+fourteen binaries added up, to 5,661,092 from 5,663,966.
 
-These rose. `work_deepbench` landed on 199,240,618 from 188,492,664. It builds
+These rose. `work_deepbench` landed on 199,241,865 from 188,492,664. It builds
 lists of eight a line at a time, and each now grows in one buffer from malloc
 where it was copied at every push; the copies were cheap at eight and are not
-at a thousand. `work_pendbench` landed on 151,662,080 from 144,282,800, because
+at a thousand. `work_pendbench` landed on 151,721,414 from 144,282,800, because
 clang no longer copies `render/to_string` into the lambda that calls it 800,000
 times. The function reads the same as on main and only the caller around it
 changed, so that is the inliner's choice. `interp_instructions` landed on
@@ -1880,9 +1889,9 @@ changed, so that is the inliner's choice. `interp_instructions` landed on
 that works out a function still waiting to be read adds seven lines to each
 module that calls one: `module_lines` 4,350, `module_calls` 497 and
 `module_branches` 200, and with them `emit_instructions` 5,599,678,
-`codegen_instructions_dev` 81,343,650 and `codegen_instructions_release`
-282,191,601. The decoder's own `emitted_lines` is 13,313, two more, and
-`emitted_other_defines` 2,502. `work_encodebench` is 2,372,147,244 and
+`codegen_instructions_dev` 81,339,347 and `codegen_instructions_release`
+282,209,498. The decoder's own `emitted_lines` is 13,313, two more, and
+`emitted_other_defines` 2,502. `work_encodebench` is 2,372,147,816 and
 `work_escapebench` 40,172,923, both by less than 14,000.
 
 ## 2026-12-25 — gavel: no platforms
