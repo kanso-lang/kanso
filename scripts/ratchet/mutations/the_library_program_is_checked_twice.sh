@@ -42,7 +42,7 @@ file=src/lib.rs
 # selected three rows and neither this one nor its entry twin was among them.
 grep -q 'fn compile_library_beside' src/lib.rs
 sig='fn compile_library_beside('
-call='    let merged_diags = check::check_merged_after_aliases(&program, false, root, &rewritten);'
+call='    let mut merged_diags = check::check_merged_after_aliases(&program, false, root, &rewritten);'
 sigs=$(grep -cF "$sig" "$file" || true)
 if [ "$sigs" -ne 1 ]; then
   echo "expected one compile_library_beside signature in $file, found $sigs;" >&2
