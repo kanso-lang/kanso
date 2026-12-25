@@ -295,16 +295,16 @@ GET     /unlocks/:id/edit               unlocks/edit          open</code></pre>
 <span class="k">pub</span> <span class="f">without_sign_in</span> <span class="o">=</span> [<span class="s">"index"</span> <span class="s">"create"</span> <span class="s">"show"</span>]
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">index</span> _ _ post_id:int
-  effect (<span class="f">http/text_page</span> <span class="s">"the comments on post {post_id}"</span>)
+  <span class="f">http/text_page</span> <span class="s">"the comments on post {post_id}"</span>
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">create</span> _ _ post_id:int
-  effect (<span class="f">http/text_page</span> <span class="s">"a comment made on post {post_id}"</span>)
+  <span class="f">http/text_page</span> <span class="s">"a comment made on post {post_id}"</span>
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">show</span> _ _ post_id:int id:int
-  effect (<span class="f">http/text_page</span> <span class="s">"comment {id} on post {post_id}"</span>)
+  <span class="f">http/text_page</span> <span class="s">"comment {id} on post {post_id}"</span>
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">destroy</span> _ _ post_id:int id:int
-  effect (<span class="f">http/text_page</span> <span class="s">"comment {id} gone from post {post_id}"</span>)</code></pre>
+  <span class="f">http/text_page</span> <span class="s">"comment {id} gone from post {post_id}"</span></code></pre>
 </div>
 
 <p>the server hands the action the parent's id first and its own id second. nesting goes one level deep, which is what Rails' guides advise: a comment's URL needs its post and nothing above it, so a module nested under <code>comments</code> answers under <code>/comments/:comment_id</code>.</p>
@@ -411,7 +411,7 @@ every post: /posts
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">index</span> req _
   q <span class="o">=</span> <span class="f">web/query</span> req
   shown <span class="o">=</span> <span class="s">"q={web/value q "</span>q<span class="s">"} page={web/value q "</span>page<span class="s">"}"</span>
-  effect (<span class="f">http/text_page</span> <span class="s">"{req.path}: {shown}"</span>)</code></pre>
+  <span class="f">http/text_page</span> <span class="s">"{req.path}: {shown}"</span></code></pre>
 </div>
 
 <p>senro's spec asks for that path, for <code>/search</code> with no query, and for <code>/search</code> with a forged header, and the action answers:</p>

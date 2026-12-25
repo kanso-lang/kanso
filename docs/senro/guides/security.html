@@ -132,7 +132,7 @@ html
 
 <ul>
   <li>the entry's <code>web/requiring_sign_in</code> sends a visitor who has not signed in to the sign-in page from every action a module does not list in <code>without_sign_in</code>. a new action is closed until someone opens it.</li>
-  <li>a module's <code>admits action viewer db</code> says who may reach each of its pages, and covers the data the page loads afterwards.</li>
+  <li>a module's <code>admits? action viewer db</code> says who may reach each of its pages, and covers the data the page loads afterwards.</li>
   <li>a model's policies, <code>create?</code>, <code>update?</code>, <code>destroy?</code> and <code>visible?</code>, are asked by the model on every read and write, whichever action it came from. an action cannot forget to ask, because the write it calls is the one that asks.</li>
 </ul>
 

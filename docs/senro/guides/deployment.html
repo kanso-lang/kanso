@@ -46,7 +46,9 @@ SENRO_ONLY             "migrate" stops after migrating    unset</code></pre>
 <span class="c"># default when it is unset or empty, and PGOPTIONS, which every session</span>
 <span class="c"># sends. An app that connects this way runs</span>
 <span class="c"># against whatever database its host sets, with nothing to edit.</span>
-<span class="k">pub</span> <span class="f">from_env</span> <span class="o">=</span> <span class="f">os/env</span> <span class="s">"PGHOST"</span> <span class="o">.&gt;</span> (h <span class="o">-&gt;</span> <span class="f">port_from</span> (<span class="f">or_default</span> h <span class="s">"127.0.0.1"</span>))</code></pre>
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">from_env</span> ()
+  h <span class="o">=</span> <span class="f">os/env</span> <span class="s">"PGHOST"</span>
+  port_from (or_default h <span class="s">"127.0.0.1"</span>)</code></pre>
 </div>
 
 <p><code>SENRO_URL</code> matters as soon as the app sends mail with a link in it, because the link is built from it and from nothing a request carries. <a href="mailers.html">mailers</a> covers that and <code>SENRO_MAIL</code>.</p>
@@ -61,7 +63,7 @@ SENRO_ONLY             "migrate" stops after migrating    unset</code></pre>
   <li><strong>the port.</strong> <code>app/run</code> serves on the port <code>PORT</code> names, 3000 when it is unset.</li>
   <li><strong>the session secret.</strong> <code>senro generate authentication</code> writes 32 random bytes into <code>session.kso</code> as <code>secret</code>. it signs every session and every link the app mails, so keep the file out of a public repository, and know that changing it signs every visitor out.</li>
   <li><strong>limits.</strong> a module's <code>rate_limits</code> says how often one client may call an action.</li>
-  <li><strong>who gets in.</strong> <code>without_sign_in</code> and <code>admits</code> are declarations in each module, covered in <a href="sessions.html">sessions and sign-in</a> and <a href="authorization.html">authorization</a>.</li>
+  <li><strong>who gets in.</strong> <code>without_sign_in</code> and <code>admits?</code> are declarations in each module, covered in <a href="sessions.html">sessions and sign-in</a> and <a href="authorization.html">authorization</a>.</li>
   <li><strong>the schema.</strong> the migrations are compiled into the app. there is no separate schema file to deploy.</li>
 </ul>
 
