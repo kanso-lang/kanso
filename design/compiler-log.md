@@ -1538,6 +1538,14 @@ now, and `_ =` in front of it is accepted as the bare line is. With both fixed,
 30,000 programs on the interpreter and 1,500 on the native engine print what the
 evaluator says. CI runs 1,000 and 120 of them.
 
+The nightly ratchet of 2026-12-25 found a row this work had not made. "A shared
+name read as the import" stayed green when its guard was removed, because since
+#2637 a function and an import's function of the same name no longer share a
+group. The guard still has work: an arm that only forwards to a builtin made the
+checker hold the whole group to what the builtin takes.
+`tests/golden/micro/a_wrapper_beside_another_arm_is_no_wrapper.kso` has such a
+group, and the row is named for it.
+
 The effects differential runs 29 combinations of i/o in arguments, branches,
 lambdas and loops on both engines, and none differs.
 

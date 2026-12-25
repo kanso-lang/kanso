@@ -1,6 +1,6 @@
 #!/bin/sh
-# A function that shares its name with an import's is held to what the
-# import's builtin takes.
+# A function with an arm that only forwards to a builtin is held to what the
+# builtin takes, whatever its other arms take.
 set -e
 f=src/inline.rs
 line='        if threads && alone() {'
