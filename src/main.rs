@@ -719,6 +719,9 @@ fn run_interpreted_on_stack(program: &ast::Program, args: Vec<String>) -> ExitCo
                 if self.0.sock_waits.get() > 0 {
                     eprintln!("sock_waits={}", self.0.sock_waits.get());
                 }
+                if self.0.crashes_contained.get() > 0 {
+                    eprintln!("crashes_contained={}", self.0.crashes_contained.get());
+                }
             }
         }
     }

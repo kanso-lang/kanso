@@ -1,0 +1,28 @@
+import "std/bits"
+import "std/fiber"
+
+# The work answers a record whose second field nobody has read. Reading it is
+# what crashes, so `contain` reads it before handing the record over, and the
+# crash is the work's.
+type pair
+  a
+  b
+
+pub fn opaque v
+  v
+
+fn made n
+  b = bits/shl 1 (opaque n)
+  pair n b
+
+fn told c:fiber/crashed
+  print "crashed: {c.why}"
+
+fn told p:pair
+  print "{p.a} {p.b}"
+
+fn both _
+  fiber/contain (_ -> made 3) .> told
+  fiber/contain (_ -> made 90) .> told
+
+pub play = both 0

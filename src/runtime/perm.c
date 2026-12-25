@@ -94,6 +94,7 @@ KValue k_caf_complete(KValue built, KValue seeded) {
     if (built.tag == K_THUNK && seeded.tag == K_THUNK && built.payload == seeded.payload) {
         { k_site = 0; k_site_id = 0; k_die("a lazy binding demands its own value"); }
     }
+    k_caf_depth--;
     KValue frozen = k_caf_freeze(built);
     /* A field that stored this cell mid-flight holds the SEED, and the frozen
        value is a copy of what the builder made — so storing the copy in the
@@ -205,35 +206,71 @@ static int k_library_place(const char* spelled) {
     return strncmp(file, "std/", 4) == 0 || strstr(file, ".hako/") != NULL;
 }
 
-__attribute__((noreturn, noinline)) void k_died(void) {
+/* What the last contained crash said, for the work it ended to answer. */
+static char* k_crash_said = NULL;
+
+__attribute__((noreturn, noinline, cold)) static void k_out_of_memory(const char* doing) {
+    fprintf(stderr, "%serror[runtime]:%s out of memory %s\n", k_c_err(), k_c_off(), doing);
+    exit(1);
+}
+
+__attribute__((noreturn, noinline, cold)) void k_broken(const char* how) {
+    fprintf(stderr, "%serror[runtime]:%s %s\n", k_c_err(), k_c_off(), how);
+    exit(1);
+}
+
+/* printf into storage of its own. */
+static __attribute__((cold, format(printf, 1, 0))) char* k_vspelled(const char* fmt, va_list ap) {
+    va_list again;
+    va_copy(again, ap);
+    size_t room = (size_t)vsnprintf(NULL, 0, fmt, ap) + 1;
+    char* out = malloc(room);
+    if (!out) k_out_of_memory("reporting a crash");
+    vsnprintf(out, room, fmt, again);
+    va_end(again);
+    return out;
+}
+
+static __attribute__((cold, unused, format(printf, 1, 2))) char* k_spelled(const char* fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    char* out = k_vspelled(fmt, ap);
+    va_end(ap);
+    return out;
+}
+
+__attribute__((noreturn, noinline, cold)) static void k_crash(const char* fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    char* said = k_vspelled(fmt, ap);
+    va_end(ap);
     const char* site = k_site_now();
-    if (site) {
-        fprintf(stderr, "%s  failed in %s%s\n", k_c_dim(), site, k_c_off());
-        if (k_from && k_library_place(site))
-            fprintf(stderr, "%s  called from %s%s\n", k_c_dim(), k_from, k_c_off());
+    const char* from = site && k_from && k_library_place(site) ? k_from : NULL;
+#ifndef __wasm__
+    if (k_containing && !k_ahead_pooling) {
+        free(k_crash_said);
+        k_crash_said = k_spelled("%s%s%s%s%s", said, site ? "\n  failed in " : "",
+                                 site ? site : "", from ? "\n  called from " : "",
+                                 from ? from : "");
+        free(said);
+        _longjmp(k_containing->out, 1);
     }
+#endif
+    fprintf(stderr, "%serror[runtime]:%s %s\n", k_c_err(), k_c_off(), said);
+    if (site) fprintf(stderr, "%s  failed in %s%s\n", k_c_dim(), site, k_c_off());
+    if (from) fprintf(stderr, "%s  called from %s%s\n", k_c_dim(), from, k_c_off());
     exit(1);
 }
 
 __attribute__((noreturn, noinline)) void k_die_arity(long long want, long long got) {
-    char w[24], g[24];
-    k_itoa(w, want);
-    k_itoa(g, got);
-    fprintf(stderr, "%serror[runtime]:%s this function takes %s argument(s), got %s\n",
-            k_c_err(), k_c_off(), w, g);
-    k_died();
+    k_crash("this function takes %lld argument(s), got %lld", want, got);
 }
 
 __attribute__((noreturn, noinline)) void k_die_overload(const char* name) {
-    fprintf(stderr, "%serror[runtime]:%s no overload of `%s` matches these arguments\n",
-            k_c_err(), k_c_off(), name);
-    k_died();
+    k_crash("no overload of `%s` matches these arguments", name);
 }
 
-__attribute__((noreturn, noinline)) void k_die(const char* msg) {
-    fprintf(stderr, "%serror[runtime]:%s %s\n", k_c_err(), k_c_off(), msg);
-    k_died();
-}
+__attribute__((noreturn, noinline)) void k_die(const char* msg) { k_crash("%s", msg); }
 
 /* A function value called with a count it does not take. A group names the
    arms that did not match; a builtin takes exactly one count and says both,

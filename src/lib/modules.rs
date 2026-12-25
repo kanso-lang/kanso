@@ -26,6 +26,7 @@ pub const SHIPPED_MODULES: [&str; 21] = [
     "std/net/http",
     "std/path",
     "std/pool",
+    "std/fiber",
     "std/sha256",
     "std/p256",
     "std/decimal",

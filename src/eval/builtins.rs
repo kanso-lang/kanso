@@ -286,6 +286,23 @@ impl<'a> Interp<'a> {
                 };
                 Ok(Value::Desc(Rc::new(Desc::PoolGive(p.to_i64().unwrap_or(-1), v))))
             }
+            b"contain" => {
+                let [work] = arity(args, name, span)?;
+                let work = self.force_thunk(work)?;
+                if !matches!(
+                    work,
+                    Value::FnRef(..) | Value::Closure(_) | Value::Partial(..) | Value::TableFn(_)
+                ) {
+                    return Err(RuntimeError {
+                        at: None,
+                        message: "contain takes a function, the work to do".to_string(),
+                        span,
+                    });
+                }
+                // The first link of the chain, so the call itself is inside.
+                let begun = Rc::new(Desc::Settled(Value::NoneV));
+                Ok(Value::Desc(Rc::new(Desc::Contain(Rc::new(Desc::Bind(begun, work))))))
+            }
             b"accept" => {
                 let [listener] = arity(args, name, span)?;
                 let Value::Int(listener) = &listener else {

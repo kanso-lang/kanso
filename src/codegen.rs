@@ -67,7 +67,7 @@ fn ties(program: &Program) -> bool {
     program.fns.iter().filter(|d| !d.name.starts_with("list/")).any(|d| d.body.iter().any(stmt))
 }
 
-pub(crate) const BUILTIN_CALLS: [&str; 83] = [
+pub(crate) const BUILTIN_CALLS: [&str; 84] = [
     "effect",
     "built_text",
     "net_port",
@@ -119,6 +119,7 @@ pub(crate) const BUILTIN_CALLS: [&str; 83] = [
     "pool_make",
     "pool_take",
     "pool_give",
+    "contain",
     "concat",
     "utf8",
     "char_code",
@@ -2441,9 +2442,7 @@ impl<'a> Backend<'a> {
         // order it made them when a fiber first parks. Every binary defines
         // the pool, empty when nothing was lifted, because the runtime calls it.
         // Each constant is read through `k_ahead_try`, which catches a death
-        // and empties the cells it left half-built; the table it is handed
-        // is every constant's cell beside its ready flag, since the work may
-        // have been building any of them. A constant moved from a binding ahead
+        // and empties the cells it left half-built. A constant moved from a binding ahead
         // of the park is read again outside the try when it dies, so its
         // failure is raised here, where the program as written raised it.
         let mut pool = String::new();
@@ -2461,24 +2460,13 @@ impl<'a> Backend<'a> {
             .filter(|(sym, _)| self.ahead_cells.iter().any(|(s, _)| s == sym))
             .map(|(sym, moved)| (sym, *moved))
             .collect();
-        // A program whose functions pool cells at run time hands the runtime
-        // the same table at every park, where it drains them.
+        // A program whose functions pool cells at run time has the runtime
+        // drain them at every park.
         let pools = self
             .program
             .fns
             .iter()
             .any(|d| d.body.iter().any(|s| matches!(s, Stmt::Bind { pattern: Pattern::Var(n, _), .. } if n.as_str().starts_with(crate::ahead::POOLED))));
-        let n = self.caf_cells.len();
-        if !forced.is_empty() || pools {
-            let pairs: Vec<String> =
-                self.caf_cells.iter().map(|c| format!("ptr @{c}, ptr @{c}_ready")).collect();
-            let _ = writeln!(
-                shims,
-                "@k_ahead_cells = internal constant [{} x ptr] [{}]",
-                2 * n,
-                pairs.join(", ")
-            );
-        }
         if !forced.is_empty() {
             let _ = writeln!(
                 pool,
@@ -2493,7 +2481,7 @@ impl<'a> Backend<'a> {
                 let died = if *moved { format!("again{i}") } else { "done".to_string() };
                 let _ = writeln!(
                     pool,
-                    "  %go{i} = call i32 @k_ahead_try(ptr @k_ahead_force_{i}, ptr @k_ahead_cells, i64 {n})\n  \
+                    "  %go{i} = call i32 @k_ahead_try(ptr @k_ahead_force_{i})\n  \
                      %on{i} = icmp ne i32 %go{i}, 0\n  \
                      br i1 %on{i}, label %next{i}, label %{died}"
                 );
@@ -2505,12 +2493,12 @@ impl<'a> Backend<'a> {
                 }
                 let _ = writeln!(pool, "next{i}:");
             }
-            let _ = writeln!(shims, "declare i32 @k_ahead_try(ptr, ptr, i64)");
+            let _ = writeln!(shims, "declare i32 @k_ahead_try(ptr)");
             let _ = writeln!(pool, "  br label %done\ndone:");
         }
         if pools {
-            let _ = writeln!(shims, "declare void @k_ahead_drain(ptr, i64)");
-            let _ = writeln!(pool, "  call void @k_ahead_drain(ptr @k_ahead_cells, i64 {n})");
+            let _ = writeln!(shims, "declare void @k_ahead_drain()");
+            let _ = writeln!(pool, "  call void @k_ahead_drain()");
         }
         self.room(shims.len() + pool.len() + 128);
         self.body.push_str(&shims);
@@ -2645,7 +2633,7 @@ impl<'a> Backend<'a> {
     }
 
     /// Records this site as the place a runtime death names,
-    /// stored where `k_died` reads it
+    /// stored where `k_crash` reads it
     /// (ruled on #1975). One store, before a call that can stop the program.
     fn stamp_site(&mut self, f: &mut FnEmit, span: Span) {
         let site = self.origin_arg(f, span);

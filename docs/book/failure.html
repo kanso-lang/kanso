@@ -420,7 +420,45 @@ sizes <span class="o">=</span> [<span class="n">21</span> <span class="s">"many"
   </div>
 </div>
 
-<p>the arm for <code>none</code> was needed, because a read can always miss. nothing warned that the second element was text. this is a mistake in the program, so the program stops where the mistake is, prints the function and the line, and ends with status 1. no arm can catch it. running out of memory ends a program the same way, and so does calling so deep that the stack is used up.</p>
+<p>the arm for <code>none</code> was needed, because a read can always miss. nothing warned that the second element was text. this is a mistake in the program, so the program stops where the mistake is, prints the function and the line, and ends with status 1. running out of memory ends a program the same way, and so does calling so deep that the stack is used up.</p>
+
+<h2>keeping a crash to one piece of work</h2>
+
+<p>stopping is right for a command. a web server has other visitors, and a mistake that one page runs into should cost that page. <code>fiber/contain</code> from <code>std/fiber</code> takes the work as a function, runs it, and answers what the work answered. if the work crashes, the answer is a <code>fiber/crashed</code>, whose <code>why</code> holds the message and the line:</p>
+
+<div class="code-panel">
+  <div class="code-panel-title">contained.kso</div>
+  <pre><code><span class="k">import</span> <span class="s">"std/fiber"</span>
+
+<span class="k">fn</span> <span class="f">doubled</span> none
+  <span class="n">0</span>
+
+<span class="k">fn</span> <span class="f">doubled</span> n
+  n <span class="o">*</span> <span class="n">2</span>
+
+<span class="k">fn</span> <span class="f">told</span> c:fiber/crashed
+  <span class="f">print</span> <span class="s">"sorry: <span class="i">{c.why}</span>"</span>
+
+<span class="k">fn</span> <span class="f">told</span> n
+  <span class="f">print</span> <span class="s">"<span class="i">{n}</span>"</span>
+
+<span class="k">fn</span> <span class="f">page</span> size
+  <span class="f">fiber/contain</span> (_ <span class="o">-&gt;</span> <span class="f">effect</span> (<span class="f">doubled</span> size)) <span class="o">.&gt;</span> <span class="f">told</span>
+
+sizes <span class="o">=</span> [<span class="n">21</span> <span class="s">"many"</span> <span class="n">4</span>]
+<span class="f">page</span> sizes[<span class="n">1</span>] <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">page</span> sizes[<span class="n">2</span>]) <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">page</span> sizes[<span class="n">3</span>])</code></pre>
+  <div class="code-output">
+    <div class="code-panel-title">kanso play contained.kso</div>
+    <pre><code>42
+sorry: `*` is not defined for these values
+  failed in doubled at contained.kso:7
+8</code></pre>
+  </div>
+</div>
+
+<p>the second page crashed and the third still ran. the compiler asks for the <code>fiber/crashed</code> arm as it asks for any other, so leaving it out is an error before the program runs. everything the work starts is inside with it: if it runs several statements at once and one crashes, the others stop too. what the work had already printed or written stays done.</p>
+
+<p>put it where the program takes on a job for somebody, such as one request, and nowhere smaller. for a thing you expect to go wrong, name a type and answer it. running out of memory or stack still ends the program, and a program built for the browser cannot use <code>fiber/contain</code>.</p>
 
 <h2>what the compiler cannot order</h2>
 
@@ -473,7 +511,7 @@ sizes <span class="o">=</span> [<span class="n">21</span> <span class="s">"many"
 </div>
 </div>
 
-<p>a function that can go wrong answers <code>none</code>, or a value of a type you named for it, and the caller takes it with an arm. where an arm is missing the compiler says which function needs one. a failure goes from function to function as any value does, until one of them does something about it or <code>os/exit</code> ends the program. a mistake the compiler could not see stops the program at the line it happened on. chapter 05 turns to the world outside the program, where reading a file is a value too.</p>
+<p>a function that can go wrong answers <code>none</code>, or a value of a type you named for it, and the caller takes it with an arm. where an arm is missing the compiler says which function needs one. a failure goes from function to function as any value does, until one of them does something about it or <code>os/exit</code> ends the program. a mistake the compiler could not see stops the program at the line it happened on, or the work around it if that is contained. chapter 05 turns to the world outside the program, where reading a file is a value too.</p>
 
 <h2>exercises</h2>
 

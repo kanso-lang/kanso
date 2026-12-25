@@ -3,9 +3,9 @@
 # answer contains. tests/wasm_engine.rs reads this, holds each listed program to
 # its refusal, and fails on one the page has started to run.
 #
-# A page has no files, processes, sockets or standard input. A program built for
-# one that reaches a function needing any of them is refused where it is
-# compiled, by src/target.rs.
+# A page has no files, processes, sockets or standard input, and nothing in one
+# outlives a crash. A program built for one that reaches a function needing any
+# of them is refused where it is compiled, by src/target.rs.
 
 tests/golden/micro/a_command_that_answers_127.kso	`os/run` needs processes
 tests/golden/micro/a_step_that_hands_a_none_on_leaves_what_it_checked.kso	`os/run` needs processes
@@ -43,6 +43,7 @@ tests/golden/micro/a_listener_queues_a_hundred_callers.kso	`net/dial` needs sock
 tests/golden/micro/a_program_holds_more_sockets_than_its_first_table.kso	`net/dial` needs sockets
 tests/golden/micro/a_reader_is_told_when_its_socket_closes.kso	`net/read` needs sockets
 tests/golden/micro/a_serving_of_its_own_beside_std_http.kso	`net/accept` needs sockets
+tests/golden/micro/a_server_outlives_a_request_that_crashes.kso	`net/read` needs sockets
 tests/golden/micro/a_write_to_a_peer_that_left_is_told_so.kso	`net/port` needs sockets
 tests/golden/micro/a_writer_waits_for_its_reader.kso	`net/read` needs sockets
 tests/golden/runtime/accept_takes_a_listener.kso	`net/accept` needs sockets
@@ -58,3 +59,9 @@ tests/golden/runtime/port_takes_a_listener.kso	`net/port` needs sockets
 
 tests/golden/micro/read_line_at_the_end_of_input_yields_done.kso	`io/read_line` needs standard input
 tests/golden/micro/stdin_reads_what_it_is_given.kso	`io/stdin` needs standard input
+
+tests/golden/micro/a_crash_ends_only_the_work_it_is_in.kso	`fiber/contain` needs a way to outlive a crash
+tests/golden/micro/a_crash_goes_to_the_nearest_work_around_it.kso	`fiber/contain` needs a way to outlive a crash
+tests/golden/micro/a_crash_in_a_fiber_the_work_started_ends_the_work.kso	`fiber/contain` needs a way to outlive a crash
+tests/golden/micro/contained_work_answers_finished.kso	`fiber/contain` needs a way to outlive a crash
+tests/golden/runtime/contain_takes_a_function.kso	`fiber/contain` needs a way to outlive a crash

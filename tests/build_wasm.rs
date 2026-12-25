@@ -128,6 +128,26 @@ fn a_page_that_reads_a_file_is_refused_with_the_way_there() {
     );
 }
 
+/// Wasm has no way back out of a crash, so a page has nothing for
+/// `fiber/contain` to do and is told so where it is compiled (#2581).
+#[test]
+fn a_page_that_contains_a_crash_is_refused() {
+    let said = built_beside_the_store(
+        "page-contains",
+        "import \"std/fiber\"\n\nfiber/contain (_ -> print \"a\") .> print\n",
+    );
+    assert_eq!(
+        said,
+        (
+            Some(2),
+            "error[target]: `fiber/contain` needs a way to outlive a crash, which a browser does \
+             not have\n  --> page.kso:3:1\n   3 | fiber/contain (_ -> print \"a\") .> print\n       \
+             ^\n"
+                .to_string()
+        )
+    );
+}
+
 /// What a module declares and the page never calls is no matter to the page.
 #[test]
 fn a_page_may_import_a_module_whose_file_reading_it_never_calls() {

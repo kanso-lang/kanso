@@ -1,9 +1,9 @@
 //! What a build target's host can do, and the refusal of a program that asks
 //! it for more (#2573).
 //!
-//! A page has no files, processes, sockets or standard input. A program built
-//! for one that reaches a function needing any of them is refused where it is
-//! compiled, with the calls that lead there. What a module merely declares is
+//! A page has no files, processes, sockets or standard input, and a crash in
+//! one ends the program whatever is around it. A program built for a page that
+//! reaches a function needing any of them is refused where it is compiled, with the calls that lead there. What a module merely declares is
 //! no matter: a file the server and the page share may read a file in a
 //! function the page never calls.
 //!
@@ -17,8 +17,9 @@ use crate::diag::{Diagnostic, Span};
 
 /// Each builtin a page's host cannot serve, and what it would need. The runtime
 /// built for wasm32 has no code for any of them.
-const NOT_IN_A_PAGE: [(&str, &str); 23] = [
+const NOT_IN_A_PAGE: [(&str, &str); 24] = [
     ("builtin_accept", "sockets"),
+    ("builtin_contain", "a way to outlive a crash"),
     ("builtin_dial", "sockets"),
     ("builtin_exists", "files"),
     ("builtin_is_dir", "files"),
@@ -67,8 +68,9 @@ pub fn build_for(target: Target) {
 /// What the program reaches that its target cannot do. Nothing is asked of a
 /// native build, or of a program that never loaded a module that could ask.
 pub fn check(program: &Program) -> Vec<Diagnostic> {
-    let asks =
-        |d: &FnDecl| ["std/io/", "std/net/", "std/os/"].iter().any(|m| d.file.starts_with(m));
+    let asks = |d: &FnDecl| {
+        ["std/fiber/", "std/io/", "std/net/", "std/os/"].iter().any(|m| d.file.starts_with(m))
+    };
     if TARGET.with(|t| t.get()) == Target::Native || !program.fns.iter().any(asks) {
         return Vec::new();
     }

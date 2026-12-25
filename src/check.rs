@@ -31,7 +31,7 @@ use num_traits::Zero;
 /// cost the tab's compiler and the interpreter more than the scan it
 /// replaced. `AMBIENT` and `BUILTIN_ARITY` come off it sorted, as they were
 /// written.
-pub const BUILTIN_TABLE: [(&str, Option<usize>, u8); 94] = [
+pub const BUILTIN_TABLE: [(&str, Option<usize>, u8); 95] = [
     ("built_text", Some(1), BUILTIN),
     ("append", Some(2), BUILTIN),
     ("args", Some(0), BUILTIN),
@@ -117,6 +117,7 @@ pub const BUILTIN_TABLE: [(&str, Option<usize>, u8); 94] = [
     ("pool_make", Some(1), BUILTIN),
     ("pool_take", Some(1), BUILTIN),
     ("pool_give", Some(2), BUILTIN),
+    ("contain", Some(1), BUILTIN),
     ("tie", Some(3), BUILTIN),
     ("tie_ref", Some(3), BUILTIN),
     ("net_peer", Some(1), BUILTIN),
@@ -203,14 +204,14 @@ const fn counts<const N: usize>() -> [(&'static str, usize); N] {
     out
 }
 
-pub const BUILTINS: [&str; 88] = names(BUILTIN);
+pub const BUILTINS: [&str; 89] = names(BUILTIN);
 
 /// The bare-name subset: what resolves without an import. Everything else
 /// in BUILTINS is internal, reached only through std wrapper modules.
 pub const AMBIENT: [&str; 12] = sorted_names(BARE);
 
 /// What each builtin takes, read off the table and sorted by name.
-pub const BUILTIN_ARITY: [(&str, usize); 93] = counts();
+pub const BUILTIN_ARITY: [(&str, usize); 94] = counts();
 
 /// What a builtin takes, under either spelling. A std wrapper module reaches
 /// a native through the `builtin_` prefix, and that call is a call.

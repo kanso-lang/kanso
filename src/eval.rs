@@ -280,6 +280,9 @@ pub enum Desc {
     PoolMake(i64),
     PoolTake(i64),
     PoolGive(i64, Value),
+    /// Work a crash ends without ending the program (#2581), and what is left
+    /// of it once it has begun.
+    Contain(Rc<Desc>),
     Nil,
     /// A box whose outcome is already known: the value that `effect v` was
     /// handed. The box is only ever explicit (ruled
@@ -412,6 +415,10 @@ impl RuntimeError {
         }
     }
 }
+
+/// What a recursion deeper than the stack is reported as.
+const OUT_OF_STACK: &str =
+    "the program ran out of stack: recursion went deeper than the stack holds";
 
 type Bindings = Vec<(Name, Value)>;
 
@@ -698,6 +705,9 @@ pub struct Interp<'a> {
     /// waiting for (#2405). The native runtime counts the same waits, and
     /// both report the count when it is not nought.
     pub sock_waits: Cell<u64>,
+    /// How many crashes contained work ended with (#2581), reported beside
+    /// the native runtime's count of the same.
+    pub crashes_contained: Cell<u64>,
     /// How many times a call through a reference was answered by its name:
     /// once for each numbered name the run calls, and once a call for a
     /// reference with no number. Counted where the table is filled, so a
@@ -869,6 +879,7 @@ impl<'a> Interp<'a> {
             exited: Cell::new(None),
             sock_waiting: Cell::new(false),
             sock_waits: Cell::new(0),
+            crashes_contained: Cell::new(0),
             callee_lookups: Cell::new(0),
             frames_made: Cell::new(0),
             text_cursor: RefCell::new(None),
@@ -2275,7 +2286,11 @@ impl<'a> Interp<'a> {
         }
         let cell = Rc::new(RefCell::new(ThunkState::Blackhole));
         self.knots.borrow_mut().insert(name.to_string(), Rc::clone(&cell));
-        let value = self.eval_body_of(constant, None)?;
+        // A crash may be contained, and the constant is built again by
+        // whatever reads it next.
+        let value = self
+            .eval_body_of(constant, None)
+            .inspect_err(|_| drop(self.knots.borrow_mut().remove(name)))?;
         // A body that answers this very cell has computed nothing: completing
         // it would tie the knot to itself and every later demand would chase
         // the loop instead of finding a value. The blackhole is the answer,
@@ -2363,9 +2378,19 @@ impl<'a> Interp<'a> {
                 }
                 ThunkState::Pending { expr, env, frame } => {
                     self.thunk_stats.evals.set(self.thunk_stats.evals.get() + 1);
-                    let v = self.eval(&expr, &env, &frame).map_err(|e| placed(e, &frame))?;
-                    *cell.borrow_mut() = ThunkState::Forced(v.clone());
-                    value = v;
+                    match self.eval(&expr, &env, &frame) {
+                        Ok(v) => {
+                            *cell.borrow_mut() = ThunkState::Forced(v.clone());
+                            value = v;
+                        }
+                        // The crash may be contained, and whatever reads the
+                        // binding next crashes as this did.
+                        Err(e) => {
+                            let e = placed(e, &frame);
+                            *cell.borrow_mut() = ThunkState::Pending { expr, env, frame };
+                            return Err(e);
+                        }
+                    }
                 }
                 ThunkState::Blackhole => {
                     return Err(RuntimeError {
