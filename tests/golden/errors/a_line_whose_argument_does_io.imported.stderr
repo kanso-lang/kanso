@@ -1,0 +1,8 @@
+error[type]: `add` hands this to `+`, which takes numbers, and this is a string (module a_line_whose_argument_does_io)
+  --> a_line_whose_argument_does_io.kso:9:15
+   9 |   add (say 1) "x"
+                     ^
+error[type]: `add` hands this to `+`, which takes numbers, and this is a string (module a_line_whose_argument_does_io)
+  --> a_line_whose_argument_does_io.kso:10:19
+  10 |   _ = add (say 2) "y"
+                         ^
