@@ -1687,6 +1687,16 @@ was written, on both engines.
 record, because `int` was counted as one of the importer's types. And
 `doc "a" + "b"` was refused where an arm takes a string on its right.
 
+Asking for the arm costs the compiler a walk over the calls of a program:
+`compile_instructions` is 25,320,747, `library_instructions` 70,987,505,
+`entry_instructions` 134,500,799 and `emit_instructions` 5,467,902. In the tab
+`browser_compile_instructions` is 416,440,804 and `browser_compile_peak_bytes`
+895,904. The arm json's `string_end` gained moves the programs that hold the
+decoder: `emitted_branches` is 1,161 and `emitted_other_branches` 16,222, with
+two calls fewer in each program, and `work_oneshot` is 8,732,522,
+`work_livebench` 921,438,687 and `work_runbench` 1,032,251,477. Every such
+binary's `text` falls by 128 bytes.
+
 Two ratchet rows hold the refusal in place: one lets every such value through,
 and one asks for an arm for values the checker cannot name.
 
