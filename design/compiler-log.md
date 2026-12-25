@@ -1465,6 +1465,19 @@ copying interpreter prints. With the old walk 16 of its 480 functions are
 wrong. With the new one 32,000 functions agree, and so do 34,093 programs from a
 second generator whose answers were worked out in another language.
 
+No allocation counter moved. A call that enters a loop growing its own list or
+map has one more call before it, to `k_home`, and every binary carries that
+function. The rows that rose:
+
+- `work_runbench` 1,032,317,407, `work_runbench_dev` 2,942,300,948,
+  `work_oneshot` 8,732,354, `work_basket` 17,521,621, `work_escapebench`
+  40,160,460, `work_digestbench` 2,596,627, `work_jsonbench` 547,291,001
+- `emitted_other_calls` 21,014, `emitted_other_lines` 166,380, `text`
+  5,663,966
+- `emit_instructions` 5,575,720, `codegen_instructions_dev` 80,843,211
+- `browser_compile_instructions` 427,618,922, `browser_compile_peak_bytes`
+  896,291, `browser_run_instructions` 95,940,671
+
 ## 2026-12-25 — gavel: a line that does i/o runs where it stands
 
 Clay asked whether the language needs `.>` and the box if it is not built on
