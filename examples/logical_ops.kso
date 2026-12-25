@@ -9,5 +9,5 @@ fn brewable? temp
   60 < temp and temp < 85
 
 print "{brewable? 72} {brewable? 95}"
-  .> (_ -> print "{2 < 1 or 1 < 2}")
-  .> (_ -> print "{2 < 1 and endless 0}")
+print "{2 < 1 or 1 < 2}"
+print "{2 < 1 and endless 0}"

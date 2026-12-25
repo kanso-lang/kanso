@@ -1,7 +1,9 @@
 import "std/time"
 
 rolls =
-  time/sleep 30 .> (_ -> print "slow")
+  time/sleep 30
+  print "slow"
   print "fast"
 
-rolls .> (_ -> print "done")
+rolls
+print "done"

@@ -4,4 +4,6 @@
 # entry.
 test_a_binding_is_read = front == "post 1"
 
-test_an_effect_is_performed_when_asked = told .> (_ -> effect true)
+test_an_effect_is_performed_when_asked =
+  told
+  true

@@ -18,4 +18,5 @@ pub play =
   pair = list/tie ["a" "b"] (id ref -> node id [(ref (other id))])
   graph = [pair["a"] pair["b"]]
   ring = list/tie ["seed"] (id ref -> node id [(ref id)])
-  print "{graph}" .> (_ -> print "{ring["seed"]}")
+  print "{graph}"
+  print "{ring["seed"]}"

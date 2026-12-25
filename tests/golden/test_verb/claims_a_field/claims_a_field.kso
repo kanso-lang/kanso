@@ -11,7 +11,7 @@ fn go (req none)
   io/write "usage: claims_a_field FILE\n"
 
 fn go r
-  os/read_bytes r.path .> sized
+  sized (os/read_bytes r.path)
 
 fn sized missing:os/failure
   io/write "{missing}\n"

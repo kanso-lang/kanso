@@ -79,7 +79,9 @@ pub fn both nested x y
   cs = changes (script [1 2 3 4 5 6 7] [1 8 3 4 5 6 9 10])
   out = list/fold cs [] (&normal_change a b)
   body = text/join out "\n"
-  effect nested .> (_ -> io/write body) .> (_ -> effect 1)
+  nested
+  io/write body
+  1
 
 fn changes steps
   close (list/fold steps (walk [] 1 1 none) advance)

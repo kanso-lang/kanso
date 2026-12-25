@@ -6,4 +6,5 @@ fn prepare tea
   print "steeping the {tea}"
   print "warming the cups"
 
-prepare "sencha" .> (_ -> print "serving")
+prepare "sencha"
+print "serving"

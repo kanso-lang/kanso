@@ -41,6 +41,14 @@ fn ended (builtin_refused why)
 fn ended answer
   answer
 
+# Runs `work` on a fiber of its own while `rest` goes on, and answers `()` when
+# both have finished. Each is a function of `()`. Nothing is kept while it
+# waits, so a server whose loop hands each request to `work` and goes round
+# again in `rest` holds what one request holds, however long it runs:
+# `fiber/beside (() -> answered conn) (() -> serving listener)`.
+pub fn beside work rest
+  builtin_beside work rest
+
 # Runs each of `works` on a fiber of its own, at the same time, and answers
 # what each one answered, in the order they were handed over, once every one
 # has finished. Each is a function of `()`:
@@ -52,4 +60,4 @@ pub fn together works
   list/each seats (s -> pool/take s.answer)
 
 fn beside_the_rest rest s
-  (() -> builtin_beside (() -> pool/give s.answer (s.work ())) rest)
+  (() -> beside (() -> pool/give s.answer (s.work ())) rest)

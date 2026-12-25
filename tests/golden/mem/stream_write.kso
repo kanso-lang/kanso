@@ -14,7 +14,8 @@ fn stream 0
   print "done"
 
 fn stream n
-  io/write (chunk n) .> (_ -> stream (n - 1))
+  io/write (chunk n)
+  stream (n - 1)
 
 fn whole none
   ""

@@ -1,1 +1,3 @@
-print "one" .> (_ -> print "two") .> (_ -> print "three")
+print "one"
+print "two"
+print "three"

@@ -35,7 +35,7 @@ fn served 0
   print "served them all"
 
 fn served n
-  fiber/together [(() -> handled n) (() -> waited n)]
+  fiber/beside (() -> handled n) (() -> waited n)
 
 fn waited n
   time/sleep 0

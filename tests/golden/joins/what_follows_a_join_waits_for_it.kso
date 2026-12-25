@@ -1,11 +1,14 @@
 import "std/time"
 
 fn group _
-  time/sleep 50 .> (_ -> print "slow member")
+  time/sleep 50
+  print "slow member"
   print "quick member"
 
 fn outer _
-  group 0 .> (_ -> print "after the group")
-  time/sleep 20 .> (_ -> print "sibling")
+  group 0
+  print "after the group"
+  time/sleep 20
+  print "sibling"
 
 outer 0

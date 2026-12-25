@@ -19,7 +19,7 @@ fn work n
   rows = list/to_list (list/map (upto 50 []) (i -> "row {i} of {n}"))
   told = summed 50 n
   twice = summed 50 told
-  effect "{length rows} {picked (opaque 64) told twice}"
+  "{length rows} {picked (opaque 64) told twice}"
 
 fn summed 0 acc
   acc
@@ -43,6 +43,6 @@ fn turns 0
   print "done"
 
 fn turns n
-  fiber/contain (_ -> work n) .> (&counted n)
+  counted n (fiber/contain (() -> work n))
 
 pub play = turns (opaque 400)

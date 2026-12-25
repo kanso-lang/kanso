@@ -21,16 +21,20 @@ fn notify logger (withdraw n) balance
   print "[logger] -{n} yen out -> the till holds {balance}"
 
 fn step _ _ _ _ out none
-  out .> (_ -> print "the till closes")
+  out
+  print "the till closes"
 
 fn step store actions i sub out action
   advance (update store action) actions i sub out action
 
 fn advance (refusal reason) _ _ _ out _
-  out .> (_ -> print "the till refuses: {reason}")
+  out
+  print "the till refuses: {reason}"
 
 fn advance next actions i sub out action
-  paced = out .> (_ -> notify sub action next) .> (_ -> time/sleep 350)
+  out
+  notify sub action next
+  paced = time/sleep 350
   drive next actions (i + 1) sub paced
 
 fn update balance (deposit n)

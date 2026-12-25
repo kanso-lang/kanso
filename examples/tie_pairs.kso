@@ -27,4 +27,5 @@ graph = pair_of "a" "b"
 
 ring = ring_of "seed"
 
-print "{graph}" .> (_ -> print "{ring}")
+print "{graph}"
+print "{ring}"

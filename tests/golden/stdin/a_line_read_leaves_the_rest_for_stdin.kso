@@ -3,6 +3,7 @@
 import "std/io"
 
 fn rest header
-  io/stdin .> (body -> print "header [{header}] body [{body}]")
+  body = io/stdin ()
+  print "header [{header}] body [{body}]"
 
-pub play = io/read_line .> rest
+pub play = rest (io/read_line ())

@@ -25,7 +25,9 @@ test_a_stack = describe "a stack" [
 
 # Says so on the way in and on the way out of every example.
 fn opened v rest
-  io/write "    (opened)\n" .> (_ -> rest v) .> closed
+  io/write "    (opened)\n"
+  closed (rest v)
 
 fn closed got
-  io/write "    (closed)\n" .> (_ -> effect got)
+  io/write "    (closed)\n"
+  got

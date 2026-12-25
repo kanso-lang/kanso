@@ -7,18 +7,19 @@ import "std/time"
 # overlaps them and `.>` is the only sync you write -- no channels, the
 # data flow is the channel. `brew` blocks on a slow steep while `rolls`
 # chains the dice beside it, so every roll lands *during* the steep.
-brew = print "brew: steeping"
-  .> (_ -> time/sleep 60)
-  .> (_ -> print "brew: poured")
+print "brew: steeping"
+time/sleep 60
+brew = print "brew: poured"
 
 fn roll i
-  math/random 6 .> (n -> print "roll {i}: a {n + 1}")
+  n = math/random 6
+  print "roll {i}: a {n + 1}"
 
-rolls = roll 1
-  .> (_ -> roll 2)
-  .> (_ -> roll 3)
-  .> (_ -> roll 4)
-  .> (_ -> roll 5)
+roll 1
+roll 2
+roll 3
+roll 4
+rolls = roll 5
 
 brew
 rolls

@@ -6,6 +6,8 @@ import "std/os"
 fn said line
   print "read {line}"
 
-pub play = next .> said .> (_ -> next .> said)
+pub play =
+  said next
+  said next
 
-next = io/read_line .> os/or_exit
+next = os/or_exit (io/read_line ())

@@ -5,7 +5,8 @@ import "std/text"
 # a description. `shouted` reads an environment variable and answers it in
 # capitals, or a word of its own when the variable is unset.
 pub fn shouted name
-  os/env name .> (v -> effect (loud v))
+  v = os/env name
+  loud v
 
 fn loud none
   "NOTHING"

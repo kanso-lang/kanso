@@ -7,6 +7,7 @@ import "./g"
 # import matches, so this file was refused for borrowing an import it wrote
 # and the import itself read as unused. Both in one program.
 fn opened e:<g/cell>effect
-  e .> (c -> print "cell {c.n}")
+  c = e
+  print "cell {c.n}"
 
-pub play = opened (effect (g/made 7))
+pub play = opened ((g/made 7))

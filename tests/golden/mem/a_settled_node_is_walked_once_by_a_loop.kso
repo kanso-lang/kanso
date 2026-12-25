@@ -39,7 +39,8 @@ fn built 0 acc
   acc
 
 fn built n acc
-  io/write "" .> (_ -> gathered n acc)
+  io/write ""
+  gathered n acc
 
 fn gathered n acc
   built (n - 1) (push acc (made n))
@@ -60,6 +61,10 @@ fn told n
   print "{n} {rounds 3 0}"
 
 fn after x
-  built 30 [] .> (cards -> length cards) .> (n -> told (n + x))
+  cards = built 30 []
+  n = length cards
+  told (n + x)
 
-pub play = io/write "" .> (_ -> after 1)
+pub play =
+  io/write ""
+  after 1

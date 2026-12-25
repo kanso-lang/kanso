@@ -6,16 +6,16 @@
 import "std/os"
 import "std/text"
 
-needed "reading_needed.kso" .> fed
+fed (needed "reading_needed.kso")
 
 fn needed path
-  os/read_file path .> held
+  held (os/read_file path)
 
 fn held _:os/failure
   os/exit 1
 
 fn held text
-  effect text
+  text
 
 fn fed cs
   print "tallied {tally cs 200 0}"

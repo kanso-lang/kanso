@@ -41,11 +41,14 @@ pub suite = describe "a greeting" [
 # Says so on the way in and on the way out of every example, and hands on
 # the door it opened.
 fn opened _ rest
-  io/write "    (opened)\n" .> (_ -> rest "front") .> closed
+  io/write "    (opened)\n"
+  closed (rest "front")
 
 fn closed got
-  io/write "    (closed)\n" .> (_ -> effect got)
+  io/write "    (closed)\n"
+  got
 
 # An effect whose value is the user: it says whom it made.
 fn made name door
-  io/write "    (made {name})\n" .> (_ -> effect (person name door))
+  io/write "    (made {name})\n"
+  person name door
