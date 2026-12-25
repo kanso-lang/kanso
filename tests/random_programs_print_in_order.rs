@@ -43,6 +43,8 @@ enum Num {
     /// A name that holds a function.
     Held(String, Box<Num>),
     Loop(i64, Box<Fun>),
+    /// Two functions that call each other, printing in one of them.
+    Down(i64, Box<Fun>),
     Look(char, Box<Fun>, Box<Num>),
     Digits(Box<Num>, Box<Num>),
     Picked(Box<Num>, Box<Fun>, Box<Num>),
@@ -63,6 +65,10 @@ enum Fun {
     Lambda(String, Rc<Num>),
     Pick(Rc<Num>, Rc<Fun>),
     Twice(Rc<Fun>),
+    /// A constant that holds a function.
+    Const(usize),
+    /// What one of the program's functions that answers a function answers.
+    Made(usize, Rc<Num>, Rc<Fun>),
 }
 
 enum Line {
@@ -79,7 +85,7 @@ enum Line {
 
 /// The functions around the ones a program is made of, and what each one of
 /// them needs from the top of the file.
-const AROUND: [(&str, &str, &str); 14] = [
+const AROUND: [(&str, &str, &str); 15] = [
     ("say", "", "fn say n\n  print \"say {n}\"\n  n * 2\n"),
     ("quiet", "", "fn quiet n\n  n + 1\n"),
     ("held", "type held\n  run\n", ""),
@@ -87,6 +93,12 @@ const AROUND: [(&str, &str, &str); 14] = [
     ("table", "", "table = { \"a\":say \"b\":quiet }\n"),
     ("look", "", "fn look none f n\n  f n\n\nfn look f _ n\n  f n\n"),
     ("loop", "", "fn loop 0 _\n  7\n\nfn loop n f\n  _ = f n\n  loop (n - 1) f\n"),
+    (
+        "down",
+        "",
+        "fn down 0 f\n  f 0\n\nfn down n f\n  print \"down {n}\"\n  up n f\n\nfn up n f\n  _ = f n\n  \
+         down (n - 1) f\n",
+    ),
     ("digits", "", "fn digits t\n  length t\n"),
     (
         "pick",
@@ -115,6 +127,10 @@ struct Writer {
     rng: Rng,
     names: usize,
     tags: usize,
+    /// How many constants there are to name.
+    constants: usize,
+    /// Whether the body being written answers a number, as a `return` does.
+    counts: bool,
 }
 
 impl Writer {
@@ -159,7 +175,7 @@ impl Writer {
                 Box::new(self.fun(env, deep - 1, reach))
             };
         }
-        match self.rng.below(18) {
+        match self.rng.below(19) {
             0 | 1 => self.still(env),
             2 | 3 => Num::Add(num!(), num!()),
             4..=6 if reach > 0 => Num::Run(self.rng.below(reach), num!(), fun!()),
@@ -175,16 +191,18 @@ impl Writer {
             14 => Num::Later(num!()),
             15 => Num::Both(num!(), num!()),
             16 => Num::Kept(num!()),
+            18 => Num::Down(self.rng.below(4) as i64, fun!()),
             17 => Num::If(num!(), self.rng.digit(), num!(), num!()),
             _ => Num::Say(num!()),
         }
     }
 
     fn fun(&mut self, env: &Names, deep: usize, reach: usize) -> Fun {
-        let at = self.rng.below(7);
+        let at = self.rng.below(10);
         match at {
             0 => return Fun::Quiet,
             1 => return self.named(env, true).map_or(Fun::Say, Fun::Var),
+            7 if self.constants > 0 => return Fun::Const(self.rng.below(self.constants)),
             _ if at == 2 || deep == 0 => return Fun::Say,
             _ => {}
         }
@@ -192,6 +210,11 @@ impl Writer {
             3 if reach > 0 => {
                 Fun::Part(self.rng.below(reach), Rc::new(self.fun(env, deep - 1, reach)))
             }
+            8 | 9 if reach > 0 => Fun::Made(
+                self.rng.below(reach),
+                Rc::new(self.num(env, deep - 1, reach)),
+                Rc::new(self.fun(env, deep - 1, reach)),
+            ),
             4 => Fun::Pick(Rc::new(self.still(env)), Rc::new(self.fun(env, deep - 1, reach))),
             5 => Fun::Twice(Rc::new(self.fun(env, deep - 1, reach))),
             _ => self.lambda(env, deep, reach),
@@ -267,7 +290,7 @@ impl Writer {
                     body.extend(self.under(&with(env, &name, false), deep, reach));
                     Line::EachLines(self.numbers(), name, body)
                 }
-                11 | 12 if deep == 2 => {
+                11 | 12 if deep == 2 && self.counts => {
                     let early = self.num(env, 1, reach);
                     Line::Return(early, self.still(env), self.rng.digit())
                 }
@@ -317,7 +340,12 @@ impl Num {
     /// Whether some call written here prints, whatever functions it is handed.
     fn speaks(&self) -> bool {
         match self {
-            Num::Say(_) | Num::Found(..) | Num::Later(_) | Num::Kept(_) | Num::Picked(..) => true,
+            Num::Say(_)
+            | Num::Found(..)
+            | Num::Later(_)
+            | Num::Kept(_)
+            | Num::Picked(..)
+            | Num::Down(..) => true,
             Num::Lit(_) | Num::Var(_) | Num::Loop(..) | Num::Both(..) => false,
             Num::Add(a, b) | Num::Digits(a, b) => a.speaks() || b.speaks(),
             Num::Run(_, n, _) | Num::Held(_, n) | Num::Look(_, _, n) => n.speaks(),
@@ -340,6 +368,7 @@ impl Num {
             Num::Say(n) => format!("say {}", n.atom()),
             Num::Run(f, n, g) => format!("f{f} {} {}", n.atom(), g.atom()),
             Num::Held(name, n) => format!("{name} {}", n.atom()),
+            Num::Down(n, f) => format!("down {n} {}", f.atom()),
             Num::Loop(n, f) => format!("loop {n} {}", f.atom()),
             Num::Look(key, f, n) => format!("look table[\"{key}\"] {} {}", f.atom(), n.atom()),
             Num::Digits(a, b) => format!("digits \"{{{}}}{{{}}}\"", a.text(), b.text()),
@@ -372,6 +401,8 @@ impl Fun {
             }
             Fun::Pick(n, f) => format!("pick {} {}", n.atom(), f.atom()),
             Fun::Twice(f) => format!("twice {}", f.atom()),
+            Fun::Const(at) => format!("k{at}"),
+            Fun::Made(at, n, f) => format!("m{at} {} {}", n.atom(), f.atom()),
         }
     }
 }
@@ -485,7 +516,9 @@ enum Closure {
 type Scope = Vec<(String, Value)>;
 
 struct Program {
+    constants: Vec<Fun>,
     fns: Vec<(Vec<Line>, Num)>,
+    makers: Vec<(Vec<Line>, Fun)>,
     main: Vec<Line>,
 }
 
@@ -539,6 +572,14 @@ impl Reader<'_> {
                     self.call(&f, n)?;
                 }
                 7
+            }
+            Num::Down(n, f) => {
+                let f = self.fun(f, env)?;
+                for n in (1..=*n).rev() {
+                    self.say(format!("down {n}"));
+                    self.call(&f, n)?;
+                }
+                self.call(&f, 0)?
             }
             Num::Look(key, f, n) => {
                 let f = self.fun(f, env)?;
@@ -604,6 +645,15 @@ impl Reader<'_> {
                 return Ok(self.pick(n, f));
             }
             Fun::Twice(f) => Closure::Twice(self.fun(f, env)?),
+            Fun::Const(at) => return self.fun(&self.program.constants[*at], &Vec::new()),
+            Fun::Made(at, n, g) => {
+                let n = self.num(n, env)?;
+                let g = self.fun(g, env)?;
+                let (lines, last) = &self.program.makers[*at];
+                let mut env = vec![("n".to_string(), Value::Num(n)), ("g".to_string(), g)];
+                self.lines(lines, &mut env)?;
+                return self.fun(last, &env);
+            }
         })))
     }
 
@@ -711,10 +761,29 @@ impl Reader<'_> {
 }
 
 fn program(seed: u64) -> Program {
-    let mut w = Writer { rng: Rng::of(seed), names: 0, tags: 0 };
+    let mut w = Writer { rng: Rng::of(seed), names: 0, tags: 0, constants: 0, counts: true };
     let count = 2 + w.rng.below(4);
     let mut fns = Vec::new();
+    let mut makers = Vec::new();
+    // a constant may not do i/o, and these only hold what does
+    let constants: Vec<Fun> = (0..w.rng.below(4))
+        .map(|_| match w.rng.below(4) {
+            0 => Fun::Say,
+            1 => Fun::Twice(Rc::new(Fun::Say)),
+            2 => Fun::Part(0, Rc::new(Fun::Say)),
+            _ => w.lambda(&Vec::new(), 2, 0),
+        })
+        .collect();
     for reach in 0..count {
+        w.constants = if reach > 0 { constants.len() } else { 0 };
+        let mut env = vec![("n".to_string(), false), ("g".to_string(), true)];
+        let n = 1 + w.rng.below(2);
+        w.counts = false;
+        let lines = w.lines(&mut env, 2, reach, n);
+        w.counts = true;
+        let last = w.fun(&env, 2, reach);
+        let after = last.text();
+        makers.push((tidy(lines, &after), last));
         let mut env = vec![("n".to_string(), false), ("g".to_string(), true)];
         let n = 1 + w.rng.below(4);
         let lines = w.lines(&mut env, 2, reach, n);
@@ -726,25 +795,29 @@ fn program(seed: u64) -> Program {
     let mut main = w.lines(&mut Vec::new(), 1, count, n);
     let call = Num::Run(count - 1, Box::new(Num::Lit(4)), Box::new(Fun::Say));
     main.push(Line::Print(w.tag(), call));
-    Program { fns, main: tidy(main, "") }
+    Program { constants, fns, makers, main: tidy(main, "") }
 }
 
 /// The program as a module, holding the functions its `play` reaches.
 fn module(p: &Program) -> String {
     let mut main = String::new();
     p.main.iter().for_each(|l| write(l, 1, &mut main));
-    let own = |at: usize| {
-        let (lines, last) = &p.fns[at];
+    let own = |name: &str, at: usize, lines: &[Line], last: String| {
         let mut body = String::new();
         lines.iter().for_each(|l| write(l, 1, &mut body));
-        body.push_str(&format!("  {}\n", last.text()));
-        format!("fn f{at} {} {}\n{body}", read("n", &body), read("g", &body))
+        body.push_str(&format!("  {last}\n"));
+        format!("fn {name}{at} {} {}\n{body}", read("n", &body), read("g", &body))
     };
     let mut all: Vec<(String, &str, String)> =
         AROUND.iter().map(|(name, ty, text)| (name.to_string(), *ty, text.to_string())).collect();
     for at in 0..p.fns.len() {
-        all.push((format!("f{at}"), "", own(at)));
+        let ((lines, last), (above, made)) = (&p.fns[at], &p.makers[at]);
+        all.push((format!("m{at}"), "", own("m", at, above, made.text())));
+        all.push((format!("f{at}"), "", own("f", at, lines, last.text())));
         all.push((format!("back{at}"), "", format!("fn back{at} g n\n  f{at} n g\n")));
+    }
+    for (at, f) in p.constants.iter().enumerate() {
+        all.push((format!("k{at}"), "", format!("k{at} = {}\n", f.text())));
     }
     let mut kept: BTreeSet<usize> = BTreeSet::new();
     let mut text = main.clone();

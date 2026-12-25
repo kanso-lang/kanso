@@ -1562,3 +1562,5 @@ two apart, so a `return` line now takes them around an `if`, in its answer and
 in its condition, and the bare form is still refused.
 `tests/golden/micro/a_return_answers_an_if.kso` holds both. The random programs
 that check the order of i/o found it, and return an `if` early now.
+They also write functions that answer functions, constants that hold them, and
+two functions that call each other. 20,000 such programs print in order.
