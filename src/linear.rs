@@ -1945,7 +1945,6 @@ fn field_reads_in(var: &str, e: &Expr) -> usize {
     here + child_exprs(e).map(|c| field_reads_in(var, c)).sum::<usize>()
 }
 
-///
 /// A line that does IO and the lines below it are two children, in the order
 /// they run: the lines below stand in a function the program did not write,
 /// which runs once.

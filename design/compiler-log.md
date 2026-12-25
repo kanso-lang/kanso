@@ -1604,48 +1604,81 @@ its own wording. The probe takes the key from a function it was handed.
 The effects differential runs 29 combinations of i/o in arguments, branches,
 lambdas and loops on both engines, and none differs.
 
-Twelve programs of the allocation vein print different counts. Eight were
+What `play` answers was copied into permanent storage when it was first read.
+It is not kept now and so is not copied, and nearly every program of the
+allocation vein evacuates a little less. Eight of the vein's programs were
 rewritten: a line that used to hold a pipe is now several lines, or a function
-handed to `fiber/together`, which allocates a fiber and a list for the
-answers. The other four are as they were, and their lines now run as a chain
-where they ran as a group; three of those evacuate less and
-`three_storage_regimes_share_one_append` more. The counts that rose:
+handed to `fiber/together`, which allocates a fiber and a list for the answers.
+The run program makes 59,000 fewer allocations than it did before the analysis
+read through a line, because as many pushes now grow a list where it stands.
+Its bytes rise, since a list that grows doubles what it holds. A list older
+than the lap it grows in takes its storage from malloc, which is where the
+`perm` and `bytes_malloc` rows come from. The counts that rose:
 
-- `a_callback_lets_go_of_the_lazy_binding_it_read_evac_allocs` 108,
-  `a_callback_lets_go_of_the_lazy_binding_it_read_evac_bytes` 4,240,
+- `pend_allocs` 806,570,
+  `pend_beat_iters` 100,
+  `pend_buf_reuse` 504,
+  `pend_bytes_malloc` 1,
+  `pend_evac_allocs` 3,603,
+  `pend_perm_live_bytes` 4,112,
+  `pend_perm_peak_bytes` 4,112;
+- `run_alloc_bytes` 284,222,611,
+  `run_bytes_malloc` 14,872,
+  `run_perm_live_bytes` 56,497,
+  `run_perm_peak_bytes` 1,895,761,
+  `run_push_mut_slow` 1,708,537;
+- `a_callback_lets_go_of_the_lazy_binding_it_read_evac_allocs` 99,
+  `a_callback_lets_go_of_the_lazy_binding_it_read_evac_bytes` 3,888,
   `a_callback_lets_go_of_the_lazy_binding_it_read_held_peak_bytes` 73,968,
   `a_callback_lets_go_of_the_lazy_binding_it_read_sh_buf` 576;
-- `a_long_chain_in_a_fiber_reclaims_as_it_goes_alloc_bytes` 3,205,360,
-  `a_long_chain_in_a_fiber_reclaims_as_it_goes_allocs` 80,135,
+- `a_carried_value_written_into_an_older_node_bytes_malloc` 2,
+  `a_carried_value_written_into_an_older_node_perm_live_bytes` 8,208,
+  `a_carried_value_written_into_an_older_node_perm_peak_bytes` 8,208,
+  `a_carried_value_written_into_an_older_node_ten_frees` 0;
+- `a_decoded_key_is_not_sized_by_a_walk_chain_finds` 6,567;
+- `a_long_chain_answers_survival_from_its_index_chain_finds` 95,588;
+- `a_long_chain_in_a_fiber_reclaims_as_it_goes_alloc_bytes` 3,205,332,
+  `a_long_chain_in_a_fiber_reclaims_as_it_goes_allocs` 80,136,
   `a_long_chain_in_a_fiber_reclaims_as_it_goes_bytes_freed` 0,
-  `a_long_chain_in_a_fiber_reclaims_as_it_goes_evac_allocs` 105,
-  `a_long_chain_in_a_fiber_reclaims_as_it_goes_evac_bytes` 3,856,
-  `a_long_chain_in_a_fiber_reclaims_as_it_goes_perm_allocs` 6,
-  `a_long_chain_in_a_fiber_reclaims_as_it_goes_sh_buf` 1,104,
+  `a_long_chain_in_a_fiber_reclaims_as_it_goes_evac_bytes` 2,992,
+  `a_long_chain_in_a_fiber_reclaims_as_it_goes_sh_buf` 1,024,
   `a_long_chain_in_a_fiber_reclaims_as_it_goes_sh_rec` 224,
-  `a_long_chain_in_a_fiber_reclaims_as_it_goes_survive_slots` 70;
+  `a_long_chain_in_a_fiber_reclaims_as_it_goes_survive_slots` 66;
+- `a_loop_near_a_blocks_end_stages_by_what_it_wrote_chain_finds` 0;
 - `a_reader_waits_on_its_socket_alloc_bytes` 5,200,
   `a_reader_waits_on_its_socket_allocs` 129,
   `a_reader_waits_on_its_socket_sh_buf` 496,
   `a_reader_waits_on_its_socket_sh_rec` 368;
-- `a_server_loop_holds_what_one_request_holds_evac_allocs` 609,
-  `a_server_loop_holds_what_one_request_holds_evac_bytes` 21,728,
+- `a_repaired_node_below_the_mark_holds_tenure_allocs` 34,828,
+  `a_repaired_node_below_the_mark_holds_tenure_bytes_malloc` 2,
+  `a_repaired_node_below_the_mark_holds_tenure_evac_allocs` 4,041,
+  `a_repaired_node_below_the_mark_holds_tenure_evac_bytes` 174,656,
+  `a_repaired_node_below_the_mark_holds_tenure_perm_live_bytes` 8,208,
+  `a_repaired_node_below_the_mark_holds_tenure_perm_peak_bytes` 8,208;
+- `a_server_loop_holds_what_one_request_holds_evac_allocs` 598,
+  `a_server_loop_holds_what_one_request_holds_evac_bytes` 21,344,
   `a_server_loop_holds_what_one_request_holds_sh_buf` 1,026,944;
 - `a_settled_node_is_walked_once_by_a_loop_carry_dedup` 0;
+- `an_inner_beat_opens_its_tenure_in_the_block_outside_carry_dedup` 305,
+  `an_inner_beat_opens_its_tenure_in_the_block_outside_survive_slots` 35,600,
+  `an_inner_beat_opens_its_tenure_in_the_block_outside_ten_frees` 1,
+  `an_inner_beat_opens_its_tenure_in_the_block_outside_ten_handups` 2;
+- `effect_push_shape_push_mut_slow` 9;
 - `three_storage_regimes_share_one_append_alloc_bytes` 114,322,
-  `three_storage_regimes_share_one_append_allocs` 1,042,
-  `three_storage_regimes_share_one_append_evac_bytes` 2,320;
-- `work_ahead_forces_inside_a_group_alloc_bytes` 3,760,
-  `work_ahead_forces_inside_a_group_allocs` 92,
+  `three_storage_regimes_share_one_append_allocs` 1,042;
+- `tie_cycle_carry_dedup` 0;
+- `work_ahead_forces_inside_a_group_alloc_bytes` 3,680,
+  `work_ahead_forces_inside_a_group_allocs` 91,
   `work_ahead_forces_inside_a_group_beat_iters` 1,000,
-  `work_ahead_forces_inside_a_group_evac_allocs` 26,
-  `work_ahead_forces_inside_a_group_evac_bytes` 816,
-  `work_ahead_forces_inside_a_group_sh_buf` 608,
+  `work_ahead_forces_inside_a_group_sh_buf` 528,
   `work_ahead_forces_inside_a_group_sh_rec` 224;
+- `work_ahead_leaves_an_extending_builtin_alloc_bytes` 4,544,
+  `work_ahead_leaves_an_extending_builtin_bytes_malloc` 1,
+  `work_ahead_leaves_an_extending_builtin_perm_live_bytes` 4,112,
+  `work_ahead_leaves_an_extending_builtin_perm_peak_bytes` 4,112,
+  `work_ahead_leaves_an_extending_builtin_push_mut_slow` 1;
 - `work_ahead_lifts_a_parking_lambda_alloc_bytes` 608,
   `work_ahead_lifts_a_parking_lambda_allocs` 17,
-  `work_ahead_lifts_a_parking_lambda_evac_allocs` 6,
-  `work_ahead_lifts_a_parking_lambda_evac_bytes` 240,
   `work_ahead_lifts_a_parking_lambda_spare_peak_bytes` 1,048,576.
 
 `a_callback_lets_go_of_the_lazy_binding_it_read_allocs` fell to 64,009 from
@@ -1685,7 +1718,7 @@ from 644,305. The corpora and the library were
 rewritten in the same change, so none of that is the pass alone.
 
 Programs run faster where a loop does i/o: `work_runbench` fell to
-1,013,578,419 from 1,032,251,491, and its allocations by 192,200;
+1,013,578,419 from 1,032,251,491, and its allocations by 251,578;
 `work_deepbench` to 173,512,663 from 188,492,664. The browser's
 `browser_run_instructions` fell to 90,144,834 from 95,940,295.
 
