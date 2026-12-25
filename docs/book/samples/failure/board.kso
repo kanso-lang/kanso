@@ -16,4 +16,5 @@ fn label (unlisted dish)
 fn label cents
   "{cents + cents / 10} cents with tax"
 
-print (label (price "soup")) .> (_ -> print (label (price "flan")))
+print (label (price "soup"))
+print (label (price "flan"))

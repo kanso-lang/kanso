@@ -1,7 +1,7 @@
 ---
 layout: book
 title: "a tour of kanso"
-description: "eighteen short lessons, each a program you can edit and run in the page: values, records, dispatch, failure, effects, sequences and concurrency, with a pointer to the chapter that goes further."
+description: "eighteen short lessons, each a program you can edit and run in the page: values, records, dispatch, failure, i/o, sequences and concurrency, with a pointer to the chapter that goes further."
 extra_css: /book/book.css
 ---
 <span class="eyebrow">the tour</span>
@@ -52,7 +52,8 @@ cups <span class="o">=</span> <span class="n">3</span>
   <pre><code>big <span class="o">=</span> <span class="n">1000000000</span> <span class="o">*</span> <span class="n">1000000000</span> <span class="o">*</span> <span class="n">1000</span>
 half <span class="o">=</span> <span class="n">7</span> <span class="o">/</span> <span class="n">2</span>
 widened <span class="o">=</span> <span class="n">7</span> <span class="o">/</span> <span class="n">2.0</span>
-<span class="f">print</span> <span class="s">"<span class="i">{big}</span>"</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"<span class="i">{half}</span> and <span class="i">{widened}</span>"</span>)</code></pre>
+<span class="f">print</span> <span class="s">"<span class="i">{big}</span>"</span>
+<span class="f">print</span> <span class="s">"<span class="i">{half}</span> and <span class="i">{widened}</span>"</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run numbers.kso</div>
     <pre><code>1000000000000000000000
@@ -72,7 +73,8 @@ widened <span class="o">=</span> <span class="n">7</span> <span class="o">/</spa
 
 teas <span class="o">=</span> [<span class="s">"sencha"</span> <span class="s">"hojicha"</span> <span class="s">"gyokuro"</span>]
 loud <span class="o">=</span> <span class="f">list/to_list</span> (<span class="f">list/map</span> teas (t <span class="o">-&gt;</span> <span class="s">"<span class="i">{t}</span>!"</span>))
-<span class="f">print</span> <span class="s">"first: <span class="i">{teas[1]}</span>"</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"<span class="i">{loud}</span>"</span>)</code></pre>
+<span class="f">print</span> <span class="s">"first: <span class="i">{teas[1]}</span>"</span>
+<span class="f">print</span> <span class="s">"<span class="i">{loud}</span>"</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run lists.kso</div>
     <pre><code>first: sencha
@@ -90,7 +92,8 @@ loud <span class="o">=</span> <span class="f">list/to_list</span> (<span class="
   <div class="code-panel-title">maps.kso</div>
   <pre><code>prices <span class="o">=</span> { <span class="s">"dango"</span>:<span class="n">350</span> <span class="s">"taiyaki"</span>:<span class="n">500</span> }
 prices <span class="o">=</span> <span class="f">put</span> prices <span class="s">"mochi"</span> <span class="n">300</span>
-<span class="f">print</span> <span class="s">"<span class="i">{prices[</span>"</span>mochi<span class="s">"]} yen"</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"<span class="i">{entries prices}</span>"</span>)</code></pre>
+<span class="f">print</span> <span class="s">"<span class="i">{prices[</span>"</span>mochi<span class="s">"]} yen"</span>
+<span class="f">print</span> <span class="s">"<span class="i">{entries prices}</span>"</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run maps.kso</div>
     <pre><code>300 yen
@@ -112,7 +115,8 @@ prices <span class="o">=</span> <span class="f">put</span> prices <span class="s
 
 t <span class="o">=</span> <span class="f">tea</span> <span class="s">"sencha"</span> <span class="n">60</span>
 <span class="f">tea</span> name seconds <span class="o">=</span> <span class="f">t</span>
-<span class="f">print</span> <span class="s">"<span class="i">{name}</span>, <span class="i">{seconds}</span> seconds"</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"or just <span class="i">{t.name}</span>"</span>)</code></pre>
+<span class="f">print</span> <span class="s">"<span class="i">{name}</span>, <span class="i">{seconds}</span> seconds"</span>
+<span class="f">print</span> <span class="s">"or just <span class="i">{t.name}</span>"</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play records.kso</div>
     <pre><code>sencha, 60 seconds
@@ -170,7 +174,8 @@ or just sencha</code></pre>
   <pre><code><span class="k">fn</span> <span class="f">ticket</span> age
   <span class="f">if</span> (age <span class="o">&lt;</span> <span class="n">13</span>) <span class="s">"child"</span> <span class="s">"adult"</span>
 
-<span class="f">print</span> (<span class="f">ticket</span> <span class="n">9</span>) <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">ticket</span> <span class="n">40</span>))</code></pre>
+<span class="f">print</span> (<span class="f">ticket</span> <span class="n">9</span>)
+<span class="f">print</span> (<span class="f">ticket</span> <span class="n">40</span>)</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play if.kso</div>
     <pre><code>child
@@ -203,7 +208,8 @@ adult</code></pre>
 <span class="k">fn</span> <span class="f">serve</span> warm
   <span class="s">"as it comes"</span>
 
-<span class="f">print</span> (<span class="f">serve</span> hot) <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">serve</span> cold))</code></pre>
+<span class="f">print</span> (<span class="f">serve</span> hot)
+<span class="f">print</span> (<span class="f">serve</span> cold)</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play markers.kso</div>
     <pre><code>in a warmed cup
@@ -226,7 +232,8 @@ over ice</code></pre>
   <span class="s">"<span class="i">{price}</span> yen"</span>
 
 menu <span class="o">=</span> { <span class="s">"dango"</span>:<span class="n">350</span> }
-<span class="f">print</span> (<span class="f">describe</span> menu[<span class="s">"dango"</span>]) <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">describe</span> menu[<span class="s">"pocky"</span>]))</code></pre>
+<span class="f">print</span> (<span class="f">describe</span> menu[<span class="s">"dango"</span>])
+<span class="f">print</span> (<span class="f">describe</span> menu[<span class="s">"pocky"</span>])</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play none.kso</div>
     <pre><code>350 yen
@@ -256,7 +263,8 @@ not on the menu</code></pre>
 <span class="k">fn</span> <span class="f">told</span> yen
   <span class="s">"<span class="i">{yen + yen / 10}</span> yen each"</span>
 
-<span class="f">print</span> (<span class="f">told</span> (<span class="f">share</span> <span class="n">1200</span> <span class="n">3</span>)) <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">told</span> (<span class="f">share</span> <span class="n">1200</span> <span class="n">0</span>)))</code></pre>
+<span class="f">print</span> (<span class="f">told</span> (<span class="f">share</span> <span class="n">1200</span> <span class="n">3</span>))
+<span class="f">print</span> (<span class="f">told</span> (<span class="f">share</span> <span class="n">1200</span> <span class="n">0</span>))</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play failure.kso</div>
     <pre><code>440 yen each
@@ -266,17 +274,20 @@ no one to share with</code></pre>
 
 <p class="tour-more">more in <a href="failure.html">chapter 04</a>.</p>
 
-<h2>13 · effects</h2>
+<h2>13 · doing i/o</h2>
 
-<p><code>print</code> does not print. it answers a description of printing, so a description can be named and used twice. <code>.&gt;</code> puts one description after another, and the runtime performs the whole thing once the program has been evaluated.</p>
+<p>a line that does i/o does it when the program reaches it, and the next line waits. a function that takes nothing is written <code>fn knock ()</code> and called as <code>knock ()</code>, and it does its work once for each call.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">effects.kso</div>
-  <pre><code>knock <span class="o">=</span> <span class="f">print</span> <span class="s">"kon kon"</span>
+  <pre><code><span class="k">fn</span> <span class="f">knock</span> ()
+  <span class="f">print</span> <span class="s">"kon kon"</span>
 
-<span class="f">knock</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> knock) <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"come in"</span>)</code></pre>
+<span class="f">knock</span> ()
+<span class="f">knock</span> ()
+<span class="f">print</span> <span class="s">"come in"</span></code></pre>
   <div class="code-output">
-    <div class="code-panel-title">kanso run effects.kso</div>
+    <div class="code-panel-title">kanso play effects.kso</div>
     <pre><code>kon kon
 kon kon
 come in</code></pre>
@@ -320,7 +331,7 @@ come in</code></pre>
 with_tax <span class="o">=</span> &amp;add_tax <span class="n">10</span>
 prices <span class="o">=</span> [<span class="n">350</span> <span class="n">500</span> <span class="n">300</span>]
 <span class="f">print</span> <span class="s">"<span class="i">{list/to_list (list/map prices with_tax)}</span>"</span>
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"<span class="i">{list/to_list (list/select prices (p -&gt; p &lt; 400))}</span>"</span>)</code></pre>
+<span class="f">print</span> <span class="s">"<span class="i">{list/to_list (list/select prices (p -&gt; p &lt; 400))}</span>"</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play lambdas.kso</div>
     <pre><code>[385 550 330]
@@ -340,7 +351,7 @@ prices <span class="o">=</span> [<span class="n">350</span> <span class="n">500<
 
 squares <span class="o">=</span> <span class="f">list/map</span> list/naturals (n <span class="o">-&gt;</span> n <span class="o">*</span> n)
 <span class="f">print</span> <span class="s">"<span class="i">{list/to_list (list/take squares 5)}</span>"</span>
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"<span class="i">{list/find squares (s -&gt; s &gt; 50)}</span>"</span>)</code></pre>
+<span class="f">print</span> <span class="s">"<span class="i">{list/find squares (s -&gt; s &gt; 50)}</span>"</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run sequences.kso</div>
     <pre><code>[1 4 9 16 25]
@@ -352,24 +363,26 @@ squares <span class="o">=</span> <span class="f">list/map</span> list/naturals (
 
 <h2>17 · at the same time</h2>
 
-<p>two statements with nothing between them run together, as green threads. a sleep parks one while the other works, and the order of what prints follows the numbers in the program, the same on every run.</p>
+<p><code>fiber/together</code> takes a list of functions of <code>()</code>, runs them at the same time and waits for all of them. a sleep parks one while the other works, and the order of what prints follows the numbers in the program, the same on every run.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">together.kso</div>
-  <pre><code><span class="k">import</span> <span class="s">"std/time"</span>
+  <pre><code><span class="k">import</span> <span class="s">"std/fiber"</span>
+<span class="k">import</span> <span class="s">"std/time"</span>
 
-kettle <span class="o">=</span> <span class="f">print</span> <span class="s">"kettle: on"</span>
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">time/sleep</span> <span class="n">30</span>)
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"kettle: boiled"</span>)
+<span class="k">fn</span> <span class="f">kettle</span> ()
+  <span class="f">print</span> <span class="s">"kettle: on"</span>
+  <span class="f">time/sleep</span> <span class="n">30</span>
+  <span class="f">print</span> <span class="s">"kettle: boiled"</span>
 
-cups <span class="o">=</span> <span class="f">print</span> <span class="s">"cups: warming"</span>
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">time/sleep</span> <span class="n">10</span>)
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"cups: warm"</span>)
+<span class="k">fn</span> <span class="f">cups</span> ()
+  <span class="f">print</span> <span class="s">"cups: warming"</span>
+  <span class="f">time/sleep</span> <span class="n">10</span>
+  <span class="f">print</span> <span class="s">"cups: warm"</span>
 
-<span class="f">kettle</span>
-<span class="f">cups</span></code></pre>
+<span class="f">fiber/together</span> [(() <span class="o">-&gt;</span> <span class="f">kettle</span> ()) (() <span class="o">-&gt;</span> <span class="f">cups</span> ())]</code></pre>
   <div class="code-output">
-    <div class="code-panel-title">kanso run together.kso</div>
+    <div class="code-panel-title">kanso play together.kso</div>
     <pre><code>kettle: on
 cups: warming
 cups: warm
@@ -381,7 +394,7 @@ kettle: boiled</code></pre>
 
 <h2>18 · tests</h2>
 
-<p>a test is a constant whose name starts with <code>test_</code> and whose value is a boolean, or an effect that yields one. <code>kanso test</code> evaluates each one. this panel shows what the runner printed; tests run from a terminal rather than the page.</p>
+<p>a test is a constant whose name starts with <code>test_</code> and whose value is a boolean, or an expression that does i/o and answers one. <code>kanso test</code> evaluates each one. this panel shows what the runner printed; tests run from a terminal rather than the page.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">tea_test.kso</div>

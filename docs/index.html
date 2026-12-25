@@ -1,7 +1,7 @@
 ---
 layout: default
 title: "kanso—the language where the source contains only decisions"
-description: "kanso (簡素): a pure language where effects are values, failure is a value, dispatch is the only eliminator, and programs have exactly one canonical form."
+description: "kanso (簡素): a language where the compiler knows what does i/o, failure is a value, dispatch is the only eliminator, and programs have exactly one canonical form."
 ---
 <style>
 /* the hero sample is a real editor: a transparent textarea over a highlighted
@@ -119,8 +119,8 @@ description: "kanso (簡素): a pure language where effects are values, failure 
     <div class="feature-grid">
       <div class="feature">
         <span class="feature-num">01</span>
-        <h3>effects are values</h3>
-        <p><code>print "hi"</code> returns a description of printing; nothing executes until the runtime receives the program's description. effect sets are inferred and propagate up the call graph—no async/await, no function coloring, zero overhead for pure calls. tests assert on descriptions; no mocks.</p>
+        <h3>no async, no io type</h3>
+        <p>a function that reads a file looks like any other, and its lines run in the order you wrote them. the compiler works out from the calls which functions do i/o, all the way up. it keeps i/o out of constants and out of lazy lists, where it would happen at a moment nobody wrote.</p>
       </div>
       <div class="feature">
         <span class="feature-num">02</span>
@@ -188,10 +188,10 @@ description: "kanso (簡素): a pure language where effects are values, failure 
         <pre><code><span class="c"># Division by zero answers a value you dispatch on rather than a failure you</span>
 <span class="c"># catch. The specific type is `divide_by_zero`; its parent `math_failure` is</span>
 <span class="c"># there for a handler that does not care which kind it was.</span>
-<span class="k">fn</span> <span class="f">describe</span> f:<span class="t">divide_by_zero</span>
+<span class="k">fn</span> <span class="f">describe</span> f:divide_by_zero
   <span class="s">"no divisor: <span class="i">{f}</span>"</span>
 
-<span class="k">fn</span> <span class="f">describe</span> f:<span class="t">math_failure</span>
+<span class="k">fn</span> <span class="f">describe</span> f:math_failure
   <span class="s">"some math failure: <span class="i">{f}</span>"</span>
 
 <span class="k">fn</span> <span class="f">describe</span> n
@@ -202,7 +202,8 @@ description: "kanso (簡素): a pure language where effects are values, failure 
 
 good <span class="o">=</span> <span class="f">safe_ratio</span> <span class="n">10</span> <span class="n">2</span>
 bad <span class="o">=</span> <span class="f">safe_ratio</span> <span class="n">10</span> <span class="n">0</span>
-<span class="f">print</span> (<span class="f">describe</span> good) <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">describe</span> bad))</code></pre>
+<span class="f">print</span> (<span class="f">describe</span> good)
+<span class="f">print</span> (<span class="f">describe</span> bad)</code></pre>
         <div class="code-output">
           <div class="code-panel-title">output</div>
           <pre><code>result: 5
@@ -260,16 +261,27 @@ worker <span class="o">=</span> <span class="f">employee</span> age name <span c
 
       <div class="showcase-cell">
         <div class="code-panel">
-          <div class="code-panel-title">examples/effects.kso</div>
-          <pre><code><span class="f">print</span> <span class="s">"one"</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"two"</span>) <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"three"</span>)</code></pre>
+          <div class="code-panel-title">examples/join.kso</div>
+          <pre><code>import "std/fiber"
+
+# two pieces of work at the same time. each is a function of `()`, and the
+# line after them runs once both have finished.
+fn prepare tea
+  fiber/together [
+    (() -&gt; print "steeping the {tea}")
+    (() -&gt; print "warming the cups")
+  ]
+
+prepare "sencha"
+print "serving"</code></pre>
           <div class="code-output">
             <div class="code-panel-title">output</div>
-            <pre><code>one
-two
-three</code></pre>
+            <pre><code>steeping the sencha
+warming the cups
+serving</code></pre>
           </div>
         </div>
-        <p><code>.&gt;</code> hands a description's value to the next step, and <code>_ -&gt;</code> ignores it when the step only needs to come after. that is the complete vocabulary of "before"—everywhere else, the runtime owns order.</p>
+        <p>lines that do i/o take turns, so two things happen at the same time only where the program asks for it. <code>fiber/together</code> takes functions of <code>()</code>, runs them all, waits, and answers what each one answered.</p>
       </div>
 
       <div class="showcase-cell">
@@ -287,8 +299,8 @@ prices <span class="o">=</span> [<span class="n">30</span> <span class="n">10</s
 doubled <span class="o">=</span> <span class="f">list/to_list</span> (<span class="f">list/map</span> prices (x <span class="o">-&gt;</span> x <span class="o">*</span> <span class="n">2</span>))
 ninth <span class="o">=</span> prices[<span class="n">9</span>]
 <span class="f">print</span> <span class="s">"sorted: <span class="i">{list/sort prices}</span>"</span>
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"doubled: <span class="i">{doubled}</span>"</span>)
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">describe</span> ninth))</code></pre>
+<span class="f">print</span> <span class="s">"doubled: <span class="i">{doubled}</span>"</span>
+<span class="f">print</span> (<span class="f">describe</span> ninth)</code></pre>
           <div class="code-output">
             <div class="code-panel-title">output</div>
             <pre><code>sorted: [10 20 30]

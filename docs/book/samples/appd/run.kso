@@ -7,4 +7,4 @@ fn said f:os/not_started
 fn said r
   "status {r.status}, said {text/trim r.stdout}"
 
-os/run "echo" ["steeped"] .> said .> print
+print (said (os/run "echo" ["steeped"]))

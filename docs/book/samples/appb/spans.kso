@@ -9,7 +9,7 @@ fn shown run
 bs = text/bytes "key=value;next"
 tab = text/bytes "ab\tc"
 print "key {shown (text/span_to bs 1 '=' ';')}"
-  .> (_ -> print "value {shown (text/span_to bs 5 '=' ';')}")
-  .> (_ -> print "end {shown (text/span_to bs 15 '=' ';')}")
-  .> (_ -> print "outside {shown (text/span_to bs 0 '=' ';')}")
-  .> (_ -> print "below {shown (text/span_to_below tab 1 ',' ';' ' ')}")
+print "value {shown (text/span_to bs 5 '=' ';')}"
+print "end {shown (text/span_to bs 15 '=' ';')}"
+print "outside {shown (text/span_to bs 0 '=' ';')}"
+print "below {shown (text/span_to_below tab 1 ',' ';' ' ')}"

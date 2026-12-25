@@ -1,0 +1,5 @@
+opened = print "shop open"
+
+pub play =
+  opened
+  print "and the kettle is on"

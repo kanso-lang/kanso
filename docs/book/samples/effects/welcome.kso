@@ -6,4 +6,5 @@ fn greet none
 fn greet name
   "irasshaimase, {name}"
 
-os/args .> (given -> greet given[1]) .> print
+given = os/args ()
+print (greet given[1])

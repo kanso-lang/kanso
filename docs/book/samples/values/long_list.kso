@@ -7,4 +7,5 @@ cups = {
   "a guest who came early and waited by the gate without complaint":2
   "sam":1
 }
-print "{length teas} teas" .> (_ -> print "{cups}")
+print "{length teas} teas"
+print "{cups}"

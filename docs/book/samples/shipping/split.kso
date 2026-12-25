@@ -8,4 +8,5 @@ fn words text
   parts = regexp/split (regexp/to_pattern "[^a-z']+") (text/lowercase text)
   list/to_list (list/reject parts (w -> w == ""))
 
-io/stdin .> os/or_exit .> (t -> print "{length (words t)} words")
+t = os/or_exit (io/stdin ())
+print "{length (words t)} words"

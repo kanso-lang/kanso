@@ -158,6 +158,7 @@ const fn names<const N: usize>(flag: u8) -> [&'static str; N] {
         }
         i += 1;
     }
+    assert!(j == N, "the list holds a name for each row it has room for");
     out
 }
 
@@ -189,6 +190,7 @@ const fn counts<const N: usize>() -> [(&'static str, usize); N] {
         }
         i += 1;
     }
+    assert!(j == N, "the list holds a count for each row it has room for");
     let mut i = 1;
     while i < N {
         let mut j = i;
@@ -203,14 +205,14 @@ const fn counts<const N: usize>() -> [(&'static str, usize); N] {
     out
 }
 
-pub const BUILTINS: [&str; 91] = names(BUILTIN);
+pub const BUILTINS: [&str; 88] = names(BUILTIN);
 
 /// The bare-name subset: what resolves without an import. Everything else
 /// in BUILTINS is internal, reached only through std wrapper modules.
-pub const AMBIENT: [&str; 12] = sorted_names(BARE);
+pub const AMBIENT: [&str; 10] = sorted_names(BARE);
 
 /// What each builtin takes, read off the table and sorted by name.
-pub const BUILTIN_ARITY: [(&str, usize); 96] = counts();
+pub const BUILTIN_ARITY: [(&str, usize); 93] = counts();
 
 /// What a builtin takes, under either spelling. A std wrapper module reaches
 /// a native through the `builtin_` prefix, and that call is a call.

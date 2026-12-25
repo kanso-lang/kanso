@@ -47,15 +47,15 @@ fn asked ()
   fetched (os/or_exit (os/read_file "port.txt"))
 
 fn fetched p
-  url = "http://127.0.0.1:{p}/"
-  said (os/or_exit (os/run "curl" ["-s" "--retry" "5" "--retry-connrefused" url]))
+  wanted = ["-s" "--retry" "5" "--retry-connrefused" "http://127.0.0.1:{p}/"]
+  said (os/or_exit (os/run "curl" wanted))
 
 fn started l
   p = net/or_exit (net/port l)
   serving_at l p
 
 l = net/or_exit (net/listen 0)
-fiber/together [(() -> started l) &asked]
+fiber/together [(() -> started l) (() -> asked ())]
 "#;
 
 /// The shape every browser harness needs, and the one thing the socket test
@@ -99,7 +99,7 @@ fn started l
   serving_at l p
 
 l = net/or_exit (net/listen 0)
-fiber/together [(() -> started l) &asked]
+fiber/together [(() -> started l) (() -> asked ())]
 "#;
 
 /// A browser opens speculative connections and sends nothing down them, and
@@ -135,7 +135,7 @@ fn waiting ()
   print "waited"
 
 l = net/or_exit (net/listen 0)
-fiber/together [(() -> started l) &waiting]
+fiber/together [(() -> started l) (() -> waiting ())]
 "#;
 
 /// A request read off a socket and threaded through a loop that allocates.
@@ -185,15 +185,15 @@ fn asked ()
   fetched (os/or_exit (os/read_file "port.txt"))
 
 fn fetched p
-  url = "http://127.0.0.1:{p}/"
-  reported (os/or_exit (os/run "curl" ["-s" "--retry" "5" "--retry-connrefused" url]))
+  wanted = ["-s" "--retry" "5" "--retry-connrefused" "http://127.0.0.1:{p}/"]
+  reported (os/or_exit (os/run "curl" wanted))
 
 fn started l
   p = net/or_exit (net/port l)
   serving_at l p
 
 l = net/or_exit (net/listen 0)
-fiber/together [(() -> started l) &asked]
+fiber/together [(() -> started l) (() -> asked ())]
 "#;
 
 /// Runs one program on one engine and answers what it printed. `drive` runs

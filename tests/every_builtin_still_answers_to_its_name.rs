@@ -95,8 +95,9 @@ fn names_lib_uses() -> Vec<String> {
                 }
                 let name = text[start..end].to_string();
                 // the pattern `(builtin_refused reason)` is a value a builtin
-                // answers, not one lib calls
-                if name == "refused" {
+                // answers, not one lib calls, and `builtin_beside` is written
+                // as a join before any engine sees it
+                if name == "refused" || name == "beside" {
                     at = start;
                     continue;
                 }

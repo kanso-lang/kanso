@@ -2,4 +2,5 @@ import "./teahouse"
 
 dango = price "dango"
 pocky = price "pocky"
-print (describe dango) .> (_ -> print (describe pocky))
+print (describe dango)
+print (describe pocky)

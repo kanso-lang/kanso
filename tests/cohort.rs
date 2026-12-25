@@ -45,28 +45,6 @@ fn a_bound_branch_chosen_pipe_still_fires_the_cohort() {
     assert!(output.status.success());
 }
 
-/// `effect x` hands on what `x` is, so a chain with one on a branch still
-/// proves the decode's text. Until 2026-12-23 it could have been anything, and
-/// `cohort_frees` read 0 here (#2585).
-#[test]
-fn a_box_made_by_hand_keeps_its_cohort() {
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/cohort");
-    let input = std::env::temp_dir().join(format!("kanso-boxed-{}.json", std::process::id()));
-    std::fs::write(&input, format!("\"{}\"", "\\u0041".repeat(400_000))).expect("it writes");
-    let output = Command::new(env!("CARGO_BIN_EXE_kanso"))
-        .args(["play", "cohort_boxed.kso"])
-        .env("KANSO_COUNTERS", "1")
-        .current_dir(dir)
-        .stdin(std::fs::File::open(&input).expect("the input reads"))
-        .output()
-        .expect("kanso binary runs");
-    let _ = std::fs::remove_file(&input);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert_eq!(String::from_utf8_lossy(&output.stdout), "held 400000\n", "{stderr}");
-    assert!(stderr.contains("cohort_frees=1"), "the decode kept its garbage: {stderr}");
-    assert!(stderr.contains("evac_bytes=800384"), "another cohort fired: {stderr}");
-}
-
 /// The survivor-ratio guard's pin: decoding one long string trips the block
 /// threshold, and the guard keeps the region because the string is the growth.
 /// Watched red twice: guard disabled reads cohort_frees=1 (the wasted copy),

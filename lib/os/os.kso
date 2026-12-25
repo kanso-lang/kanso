@@ -162,7 +162,7 @@ fn answered cmd r
   return not_started cmd "it left no answer" if length r < 3
   process r[1] r[3] r[2]
 
-# The whole file, replacing what was there. It answers `done`, or `unwritable`
+# The whole file, replacing what was there. It answers `()`, or `unwritable`
 # where the system would not take it.
 pub fn write_file path content
   written path (builtin_write_file path content)

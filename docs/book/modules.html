@@ -60,7 +60,8 @@ extra_css: /book/book.css
 
 dango <span class="o">=</span> <span class="f">price</span> <span class="s">"dango"</span>
 pocky <span class="o">=</span> <span class="f">price</span> <span class="s">"pocky"</span>
-<span class="f">print</span> (<span class="f">describe</span> dango) <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">describe</span> pocky))</code></pre>
+<span class="f">print</span> (<span class="f">describe</span> dango)
+<span class="f">print</span> (<span class="f">describe</span> pocky)</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run teahouse</div>
     <pre><code>400 yen, service included
@@ -150,7 +151,7 @@ test_unlisted ... ok
 
 <p>a test is a boolean constant. the runner evaluates each <code>test_</code> name and reports what came back. <code>test_dango_price</code> is the comparison <code>price "dango" == 400</code>, and nothing else is needed to write it. what goes wrong is tested the same way as what goes right, because it is a value too: <code>test_unlisted</code> compares what <code>describe</code> says about a dish that is not on the menu.</p>
 
-<p>a test file beside a <code>main.kso</code> tests the program. it is compiled with what the entry imports, so it calls <code>price</code> as the entry does, with no import line of its own. it also reads the names the entry binds: after <code>total = price "dango"</code> in <code>main.kso</code>, a test can say <code>total == 400</code>. nothing the entry performs is run. a module's own tests stay inside the module. a test beside the entry is for what the modules do together.</p>
+<p>a test file beside a <code>main.kso</code> tests the program. it is compiled with what the entry imports, so it calls <code>price</code> as the entry does, with no import line of its own. it also reads the names the entry binds: after <code>total = price "dango"</code> in <code>main.kso</code>, a test can say <code>total == 400</code>. none of the entry's i/o is run. a module's own tests stay inside the module. a test beside the entry is for what the modules do together.</p>
 
 <p>when a plain comparison fails, the report can only say that it came out false. by the time the runner has the boolean, the two values that were compared are gone:</p>
 
@@ -226,7 +227,7 @@ test_a_stack ... ok
   </div>
 </div>
 
-<p><code>describe</code> answers an effect, and the runner performs a test whose value is one, so a spec is still a constant named <code>test_</code>. each example gets its hooks run fresh, the outer group's first: <code>starts empty</code> is handed <code>[]</code>, and the two under <code>after a push</code> are handed <code>[7]</code>. an example passes when it answers true, which is what a matcher from <code>std/expect</code> answers when it matches. one that fails is listed under the outline by its full name, such as <code>a stack after a push holds one</code>, with what it answered.</p>
+<p><code>describe</code> prints the outline and answers whether every example passed. a test constant may do i/o, so a spec is still a constant named <code>test_</code>. each example gets its hooks run fresh, the outer group's first: <code>starts empty</code> is handed <code>[]</code>, and the two under <code>after a push</code> are handed <code>[7]</code>. an example passes when it answers true, which is what a matcher from <code>std/expect</code> answers when it matches. one that fails is listed under the outline by its full name, such as <code>a stack after a push holds one</code>, with what it answered.</p>
 
 <p><code>around</code> is the hook the others are built from. it is handed the value so far and the rest of the example as a function, and it runs the rest between whatever it opens and closes. an example's failure is caught inside its hooks, so the closing half runs for a failing example too. that is what a test of a program with a database wants: open a transaction, run the example, roll it back.</p>
 
@@ -265,7 +266,7 @@ test_a_seating ... ok
   </div>
 </div>
 
-<p>a given that answers an effect, such as one that writes a row, is opened before the next given reads it, so everything below it reads the row. every given in scope runs once for each example. <code>around "visit" wrap</code> puts what its hook hands on among the givens the same way, which is how senro's <code>visit/within</code> gives every example a visit. a given reads another through a function rather than a map, because a map read answers <code>none</code> when the key is missing, and an ordinary function would then have to take one.</p>
+<p>a given that does i/o, such as one that writes a row, finishes before the next given reads it, so everything below it reads the row. every given in scope runs once for each example. <code>around "visit" wrap</code> puts what its hook hands on among the givens the same way, which is how senro's <code>visit/within</code> gives every example a visit. a given reads another through a function rather than a map, because a map read answers <code>none</code> when the key is missing, and an ordinary function would then have to take one.</p>
 
 <h2>importing another module</h2>
 
@@ -529,7 +530,6 @@ no route for /nowhere</code></pre>
 </div>
 
 <p>the checker reads <code>routes</code> as it reads code you wrote, so a route that names a function nobody declared fails to compile. a derivation can also add record types and source to the app's modules and refuse code that does not fit its convention. <a href="derive.html">chapter 16</a> covers the whole of it: everything a derivation is handed, every declaration it may answer, the rules it runs under, and senro, a web framework whose conventions are all derivations.</p>
-
 
 <h2>what you can do now</h2>
 

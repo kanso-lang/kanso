@@ -46,7 +46,8 @@ extra_css: /book/book.css
   parts <span class="o">=</span> <span class="f">regexp/split</span> (<span class="f">regexp/to_pattern</span> <span class="s">"[^a-z']+"</span>) (<span class="f">text/lowercase</span> text)
   <span class="f">list/to_list</span> (<span class="f">list/reject</span> parts (w <span class="o">-&gt;</span> w <span class="o">==</span> <span class="s">""</span>))
 
-<span class="f">io/stdin</span> <span class="o">.&gt;</span> <span class="f">os/or_exit</span> <span class="o">.&gt;</span> (t <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"<span class="i">{length (words t)}</span> words"</span>)</code></pre>
+t <span class="o">=</span> <span class="f">os/or_exit</span> (<span class="f">io/stdin</span> ())
+<span class="f">print</span> <span class="s">"<span class="i">{length (words t)}</span> words"</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">KANSO_COUNTERS=1 kanso play split.kso &lt; tea100.txt 2&gt;&amp;1 | grep -E '^allocs=|words$'</div>
     <pre><code>allocs=7876
@@ -76,7 +77,8 @@ extra_css: /book/book.css
   pieces <span class="o">=</span> <span class="f">text/split</span> (<span class="f">text/join</span> (<span class="f">list/to_list</span> marked) <span class="s">""</span>) <span class="s">" "</span>
   <span class="f">list/to_list</span> (<span class="f">list/reject</span> pieces (w <span class="o">-&gt;</span> w <span class="o">==</span> <span class="s">""</span>))
 
-<span class="f">io/stdin</span> <span class="o">.&gt;</span> <span class="f">os/or_exit</span> <span class="o">.&gt;</span> (t <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"<span class="i">{length (words t)}</span> words"</span>)</code></pre>
+t <span class="o">=</span> <span class="f">os/or_exit</span> (<span class="f">io/stdin</span> ())
+<span class="f">print</span> <span class="s">"<span class="i">{length (words t)}</span> words"</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">KANSO_COUNTERS=1 kanso play chars.kso &lt; tea100.txt 2&gt;&amp;1 | grep -E '^allocs=|words$'</div>
     <pre><code>allocs=3130

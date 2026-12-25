@@ -17,7 +17,8 @@
 
 use std::process::Command;
 
-const CYCLE: &str = "pub run = print (ping 1000000 0.0 \"done\")
+const CYCLE: &str = "pub fn run ()
+  print (ping 1000000 0.0 \"done\")
 
 fn ping n:int acc:float64 s
   if (n == 0) \"{acc} {s}\" (pong (n - 1) acc s 3)
@@ -32,7 +33,7 @@ fn four_million_hops_across_two_arities_agree_with_the_interpreter() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("cycle")).expect("a module directory");
     std::fs::write(dir.join("cycle/cycle.kso"), CYCLE).expect("the library writes");
-    std::fs::write(dir.join("main.kso"), "import \"./cycle\"\n\ncycle/run\n")
+    std::fs::write(dir.join("main.kso"), "import \"./cycle\"\n\ncycle/run ()\n")
         .expect("the program writes");
     let build = Command::new(env!("CARGO_BIN_EXE_kanso"))
         .args(["build", "main.kso", "--release"])

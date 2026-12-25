@@ -1,4 +1,4 @@
 import "./freq"
 import "std/os"
 
-os/args .> freq/main
+freq/main (os/args ())

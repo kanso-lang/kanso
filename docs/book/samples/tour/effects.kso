@@ -1,3 +1,6 @@
-knock = print "kon kon"
+fn knock ()
+  print "kon kon"
 
-knock .> (_ -> knock) .> (_ -> print "come in")
+knock ()
+knock ()
+print "come in"

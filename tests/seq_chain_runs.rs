@@ -1,7 +1,7 @@
-//! A loop written as a chain of binds runs, on every engine.
+//! A loop whose every turn does IO runs, on every engine.
 //!
-//! Each step is `io/write "" .> (_ -> step (n + 1))`, so the next link exists
-//! only once the one before it has run and its callback has been called.
+//! Each turn writes and then calls the next, so the next one exists only once
+//! the write before it has run.
 //!
 //! Four hundred thousand links, which is far past what any stack holds. It is
 //! deep on purpose: native builds each link in its own C frame unless the

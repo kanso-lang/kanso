@@ -1,0 +1,3 @@
+import "std/list"
+
+list/map ["matcha" "ube"] (f -> print f)

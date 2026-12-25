@@ -1,10 +1,9 @@
 import "std/math"
 
-pub play = rolls .> (_ -> print "both dice have landed")
-
-rolls =
-  roll 1
-  roll 2
-
 fn roll i
-  math/random 6 .> (n -> print "roll {i}: a {n + 1}")
+  n = math/random 6
+  print "roll {i}: a {n + 1}"
+
+roll 1
+roll 2
+print "both dice have landed"

@@ -1,7 +1,6 @@
 import "std/math"
 import "std/time"
 
-pub play = time/sleep 10 .> (_ -> math/random 6) .> show
-
-fn show n
-  print "rolled {n}"
+time/sleep 10
+n = math/random 6
+print "rolled {n}"

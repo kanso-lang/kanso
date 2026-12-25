@@ -1203,7 +1203,7 @@ pub fn infer(program: &Program) -> Inference {
             if let (crate::ast::ENTRY, Some(Stmt::Expr(line))) =
                 (decl.name.as_str(), decl.body.last())
             {
-                note_dropped(&mut ctx, line);
+                note_dropped(&mut ctx, crate::ast::last_line(line));
             }
             ctx.facts.truncate(mark);
             let mut widened = false;

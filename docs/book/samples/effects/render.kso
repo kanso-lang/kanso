@@ -1,3 +1,0 @@
-step = print "steep"
-
-print "an io renders as {step}"

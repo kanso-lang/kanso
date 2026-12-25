@@ -1,4 +1,5 @@
 fn ticket age
   if (age < 13) "child" "adult"
 
-print (ticket 9) .> (_ -> print (ticket 40))
+print (ticket 9)
+print (ticket 40)

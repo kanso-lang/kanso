@@ -9,4 +9,4 @@ fn orders f:os/unreadable
 fn orders text
   "yesterday: {text}"
 
-os/read_file "yesterday.txt" .> orders .> print
+print (orders (os/read_file "yesterday.txt"))

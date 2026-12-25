@@ -1,0 +1,5 @@
+knock = print "kon kon"
+
+pub play =
+  knock
+  knock

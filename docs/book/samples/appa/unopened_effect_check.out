@@ -1,4 +1,0 @@
-error[effect]: this is an effect — a box the words open — and `+` takes a value; open it with `.>`
-  --> unopened_effect_check.kso:3:9
-   3 | print "{math/random 6 + 1}"
-               ^

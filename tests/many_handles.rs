@@ -13,7 +13,8 @@
 
 use std::process::Command;
 
-const A_SERVER_THAT_KEEPS_ANSWERING: &str = r#"import "std/io"
+const A_SERVER_THAT_KEEPS_ANSWERING: &str = r#"import "std/fiber"
+import "std/io"
 import "std/net/http"
 import "std/os"
 

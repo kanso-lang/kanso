@@ -1,5 +1,5 @@
 import "std/io"
 
 io/write "no newline "
-  .> (_ -> io/write "between these")
-  .> (_ -> print "; print ends the line")
+io/write "between these"
+print "; print ends the line"

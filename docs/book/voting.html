@@ -66,7 +66,8 @@ extra_css: /book/book.css
   <span class="f">acc</span>
 
 <span class="k">fn</span> <span class="f">cloud</span> n d acc
-  <span class="f">point</span> d [] <span class="o">.&gt;</span> (p <span class="o">-&gt;</span> <span class="f">cloud</span> (n <span class="o">-</span> <span class="n">1</span>) d (<span class="f">push</span> acc p))
+  p <span class="o">=</span> <span class="f">point</span> d []
+  <span class="f">cloud</span> (n <span class="o">-</span> <span class="n">1</span>) d (<span class="f">push</span> acc p)
 
 dims <span class="o">=</span> <span class="n">2</span>
 
@@ -81,7 +82,8 @@ nvot <span class="o">=</span> <span class="n">20</span>
   <span class="f">acc</span>
 
 <span class="k">fn</span> <span class="f">point</span> d acc
-  <span class="f">math/random</span> <span class="n">1000</span> <span class="o">.&gt;</span> (c <span class="o">-&gt;</span> <span class="f">point</span> (d <span class="o">-</span> <span class="n">1</span>) (<span class="f">push</span> acc c))
+  c <span class="o">=</span> <span class="f">math/random</span> <span class="n">1000</span>
+  <span class="f">point</span> (d <span class="o">-</span> <span class="n">1</span>) (<span class="f">push</span> acc c)
 
 <span class="k">fn</span> <span class="f">sq</span> x
   x <span class="o">*</span> x
@@ -93,7 +95,7 @@ nvot <span class="o">=</span> <span class="n">20</span>
   <span class="f">to_list</span> (<span class="f">list/map</span> voters (v <span class="o">-&gt;</span> <span class="f">to_list</span> (<span class="f">list/map</span> cands (c <span class="o">-&gt;</span> <span class="f">util</span> v c))))</code></pre>
 </div>
 
-<p>this is chapter 05's machinery doing real work. <code>math/random 1000</code> is a description of a draw, so the coordinate arrives through a bind, <code>.&gt; (c -&gt; ...)</code>, and the recursion continues inside the lambda, carrying the accumulator forward. <code>point</code> binds one coordinate per step until the dimension count reaches the <code>0</code> arm; <code>cloud</code> binds one whole point per step until the population count does. here is the same shape on its own, small enough to watch:</p>
+<p><code>math/random 1000</code> draws a number, so <code>point</code> does i/o. it draws one coordinate, pushes it onto the accumulator and calls itself for the next, until the dimension count reaches the <code>0</code> arm. <code>cloud</code> draws one whole point per step in the same way, until the population count reaches its own. here is the same shape on its own, small enough to watch:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">cloud.kso</div>
@@ -103,15 +105,18 @@ nvot <span class="o">=</span> <span class="n">20</span>
   <span class="f">acc</span>
 
 <span class="k">fn</span> <span class="f">cloud</span> n acc
-  <span class="f">point</span> <span class="n">2</span> [] <span class="o">.&gt;</span> (p <span class="o">-&gt;</span> <span class="f">cloud</span> (n <span class="o">-</span> <span class="n">1</span>) (<span class="f">push</span> acc p))
+  p <span class="o">=</span> <span class="f">point</span> <span class="n">2</span> []
+  <span class="f">cloud</span> (n <span class="o">-</span> <span class="n">1</span>) (<span class="f">push</span> acc p)
 
-<span class="f">cloud</span> <span class="n">3</span> [] <span class="o">.&gt;</span> (voters <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"three voters: <span class="i">{voters}</span>"</span>)
+voters <span class="o">=</span> <span class="f">cloud</span> <span class="n">3</span> []
+<span class="f">print</span> <span class="s">"three voters: <span class="i">{voters}</span>"</span>
 
 <span class="k">fn</span> <span class="f">point</span> <span class="n">0</span> acc
   <span class="f">acc</span>
 
 <span class="k">fn</span> <span class="f">point</span> d acc
-  <span class="f">math/random</span> <span class="n">1000</span> <span class="o">.&gt;</span> (c <span class="o">-&gt;</span> <span class="f">point</span> (d <span class="o">-</span> <span class="n">1</span>) (<span class="f">push</span> acc c))</code></pre>
+  c <span class="o">=</span> <span class="f">math/random</span> <span class="n">1000</span>
+  <span class="f">point</span> (d <span class="o">-</span> <span class="n">1</span>) (<span class="f">push</span> acc c)</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play cloud.kso</div>
     <pre><code>three voters: [[876 612] [601 850] [662 624]]</code></pre>
@@ -128,7 +133,7 @@ nvot <span class="o">=</span> <span class="n">20</span>
 
 voter <span class="o">=</span> [<span class="n">3</span> <span class="n">4</span>]
 <span class="f">print</span> <span class="s">"candidate at the origin: <span class="i">{util voter [0 0]}</span>"</span>
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"candidate next door: <span class="i">{util voter [3 3]}</span>"</span>)
+<span class="f">print</span> <span class="s">"candidate next door: <span class="i">{util voter [3 3]}</span>"</span>
 
 <span class="k">fn</span> <span class="f">at</span> xs i
   <span class="f">or_zero</span> xs[i]
@@ -301,11 +306,11 @@ candidate next door: -1.0</code></pre>
   <pre><code><span class="k">import</span> <span class="s">"./squeeze"</span>
 
 <span class="f">print</span> <span class="s">"plurality: <span class="i">{label (plurality_winner electorate)}</span>"</span>
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"irv:       <span class="i">{label (irv_winner electorate)}</span>"</span>)
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"approval:  <span class="i">{label (approval_winner electorate)}</span>"</span>)
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"score:     <span class="i">{label (score_winner electorate)}</span>"</span>)
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"star:      <span class="i">{label (star_winner electorate)}</span>"</span>)
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"minimax:   <span class="i">{label (minimax_winner electorate)}</span>"</span>)</code></pre>
+<span class="f">print</span> <span class="s">"irv:       <span class="i">{label (irv_winner electorate)}</span>"</span>
+<span class="f">print</span> <span class="s">"approval:  <span class="i">{label (approval_winner electorate)}</span>"</span>
+<span class="f">print</span> <span class="s">"score:     <span class="i">{label (score_winner electorate)}</span>"</span>
+<span class="f">print</span> <span class="s">"star:      <span class="i">{label (star_winner electorate)}</span>"</span>
+<span class="f">print</span> <span class="s">"minimax:   <span class="i">{label (minimax_winner electorate)}</span>"</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run squeeze</div>
     <pre><code>plurality: lopez
@@ -350,17 +355,17 @@ minimax:   chen</code></pre>
 
 <h2>the monte carlo driver</h2>
 
-<p>one trial is: draw a voter cloud, draw a candidate cloud, build the utility matrix, run all six methods on it, and add each method's vse for this election to a running sum. the driver is the same recursion-through-bind shape as <code>cloud</code>, one level up:</p>
+<p>one trial is: draw a voter cloud, draw a candidate cloud, build the utility matrix, run all six methods on it, and add each method's vse for this election to a running sum. the driver is the same recursion as <code>cloud</code>, one level up:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">vse/vse/driver.kso</div>
   <pre><code><span class="k">pub</span> <span class="k">fn</span> <span class="f">means</span> sums
   <span class="f">print</span> <span class="s">"plurality VSE <span class="i">{at sums 1 / runs}</span>"</span>
-    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"approval  VSE <span class="i">{at sums 2 / runs}</span>"</span>)
-    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"score     VSE <span class="i">{at sums 3 / runs}</span>"</span>)
-    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"star      VSE <span class="i">{at sums 4 / runs}</span>"</span>)
-    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"irv       VSE <span class="i">{at sums 5 / runs}</span>"</span>)
-    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"minimax   VSE <span class="i">{at sums 6 / runs}</span>"</span>)
+  <span class="f">print</span> <span class="s">"approval  VSE <span class="i">{at sums 2 / runs}</span>"</span>
+  <span class="f">print</span> <span class="s">"score     VSE <span class="i">{at sums 3 / runs}</span>"</span>
+  <span class="f">print</span> <span class="s">"star      VSE <span class="i">{at sums 4 / runs}</span>"</span>
+  <span class="f">print</span> <span class="s">"irv       VSE <span class="i">{at sums 5 / runs}</span>"</span>
+  <span class="f">print</span> <span class="s">"minimax   VSE <span class="i">{at sums 6 / runs}</span>"</span>
 
 <span class="k">pub</span> <span class="f">runs</span> <span class="o">=</span> <span class="n">400</span>
 
@@ -378,23 +383,22 @@ minimax:   chen</code></pre>
   <span class="f">acc</span>
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">trials</span> k acc
-  <span class="f">cloud</span> nvot dims [] <span class="o">.&gt;</span> (vp <span class="o">-&gt;</span> <span class="f">with_voters</span> k acc vp)
-
-<span class="k">fn</span> <span class="f">with_voters</span> k acc vp
-  <span class="f">cloud</span> ncand dims [] <span class="o">.&gt;</span> (cp <span class="o">-&gt;</span> <span class="f">trials</span> (k <span class="o">-</span> <span class="n">1</span>) (<span class="f">tally</span> acc (<span class="f">utilities</span> vp cp)))</code></pre>
+  vp <span class="o">=</span> <span class="f">cloud</span> nvot dims []
+  cp <span class="o">=</span> <span class="f">cloud</span> ncand dims []
+  <span class="f">trials</span> (k <span class="o">-</span> <span class="n">1</span>) (<span class="f">tally</span> acc (<span class="f">utilities</span> vp cp))</code></pre>
 </div>
 
-<p>the accumulator is a six-slot list of running sums, one per method, seeded with floats and threaded through every trial. <code>trials</code> binds a voter cloud, <code>with_voters</code> binds a candidate cloud, and <code>tally</code>, which has no effects, runs all six methods against the resulting matrix and returns the updated sums. there are no channels and no mutable counters. the monte carlo loop is a recursion whose state rides in its arguments, and the only effects in the program are the coordinate draws and the final prints.</p>
+<p>the accumulator is a six-slot list of running sums, one per method, seeded with floats and threaded through every trial. <code>trials</code> draws a voter cloud and a candidate cloud, and <code>tally</code>, which does no i/o, runs all six methods against the resulting matrix and returns the updated sums. there are no channels and no mutable counters. the monte carlo loop is a recursion whose state rides in its arguments, and the only i/o in the program is the coordinate draws and the final prints.</p>
 
 <h2>the measured result</h2>
 
-<p>the entry runs <code>runs</code> trials, four hundred, and hands the final sums to <code>means</code> with <code>.&gt;</code>. <code>means</code> divides each sum by the number of runs and prints it. twenty voters, five candidates, two dimensions, four hundred elections:</p>
+<p>the entry runs <code>runs</code> trials, four hundred, and hands the final sums to <code>means</code>, which divides each sum by the number of runs and prints it. twenty voters, five candidates, two dimensions, four hundred elections:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">vse/main.kso</div>
   <pre><code><span class="k">import</span> <span class="s">"./vse"</span>
 
-<span class="f">trials</span> runs [<span class="n">0.0</span> <span class="n">0.0</span> <span class="n">0.0</span> <span class="n">0.0</span> <span class="n">0.0</span> <span class="n">0.0</span>] <span class="o">.&gt;</span> <span class="f">means</span></code></pre>
+<span class="f">means</span> (<span class="f">trials</span> runs [<span class="n">0.0</span> <span class="n">0.0</span> <span class="n">0.0</span> <span class="n">0.0</span> <span class="n">0.0</span> <span class="n">0.0</span>])</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run vse</div>
     <pre><code>plurality VSE 0.6861199412466163
@@ -420,7 +424,7 @@ minimax   VSE 0.9696873187267149</code></pre>
 
 <h2>what you can do now</h2>
 
-<p>you have read a complete kanso program, every declaration of it, and the parts were all familiar: literal-clause dispatch for base cases, folds for aggregation, bind for randomness and for the report, a directory for the module. more usefully, you have seen the shape of a simulation study: model the world as data, define the projection each method sees, implement the rules faithfully, fix the yardstick before running, and let the answer be whatever the run says. the ordering in the table is the program's output, and the program is yours to interrogate—which is what the exercises are about.</p>
+<p>you have read a complete kanso program, every declaration of it, and the parts were all familiar: literal-clause dispatch for base cases, folds for aggregation, draws and prints in plain lines, a directory for the module. more usefully, you have seen the shape of a simulation study: model the world as data, define the projection each method sees, implement the rules faithfully, fix the yardstick before running, and let the answer be whatever the run says. the ordering in the table is the program's output, and the program is yours to interrogate—which is what the exercises are about.</p>
 
 <h2>exercises</h2>
 

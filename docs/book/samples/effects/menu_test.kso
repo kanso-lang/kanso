@@ -1,0 +1,10 @@
+import "std/list"
+import "std/os"
+import "std/text"
+
+fn count_lines text
+  list/count (text/chars text) (c -> c == "\n")
+
+test_three_flavors =
+  menu = os/or_exit (os/read_file "flavors.txt")
+  count_lines menu == 3

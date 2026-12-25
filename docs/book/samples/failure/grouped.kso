@@ -1,7 +1,13 @@
+import "std/fiber"
 import "std/os"
+
+fn ran cmd args
+  os/or_exit (os/run cmd args)
 
 fn show p
   print "read: [{p.stdout}]"
 
-os/run "sh" ["-c" "sleep 1; printf written > slow.txt"] .> os/or_exit
-os/run "cat" ["slow.txt"] .> os/or_exit .> show
+fiber/together [
+  (() -> ran "sh" ["-c" "sleep 1; printf written > slow.txt"])
+  (() -> show (ran "cat" ["slow.txt"]))
+]

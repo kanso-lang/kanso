@@ -38,7 +38,8 @@ pub enum Outcome {
     Defined(String),
     /// An expression evaluated to this rendered value.
     Value(String),
-    /// An expression evaluated to a description, which was executed.
+    /// An expression did IO and answered this, rendered; empty when it has
+    /// nothing to show.
     Executed(String),
 }
 
@@ -146,7 +147,7 @@ impl Session {
         let mut wanted = self.imports.clone();
         wanted.push(line.to_string());
         wanted.sort();
-        compile_units(&wanted, &self.units)?;
+        compile_units(&wanted, &self.units, "")?;
         self.imports = wanted;
         Ok(Outcome::Defined(format!("imported {}", short_of(line))))
     }
@@ -196,7 +197,7 @@ impl Session {
                 }
             }
         }
-        let _ = compile_units(&self.imports, &candidate)?;
+        let _ = compile_units(&self.imports, &candidate, "")?;
         self.units = candidate;
         Ok(Outcome::Defined(echo.join(", ")))
     }
@@ -209,7 +210,7 @@ impl Session {
         }
         let mut candidate = self.units.clone();
         candidate.retain(|u| u.name != name);
-        match compile_units(&self.imports, &candidate) {
+        match compile_units(&self.imports, &candidate, "") {
             Ok(_) => {
                 self.units = candidate;
                 Ok(format!("deleted {name}"))
@@ -253,7 +254,7 @@ impl Session {
             arms: vec![(name.clone(), source)],
             is_type: false,
         });
-        let program = compile_units(&self.imports, &candidate)?;
+        let program = compile_units(&self.imports, &candidate, &name)?;
         let interp = Interp::new(&program);
         let result = interp.run_named(&name).expect("just-committed constant resolves");
         let value = match result {
@@ -262,18 +263,20 @@ impl Session {
                 return Err(format!("error[runtime]: {}\n{}", runtime.message, runtime.place()))
             }
         };
+        // A line that did IO is not kept: reading its name later would do the
+        // IO again.
+        if let Value::Desc(desc) = value {
+            return execute(&interp, &desc, executor);
+        }
         self.units = candidate;
         self.counter += 1;
-        match value {
-            Value::Desc(desc) => execute(&interp, &desc, executor),
-            other => Ok(Outcome::Value(render(&interp, &other, true))),
-        }
+        Ok(Outcome::Value(render(&interp, &value, true)))
     }
 }
 
 fn execute(interp: &Interp, desc: &Desc, executor: &mut dyn Executor) -> Result<Outcome, String> {
     match interp.execute(desc, executor) {
-        Ok(Value::NoneV) => Ok(Outcome::Executed(String::new())),
+        Ok(Value::NoneV | Value::Done) => Ok(Outcome::Executed(String::new())),
         Ok(other) => Ok(Outcome::Executed(render(interp, &other, true))),
         Err(runtime) => Err(format!("error[runtime]: {}\n{}", runtime.message, runtime.place())),
     }
@@ -283,8 +286,8 @@ fn execute(interp: &Interp, desc: &Desc, executor: &mut dyn Executor) -> Result<
 /// prompt reaches the same modules a file would. It used to parse and check
 /// the text directly, which resolved no imports at all — the standard library
 /// was unreachable from the repl.
-fn compile_units(imports: &[String], units: &[Unit]) -> Result<Program, String> {
-    crate::compile_repl("repl", &assemble_with(imports, units))
+fn compile_units(imports: &[String], units: &[Unit], asked: &str) -> Result<Program, String> {
+    crate::compile_repl("repl", &assemble_with(imports, units), asked)
 }
 
 /// The session rendered as its canonical file: types first, then values,

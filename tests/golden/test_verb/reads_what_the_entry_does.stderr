@@ -1,0 +1,8 @@
+error[io]: the entry works `given` out by doing IO when it runs, so a test beside it cannot read `given`: test the function that does the work
+  --> reads_what_the_entry_does/main.kso:5:1
+   5 | given = os/args ()
+       ^
+error[io]: the entry works `told` out by doing IO when it runs, so a test beside it cannot read `told`: test the function that does the work
+  --> reads_what_the_entry_does/main.kso:6:1
+   6 | told = "{front}, {length given} words given"
+       ^

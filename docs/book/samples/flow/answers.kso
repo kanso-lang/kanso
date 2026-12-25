@@ -1,0 +1,13 @@
+import "std/fiber"
+import "std/time"
+
+fn priced dish ms price
+  time/sleep ms
+  print "{dish} is priced"
+  price
+
+bill = fiber/together [
+  (() -> priced "ramen" 30 900)
+  (() -> priced "gyoza" 10 450)
+]
+print "{bill}"

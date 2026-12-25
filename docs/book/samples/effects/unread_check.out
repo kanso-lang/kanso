@@ -1,0 +1,4 @@
+error[exhaustive]: this can be a `os/file_not_found` or `os/unreadable` and `length` does not take one — resolve it here
+  --> unread_check.kso:3:16
+   3 | print (length (os/read_file "flavors.txt"))
+                      ^

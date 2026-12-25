@@ -1,0 +1,3 @@
+# `told` reads `given`, and the entry works that out by reading its arguments
+# when it runs.
+test_what_was_told = told == "post 1, 0 words given"

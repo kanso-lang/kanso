@@ -1106,10 +1106,13 @@ fn check_after_infer<'p>(
                 crate::for_each_child(cur, |c| stack.push(c));
             }
         }
-        // A program of one line has no join to ask about it.
+        // A program's last line has nothing after it to ask about it.
         let only = decl.body.last().filter(|_| missing[i] && decl.name == crate::ast::ENTRY);
-        if let Some(Stmt::Expr(line)) = only.filter(|s| !matches!(s, Stmt::Expr(Expr::Join { .. })))
-        {
+        let only = only.and_then(|s| match s {
+            Stmt::Expr(line) => Some(crate::ast::last_line(line)),
+            _ => None,
+        });
+        if let Some(line) = only.filter(|e| !matches!(e, Expr::Join { .. })) {
             if let Some((what, ..)) =
                 tables.untaken(i as u32, crate::infer::DROPPED, line.span(), 0)
             {

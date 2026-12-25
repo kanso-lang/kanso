@@ -719,3 +719,21 @@ pub fn file_named(path: &str) -> Option<&str> {
 }
 
 pub const NULLARY: [&str; 4] = ["done", "false", "none", "true"];
+
+/// The last line of a program written as a chain, where each step hands its
+/// answer to a function of the lines after it.
+pub fn last_line(mut line: &Expr) -> &Expr {
+    loop {
+        line = match line {
+            Expr::App { head, piped: true, .. } => match head.as_ref() {
+                Expr::Lambda { body, .. } => body,
+                _ => return line,
+            },
+            Expr::Block(stmts, _) => match stmts.last() {
+                Some(Stmt::Expr(last)) => last,
+                _ => return line,
+            },
+            _ => return line,
+        };
+    }
+}

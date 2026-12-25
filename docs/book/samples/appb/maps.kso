@@ -3,10 +3,10 @@ blank = {}
 base = { "a":1 "b":2 }
 grown = put base "c" 3
 print "literal {base}"
-  .> (_ -> print "put {grown}")
-  .> (_ -> print "at {grown["b"]}")
-  .> (_ -> print "entries {entries grown}")
-  .> (_ -> print "keys {keys grown}")
-  .> (_ -> print "values {values grown}")
-  .> (_ -> print "length {length grown}")
-  .> (_ -> print "empty {blank}")
+print "put {grown}"
+print "at {grown["b"]}"
+print "entries {entries grown}"
+print "keys {keys grown}"
+print "values {values grown}"
+print "length {length grown}"
+print "empty {blank}"

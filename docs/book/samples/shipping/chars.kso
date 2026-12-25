@@ -14,4 +14,5 @@ fn words text
   pieces = text/split (text/join (list/to_list marked) "") " "
   list/to_list (list/reject pieces (w -> w == ""))
 
-io/stdin .> os/or_exit .> (t -> print "{length (words t)} words")
+t = os/or_exit (io/stdin ())
+print "{length (words t)} words"

@@ -21,7 +21,7 @@ extra_css: /book/book.css
 
 <h2>let order come from data</h2>
 
-<p>a value reaches the next step only through a name or a <code>.&gt;</code>. lines that do not depend on each other go side by side as bare lines, and they run as green threads. write <code>.&gt; (_ -&gt; ...)</code> only where a step must wait until the steps before it have finished without failing. each one you add where nothing depends on it makes two pieces of work run one after the other when they could have overlapped. <a href="flow.html">chapter 06</a> sums up the model in "the whole model in five lines".</p>
+<p>lines that do i/o run one after another, and most of the time that is what you want. when two slow pieces of work do not depend on each other, such as two requests to two servers, hand both to <code>fiber/together</code>: it takes as long as the slower one, and it answers both results in the order you listed them. pieces that print, or that write to the same file, are better left in turn, because the order they finish in is then part of what the program does. <a href="flow.html">chapter 06</a> sums up the model in "the whole model in five lines".</p>
 
 <h2>keep a chain a recipe until you need a list</h2>
 

@@ -5,4 +5,5 @@ fn describe price
   "{price} yen"
 
 menu = { "dango":350 }
-print (describe menu["dango"]) .> (_ -> print (describe menu["pocky"]))
+print (describe menu["dango"])
+print (describe menu["pocky"])

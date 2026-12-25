@@ -1,6 +1,6 @@
 ---
 layout: book
-description: "every compile error kanso emits, grouped by kind—formatting, unused, name, dispatch, exhaustive, effect, syntax, runtime and more—each with a minimal trigger and the exact diagnostic copied from the compiler."
+description: "every compile error kanso emits, grouped by kind—formatting, unused, name, dispatch, exhaustive, io, syntax, runtime and more—each with a minimal trigger and the exact diagnostic copied from the compiler."
 extra_css: /book/book.css
 ---
 <h1>the diagnostics catalog</h1>
@@ -206,24 +206,9 @@ extra_css: /book/book.css
   </div>
 </div>
 
-<h2>error[formatting]—chains and sequencing</h2>
+<h2>error[formatting]—chains</h2>
 
-<p>a chain that fits on one line is written on one line. this protects the diff again—there is no "reflow" a reviewer has to squint past—and it keeps the eye from having to guess where a statement really ends. the simplest violation is wrapping a bind that would have fit. the compiler measures it and tells you it fits in forty-two characters:</p>
-
-<div class="code-panel">
-  <div class="code-panel-title">seq_wrap_check.kso</div>
-  <pre><code><span class="f">print</span> <span class="s">"steeping"</span>
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"serving"</span>)</code></pre>
-  <div class="code-output">
-    <div class="code-panel-title">kanso check seq_wrap_check.kso</div>
-    <pre><code><span class="k">error[formatting]</span>: needless continuation: this statement fits on one line (42 characters)
-<span class="c">  --&gt; seq_wrap_check.kso:2:3</span>
-   2 |   .&gt; (_ -&gt; print "serving")
-         <span class="k">^</span></code></pre>
-  </div>
-</div>
-
-<p>the same rule governs method chains joined by <code>.</code>—wrapping is for statements too long to fit, not for taste:</p>
+<p>a chain that fits on one line is written on one line. this protects the diff again—there is no "reflow" a reviewer has to squint past—and it keeps the eye from having to guess where a statement really ends. the compiler measures the wrapped chain and says how wide it would be on one line:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">needless_continuation_check.kso</div>
@@ -236,22 +221,6 @@ extra_css: /book/book.css
 <span class="c">  --&gt; needless_continuation_check.kso:2:3</span>
    2 |   . sum
          <span class="k">^</span></code></pre>
-  </div>
-</div>
-
-<p>a body separates its two phases: bindings first, then the effects. a binding wedged between effect lines is flagged and told to move up, so a body always reads as "compute these values, then do these things":</p>
-
-<div class="code-panel">
-  <div class="code-panel-title">binding_after_effect_check.kso</div>
-  <pre><code><span class="f">print</span> <span class="s">"steeping"</span>
-cups <span class="o">=</span> <span class="n">4</span>
-<span class="f">print</span> <span class="s">"serving <span class="i">{cups}</span>"</span></code></pre>
-  <div class="code-output">
-    <div class="code-panel-title">kanso check binding_after_effect_check.kso</div>
-    <pre><code><span class="k">error[formatting]</span>: bindings precede the effects in a body: every binding runs before every bare effect line, so move it above them
-<span class="c">  --&gt; binding_after_effect_check.kso:2:8</span>
-   2 | cups = 4
-              <span class="k">^</span></code></pre>
   </div>
 </div>
 
@@ -316,18 +285,18 @@ cups <span class="o">=</span> <span class="n">4</span>
 
 <h2>error[unused]—nothing computed for nothing</h2>
 
-<p>the <code>unused</code> family is the personality of the language in miniature: if a program computes something, it must use it. you have already met the plainest case in the anatomy section—a bound name nobody reads. the sibling is an expression that computes a value and drops it on the floor. every non-final line in a body must bind a name; a naked expression is either a mistake or an effect you meant to sequence with <code>.&gt;</code>:</p>
+<p>the <code>unused</code> family is the personality of the language in miniature: if a program computes something, it must use it. you have already met the plainest case in the anatomy section—a bound name nobody reads. the sibling is an expression that computes a value and drops it on the floor. a line above the last one binds a name or does i/o, and this one does neither:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">unused_expr_check.kso</div>
-  <pre><code><span class="n">1</span> <span class="o">+</span> <span class="n">1</span>
-<span class="f">print</span> <span class="s">"hi"</span></code></pre>
+  <pre><code>1 + 1
+print "hi"</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso check unused_expr_check.kso</div>
-    <pre><code><span class="k">error[unused]</span>: this value is never used: a non-final line binds a name, or is an effect joining the group
-<span class="c">  --&gt; unused_expr_check.kso:1:3</span>
+    <pre><code>error[unused]: this value is never used: a line above the last one binds a name or does IO
+  --&gt; unused_expr_check.kso:1:3
    1 | 1 + 1
-         <span class="k">^</span></code></pre>
+         ^</code></pre>
   </div>
 </div>
 
@@ -604,39 +573,56 @@ order <span class="o">=</span> <span class="f">text/trim</span> <span class="s">
 
 <div class="code-panel">
   <div class="code-panel-title">dropped_failure_check.kso</div>
-  <pre><code><span class="k">import</span> <span class="s">"std/os"</span>
+  <pre><code>import "std/os"
 
-<span class="f">os/write_file</span> <span class="s">"bill.txt"</span> <span class="s">"350"</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"saved"</span>)</code></pre>
+os/write_file "bill.txt" "350"
+print "saved"</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso check dropped_failure_check.kso</div>
-    <pre><code><span class="k">error[exhaustive]</span>: this can be a `os/unwritable`, and `_` drops it — hand it to a function with an arm for it
-<span class="c">  --&gt; dropped_failure_check.kso:3:36</span>
-   3 | os/write_file "bill.txt" "350" .&gt; (_ -&gt; print "saved")
-                                          <span class="k">^</span></code></pre>
+    <pre><code>error[exhaustive]: this can answer a `os/unwritable`, and nothing reads a line's answer — hand it to a function with an arm for it
+  --&gt; dropped_failure_check.kso:3:1
+   3 | os/write_file "bill.txt" "350"
+       ^</code></pre>
   </div>
 </div>
 
 <p>where the program has nothing to do but stop, <code>os/or_exit</code> is the function with the arm.</p>
 
-<h2>error[effect]—a description where a value belongs</h2>
+<h2>error[io]—i/o at a moment nobody wrote</h2>
 
-<p><code>math/random 6</code> describes a roll of the dice. the number exists once the roll is performed, so there is nothing to add 1 to yet:</p>
+<p>a line that does i/o runs when its turn comes, and two places in a program have no turn. a constant is worked out once, whenever something first reads it, so it may not do i/o. write a function of <code>()</code>, which does the work each time it is called:</p>
 
 <div class="code-panel">
-  <div class="code-panel-title">unopened_effect_check.kso</div>
-  <pre><code><span class="k">import</span> <span class="s">"std/math"</span>
+  <div class="code-panel-title">constant_io_check.kso</div>
+  <pre><code>opened = print "shop open"
 
-<span class="f">print</span> <span class="s">"<span class="i">{math/random 6 + 1}</span>"</span></code></pre>
+pub play =
+  opened
+  print "and the kettle is on"</code></pre>
   <div class="code-output">
-    <div class="code-panel-title">kanso check unopened_effect_check.kso</div>
-    <pre><code><span class="k">error[effect]</span>: this is an effect — a box the words open — and `+` takes a value; open it with `.&gt;`
-<span class="c">  --&gt; unopened_effect_check.kso:3:9</span>
-   3 | print "{math/random 6 + 1}"
-               <span class="k">^</span></code></pre>
+    <div class="code-panel-title">kanso check constant_io_check.kso</div>
+    <pre><code>error[io]: `opened` does IO, and a constant is worked out once: a function does it each time it is called, `fn opened ()`
+  --&gt; constant_io_check.kso:1:1
+   1 | opened = print "shop open"
+       ^</code></pre>
   </div>
 </div>
 
-<p>the bind opens it: <code>math/random 6 .&gt; (n -&gt; print "{n + 1}")</code> (chapter 05). the same family refuses an effect handed to a parameter that nobody reads, since that effect would never happen.</p>
+<p>a lazy verb is the other. <code>list/map</code> runs its function on an item when somebody reads that item, which may be much later or never. <code>list/each</code> walks the whole list at once, in order:</p>
+
+<div class="code-panel">
+  <div class="code-panel-title">lazy_io_check.kso</div>
+  <pre><code>import "std/list"
+
+list/map ["matcha" "ube"] (f -&gt; print f)</code></pre>
+  <div class="code-output">
+    <div class="code-panel-title">kanso check lazy_io_check.kso</div>
+    <pre><code>error[io]: `list/map` runs an item when somebody reads it, so IO in it would happen at a moment nobody wrote — `list/each` runs every item now, in order, and answers what each one gave
+  --&gt; lazy_io_check.kso:3:27
+   3 | list/map ["matcha" "ube"] (f -&gt; print f)
+                                 ^</code></pre>
+  </div>
+</div>
 
 <h2>error[none]—absence lives in slots, never in collections</h2>
 
@@ -724,7 +710,7 @@ order <span class="o">=</span> <span class="f">text/trim</span> <span class="s">
 
 <h2>error[ownership]—render what you define</h2>
 
-<p>interpolation renders every value the same way for everyone, which is what makes <code>&lt;none&gt;</code> and <code>&lt;io&gt;</code> dependable sentinels. an overload of <code>to_string</code> may therefore only match types this module defines—an arm on a primitive or a sentinel would quietly change what other people's output looks like. wrap the value in a type of your own and render that:</p>
+<p>interpolation renders every value the same way for everyone, which is what makes <code>&lt;none&gt;</code> a dependable sentinel. an overload of <code>to_string</code> may therefore only match types this module defines—an arm on a primitive or a sentinel would quietly change what other people's output looks like. wrap the value in a type of your own and render that:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">foreign_render_check.kso</div>
@@ -887,7 +873,6 @@ xs[<span class="n">9</span>]</code></pre>
   </div>
 </div>
 
-
 <div class="tip">
 <svg class="sprite" viewBox="0 0 64 62" role="img" aria-label="mugi the tanuki" shape-rendering="crispEdges"><title>mugi the tanuki - runs the interpreter; pays for everything in boba pearls</title><rect x="20" y="0" width="2" height="1" fill="#b07a4a"/><rect x="42" y="0" width="2" height="1" fill="#b07a4a"/><rect x="20" y="1" width="3" height="1" fill="#b07a4a"/><rect x="41" y="1" width="3" height="1" fill="#b07a4a"/><rect x="19" y="2" width="5" height="1" fill="#b07a4a"/><rect x="40" y="2" width="5" height="1" fill="#b07a4a"/><rect x="19" y="3" width="2" height="1" fill="#b07a4a"/><rect x="21" y="3" width="2" height="1" fill="#2b2320"/><rect x="23" y="3" width="2" height="1" fill="#b07a4a"/><rect x="39" y="3" width="2" height="1" fill="#b07a4a"/><rect x="41" y="3" width="2" height="1" fill="#2b2320"/><rect x="43" y="3" width="2" height="1" fill="#b07a4a"/><rect x="18" y="4" width="2" height="1" fill="#b07a4a"/><rect x="20" y="4" width="4" height="1" fill="#2b2320"/><rect x="24" y="4" width="2" height="1" fill="#b07a4a"/><rect x="38" y="4" width="2" height="1" fill="#b07a4a"/><rect x="40" y="4" width="4" height="1" fill="#2b2320"/><rect x="44" y="4" width="2" height="1" fill="#b07a4a"/><rect x="17" y="5" width="3" height="1" fill="#b07a4a"/><rect x="20" y="5" width="5" height="1" fill="#2b2320"/><rect x="25" y="5" width="14" height="1" fill="#b07a4a"/><rect x="39" y="5" width="5" height="1" fill="#2b2320"/><rect x="44" y="5" width="3" height="1" fill="#b07a4a"/><rect x="17" y="6" width="2" height="1" fill="#b07a4a"/><rect x="19" y="6" width="5" height="1" fill="#2b2320"/><rect x="24" y="6" width="16" height="1" fill="#b07a4a"/><rect x="40" y="6" width="5" height="1" fill="#2b2320"/><rect x="45" y="6" width="2" height="1" fill="#b07a4a"/><rect x="16" y="7" width="2" height="1" fill="#b07a4a"/><rect x="18" y="7" width="4" height="1" fill="#2b2320"/><rect x="22" y="7" width="20" height="1" fill="#b07a4a"/><rect x="42" y="7" width="4" height="1" fill="#2b2320"/><rect x="46" y="7" width="2" height="1" fill="#b07a4a"/><rect x="16" y="8" width="32" height="1" fill="#b07a4a"/><rect x="15" y="9" width="3" height="1" fill="#b07a4a"/><rect x="20" y="9" width="24" height="1" fill="#b07a4a"/><rect x="45" y="9" width="4" height="1" fill="#b07a4a"/><rect x="19" y="10" width="26" height="1" fill="#b07a4a"/><rect x="19" y="11" width="26" height="1" fill="#b07a4a"/><rect x="18" y="12" width="4" height="1" fill="#b07a4a"/><rect x="22" y="12" width="6" height="1" fill="#8f5f36"/><rect x="28" y="12" width="8" height="1" fill="#b07a4a"/><rect x="36" y="12" width="6" height="1" fill="#8f5f36"/><rect x="42" y="12" width="4" height="1" fill="#b07a4a"/><rect x="18" y="13" width="2" height="1" fill="#b07a4a"/><rect x="20" y="13" width="10" height="1" fill="#8f5f36"/><rect x="30" y="13" width="4" height="1" fill="#b07a4a"/><rect x="34" y="13" width="10" height="1" fill="#8f5f36"/><rect x="44" y="13" width="2" height="1" fill="#b07a4a"/><rect x="17" y="14" width="2" height="1" fill="#b07a4a"/><rect x="19" y="14" width="12" height="1" fill="#8f5f36"/><rect x="31" y="14" width="2" height="1" fill="#b07a4a"/><rect x="33" y="14" width="12" height="1" fill="#8f5f36"/><rect x="45" y="14" width="2" height="1" fill="#b07a4a"/><rect x="17" y="15" width="2" height="1" fill="#b07a4a"/><rect x="19" y="15" width="4" height="1" fill="#8f5f36"/><rect x="23" y="15" width="3" height="1" fill="#2b2320"/><rect x="26" y="15" width="1" height="1" fill="#faf3e3"/><rect x="27" y="15" width="4" height="1" fill="#8f5f36"/><rect x="31" y="15" width="2" height="1" fill="#b07a4a"/><rect x="33" y="15" width="4" height="1" fill="#8f5f36"/><rect x="37" y="15" width="3" height="1" fill="#2b2320"/><rect x="40" y="15" width="1" height="1" fill="#faf3e3"/><rect x="41" y="15" width="4" height="1" fill="#8f5f36"/><rect x="45" y="15" width="2" height="1" fill="#b07a4a"/><rect x="17" y="16" width="2" height="1" fill="#b07a4a"/><rect x="19" y="16" width="4" height="1" fill="#8f5f36"/><rect x="23" y="16" width="4" height="1" fill="#2b2320"/><rect x="27" y="16" width="4" height="1" fill="#8f5f36"/><rect x="31" y="16" width="2" height="1" fill="#b07a4a"/><rect x="33" y="16" width="4" height="1" fill="#8f5f36"/><rect x="37" y="16" width="4" height="1" fill="#2b2320"/><rect x="41" y="16" width="4" height="1" fill="#8f5f36"/><rect x="45" y="16" width="2" height="1" fill="#b07a4a"/><rect x="17" y="17" width="2" height="1" fill="#b07a4a"/><rect x="19" y="17" width="4" height="1" fill="#8f5f36"/><rect x="23" y="17" width="4" height="1" fill="#2b2320"/><rect x="27" y="17" width="4" height="1" fill="#8f5f36"/><rect x="31" y="17" width="2" height="1" fill="#b07a4a"/><rect x="33" y="17" width="4" height="1" fill="#8f5f36"/><rect x="37" y="17" width="4" height="1" fill="#2b2320"/><rect x="41" y="17" width="4" height="1" fill="#8f5f36"/><rect x="45" y="17" width="2" height="1" fill="#b07a4a"/><rect x="17" y="18" width="2" height="1" fill="#b07a4a"/><rect x="19" y="18" width="4" height="1" fill="#8f5f36"/><rect x="23" y="18" width="4" height="1" fill="#2b2320"/><rect x="27" y="18" width="4" height="1" fill="#8f5f36"/><rect x="31" y="18" width="2" height="1" fill="#b07a4a"/><rect x="33" y="18" width="4" height="1" fill="#8f5f36"/><rect x="37" y="18" width="4" height="1" fill="#2b2320"/><rect x="41" y="18" width="4" height="1" fill="#8f5f36"/><rect x="45" y="18" width="2" height="1" fill="#b07a4a"/><rect x="17" y="19" width="3" height="1" fill="#b07a4a"/><rect x="20" y="19" width="10" height="1" fill="#8f5f36"/><rect x="30" y="19" width="4" height="1" fill="#f2e3c8"/><rect x="34" y="19" width="10" height="1" fill="#8f5f36"/><rect x="44" y="19" width="3" height="1" fill="#b07a4a"/><rect x="18" y="20" width="4" height="1" fill="#b07a4a"/><rect x="22" y="20" width="5" height="1" fill="#8f5f36"/><rect x="27" y="20" width="10" height="1" fill="#f2e3c8"/><rect x="37" y="20" width="5" height="1" fill="#8f5f36"/><rect x="42" y="20" width="4" height="1" fill="#b07a4a"/><rect x="18" y="21" width="8" height="1" fill="#b07a4a"/><rect x="26" y="21" width="4" height="1" fill="#f2e3c8"/><rect x="30" y="21" width="4" height="1" fill="#2b2320"/><rect x="34" y="21" width="4" height="1" fill="#f2e3c8"/><rect x="38" y="21" width="8" height="1" fill="#b07a4a"/><rect x="19" y="22" width="7" height="1" fill="#b07a4a"/><rect x="26" y="22" width="4" height="1" fill="#f2e3c8"/><rect x="30" y="22" width="4" height="1" fill="#2b2320"/><rect x="34" y="22" width="4" height="1" fill="#f2e3c8"/><rect x="38" y="22" width="7" height="1" fill="#b07a4a"/><rect x="19" y="23" width="6" height="1" fill="#b07a4a"/><rect x="25" y="23" width="14" height="1" fill="#f2e3c8"/><rect x="39" y="23" width="6" height="1" fill="#b07a4a"/><rect x="20" y="24" width="6" height="1" fill="#b07a4a"/><rect x="26" y="24" width="12" height="1" fill="#f2e3c8"/><rect x="38" y="24" width="6" height="1" fill="#b07a4a"/><rect x="56" y="24" width="2" height="1" fill="#f03a00"/><rect x="21" y="25" width="5" height="1" fill="#b07a4a"/><rect x="26" y="25" width="12" height="1" fill="#f2e3c8"/><rect x="38" y="25" width="5" height="1" fill="#b07a4a"/><rect x="56" y="25" width="2" height="1" fill="#f03a00"/><rect x="22" y="26" width="12" height="1" fill="#b07a4a"/><rect x="34" y="26" width="3" height="1" fill="#f2e3c8"/><rect x="37" y="26" width="5" height="1" fill="#b07a4a"/><rect x="56" y="26" width="2" height="1" fill="#f03a00"/><rect x="23" y="27" width="17" height="1" fill="#b07a4a"/><rect x="56" y="27" width="2" height="1" fill="#f03a00"/><rect x="21" y="28" width="18" height="1" fill="#b07a4a"/><rect x="56" y="28" width="2" height="1" fill="#f03a00"/><rect x="19" y="29" width="22" height="1" fill="#b07a4a"/><rect x="56" y="29" width="2" height="1" fill="#f03a00"/><rect x="18" y="30" width="24" height="1" fill="#b07a4a"/><rect x="56" y="30" width="2" height="1" fill="#f03a00"/><rect x="17" y="31" width="26" height="1" fill="#b07a4a"/><rect x="56" y="31" width="2" height="1" fill="#f03a00"/><rect x="16" y="32" width="28" height="1" fill="#b07a4a"/><rect x="56" y="32" width="2" height="1" fill="#f03a00"/><rect x="16" y="33" width="28" height="1" fill="#b07a4a"/><rect x="56" y="33" width="2" height="1" fill="#f03a00"/><rect x="15" y="34" width="11" height="1" fill="#b07a4a"/><rect x="26" y="34" width="8" height="1" fill="#f2e3c8"/><rect x="34" y="34" width="11" height="1" fill="#b07a4a"/><rect x="48" y="34" width="13" height="1" fill="#faf3e3"/><rect x="14" y="35" width="10" height="1" fill="#b07a4a"/><rect x="24" y="35" width="12" height="1" fill="#f2e3c8"/><rect x="36" y="35" width="10" height="1" fill="#b07a4a"/><rect x="48" y="35" width="13" height="1" fill="#faf3e3"/><rect x="10" y="36" width="13" height="1" fill="#b07a4a"/><rect x="23" y="36" width="14" height="1" fill="#f2e3c8"/><rect x="37" y="36" width="9" height="1" fill="#b07a4a"/><rect x="48" y="36" width="13" height="1" fill="#faf3e3"/><rect x="9" y="37" width="13" height="1" fill="#b07a4a"/><rect x="22" y="37" width="16" height="1" fill="#f2e3c8"/><rect x="38" y="37" width="8" height="1" fill="#b07a4a"/><rect x="48" y="37" width="13" height="1" fill="#faf3e3"/><rect x="8" y="38" width="13" height="1" fill="#b07a4a"/><rect x="21" y="38" width="18" height="1" fill="#f2e3c8"/><rect x="39" y="38" width="8" height="1" fill="#b07a4a"/><rect x="48" y="38" width="13" height="1" fill="#dfc9a2"/><rect x="7" y="39" width="13" height="1" fill="#b07a4a"/><rect x="20" y="39" width="20" height="1" fill="#f2e3c8"/><rect x="40" y="39" width="7" height="1" fill="#b07a4a"/><rect x="48" y="39" width="13" height="1" fill="#dfc9a2"/><rect x="7" y="40" width="13" height="1" fill="#b07a4a"/><rect x="20" y="40" width="20" height="1" fill="#f2e3c8"/><rect x="40" y="40" width="7" height="1" fill="#b07a4a"/><rect x="48" y="40" width="5" height="1" fill="#dfc9a2"/><rect x="53" y="40" width="2" height="1" fill="#3d2a1a"/><rect x="55" y="40" width="6" height="1" fill="#dfc9a2"/><rect x="6" y="41" width="14" height="1" fill="#b07a4a"/><rect x="20" y="41" width="20" height="1" fill="#f2e3c8"/><rect x="40" y="41" width="7" height="1" fill="#b07a4a"/><rect x="48" y="41" width="4" height="1" fill="#dfc9a2"/><rect x="52" y="41" width="4" height="1" fill="#3d2a1a"/><rect x="56" y="41" width="5" height="1" fill="#dfc9a2"/><rect x="6" y="42" width="13" height="1" fill="#b07a4a"/><rect x="19" y="42" width="22" height="1" fill="#f2e3c8"/><rect x="41" y="42" width="6" height="1" fill="#b07a4a"/><rect x="48" y="42" width="4" height="1" fill="#dfc9a2"/><rect x="52" y="42" width="4" height="1" fill="#3d2a1a"/><rect x="56" y="42" width="5" height="1" fill="#dfc9a2"/><rect x="6" y="43" width="13" height="1" fill="#b07a4a"/><rect x="19" y="43" width="22" height="1" fill="#f2e3c8"/><rect x="41" y="43" width="6" height="1" fill="#b07a4a"/><rect x="48" y="43" width="5" height="1" fill="#dfc9a2"/><rect x="53" y="43" width="2" height="1" fill="#3d2a1a"/><rect x="55" y="43" width="6" height="1" fill="#dfc9a2"/><rect x="6" y="44" width="13" height="1" fill="#b07a4a"/><rect x="19" y="44" width="22" height="1" fill="#f2e3c8"/><rect x="41" y="44" width="6" height="1" fill="#b07a4a"/><rect x="48" y="44" width="8" height="1" fill="#dfc9a2"/><rect x="56" y="44" width="2" height="1" fill="#3d2a1a"/><rect x="58" y="44" width="3" height="1" fill="#dfc9a2"/><rect x="6" y="45" width="13" height="1" fill="#b07a4a"/><rect x="19" y="45" width="22" height="1" fill="#f2e3c8"/><rect x="41" y="45" width="6" height="1" fill="#b07a4a"/><rect x="48" y="45" width="3" height="1" fill="#dfc9a2"/><rect x="51" y="45" width="2" height="1" fill="#3d2a1a"/><rect x="53" y="45" width="2" height="1" fill="#dfc9a2"/><rect x="55" y="45" width="4" height="1" fill="#3d2a1a"/><rect x="59" y="45" width="2" height="1" fill="#dfc9a2"/><rect x="6" y="46" width="13" height="1" fill="#b07a4a"/><rect x="19" y="46" width="22" height="1" fill="#f2e3c8"/><rect x="41" y="46" width="5" height="1" fill="#b07a4a"/><rect x="48" y="46" width="2" height="1" fill="#dfc9a2"/><rect x="50" y="46" width="4" height="1" fill="#3d2a1a"/><rect x="54" y="46" width="1" height="1" fill="#dfc9a2"/><rect x="55" y="46" width="4" height="1" fill="#3d2a1a"/><rect x="59" y="46" width="2" height="1" fill="#dfc9a2"/><rect x="6" y="47" width="4" height="1" fill="#b07a4a"/><rect x="10" y="47" width="4" height="1" fill="#8f5f36"/><rect x="14" y="47" width="5" height="1" fill="#b07a4a"/><rect x="19" y="47" width="22" height="1" fill="#f2e3c8"/><rect x="41" y="47" width="5" height="1" fill="#b07a4a"/><rect x="48" y="47" width="2" height="1" fill="#dfc9a2"/><rect x="50" y="47" width="4" height="1" fill="#3d2a1a"/><rect x="54" y="47" width="2" height="1" fill="#dfc9a2"/><rect x="56" y="47" width="2" height="1" fill="#3d2a1a"/><rect x="58" y="47" width="3" height="1" fill="#dfc9a2"/><rect x="6" y="48" width="2" height="1" fill="#b07a4a"/><rect x="8" y="48" width="8" height="1" fill="#8f5f36"/><rect x="16" y="48" width="4" height="1" fill="#b07a4a"/><rect x="20" y="48" width="20" height="1" fill="#f2e3c8"/><rect x="40" y="48" width="6" height="1" fill="#b07a4a"/><rect x="48" y="48" width="3" height="1" fill="#dfc9a2"/><rect x="51" y="48" width="2" height="1" fill="#3d2a1a"/><rect x="53" y="48" width="8" height="1" fill="#dfc9a2"/><rect x="6" y="49" width="1" height="1" fill="#b07a4a"/><rect x="7" y="49" width="10" height="1" fill="#8f5f36"/><rect x="17" y="49" width="3" height="1" fill="#b07a4a"/><rect x="20" y="49" width="20" height="1" fill="#f2e3c8"/><rect x="40" y="49" width="5" height="1" fill="#b07a4a"/><rect x="48" y="49" width="6" height="1" fill="#dfc9a2"/><rect x="54" y="49" width="2" height="1" fill="#3d2a1a"/><rect x="56" y="49" width="5" height="1" fill="#dfc9a2"/><rect x="6" y="50" width="1" height="1" fill="#b07a4a"/><rect x="7" y="50" width="10" height="1" fill="#8f5f36"/><rect x="17" y="50" width="3" height="1" fill="#b07a4a"/><rect x="20" y="50" width="20" height="1" fill="#f2e3c8"/><rect x="40" y="50" width="4" height="1" fill="#b07a4a"/><rect x="48" y="50" width="2" height="1" fill="#dfc9a2"/><rect x="50" y="50" width="2" height="1" fill="#3d2a1a"/><rect x="52" y="50" width="1" height="1" fill="#dfc9a2"/><rect x="53" y="50" width="4" height="1" fill="#3d2a1a"/><rect x="57" y="50" width="4" height="1" fill="#dfc9a2"/><rect x="7" y="51" width="10" height="1" fill="#8f5f36"/><rect x="17" y="51" width="4" height="1" fill="#b07a4a"/><rect x="21" y="51" width="18" height="1" fill="#f2e3c8"/><rect x="39" y="51" width="5" height="1" fill="#b07a4a"/><rect x="48" y="51" width="1" height="1" fill="#dfc9a2"/><rect x="49" y="51" width="10" height="1" fill="#3d2a1a"/><rect x="59" y="51" width="2" height="1" fill="#dfc9a2"/><rect x="7" y="52" width="10" height="1" fill="#8f5f36"/><rect x="17" y="52" width="5" height="1" fill="#b07a4a"/><rect x="22" y="52" width="16" height="1" fill="#f2e3c8"/><rect x="38" y="52" width="5" height="1" fill="#b07a4a"/><rect x="48" y="52" width="1" height="1" fill="#dfc9a2"/><rect x="49" y="52" width="4" height="1" fill="#3d2a1a"/><rect x="53" y="52" width="1" height="1" fill="#dfc9a2"/><rect x="54" y="52" width="6" height="1" fill="#3d2a1a"/><rect x="60" y="52" width="1" height="1" fill="#dfc9a2"/><rect x="7" y="53" width="10" height="1" fill="#8f5f36"/><rect x="18" y="53" width="5" height="1" fill="#b07a4a"/><rect x="23" y="53" width="14" height="1" fill="#f2e3c8"/><rect x="37" y="53" width="5" height="1" fill="#b07a4a"/><rect x="48" y="53" width="2" height="1" fill="#dfc9a2"/><rect x="50" y="53" width="2" height="1" fill="#3d2a1a"/><rect x="52" y="53" width="4" height="1" fill="#dfc9a2"/><rect x="56" y="53" width="4" height="1" fill="#3d2a1a"/><rect x="60" y="53" width="1" height="1" fill="#dfc9a2"/><rect x="7" y="54" width="10" height="1" fill="#8f5f36"/><rect x="19" y="54" width="5" height="1" fill="#b07a4a"/><rect x="24" y="54" width="12" height="1" fill="#f2e3c8"/><rect x="36" y="54" width="5" height="1" fill="#b07a4a"/><rect x="48" y="54" width="9" height="1" fill="#dfc9a2"/><rect x="57" y="54" width="2" height="1" fill="#3d2a1a"/><rect x="59" y="54" width="2" height="1" fill="#dfc9a2"/><rect x="8" y="55" width="8" height="1" fill="#8f5f36"/><rect x="21" y="55" width="5" height="1" fill="#b07a4a"/><rect x="26" y="55" width="8" height="1" fill="#f2e3c8"/><rect x="34" y="55" width="5" height="1" fill="#b07a4a"/><rect x="48" y="55" width="13" height="1" fill="#dfc9a2"/><rect x="10" y="56" width="4" height="1" fill="#8f5f36"/><rect x="18" y="56" width="8" height="1" fill="#8f5f36"/><rect x="26" y="56" width="8" height="1" fill="#b07a4a"/><rect x="34" y="56" width="8" height="1" fill="#8f5f36"/><rect x="17" y="57" width="10" height="1" fill="#8f5f36"/><rect x="27" y="57" width="6" height="1" fill="#b07a4a"/><rect x="33" y="57" width="10" height="1" fill="#8f5f36"/><rect x="16" y="58" width="12" height="1" fill="#8f5f36"/><rect x="32" y="58" width="12" height="1" fill="#8f5f36"/><rect x="17" y="59" width="10" height="1" fill="#8f5f36"/><rect x="33" y="59" width="10" height="1" fill="#8f5f36"/><rect x="18" y="60" width="8" height="1" fill="#8f5f36"/><rect x="34" y="60" width="8" height="1" fill="#8f5f36"/></svg>
 <div class="tip-bubble">
@@ -896,13 +881,13 @@ xs[<span class="n">9</span>]</code></pre>
 </div>
 </div>
 
-<p>the whole set is <code>formatting</code>, <code>naming</code>, <code>unused</code>, <code>name</code>, <code>dispatch</code>, <code>arity</code>, <code>type</code>, <code>value</code>, <code>exhaustive</code>, <code>effect</code>, <code>none</code>, <code>signature</code>, <code>tie</code>, <code>opacity</code>, <code>ownership</code> and <code>syntax</code>, which <code>check</code> reports, and <code>runtime</code> and <code>endpoint</code>, which a run does. there is no separate linter and no formatter to configure, because those disputes are settled by a diagnostic on this page.</p>
+<p>the whole set is <code>formatting</code>, <code>naming</code>, <code>unused</code>, <code>name</code>, <code>dispatch</code>, <code>arity</code>, <code>type</code>, <code>value</code>, <code>exhaustive</code>, <code>io</code>, <code>none</code>, <code>signature</code>, <code>tie</code>, <code>opacity</code>, <code>ownership</code> and <code>syntax</code>, which <code>check</code> reports, and <code>runtime</code> and <code>endpoint</code>, which a run does. there is no separate linter and no formatter to configure, because those disputes are settled by a diagnostic on this page.</p>
 
 <h2>exercises</h2>
 
 <ol>
   <li>write the shortest program you can that produces two diagnostics from two <em>different</em> families in a single run. (a cramped binding whose name is also miscased is a place to start.)</li>
   <li>take the <code>overload_order_check.kso</code> sample and, without changing what it computes, make it compile. then break it a second way so it reports an <code>error[dispatch]</code> instead of an <code>error[formatting]</code>.</li>
-  <li>for each of the five samples in "chains and sequencing", predict the exact line and column the caret will land on before you run it, then check yourself against the compiler.</li>
+  <li>for each of the samples under the headings that start <code>error[formatting]</code>, predict the exact line and column the caret will land on before you run it, then check yourself against the compiler.</li>
   <li>find a program that passes <code>kanso check</code> cleanly and stops with an <code>error[runtime]</code>. explain why no earlier family could have caught it.</li>
 </ol>

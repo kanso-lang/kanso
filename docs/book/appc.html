@@ -166,10 +166,6 @@ extra_css: /book/book.css
   </div>
 </div>
 
-
-
-
-
 <p>and it reaches into a keyed destructuring read, where you name a subset of fields to pull out. the names you list are a set, so they are alphabetized like any other:</p>
 
 <div class="code-panel">
@@ -266,22 +262,9 @@ extra_css: /book/book.css
   </div>
 </div>
 
-<p>width is rendering only—it never changes how many statements a body has. an over-wide statement stays one statement, wrapped across continuation lines. the continuation forms are the tokens that express ordering everywhere else: <code>.</code> for a data-flow pipe, and <code>.&gt;</code> for a bind. each step lands on its own line, indented two past the statement, one step per line.</p>
+<p>width is rendering only—it never changes how many statements a body has. an over-wide statement stays one statement, wrapped across continuation lines at the <code>.</code> of a pipe. each step lands on its own line, indented two past the statement, one step per line.</p>
 
-<p>here is a sequence too wide for one line. its first step stays on the statement's own line, and the <code>.&gt;</code> step that follows drops to a continuation line at indent plus two:</p>
-
-<div class="code-panel">
-  <div class="code-panel-title">wrap_bind.kso</div>
-  <pre><code><span class="f">print</span> <span class="s">"steeping the sencha in the small clay pot for exactly ninety seconds"</span>
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"pouring the water in a thin stream from above the first cup"</span>)</code></pre>
-  <div class="code-output">
-    <div class="code-panel-title">kanso run wrap_bind.kso</div>
-    <pre><code>steeping the sencha in the small clay pot for exactly ninety seconds
-pouring the water in a thin stream from above the first cup</code></pre>
-  </div>
-</div>
-
-<p>and here is a pipe too wide for one line, wrapped onto continuation lines. the whole thing is still a single binding of <code>ranked</code>:</p>
+<p>here is a pipe too wide for one line. the whole thing is still a single binding of <code>ranked</code>:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">wrap_pipe.kso</div>
@@ -289,7 +272,7 @@ pouring the water in a thin stream from above the first cup</code></pre>
 
 ranked <span class="o">=</span> [<span class="n">40</span> <span class="n">15</span> <span class="n">8</span> <span class="n">23</span> <span class="n">42</span> <span class="n">16</span> <span class="n">4</span> <span class="n">108</span> <span class="n">71</span> <span class="n">55</span> <span class="n">90</span> <span class="n">33</span> <span class="n">27</span> <span class="n">61</span> <span class="n">19</span> <span class="n">77</span> <span class="n">88</span> <span class="n">100</span> <span class="n">200</span>]
   <span class="o">.</span> <span class="f">list/sort</span>
-  <span class="o">.&gt;</span> <span class="f">list/sum</span>
+  <span class="o">.</span> <span class="f">list/sum</span>
 <span class="f">print</span> <span class="s">"sum of the sorted roster: <span class="i">{ranked}</span>"</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run wrap_pipe.kso</div>
@@ -383,13 +366,13 @@ ranked <span class="o">=</span> [<span class="n">40</span> <span class="n">15</s
 </div>
 </div>
 
-<p>you can now read any diagnostic in the <code>error[formatting]</code> family and know it names a rule with exactly one legal answer, and you can write a file that <code>kanso check</code> passes on the first try: two-space indents, one space around every <code>=</code> and operator, no commas and no call parentheses, parentheses only where they group something, types before functions, one blank line between declarations and none inside a body, one under a header comment, eighty columns with <code>.</code> and <code>.&gt;</code> continuation lines when a statement runs long, a list or map one element to a line when it runs long, snake_case names, and double-quoted strings. each of these is enforced by the compiler, which is why a kanso diff shows only changes someone decided to make.</p>
+<p>you can now read any diagnostic in the <code>error[formatting]</code> family and know it names a rule with exactly one legal answer, and you can write a file that <code>kanso check</code> passes on the first try: two-space indents, one space around every <code>=</code> and operator, no commas and no call parentheses, parentheses only where they group something, types before functions, one blank line between declarations and none inside a body, one under a header comment, eighty columns with <code>.</code> continuation lines when a statement runs long, a list or map one element to a line when it runs long, snake_case names, and double-quoted strings. each of these is enforced by the compiler, which is why a kanso diff shows only changes someone decided to make.</p>
 
 <h2>exercises</h2>
 
 <ol>
   <li>take <code>wrap_pipe.kso</code> and remove enough elements from the list that the <code>ranked</code> binding would fit on one line unwrapped. predict which diagnostic <code>kanso check</code> produces before you run it, then confirm.</li>
   <li>write a library file with a function named <code>build</code> followed by a type named <code>widget</code>. run <code>kanso check</code> and read what it asks you to move. then put two types in reverse alphabetical order and check again: which orderings does the compiler enforce, and which does it leave to you?</li>
-  <li>a body has a binding you want to set visually apart from the effects below it. you reach for a blank line and the compiler rejects it. what does the grammar offer instead, and what does that say about when a blank line would ever have been the right tool?</li>
+  <li>a body has a binding you want to set visually apart from the <code>print</code> lines below it. you reach for a blank line and the compiler rejects it. what does the grammar offer instead, and what does that say about when a blank line would ever have been the right tool?</li>
   <li>construct a single statement that is exactly 80 characters and one that is exactly 81. verify the boundary is where the diagnostic claims it is, and read the character count it reports back.</li>
 </ol>

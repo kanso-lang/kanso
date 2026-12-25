@@ -1,21 +1,21 @@
 import "../performed"
 
-# A test whose value is an effect is performed, and what it yields is
-# judged as any test's value is: true passes, and anything else fails and
-# is printed. The pure test beside them runs as it always has, and the one
-# after the failures shows the runner went on.
+# A test may do IO, and what it answers is judged as any test's value is:
+# true passes, and anything else fails and is printed. The pure test beside
+# them runs as it always has, and the one after the failures shows the runner
+# went on.
 test_pure = 1 + 1 == 2
 
-test_yields_true = said_quiet (performed/shouted "KANSO_SPEC_WORD")
+test_yields_true = said_quiet? (performed/shouted "KANSO_SPEC_WORD")
 
-test_yields_false = said_quiet (performed/shouted "KANSO_SPEC_UNSET")
+test_yields_false = said_quiet? (performed/shouted "KANSO_SPEC_UNSET")
 
 test_yields_a_value = performed/shouted "KANSO_SPEC_UNSET"
 
-test_after_a_failure = said_nothing (performed/shouted "KANSO_SPEC_UNSET")
+test_after_a_failure = said_nothing? (performed/shouted "KANSO_SPEC_UNSET")
 
-fn said_quiet s
+fn said_quiet? s
   s == "QUIET"
 
-fn said_nothing s
+fn said_nothing? s
   s == "NOTHING"

@@ -1326,6 +1326,16 @@ fn module_sources(
     Ok(sources)
 }
 
+/// A module with no entry keeps its lines as written for the program that
+/// imports it, so what is put in order here is a copy, for the check.
+fn checked_in_order(
+    mut merged: ast::Program,
+    rewritten: &Rewrites,
+) -> (Vec<diag::Diagnostic>, Vec<diag::Diagnostic>) {
+    let unread = order::put_in_order(&mut merged);
+    (check::check_merged_after_aliases(&merged, false, false, rewritten), unread)
+}
+
 fn compile_module_loaded(
     dir: &std::path::Path,
     require_entry: bool,
@@ -1732,9 +1742,9 @@ fn compile_module_loaded(
             check::check_merged_after_aliases_with(&merged, true, true, &rewritten, builtins)
         }),
         false => phase::watched("check_merged", || {
-            let mut ordered = merged.clone();
-            unread = order::put_in_order(&mut ordered);
-            check::check_merged_after_aliases(&ordered, false, false, &rewritten)
+            let (found, of_order) = checked_in_order(merged.clone(), &rewritten);
+            unread = of_order;
+            found
         }),
     };
     inline::apply_wrappers(&mut merged, &wrappers);

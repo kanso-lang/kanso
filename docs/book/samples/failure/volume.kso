@@ -30,5 +30,5 @@ fn show n
   "volume {n}"
 
 print (show (volume "7"))
-  .> (_ -> print (show (volume "loud")))
-  .> (_ -> print (show (volume "40")))
+print (show (volume "loud"))
+print (show (volume "40"))

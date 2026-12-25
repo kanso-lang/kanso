@@ -17,7 +17,7 @@ fn read r:receipt
 fn read said
   said
 
-pub ran =
+pub fn ran ()
   lib/run job 0
   lib/run job 2
   r = job 3

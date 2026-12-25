@@ -2,4 +2,5 @@ import "./using"
 
 ok = decode "\{\"name\": \"kanso\", \"tags\": [\"fast\", \"simple\"]}"
 bad = decode "\{\"name\": nope}"
-shown ok .> (_ -> shown bad)
+shown ok
+shown bad

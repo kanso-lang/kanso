@@ -200,6 +200,27 @@ struct Mentions<'a> {
     lambdas: Map<usize, Vec<u32>>,
 }
 
+/// Drops each declaration past the first `own` that nothing kept mentions.
+pub(crate) fn keep_reached(program: &mut Program, own: usize) {
+    if program.fns.len() == own {
+        return;
+    }
+    let mut kept = vec![true; own];
+    kept.resize(program.fns.len(), false);
+    let written = mentions(program);
+    while let Some(at) = (own..kept.len()).find(|&i| {
+        let by = written.names.get(program.fns[i].name.as_str());
+        !kept[i] && by.is_some_and(|by| by.iter().any(|&d| kept[d as usize]))
+    }) {
+        kept[at] = true;
+    }
+    let mut at = 0;
+    program.fns.retain(|_| {
+        at += 1;
+        kept[at - 1]
+    });
+}
+
 fn mentions(program: &Program) -> Mentions<'_> {
     let mut out = Mentions {
         names: Map::default(),

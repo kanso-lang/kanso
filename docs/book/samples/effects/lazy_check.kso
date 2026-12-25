@@ -1,0 +1,6 @@
+import "std/list"
+
+fn shown flavors
+  list/map flavors (f -> print f)
+
+print "{shown ["matcha" "ube"]}"

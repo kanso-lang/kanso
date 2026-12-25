@@ -13,7 +13,8 @@ extra_css: /book/book.css
 
 ok <span class="o">=</span> <span class="f">decode</span> <span class="s">"\<span class="i">{\"name\": \"kanso\", \"tags\": [\"fast\", \"simple\"]}</span>"</span>
 bad <span class="o">=</span> <span class="f">decode</span> <span class="s">"\<span class="i">{\"name\": nope}</span>"</span>
-<span class="f">shown</span> ok <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">shown</span> bad)</code></pre>
+<span class="f">shown</span> ok
+<span class="f">shown</span> bad</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run using</div>
     <pre><code>decoded: { "name":"kanso" "tags":["fast" "simple"] }
@@ -212,9 +213,9 @@ not JSON at byte 10: invalid literal</code></pre>
 <span class="k">import</span> <span class="s">"./report"</span>
 
 <span class="f">print</span> (<span class="f">show</span> (<span class="f">decode_literal</span> <span class="s">"true"</span>))
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">show</span> (<span class="f">decode_literal</span> <span class="s">"null"</span>)))
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">show</span> (<span class="f">decode_literal</span> <span class="s">"nope"</span>)))
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">show</span> (<span class="f">decode_literal</span> <span class="s">"?"</span>)))</code></pre>
+<span class="f">print</span> (<span class="f">show</span> (<span class="f">decode_literal</span> <span class="s">"null"</span>))
+<span class="f">print</span> (<span class="f">show</span> (<span class="f">decode_literal</span> <span class="s">"nope"</span>))
+<span class="f">print</span> (<span class="f">show</span> (<span class="f">decode_literal</span> <span class="s">"?"</span>))</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run literal</div>
     <pre><code>ok: true
@@ -672,9 +673,9 @@ inputs <span class="o">=</span> [<span class="s">"42"</span> <span class="s">"-1
 <span class="k">import</span> <span class="s">"./report"</span>
 
 <span class="f">print</span> (<span class="f">show</span> (<span class="f">decode_int</span> <span class="s">"  42  "</span>))
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">show</span> (<span class="f">decode_int</span> <span class="s">"1 x"</span>)))
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">show</span> (<span class="f">decode_int</span> <span class="s">"  7 ;"</span>)))
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">show</span> (<span class="f">decode_int</span> <span class="s">"  ;"</span>)))</code></pre>
+<span class="f">print</span> (<span class="f">show</span> (<span class="f">decode_int</span> <span class="s">"1 x"</span>))
+<span class="f">print</span> (<span class="f">show</span> (<span class="f">decode_int</span> <span class="s">"  7 ;"</span>))
+<span class="f">print</span> (<span class="f">show</span> (<span class="f">decode_int</span> <span class="s">"  ;"</span>))</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run positions</div>
     <pre><code>ok: 42
@@ -923,7 +924,8 @@ hex_byte_table <span class="o">=</span> <span class="f">text/bytes</span> <span 
 
 <span class="k">pub</span> <span class="f">play</span> <span class="o">=</span>
   bell <span class="o">=</span> <span class="f">text/from_code</span> <span class="n">7</span>
-  <span class="f">print</span> (<span class="f">quote_str</span> <span class="s">"a\"b\nc"</span>) <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">quote_str</span> <span class="s">"ring<span class="i">{bell}</span>ring"</span>))
+  <span class="f">print</span> (<span class="f">quote_str</span> <span class="s">"a\"b\nc"</span>)
+  <span class="f">print</span> (<span class="f">quote_str</span> <span class="s">"ring<span class="i">{bell}</span>ring"</span>)
 
 <span class="k">fn</span> <span class="f">quote_str</span> s
   <span class="s">"\"<span class="i">{escape_str s}</span>\""</span>
