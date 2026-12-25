@@ -81,9 +81,9 @@ fn a_called_group_left_out_is_noticed() {
 #[test]
 fn a_question_about_a_left_out_operator_is_noticed() {
     // the micro golden an_operator_arm_takes_its_records_boxed, inline
-    let source = "import \"std/os\"\n\ntype pt\n  n\n  s\n\n\
+    let source = "type pt\n  n\n  s\n\n\
                   fn + (pt a s) (pt b t)\n  pt (a + b) \"{s}{t}\"\n\n\
-                  pub play = os/args .> (_ -> print \"{pt 1 \"a\" + pt 3 \"b\"}\")\n";
+                  pub play = print \"{pt 1 \"a\" + pt 3 \"b\"}\"\n";
     let mut program = crate::compile_source("check", "arms.kso", source).expect("it compiles");
     let before = program.fns.len();
     program.fns.retain(|d| d.name != "+");

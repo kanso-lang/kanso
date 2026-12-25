@@ -1,14 +1,14 @@
-import "std/io"
 import "std/os"
 import "std/path"
 
 # Where fetched trees live. The cache is keyed by name and sha, so two
 # versions of one hako coexist and a fetched tree is never mistaken for a
 # different one.
-pub cache_root = os/env "KANSO_HAKO" .> chosen_root
+pub fn cache_root ()
+  chosen_root (os/env "KANSO_HAKO")
 
 fn chosen_root none
-  os/env "HOME" .> home_root
+  home_root (os/env "HOME")
 
 fn chosen_root set
   set
@@ -29,14 +29,13 @@ pub fn at root name sha
 # would answer the same bytes at the cost of a network round trip.
 pub fn fetched root name tag sha from
   into = at root name sha
-  os/exists into .> (there -> if there (nothing 0) (cloned into tag from))
-
-fn nothing _
-  io/write ""
+  if (not os/exists into)
+    cloned into tag from
 
 fn cloned into tag from
   argv = ["clone" "--quiet" "--depth" "1" "--branch" tag from into]
-  os/run "git" argv .> os/or_exit .> (p -> settled p into)
+  p = os/or_exit (os/run "git" argv)
+  settled p into
 
 fn settled p into
   if (p.status == 0) (stripped into) (unreachable p)
@@ -44,9 +43,7 @@ fn settled p into
 # The cache holds source, not history: a shallow clone's .git is the largest
 # thing in it and nothing downstream reads it.
 fn stripped into
-  os/run "rm" ["-rf" (path/join into ".git")]
-    .> os/or_exit
-    .> (_ -> io/write "")
+  os/or_exit (os/run "rm" ["-rf" (path/join into ".git")])
 
 fn unreachable p
   refused "cannot fetch: {p.stderr}"

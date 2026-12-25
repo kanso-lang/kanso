@@ -85,6 +85,6 @@ os/exit 256"#,
         1,
         "before",
         "error[runtime]: exit takes a status from 0 to 255, got 256\n  \
-         failed in the entry at main.kso:4\n",
+         failed in the entry at main.kso:5\n",
     );
 }

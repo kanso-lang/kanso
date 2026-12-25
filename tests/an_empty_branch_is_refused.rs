@@ -18,7 +18,7 @@ fn an_empty_branch_is_refused_not_panicked() {
         .expect("kanso runs");
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(
-        err.contains("a branch needs a body: the expression it answers with"),
+        err.contains("`else` opens a branch: indent its statements beneath it"),
         "expected the empty-branch refusal, got: {err}"
     );
     assert!(!err.contains("panicked"), "the compiler must diagnose, not panic: {err}");

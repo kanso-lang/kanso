@@ -16,10 +16,6 @@ fn kso_files(dir: &Path) -> Vec<PathBuf> {
     files
 }
 
-fn run_kanso(program: &Path, extra: &[&str]) -> Output {
-    run_kanso_env(program, extra, &[])
-}
-
 /// Run a sample the way a user runs a library: through a generated entry
 /// file that imports it and names its exported lambda. RULED: `play` is an
 /// ordinary exported name the language knows nothing about, so the

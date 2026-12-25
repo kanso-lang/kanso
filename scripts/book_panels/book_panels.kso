@@ -113,13 +113,15 @@ fn writing? given
 # without asking the filesystem anything: a substitution walk that could take a
 # bind half way through would have to carry the whole chapter through it.
 fn walk_all path after
-  os/is_dir path .> (there -> walk_there path there after)
+  there = os/is_dir path
+  walk_there path there after
 
 fn walk_there _ false after
   after []
 
 fn walk_there path true after
-  os/list_dir path .> os/or_exit .> (names -> walk_names path names 1 [] after)
+  names = os/or_exit (os/list_dir path)
+  walk_names path names 1 [] after
 
 fn walk_names path names at acc after
   walking_names path names at acc after (at > length names)
@@ -129,7 +131,8 @@ fn walking_names _ _ _ acc after true
 
 fn walking_names path names at acc after false
   kid = "{path}/{names[at]}"
-  os/is_dir kid .> (d -> walk_kid path names at acc after kid d)
+  d = os/is_dir kid
+  walk_kid path names at acc after kid d
 
 fn walk_kid path names at acc after kid true
   on = (deep -> walk_names path names (at + 1) (joined acc deep) after)
@@ -151,15 +154,15 @@ fn reading _ _ acc after true
 
 fn reading wanted at acc after false
   path = present wanted[at]
-  on = (body -> read_next wanted at acc after path body)
-  needed/text path .> on
+  body = needed/text path
+  read_next wanted at acc after path body
 
 fn read_next wanted at acc after path body
   read_each wanted (at + 1) (push acc (source_file path body)) after
 
 fn over_chapters write
-  on = (names -> chapter_loop (with_site (only_chapters names)) 1 0 write)
-  os/list_dir chapters .> os/or_exit .> on
+  names = os/or_exit (os/list_dir chapters)
+  chapter_loop (with_site (only_chapters names)) 1 0 write
 
 # The site's own pages quote programs from examples/, and once said so while
 # five of seven panels had drifted from the files they named.
@@ -182,8 +185,8 @@ fn walking _ _ drift write true
 
 fn walking names at drift write false
   name = present names[at]
-  on = (raw -> one_chapter names at drift write name raw)
-  needed/text "{chapters}/{name}" .> on
+  raw = needed/text "{chapters}/{name}"
+  one_chapter names at drift write name raw
 
 fn one_chapter names at drift write name raw
   dir = dir_of name
@@ -213,7 +216,7 @@ fn existing ps at acc after
   return after acc if at > length ps
   path = present ps[at]
   next = (there -> existing ps (at + 1) (kept_if acc path there) after)
-  os/exists path .> next
+  next (os/exists path)
 
 fn kept_if acc path true
   push acc path
@@ -242,7 +245,8 @@ fn named_output raw src b
   return located 0 0 [] if length before == 0
   s = present before[length before]
   gap = or_empty (text/slice raw s.to (b.from - 1))
-  regexp/match? beneath gap .> (under -> output_of s b under)
+  under = regexp/match? beneath gap
+  output_of s b under
 
 fn output_of s b true
   title = present s.groups[2]
@@ -306,8 +310,8 @@ fn again acc found false
 
 fn with_files names at drift write name raw p files dir
   said = rebuilt raw (in_order p) name dir files write
-  on = (_ -> next_chapter names at drift write name raw said)
-  io/write said.log .> on
+  io/write said.log
+  next_chapter names at drift write name raw said
 
 # Every shape in one ascending list, because one pass over the chapter is what
 # keeps an offset honest. Matched separately and rewritten in two passes, the
@@ -345,16 +349,16 @@ fn unprefixed name prefix true
 
 fn next_chapter names at drift write name raw said
   saved "{chapters}/{name}" raw said.text write
-    .> (_ -> chapter_loop names (at + 1) (drift + said.drift) write)
+  chapter_loop names (at + 1) (drift + said.drift) write
 
 fn saved path raw text write
   keeping path text (not write or text == raw)
 
 fn keeping _ _ true
-  io/write ""
+  ()
 
 fn keeping path text false
-  os/write_file path text .> os/or_exit
+  os/or_exit (os/write_file path text)
 
 # A python `PANEL.sub(fn, text)` in the small: walk the matches, copy the gap
 # before each, append what the fixer answered, and finish with the tail.
@@ -563,8 +567,8 @@ fn weighed raw m src sample name write
   gs = m.groups
   return outcome (whole_of raw m) 0 "" if length gs < 3
   shown = strip_tags gs[3]
-  on = (s -> settled raw m src sample name write (trimmed s == trimmed src))
-  shown .> on
+  s = shown
+  settled raw m src sample name write (trimmed s == trimmed src)
 
 fn settled raw m _ _ _ _ true
   outcome (whole_of raw m) 0 ""
@@ -588,8 +592,8 @@ fn weighed_out raw m rec base name write
   gs = m.groups
   return outcome (whole_of raw m) 0 "" if length gs < 4
   shown = strip_tags gs[4]
-  on = (s -> settled_out raw m rec base name write (trimmed s == trimmed rec))
-  shown .> on
+  s = shown
+  settled_out raw m rec base name write (trimmed s == trimmed rec)
 
 fn settled_out raw m _ _ _ _ true
   outcome (whole_of raw m) 0 ""
@@ -668,12 +672,14 @@ fn joining lines at acc false
   joined_lines lines (at + 1) (push acc (highlight lines[at]))
 
 fn highlight line
-  tokens_of line .> (toks -> painted toks 1 "")
+  toks = tokens_of line
+  painted toks 1 ""
 
 fn tokens_of line
   hits = regexp/matches token_pattern line
   cut = (h -> token (or_empty (text/slice line h.from (h.to - 1))) h.from)
-  hits .> (found -> list/to_list (list/map found cut))
+  found = hits
+  list/to_list (list/map found cut)
 
 fn painted toks at acc
   return acc if at < 1 or at > length toks
@@ -694,7 +700,8 @@ fn by_shape _ _ t true
   "<span class=\"k\">{t}</span>"
 
 fn by_shape toks at t false
-  regexp/match? whole_num t .> (number -> numeric toks at t number)
+  number = regexp/match? whole_num t
+  numeric toks at t number
 
 fn numeric _ _ t true
   "<span class=\"n\">{t}</span>"
@@ -706,7 +713,8 @@ fn operator _ _ t true
   "<span class=\"o\">{escaped t}</span>"
 
 fn operator toks at t false
-  regexp/match? whole_ident t .> (ident -> namelike toks at t ident)
+  ident = regexp/match? whole_ident t
+  namelike toks at t ident
 
 fn namelike toks at t true
   mark_ident toks at t
@@ -781,12 +789,15 @@ fn mark_ident toks at t
   before = near toks (at - 1) (0 - 1)
   after = near toks (at + 1) 1
   next = nth_text toks (at + 1)
-  before .> (b -> after .> (a -> decided t b a next))
+  b = before
+  a = after
+  decided t b a next
 
 fn near toks at step
   return "" if at < 1 or at > length toks
   here = toks[at].text
-  trimmed_blank here .> (blank -> kept toks at step here (blank == ""))
+  blank = trimmed_blank here
+  kept toks at step here (blank == "")
 
 fn kept toks at step _ true
   near toks (at + step) step
@@ -832,7 +843,8 @@ fn heads t _ _ false
   t
 
 fn heads t _ after true
-  argumentish? after .> (argument -> applied t after argument)
+  argument = argumentish? after
+  applied t after argument
 
 fn argumentish? ""
   true
@@ -888,7 +900,8 @@ fn tagged line true
   "<span class=\"k\">{escaped parts[1]}</span>:{escaped rest}"
 
 fn tagged line false
-  lstripped line .> (bare -> pointed line (starts? bare "-->"))
+  bare = lstripped line
+  pointed line (starts? bare "-->")
 
 fn lstripped line
   regexp/replace_all (regexp/to_pattern "^[ \t]+") line ""
@@ -897,11 +910,13 @@ fn pointed line true
   "<span class=\"c\">{escaped line}</span>"
 
 fn pointed line false
-  caret_only? line .> (only_carets -> carets line only_carets)
+  only_carets = caret_only? line
+  carets line only_carets
 
 fn caret_only? line
   bare = regexp/replace_all (regexp/to_pattern "[ \t^]") line ""
-  bare .> (b -> b == "" and in? line "^")
+  b = bare
+  b == "" and in? line "^"
 
 fn carets line true
   hits = regexp/matches (regexp/to_pattern "\\^") line
@@ -923,7 +938,8 @@ fn caret_at line at
 
 fn reported drift write
   quiet = write or drift == 0
-  io/write "{drift} panel(s) {done_word write}\n" .> (_ -> ending quiet)
+  io/write "{drift} panel(s) {done_word write}\n"
+  ending quiet
 
 fn done_word true
   "rewritten"
@@ -932,12 +948,14 @@ fn done_word false
   "drifted"
 
 fn ending true
-  io/write ""
+  ()
 
 fn ending false
   os/exit 1
 
-pub play = os/args .> (given -> over_chapters (writing? given))
+pub play =
+  given = os/args ()
+  over_chapters (writing? given)
 
 # A read the code around it has bounded, so the none arm is never
 # taken.

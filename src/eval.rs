@@ -2631,7 +2631,7 @@ include!("eval/run.rs");
 mod tests {
     use super::*;
 
-    /// The value of the constant `main` in this source. It is an ordinary name
+    /// The value of the constant `play` in this source. It is an ordinary name
     /// here, chosen because these fixtures read as programs; the entry a real
     /// program runs is the compiler's and cannot be written.
     fn run_main(source: &str) -> Value {
@@ -2641,8 +2641,8 @@ mod tests {
         assert!(diags.is_empty(), "unexpected diagnostics: {diags:?}");
         let interp = Interp::new(&program);
         interp
-            .run_named("main")
-            .expect("a constant named main")
+            .run_named("play")
+            .expect("a constant named play")
             .map_err(|e| e.message)
             .expect("runs")
     }
@@ -2709,12 +2709,14 @@ mod tests {
 
     #[test]
     fn scripted_executor_records_the_transcript() {
-        let value = run_main("main = print \"a\" .> (_ -> print \"b\")\n");
-
-        let Value::Desc(desc) = value else { panic!("main yields a description") };
-        let lexed = crate::lexer::lex("main = print \"a\" .> (_ -> print \"b\")\n").expect("lexes");
-        let program = crate::parser::parse(&lexed).expect("parses");
+        let source = "play =\n  print \"a\"\n  print \"b\"\n";
+        let lexed = crate::lexer::lex(source).expect("lexes");
+        let mut program = crate::parser::parse(&lexed).expect("parses");
+        assert!(crate::order::put_in_order(&mut program).is_empty());
         let interp = Interp::new(&program);
+        let value = interp.run_named("play").expect("play").map_err(|e| e.message).expect("runs");
+
+        let Value::Desc(desc) = value else { panic!("play answers what is left to do") };
         let mut executor = ScriptedExecutor::default();
         interp.execute(&desc, &mut executor).map_err(|e| e.message).expect("executes");
 
@@ -2723,7 +2725,7 @@ mod tests {
 
     #[test]
     fn a_pure_main_yields_a_plain_value() {
-        let value = run_main("main = 1 + 2\n");
+        let value = run_main("play = 1 + 2\n");
 
         assert!(matches!(value, Value::Int(ref n) if *n == num_bigint::BigInt::from(3)));
     }

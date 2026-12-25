@@ -312,7 +312,9 @@ fn stale declared
   both = list/concat claimed excused
   list/to_list (list/select both (n -> not known? declared n))
 
-cover = needed/text workflow .> (text -> against (jobs_in text))
+fn cover ()
+  text = needed/text workflow
+  against (jobs_in text)
 
 fn against declared
   gaps = missing declared
@@ -321,14 +323,14 @@ fn against declared
 
 fn verdict _ _ true
   io/write "ratchet: every ci job carries a mutation or a stated reason\n"
-    .> (_ -> all_rowed)
-    .> (_ -> applies_all)
+  all_rowed ()
+  applies_all ()
 
 # A mutation script no row names is applied by no run. Four were written on
 # 2026-10-25 and had no row until the 2026-12-15 sweep found them (#2558).
-all_rowed = os/list_dir "scripts/ratchet/mutations"
-  .> os/or_exit
-  .> (fs -> each_rowed fs)
+fn all_rowed ()
+  fs = os/or_exit (os/list_dir "scripts/ratchet/mutations")
+  each_rowed fs
 
 fn each_rowed files
   scripts = list/to_list (list/select files (f -> text/ends_with? f ".sh"))
@@ -345,14 +347,16 @@ fn rowed_verdict orphans false
   said = list/to_list (list/map orphans (f -> "  NO ROW {f}\n"))
   body = text/join said ""
   saying = "ratchet: {length orphans} mutation scripts no row names\n{body}"
-  io/write_err saying .> (_ -> os/exit 1)
+  io/write_err saying
+  os/exit 1
 
 fn verdict gaps ghosts false
   said = list/to_list (list/map gaps (n -> "  no row and no reason: {n}\n"))
   gone = list/to_list (list/map ghosts (n -> "  no such ci job: {n}\n"))
   body = text/join (list/concat said gone) ""
   saying = "ratchet: the table and ci.yml disagree\n{body}"
-  io/write_err saying .> (_ -> os/exit 1)
+  io/write_err saying
+  os/exit 1
 
 # APPLYING a mutation costs a sed; proving it reddens its gate costs a build.
 # Those are different prices, and only the second one needs the nightly. So the
@@ -368,32 +372,34 @@ fn verdict gaps ghosts false
 # Like `prove`, this reads a worktree of HEAD rather than the working tree, so
 # it answers for what a pull request carries rather than for what is still
 # unsaved beside it.
-applies_all = borrowed "/tmp/kanso-ratchet-applies"
+fn applies_all ()
+  borrowed "/tmp/kanso-ratchet-applies"
 
 fn borrowed dir
-  os/run "git" ["worktree" "add" "--detach" "--force" dir "HEAD"]
-    .> os/or_exit
-    .> (_ -> applying dir rows 1 [])
+  os/or_exit (os/run "git" ["worktree" "add" "--detach" "--force" dir "HEAD"])
+  applying dir rows 1 []
 
 fn applying dir list at acc
   applied dir list at acc (at > length list)
 
 fn applied dir _ _ acc true
-  os/run "git" ["worktree" "remove" "--force" dir]
-    .> os/or_exit
-    .> (_ -> intact acc)
+  os/or_exit (os/run "git" ["worktree" "remove" "--force" dir])
+  intact acc
 
 fn applied dir list at acc false
   r = present list[at]
-  shell dir r.mutation .> (m -> after_try dir list at acc r m.status)
+  m = shell dir r.mutation
+  after_try dir list at acc r m.status
 
 # The worktree is restored between rows so one stale mutation cannot make the
 # next one look stale too.
 fn after_try dir list at acc _ 0
-  restored dir .> (_ -> applying dir list (at + 1) acc)
+  restored dir
+  applying dir list (at + 1) acc
 
 fn after_try dir list at acc r _
-  restored dir .> (_ -> applying dir list (at + 1) (push acc r))
+  restored dir
+  applying dir list (at + 1) (push acc r)
 
 fn restored dir
   shell dir "git checkout -- . && git clean -fdq"
@@ -408,7 +414,8 @@ fn standing acc false
   said = list/to_list (list/map acc (r -> "  STALE {r.job} — {r.claim}\n"))
   body = text/join said ""
   saying = "ratchet: {length acc} mutations no longer apply\n{body}"
-  io/write_err saying .> (_ -> os/exit 1)
+  io/write_err saying
+  os/exit 1
 
 # Each row runs in a worktree of HEAD, so a mutation cannot reach the tree the
 # author is working in and two rows cannot see each other's damage.
@@ -418,7 +425,7 @@ fn standing acc false
 # browser, or the compiler itself. A mutation can make a program allocate
 # without end, and without the limit the kernel ends the runner with it.
 fn shell dir cmd
-  os/run "sh" ["-c" ". scripts/bounded.sh; cd {dir} && {cmd}"] .> os/or_exit
+  os/or_exit (os/run "sh" ["-c" ". scripts/bounded.sh; cd {dir} && {cmd}"])
 
 # A mutation that still applies can still prove nothing. kanso#1157 put an
 # early return above the line compile_allocs_unwatched.sh patches, and the
@@ -468,9 +475,8 @@ fn shell dir cmd
 # from a distance — the guard #1157 added is in the file, but a change to what
 # a gate READS could hollow a row without touching a line any sed matches.
 fn touched base mode
-  os/run "git" ["diff" "--name-only" "{base}...HEAD"]
-    .> os/or_exit
-    .> (d -> diffed d mode)
+  d = os/or_exit (os/run "git" ["diff" "--name-only" "{base}...HEAD"])
+  diffed d mode
 
 fn diffed d mode
   branch_files d mode (d.status == 0)
@@ -480,7 +486,8 @@ fn diffed d mode
 # a reader to the ratchet rather than to the workflow's fetch-depth.
 fn branch_files d _ false
   said = "ratchet: git could not name this branch's files\n"
-  io/write_err "{said}{d.stderr}" .> (_ -> os/exit 1)
+  io/write_err "{said}{d.stderr}"
+  os/exit 1
 
 fn branch_files d mode true
   named = list/select (text/split d.stdout "\n") (f -> length f > 0)
@@ -494,7 +501,8 @@ fn winnowed mode _ _ _ acc true
 
 fn winnowed mode files list at acc false
   r = present list[at]
-  needed/text (script_of r) .> (s -> read_it mode files list at acc r s)
+  s = needed/text (script_of r)
+  read_it mode files list at acc r s
 
 # A row's mutation is a shell command and its script is the word after `sh `.
 fn script_of r
@@ -584,7 +592,8 @@ fn cut words acc false
   said = "ratchet: {length acc} rows patch a file this branch changed\n"
   listed = list/to_list (list/map acc (r -> "  {r.job} — {r.claim}\n"))
   body = text/join listed ""
-  io/write "{said}{body}" .> (_ -> onto words[1] acc)
+  io/write "{said}{body}"
+  onto words[1] acc
 
 # `touched_mode` writes all four words, so the guard is for the reader.
 fn cut words acc true
@@ -595,7 +604,8 @@ fn cut words acc true
 
 fn cutting k n _ _ true
   said = "ratchet: a shard is `shard K N` with 1 <= K <= N, not {k} of {n}\n"
-  io/write_err said .> (_ -> os/exit 1)
+  io/write_err said
+  os/exit 1
 
 # Every Nth row from K, as the nightly takes them, so the shards of one branch
 # prove its handful once between them.
@@ -605,7 +615,8 @@ fn cutting k n mode acc false
   said = "{all}; shard {k} of {n} proves {length picked}\n"
   listed = list/to_list (list/map picked (r -> "  {r.job} — {r.claim}\n"))
   body = text/join listed ""
-  io/write "{said}{body}" .> (_ -> share mode picked (length picked == 0))
+  io/write "{said}{body}"
+  share mode picked (length picked == 0)
 
 # A branch whose handful is smaller than the shard count leaves some shards
 # nothing. That shard has proved nothing and claims nothing, and it is not a
@@ -620,7 +631,7 @@ fn share mode picked false
 # minutes of runner wants to know what they are spending it on. Anything else
 # proves them.
 fn onto "list" _
-  io/write ""
+  ()
 
 fn onto _ acc
   baselined acc
@@ -632,7 +643,8 @@ fn prove_all scope
 # A scope naming no row would otherwise prove nothing and report that every
 # row turned its gate red, which is the same false green in miniature.
 fn chose_rows scope _ true
-  io/write_err "ratchet: no row is named by `{scope}`\n" .> (_ -> os/exit 1)
+  io/write_err "ratchet: no row is named by `{scope}`\n"
+  os/exit 1
 
 fn chose_rows _ picked false
   baselined picked
@@ -692,28 +704,30 @@ fn kept list at acc r false
 
 fn baselined picked
   made = ["worktree" "add" "--detach" "--force" base_dir "HEAD"]
-  os/run "git" made .> os/or_exit .> (_ -> base_linked picked)
+  os/or_exit (os/run "git" made)
+  base_linked picked
 
 fn base_linked picked
   linking = "mkdir -p {shared_target} && ln -s {shared_target} target"
   pairs = pairs_in picked 1 []
-  shell base_dir linking .> (_ -> greening picked pairs 1 [])
+  shell base_dir linking
+  greening picked pairs 1 []
 
 fn greening picked pairs at acc
   greened picked pairs at acc (at > length pairs)
 
 fn greened picked pairs _ acc true
-  os/run "git" ["worktree" "remove" "--force" base_dir]
-    .> os/or_exit
-    .> (_ -> unmutated picked pairs acc)
+  os/or_exit (os/run "git" ["worktree" "remove" "--force" base_dir])
+  unmutated picked pairs acc
 
 fn greened picked pairs at acc false
   p = present pairs[at]
   ran = (s -> base_setup picked pairs at acc p s (s.status == 0))
-  shell base_dir p.setup .> ran
+  ran (shell base_dir p.setup)
 
 fn base_setup picked pairs at acc p _ true
-  shell base_dir p.gate .> (g -> base_gate picked pairs at acc p g)
+  g = shell base_dir p.gate
+  base_gate picked pairs at acc p g
 
 # `unmade` quotes what the setup said, so it is handed the run, not its status.
 fn base_setup picked pairs at acc p s false
@@ -784,7 +798,8 @@ fn unmutated picked pairs acc
 fn settled_base picked pairs acc true
   said = green_line pairs acc (length acc == 0)
   answerable_rows = kept_provable picked acc
-  io/write_err (said_with acc said) .> (_ -> proving answerable_rows 1 [])
+  io/write_err (said_with acc said)
+  proving answerable_rows 1 []
 
 # Two numbers when any gate went unproven, because "green" would be a claim
 # about gates this runner never answered. One number when none did, which is
@@ -798,7 +813,8 @@ fn green_line pairs acc false
 
 fn settled_base _ _ acc false
   said = "ratchet: the baseline is not green\n"
-  io/write_err (said_with acc said) .> (_ -> os/exit 1)
+  io/write_err (said_with acc said)
+  os/exit 1
 
 fn said_with acc said
   lines = list/to_list (list/map acc (f -> f.line))
@@ -865,12 +881,14 @@ fn proven list _ acc true
 fn proven list at acc false
   r = present list[at]
   said = "ratchet: row {at} of {length list}, {r.job} — {r.claim}\n"
-  io/write_err said .> (_ -> started list at acc r)
+  io/write_err said
+  started list at acc r
 
 fn started list at acc r
   dir = "/tmp/kanso-ratchet-{at}"
   made = ["worktree" "add" "--detach" "--force" dir "HEAD"]
-  os/run "git" made .> os/or_exit .> (_ -> after_worktree list at acc r dir)
+  os/or_exit (os/run "git" made)
+  after_worktree list at acc r dir
 
 # Every row's build lands in one directory, so the first is cold and the rest
 # are incremental. A dozen rows each paying a full release build is an hour
@@ -883,19 +901,23 @@ shared_target = "/tmp/kanso-ratchet-target"
 
 fn after_worktree list at acc r dir
   linking = "mkdir -p {shared_target} && ln -s {shared_target} target"
-  shell dir linking .> (_ -> after_target list at acc r dir)
+  shell dir linking
+  after_target list at acc r dir
 
 fn after_target list at acc r dir
-  shell dir r.mutation .> (m -> after_mutation list at acc r dir m.status)
+  m = shell dir r.mutation
+  after_mutation list at acc r dir m.status
 
 fn after_mutation list at acc r dir 0
-  shell dir r.setup .> (s -> after_setup list at acc r dir s.status)
+  s = shell dir r.setup
+  after_setup list at acc r dir s.status
 
 fn after_mutation list at acc r dir _
   settled_row list at acc dir (broke r)
 
 fn after_setup list at acc r dir 0
-  shell dir r.gate .> (g -> after_gate list at acc r dir g.status)
+  g = shell dir r.gate
+  after_gate list at acc r dir g.status
 
 fn after_setup list at acc r dir _
   settled_row list at acc dir (unbuilt r)
@@ -912,17 +934,17 @@ fn after_gate list at acc r dir _
 # before it was blind.
 fn settled_row list at acc dir f
   cleaned dir
-    .> (_ -> aloud f f.ok)
-    .> (_ -> proving list (at + 1) (push acc f))
+  aloud f f.ok
+  proving list (at + 1) (push acc f)
 
 fn aloud _ true
-  io/write ""
+  ()
 
 fn aloud f false
   io/write_err f.line
 
 fn cleaned dir
-  os/run "git" ["worktree" "remove" "--force" dir] .> os/or_exit
+  os/or_exit (os/run "git" ["worktree" "remove" "--force" dir])
 
 fn red r
   finding "  red   {r.job} — {r.claim}\n" true r.gate
@@ -941,7 +963,8 @@ fn reported list acc
   lines = list/to_list (list/map acc (f -> f.line))
   body = text/join lines ""
   bad = list/to_list (list/select acc (f -> not f.ok))
-  io/write "ratchet: {length list} rows\n{body}" .> (_ -> settled list bad)
+  io/write "ratchet: {length list} rows\n{body}"
+  settled list bad
 
 fn settled list bad
   closed list bad (length bad == 0)
@@ -964,7 +987,8 @@ fn none_left false
   io/write "ratchet: every row turned its gate red\n"
 
 fn closed _ bad false
-  io/write_err "ratchet: {length bad} rows proved nothing\n" .> (_ -> os/exit 1)
+  io/write_err "ratchet: {length bad} rows proved nothing\n"
+  os/exit 1
 
 fn asked given
   verb given (length given > 0)
@@ -974,7 +998,7 @@ fn verb given true
   chosen given[1] given
 
 fn verb _ false
-  cover
+  cover ()
 
 fn chosen "prove" given
   prove_all (second given "all")
@@ -1035,14 +1059,16 @@ fn chosen "shard" given
 
 fn sharding k n _ true
   said = "ratchet: a shard is `shard K N` with 1 <= K <= N, not {k} of {n}\n"
-  io/write_err said .> (_ -> os/exit 1)
+  io/write_err said
+  os/exit 1
 
 fn sharding k n mode false
   picked = every_nth rows k n []
   said = "ratchet: shard {k} of {n}, {length picked} rows\n"
   listed = list/to_list (list/map picked (r -> "  {r.job} — {r.claim}\n"))
   body = text/join listed ""
-  io/write "{said}{body}" .> (_ -> onto mode picked)
+  io/write "{said}{body}"
+  onto mode picked
 
 fn every_nth list at n acc
   nth_seen list at n acc (at > length list)
@@ -1054,7 +1080,7 @@ fn nth_seen list at n acc false
   every_nth list (at + n) n (push acc list[at])
 
 fn chosen _ _
-  cover
+  cover ()
 
 fn second given fallback
   beyond given fallback (length given > 1)
@@ -1092,7 +1118,9 @@ fn arg_at given at _ true
 fn arg_at _ _ fallback false
   fallback
 
-pub play = os/args .> (given -> asked given)
+pub play =
+  given = os/args ()
+  asked given
 
 # What is not a number is shard 0, which the callers refuse as out of range.
 fn shard_number none

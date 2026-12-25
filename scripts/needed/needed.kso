@@ -4,7 +4,7 @@ import "std/os"
 # script says so and ends with status 1, so whatever is bound after the read
 # has the contents.
 pub fn text path
-  os/read_file path .> os/or_exit
+  os/or_exit (os/read_file path)
 
 pub fn bytes path
-  os/read_bytes path .> os/or_exit
+  os/or_exit (os/read_bytes path)

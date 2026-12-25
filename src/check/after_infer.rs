@@ -931,13 +931,7 @@ fn outcome_at(
             if let Expr::Lambda { params, .. } = head.as_ref() {
                 if let [(_, at)] = params.as_slice() {
                     if let Some((what, ..)) = untaken(crate::infer::DROPPED, *at, 0) {
-                        refuse(
-                            format!(
-                                "this can be a {what}, and `_` drops it — hand it to a \
-                                 function with an arm for it"
-                            ),
-                            *at,
-                        );
+                        refuse(unread(&what), *at);
                     }
                 }
             }

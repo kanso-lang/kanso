@@ -87,7 +87,7 @@ fn shaped a b reader
   """
 
 fn asked argv
-  os/run "timeout" (list/concat [limit kanso] argv) .> os/or_exit
+  os/or_exit (os/run "timeout" (list/concat [limit kanso] argv))
 
 fn hung? 124
   true
@@ -96,12 +96,15 @@ fn hung? _
   false
 
 fn ran source
-  os/write_file probe source .> os/or_exit .> (_ -> both)
+  os/or_exit (os/write_file probe source)
+  both ()
 
-both = asked ["play" probe] .> against
+fn both ()
+  against (asked ["play" probe])
 
 fn against native
-  asked ["play" probe "--interp"] .> (interp -> answer native interp)
+  interp = asked ["play" probe "--interp"]
+  answer native interp
 
 fn answer n i
   stalled n i (hung? n.status or hung? i.status)
@@ -121,10 +124,11 @@ fn agreed n i false
   "{native}    interp: {i.status} {i.stdout}{i.stderr}\n"
 
 fn told ""
-  io/write "" .> (_ -> 0)
+  0
 
 fn told line
-  io/write line .> (_ -> 1)
+  io/write line
+  1
 
 fn named _ ""
   ""
@@ -135,13 +139,15 @@ fn named label line
 # One probe at a time, by recursion rather than a fold: each step is an
 # effect whose answer the next step needs.
 fn swept todo count
-  return io/write "" .> (_ -> count) if length todo < 1
+  return count if length todo < 1
   rest = list/to_list (list/drop todo 1)
   c = todo[1]
-  ran (shaped c.a c.b c.reader) .> (v -> reported rest count c v)
+  v = ran (shaped c.a c.b c.reader)
+  reported rest count c v
 
 fn reported rest count c v
-  told (named c.label v) .> (n -> swept rest (count + n))
+  n = told (named c.label v)
+  swept rest (count + n)
 
 fn cased ai bi ri
   a = held layouts[ai]
@@ -202,16 +208,19 @@ fn works? n i
   sound? n and sound? i
 
 fn ready native
-  asked ["play" probe "--interp"] .> (interp -> live native interp)
+  interp = asked ["play" probe "--interp"]
+  live native interp
 
 fn live n i
   running (works? n i)
 
 fn running true
-  io/write banner .> (_ -> swept cases 0 .> finished)
+  io/write banner
+  finished (swept cases 0)
 
 fn running false
-  io/write_err mute .> (_ -> os/exit 2)
+  io/write_err mute
+  os/exit 2
 
 banner = "{length cases} beats, every layout pair by every hand\n"
 
@@ -219,9 +228,9 @@ fn finished 0
   io/write "0 disagree\n"
 
 fn finished n
-  io/write "{n} disagree\n" .> (_ -> os/exit 1)
+  io/write "{n} disagree\n"
+  os/exit 1
 
-pub play = os/write_file probe sample
-  .> os/or_exit
-  .> (_ -> asked ["play" probe])
-  .> ready
+pub play =
+  os/or_exit (os/write_file probe sample)
+  ready (asked ["play" probe])

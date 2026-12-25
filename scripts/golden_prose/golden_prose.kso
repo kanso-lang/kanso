@@ -183,48 +183,55 @@ fn asks_write? given
   list/any? given (a -> a == "--write")
 
 fn loaded write
-  needed/text decode_golden .> (d -> with_decode write (counters d))
+  d = needed/text decode_golden
+  with_decode write (counters d)
 
 fn with_decode write decode
-  needed/text encode_golden .> (e -> with_encode write decode (counters e))
+  e = needed/text encode_golden
+  with_encode write decode (counters e)
 
 fn with_encode write decode encode
-  needed/text memory_golden .> (m -> with_memory write decode encode m)
+  m = needed/text memory_golden
+  with_memory write decode encode m
 
 fn with_memory write decode encode m
-  needed/text allocs_golden .> (a -> both write decode encode m a)
+  a = needed/text allocs_golden
+  both write decode encode m a
 
 fn both write decode encode m a
   with_allocs write decode encode "{m}\n{a}"
 
 fn with_allocs write decode encode so_far
-  needed/text ir_golden .> (i -> with_ir write decode encode "{so_far}\n{i}")
+  i = needed/text ir_golden
+  with_ir write decode encode "{so_far}\n{i}"
 
 fn with_ir write decode encode s
-  needed/text entry_golden .> (e -> with_entry write decode encode "{s}\n{e}")
+  e = needed/text entry_golden
+  with_entry write decode encode "{s}\n{e}"
 
 fn with_entry write decode encode s
-  needed/text library_golden .> (l -> with_lib write decode encode "{s}\n{l}")
+  l = needed/text library_golden
+  with_lib write decode encode "{s}\n{l}"
 
 fn with_lib write decode encode s
-  needed/text interp_ir_golden
-    .> (i -> with_interp write decode encode "{s}\n{i}")
+  i = needed/text interp_ir_golden
+  with_interp write decode encode "{s}\n{i}"
 
 fn with_interp write decode encode s
-  needed/text interp_mem_golden .> (m -> whole write decode encode "{s}\n{m}")
+  m = needed/text interp_mem_golden
+  whole write decode encode "{s}\n{m}"
 
 fn whole write decode encode compile
   started (job (counters compile) decode encode write)
 
 fn started j
-  os/list_dir "docs"
-    .> os/or_exit
-    .> (names -> walked j "docs" (list/to_list names) 0)
-    .> (drift -> finished drift j.write)
+  names = os/or_exit (os/list_dir "docs")
+  drift = walked j "docs" (list/to_list names) 0
+  finished drift j.write
 
 fn finished drift write
   io/write "{drift} golden-quoting number(s) drifted\n"
-    .> (_ -> stopped drift write)
+  stopped drift write
 
 # No drift and an unchanged corpus are the same answer, and asked as two
 # positions the arms below tie: `stopped 0 false` matched both a write and an
@@ -233,7 +240,7 @@ fn stopped drift wrote
   quiet (drift == 0 or wrote)
 
 fn quiet true
-  io/write ""
+  ()
 
 fn quiet false
   os/exit 1
@@ -247,13 +254,13 @@ fn onward _ _ _ drift true
 fn onward j dir names drift false
   rest = list/to_list (list/drop names 1)
   here = "{dir}/{names[1]}"
-  os/is_dir here .> (d -> entered j here d dir rest drift)
+  d = os/is_dir here
+  entered j here d dir rest drift
 
 fn entered j here true dir rest drift
-  os/list_dir here
-    .> os/or_exit
-    .> (names -> walked j here (list/to_list names) drift)
-    .> (n -> walked j dir rest n)
+  names = os/or_exit (os/list_dir here)
+  n = walked j here (list/to_list names) drift
+  walked j dir rest n
 
 fn entered j here false dir rest drift
   read_or_skip j here (html? here) dir rest drift
@@ -262,12 +269,14 @@ fn read_or_skip j _ false dir rest drift
   walked j dir rest drift
 
 fn read_or_skip j here true dir rest drift
-  needed/text here .> (src -> visited j here src dir rest drift)
+  src = needed/text here
+  visited j here src dir rest drift
 
 fn visited j here src dir rest drift
   found = scanned j here src
-  told found.notes .> (_ -> saved j here found)
-    .> (_ -> walked j dir rest (drift + found.drift))
+  told found.notes
+  saved j here found
+  walked j dir rest (drift + found.drift)
 
 fn told ""
   0
@@ -279,7 +288,7 @@ fn saved j here found
   writing_back j.write (found.drift > 0) here found.out
 
 fn writing_back true true here out
-  os/write_file here out .> os/or_exit
+  os/or_exit (os/write_file here out)
 
 fn writing_back true false _ _
   0
@@ -339,7 +348,9 @@ fn settled s key head shown body seen actual false
   out = "{s.out}{marker}{key}\"{head}>{want}<{tail}"
   sweep (s.drift + 1) "{s.notes}{note}" out
 
-pub play = os/args .> (given -> loaded (asks_write? given))
+pub play =
+  given = os/args ()
+  loaded (asks_write? given)
 
 # A read the code around it has bounded, so the none arm is never
 # taken.

@@ -494,9 +494,8 @@ fn shorter s n true
 # when a seam moved a function into src/eval/ or src/check/ its refusals left
 # the scan with nothing going red: the gate counts the sites it can see.
 fn sources_of dir found
-  os/list_dir dir
-    .> os/or_exit
-    .> (names -> over_sources dir (list/to_list names) found)
+  names = os/or_exit (os/list_dir dir)
+  over_sources dir (list/to_list names) found
 
 fn over_sources dir names found
   onward_src dir names found (length names == 0)
@@ -507,10 +506,12 @@ fn onward_src _ _ found true
 fn onward_src dir names found false
   rest = list/to_list (list/drop names 1)
   here = "{dir}/{names[1]}"
-  os/is_dir here .> (d -> src_descend here d dir rest found)
+  d = os/is_dir here
+  src_descend here d dir rest found
 
 fn src_descend here true dir rest found
-  sources_of here found .> (grown -> over_sources dir rest grown)
+  grown = sources_of here found
+  over_sources dir rest grown
 
 fn src_descend here false dir rest found
   read_src here (source? here) dir rest found
@@ -519,7 +520,8 @@ fn read_src _ false dir rest found
   over_sources dir rest found
 
 fn read_src here true dir rest found
-  needed/text here .> (src -> read_more dir rest found src)
+  src = needed/text here
+  read_more dir rest found src
 
 fn read_more dir rest found src
   over_sources dir rest (list/concat found (sites_in src))
@@ -533,13 +535,15 @@ fn sites_in src
 
 fn gathered found
   every = deduped (list/to_list (list/sort found))
-  corpus_of "tests/golden" [] .> (parts -> with_samples every parts)
+  parts = corpus_of "tests/golden" []
+  with_samples every parts
 
 # The book's samples are a corpus too: every panel is executed and its output
 # diffed by the book-samples job, so a diagnostic pinned there is pinned as
 # hard as one in tests/golden.
 fn with_samples every parts
-  corpus_of "docs/book/samples" parts .> (grown -> with_tests every grown)
+  grown = corpus_of "docs/book/samples" parts
+  with_tests every grown
 
 # TWO corpora, because the two openers are pinned in different places and a
 # substring search cannot tell an assertion from a mention.
@@ -561,14 +565,14 @@ fn with_samples every parts
 module_pins = "scripts/module_differential/module_differential.kso"
 
 fn with_tests every parts
-  os/list_dir "tests"
-    .> os/or_exit
-    .> (names -> test_sources (list/to_list names) [])
-    .> (rs -> with_module every (text/join parts "") (text/join rs ""))
+  names = os/or_exit (os/list_dir "tests")
+  rs = test_sources (list/to_list names) []
+  with_module every (text/join parts "") (text/join rs "")
 
 fn with_module every stderrs rs
   wide = "{stderrs}{rs}"
-  needed/text module_pins .> (m -> with_corpus every wide "{stderrs}{m}")
+  m = needed/text module_pins
+  with_corpus every wide "{stderrs}{m}"
 
 fn test_sources names parts
   onward_test names parts (length names == 0)
@@ -585,7 +589,8 @@ fn read_test _ false rest parts
   test_sources rest parts
 
 fn read_test name true rest parts
-  needed/text "tests/{name}" .> (t -> kept_source rest parts t)
+  t = needed/text "tests/{name}"
+  kept_source rest parts t
 
 fn kept_source rest parts t
   test_sources rest (push parts (uncommented t))
@@ -619,9 +624,8 @@ fn code? line
   text/slice (squeezed line) 1 2 != "//"
 
 fn corpus_of dir parts
-  os/list_dir dir
-    .> os/or_exit
-    .> (names -> in_dir dir (list/to_list names) parts)
+  names = os/or_exit (os/list_dir dir)
+  in_dir dir (list/to_list names) parts
 
 fn in_dir dir names parts
   onward_corpus dir names parts (length names == 0)
@@ -632,10 +636,12 @@ fn onward_corpus _ _ parts true
 fn onward_corpus dir names parts false
   rest = list/to_list (list/drop names 1)
   here = "{dir}/{names[1]}"
-  os/is_dir here .> (d -> descend here d dir rest parts)
+  d = os/is_dir here
+  descend here d dir rest parts
 
 fn descend here true dir rest parts
-  corpus_of here parts .> (grown -> in_dir dir rest grown)
+  grown = corpus_of here parts
+  in_dir dir rest grown
 
 fn descend here false dir rest parts
   take_stderr here (pinned_file? here) dir rest parts
@@ -644,11 +650,12 @@ fn take_stderr _ false dir rest parts
   in_dir dir rest parts
 
 fn take_stderr here true dir rest parts
-  needed/text here .> (t -> in_dir dir rest (push parts t))
+  t = needed/text here
+  in_dir dir rest (push parts t)
 
 fn with_corpus every corpus driver_corpus
-  needed/text listed_path
-    .> (t -> judged every corpus driver_corpus (allowances t))
+  t = needed/text listed_path
+  judged every corpus driver_corpus (allowances t)
 
 fn allowances t
   lines = list/to_list (list/map (text/split t "\n") squeezed)
@@ -739,8 +746,9 @@ fn reported every excused missing healed
   counts = "{length every} literal diagnostics, {length excused} listed"
   gap = "{length missing} newly unpinned"
   tail = "as unpinned, {gap}, {length healed} now pinned"
-  io/write "{counts} {tail}\n" .> (_ -> io/write (lines_for missing healed))
-    .> (_ -> advice missing healed)
+  io/write "{counts} {tail}\n"
+  io/write (lines_for missing healed)
+  advice missing healed
 
 fn lines_for missing healed
   no_golden = list/to_list (list/map missing (e -> gap_line e))
@@ -756,8 +764,8 @@ fn healed_line e
 
 fn advice missing healed
   io/write (missing_note (length missing == 0))
-    .> (_ -> io/write (healed_note (length healed == 0)))
-    .> (_ -> settled (length missing + length healed))
+  io/write (healed_note (length healed == 0))
+  settled (length missing + length healed)
 
 fn missing_note true
   ""
@@ -773,12 +781,14 @@ fn healed_note false
   "\nthe list only shrinks: remove what a golden now covers.\n"
 
 fn settled 0
-  io/write ""
+  ()
 
 fn settled _
   os/exit 1
 
-pub play = sources_of "src" [] .> (found -> gathered found)
+pub play =
+  found = sources_of "src" []
+  gathered found
 
 # A read the code around it has bounded, so the none arm is never
 # taken.

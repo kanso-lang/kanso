@@ -110,7 +110,7 @@ const SAMPLES: &[(&str, &str)] = &[
 fn count n acc
   count (n - 1) (acc + n)
 
-main = print \"{count 10 0}\"
+play = print \"{count 10 0}\"
 ",
     ),
     (
@@ -124,12 +124,12 @@ fn describe n:int
 fn describe s:string
   \"string {s}\"
 
-main = print (describe 3)
+play = print (describe 3)
 ",
     ),
     (
         "guards",
-        "main = print (rank 42)
+        "play = print (rank 42)
 
 fn rank n
   return \"low\" if n < 10
@@ -143,7 +143,7 @@ fn rank n
   x
   y
 
-main = print \"{shift (point 1 2)}\"
+play = print \"{shift (point 1 2)}\"
 
 fn shift (point x y)
   point (x + 1) (y + 1)

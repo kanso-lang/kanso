@@ -8,7 +8,8 @@ pub fn document text name
   held (json/decode text) name
 
 fn held f:json/parse_failure name
-  io/write_err "{name} is not json: {f}\n" .> (_ -> os/exit 1)
+  io/write_err "{name} is not json: {f}\n"
+  os/exit 1
 
 fn held doc _
-  effect doc
+  doc

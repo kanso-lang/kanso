@@ -7,7 +7,8 @@ fn said line
   print "read {line}"
 
 pub play =
-  said next
-  said next
+  said (next ())
+  said (next ())
 
-next = os/or_exit (io/read_line ())
+fn next ()
+  os/or_exit (io/read_line ())

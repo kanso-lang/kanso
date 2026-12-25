@@ -1,0 +1,8 @@
+import "std/time"
+
+rolls =
+  time/sleep 30
+  print "rolled"
+  2 + 4
+
+print "it shows {rolls}"

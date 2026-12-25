@@ -94,7 +94,7 @@ type side_part
   score
   portion
 
-pub play = io/stdin .> with_model
+pub play = with_model (io/stdin ())
 
 fn with_model u:os/unreadable
   complained "{u}"
@@ -128,7 +128,8 @@ fn read_or_not _ bad false
   complained "a line of the model has no number where one belongs: {bad[1]}"
 
 fn read_or_not model _ true
-  os/args .> (given -> scoring_rows (read model) given)
+  given = os/args ()
+  scoring_rows (read model) given
 
 fn scoring_rows m given
   scoring_from m given (m.formula == none)
@@ -621,11 +622,13 @@ fn epoch_scoring m whole found
 fn over_rows m given
   path = where given
   phases = "bench/runbench_phases.txt"
-  needed/text phases .> (t -> with_header m t path)
+  t = needed/text phases
+  with_header m t path
 
 fn with_header m map path
   header = "bench/runbench/runbench/runbench.kso"
-  needed/text header .> (h -> with_shares m map (header_shares h) path)
+  h = needed/text header
+  with_shares m map (header_shares h) path
 
 fn with_shares m map shares path
   phases = phase_map map shares
@@ -641,7 +644,8 @@ fn every_share _ _ bare _ false
 
 fn with_phases m phases path
   epochs = "bench/compile_epochs.txt"
-  needed/text epochs .> (t -> with_epoch_text m phases t path)
+  t = needed/text epochs
+  with_epoch_text m phases t path
 
 fn with_epoch_text m phases t path
   lines = list/select (text/split t "\n") phase_line?
@@ -657,7 +661,8 @@ fn epoched m phases t path _ true
   with_epochs m phases (epoch_map t) path
 
 fn with_epochs m phases epochs path
-  needed/text path .> (raw -> written m phases epochs raw)
+  raw = needed/text path
+  written m phases epochs raw
 
 fn where given
   chosen given (length given == 0)
@@ -682,7 +687,8 @@ fn unread? _
   false
 
 fn complained why
-  io/write_err "welfare_rescore: {why}\n" .> (_ -> os/exit 1)
+  io/write_err "welfare_rescore: {why}\n"
+  os/exit 1
 
 fn rewritten m phases epochs decoded
   based m phases epochs decoded (anchor decoded phases)

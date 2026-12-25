@@ -1,6 +1,7 @@
 import "../chrome"
 import "../decoded"
 import "../needed"
+import "std/fiber"
 import "std/io"
 import "std/json"
 import "std/list"
@@ -455,20 +456,28 @@ fn flags at url
 
 fn browsing chrome at path
   url = flags at "http://127.0.0.1:{at}{path}"
-  os/start chrome url .> os/or_exit
+  os/or_exit (os/start chrome url)
 
-# The server listens before `accept` yields, and only then does the browser
-# start, which is what keeps chrome from meeting a closed door.
-fn visiting set chrome at path on
-  http/serve_until at handled set .> on
-  browsing chrome at path
+# The page at `path`, opened in the browser, and what it told the server. The
+# server is first in the list and listens before `accept` waits, and only then
+# does the browser start, which keeps chrome from meeting a closed door.
+#
+# Headless chrome does not exit on its own, so it is stopped by its profile,
+# whose name is unique to this harness.
+fn visited set chrome at path
+  serving = (() -> http/serve_until at handled set)
+  told = fiber/together [serving (() -> browsing chrome at path)]
+  os/or_exit (os/run "pkill" ["-f" "kanso-smoke-profile"])
+  heard told[1]
 
-# Headless chrome does not exit on its own, and the process handle is born in
-# the statement that starts it while the report arrives in the statement that
-# serves — nothing carries a value between them. The profile name is unique to
-# this harness, so it is what identifies the browser to stop.
-fn stopping on
-  os/run "pkill" ["-f" "kanso-smoke-profile"] .> os/or_exit .> on
+fn heard none
+  ""
+
+fn heard report
+  report
+
+fn read_at set chrome at path
+  decoded/document (visited set chrome at path) "the report"
 
 fn saw? none _
   false
@@ -492,87 +501,35 @@ fn noted acc why false
   list/concat acc [why]
 
 fn running set chrome
-  on = (report -> landed set chrome report)
-  visiting set chrome landing_port "/index.html" on
+  first = visited set chrome landing_port "/index.html"
+  why = "the landing sample did not run: {first}"
+  a = noted [] why (saw? first "hello, kanso")
+  b = missing_paint (read_at set chrome paint_port "/paint.html") a
+  boards = read_at set chrome board_port "/playground.html"
+  c = board_faults boards b
+  book = read_at set chrome book_port "/book/failure.html"
+  d = book_faults book c
+  chart = visited set chrome chart_port "/numbers.html"
+  finished (chart_faults (decoded/document chart "the report") d) chart
 
-fn landed set chrome report
-  on = (_ -> after_landing set chrome report)
-  stopping on
-
-fn after_landing set chrome report
-  why = "the landing sample did not run: {report}"
-  ran = saw? report "hello, kanso"
-  told = noted [] why ran
-  visiting_paint set chrome told
-
-fn visiting_paint set chrome failures
-  on = (report -> painted_page set chrome failures report)
-  visiting set chrome paint_port "/paint.html" on
-
-fn painted_page set chrome failures report
-  on = (_ -> read_paint set chrome failures report)
-  stopping on
-
-fn read_paint set chrome failures report
-  on = (read -> visiting_board set chrome (missing_paint read failures))
-  decoded/document report "the report" .> on
-
-fn visiting_board set chrome failures
-  on = (report -> boarded set chrome failures report)
-  visiting set chrome board_port "/playground.html" on
-
-fn boarded set chrome failures report
-  on = (_ -> judged set chrome failures report)
-  stopping on
-
-fn judged set chrome failures report
-  on = (read -> judged_read set chrome failures read)
-  decoded/document report "the report" .> on
-
-fn judged_read set chrome failures read
+fn board_faults read failures
   a = missing_first read failures
   b = missing_fanout read a
   c = missing_repl read b
-  e = missing_edit read c
-  k = missing_keys read e
-  faults = missing_compile read k
-  visiting_book set chrome faults
+  d = missing_edit read c
+  e = missing_keys read d
+  missing_compile read e
 
-fn visiting_book set chrome failures
-  on = (report -> booked set chrome failures report)
-  visiting set chrome book_port "/book/failure.html" on
-
-fn booked set chrome failures report
-  on = (_ -> read_book set chrome failures report)
-  stopping on
-
-fn read_book set chrome failures report
-  on = (read -> book_read set chrome failures read)
-  decoded/document report "the report" .> on
-
-fn book_read set chrome failures read
+fn book_faults read failures
   a = missing_panels read failures
   b = missing_run read a
   c = missing_reader read b
-  faults = machine_panels read c
-  visiting_chart set chrome faults
+  machine_panels read c
 
-fn visiting_chart set chrome failures
-  on = (report -> charted failures report)
-  visiting set chrome chart_port "/numbers.html" on
-
-fn charted failures report
-  on = (_ -> read_chart failures report)
-  stopping on
-
-fn read_chart failures report
-  on = (read -> chart_read failures report read)
-  decoded/document report "the report" .> on
-
-fn chart_read failures report read
+fn chart_faults read failures
   a = missing_series read failures
   b = missing_panel_rows read a
-  finished (missing_bounds read b) report
+  missing_bounds read b
 
 # Eight strokes for seven series, because the stub carries the shape the real
 # history has. Its four older rows predate the run counters and carry coverage
@@ -699,8 +656,8 @@ fn paint_step painted acc at false
   return acc if at < 1 or length paint_wants < at
   one = paint_wants[at]
   seen = saw? painted[one.at] one.needle
-  on = (grown -> paint_faults painted grown (at + 1))
-  noted acc one.why seen .> on
+  grown = noted acc one.why seen
+  paint_faults painted grown (at + 1)
 
 fn missing_first read acc
   why = "the playground's first example did not run"
@@ -745,7 +702,8 @@ fn ended _ _ true
 
 fn ended failures report false
   said = "FAIL  {text/join failures "; "}\n  the page said: {report}\n"
-  io/write said .> (_ -> os/exit 1)
+  io/write said
+  os/exit 1
 
 # The history is embedded as a JS string, and declared after the stub that
 # reads it: the page's own scripts run once this one has finished, so nothing
@@ -781,8 +739,8 @@ fn gathered _ _ acc true
 
 fn gathered paths at acc false
   return with_all acc if at < 1 or length paths < at
-  on = (body -> read_each paths (at + 1) (list/concat acc [body]))
-  read_one paths[at] .> on
+  body = read_one paths[at]
+  read_each paths (at + 1) (list/concat acc [body])
 
 # The engine is bytes and everything else is text; read_file refuses bytes
 # that are not text, on every engine, so the module is read as what it is.
@@ -824,7 +782,8 @@ fn styled sheet
   "<style>{sheet}</style><pre><code id=\"shown\">a != b</code></pre>"
 
 fn wanted set
-  os/env "KANSO_CHROME" .> (told_where -> chosen set told_where)
+  told_where = os/env "KANSO_CHROME"
+  chosen set told_where
 
 fn chosen set none
   first_chrome set chrome/paths 1
@@ -832,25 +791,28 @@ fn chosen set none
 # A browser that never starts is a server that waits forever, so a name given
 # by hand is checked before it is trusted.
 fn chosen set where
-  os/exists where .> (there -> told_of set where there)
+  there = os/exists where
+  told_of set where there
 
 fn told_of set where true
   running set where
 
 fn told_of _ where false
   said = "KANSO_CHROME names {where}, which is not there\n"
-  io/write said .> (_ -> os/exit 1)
+  io/write said
+  os/exit 1
 
 fn first_chrome set paths at
   searched set paths at (at > length paths)
 
 fn searched _ _ _ true
-  io/write "no chrome found: set KANSO_CHROME\n" .> (_ -> os/exit 1)
+  io/write "no chrome found: set KANSO_CHROME\n"
+  os/exit 1
 
 fn searched set paths at false
   return searched set paths at true if at < 1 or length paths < at
-  on = (there -> found_at set paths at there)
-  os/exists paths[at] .> on
+  there = os/exists paths[at]
+  found_at set paths at there
 
 fn found_at set paths at true
   return searched set paths at true if at < 1 or length paths < at

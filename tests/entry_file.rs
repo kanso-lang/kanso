@@ -439,14 +439,13 @@ fn a_view_left_in_a_carry_buffer_is_not_handed_up() {
     assert_eq!(interp, native, "the engines disagree on the carried diff");
 }
 
-/// `rolls =` above indented effect lines names a group in an entry, as it
-/// does under a library constant, and the group's members run concurrently:
-/// the sleeper prints after the line beside it (#2205). An entry refused the
-/// shape with a message about `if` and indented arguments, neither of which
-/// the reader wrote.
+/// `rolls =` above indented lines in an entry runs them where they stand and
+/// takes what the last one answers, as it does in a function (#2205). An
+/// entry refused the shape with a message about `if` and indented arguments,
+/// neither of which the reader wrote.
 #[test]
-fn an_entry_names_a_group() {
-    let fixture = "tests/golden/entryfile/a_named_group_in_the_entry/main.kso";
+fn an_entry_names_what_its_lines_answer() {
+    let fixture = "tests/golden/entryfile/a_name_above_lines_in_the_entry/main.kso";
     for engine in [&[][..], &["--interp"][..]] {
         let done = Command::new(env!("CARGO_BIN_EXE_kanso"))
             .arg("run")
@@ -456,7 +455,7 @@ fn an_entry_names_a_group() {
             .output()
             .expect("kanso runs");
         assert_eq!(String::from_utf8_lossy(&done.stderr), "", "{engine:?}");
-        assert_eq!(String::from_utf8_lossy(&done.stdout), "fast\nslow\ndone\n", "{engine:?}");
+        assert_eq!(String::from_utf8_lossy(&done.stdout), "rolled\nit shows 6\n", "{engine:?}");
     }
 }
 
@@ -494,7 +493,7 @@ fn a_line_that_can_fail_unread_is_refused_once() {
         let text = &source[line.len() + 1..];
         format!(
             "error[exhaustive]: this can answer a `{what}`, and nothing reads a line's answer — \
-             hand it on with `.>` to a function with an arm for it\n  --> {fixture}:{line}:1\n   \
+             hand it to a function with an arm for it\n  --> {fixture}:{line}:1\n   \
              {line} | {text}\n       ^\n"
         )
     };

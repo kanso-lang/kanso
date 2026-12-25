@@ -26,27 +26,30 @@ pages = "docs/senro"
 # chapter's other panels are its own samples, which the book's checks own.
 book_pages = ["docs/book/derive.html"]
 
-pub play = os/env "SENRO" .> checked
+pub play = checked (os/env "SENRO")
 
 fn checked none
   io/write "senro_quotes: set SENRO to a checkout of kanso-lang/senro\n"
-    .> (_ -> os/exit 2)
+  os/exit 2
 
 fn checked root
   each = (files -> read_all (list/concat files book_pages) [] root)
-  html_under pages .> each
+  each (html_under pages)
 
 fn html_under dir
-  os/list_dir dir .> os/or_exit .> (names -> walked dir (list/sort names) [])
+  names = os/or_exit (os/list_dir dir)
+  walked dir (list/sort names) []
 
 fn walked dir names found
-  return effect found if length names == 0
+  return found if length names == 0
   path = "{dir}/{names[1]}"
   rest = list/to_list (list/drop names 1)
-  os/is_dir path .> (d -> entered dir rest found path d)
+  d = os/is_dir path
+  entered dir rest found path d
 
 fn entered dir rest found path true
-  html_under path .> (inner -> walked dir rest (list/concat found inner))
+  inner = html_under path
+  walked dir rest (list/concat found inner)
 
 fn entered dir rest found path false
   return walked dir rest found if not text/ends_with? path ".html"
@@ -55,9 +58,9 @@ fn entered dir rest found path false
 fn read_all files quoted root
   return judged quoted if length files == 0
   rest = list/to_list (list/drop files 1)
-  needed/text files[1]
-    .> (html -> panels_in files[1] html root)
-    .> (found -> read_all rest (list/concat quoted found) root)
+  html = needed/text files[1]
+  found = panels_in files[1] html root
+  read_all rest (list/concat quoted found) root
 
 # Each panel that quotes senro, with the blocks its file does not hold.
 fn panels_in page html root
@@ -74,21 +77,21 @@ fn quotes? booked part
   kind and (not booked or text/starts_with? title "senro/")
 
 fn checked_panels page parts root found
-  return effect found if length parts == 0
+  return found if length parts == 0
   part = or_empty parts[1]
   rest = list/to_list (list/drop parts 1)
   title = or_empty (text/split part "</div>")[1]
   code = plain (between part "<code>" "</code>")
-  needed/text "{root}/{in_senro title}"
-    .> (file -> missing page title code (or_empty file))
-    .> (more -> checked_panels page rest root (list/concat found more))
+  file = needed/text "{root}/{in_senro title}"
+  more = missing page title code (or_empty file)
+  checked_panels page rest root (list/concat found more)
 
 fn missing page title code file
   split = text/split code "\n\n"
   blocks = list/to_list (list/select split (b -> text/trim b != ""))
   held = (b -> has? file (text/trim b))
   absent = list/to_list (list/reject blocks held)
-  effect (list/to_list (list/map absent (b -> finding page title b)))
+  list/to_list (list/map absent (b -> finding page title b))
 
 # A book panel's title, `senro/routes/routes.kso`, as the file's path in the
 # checkout.
@@ -135,7 +138,7 @@ fn or_empty x
 fn judged found
   return io/write all_held if length found == 0
   io/write (text/join (list/to_list (list/map found told)) "")
-    .> (_ -> os/exit 1)
+  os/exit 1
 
 all_held = "senro_quotes: every panel is text senro holds\n"
 

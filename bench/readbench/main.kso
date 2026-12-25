@@ -1,4 +1,4 @@
 import "../../scripts/needed"
 import "./readbench"
 
-needed/text "bench/large.json" .> go
+go (needed/text "bench/large.json")

@@ -12,21 +12,24 @@ fn built n
   text/join ["<p>" "request {n}" "</p>"] ""
 
 fn sized 0 _
-  effect 0
+  0
 
 fn sized _ page
-  effect (length page)
+  length page
 
 fn handled n
   page = built n
-  time/sleep 0 .> (_ -> sized n page)
+  time/sleep 0
+  sized n page
 
 fn served 0
-  effect 0
+  0
 
 fn served n
   handled n
-  time/sleep 0 .> (_ -> served (n - 1))
+  time/sleep 0
+  served (n - 1)
 
 pub fn total n
-  served n .> (_ -> effect n)
+  served n
+  n

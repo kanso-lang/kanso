@@ -1,9 +1,0 @@
-import "std/time"
-
-rolls =
-  time/sleep 30
-  print "slow"
-  print "fast"
-
-rolls
-print "done"

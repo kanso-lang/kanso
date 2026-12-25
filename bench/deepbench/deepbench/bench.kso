@@ -1,7 +1,7 @@
 # The shape the corpus has never had, and the one three earlier attempts
 # missed. widebench carries one long list and asks the same question of it
-# every element; this carries a short accumulator across an io bind whose
-# lambda captures a list of lists, which is what a simulator folding over
+# every element; this carries a short accumulator across a line that does IO,
+# with a list of lists still to be read after it, which is what a simulator folding over
 # trials does — vse builds an electorate per trial and reads it through six
 # scoring passes before the next.
 #
@@ -24,13 +24,15 @@ fn row 0 _ acc
   acc
 
 fn row d k acc
-  io/write "" .> (_ -> row (d - 1) k (push acc (mixed d k)))
+  io/write ""
+  row (d - 1) k (push acc (mixed d k))
 
 fn grid 0 _ acc
   acc
 
 fn grid n k acc
-  row deep (n + k) [] .> (r -> grid (n - 1) k (push acc r))
+  r = row deep (n + k) []
+  grid (n - 1) k (push acc r)
 
 fn scored g
   list/fold g 0 (m r -> m + list/fold r 0 (a v -> a + v))
@@ -39,7 +41,8 @@ fn trials 0 acc
   acc
 
 fn trials k acc
-  grid wide k [] .> (g -> trials (k - 1) (acc + scored g))
+  g = grid wide k []
+  trials (k - 1) (acc + scored g)
 
 pub fn total n
   trials n 0

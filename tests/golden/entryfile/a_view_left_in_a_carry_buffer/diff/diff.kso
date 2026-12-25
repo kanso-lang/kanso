@@ -73,13 +73,12 @@ fn normal_change a b out c
   rule = if (c.a_n > 0 and c.b_n > 0) (push old "---") old
   emit_range rule b c.b_at (c.b_at + c.b_n - 1) "> "
 
-pub fn both nested x y
+pub fn both x y
   a = parse x
   b = parse y
   cs = changes (script [1 2 3 4 5 6 7] [1 8 3 4 5 6 9 10])
   out = list/fold cs [] (&normal_change a b)
   body = text/join out "\n"
-  nested
   io/write body
   1
 

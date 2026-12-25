@@ -73,7 +73,8 @@ fn read_grammar raw
   checked (json/decode raw)
 
 fn checked f:json/parse_failure
-  io/write "the grammar is not json: {f}\n" .> (_ -> os/exit 1)
+  io/write "the grammar is not json: {f}\n"
+  os/exit 1
 
 fn checked grammar
   rules = rules_of grammar
@@ -204,7 +205,8 @@ fn spanned line rules at acc one m none
 # A span paints from its opener through its closer, which is what a reader
 # sees. Where the closer never arrives the line ends the run.
 fn spanned line rules at acc one m ends
-  closing ends line m.to .> (stop -> closed line rules at acc one stop)
+  stop = closing ends line m.to
+  closed line rules at acc one stop
 
 fn closed line rules at acc one stop
   whole = text/slice line at (stop - 1)
@@ -287,7 +289,8 @@ fn walking _ _ acc true
 fn walking rules at acc false
   one = present expectations[at]
   out = paint one.line rules 1 []
-  out .> (o -> walked rules at acc one o)
+  o = out
+  walked rules at acc one o
 
 fn walked rules at acc one out
   seen = list/to_list (list/map (in_scope out one.scope) (p -> p.text))
@@ -327,7 +330,8 @@ fn clean _ true
   io/write "PASS  {length expectations} lines paint the way a reader expects\n"
 
 fn clean faults false
-  io/write (spelled faults 1 "") .> (_ -> os/exit 1)
+  io/write (spelled faults 1 "")
+  os/exit 1
 
 fn spelled faults at acc
   telling faults at acc (at > length faults)
@@ -338,7 +342,9 @@ fn telling _ _ acc true
 fn telling faults at acc false
   spelled faults (at + 1) "{acc}FAIL  {faults[at]}\n"
 
-pub play = needed/text grammar_path .> (raw -> read_grammar raw)
+pub play =
+  raw = needed/text grammar_path
+  read_grammar raw
 
 # A read the code around it has bounded, so the none arm is never
 # taken.

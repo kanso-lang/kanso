@@ -1,6 +1,7 @@
 import "../chrome"
 import "../decoded"
 import "../needed"
+import "std/fiber"
 import "std/io"
 import "std/json"
 import "std/list"
@@ -134,50 +135,53 @@ fn counted progs
   plays = how_many progs play_door?
   runs = how_many progs run_door?
   said = "{length progs} programs: library {libs} play {plays} run {runs}"
-  on = (_ -> with_page progs)
-  io/write_err "{said}\n" .> on
+  io/write_err "{said}\n"
+  with_page progs
 
 fn with_page progs
   page = page_for progs
-  on = (w -> with_runtime progs page w)
-  needed/bytes "docs/kanso.wasm" .> on
+  w = needed/bytes "docs/kanso.wasm"
+  with_runtime progs page w
 
 fn with_runtime progs page w
-  on = (r -> with_engine progs page w r)
-  needed/bytes "docs/kanso-runtime.wasm" .> on
+  r = needed/bytes "docs/kanso-runtime.wasm"
+  with_engine progs page w r
 
 fn with_engine progs page w r
-  on = (js -> with_script progs page w r js)
-  needed/text "docs/kanso-engine.js" .> on
+  js = needed/text "docs/kanso-engine.js"
+  with_script progs page w r js
 
 fn with_script progs page w r js
   set = served page w r js
-  on = (told_where -> chosen progs set told_where)
-  os/env "KANSO_CHROME" .> on
+  told_where = os/env "KANSO_CHROME"
+  chosen progs set told_where
 
 fn chosen progs set none
   first_chrome progs set chrome/paths 1
 
 fn chosen progs set where
-  os/exists where .> (there -> told_of progs set where there)
+  there = os/exists where
+  told_of progs set where there
 
 fn told_of progs set where true
   watching progs set where
 
 fn told_of _ _ where false
   said = "KANSO_CHROME names {where}, which is not there\n"
-  io/write said .> (_ -> os/exit 1)
+  io/write said
+  os/exit 1
 
 fn first_chrome progs set paths at
   searched progs set paths at (at > length paths)
 
 fn searched _ _ _ _ true
-  io/write "no chrome found: set KANSO_CHROME\n" .> (_ -> os/exit 1)
+  io/write "no chrome found: set KANSO_CHROME\n"
+  os/exit 1
 
 fn searched progs set paths at false
   return searched progs set paths at true if at < 1 or length paths < at
-  on = (there -> found_at progs set paths at there)
-  os/exists paths[at] .> on
+  there = os/exists paths[at]
+  found_at progs set paths at there
 
 fn found_at progs set paths at true
   return searched progs set paths at true if at < 1 or length paths < at
@@ -207,49 +211,49 @@ fn more_files _ _ acc book true
 
 fn more_files paths at acc book false
   return more_files paths at acc book true if at < 1 or length paths < at
-  on = (src -> one_file paths at acc book src)
-  needed/text paths[at] .> on
+  src = needed/text paths[at]
+  one_file paths at acc book src
 
 fn book_read paths at acc
   more_book_files paths at acc (at > length paths)
 
 fn more_book_files _ _ acc true
-  on = (js -> with_playground acc js)
-  needed/text "docs/play.js" .> on
+  js = needed/text "docs/play.js"
+  with_playground acc js
 
 fn with_playground acc js
   written = playground_from js
-  on = (_ -> laid_out written 1 acc)
-  shell "mkdir -p target/playground-corpus" .> on
+  shell "mkdir -p target/playground-corpus"
+  laid_out written 1 acc
 
 fn laid_out written at acc
   whole = list/concat acc written
   return counted whole if at < 1 or at > length written
   one = written[at]
-  on = (_ -> laid_out written (at + 1) acc)
-  os/write_file one.path one.src .> os/or_exit .> on
+  os/or_exit (os/write_file one.path one.src)
+  laid_out written (at + 1) acc
 
 fn more_book_files paths at acc false
   path = present paths[at]
   recorded = recorded_of path
-  on = (there -> book_maybe paths at acc path there)
-  os/exists recorded .> on
+  there = os/exists recorded
+  book_maybe paths at acc path there
 
 fn book_maybe paths at acc _ false
   book_read paths (at + 1) acc
 
 fn book_maybe paths at acc path true
   recorded = recorded_of path
-  on = (said -> book_with_out paths at acc path said)
-  needed/text recorded .> on
+  said = needed/text recorded
+  book_with_out paths at acc path said
 
 fn book_with_out paths at acc path said
-  on = (src -> book_one paths at acc path said src)
-  needed/text path .> on
+  src = needed/text path
+  book_one paths at acc path said src
 
 fn book_one paths at acc path said src
-  on = (calls -> book_read paths (at + 1) (book_keep acc path src said calls))
-  needed/text "docs/book-play.js" .> machine_calls .> on
+  calls = machine_calls (needed/text "docs/book-play.js")
+  book_read paths (at + 1) (book_keep acc path src said calls)
 
 fn with_names ds at acc names
   here = ds[at]
@@ -264,8 +268,8 @@ fn more_dirs _ _ acc true
   book_dirs acc
 
 fn book_dirs simple
-  on = (ds -> book_walk simple ds 1 [])
-  os/list_dir "docs/book/samples" .> os/or_exit .> on
+  ds = os/or_exit (os/list_dir "docs/book/samples")
+  book_walk simple ds 1 []
 
 fn book_walk simple ds at acc
   more_book simple ds at acc (at > length ds)
@@ -275,8 +279,8 @@ fn more_book simple _ _ acc true
 
 fn more_book simple ds at acc false
   here = "docs/book/samples/{ds[at]}"
-  on = (names -> book_files simple ds at acc here names)
-  os/list_dir here .> os/or_exit .> on
+  names = os/or_exit (os/list_dir here)
+  book_files simple ds at acc here names
 
 fn book_files simple ds at acc here names
   kept = list/to_list (list/select names kso?)
@@ -286,8 +290,8 @@ fn book_files simple ds at acc here names
 
 fn more_dirs ds at acc false
   return more_dirs ds at acc true if at < 1 or length ds < at
-  on = (names -> with_names ds at acc names)
-  os/list_dir ds[at] .> os/or_exit .> on
+  names = os/or_exit (os/list_dir ds[at])
+  with_names ds at acc names
 
 pub play = gather_dirs dirs 1 []
 
@@ -320,7 +324,8 @@ fn hunted? _ _ _ true
 fn hunted? src needles at false
   return false if at < 1 or length needles < at
   here = length (text/split src needles[at]) > 1
-  names_any? src needles (at + 1) .> (rest -> either? here rest)
+  rest = names_any? src needles (at + 1)
+  either? here rest
 
 fn a_test? path
   parts = text/split path "/"
@@ -338,7 +343,8 @@ fn book_keep acc path src said calls
   refused = text/slice said 1 5 == "error"
   beside = local_import? src
   skip = (machine -> either? refused (either? machine beside))
-  names_any? src calls 1 .> (machine -> put_unless acc path src (skip machine))
+  machine = names_any? src calls 1
+  put_unless acc path src (skip machine)
 
 fn put_unless acc _ _ true
   acc
@@ -365,7 +371,8 @@ fn unescaped raw
   replaced twice "\\$" "$"
 
 fn replaced text from to
-  text/split text from .> (parts -> text/join parts to)
+  parts = text/split text from
+  text/join parts to
 
 fn name_before piece
   lines = text/split piece "\n"
@@ -400,7 +407,7 @@ pinned = "KANSO_SEED=2685821657"
 # there. The seed matches the KANSO_SEED the page hands the runtime, or a
 # program that calls `random` compares two unrelated streams.
 fn shell script
-  os/run "sh" ["-c" script] .> os/or_exit
+  os/or_exit (os/run "sh" ["-c" script])
 
 fn dir_of path
   parts = text/split path "/"
@@ -435,8 +442,8 @@ fn staged path
   setup = "rm -rf {stage} && mkdir -p {stage} && cp -r {here}/. {stage}/"
   wrote = "cat > {door} <<'KSOEOF'\n{body}KSOEOF"
   named = "run_{stem}.kso"
-  on = (_ -> ran_in stage "run" named)
-  shell "{setup} && rm -rf {stage}/{stem} && {wrote}" .> on
+  shell "{setup} && rm -rf {stage}/{stem} && {wrote}"
+  ran_in stage "run" named
 
 fn native_of p
   ran_native p p.door
@@ -623,27 +630,27 @@ fn flags url
 
 fn browsing chrome
   at = flags "http://127.0.0.1:{port}/"
-  os/start chrome at .> os/or_exit
+  os/or_exit (os/start chrome at)
 
+# The server is first in the list and listens before it waits, and only then
+# does the browser start.
 fn watching progs set chrome
-  on = (raw -> reported progs raw)
-  http/serve_until port handled set .> on
-  browsing chrome
-
-fn reported progs raw
-  on = (_ -> tallied progs raw)
-  os/run "pkill" ["-f" "kanso-differential-profile"] .> os/or_exit .> on
+  serving = (() -> http/serve_until port handled set)
+  both = fiber/together [serving (() -> browsing chrome)]
+  os/or_exit (os/run "pkill" ["-f" "kanso-differential-profile"])
+  tallied progs (present both[1])
 
 fn tallied progs raw
-  decoded/document raw "the tab's answers" .> (read -> tallied_from progs read)
+  read = decoded/document raw "the tab's answers"
+  tallied_from progs read
 
 fn tallied_from progs read
   results = present read["results"]
   counts = by_kind results 1 {}
   said = "the tab: {length results} answers, {counts}"
   seen = keyed results 1 {}
-  on = (_ -> with_gaps progs seen)
-  io/write_err "{said}{crash_note results}\n" .> on
+  io/write_err "{said}{crash_note results}\n"
+  with_gaps progs seen
 
 # A crash count that is neither zero nor all is a tab that fell over partway,
 # and in a bare tally it reads the same as an engine that disagreed. The first
@@ -683,8 +690,8 @@ fn kept_crash acc _ _
 # harness and stay written down in the other. Each line is a path and the text
 # the page answers instead.
 fn with_gaps progs seen
-  on = (text -> against progs seen (gaps_from text) 1 [] 0 0)
-  needed/text "tests/golden/native_route_gaps.txt" .> on
+  text = needed/text "tests/golden/native_route_gaps.txt"
+  against progs seen (gaps_from text) 1 [] 0 0
 
 fn gaps_from text
   lines = text/split text "\n"
@@ -755,8 +762,8 @@ fn more_pairs _ _ _ _ bad agreed skipped true
 
 fn more_pairs progs seen gaps at bad agreed skipped false
   p = present progs[at]
-  on = (r -> compared progs seen gaps at bad agreed skipped p r)
-  native_of p .> on
+  r = native_of p
+  compared progs seen gaps at bad agreed skipped p r
 
 fn compared progs seen gaps at bad agreed skipped p r
   said = seen[p.path]
@@ -844,7 +851,8 @@ fn ended_run _ agreed skipped true
 fn ended_run bad agreed skipped false
   tally = "{agreed} agree, {skipped} known gaps"
   said = "FAIL  {length bad} disagree ({tally}):\n{text/join bad "\n"}\n"
-  io/write said .> (_ -> os/exit 1)
+  io/write said
+  os/exit 1
 
 # A read the code around it has bounded, so the none arm is never
 # taken.

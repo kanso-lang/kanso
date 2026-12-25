@@ -78,7 +78,7 @@ fn a_name_in_call_position_is_not_a_value_use() {
         "fn step x\n  x + 1\n\n",
         "fn twice f x\n  f (f x)\n\n",
         "fn both g\n  g 1\n\n",
-        "main = print \"{twice step 1} {both step}\"\n"
+        "play = print \"{twice step 1} {both step}\"\n"
     ));
 }
 
@@ -92,7 +92,7 @@ fn over_the_shapes_the_walk_has_arms_for() {
         "two = 2\n\n",
         "xs = [one two]\n\n",
         "m = { 1:one 2:two }\n\n",
-        "main = print \"{one} {xs[two]} {use_it one two} {m[one]}\"\n"
+        "play = print \"{one} {xs[two]} {use_it one two} {m[one]}\"\n"
     ));
 }
 

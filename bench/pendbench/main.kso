@@ -1,4 +1,5 @@
 import "./pendbench"
 import "std/io"
 
-total 200 .> (t -> io/write "{t}\n")
+t = total 200
+io/write "{t}\n"

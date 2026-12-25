@@ -36,7 +36,8 @@ pub play =
   reads = taken 12 0
   pages = rewritten 80 0
   shown = (_ -> print "interp {told} {trips} {reads} {pages}")
-  served 2000 .> (_ -> deferred 2000) .> shown
+  served 2000
+  shown (deferred 2000)
 
 fn rounds n
   source = document 220
@@ -264,14 +265,16 @@ fn relayed n
 # the rest of the loop, so the groups nest as deep as the loop has run.
 fn handled n
   page = text/join ["<p>" "request {n}" "</p>"] ""
-  time/sleep 0 .> (_ -> effect (length page))
+  time/sleep 0
+  length page
 
 fn served 0
-  effect 0
+  0
 
 fn served n
   handled n
-  time/sleep 0 .> (_ -> served (n - 1))
+  time/sleep 0
+  served (n - 1)
 
 # The same loop with the page a lazy binding: `page_sized` has an arm that
 # never reads it, so it is built only if the callback asks.
@@ -279,21 +282,23 @@ fn page_built n
   text/join ["<p>" "request {n}" "</p>"] ""
 
 fn page_sized 0 _
-  effect 0
+  0
 
 fn page_sized _ page
-  effect (length page)
+  length page
 
 fn deferring n
   page = page_built n
-  time/sleep 0 .> (_ -> page_sized n page)
+  time/sleep 0
+  page_sized n page
 
 fn deferred 0
-  effect 0
+  0
 
 fn deferred n
   deferring n
-  time/sleep 0 .> (_ -> deferred (n - 1))
+  time/sleep 0
+  deferred (n - 1)
 
 # A session's trip through base64, as a server makes one for each request
 # that carries a cookie: its bytes spelled and read back.

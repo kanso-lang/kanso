@@ -685,7 +685,7 @@ mod the_prune_agrees_with_the_search {
     /// hundred questions about a body neither was written against.
     #[test]
     fn real_emitted_ir_reads_the_same_both_ways() {
-        let source = "fn count 0 acc\n  acc\n\nfn count n acc\n  count (n - 1) (acc + n)\n\nmain = print \"{count 10 0}\"\n";
+        let source = "fn count 0 acc\n  acc\n\nfn count n acc\n  count (n - 1) (acc + n)\n\nplay = print \"{count 10 0}\"\n";
         let program = crate::compile("sample.kso", source, false).expect("the sample compiles");
         let ir = emit_ir(&program, ClosureConvention::Absent).expect("the sample lowers");
         assert!(ir.lines().count() > 200, "the sample emitted only {} lines", ir.lines().count());

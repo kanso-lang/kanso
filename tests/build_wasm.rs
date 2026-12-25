@@ -134,7 +134,7 @@ print (store/shelf ())
             "error[target]: `os/read_file` needs files, which a browser does not have, and the \
              program reaches it by `store/shelf` → `os/read_file`\n  \
              --> store.kso:7:15\n   \
-             7 |   os/or_exit (os/read_file \"shelf.txt\")\n                   ^\n"
+             7 |   os/or_exit (os/read_file \"shelf.txt\")\n                     ^\n"
                 .to_string()
         )
     );
@@ -156,7 +156,7 @@ print (fiber/contain (() -> print "a"))
         (
             Some(2),
             "error[target]: `fiber/contain` needs a way to outlive a crash, which a browser does \
-             not have\n  --> page.kso:3:8\n   3 | print (fiber/contain (() -> print \"a\"))\n         \
+             not have\n  --> page.kso:3:8\n   3 | print (fiber/contain (() -> print \"a\"))\n              \
              ^\n"
                 .to_string()
         )

@@ -143,16 +143,16 @@ fn program cases
   text/join (list/to_list (list/map cases line_for)) ""
 
 fn asked argv
-  os/run "target/release/kanso" argv .> os/or_exit
+  os/or_exit (os/run "target/release/kanso" argv)
 
 fn ran source
-  os/write_file probe source
-    .> os/or_exit
-    .> (_ -> asked ["run" probe])
-    .> (n -> against n)
+  os/or_exit (os/write_file probe source)
+  n = asked ["run" probe]
+  against n
 
 fn against n
-  asked ["run" probe "--interp"] .> (i -> both (told n) (told i))
+  i = asked ["run" probe "--interp"]
+  both (told n) (told i)
 
 fn told r
   answer r.status r.stderr r.stdout
@@ -178,23 +178,25 @@ fn rounds_from given
   asked_for given[1]
 
 fn asked_for none
-  effect 200
+  200
 
 fn asked_for count
   numbered (text/to_int count) count
 
 fn numbered none count
   said = "rounds must be a number, got {count}\n"
-  io/write_err said .> (_ -> os/exit 2)
+  io/write_err said
+  os/exit 2
 
 fn numbered rounds _
-  effect rounds
+  rounds
 
 fn started rounds
   fixed = every_edge_case
   everything = joined fixed (rounds_of seed rounds [])
   batches = chunked everything 1 []
-  over_batches batches 1 [] .> (suspect -> narrowed everything batches suspect)
+  suspect = over_batches batches 1 []
+  narrowed everything batches suspect
 
 fn over_batches batches at suspect
   onward_batch batches at suspect (at > length batches)
@@ -204,7 +206,8 @@ fn onward_batch _ _ suspect true
 
 fn onward_batch batches at suspect false
   here = present batches[at]
-  ran (program here) .> (r -> kept batches at suspect here r)
+  r = ran (program here)
+  kept batches at suspect here r
 
 fn kept batches at suspect here r
   return over_batches batches (at + 1) suspect if length r < 2
@@ -217,7 +220,8 @@ fn widened suspect here false
   joined suspect here
 
 fn narrowed everything batches suspect
-  alone suspect 1 [] .> (bad -> reported everything batches bad)
+  bad = alone suspect 1 []
+  reported everything batches bad
 
 fn alone suspect at bad
   onward_one suspect at bad (at > length suspect)
@@ -227,7 +231,8 @@ fn onward_one _ _ bad true
 
 fn onward_one suspect at bad false
   c = present suspect[at]
-  ran (program [c]) .> (r -> judged suspect at bad c r)
+  r = ran (program [c])
+  judged suspect at bad c r
 
 fn judged suspect at bad c r
   return alone suspect (at + 1) bad if length r < 2
@@ -242,8 +247,8 @@ fn settled suspect at bad c r false
 fn reported everything batches bad
   head = "{length everything} programs in {length batches} batches"
   io/write "{head}, {length bad} disagreements\n"
-    .> (_ -> io/write (findings bad))
-    .> (_ -> closed (length bad))
+  io/write (findings bad)
+  closed (length bad)
 
 # Ten of them, by index. Ten is what a reader can hold; the count above says
 # how many there really were.
@@ -306,13 +311,15 @@ fn or_empty piece
   piece
 
 fn closed 0
-  io/write ""
+  ()
 
 fn closed _
   io/write "\nthe interpreter is the oracle: these are native's to fix.\n"
-    .> (_ -> os/exit 1)
+  os/exit 1
 
-pub play = os/args .> (given -> rounds_from given .> started)
+pub play =
+  given = os/args ()
+  started (rounds_from given)
 
 # A read the code around it has bounded, so the none arm is never
 # taken.

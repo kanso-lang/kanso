@@ -16,7 +16,7 @@ import "std/text"
 budget = 3
 
 fn asked argv
-  os/run "git" argv .> os/or_exit
+  os/or_exit (os/run "git" argv)
 
 fn heading? l
   text/slice l 1 4 == "+## "
@@ -65,10 +65,11 @@ fn depth r
   full (text/trim r.stdout == "false")
 
 fn full true
-  asked ["log" "--first-parent" "--format=%H" "--" page] .> measured
+  measured (asked ["log" "--first-parent" "--format=%H" "--" page])
 
 fn full false
-  io/write_err shallow .> (_ -> os/exit 1)
+  io/write_err shallow
+  os/exit 1
 
 shallow = """
   page drift: this clone is shallow, so the page's last
@@ -100,8 +101,9 @@ fn walk shas i
 
 fn looked shas i
   sha = present shas[i]
-  asked ["show" "-U0" "--format=" "--diff-merges=first-parent" sha "--" page]
-    .> (r -> moved shas i sha (numbers_only? r.stdout))
+  merged = "--diff-merges=first-parent"
+  r = asked ["show" "-U0" "--format=" merged sha "--" page]
+  moved shas i sha (numbers_only? r.stdout)
 
 fn moved shas i _ true
   walk shas (i + 1)
@@ -141,7 +143,7 @@ fn against ""
   io/write "no commit has changed the prose of docs/compiler.html\n"
 
 fn against sha
-  asked ["diff" "{sha}..HEAD" "--" "design/compiler-log.md"] .> counted
+  counted (asked ["diff" "{sha}..HEAD" "--" "design/compiler-log.md"])
 
 # Both numbers are printed, always. A gate that silently drops entries is one
 # nobody can check, and the skipped count is how a reader sees that the
@@ -155,10 +157,11 @@ fn counted d
 
 fn verdict _ count skipped true
   io/write "page drift {count}/{budget} log entries since the page moved"
-    .> (_ -> io/write "{aside skipped}\n")
+  io/write "{aside skipped}\n"
 
 fn verdict owed count skipped false
-  told owed count skipped .> (_ -> os/exit 1)
+  told owed count skipped
+  os/exit 1
 
 fn aside 0
   ""
@@ -171,9 +174,9 @@ fn aside n
 
 fn told owed count skipped
   io/write "the log is {count} entries ahead, and the budget is {budget}"
-    .> (_ -> io/write "{aside skipped}:\n")
-    .> (_ -> named owed)
-    .> (_ -> owes 0)
+  io/write "{aside skipped}:\n"
+  named owed
+  owes 0
 
 fn named owed
   io/write (text/join (list/to_list (list/map owed indented)) "")
@@ -192,7 +195,7 @@ owing = """
   page owes — one for a campaign is fine, not one per commit.
 """
 
-pub play = asked ["rev-parse" "--is-shallow-repository"] .> depth
+pub play = depth (asked ["rev-parse" "--is-shallow-repository"])
 
 # A read the code around it has bounded, so the none arm is never
 # taken.

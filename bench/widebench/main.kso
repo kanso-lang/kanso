@@ -1,4 +1,5 @@
 import "../../scripts/needed"
 import "./widebench"
 
-needed/text "bench/wide.json" .> (s -> stream_list (decode s))
+s = needed/text "bench/wide.json"
+stream_list (decode s)

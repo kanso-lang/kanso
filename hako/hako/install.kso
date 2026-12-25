@@ -11,36 +11,20 @@ pub fn sources root
   gathered [root] []
 
 fn gathered todo found
-  more = visiting todo found
-  if (length todo == 0) (answered found) more
-
-fn visiting todo found
-  return answered found if length todo < 1
+  return found if length todo < 1
   here = todo[1]
   rest = list/to_list (list/drop todo 1)
-  os/list_dir here
-    .> os/or_exit
-    .> (names -> divided here rest found names [] [])
+  names = os/or_exit (os/list_dir here)
+  divided here rest found names [] []
 
 fn divided here rest found names dirs files
-  finished = gathered (list/concat rest dirs) (list/concat found files)
-  more = weighed here rest found names dirs files
-  if (length names == 0) finished more
-
-# `divided` binds `more = weighed ...`, so the empty-names answer here may not
-# be `divided` again with the same empty list: that is a cycle the `if` never
-# gets to cut, and the walk runs out of stack. It answers what `divided`'s own
-# empty arm answers instead. The retired `names[1]!` raised here and the `if`
-# threw the raise away, which is why the shape only appears now.
-fn emptied rest found dirs files
-  gathered (list/concat rest dirs) (list/concat found files)
-
-fn weighed here rest found names dirs files
   return emptied rest found dirs files if length names < 1
   full = path/join here names[1]
   left = list/to_list (list/drop names 1)
-  onward = (d -> placed here rest found left dirs files full d)
-  os/is_dir full .> onward
+  placed here rest found left dirs files full (os/is_dir full)
+
+fn emptied rest found dirs files
+  gathered (list/concat rest dirs) (list/concat found files)
 
 fn placed here rest found left dirs files full d
   divided here rest found left (added d dirs full) (kept d files full)
@@ -61,21 +45,20 @@ fn kso? full
 # which a hako with a hyphen in its name needs. A std module and a relative
 # path name no hako.
 pub fn required root
-  sources root .> (files -> read_all files [])
+  files = sources root
+  read_all files []
 
 fn read_all files names
-  more = reading files names
-  if (length files == 0) (answered (list/sort names)) more
-
-fn reading files names
-  rest = list/to_list (list/drop files 1)
-  onward = (text -> read_all rest (merged names (read_or_none text)))
-  return answered (list/sort names) if length files < 1
-  os/read_file files[1] .> onward
+  return list/sort names if length files < 1
+  imports = read_or_none (os/read_file files[1])
+  read_all (list/to_list (list/drop files 1)) (merged names imports)
 
 # A file listed a moment ago and gone by now imports nothing.
 fn read_or_none _:os/file_not_found
   []
+
+fn read_or_none f:os/unreadable
+  refused "{f}"
 
 fn read_or_none text
   imported text
@@ -114,11 +97,14 @@ fn hako_name spec
 # decision somebody made, and replacing it with a release would change what
 # the build compiles without anybody asking for that.
 pub fn installing dir wanted
-  required dir .> (names -> begun dir wanted names)
+  names = required dir
+  begun dir wanted names
 
 fn begun dir wanted names
-  none_wanted = io/write "no hakos are imported — nothing to install\n"
-  if (length names == 0) none_wanted (verified dir wanted names)
+  if (length names == 0)
+    io/write "no hakos are imported — nothing to install\n"
+  else
+    verified dir wanted names
 
 fn verified dir wanted names
   unknown = list/find wanted (a -> not list/any? names (n -> n == a[1]))
@@ -137,7 +123,8 @@ fn unimported unknown
 # exceptional-vs-data gavel buys — the alternative was already part of the
 # operation's vocabulary and is now written that way.
 fn locked_at dir wanted names
-  os/read_file "{dir}/hako.lock" .> (t -> held_by dir wanted names t)
+  t = os/read_file "{dir}/hako.lock"
+  held_by dir wanted names t
 
 fn held_by dir wanted names _:os/file_not_found
   settled_for dir wanted names []
@@ -152,26 +139,23 @@ fn settled_for _ _ _ b:bad_row
   refused (unreadable_row b)
 
 fn settled_for dir wanted names held
-  cache_root .> (root -> from_where dir wanted names held root)
+  root = cache_root ()
+  from_where dir wanted names held root
 
 fn from_where _ _ _ _ none
   refused homeless
 
 fn from_where dir wanted names held root
-  start = (set -> each_hako dir wanted names held root (base set) "" "")
-  os/env "KANSO_HAKO_REMOTE" .> start
+  origin = base (os/env "KANSO_HAKO_REMOTE")
+  each_hako dir wanted names held root origin "" ""
 
 fn each_hako dir wanted names held root origin lines report
-  finished = recorded dir lines report
-  more = one_hako dir wanted names held root origin lines report
-  if (length names == 0) finished more
-
-fn one_hako dir wanted names held root origin lines report
   return recorded dir lines report if length names < 1
   n = names[1]
   rest = list/to_list (list/drop names 1)
-  onward = (two -> next_hako dir wanted rest held root origin lines report two)
-  speakable_name n .> (_ -> chosen n wanted held root origin .> onward)
+  speakable_name n
+  two = chosen n wanted held root origin
+  next_hako dir wanted rest held root origin lines report two
 
 fn next_hako dir wanted rest held root origin lines report two
   return carried dir wanted rest held root origin lines report if length two < 2
@@ -188,8 +172,8 @@ fn speakable_name n
   parts = text/split n "/"
   owner = if (length parts < 1) n parts[1]
   by_domain = "names a hako by domain, and asking a domain which protocol"
-  bad = refused "`{n}` {by_domain} it speaks is not built yet"
-  if (dotted? owner) bad (io/write "")
+  if (dotted? owner)
+    refused "`{n}` {by_domain} it speaks is not built yet"
 
 fn dotted? owner
   length (text/split owner ".") > 1
@@ -199,13 +183,16 @@ fn dotted? owner
 fn chosen n wanted held root origin
   pinned = list/find wanted (a -> a[1] == n)
   standing = list/find held (p -> p.name == n)
-  plain = unasked n standing root origin
-  if (pinned == none) plain (by_branch n pinned root origin)
+  if (pinned == none)
+    unasked n standing root origin
+  else
+    by_branch n pinned root origin
 
 fn by_branch n pinned root origin
   return refused "a pin names a branch" if length pinned < 2
   branch = pinned[2]
-  head_of origin n branch .> (sha -> branched n branch sha root origin)
+  sha = head_of origin n branch
+  branched n branch sha root origin
 
 fn branched n branch none _ _
   refused "`{n}` answers no branch `{branch}`"
@@ -220,7 +207,8 @@ fn unasked n standing root origin
   fetched_as n standing.tag standing.sha root origin
 
 fn by_release n root origin
-  newest origin n .> (found -> released n found root origin)
+  found = newest origin n
+  released n found root origin
 
 fn released n none _ _
   refused "`{n}` publishes no vX.Y.Z release tag"
@@ -231,12 +219,12 @@ fn released n found root origin
 
 fn fetched_as n tag sha root origin
   mark = if (release? tag) "" " (interim pin)"
-  two = ["{n} {tag} {sha} git\n" "  {n} {tag}{mark}\n"]
-  fetched root n tag sha (url origin n) .> (_ -> answered two)
+  fetched root n tag sha (url origin n)
+  ["{n} {tag} {sha} git\n" "  {n} {tag}{mark}\n"]
 
 # The report holds a line per hako pinned, so its lines are the count. The
 # names left to walk, which this once printed, are none by the time it runs.
 fn recorded dir lines report
   count = length (text/split report "\n") - 1
-  said = io/write "installed {count} hako(s):\n{report}"
-  os/write_file "{dir}/hako.lock" lines .> os/or_exit .> (_ -> said)
+  os/or_exit (os/write_file "{dir}/hako.lock" lines)
+  io/write "installed {count} hako(s):\n{report}"

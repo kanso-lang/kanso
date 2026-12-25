@@ -252,16 +252,6 @@ pub fn check(program: &mut Program, require_entry: bool) -> Vec<Diagnostic> {
     diags
 }
 
-/// An effect is a description, and a description that nobody forces never
-/// happens. The language already refuses the neighbouring mistake — a body
-/// that does io must hand the io back, or it "would abandon the effects above
-/// it" — but that reads a function's own body, so an effect abandoned inside
-/// somebody else's parameter walked straight past it.
-///
-/// Only the unambiguous case is refused: every arm of the group discards the
-/// position, so there is no reading of the program where the effect happens.
-/// A group where one arm reads the parameter and another does not is a real
-/// question and a different one.
 /// `flag == true` asks a question that already has its answer in `flag`, and
 /// `flag == false` is `not flag` written the long way. Neither can be anything
 /// but noise, and kanso has no linter layer for noise to live in, so what a
@@ -1254,7 +1244,8 @@ fn check_predicates(
     // The file travels with the span: in a module the groups come from every
     // file, and a span alone does not say which one it is in.
     type At<'a> = (crate::infer::Set, crate::diag::Span, &'a std::sync::Arc<str>);
-    let mut groups: crate::hash::Map<&str, At> = crate::hash::Map::default();
+    // a copy made for the arguments that do IO is the group it copies
+    let mut groups: crate::hash::Map<std::borrow::Cow<'_, str>, At> = crate::hash::Map::default();
     for (i, decl) in program.fns.iter().enumerate() {
         // test functions are assertions the test verb consumes — their own
         // convention, not questions
@@ -1272,15 +1263,19 @@ fn check_predicates(
         {
             continue;
         }
-        let entry = groups.entry(decl.name.as_str()).or_insert((0, decl.span, &decl.file));
+        let name = crate::ast::spoken(&decl.name);
+        let entry = groups.entry(name).or_insert((0, decl.span, &decl.file));
         entry.0 |= inference.returns[i];
     }
     // a HashMap hands these back in a different order every run, which makes
     // a multi-diagnostic file's output unstable; report in source order
     let mut groups: Vec<_> = groups.into_iter().collect();
-    groups.sort_by_key(|(name, (_, span, _))| (span.line, span.col, *name));
-    for (name, (set, span, file)) in groups {
-        let short = crate::ast::split_qual(name).map(|(_, s)| s).unwrap_or(name);
+    groups.sort_by(|(a, (_, at, _)), (b, (_, bt, _))| {
+        (at.line, at.col, a).cmp(&(bt.line, bt.col, b))
+    });
+    for (name, (set, span, file)) in &groups {
+        let (set, span) = (*set, *span);
+        let short = crate::ast::bare_name(name);
         let is_question = short.ends_with('?');
         // none is not an answer a question may give — when the
         // static absence checker lands, a none-bearing `?` set becomes a

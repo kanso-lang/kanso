@@ -1,4 +1,5 @@
 import "../../scripts/needed"
 import "./livebench"
 
-needed/text "bench/large.json" .> (s -> rounds (hold s) 400 0)
+s = needed/text "bench/large.json"
+rounds (hold s) 400 0

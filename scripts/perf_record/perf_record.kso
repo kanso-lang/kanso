@@ -144,11 +144,12 @@ fn every_watched d e o bk
   all_there gone (length gone == 0)
 
 fn all_there _ true
-  io/write ""
+  ()
 
 fn all_there gone false
   listed = text/join gone " "
-  io/write_err "{unwatched}  not emitted: {listed}\n" .> (_ -> os/exit 2)
+  io/write_err "{unwatched}  not emitted: {listed}\n"
+  os/exit 2
 
 fn body? l
   text/slice l 1 1 != "#" and length l > 0
@@ -241,7 +242,7 @@ fn compile_work text
   list/to_list (list/zip work_out (list/to_list totals))
 
 fn asked argv
-  os/run "git" argv .> os/or_exit
+  os/or_exit (os/run "git" argv)
 
 fn head_line r
   present (text/split r.stdout "\n")[1]
@@ -255,14 +256,15 @@ fn described line
 # What the compiler costs itself, on a real module rather than a sample small
 # enough that the number never moves. env carries the flag because os/run
 # takes a command and arguments, not an environment.
-fn compiler_cost _
+fn compiler_cost ()
   argv = ["KANSO_COUNTERS=1" "./target/release/kanso" "check" "lib/json"]
-  os/run "/usr/bin/env" argv .> os/or_exit
+  os/or_exit (os/run "/usr/bin/env" argv)
 
-fn welfare_score _
-  os/run "./target/release/kanso" ["run" "scripts/welfare"]
-    .> os/or_exit
-    .> with_a_score
+fn welfare_ran argv
+  os/or_exit (os/run "./target/release/kanso" argv)
+
+fn welfare_score ()
+  with_a_score (welfare_ran ["run" "scripts/welfare"])
 
 # THE COUNTER SET THE SCORE WAS MADE OF, asked of the objective rather than
 # assembled here a second time.
@@ -277,9 +279,8 @@ fn welfare_score _
 #
 # Asking welfare closes that by construction. A counter that enters the model
 # enters the row in the same commit, because there is no second list to update.
-fn welfare_counters _
-  os/run "./target/release/kanso" ["run" "scripts/welfare" "--" "--counters"]
-    .> os/or_exit
+fn welfare_counters ()
+  welfare_ran ["run" "scripts/welfare" "--" "--counters"]
 
 # Every `name=value` the objective printed, unfiltered: the set IS the filter.
 fn scored_counters text
@@ -310,38 +311,45 @@ fn with_a_score r
   scored_or_not r (length (words_in_head r) < 2)
 
 fn scored_or_not r false
-  effect r
+  r
 
 fn scored_or_not r true
   said = "welfare printed no score, so this row has none to carry"
   io/write_err "{said}. it exited {r.status} saying: {r.stderr}\n"
-    .> (_ -> os/exit 1)
+  os/exit 1
 
 fn stamped r
-  needed/text "bench/cost_golden.txt" .> (d -> with_decode (head_line r) d)
+  d = needed/text "bench/cost_golden.txt"
+  with_decode (head_line r) d
 
 fn with_decode line d
-  needed/text "bench/cost_golden_encode.txt" .> (e -> with_encode line d e)
+  e = needed/text "bench/cost_golden_encode.txt"
+  with_encode line d e
 
 fn with_encode line d e
-  needed/text "bench/cost_golden_oneshot.txt" .> (o -> with_oneshot line d e o)
+  o = needed/text "bench/cost_golden_oneshot.txt"
+  with_oneshot line d e o
 
 fn with_oneshot line d e o
-  needed/text "bench/cost_golden_basket.txt"
-    .> (bk -> with_basket line d e o bk)
+  bk = needed/text "bench/cost_golden_basket.txt"
+  with_basket line d e o bk
 
 fn with_basket line d e o bk
-  needed/text "bench/compile_golden.txt" .> (c -> recorded line d e o bk c)
+  c = needed/text "bench/compile_golden.txt"
+  recorded line d e o bk c
 
 fn recorded line d e o bk c
-  every_watched d e o bk .> (_ -> costed line d e o bk c)
+  every_watched d e o bk
+  costed line d e o bk c
 
 fn costed line d e o bk c
-  compiler_cost 0 .> (cc -> with_cost line d e o bk c cc)
+  cc = compiler_cost ()
+  with_cost line d e o bk c cc
 
 fn with_cost line d e o bk c cc
-  welfare_score 0
-    .> (w -> welfare_counters 0 .> (wc -> assembled line d e o bk c cc w wc))
+  w = welfare_score ()
+  wc = welfare_counters ()
+  assembled line d e o bk c cc w wc
 
 fn assembled line d e o bk c cc w wc
   decode = counters d decode_watched ""
@@ -356,10 +364,12 @@ fn assembled line d e o bk c cc w wc
   measured = list/concat own scored
   tail = list/concat rest measured
   rows = list/concat (described line) (list/concat veins tail)
-  needed/text "bench/instructions_golden.txt" .> (w -> with_work rows w)
+  w2 = needed/text "bench/instructions_golden.txt"
+  with_work rows w2
 
 fn with_work rows w
-  needed/text "bench/text_golden.txt" .> (t -> written rows w t)
+  t = needed/text "bench/text_golden.txt"
+  written rows w t
 
 fn prefixed prefix names
   list/to_list (list/map names (n -> "{prefix}{n}"))
@@ -400,16 +410,17 @@ fn readable all gone _ true
 fn readable _ _ broken false
   listed = text/join broken " "
   io/write_err "perf_record: not a count in its golden: {listed}\n"
-    .> (_ -> os/exit 1)
+  os/exit 1
 
 fn intact all _ true
   io/write "{json/encode (list/to_h all)}\n"
 
 fn intact _ gone false
   listed = text/join gone " "
-  io/write_err "{mangled}  lost: {listed}\n" .> (_ -> os/exit 2)
+  io/write_err "{mangled}  lost: {listed}\n"
+  os/exit 2
 
-pub play = asked ["log" "-1" "--format=%h %cI %s"] .> stamped
+pub play = stamped (asked ["log" "-1" "--format=%h %cI %s"])
 
 # A read the code around it has bounded, so the none arm is never
 # taken.

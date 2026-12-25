@@ -1,6 +1,6 @@
 # The lazy tier's presence in the corpus: every other benchmark reads zero
 # on all six thunk counters, so a strictness change that quietly erased the
-# tier would move nothing. Records built under an io-bind loop keep a
+# tier would move nothing. Records built in a loop that does IO keep a
 # pending field, and the field stays a thunk because it is passed through a
 # dispatch that stores it in one clause and drops it in the other — demand
 # through a runtime value is what no analysis can prove. A value-dependent
@@ -34,7 +34,8 @@ fn built 0 acc
   acc
 
 fn built n acc
-  io/write "" .> (_ -> gathered n acc)
+  io/write ""
+  gathered n acc
 
 fn gathered n acc
   built (n - 1) (push acc (made n))
@@ -52,4 +53,5 @@ fn spent cards
   list/sum (list/to_list (list/map cards (e -> worth e)))
 
 pub fn total n
-  built n [] .> (cards -> spent cards)
+  cards = built n []
+  spent cards

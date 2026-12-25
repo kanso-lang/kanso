@@ -2167,7 +2167,7 @@ mod one_analysis_answers_what_three_answered {
             "fn grow xs n\n  grow (push xs \"x\") (n - 1)\n\n",
             "fn spell acc 0\n  acc\n\n",
             "fn spell acc n\n  spell \"{acc}{n}\" (n - 1)\n\n",
-            "main = print \"{length (grow [] 3)} {spell \"\" 3}\"\n"
+            "play = print \"{length (grow [] 3)} {spell \"\" 3}\"\n"
         );
         let program = crate::compile("test.kso", src, false).expect("the sample compiles");
         // Two of the three must actually answer, or this is three empty
@@ -2203,7 +2203,7 @@ mod tests {
     fn aliased_list_not_flagged() {
         // xs is pushed twice, so neither push uniquely owns it — mutating in
         // place would corrupt the other reference. Must stay allocating.
-        let src = "fn dup xs\n  a = push xs 1\n  b = push xs 2\n  push a b\n\nmain = print \"{length (dup [1 2 3])}\"\n";
+        let src = "fn dup xs\n  a = push xs 1\n  b = push xs 2\n  push a b\n\nplay = print \"{length (dup [1 2 3])}\"\n";
         let program = crate::compile("test.kso", src, false).unwrap();
         assert!(in_place_pushes(&program).is_empty(), "aliased pushes must not be marked in-place");
     }
@@ -2336,7 +2336,7 @@ mod the_group_index_answers_what_the_scan_answered {
             "fn f x\n  x\n\n",
             "fn f x y\n  x + y\n\n",
             "fn g x\n  x\n\n",
-            "main = print \"{f 1} {f 1 2} {g 3}\"\n"
+            "play = print \"{f 1} {f 1 2} {g 3}\"\n"
         );
         let program = crate::compile("test.kso", src, false).expect("the fixture compiles");
         agrees_over(&program);
