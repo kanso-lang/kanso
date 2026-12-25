@@ -1,0 +1,7 @@
+x = 6
+
+y = 3
+
+pub play =
+  print (x&y)
+  print (x& y)

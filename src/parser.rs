@@ -1909,6 +1909,7 @@ impl<'a> P<'a> {
                     | Tok::LGroup
                     | Tok::LBracket
                     | Tok::LBrace
+                    | Tok::Held
             )
         )
     }
@@ -2050,7 +2051,7 @@ impl<'a> P<'a> {
                 self.pos += 1;
                 Ok(Expr::Ident(name.clone(), span, crate::ast::Resolution::default()))
             }
-            Some(Tok::Op("&")) => {
+            Some(Tok::Held | Tok::Op("&")) => {
                 self.pos += 1;
                 match self.toks.get(self.pos).map(|(t, _, _)| t) {
                     Some(Tok::Ident(name)) => {

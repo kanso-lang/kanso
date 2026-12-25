@@ -1,0 +1,30 @@
+import "std/list"
+
+fn add a b
+  a + b
+
+fn even? n
+  n % 2 == 0
+
+fn run n
+  n + 1
+
+fn used none _
+  0
+
+fn used f n
+  f n
+
+pub play =
+  xs = [&run &run (&add 4)]
+  k = { "a":&run }
+  print (length xs)
+  print (list/fold xs 0 (n f -> f n))
+  print (used k["a"] 7)
+  print (list/to_list (list/map [1 2] &run))
+  print (list/to_list (list/select [1 2 3 4] &even?))
+  print (list/to_list (list/reject [1 2 3 4] &even?))
+  print (list/count [1 2 3 4] &even?)
+  print (list/group_by (list/map [1 2] &run) &run)
+  print (list/fold (list/map [1 2 3] &run) 0 &add)
+  print (6 & 3)
