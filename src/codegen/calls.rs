@@ -994,11 +994,18 @@ impl<'a> Backend<'a> {
         span: Span,
     ) -> Result<String, String> {
         let n = emitted.len();
-        let args_ir: Vec<String> = emitted
+        let mut args_ir: Vec<String> = emitted
             .iter()
             .enumerate()
             .map(|(i, e)| self.call_arg(f, name, n, i, e, args.get(i)))
             .collect();
+        for &i in self.beat.grown.get(&(name.to_string(), n)).into_iter().flatten() {
+            if args_ir[i].starts_with("%KValue ") {
+                let home = f.tmp();
+                f.line_fmt(format_args!("{home} = call %KValue @k_home({})", args_ir[i]));
+                args_ir[i] = format!("%KValue {home}");
+            }
+        }
         let callee_ret = self.ret_ty(name, n);
         // A register-returned record comes back as three raw field words,
         // not a tagged value, and both pops read a KValue. Reinterpreting

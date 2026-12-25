@@ -2185,11 +2185,11 @@ answers_no_none = row
   release
 
 named_as_import = row
-  "a shared name read as the import"
+  "a wrapper beside another arm read as the builtin"
   true
   "cargo test --release --test golden micro_corpus_agrees_across_engines"
   "specs (unit, golden, differential)"
-  (breaking "a_shared_name_read_as_the_import")
+  (breaking "a_wrapper_beside_another_arm")
   release
 
 passed_over = row
@@ -2402,6 +2402,26 @@ met_files = row
   (breaking "two_files_of_one_name_meet")
   release
 
-rows_dq91 = list/concat rows_dq90 [shipped_see checked_see early_see met_files]
+left_in_the_carry = row
+  "a loop grows a list whose header an outer loop moved out of the arena"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "an_accumulator_left_in_the_carry")
+  release
+
+kept_function = row
+  "a write inside a function kept and called twice, taken in place"
+  true
+  "cargo test --release --test a_write_in_place_is_a_copy_nobody_sees"
+  "specs (unit, golden, differential)"
+  (breaking "a_write_inside_a_kept_function")
+  release
+
+moved_rows = [left_in_the_carry kept_function]
+
+late_rows = list/concat [shipped_see checked_see early_see met_files] moved_rows
+
+rows_dq91 = list/concat rows_dq90 late_rows
 
 rows_d = list/concat rows_dq91 [itself]

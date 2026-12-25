@@ -1,0 +1,54 @@
+# An outer loop moves what it carries out of the arena once a lap has left
+# enough behind, which the nine thousand numbers here do. The inner loop then
+# grows that list or map in place and rewinds the arena at each step, and its
+# last steps write longer text over what the first ones gave back.
+import "std/list"
+
+fn same a b
+  if (a == b) 1 0
+
+fn wide _
+  length (list/to_list (list/take list/naturals 9000))
+
+fn grown_list xs _ 0
+  xs
+
+fn grown_list xs s i
+  said = "{s} and then {s} and then {i}"
+  other = if (i < 4) "{said} {said} {said} {said} {said}" ""
+  grown_list (push xs (length said + length other)) s (i - 1)
+
+fn told_list s _ 0
+  s
+
+fn told_list s xs n
+  told_list
+    "{s}{grown_list xs "text" 6} {wide n}\n"
+    [n (n + 1) (n + 2)]
+    (n - 1)
+
+fn grown_map m _ 0
+  m
+
+fn grown_map m s i
+  said = "{s} {s} {s} {s} {s} {s} {s} {s} {s} {s} {s} {s} {i}"
+  one = put m 1 (length said)
+  two = put one 2 i
+  three = put two 3 i
+  again = "{s} {s} {s} {s} {s} {s} {s} {s} {s} {s} {s} {s} {i}"
+  four = put three 4 (same said again)
+  five = put four 5 (same said again)
+  grown_map (put five 6 (same said again)) s (i - 1)
+
+fn told_map s _ 0
+  s
+
+fn told_map s m n
+  told_map
+    "{s}{grown_map m "some text" 9} {wide n}\n"
+    { 7:(n + 1) 8:(n + 2) }
+    (n - 1)
+
+pub play =
+  print (told_list "" [1 2] 3)
+  print (told_map "" { 9:9 } 3)
