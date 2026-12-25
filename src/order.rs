@@ -79,6 +79,10 @@ struct Tables<'a> {
     loose: Set<(usize, usize)>,
     types: Map<&'a str, usize>,
     changed: bool,
+    /// A copy's mask, and the wider one it is compiled under instead.
+    wider: Map<Variant<'a>, u64>,
+    /// The copy being read, where it is one.
+    here: Option<Variant<'a>>,
 }
 
 /// The names in scope and whether each one's value acts.
@@ -178,8 +182,28 @@ impl<'a> Tables<'a> {
         }
     }
 
-    fn variant(&mut self, name: &'a str, arity: usize, mask: u64) -> Does {
-        let v = Variant { name, arity, mask };
+    /// The mask a copy is compiled under. A loop that hands itself a value
+    /// which acts, where its caller handed one that does not, is one copy and
+    /// not two, so that what the later passes learn of a loop's own counter
+    /// stays true of it.
+    fn settled_on(&self, name: &'a str, arity: usize, mut mask: u64) -> u64 {
+        while let Some(&wider) = self.wider.get(&Variant { name, arity, mask }) {
+            mask = wider;
+        }
+        mask
+    }
+
+    fn variant(&mut self, name: &'a str, arity: usize, mut mask: u64) -> Does {
+        if let Some(here) = self.here.filter(|h| h.name == name && h.arity == arity) {
+            let own = self.settled_on(name, arity, here.mask);
+            if mask & !own != 0 {
+                self.wider.insert(Variant { mask: own, ..here }, own | mask);
+                self.changed = true;
+            }
+            mask |= own;
+        }
+        let v = Variant { name, arity, mask: self.settled_on(name, arity, mask) };
+        let mask = v.mask;
         if let Some(d) = self.does.get(&v) {
             return *d;
         }
@@ -237,6 +261,10 @@ impl<'a> Tables<'a> {
 
     /// Reads one variant again and says whether what it does has grown.
     fn read(&mut self, v: Variant<'a>) {
+        if self.wider.contains_key(&v) {
+            return;
+        }
+        self.here = Some(v).filter(|v| v.mask != 0);
         let mut found = Does::default();
         let mut env: Env<'a> = Vec::new();
         for at in self.groups[v.name].clone() {
@@ -479,6 +507,8 @@ pub fn put_in_order(program: &mut Program) -> Vec<Diagnostic> {
             loose: Set::default(),
             types: Map::default(),
             changed: false,
+            wider: Map::default(),
+            here: None,
         };
         for (i, f) in program.fns.iter().enumerate() {
             t.groups.entry(f.name.as_str()).or_default().push(i as u32);
@@ -499,7 +529,7 @@ pub fn put_in_order(program: &mut Program) -> Vec<Diagnostic> {
         settle(&mut t, &seen);
         learn(&t)
     };
-    let mut w = Writer { learned: &learned, next: 0, diags: Vec::new() };
+    let mut w = Writer { learned: &learned, here: None, next: 0, diags: Vec::new(), works: false };
     // A body with two bare lines and no IO has a line nobody reads, and only
     // the writer says so, so every declaration goes through it.
     let mut written = vec![false; program.fns.len()];
@@ -507,10 +537,12 @@ pub fn put_in_order(program: &mut Program) -> Vec<Diagnostic> {
     // the copies first, from bodies nobody has rewritten yet
     for job in jobs.iter().filter(|j| j.mask != 0) {
         let mut decl = program.fns[job.at].clone();
+        w.here = Some((std::mem::take(&mut decl.name), decl.params.len(), job.mask));
         decl.name = job.name.as_str().to_string();
         w.decl(&mut decl, job);
         copies.push(decl);
     }
+    w.here = None;
     for job in jobs.iter().filter(|j| j.mask == 0) {
         written[job.at] = true;
         w.decl(&mut program.fns[job.at], job);
@@ -580,7 +612,8 @@ fn learn(t: &Tables<'_>) -> (Learned, Vec<Job>) {
         groups.insert(name.to_string(), (counts, Vec::new()));
     }
     let mut jobs = Vec::new();
-    for (n, v) in t.met.iter().enumerate() {
+    let widened = |v: &Variant<'_>| t.wider.contains_key(v);
+    for (n, v) in t.met.iter().enumerate().filter(|(_, v)| !widened(v)) {
         let name = match v.mask {
             0 => Name::new(v.name),
             // the compiler's numbering of a second copy, which a reader is
@@ -596,6 +629,14 @@ fn learn(t: &Tables<'_>) -> (Learned, Vec<Job>) {
         }
         let held = groups.get_mut(v.name).expect("a variant is of a group");
         held.1.push(Copy { arity: v.arity, mask: v.mask, name, does });
+    }
+    for v in t.wider.keys() {
+        let mask = t.settled_on(v.name, v.arity, v.mask);
+        let held = groups.get_mut(v.name).expect("a variant is of a group");
+        if let Some(to) = held.1.iter().find(|c| c.arity == v.arity && c.mask == mask) {
+            let (name, does) = (to.name.clone(), to.does);
+            held.1.push(Copy { arity: v.arity, mask: v.mask, name, does });
+        }
     }
     let mut slots: Map<String, u64> = Map::default();
     for ty in t.types.keys() {
@@ -617,8 +658,13 @@ enum Step {
 
 struct Writer<'l> {
     learned: &'l Learned,
+    /// The group, count and mask of the copy being written, where it is one.
+    here: Option<(String, usize, u64)>,
     next: usize,
     diags: Vec<Diagnostic>,
+    /// Whether calling the last function written out does IO itself. One that
+    /// only answers a function that does is no work to put off.
+    works: bool,
 }
 
 type Names = Vec<(Name, Acts)>;
@@ -913,6 +959,7 @@ impl Writer<'_> {
                 };
                 let (stmts, io) = self.body(stmts, env, at);
                 env.truncate(floor);
+                self.works = io;
                 (Expr::Lambda { params, body: Box::new(single(stmts, at)), span }, pure(io | answers))
             }
             Expr::Block(stmts, at) => {
@@ -986,7 +1033,11 @@ impl Writer<'_> {
 
     /// The copy of a group for these arguments, and what it does. A group
     /// nobody woke is as it was declared, and pure.
-    fn copy(&self, name: &str, arity: usize, mask: u64) -> Option<(&Name, Does)> {
+    fn copy(&self, name: &str, arity: usize, mut mask: u64) -> Option<(&Name, Does)> {
+        if let Some((_, _, held)) = self.here.as_ref().filter(|(n, a, _)| n == name && *a == arity)
+        {
+            mask |= held;
+        }
         let (_, copies) = self.learned.groups.get(name)?;
         let found = copies.iter().find(|c| c.arity == arity && c.mask == mask)?;
         Some((&found.name, found.does))
@@ -1045,10 +1096,13 @@ impl Writer<'_> {
         let mut first = None;
         for (k, a) in args.into_iter().enumerate() {
             let at = a.span();
+            self.works = true;
             let (a, acts) = self.value(a, env, steps);
             if acts && k < 64 {
                 mask |= 1 << k;
-                first.get_or_insert(at);
+                if self.works {
+                    first.get_or_insert(at);
+                }
             }
             out.push(a);
         }

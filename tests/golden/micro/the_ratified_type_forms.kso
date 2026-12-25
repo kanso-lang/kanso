@@ -9,6 +9,4 @@ fn total xs:[]int
 fn total m:map[string int]
   length m
 
-pub play = said
-
-said = print "{total [1 2 3]} {total { "a":1 "b":2 }}"
+pub play = print "{total [1 2 3]} {total { "a":1 "b":2 }}"

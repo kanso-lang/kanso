@@ -1,3 +1,4 @@
+import "std/fiber"
 import "std/pool"
 import "std/time"
 
@@ -13,7 +14,6 @@ fn giver p
   pool/give p "cup"
 
 fn both p
-  taker p
-  giver p
+  fiber/together [(() -> taker p) (() -> giver p)]
 
 pub play = both (pool/make 1)

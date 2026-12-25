@@ -1,3 +1,5 @@
+import "std/fiber"
+import "std/io"
 import "std/pool"
 
 # A give that is the first link of a long chain wakes the fiber parked on the
@@ -9,7 +11,7 @@ fn taker p
   print "taker got {v}"
 
 fn churned n
-  n
+  io/write ""
   if (n == 0) (print "giver done") (churned (n - 1))
 
 fn giver p
@@ -17,7 +19,6 @@ fn giver p
   churned 20000
 
 fn both p
-  taker p
-  giver p
+  fiber/together [(() -> taker p) (() -> giver p)]
 
 pub play = both (pool/make 1)

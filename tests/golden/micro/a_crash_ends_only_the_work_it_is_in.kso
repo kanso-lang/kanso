@@ -1,5 +1,6 @@
 import "std/bits"
 import "std/fiber"
+import "std/list"
 import "std/time"
 
 # Three requests run beside each other and the second crashes part way
@@ -20,13 +21,8 @@ fn page text
   print text
 
 fn served n
-  page (fiber/contain (_ -> answer n))
-
-fn all _
-  served 3
-  served 64
-  served 5
+  page (fiber/contain (() -> answer n))
 
 pub play =
-  all 0
+  fiber/together (list/map [3 64 5] (n -> (() -> served n)))
   print "still here"

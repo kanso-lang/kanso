@@ -1,0 +1,14 @@
+# A builtin's argument pack is another place a function is carried: `push`
+# takes it as an ordinary argument and hands back a list still holding it.
+import "std/io"
+
+fn opaque v
+  v
+
+fn d ()
+  io/write "a\n"
+  io/write "b\n"
+
+pub play =
+  ys = push [] (opaque d)
+  ys[1] ()

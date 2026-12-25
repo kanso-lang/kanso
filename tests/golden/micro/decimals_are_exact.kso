@@ -16,7 +16,6 @@ fn halves n
   "{decimal/round (decimal/scaled n 1) 0}"
 
 pub play =
-  ""
   print "{0.1 + 0.2} {decimal/scaled 1 1 + decimal/scaled 2 1}"
   print "{halves 5} {halves 15} {halves 25} {halves -25}"
   print "{price "19.9"} {price "-0.001"} {price "1e3"}"

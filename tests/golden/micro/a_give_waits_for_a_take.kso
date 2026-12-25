@@ -1,3 +1,4 @@
+import "std/fiber"
 import "std/pool"
 import "std/time"
 
@@ -14,7 +15,6 @@ fn drainer p
   print "took {v}"
 
 fn both p
-  filler p
-  drainer p
+  fiber/together [(() -> filler p) (() -> drainer p)]
 
 pub play = both (pool/make 1)

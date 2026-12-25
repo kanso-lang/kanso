@@ -504,7 +504,7 @@ KValue k_b_pool_take(KValue handle) {
 KValue k_b_contain(KValue work) {
     if (work.tag != K_CLOSURE && work.tag != K_FNREF)
         k_die("contain takes a function, the work to do");
-    return k_mkdesc(44, k_mkdesc(6, k_settled(k_none()), work), k_none());
+    return k_mkdesc(44, k_mkdesc(6, k_settled(k_done()), work), k_none());
 }
 
 KValue k_b_pool_give(KValue handle, KValue v) {

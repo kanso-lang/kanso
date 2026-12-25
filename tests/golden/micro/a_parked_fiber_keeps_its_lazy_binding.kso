@@ -1,3 +1,5 @@
+import "std/fiber"
+import "std/list"
 import "std/pool"
 import "std/time"
 
@@ -32,7 +34,7 @@ fn churned 0
 
 fn churned n
   time/sleep 0
-  junk n
+  pool/give (pool/make 1) (junk n)
   churned (n - 1)
 
 fn giver p
@@ -40,9 +42,7 @@ fn giver p
   pool/give p 1
 
 fn all p
-  waiter p 1
-  waiter p 2
-  waiter p 3
-  giver p
+  waiters = list/map [1 2 3] (n -> (() -> waiter p n))
+  fiber/together (list/concat (list/to_list waiters) [(() -> giver p)])
 
 pub play = all (pool/make 1)

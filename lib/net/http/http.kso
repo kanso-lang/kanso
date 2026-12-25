@@ -349,7 +349,7 @@ fn promised_or_none n
 
 fn answered_with c handler carried raw
   took = handler (parsed raw) carried
-  written c took.answer
+  _ = written c took.answer
   net/close_conn c
   took.carried
 

@@ -1,3 +1,4 @@
+import "std/fiber"
 import "std/net"
 
 # One program that is both ends of a connection. The writer sends twelve
@@ -27,8 +28,7 @@ fn sent far
   net/close_conn far
 
 fn both far near
-  drained near 0
-  sent far
+  fiber/together [(() -> drained near 0) (() -> sent far)]
 
 fn joined l p
   far = net/or_exit (net/dial "127.0.0.1" p)

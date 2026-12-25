@@ -2,12 +2,15 @@
 # second fiber, each link used to cost a frame of the native stack, and a
 # hundred thousand of them ran out of it (#2276). The links now go round a
 # loop, so the chain's length costs no stack.
+import "std/fiber"
+import "std/io"
+
 fn counted tag n
-  n
+  io/write ""
   if (n == 0) (print "{tag} done") (counted tag (n - 1))
 
 fn both n
-  counted "long" n
-  counted "short" 3
+  long = (() -> counted "long" n)
+  fiber/together [long (() -> counted "short" 3)]
 
 pub play = both 150000

@@ -13,9 +13,7 @@ alike = money 500
 
 different = money 700
 
-pub play = said
-
-said =
+pub play =
   print "{same == alike} {same != alike}"
   print "{same == different} {same != different}"
   print "{1 == 1} {1 != 1} {"a" != "b"}"

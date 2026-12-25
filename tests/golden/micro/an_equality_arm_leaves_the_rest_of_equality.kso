@@ -17,7 +17,6 @@ fn asked a b
   if (a == b) "same" "not same"
 
 pub play =
-  ""
   print "{money 3 == 3} {3 == money 3} {money 3 != 4}"
   print "{money 3 == money 3} {money 3 == money 4}"
   print "{money 3 == none} {money 3 == "3"} {none == money 3}"

@@ -2833,7 +2833,8 @@ impl<'a> Backend<'a> {
 
 fn collect_idents(expr: &Expr, out: &mut Vec<String>) {
     match expr {
-        Expr::Int(..) | Expr::Float(..) | Expr::Bytes(..) | Expr::Partial(..) => {}
+        Expr::Int(..) | Expr::Float(..) | Expr::Bytes(..) => {}
+        Expr::Partial(name, _) => out.push(name.as_str().to_string()),
         Expr::Block(stmts, _) => {
             for stmt in stmts {
                 match stmt {

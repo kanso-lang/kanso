@@ -1,3 +1,4 @@
+import "std/fiber"
 import "std/time"
 
 # Every pass forks a fiber that holds a lazy binding across a long sleep,
@@ -28,7 +29,9 @@ fn served 0
   print "served them all"
 
 fn served n
-  handled n
+  fiber/together [(() -> handled n) (() -> waited n)]
+
+fn waited n
   time/sleep 0
   served (n - 1)
 

@@ -3,13 +3,9 @@
 # `.` is always there, which keeps this from leaving anything behind.
 import "std/os"
 
-pub play = made
-
-made =
+pub play =
   os/or_exit (os/make_dir ".")
-  told
-
-told = said (os/is_dir ".")
+  said (os/is_dir ".")
 
 fn said yes
   print "{yes}"

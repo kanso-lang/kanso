@@ -1,3 +1,4 @@
+import "std/fiber"
 import "std/net"
 import "std/time"
 
@@ -21,8 +22,7 @@ fn swapped p near
   net/or_exit (net/dial "127.0.0.1" p)
 
 fn both p near
-  told near
-  swapped p near
+  fiber/together [(() -> told near) (() -> swapped p near)]
 
 fn joined l p
   net/or_exit (net/dial "127.0.0.1" p)

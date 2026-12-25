@@ -1,3 +1,5 @@
+import "std/fiber"
+import "std/list"
 import "std/pool"
 import "std/time"
 
@@ -13,10 +15,8 @@ fn served p tag
   pool/with p (c -> used tag c)
 
 fn four p
-  served p "w1"
-  served p "w2"
-  served p "w3"
-  served p "w4"
+  tags = ["w1" "w2" "w3" "w4"]
+  fiber/together (list/map tags (tag -> (() -> served p tag)))
 
 fn filled p
   pool/give p "x"

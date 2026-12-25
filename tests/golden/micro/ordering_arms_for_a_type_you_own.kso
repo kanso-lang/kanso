@@ -20,9 +20,7 @@ short = book 100
 
 long = book 300
 
-pub play = said
-
-said =
+pub play =
   print "{short < long} {short > long} {short <= long} {short >= long}"
   print "{long < short} {short <= short} {short >= short}"
   print "{1 < 2} {2 < 1}"

@@ -309,7 +309,7 @@ impl<'a> Interp<'a> {
                     });
                 }
                 // The first link of the chain, so the call itself is inside.
-                let begun = Rc::new(Desc::Settled(Value::NoneV));
+                let begun = Rc::new(Desc::Settled(Value::Done));
                 Ok(Value::Desc(Rc::new(Desc::Contain(Rc::new(Desc::Bind(begun, work))))))
             }
             b"accept" => {

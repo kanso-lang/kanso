@@ -21,7 +21,7 @@ fn outcome answer
 
 fn answered c
   asked = net/or_exit (net/read c)
-  answer = fiber/contain (_ -> (page (text/to_int asked)))
+  answer = fiber/contain (() -> page (text/to_int asked))
   net/or_exit (net/write c (outcome answer))
 
 fn served l
@@ -32,10 +32,8 @@ fn heard c said
   print "{said}: {answer}"
 
 fn all l a b c
-  served l
-  served l
-  served l
-  sent a b c
+  one = (() -> served l)
+  fiber/together [one one one (() -> sent a b c)]
 
 fn sent a b c
   net/or_exit (net/write a "4")

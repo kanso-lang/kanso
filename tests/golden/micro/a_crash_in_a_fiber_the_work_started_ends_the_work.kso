@@ -16,9 +16,8 @@ fn bad n
   time/sleep 10
   print "{bits/shl 1 (opaque n)}"
 
-fn both _
-  slow "inside"
-  bad 99
+fn both ()
+  fiber/together [(() -> slow "inside") (() -> bad 99)]
 
 fn told c:fiber/crashed
   print "ended: {c.why}"
@@ -26,11 +25,10 @@ fn told c:fiber/crashed
 fn told _
   print "never said"
 
-fn all _
-  slow "outside"
-  told (fiber/contain (_ ->
-    both 0
-    print "after both"
-  ))
+fn worked ()
+  both ()
+  print "after both"
 
-pub play = all 0
+pub play =
+  inside = (() -> told (fiber/contain worked))
+  fiber/together [(() -> slow "outside") inside]
