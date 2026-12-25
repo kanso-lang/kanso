@@ -121,6 +121,43 @@ static inline int k_outlives_beat(const void* p) {
     return k_survives(p, NULL) && k_survives(p, inner);
 }
 
+/* An accumulator on its way into the loop that grows it. The loop rewinds the
+   arena under it, which is sound while its header lies below the loop's mark:
+   what it outgrows then goes outside the arena, and the beat that reclaims the
+   header frees it. A header a stage has moved into a carry pair or a tenure
+   block lies below no mark, so its next buffer would be cut from the lap and go
+   with it. The header is copied into the arena before the mark is taken.
+   Nothing else holds the old one, or the loop could not write in place. */
+static __attribute__((noinline, cold)) KValue k_home_moved(KValue v) {
+    const void* p = (const void*)(intptr_t)v.payload;
+    if (k_survives(p, NULL)) return v;
+    if (v.tag == K_LIST) {
+        KList* l = k_alloc(sizeof(KList));
+        *l = *(const KList*)p;
+        v.payload = k_ptr(l);
+        return v;
+    }
+    KMap* from = (KMap*)p;
+    if (k_map_has_gone(from)) k_map_close_gone(from);
+    KMap* m = k_alloc(sizeof(KMap));
+    *m = *from;
+    /* a view on storage of its own stays registered to the old header, which
+       frees it */
+    if (m->sorted != m->pairs) {
+        m->sorted = NULL;
+        m->sorted_len = 0;
+    }
+    v.payload = k_ptr(m);
+    return v;
+}
+
+KValue k_home(KValue v) {
+    if (v.tag != K_LIST && v.tag != K_MAP) return v;
+    const char* q = (const char*)(intptr_t)v.payload;
+    if (k_blocks && q >= (const char*)(k_blocks + 1) && q < k_arena) return v;
+    return k_home_moved(v);
+}
+
 /* A bignum written in place into a list or map that predates the beat. The
    analysis licenses an int as an accumulator's element because a word holds
    no pointer, and a bignum does: it was built in the arena, after the mark,

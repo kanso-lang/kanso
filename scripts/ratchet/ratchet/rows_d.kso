@@ -2402,6 +2402,16 @@ met_files = row
   (breaking "two_files_of_one_name_meet")
   release
 
-rows_dq91 = list/concat rows_dq90 [shipped_see checked_see early_see met_files]
+left_in_the_carry = row
+  "a loop grows a list whose header an outer loop moved out of the arena"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "an_accumulator_left_in_the_carry")
+  release
+
+late_rows = [shipped_see checked_see early_see met_files left_in_the_carry]
+
+rows_dq91 = list/concat rows_dq90 late_rows
 
 rows_d = list/concat rows_dq91 [itself]

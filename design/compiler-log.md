@@ -20,61 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — no name takes a `!`
-
-The last three forms are gone, as #2570 asks: `xs[i]!`, `text/to_int!` and
-`text/slice!`. The ruling names every `!` in the library, and left open what
-becomes of one a program writes for itself. The committee's reading, on
-#2570: **a `!` ends no name.** It said that a function might end the program
-through the error channel, and with the channel going there is nothing for it
-to say. Leaving it legal as decoration would keep a convention nobody can
-check.
-
-The lexer refuses it in two places, and each refusal says what to write
-instead. After a name: "a name takes no `!`: `to_int` answers what went wrong
-as a value, and an arm takes it". After a subscript: "an index takes no `!`: a
-read that finds nothing answers `none`, and an arm takes it". `n!=4` is still
-a comparison. `errors/a_name_takes_no_bang`, `errors/an_index_takes_no_bang`
-and `errors/a_call_takes_no_bang` hold them.
-
-**What the compiler lost.** `xs[i]!` was an index with a flag, and the flag
-reached the parser, inference, the checker, the three engines and the runtime.
-`text/slice!` had a pass of its own from #1943, which took apart the slice and
-the box when the answer went straight into `to_int` or `utf8`. Its benchmark,
-`insist`, reads the same three ranges with `text/slice` and an arm for the
-range past the end. Built alone, 5,000 laps cost 8,881,862 instructions before
-and 5,066,935 now, against 349,884 for an empty program, so nothing replaces
-the pass. The emitter's own fusion of a conversion written directly over a
-slice is untouched.
-
-The fixtures that used a `!` as a handy failure use another. The ones about
-the form itself are deleted, and three ratchet mutations with them. A golden
-row the welfare script cannot find is named and exits 2, where it was a
-failure at the endpoint. The book's samples say in an arm what they insisted
-on before. The failure chapter keeps its shape until `err` goes, when it is
-rewritten.
-
-kanso-json had a `decode!` too. Its `decode` answers a `parse_failure` as
-`std/json`'s does (kanso-json#33), and v0.2.0 is the release that compiles
-here. kq, vse, senro and shirabe used none of this.
-
-A test file can name a library function bare and cannot name its type bare in
-an annotation, and a hako whose directory has a hyphen has no other spelling
-for it. A pattern that takes the type apart works, and that is what
-kanso-json's tests use. The gap is filed as #2592.
-
-**Rows.** `insist` is a plain loop now, where it was a chain of binds, and the
-run program allocates 45,003 fewer values. The loop's laps count as beats, so
-`run_beat_iters` is 619,802, and its slices are values rather than steps, so
-`run_sh_bytes` is 1,267,392 and `run_sh_rec` 10,866,784. `run_perm_peak_bytes`
-is 1,887,537, `run_survive_slots` 4,919 and `run_cohort_frees` 16.
-`run_sh_buf` is 96,484,096, which is 2,080 bytes more. Two more rows rose by less than a fifth of a percent, and nobody has isolated why:
-`browser_run_instructions` to 100,635,681 and `work_livebench` to
-938,430,521. The other rows CI measured fell, `runbench` by 5,319,337
-instructions and its machine code by 17,056 bytes. `emit_instructions` is
-5,791,027, which is 16,355 below where the entries of the same day after this
-one left it.
-
 ## 2026-12-23 — a file, a command or a connection that fails answers a named type
 
 The outside world's refusals leave the error channel, as #2570 asks. The
@@ -1622,3 +1567,26 @@ the demand table it had used for the same job. The one call left to it is
 `print` of a literal, which it now names. Every message for `print 5`,
 `print 1.5` and `print [1]` is as it was, and the map is still built for the
 checks that run after inference.
+
+## 2026-12-25 — a list an outer loop moved is grown where the inner loop's rewind cannot reach
+
+Native printed `<value>` for the items of a list, and exited clean, when one
+loop handed the list to a second loop that grew it (#2643). A loop that grows
+its own list by `push` rewinds the arena on every lap and stages nothing. That
+is sound while the list's header lies in the arena below the loop's mark,
+because a list older than the mark takes its new storage outside the arena. An
+outer loop that has staged moves what it carries into its carry pair, which is
+malloc'd, and `k_outlives_beat` answers no for a header there. The list's next
+buffer was cut from the lap, and the rewind gave it back.
+
+An entry to such a loop now passes the list or map through `k_home`, which
+copies a header from outside the arena into it before the mark is taken. The
+items stay where they are. A header already in the arena is handed back after
+two compares when it lies in the newest block.
+
+The bug was found by running random programs from #2640's branch on the stress
+runtime, which rewinds at every lap and overwrites what it frees. Five of four
+thousand printed something else. No program in the corpus had a loop that
+grows a list inside a loop that had staged it.
+`a_value_an_outer_loop_moved_is_grown_by_an_inner_one` has a list, which printed
+wrong on an ordinary build, and a map, which crashed under the stress sweep.
