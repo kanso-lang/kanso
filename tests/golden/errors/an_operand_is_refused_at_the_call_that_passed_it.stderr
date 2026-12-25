@@ -1,0 +1,12 @@
+error[type]: `text/pad_start` hands this to `-`, which takes numbers, and this is a string (module an_operand_is_refused_at_the_call_that_passed_it)
+  --> an_operand_is_refused_at_the_call_that_passed_it.kso:15:50
+  15 | pub play = print "{four "x"} {text/pad_start "a" "4" " "} {before? 1 "b"}"
+                                                        ^
+error[type]: `four` hands this to `*`, which takes numbers, and this is a string (module an_operand_is_refused_at_the_call_that_passed_it)
+  --> an_operand_is_refused_at_the_call_that_passed_it.kso:15:25
+  15 | pub play = print "{four "x"} {text/pad_start "a" "4" " "} {before? 1 "b"}"
+                               ^
+error[type]: `before?` hands this to `<`, which takes two numbers or two strings, and these are an int and a string (module an_operand_is_refused_at_the_call_that_passed_it)
+  --> an_operand_is_refused_at_the_call_that_passed_it.kso:15:70
+  15 | pub play = print "{four "x"} {text/pad_start "a" "4" " "} {before? 1 "b"}"
+                                                                            ^

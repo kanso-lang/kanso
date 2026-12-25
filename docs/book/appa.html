@@ -769,7 +769,7 @@ order <span class="o">=</span> <span class="f">text/trim</span> <span class="s">
 
 <h2>error[runtime]—the type mistake that outlives check</h2>
 
-<p>a handful of mistakes are visible only when a value arrives: a builtin handed the wrong shape entirely. where the wrong shape is written as a literal, <code>check</code> refuses it first—see <code>error[type]</code> above—so what reaches here is the case a checker cannot see, a value computed one way and used another. these end the run at the point of the call with a message naming the contract, the same words on every engine. they are mistakes in the program, and no arm can take one:</p>
+<p>a handful of mistakes are visible only when a value arrives: a builtin handed the wrong shape, or an operator handed something out of a list that holds a mixture. <code>check</code> refuses a builtin's argument written as a literal and an operand it knows the kind of, both shown further down, so what reaches here is a value it could not tell about. these end the run at the point of the call with a message naming the contract, the same words on every engine. they are mistakes in the program, and no arm can take one:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">runtime_mismatch.kso</div>
@@ -848,6 +848,23 @@ order <span class="o">=</span> <span class="f">text/trim</span> <span class="s">
 <span class="c">  --&gt; builtin_arg_type.kso:1:16</span>
    1 | print "{length 5}"
                       <span class="k">^</span></code></pre>
+  </div>
+</div>
+
+<p>an operator takes certain kinds of value too. arithmetic takes numbers, and <code>&lt;</code> and its relatives take two numbers or two strings. an operand the compiler knows to be anything else is refused, however it was worked out. when it came in through a parameter, the report points at the call that passed it:</p>
+
+<div class="code-panel">
+  <div class="code-panel-title">operand_check.kso</div>
+  <pre><code><span class="k">fn</span> <span class="f">with_margin</span> size
+  size <span class="o">+</span> <span class="n">2</span>
+
+<span class="f">print</span> <span class="s">"<span class="i">{with_margin "menu"}</span> wide"</span></code></pre>
+  <div class="code-output">
+    <div class="code-panel-title">kanso check operand_check.kso</div>
+    <pre><code><span class="k">error[type]</span>: `with_margin` hands this to `+`, which takes numbers, and this is a string
+<span class="c">  --&gt; operand_check.kso:4:21</span>
+   4 | print "{with_margin "menu"} wide"
+                           <span class="k">^</span></code></pre>
   </div>
 </div>
 

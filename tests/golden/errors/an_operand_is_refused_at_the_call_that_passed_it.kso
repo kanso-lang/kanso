@@ -1,0 +1,15 @@
+import "std/text"
+
+# An operand that arrives by a parameter is refused at the call that passed
+# it (#2629). The operator's own line is where the run would stop, and it may
+# stand in a function the caller never wrote, as `text/pad_start` does.
+fn twice n
+  n * 2
+
+fn four n
+  twice (twice n)
+
+fn before? a b
+  a < b
+
+pub play = print "{four "x"} {text/pad_start "a" "4" " "} {before? 1 "b"}"

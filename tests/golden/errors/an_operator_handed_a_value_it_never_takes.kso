@@ -1,8 +1,0 @@
-# The arithmetic operators take numbers, and an operator arm routes only a
-# record, so a string, a list or a map stops every run. Such an operand
-# is refused where it is written (#1975): a literal with nothing
-# interpolated, or a call of literals whose every arm answers one.
-fn greeting _
-  "hello"
-
-pub play = print "{"x" * 2} {2 - [1]} {greeting "ann" + 1} {3 % {"a":1}}"

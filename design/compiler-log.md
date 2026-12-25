@@ -20,30 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-22 — three ratchet rows watch code that runs again
-
-Three rows of the nightly ratchet had stayed green under their mutations since
-the nightly began finishing (#2577). Each named a gate that no longer runs what
-the mutation breaks.
-
-- `the_whole_module_searched_for_the_closure_jump` and
-  `a_narrowing_that_searches_by_the_word` break the tail-call narrowing, and
-  were read by the browser's compile row. The tab has not narrowed its module
-  since 2026-10-24. The native build still does, so `emit_instructions` is
-  their witness now. In this container the first moves it from 5,636,302 to
-  5,703,484.
-- The second mutation undid one of the narrowing's three byte searches, and
-  that one is worth nothing on its own: 308 instructions fewer without it. It
-  undoes all three now, which costs 29,713.
-- `a_playground_reading_high_pointers_as_negative` breaks how the page reads
-  an answer from the engine's memory. The site's smoke test asked by running a
-  program, and a program's output comes from the runtime's own memory since the
-  tab began running compiled modules. The test calls the interpreter by name,
-  which is what a browser without wasm tail calls runs, and the mutation throws
-  the RangeError it is named for.
-
-No row of any golden moves.
-
 ## 2026-12-23 — inference reads a group's arms in the order dispatch tries them
 
 A function's arms may sit apart in a file, and dispatch tries the most
@@ -1734,3 +1710,40 @@ which is nobody's promise: a binding nothing reads writes nothing.
 `docs/book-play.js` said its list of what a tab cannot replay was a copy of one
 in `scripts/browser_differential_run`. That script reads the list from the page
 now, and the comment says so.
+
+## 2026-12-25 — an operand its operator never takes is refused when the program compiles
+
+`one "a" < 2`, where `one` answers a record, passed check and ended the program
+(#2629). So did `true + 2` and `"a" < 2`. The check that refused `"x" * 2` read
+literals and left everything else to the run. Clay's ruling of 2026-12-22, that
+a value nothing receives is a compile error, covers these.
+
+Inference already knows what each side of an operator can be, so it now notes a
+side that can be nothing the operator takes. Arithmetic takes numbers, the
+bitwise three take whole numbers, and an ordering takes two numbers or two
+strings. A side that may be the right kind still goes to the run. The check on
+literals is deleted, since inference knows a literal too.
+
+- **The report points at the call.** In `fn twice n = n * 2`, called as
+  `twice "x"`, the mistake is the call. An operand that is a parameter is traced
+  to the calls that pass it, through as many functions as hand it on. Without
+  that, `text/pad_start "a" "4" " "` was refused at a line of `std/text`. The
+  trace infers the program again, and only a program with something to refuse
+  pays for it.
+- **A library's own line is never the answer.** Where the value came to a
+  library's operator some other way, such as out of a list, the run still stops
+  there and its report names the program's line that called in (#2099).
+- **A record is refused only where it cannot be a number.** A type may be built
+  on `int` or `string`, and its values work as one. Inference calls both
+  records, so a program that declares such a type keeps the old behaviour for a
+  record beside an operator with no arm.
+- **An effect and a named outcome are left to the checks that already refuse
+  them**, whose messages say what to do.
+
+Nothing in the library, the scripts, kq or senro's 190 directories had to
+change. Five programs in the run-time corpus did. Each pinned what an operator
+says when it stops a run, with a value the compiler can now see. Their values
+come out of a list that holds a number too.
+
+A builtin's argument is still checked only as a literal, so `length (measured 0)`
+passes where `measured` answers 5. That is #2631.
