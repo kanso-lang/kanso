@@ -34,7 +34,7 @@ use crate::name::Name;
 
 /// The bound value of an IO call the program did not name. Source names are
 /// lowercase, so it collides with nothing.
-const RAN: &str = "Ran_";
+pub(crate) const RAN: &str = "Ran_";
 
 /// Handed a function that does IO, each of these would run it when somebody
 /// read an item, at a moment nobody wrote.
@@ -842,7 +842,12 @@ fn learn(t: &Tables<'_>) -> (Learned, Vec<Job>) {
 /// effect to run and the name its answer takes.
 enum Step {
     Pure(Stmt),
-    Run { name: Name, what: Expr },
+    /// `written` is where the program names the answer, when it does.
+    Run {
+        name: Name,
+        written: Option<Span>,
+        what: Expr,
+    },
 }
 
 struct Writer<'l> {
@@ -868,11 +873,12 @@ fn ident(name: Name, at: Span) -> Expr {
     Expr::Ident(name, at, Resolution::default())
 }
 
-/// `what .> (name -> then)`, where `at` is the effect whose answer `name` is.
-fn bound(what: Expr, name: Name, then: Expr, at: Span) -> Expr {
+/// `what .> (name -> then)`, where `at` is the effect whose answer `name` is
+/// and `written` is where the program gave that answer a name.
+fn bound(what: Expr, name: Name, written: Option<Span>, then: Expr, at: Span) -> Expr {
     let at = marked(at, ON_LAMBDA);
     let step = Expr::Lambda {
-        params: vec![(name.as_str().to_string(), at)],
+        params: vec![(name.as_str().to_string(), written.unwrap_or(at))],
         body: Box::new(then),
         span: at,
     };
@@ -902,12 +908,12 @@ fn assembled(steps: Vec<Step>, tail: Expr, at: Span) -> Vec<Stmt> {
     let mut after: Vec<Stmt> = vec![Stmt::Expr(tail)];
     let mut steps = steps.into_iter().rev().peekable();
     while let Some(step) = steps.next() {
-        let (name, what) = match step {
+        let (name, written, what) = match step {
             Step::Pure(s) => {
                 after.insert(0, s);
                 continue;
             }
-            Step::Run { name, what } => (name, what),
+            Step::Run { name, written, what } => (name, written, what),
         };
         let mut above = Vec::new();
         while matches!(steps.peek(), Some(Step::Run { name, .. }) if name.as_str() == "_") {
@@ -923,7 +929,7 @@ fn assembled(steps: Vec<Step>, tail: Expr, at: Span) -> Vec<Stmt> {
                 above.insert(0, what);
                 while let Some(next) = above.pop() {
                     let at = next.span();
-                    chain = bound(chain, Name::new("_"), next, last);
+                    chain = bound(chain, Name::new("_"), None, next, last);
                     last = at;
                 }
                 chain
@@ -938,7 +944,7 @@ fn assembled(steps: Vec<Step>, tail: Expr, at: Span) -> Vec<Stmt> {
             true => chain,
             false => {
                 let rest = single(std::mem::take(&mut after), marked(at, ON_LAMBDA));
-                bound(chain, name, rest, last)
+                bound(chain, name, written, rest, last)
             }
         })];
     }
@@ -1029,13 +1035,15 @@ impl Writer<'_> {
                         (false, Pattern::Wildcard(at)) => self.diags.push(never_read(at)),
                         (false, pattern) => steps.push(Step::Pure(Stmt::Bind { pattern, expr: e })),
                         (true, Pattern::Wildcard(_)) => {
-                            steps.push(Step::Run { name: self.fresh(), what: e });
+                            steps.push(Step::Run { name: self.fresh(), written: None, what: e });
                         }
-                        (true, Pattern::Var(name, _)) => steps.push(Step::Run { name, what: e }),
+                        (true, Pattern::Var(name, at)) => {
+                            steps.push(Step::Run { name, written: Some(at), what: e });
+                        }
                         (true, pattern) => {
                             let name = self.fresh();
                             let expr = ident(name.clone(), e.span());
-                            steps.push(Step::Run { name, what: e });
+                            steps.push(Step::Run { name, written: None, what: e });
                             steps.push(Step::Pure(Stmt::Bind { pattern, expr }));
                         }
                     }
@@ -1045,7 +1053,9 @@ impl Writer<'_> {
                     let before = steps.len();
                     let (e, d) = self.raw(e, env, &mut steps);
                     match d.io {
-                        true => steps.push(Step::Run { name: Name::new("_"), what: e }),
+                        true => {
+                            steps.push(Step::Run { name: Name::new("_"), written: None, what: e });
+                        }
                         // a function handed to this one may do IO elsewhere
                         false if unknown || steps.len() > before => {}
                         false => self.diags.push(never_read(at)),
@@ -1083,7 +1093,7 @@ impl Writer<'_> {
                 .into_iter()
                 .map(|s| match s {
                     Step::Pure(s) => s,
-                    Step::Run { name, what } => {
+                    Step::Run { name, what, .. } => {
                         Stmt::Bind { pattern: Pattern::Var(name, what.span()), expr: what }
                     }
                 })
@@ -1125,7 +1135,7 @@ impl Writer<'_> {
         }
         let name = self.fresh();
         let at = e.span();
-        steps.push(Step::Run { name: name.clone(), what: e });
+        steps.push(Step::Run { name: name.clone(), written: None, what: e });
         (ident(name, at), d.answers)
     }
 

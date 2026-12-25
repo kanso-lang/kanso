@@ -1,0 +1,25 @@
+import "std/list"
+import "std/os"
+
+fn named ()
+  os/env "NAME"
+
+fn heard ()
+  name = named ()
+  greeting name
+
+fn greeting none
+  "hello, you"
+
+fn greeting name
+  "hello, {name}"
+
+fn told ()
+  print (heard ())
+
+fn both xs
+  list/each xs (x -> print x)
+
+told ()
+said = both ["a" "b"]
+print "{length said}"

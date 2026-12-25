@@ -12,10 +12,10 @@
 # golden anywhere: it goes unnoticed the moment the arm is removed, or the
 # moment its corpus is widened until anything matches.
 set -e
-grep -qF 'error: main is not an io' src/main/execute.rs || {
-  echo "the driver's plan refusal moved; this mutation needs rewriting" >&2
+grep -qF 'error: cannot execute {}: {io}' src/main/execute.rs || {
+  echo "the driver's refusal to execute moved; this mutation needs rewriting" >&2
   exit 1
 }
-sed -i.bak 's|            eprintln!("error: main is not an io|            eprintln!("error: this driver refusal has no golden anywhere");\n            eprintln!("error: main is not an io|' src/main/execute.rs
+sed -i.bak 's|            eprintln!("error: cannot execute {}: {io}|            eprintln!("error: this driver refusal has no golden anywhere");\n            eprintln!("error: cannot execute {}: {io}|' src/main/execute.rs
 rm -f src/main/execute.rs.bak
 grep -qF 'this driver refusal has no golden anywhere' src/main/execute.rs

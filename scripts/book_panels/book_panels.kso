@@ -52,9 +52,6 @@ keywords = ["fn" "pub" "type" "import" "derive"]
 
 ops = ["->" "==" "!=" "<=" ">=" "=" "<" ">" "+" "-" "*" "/" "."]
 
-# The chain dot pressed against the bracket of a bind.
-fused = [".>"]
-
 # A byte in single quotes, matched ahead of a string because `'"'` opens none.
 byte_tok = "'(?:\\\\.|[^\\\\])'"
 
@@ -707,7 +704,7 @@ fn numeric _ _ t true
   "<span class=\"n\">{t}</span>"
 
 fn numeric toks at t false
-  operator toks at t (word? ops t or word? fused t)
+  operator toks at t (word? ops t)
 
 fn operator _ _ t true
   "<span class=\"o\">{escaped t}</span>"
@@ -837,7 +834,7 @@ fn head_spot? ""
   true
 
 fn head_spot? b
-  word? ["=" "." ".>" ".!" ".?" "(" "->"] b
+  word? ["=" "." "(" "->"] b
 
 fn heads t _ _ false
   t
@@ -864,7 +861,7 @@ fn applied t _ true
   "<span class=\"f\">{t}</span>"
 
 fn applied t after false
-  trailing t (word? ["." ".>" ".!" ".?"] after)
+  trailing t (after == ".")
 
 fn trailing t true
   "<span class=\"f\">{t}</span>"

@@ -172,6 +172,8 @@ pub struct Inference {
     param_starts: Vec<u32>,
     /// per fn-decl index: return set
     pub returns: Vec<Set>,
+    /// per fn-decl index: what the IO it does hands on, where it does any
+    yields: Vec<Set>,
     /// per type index, per field: joined set seen at construction sites
     pub type_fields: Vec<Vec<Set>>,
     /// Where a none or a zero divisor's answer is known to arrive; see
@@ -242,6 +244,15 @@ impl Inference {
     /// The set inferred for one parameter of one declaration.
     pub fn param(&self, decl: usize, at: usize) -> Set {
         self.params[self.param_starts[decl] as usize + at]
+    }
+
+    /// What a call of one declaration gives the line it stands on: what it
+    /// returns, or what its IO hands on.
+    pub fn answer(&self, decl: usize) -> Set {
+        match self.returns[decl] {
+            does if does & DESC != 0 => (does & !EFFECT) | self.yields[decl],
+            only_computes => only_computes,
+        }
     }
 }
 
@@ -1256,6 +1267,7 @@ pub fn infer(program: &Program) -> Inference {
         params: ctx.params,
         param_starts: ctx.param_starts,
         returns: ctx.returns,
+        yields: ctx.decl_yields,
         type_fields: ctx.type_fields,
         arrivals: ctx.arrivals,
         untaken: ctx.untaken,

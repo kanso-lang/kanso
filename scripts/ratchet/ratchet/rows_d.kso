@@ -2402,6 +2402,16 @@ met_files = row
   (breaking "two_files_of_one_name_meet")
   release
 
-rows_dq91 = list/concat rows_dq90 [shipped_see checked_see early_see met_files]
+# A test beside an entry is lent the names it reads and no others.
+lent_names = row
+  "a test beside an entry lent every name it binds"
+  true
+  "cargo test --release --test test_verb"
+  "specs (unit, golden, differential)"
+  (breaking "a_test_lent_every_name")
+  release
+
+seen_rows = [shipped_see checked_see early_see met_files lent_names]
+rows_dq91 = list/concat rows_dq90 seen_rows
 
 rows_d = list/concat rows_dq91 [itself]

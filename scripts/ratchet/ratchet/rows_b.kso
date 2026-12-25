@@ -32,7 +32,7 @@ rows_b1d2 = list/concat rows_b1d [compile_ir compile_ir_host entry_ir]
 
 rows_b1d3 = list/concat rows_b1d2 [library_ir]
 
-rows_b1e0a = list/concat rows_b1d3 [compile_ir_one_value box_check_hoist]
+rows_b1e0a = list/concat rows_b1d3 [compile_ir_one_value pure_groups]
 
 rows_b1e0m = list/concat rows_b1e0a [compile_ir_from_main]
 
@@ -862,18 +862,17 @@ literal_divisor = row
 
 rows_b1ld = list/concat rows_b1wr [literal_divisor]
 
-# A lambda applied to a box may not read the box as a value.
-box_param = row
-  "a lambda handed a box through the plain dot reads it as a value unrefused"
+# `list/map` runs its function when an item is read, so work handed to it that
+# does IO would happen at a moment nobody wrote.
+lazy_io = row
+  "work that does io handed to a lazy step"
   true
-  "cargo test --release --test golden {box_error_golden}"
+  "cargo test --release --test golden {error_golden}"
   "specs (unit, golden, differential)"
-  (breaking "a_box_a_lambda_may_read")
+  (breaking "a_lazy_step_handed_io")
   release
 
-box_error_golden = "error_corpus_reports_each_golden_diagnostic"
-
-rows_b1bx = list/concat rows_b1ld [box_param]
+rows_b1bx = list/concat rows_b1ld [lazy_io]
 
 # A boxed parameter proven to be one kind of heap value carries an assume.
 tag_assumed = row
@@ -1035,15 +1034,16 @@ empty_run_spec = "an_empty_run_appends_nothing"
 
 rows_b1er = list/concat rows_b1ib [empty_run]
 
-# A value that may be anything is no effect known to be thrown away.
-maybe_effect = row
-  "a value that may be an effect refused as one thrown away"
+# A constant is worked out once, when something first reads it, so IO in one
+# has no moment of its own.
+constant_io = row
+  "a constant that does io"
   true
-  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "cargo test --release --test golden {error_golden}"
   "specs (unit, golden, differential)"
-  (breaking "a_maybe_taken_for_an_effect")
+  (breaking "a_constant_that_does_io")
   release
 
-rows_b1me = list/concat rows_b1er [maybe_effect]
+rows_b1me = list/concat rows_b1er [constant_io]
 
 rows_b = list/concat rows_b1me [compile_mem compile_mem_host]

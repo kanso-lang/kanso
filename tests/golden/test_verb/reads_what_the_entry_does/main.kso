@@ -4,4 +4,5 @@ import "std/os"
 front = posts/show 1
 given = os/args ()
 told = "{front}, {length given} words given"
-print told
+quiet = os/env "KANSO_QUIET"
+print "{told}{quiet == "yes"}"
