@@ -1,4 +1,4 @@
-error[syntax]: unexpected character `'`
+error[syntax]: single quotes hold one byte; a string is written `"hi"`
   --> quote_check.kso:1:7
    1 | print 'hi'
              ^

@@ -359,14 +359,14 @@ ranked <span class="o">=</span> [<span class="n">40</span> <span class="n">15</s
 
 <h2>strings are double-quoted</h2>
 
-<p>string literals use double quotes. the lexer doesn't recognize a single quote as a string delimiter at all, so it just names the character it choked on:</p>
+<p>string literals use double quotes. single quotes hold one byte, so <code>','</code> is the int 44, and a word between them is refused:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">quote_check.kso</div>
   <pre><code>print 'hi'</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso check quote_check.kso</div>
-    <pre><code><span class="k">error[syntax]</span>: unexpected character `'`
+    <pre><code><span class="k">error[syntax]</span>: single quotes hold one byte; a string is written `"hi"`
 <span class="c">  --&gt; quote_check.kso:1:7</span>
    1 | print 'hi'
              <span class="k">^</span></code></pre>
