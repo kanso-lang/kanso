@@ -1496,7 +1496,7 @@ hand it, and a pure `list/fold` costs what it cost. The pass learns and writes
 in two walks which have to agree on what every call was handed, and an
 assertion in the second walk fails when they do not.
 
-Seven mistakes in it were found by programs and not by reading. Work handed to
+Eight mistakes in it were found by programs and not by reading. Work handed to
 a function that had itself been handed back was dropped in silence. A group
 taking two different counts, held as one value, got a copy for one of them. A
 test beside an entry was refused for a name it never read. The prompt refused
@@ -1524,6 +1524,15 @@ hands back without reading was still waiting to be worked out when its answer
 was called, and both engines stopped with "`<fn>` is not callable". They work it
 out there now, in the arm a call takes when the value is no closure of the right
 count.
+
+The eighth came from programs written at random. A generator outside the tree
+writes functions that call each other with loops, branches, returns, lambdas and
+functions kept in records, lists and tables, and works out for itself what each
+program prints. `_ = f n` in a function whose caller handed it something that
+does no i/o was refused by both engines when it ran, as a pattern a binding
+cannot have. Such a line is now a name nobody asks for, so it is checked and
+never worked out. With that fixed, 9,806 programs print what the generator says
+on the interpreter and 278 on the native engine.
 
 The effects differential runs 29 combinations of i/o in arguments, branches,
 lambdas and loops on both engines, and none differs.
