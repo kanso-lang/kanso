@@ -1101,6 +1101,16 @@ fn the_page_builds_a_partial_over_a_value() {
     }
 }
 
+/// The prompt has no standard error of its own, so what `debug/see` writes is
+/// shown above the answer (#2622).
+#[test]
+fn the_playground_prompt_shows_what_debug_sees() {
+    let Some(mut toolchain) = page() else { return };
+    let (_, _) = toolchain.prompt("import \"std/debug\"");
+    let (code, said) = toolchain.prompt("debug/see 3 + 1");
+    assert_eq!((code, said.as_str()), (0, "repl:1  3\n4\n"));
+}
+
 /// A page reads an imported file out of the program, since it was read when
 /// the program compiled (#2624).
 #[test]

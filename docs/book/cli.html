@@ -274,6 +274,32 @@ test_top_needs_a_number ... ok
 
 <p>none of the five tests touches a file, standard input or an exit status. the logic that could be wrong is in <code>count.kso</code> and <code>options.kso</code>, where it is plain functions. <code>cli.kso</code> is a switchboard from outcomes to effects, short enough to check by reading. the runs above cover it, and every one of them is re-run against the program each time this book is built.</p>
 
+<h2>looking at a value</h2>
+
+<p>a test tells you an answer is wrong. to find where it went wrong, look at the values on the way there. <code>debug/see</code> goes around any expression, writes what it held to standard error with the file and the line, and answers it unchanged:</p>
+
+<div class="code-panel">
+  <div class="code-panel-title">looking.kso</div>
+  <pre><code><span class="k">import</span> <span class="s">"std/debug"</span>
+<span class="k">import</span> <span class="s">"std/list"</span>
+
+<span class="k">fn</span> <span class="f">total</span> prices
+  <span class="f">list/fold</span> prices <span class="n">0</span> (sum price <span class="o">-&gt;</span> <span class="f">debug/see</span> (sum <span class="o">+</span> price))
+
+<span class="f">print</span> <span class="s">"<span class="i">{total [<span class="n">370</span> <span class="n">290</span> <span class="n">160</span>]}</span>"</span></code></pre>
+  <div class="code-output">
+    <div class="code-panel-title">kanso play looking.kso</div>
+    <pre><code>looking.kso:5  370
+looking.kso:5  660
+looking.kso:5  820
+820</code></pre>
+  </div>
+</div>
+
+<p>the function computes what it computed before, and the program compiles with a <code>debug/see</code> wherever it compiled without one. a line is written when its value is worked out, so a binding that nothing reads writes nothing, which is sometimes the answer you were after. <code>print</code> would not have worked here. it answers a description, and a fold has no use for one.</p>
+
+<p>take them out before you ship. <code>kanso build --release</code> refuses a program that reaches a <code>debug/see</code>, and names the calls that lead to it.</p>
+
 <h2>building a binary</h2>
 
 <p><code>kanso run</code> compiles to native code and caches the result, which is the right tool while you work. to ship, build from inside the project with <code>--release</code>, which optimizes the whole program at once:</p>
@@ -333,7 +359,7 @@ built ./wordfreq (llvm ir at wordfreq.ll)
 
 <h2>what you can do now</h2>
 
-<p>you can lay out a project as an entry and a module, and choose their names so the build and the entry rule stay out of each other's way. you can keep the logic in pure functions and the i/o in one file of edges. you can read a command line into a record, report a mistake as a value, and turn it into a message on standard error and an exit status. and you can test the core with <code>kanso test</code>, run the whole program on fixtures, and build a binary that stands on its own.</p>
+<p>you can lay out a project as an entry and a module, and choose their names so the build and the entry rule stay out of each other's way. you can keep the logic in pure functions and the i/o in one file of edges. you can read a command line into a record, report a mistake as a value, and turn it into a message on standard error and an exit status. you can test the core with <code>kanso test</code> and look inside it with <code>debug/see</code>. and you can run the whole program on fixtures, and build a binary that stands on its own.</p>
 
 <h2>exercises</h2>
 

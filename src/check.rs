@@ -31,7 +31,7 @@ use num_traits::Zero;
 /// cost the tab's compiler and the interpreter more than the scan it
 /// replaced. `AMBIENT` and `BUILTIN_ARITY` come off it sorted, as they were
 /// written.
-pub const BUILTIN_TABLE: [(&str, Option<usize>, u8); 95] = [
+pub const BUILTIN_TABLE: [(&str, Option<usize>, u8); 96] = [
     ("built_text", Some(1), BUILTIN),
     ("append", Some(2), BUILTIN),
     ("args", Some(0), BUILTIN),
@@ -102,6 +102,7 @@ pub const BUILTIN_TABLE: [(&str, Option<usize>, u8); 95] = [
     ("utf8", Some(1), BUILTIN),
     ("write", Some(1), BUILTIN),
     ("write_err", Some(1), BUILTIN),
+    ("see", Some(1), BUILTIN),
     ("exit", Some(1), BUILTIN),
     ("make_dir", Some(1), BUILTIN),
     ("write_file", Some(2), BUILTIN),
@@ -204,14 +205,14 @@ const fn counts<const N: usize>() -> [(&'static str, usize); N] {
     out
 }
 
-pub const BUILTINS: [&str; 89] = names(BUILTIN);
+pub const BUILTINS: [&str; 90] = names(BUILTIN);
 
 /// The bare-name subset: what resolves without an import. Everything else
 /// in BUILTINS is internal, reached only through std wrapper modules.
 pub const AMBIENT: [&str; 12] = sorted_names(BARE);
 
 /// What each builtin takes, read off the table and sorted by name.
-pub const BUILTIN_ARITY: [(&str, usize); 94] = counts();
+pub const BUILTIN_ARITY: [(&str, usize); 95] = counts();
 
 /// What a builtin takes, under either spelling. A std wrapper module reaches
 /// a native through the `builtin_` prefix, and that call is a call.
@@ -1690,6 +1691,26 @@ pub fn check_merged_after_aliases_with<'a>(
     rewritten: &crate::Rewrites,
     builtins: HashMap<(&'a str, usize), &'a str>,
 ) -> Vec<Diagnostic> {
+    let mut diags = match crate::debug::looked_past(program) {
+        None => check_whole(program, require_entry, root, rewritten, builtins),
+        Some(plain) => {
+            let builtins = crate::inline::aliases(&plain);
+            check_whole(&plain, require_entry, root, rewritten, builtins)
+        }
+    };
+    if diags.is_empty() {
+        diags = crate::target::check(program);
+    }
+    diags
+}
+
+fn check_whole<'a>(
+    program: &'a Program,
+    require_entry: bool,
+    root: bool,
+    rewritten: &crate::Rewrites,
+    builtins: HashMap<(&'a str, usize), &'a str>,
+) -> Vec<Diagnostic> {
     let mut diags = Vec::new();
     // Three checks read what inference knows, and inference over a whole
     // program is the most expensive thing the front end does. One pass,
@@ -1763,9 +1784,6 @@ pub fn check_merged_after_aliases_with<'a>(
     diags.append(&mut box_diags);
     if require_entry {
         check_entry(program, &mut diags);
-    }
-    if diags.is_empty() {
-        diags = crate::target::check(program);
     }
     diags
 }

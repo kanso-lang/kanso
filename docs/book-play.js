@@ -13,10 +13,11 @@
   if (!engine) return;
   const { ready, playSource, runLibrary, highlight } = engine;
 
-  /* what the tab cannot give a program: the same list as needs_a_machine in
-     scripts/browser_differential_run, which covers exactly the samples a
-     reader can press run on */
-  const NEEDS_A_MACHINE = /\b(?:os\/(?:read_file|write_file|args|list_dir|run|make_dir|exists|is_dir|modified|read_bytes)|io\/(?:stdin|read_line)|fiber\/(?:contain))\b/;
+  /* what the tab cannot give a program. scripts/browser_differential_run
+     reads this list, so it covers exactly the samples a reader can press run
+     on. A tab shows standard error after the output, where a terminal shows
+     each line as it comes, so `debug/see` is here too. */
+  const NEEDS_A_MACHINE = /\b(?:os\/(?:read_file|write_file|args|list_dir|run|make_dir|exists|is_dir|modified|read_bytes)|io\/(?:stdin|read_line)|fiber\/(?:contain)|debug\/(?:see))\b/;
 
   const localImport = (src) =>
     src.split('\n').some((line) => {

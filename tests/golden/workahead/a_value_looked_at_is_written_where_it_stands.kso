@@ -1,0 +1,17 @@
+# `work 1` is certain to be computed after the sleep and names nothing local,
+# so it would be lifted and forced while the program is parked. It looks at
+# its value, and a line written early can be seen, so a program that holds
+# `debug/see` lifts nothing: `slept` is seen first.
+import "std/debug"
+import "std/time"
+
+fn slow 0
+  0
+
+fn slow n
+  slow (n - 1)
+
+fn work n
+  debug/see (n + slow 1000)
+
+sleep 20 .> (_ -> print "{debug/see "slept"}") .> (_ -> print "{work 1}")

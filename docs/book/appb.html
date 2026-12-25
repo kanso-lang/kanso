@@ -50,6 +50,7 @@ extra_css: /book/book.css
 <a href="#b-chars"><code>text/chars</code></a>
 <a href="#b-concat"><code>list/concat</code></a>
 <a href="#b-decimal"><code>decimal/…</code></a>
+<a href="#b-see"><code>debug/see</code></a>
 <a href="#b-delete"><code>delete</code></a>
 <a href="#b-ends_with"><code>text/ends_with?</code></a>
 <a href="#b-entries"><code>entries</code></a>
@@ -526,6 +527,10 @@ find2 2</code></pre>
 <p>the <code>find2</code> call searches the bytes of <code>"a,b;c"</code> from position 1 for a comma (<code>44</code>) or a semicolon (<code>59</code>). the comma sits at position 2, so that is the answer; had neither appeared, the result would have been <code>6</code>—one past the five bytes.</p>
 
 <h2>choosing</h2>
+
+<h3 id="b-see"><code>debug/see</code></h3>
+<p class="builtin-sig"><code>debug/see any → any</code></p>
+<p>answers its argument, and writes it to standard error as <code>"{x}"</code> would show it, after the file and line of the call. it writes when the value is worked out. <code>kanso build --release</code> refuses a program that reaches it. chapter 11 uses it on a fold.</p>
 
 <h3 id="b-if"><code>if</code></h3>
 <p class="builtin-sig"><code>if bool a b → value</code></p>

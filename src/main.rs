@@ -630,7 +630,10 @@ fn parse_args(args: &[String]) -> Option<(String, String, bool, bool, bool)> {
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--plan" => plan = true,
-            "--release" => release = true,
+            "--release" => {
+                release = true;
+                kanso::target::build_release();
+            }
             "--interp" => interp = true,
             // an interim pin's spelling; hako_overrides reads the values
             "--from" if command == "install" => {

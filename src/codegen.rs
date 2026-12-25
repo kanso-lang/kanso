@@ -67,7 +67,7 @@ fn ties(program: &Program) -> bool {
     program.fns.iter().filter(|d| !d.name.starts_with("list/")).any(|d| d.body.iter().any(stmt))
 }
 
-pub(crate) const BUILTIN_CALLS: [&str; 84] = [
+pub(crate) const BUILTIN_CALLS: [&str; 85] = [
     "effect",
     "built_text",
     "net_port",
@@ -98,6 +98,7 @@ pub(crate) const BUILTIN_CALLS: [&str; 84] = [
     "random_bytes",
     "write",
     "write_err",
+    "see",
     "exit",
     "env",
     "exists",
@@ -584,7 +585,7 @@ fn emit_written_as(
     // `list/next`, two frames later. Forcing where the program as written
     // would have looked keeps the place a death names the interpreter's.
     debug_assert!(!crate::versions::covers(&program), "a rewrite bound a name over one in scope");
-    let program = match crate::ahead::lifts(&program) || crate::ahead::pools(&program) {
+    let program = match crate::ahead::may_move(&program) {
         true => {
             let mut owned = match program {
                 Given::Owned(p) => p,

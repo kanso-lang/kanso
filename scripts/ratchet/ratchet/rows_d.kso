@@ -2231,4 +2231,40 @@ unnamed = row
 
 rows_dq90 = list/concat rows_dq89 [unlisted unnamed]
 
-rows_d = list/concat rows_dq90 [itself]
+# `debug/see` is refused by a release build, looked past by the checks and
+# written where it stands, and a file's names are its importer's.
+shipped_see = row
+  "a release build that ships a see"
+  true
+  "cargo test --release --test a_release_build_looks_at_nothing"
+  "specs (unit, golden, differential)"
+  (breaking "a_release_build_that_ships_a_see")
+  release
+
+checked_see = row
+  "a see the checks read"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_see_the_checks_read")
+  release
+
+early_see = row
+  "work that looks run early"
+  true
+  "cargo test --release --test work_ahead"
+  "specs (unit, golden, differential)"
+  (breaking "work_that_looks_run_early")
+  release
+
+met_files = row
+  "two files of one name meet"
+  true
+  "cargo test --release --test a_file_is_imported"
+  "specs (unit, golden, differential)"
+  (breaking "two_files_of_one_name_meet")
+  release
+
+rows_dq91 = list/concat rows_dq90 [shipped_see checked_see early_see met_files]
+
+rows_d = list/concat rows_dq91 [itself]

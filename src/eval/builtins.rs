@@ -189,6 +189,19 @@ impl<'a> Interp<'a> {
                 };
                 Ok(Value::Desc(Rc::new(Desc::WriteErr(content.to_string()))))
             }
+            // `debug/see`'s line, written where the value is worked out
+            b"see" => {
+                let [line] = arity(args, name, span)?;
+                let Value::Str(line) = line else {
+                    return Err(RuntimeError {
+                        at: None,
+                        message: "see writes a string".to_string(),
+                        span,
+                    });
+                };
+                crate::debug::say(&line);
+                Ok(Value::NoneV)
+            }
             b"exit" => {
                 let [status] = arity(args, name, span)?;
                 let said = match &status {

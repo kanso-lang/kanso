@@ -539,6 +539,15 @@ KValue k_b_write_err(KValue content) {
     return k_mkdesc(12, content, k_none());
 }
 
+/* `debug/see`'s line, written where the value is worked out (#2622). */
+KValue k_b_see(KValue line) {
+    if (line.tag != K_STR) k_die("see writes a string");
+    KStr* s = k_as_str(line);
+    k_out_settle();
+    fwrite(s->data, 1, s->len, stderr);
+    return k_none();
+}
+
 /* A shell keeps eight bits of a status, so `exit 256` would read as success.
    One it cannot carry is refused. */
 KValue k_b_exit(KValue status) {
