@@ -84,8 +84,7 @@ description: "senro (線路): a web framework for kanso in the tradition of Rail
     <p>An action is a public function, and its name places it. <code>entries/index</code> answers <code>GET /entries</code> and <code>entries/create</code> answers <code>POST /entries</code>. Nothing else declares a route. An action reads and writes through the model by name and writes no SQL: <code>signature/newest db</code> is the book with the latest signature first, and <code>signature/create db f</code> asks the policy and checks the rules before it stores anything.</p>
 <div class="code-panel">
   <div class="code-panel-title">examples/guestbook/entries.kso</div>
-  <pre><code><span class="k">import</span> <span class="s">"../../models"</span>
-<span class="k">import</span> <span class="s">"../../routes"</span>
+  <pre><code><span class="k">import</span> <span class="s">"../../routes"</span>
 <span class="k">import</span> <span class="s">"../../web"</span>
 <span class="k">import</span> <span class="s">"./removal"</span>
 <span class="k">import</span> <span class="s">"./signature"</span>

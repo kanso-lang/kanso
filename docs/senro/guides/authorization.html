@@ -138,7 +138,7 @@ HTTP/1.1 200 OK: &lt;div data-component="tally" data-runs="server" data-state="i
 
 <p>a page decides which providers it calls, and it also chooses their arguments. a page that may list the viewer's own notes could be made to ask for somebody else's by id. that question belongs to the record, and the model answers it: a provider that reads through a model, as every read in an app does, gets only what the model's <code>visible?</code> lets that viewer see, as the <a href="models.html">models guide</a> describes. the page's check covers whether the viewer may be here, and the model's covers which rows are theirs.</p>
 
-<p>senro's spec of read policies keeps notes that only their owner sees. a provider that reads a note by id through this model answers none for anyone else's, whatever id the page passed:</p>
+<p>senro's spec of read policies keeps notes that only their owner sees. a provider that reads a note by id through this model answers <code>web/absent</code> for anyone else's, whatever id the page passed:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">spec/db/visible/notes.kso</div>

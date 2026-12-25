@@ -176,7 +176,6 @@ pages_table <span class="o">=</span> <span class="f">models/create_table</span> 
 <span class="k">import</span> <span class="s">"./note"</span>
 <span class="k">import</span> <span class="s">"./views"</span>
 <span class="k">import</span> <span class="s">"std/list"</span>
-<span class="k">import</span> <span class="s">"std/net/http"</span>
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">index</span> req db
   number <span class="o">=</span> <span class="f">models/page_number</span> (<span class="f">web/value</span> (<span class="f">web/query</span> req) <span class="s">"page"</span>)
@@ -235,12 +234,12 @@ nav.pages.mt-4.d-flex.gap-3
     a href<span class="o">=</span><span class="s">"?page={number + 1}"</span> Next page</code></pre>
 </div>
 
-<p>the list and the page for one note answer JSON when it is asked for, as a Rails scaffold's do. <code>/notes.json</code> answers the page's notes, each as <code>note_attributes</code> gives it, and <code>/notes/3.json</code> answers one. the routing guide says how a request asks. <code>note/find</code> answers none for an id no row has, and the first arm of <code>shown</code> answers that with a 404.</p>
+<p>the list and the page for one note answer JSON when it is asked for, as a Rails scaffold's do. <code>/notes.json</code> answers the page's notes, each as <code>note_attributes</code> gives it, and <code>/notes/3.json</code> answers one. the <a href="routing.html">routing guide</a> says how a request asks. <code>note/find</code> answers <code>web/absent</code> for an id no row has, and the first arm of <code>shown</code> hands it to the server, which answers a 404.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">examples/notebook/notes.kso</div>
-  <pre><code><span class="k">fn</span> <span class="f">shown</span> _ none
-  <span class="f">http/not_found</span>
+  <pre><code><span class="k">fn</span> <span class="f">shown</span> _ f:<span class="f">web/refused</span>
+  f
 
 <span class="k">fn</span> <span class="f">shown</span> req record
   attributes <span class="o">=</span> <span class="f">note/note_attributes</span> record
@@ -275,38 +274,32 @@ the list as json: [{"cover":"","created_at":"T","id":N,"pages":13,"title":"Renam
   <span class="f">list/fold</span> names given (m n <span class="o">-&gt;</span> <span class="k">if</span> (m[n] <span class="o">==</span> <span class="s">""</span>) (delete m n) m)</code></pre>
 </div>
 
-<p>what each write answers decides the response. a record that breaks a rule comes back as <code>models/invalid</code>, and the form is shown again with what was typed and a 422. a write a policy refuses is a <code>web/denied</code>, and a row that is not there is a <code>web/absent</code>; <code>web/refusal</code> answers them with a 403 and a 404. anything else is the record as stored, and the action redirects to it.</p>
+<p>what each write answers decides the response. a record that breaks a rule comes back as <code>web/invalid</code>, and the form is shown again with what was typed and a 422. anything else that stopped the write is a <code>web/refused</code>, which the action hands on: the server answers a 403 for a write a policy refuses and a 404 for a row that is not there. the last arm takes the record as stored, and the action redirects to it.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">examples/notebook/notes.kso</div>
-  <pre><code><span class="k">fn</span> <span class="f">made</span> req w:<span class="f">models/invalid</span>
+  <pre><code><span class="k">fn</span> <span class="f">made</span> req w:<span class="f">web/invalid</span>
   path <span class="o">=</span> <span class="f">routes/path_to</span> <span class="s">"notes/create"</span>
-  form req path <span class="s">"POST"</span> (filled w.record) w.problems 422
+  form req path <span class="s">"POST"</span> (filled w.record) w.problems <span class="n">422</span>
 
-<span class="k">fn</span> <span class="f">made</span> _ w:<span class="f">web/denied</span>
-  <span class="f">web/refusal</span> w
+<span class="k">fn</span> <span class="f">made</span> _ f:<span class="f">web/refused</span>
+  f
 
 <span class="k">fn</span> <span class="f">made</span> _ w
   <span class="f">web/redirect</span> (<span class="f">routes/path_to</span> <span class="s">"notes/show"</span> w.id)
 
-<span class="k">fn</span> <span class="f">changed</span> req id w:<span class="f">models/invalid</span>
+<span class="k">fn</span> <span class="f">changed</span> req id w:<span class="f">web/invalid</span>
   path <span class="o">=</span> <span class="f">routes/path_to</span> <span class="s">"notes/update"</span> id
-  form req path <span class="s">"PATCH"</span> (filled w.record) w.problems 422
+  form req path <span class="s">"PATCH"</span> (filled w.record) w.problems <span class="n">422</span>
 
-<span class="k">fn</span> <span class="f">changed</span> _ _ w:<span class="f">web/denied</span>
-  <span class="f">web/refusal</span> w
-
-<span class="k">fn</span> <span class="f">changed</span> _ _ w:<span class="f">web/absent</span>
-  <span class="f">web/refusal</span> w
+<span class="k">fn</span> <span class="f">changed</span> _ _ f:<span class="f">web/refused</span>
+  f
 
 <span class="k">fn</span> <span class="f">changed</span> _ id _
   <span class="f">web/redirect</span> (<span class="f">routes/path_to</span> <span class="s">"notes/show"</span> id)
 
-<span class="k">fn</span> <span class="f">gone</span> w:<span class="f">web/denied</span>
-  <span class="f">web/refusal</span> w
-
-<span class="k">fn</span> <span class="f">gone</span> w:<span class="f">web/absent</span>
-  <span class="f">web/refusal</span> w
+<span class="k">fn</span> <span class="f">gone</span> f:<span class="f">web/refused</span>
+  f
 
 <span class="k">fn</span> <span class="f">gone</span> _
   <span class="f">web/redirect</span> (<span class="f">routes/path_to</span> <span class="s">"notes/index"</span>)</code></pre>
@@ -365,21 +358,21 @@ div.row
   <span class="f">under</span> db note_id id <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> <span class="f">effect</span> (<span class="f">shown</span> req r))
 
 <span class="c"># A page of the note's rows, or a 404 when it is not there.</span>
-<span class="k">fn</span> <span class="f">listed</span> _ none _
-  <span class="f">effect</span> http/not_found
+<span class="k">fn</span> <span class="f">listed</span> _ f:<span class="f">web/refused</span> _
+  f
 
 <span class="k">fn</span> <span class="f">listed</span> req parent asked
   <span class="f">asked</span> <span class="o">.&gt;</span> (p <span class="o">-&gt;</span> <span class="f">effect</span> (<span class="f">listing</span> req parent p))
 
-<span class="c"># The row with this id under this note, or none.</span>
+<span class="c"># The row with this id under this note, or a 404.</span>
 <span class="k">fn</span> <span class="f">under</span> db note_id id
-  <span class="f">page/find</span> db id <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> <span class="f">effect</span> (<span class="f">owned</span> note_id r))
+  <span class="f">page/find</span> db id <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> effect (owned note_id r))
 
-<span class="k">fn</span> <span class="f">owned</span> _ none
-  <span class="f">none</span>
+<span class="k">fn</span> <span class="f">owned</span> _ f:<span class="f">web/refused</span>
+  f
 
 <span class="k">fn</span> <span class="f">owned</span> note_id r
-  <span class="f">if</span> (<span class="s">"<span class="i">{r.note_id}</span>"</span> <span class="o">==</span> <span class="s">"<span class="i">{note_id}</span>"</span>) r none</code></pre>
+  <span class="k">if</span> (<span class="s">"{r.note_id}"</span> <span class="o">==</span> <span class="s">"{note_id}"</span>) r <span class="f">web/absent</span></code></pre>
 </div>
 
 <p><code>page/paged db "note_id" note_id number per_page</code> reads one page of the pages whose <code>note_id</code> is the note's. <code>under</code> finds a page by its id and keeps it only when it belongs to the note the path names, so <code>/notes/1/pages/7</code> finds nothing when page 7 belongs to note 2. listing a note's pages and making one first ask <code>note/find</code> whether the note is there, and answer 404 when it is not.</p>
@@ -454,16 +447,16 @@ fields <span class="o">=</span> [<span class="s">"minutes"</span> <span class="s
   put acc n v</code></pre>
 </div>
 
-<p>each write answers by what came back from the model. a row that breaks a rule is answered 422 with the problem of each field, and a write the model's policy turns down, or one for a row that is not there, is answered as <code>web/refusal</code> answers it.</p>
+<p>each write answers by what came back from the model. a row that breaks a rule is answered 422 with the problem of each field, a write the model's policy turns down with a 403, and one for a row that is not there with a 404.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">examples/notebook/readings.kso</div>
   <pre><code><span class="c"># A row that breaks a rule answers 422 with the problem of each field.</span>
-<span class="k">fn</span> <span class="f">made</span> w:<span class="f">models/invalid</span>
-  <span class="f">web/json</span> 422 w.problems
+<span class="k">fn</span> <span class="f">made</span> w:<span class="f">web/invalid</span>
+  <span class="f">web/json</span> <span class="n">422</span> w.problems
 
-<span class="k">fn</span> <span class="f">made</span> w:<span class="f">web/denied</span>
-  <span class="f">web/refusal</span> w
+<span class="k">fn</span> <span class="f">made</span> f:<span class="f">web/refused</span>
+  f
 
 <span class="k">fn</span> <span class="f">made</span> w
   <span class="f">web/json</span> 201 (<span class="f">reading/reading_attributes</span> w)</code></pre>
@@ -611,13 +604,13 @@ its count rose: true</code></pre>
     <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> <span class="f">answered</span> req db email a v)
 
 <span class="k">fn</span> <span class="f">answered</span> req db email a v
-  <span class="f">return</span> signed req a if v<span class="o">.</span>outcome <span class="o">==</span> <span class="s">"signed"</span>
-  <span class="f">return</span> unconfirmed req db email a if v<span class="o">.</span>outcome <span class="o">==</span> <span class="s">"inactive"</span>
-  <span class="f">return</span> shut req email if v<span class="o">.</span>outcome <span class="o">==</span> <span class="s">"locked"</span>
-  <span class="f">return</span> refused req email if v<span class="o">.</span>stamp <span class="o">==</span> <span class="s">""</span>
-  <span class="f">account_mailer/unlock</span> req db a<span class="o">.</span><span class="f">id</span> a<span class="o">.</span><span class="f">email</span> v<span class="o">.</span><span class="f">stamp</span>
-    <span class="o">.?</span> (u <span class="o">-&gt;</span> <span class="f">io/write_err</span> <span class="s">"no unlock mail: <span class="i">{u.reason}</span>\n"</span>)
-    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">refused</span> req email)</code></pre>
+  <span class="k">return</span> signed req a <span class="k">if</span> v.outcome <span class="o">==</span> <span class="s">"signed"</span>
+  <span class="k">return</span> unconfirmed req db email a <span class="k">if</span> v.outcome <span class="o">==</span> <span class="s">"inactive"</span>
+  <span class="k">return</span> shut req email <span class="k">if</span> v.outcome <span class="o">==</span> <span class="s">"locked"</span>
+  <span class="k">return</span> refused req email <span class="k">if</span> v.stamp <span class="o">==</span> <span class="s">""</span>
+  <span class="f">account_mailer/unlock</span> req db a.id a.email v.stamp
+    <span class="o">.&gt;</span> (m <span class="o">-&gt;</span> <span class="f">mail/told_of</span> <span class="s">"no unlock mail"</span> m)
+    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> refused req email)</code></pre>
 </div>
 
 <p>a locked account answers a wrong password with the same 422 as ever, and tells only the holder of the right one that it is locked. a wrong password does not lock an account out of its passkey. the migration the generator writes for <code>users</code> holds the columns <code>accounts/attempt</code> keeps, which <code>accounts/columns</code> lists, <code>confirmed</code> among them. senro's spec drives the generated app to a lock and follows the mailed link that opens it:</p>

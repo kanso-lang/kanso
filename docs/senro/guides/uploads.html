@@ -44,11 +44,11 @@ body_limit <span class="o">=</span> 10485760
   <span class="f">net/read_bytes</span> c <span class="o">.&gt;</span> (more <span class="o">-&gt;</span> gathered_after c had wanted more)
 
 <span class="k">fn</span> <span class="f">gathered_after</span> c had wanted more
-  <span class="k">return</span> effect had <span class="k">if</span> length more <span class="o">==</span> 0
+  <span class="k">return</span> had <span class="k">if</span> length more <span class="o">==</span> <span class="n">0</span>
   raw <span class="o">=</span> <span class="f">text/append</span> had more
   want <span class="o">=</span> wanted_of raw wanted
-  <span class="k">return</span> effect raw <span class="k">if</span> whole? raw want
-  <span class="k">return</span> continued c raw want <span class="k">if</span> wanted <span class="o">&lt;</span> 0 <span class="k">and</span> want <span class="o">&gt;=</span> 0 <span class="k">and</span> expects? raw
+  <span class="k">return</span> raw <span class="k">if</span> whole? raw want
+  <span class="k">return</span> continued c raw want <span class="k">if</span> wanted <span class="o">&lt;</span> <span class="n">0</span> and want <span class="o">&gt;=</span> <span class="n">0</span> and expects? raw
   gathered c raw want
 
 <span class="k">fn</span> <span class="f">wanted_of</span> raw -1
@@ -79,7 +79,7 @@ body_limit <span class="o">=</span> 10485760
   <pre><code><span class="c"># A client that sends `Expect: 100-continue` waits to hear that the server</span>
 <span class="c"># will take its body before it sends it, as curl does for a large upload.</span>
 <span class="k">fn</span> <span class="f">continued</span> c raw want
-  <span class="f">net/write</span> c <span class="s">"HTTP/1.1 100 Continue\r\n\r\n"</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> gathered c raw want)
+  <span class="f">net/write</span> c <span class="s">"HTTP/1.1 100 Continue\r\n\r\n"</span> <span class="o">.&gt;</span> (w <span class="o">-&gt;</span> gathered_on w c raw want)
 
 <span class="k">fn</span> <span class="f">expects?</span> raw
   at <span class="o">=</span> found raw blank_line 1
@@ -95,24 +95,25 @@ body_limit <span class="o">=</span> 10485760
 <div class="code-panel">
   <div class="code-panel-title">web/uploads.kso</div>
   <pre><code><span class="k">fn</span> <span class="f">stored_as</span> p none
-  text_or_blank p.content <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> effect [(field_name p.name) v])
+  effect [(field_name p.name) (text_or_blank p.content)]
 
 <span class="k">fn</span> <span class="f">stored_as</span> p <span class="s">""</span>
   effect [(field_name p.name) <span class="s">""</span>]
 
 <span class="k">fn</span> <span class="f">stored_as</span> p filename
-  <span class="f">os/random_bytes</span> 16
+  <span class="f">os/random_bytes</span> <span class="n">16</span>
     <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> written (hexed r) p filename)
-    <span class="o">.&gt;</span> (key <span class="o">-&gt;</span> effect [(field_name p.name) key])
+    <span class="o">.&gt;</span> (key <span class="o">-&gt;</span> keyed_field p key)
 
 <span class="k">fn</span> <span class="f">written</span> key p filename
   storage <span class="o">.&gt;</span> (place <span class="o">-&gt;</span> written_in place key p filename)
 
 <span class="k">fn</span> <span class="f">written_in</span> dir:string key p filename
+  about <span class="o">=</span> <span class="s">"{p.kind}\n{filename}"</span>
   <span class="f">os/make_dir</span> dir
-    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">os/write_file</span> <span class="s">"{dir}/{key}"</span> p.content)
-    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">os/write_file</span> <span class="s">"{dir}/{key}.meta"</span> <span class="s">"{p.kind}\n{filename}"</span>)
-    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> effect key)</code></pre>
+    <span class="o">.&gt;</span> (w <span class="o">-&gt;</span> then w (_ <span class="o">-&gt;</span> <span class="f">os/write_file</span> <span class="s">"{dir}/{key}"</span> p.content))
+    <span class="o">.&gt;</span> (w <span class="o">-&gt;</span> then w (_ <span class="o">-&gt;</span> <span class="f">os/write_file</span> <span class="s">"{dir}/{key}.meta"</span> about))
+    <span class="o">.&gt;</span> (w <span class="o">-&gt;</span> then w (_ <span class="o">-&gt;</span> key))</code></pre>
 </div>
 
 <p>the fields are then written out the way a browser writes an ordinary form, <code>title=a%20cat&amp;photo=4f1c…</code>, so an action reads them with <code>web/form</code> and <code>web/value</code> as it reads any other. it stores the key in a column the way it stores a title.</p>
