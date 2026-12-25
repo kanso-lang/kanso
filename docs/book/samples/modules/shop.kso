@@ -12,7 +12,7 @@ pub play = print "{checkout "matcha" 2}"
 fn price "matcha"
   600
 
-fn price "mochi"
+fn price _
   300
 
 service = 50

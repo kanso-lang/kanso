@@ -1,0 +1,4 @@
+error[exhaustive]: no arm of `size` takes 9 (arms take 0, 1) — give `size` an arm for it (in a_written_number_no_arm_takes.kso) (module a_written_number_no_arm_takes)
+  --> a_written_number_no_arm_takes.kso:9:34
+   9 | pub play = print "{size 1} {size 9}"
+                                        ^

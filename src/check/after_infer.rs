@@ -586,6 +586,7 @@ fn none_exhaustive_at(
     diags: &mut Vec<Diagnostic>,
 ) {
     zero_divisor_at(e, tables, decl, owner, diags);
+    unlisted_at(e, tables, decl, owner, diags);
     let arrives = |called: &str, at: Span, pos: usize| {
         let missing = crate::infer::Outcome::Missing;
         tables.arrivals.contains(&crate::infer::Arrival::new(decl, called, at, pos, missing))
@@ -666,6 +667,113 @@ fn none_exhaustive_at(
         };
         diags.push(Diagnostic::new("exhaustive", message, arg.span()));
     }
+}
+
+/// A number, a string or a bool that reaches a group whose arms are written
+/// for other values of its kind (#2621). Numbers and strings run on past any
+/// list of them, so those arms need one that takes the rest. An argument
+/// written out in the call is one value, and is held to the arms by it.
+fn unlisted_at(e: &Expr, tables: &AfterInfer, decl: u32, owner: &str, diags: &mut Vec<Diagnostic>) {
+    if let Expr::BinOp { op, lhs, rhs, span } = e {
+        for (pos, side) in [lhs, rhs].into_iter().enumerate() {
+            left_out_at(op, *span, pos, side, tables, decl, diags);
+        }
+        return;
+    }
+    let Expr::App { head, args, .. } = e else { return };
+    let Expr::Ident(name, at, _) = head.as_ref() else { return };
+    for (pos, arg) in args.iter().enumerate() {
+        let unlisted = crate::infer::Outcome::Unlisted;
+        if !tables.arrivals.contains(&crate::infer::Arrival::new(decl, name, *at, pos, unlisted)) {
+            continue;
+        }
+        let fns = &tables.outcomes.program.fns;
+        let written: Vec<&Pattern> = fns
+            .iter()
+            .filter(|d| d.name == *name && d.params.len() == args.len())
+            .map(|d| &d.params[pos])
+            .filter(|p| {
+                matches!(p, Pattern::IntLit(..) | Pattern::StrLit(..))
+                    || matches!(p, Pattern::Nullary(n, _) if n == "true" || n == "false")
+            })
+            .collect();
+        let bools = written.iter().find_map(|p| match p {
+            Pattern::Nullary(n, _) => Some(if n == "true" { "false" } else { "true" }),
+            _ => None,
+        });
+        let said = match arg {
+            Expr::Int(n, _) => Some(n.to_string()),
+            Expr::Str(parts, _) => match parts.as_slice() {
+                [] => Some("\"\"".to_string()),
+                [TemplatePart::Lit(text)] => Some(format!("\"{text}\"")),
+                _ => None,
+            },
+            _ => None,
+        };
+        let listed: Vec<String> = written.iter().map(|p| describe_pattern(p)).collect();
+        let (what, arm) = match (said, bools) {
+            (Some(said), _) if listed.contains(&said) => continue,
+            (Some(said), _) => {
+                let arms = dedup_join(listed);
+                (format!("no arm of `{name}` takes {said} (arms take {arms})"), "an arm for it")
+            }
+            (None, Some("false")) => {
+                (format!("this can be `false` and `{name}` has no arm for it"), "a `false` arm")
+            }
+            (None, Some(_)) => {
+                (format!("this can be `true` and `{name}` has no arm for it"), "a `true` arm")
+            }
+            (None, None) => {
+                let kind = match written.first() {
+                    Some(Pattern::StrLit(..)) => "string",
+                    _ => "number",
+                };
+                (
+                    format!(
+                        "this can be a {kind} no arm of `{name}` takes (arms take {})",
+                        dedup_join(listed)
+                    ),
+                    "an arm for the rest",
+                )
+            }
+        };
+        let way_out = tables.or_an_arm(name, args.len(), arm, owner);
+        // a value written out has nothing to resolve, only an arm to be given
+        let message = match arm {
+            "an arm for it" => format!("{what}{}", way_out.replacen(", or", " —", 1)),
+            _ => format!("{what} — resolve it here{way_out}"),
+        };
+        diags.push(Diagnostic::new("exhaustive", message, arg.span()));
+    }
+}
+
+/// A number, a string or a bool beside a record, which sends an operator to
+/// its arms, where none of them takes it (#2628).
+fn left_out_at(
+    op: &str,
+    at: Span,
+    pos: usize,
+    side: &Expr,
+    tables: &AfterInfer,
+    decl: u32,
+    diags: &mut Vec<Diagnostic>,
+) {
+    use crate::infer::{ANY_INT, FLOAT, RUN, STR};
+    let arrival = crate::infer::Arrival::new(decl, op, at, pos, crate::infer::Outcome::Unlisted);
+    let Some(&left) = tables.outcomes.untaken.get(&arrival) else { return };
+    let kinds = [(ANY_INT, "an int"), (FLOAT, "a float"), (STR, "a string")];
+    let kind = kinds.iter().find(|(set, _)| left & set != 0).map_or("a bool", |(_, said)| said);
+    let fns = tables.outcomes.program.fns.iter();
+    let arms = fns.filter(|d| d.name == op && d.params.len() == 2);
+    let taken = dedup_join(arms.map(|d| describe_pattern(&d.params[pos])).collect());
+    let message = match left & RUN {
+        0 => format!("no arm of `{op}` takes {kind} here (arms take {taken})"),
+        _ => format!(
+            "this can be {kind}, which no arm of `{op}` takes here (arms take {taken}) — \
+             resolve it here"
+        ),
+    };
+    diags.push(Diagnostic::new("exhaustive", message, side.span()));
 }
 
 /// What a zero divisor answers, handed to something with no arm for it

@@ -5,6 +5,8 @@
 # died with "a string builder was expected here". The first join now asks
 # about the seed as it arrived and copies a lazy one into a builder of its
 # own.
+import "std/bits"
+
 fn grow _ 98
   "far"
 
@@ -14,8 +16,8 @@ fn grow acc 0
 fn grow acc n
   grow "{acc}{n % 3}" (n - 1)
 
-fn nope 1
-  "one"
+fn nope n
+  "{bits/shl 1 (n + 90)}"
 
 fn shown z
   first = grow [] 3

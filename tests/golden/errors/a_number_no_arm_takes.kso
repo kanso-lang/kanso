@@ -1,0 +1,9 @@
+# A length can be any number, and `size` has arms for two of them. The check
+# passed this and the program died at the call (#2621).
+fn size 0
+  "none"
+
+fn size 1
+  "one"
+
+pub play = print (size (length [1 2 3]))

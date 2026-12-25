@@ -1,0 +1,4 @@
+error[exhaustive]: this can be a number no arm of `size` takes (arms take 0, 1) — resolve it here, or give `size` an arm for the rest (in a_number_no_arm_takes.kso) (module a_number_no_arm_takes)
+  --> a_number_no_arm_takes.kso:9:25
+   9 | pub play = print (size (length [1 2 3]))
+                               ^
