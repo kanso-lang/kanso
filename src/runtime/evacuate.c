@@ -996,3 +996,54 @@ KValue k_beat_pop(KValue r) {
     return r;
 }
 
+/* The beats a crash left open, down to `depth`, closed by handing up what
+   they hold: the beat a fiber runs under takes it, and its next stage frees
+   what nothing reached. A header that sat in a beat's carry pair is freed
+   here, because the next loop at that depth writes over it. */
+static __attribute__((noinline, cold)) void k_beat_abandon(int depth) {
+    while (k_beat_depth > depth) {
+        int d = k_beat_depth - 1;
+        k_beat_set_depth(d);
+        if (d >= K_BEAT_MAX) continue;
+        KCarry* c = &k_carries[d];
+        k_chunkreg_migrate(d);
+        if (c->used_flag) {
+            k_viewreg_migrate_carried(d);
+            k_permreg_migrate_carried(d);
+        } else {
+            k_viewreg_migrate(d);
+            k_permreg_migrate(d);
+        }
+        k_cellreg_migrate(d);
+        k_ten_hand_up(d);
+        c->used_flag = 0;
+        c->skipped = 0;
+    }
+}
+
+/* The cells born since `from` that a dead frame still held. The beat takes
+   each with one reference, and one more for every cell that holds it. */
+static __attribute__((noinline, cold)) void k_born_abandon(long long from) {
+    int d = k_beat_depth - 1;
+    if (d < 0 || d >= K_BEAT_MAX) return;
+    for (long long i = from; i < k_born_n; i++) {
+        KThunk* t = k_born[i];
+        if (t->rc <= 0 || t->held) continue;
+        t->rc = 1;
+        t->held = K_CELL_HELD | K_CELL_LISTED;
+        k_cellreg_push(d, t);
+    }
+    long long w = from;
+    for (long long i = from; i < k_born_n; i++) {
+        KThunk* t = k_born[i];
+        if (t->rc <= 0 || (t->held & K_CELL_COUNTED)) continue;
+        t->held |= K_CELL_COUNTED;
+        k_born[w++] = t;
+        for (int a = 0; a < t->argc; a++) {
+            if (t->args[a].tag != K_THUNK) continue;
+            KThunk* held = (KThunk*)t->args[a].payload;
+            if (held->held & K_CELL_LISTED) held->rc++;
+        }
+    }
+    for (long long i = from; i < w; i++) k_born[i]->held &= ~(K_CELL_LISTED | K_CELL_COUNTED);
+}

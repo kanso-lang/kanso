@@ -509,9 +509,7 @@ static __attribute__((cold, noinline)) KValue k_shown(KValue v, long long quote)
 KValue k_keyed_check(KValue v, long long entries) {
     if (v.tag != K_REC) {
         KValue r = k_shown(v, 1);
-        fprintf(stderr, "%serror[runtime]:%s cannot read fields of %s; keyed reads take a record\n",
-                k_c_err(), k_c_off(), k_cstr(k_as_str(r)));
-        k_died();
+        k_crash("cannot read fields of %s; keyed reads take a record", k_cstr(k_as_str(r)));
     }
     if (entries >= k_as_rec(v)->nfields)
         k_die("a keyed read omits at least one field; reading every field is the positional form");
@@ -534,11 +532,8 @@ __attribute__((noreturn, noinline)) void k_die_destructure(KValue v, const char*
        agrees for an int, a float and a list and diverges on a string — which a
        fixture holding one int would never have shown. */
     KValue shown = k_shown(v, 1);
-    fprintf(stderr,
-            "%serror[runtime]:%s cannot destructure %s as `%s`; bindings are irrefutable, "
-            "so handle other types by dispatch first\n",
-            k_c_err(), k_c_off(), k_cstr(k_as_str(shown)), ty);
-    k_died();
+    k_crash("cannot destructure %s as `%s`; bindings are irrefutable, "
+            "so handle other types by dispatch first", k_cstr(k_as_str(shown)), ty);
 }
 
 /* `.` field access: a non-record dies loudly. */
@@ -547,28 +542,20 @@ __attribute__((noreturn, noinline)) void k_die_destructure(KValue v, const char*
 void k_no_field(KValue v, const char* name) {
     if (v.tag != K_REC) {
         KValue shown = k_shown(v, 1);
-        fprintf(stderr, "%serror[runtime]:%s `.` reads a field of a record, not %s\n",
-                k_c_err(), k_c_off(), k_cstr(k_as_str(shown)));
-        k_died();
+        k_crash("`.` reads a field of a record, not %s", k_cstr(k_as_str(shown)));
     }
     KRec* r = k_as_rec(v);
-    fprintf(stderr, "%serror[runtime]:%s `%s` has no field `%s`\n", k_c_err(), k_c_off(),
-            k_type_name(r->type_id), name);
-    k_died();
+    k_crash("`%s` has no field `%s`", k_type_name(r->type_id), name);
 }
 
 __attribute__((noreturn, noinline)) static void k_die_got(const char* msg, KValue v) {
     KValue shown = k_shown(v, 0);
-    fprintf(stderr, "%serror[runtime]:%s %s, got %s\n", k_c_err(), k_c_off(), msg,
-            k_cstr(k_as_str(shown)));
-    k_died();
+    k_crash("%s, got %s", msg, k_cstr(k_as_str(shown)));
 }
 
 __attribute__((noreturn, noinline)) static void k_die_value(const char* msg, KValue v) {
     KValue shown = k_shown(v, 1);
-    fprintf(stderr, "%serror[runtime]:%s %s, not %s\n", k_c_err(), k_c_off(), msg,
-            k_cstr(k_as_str(shown)));
-    k_died();
+    k_crash("%s, not %s", msg, k_cstr(k_as_str(shown)));
 }
 
 KValue k_b_field(KValue v, const char* name) {
@@ -577,17 +564,13 @@ KValue k_b_field(KValue v, const char* name) {
     if (v.tag == K_SUB) v = k_sub_base(v);
     if (v.tag != K_REC) {
         KValue shown = k_shown(v, 1);
-        fprintf(stderr, "%serror[runtime]:%s `.` reads a field of a record, not %s\n",
-                k_c_err(), k_c_off(), k_cstr(k_as_str(shown)));
-        k_died();
+        k_crash("`.` reads a field of a record, not %s", k_cstr(k_as_str(shown)));
     }
     KRec* r = k_as_rec(v);
     for (long long i = 0; i < r->nfields; i++) {
         if (!strcmp(k_type_field_name(r->type_id, i), name)) return r->fields[i];
     }
-    fprintf(stderr, "%serror[runtime]:%s `%s` has no field `%s`\n", k_c_err(), k_c_off(),
-            k_type_name(r->type_id), name);
-    k_died();
+    k_crash("`%s` has no field `%s`", k_type_name(r->type_id), name);
     KValue none; none.tag = K_NONE; none.payload = 0; return none;
 }
 
@@ -612,8 +595,6 @@ KValue k_keyed_field(KValue v, const char* name) {
     long long n = k_type_field_count(r->type_id);
     for (long long i = 0; i < n; i++)
         if (!strcmp(k_type_field_name(r->type_id, i), name)) return r->fields[i];
-    fprintf(stderr, "%serror[runtime]:%s `%s` has no field `%s`\n", k_c_err(), k_c_off(),
-            k_type_name(r->type_id), name);
-    k_died();
+    k_crash("`%s` has no field `%s`", k_type_name(r->type_id), name);
 }
 

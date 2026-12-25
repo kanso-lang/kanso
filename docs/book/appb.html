@@ -66,6 +66,7 @@ extra_css: /book/book.css
 <a href="#b-pad_end"><code>text/pad_end</code></a>
 <a href="#b-pad_start"><code>text/pad_start</code></a>
 <a href="#b-pool"><code>pool/…</code></a>
+<a href="#b-contain"><code>fiber/contain</code></a>
 <a href="#b-print"><code>print</code></a>
 <a href="#b-push"><code>push</code></a>
 <a href="#b-put"><code>put</code></a>
@@ -608,7 +609,7 @@ third</code></pre>
 
 <h3 id="b-pool"><code>std/pool</code> <span class="desc-tag">description</span></h3>
 <p class="builtin-sig"><code>pool/make int → io (yields pool)</code><br><code>pool/take pool → io (yields a value)</code><br><code>pool/give pool value → io</code><br><code>pool/with pool (value → io) → io</code></p>
-<p>a pool holds up to a fixed number of values that fibers share, such as open database connections. <code>pool/make n</code> yields an empty pool that holds up to <code>n</code> values. <code>pool/give</code> puts a value in, and waits while the pool is full. <code>pool/take</code> takes one out, and waits while the pool is empty. a take promises no particular value, but every engine answers the same one, so a run replays. <code>pool/with p work</code> takes a value, hands it to <code>work</code> and gives it back when the work ends, whether the work succeeded or failed, so a failure part way through cannot lose the value. the failure still rises with its reason and the place it was born.</p>
+<p>a pool holds up to a fixed number of values that fibers share, such as open database connections. <code>pool/make n</code> yields an empty pool that holds up to <code>n</code> values. <code>pool/give</code> puts a value in, and waits while the pool is full. <code>pool/take</code> takes one out, and waits while the pool is empty. a take promises no particular value, but every engine answers the same one, so a run replays. <code>pool/with p work</code> takes a value, hands it to <code>work</code> and gives it back when the work ends, whatever the work answered. work that crashes inside <code>fiber/contain</code> gives nothing back, so take the value outside and lend it to the work.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">pooled.kso</div>
@@ -647,6 +648,10 @@ dee is done</code></pre>
 </div>
 
 <p>four fibers share two values. ana and ben take them at once; cy and dee wait until those two give them back. a waiting fiber costs nothing while it waits. when every fiber is waiting on a pool, none of them can ever be woken, so the program ends with an <code>error[runtime]</code> that says so instead of hanging.</p>
+
+<h3 id="b-contain"><code>std/fiber</code> <span class="desc-tag">description</span></h3>
+<p class="builtin-sig"><code>fiber/contain (_ → io) → io (yields the work's answer, or fiber/crashed)</code></p>
+<p>runs work that may crash without ending the program. a crash answers <code>fiber/crashed</code>, whose <code>why</code> is what the program would have said on its way out: the message, and under it the function and line. every fiber the work started stops with it. the answer is worked out in full before it is handed on, so nothing in it can crash later. running out of stack or memory still ends the program, and so does <code>os/exit</code>. chapter 04 has a worked example. a program built for the browser is refused if it reaches <code>fiber/contain</code>.</p>
 
 <h3 id="b-modified"><code>os/modified</code> <span class="desc-tag">description</span></h3>
 <p class="builtin-sig"><code>os/modified string → io (yields int | os/file_not_found | os/unreadable)</code></p>

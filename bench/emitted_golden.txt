@@ -26,4 +26,4 @@
 defines=179
 calls=1521
 branches=1157
-lines=13312
+lines=13311

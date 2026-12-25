@@ -178,7 +178,6 @@ typedef struct {
 } KTie;
 static KTie* k_ties = 0;
 static long long k_tie_cap = 0;
-static long long k_tie_depth = 0;
 static long long k_tie_serial = 0;
 static KPtrMap k_tie_seen;
 static size_t k_tie_seen_live = 0;
@@ -199,6 +198,7 @@ static __attribute__((cold, optnone, noinline)) KValue k_tie_cell(void) {
     t->next_free = 0;
     t->pooled = 0;
     t->held = 0;
+    if (__builtin_expect(k_born_from >= 0, 0)) k_born_note(t);
     KValue v;
     v.tag = K_THUNK;
     v.payload = (long long)t;
@@ -317,6 +317,7 @@ __attribute__((cold, optnone, noinline)) KValue k_b_tie(KValue ids, KValue maker
         KThunk* th = (KThunk*)(intptr_t)k_b_at(cells, l->items[i]).payload;
         if (th->forced != K_MEMO_KEPT) continue;
         th->forced = K_MEMO_NONE;
+        th->rc = 0;
         th->next_free = k_thunk_free;
         k_thunk_free = th;
     }

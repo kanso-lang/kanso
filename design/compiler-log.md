@@ -20,43 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-22 — `os/exit` is an effect that ends the program
-
-The first step of #2570. `os/exit` was a failure carrying a status, and the
-two endpoints read the reason to tell it from a real one. That made three
-things wrong. A rescue caught it. In a group, `io/write "a"` beside
-`os/exit 3` printed nothing. And `os/exit 256` was a success from a compiled
-program, where the shell sees the low eight bits, and a 1 from the
-interpreter.
-
-It is now an effect like any other, which runs in its turn and ends the
-program there. Whatever ran before it has happened and nothing after it
-does. The status is an int from 0 to 255, and anything else is refused with
-`exit takes a status from 0 to 255, got 256` on both engines. A test that
-exits is reported as failed, with the status it ended on.
-
-The endpoints lose `deliberate_exit` and `k_exit_status`, which picked an
-exit out of the failures. `scripts/effects_differential` compares 26
-arrangements of effects and an exit across the engines, and none differ.
-
-The runtime gains the effect and every benchmark's machine code carries it,
-so `text` rises by 128 bytes in each of the fourteen, 6,039,625 to 6,041,417
-over all of them. The decoder and seven other programs emit three lines
-fewer.
-
-The instruction rows are CI's. The interpreter's corpus falls by 149,950 to
-740,967,733 and the release build by 101,792 to 319,719,848. The compiler
-has one more builtin to know, and its rows rise by thousandths of a percent:
-`compile_instructions` to 22,865,108, `entry_instructions` to 120,396,844,
-`library_instructions` to 64,309,189, `emit_instructions` to 5,637,047,
-`browser_compile_instructions` to 413,033,476 and `browser_run_instructions`
-to 100,345,688. The programs move by a few instructions each way. Those that
-rose are `work_oneshot` by 714 to 9,830,829, `work_livebench` by 77 to
-938,505,485, `work_runbench_dev` by 29 to 3,057,342,312, and by 21 each
-`work_jsonbench` to 549,188,907, `work_widebench` to 28,551,552,
-`work_digestbench` to 2,960,376 and `work_readbench` to 4,434,737. The score
-rises.
-
 ## 2026-12-22 — four `!` functions nobody needed are gone
 
 The second step of #2570. `math/round!`, `base64/decode!`, `text/to_float!`
@@ -1705,3 +1668,73 @@ The mutation now refuses at the question both sets answer. `jsonbench` then
 makes 3,838,971 allocations where it makes 1,125,021, `put_mut_fast` and
 `push_mut_fast` read zero, and the gate is red. No compiler or library code
 changed.
+
+## 2026-12-24 — gavel: a call contains a crash
+
+Clay ruled on #2581: "seems cool to me. you can proceed with that." With no
+error channel left, a crash is a bug the checker could not see, and it ended
+the program with every request in flight. `fiber/contain work` runs the work
+and answers what the work answered, or `fiber/crashed why`. The checker asks
+the caller for the `crashed` arm as it asks for any other.
+
+What the committee settled, on the issue:
+
+- **The name.** `alone` said the work ran by itself, which is what a lock does.
+  `crash/contain` answering `crash/crashed` said the word three times.
+- **The work is a function**, so nothing in it has begun when the watching
+  starts. Anything else is refused.
+- **Everything the work starts is inside.** When one of its fibers crashes the
+  others stop, and what follows the work is handed `crashed` once. With one
+  contained call around another, the nearest answers.
+- **The answer is finished before it leaves.** A lazy field that crashes when
+  it is read crashes inside. What a function holds is left alone, since nothing
+  in the finishing calls it.
+- **What still ends the program:** out of stack, out of memory, `os/exit`, and
+  every fiber parked on a pool.
+- **A value given to a pool is as lazy as it was.** Finishing it at the give
+  would charge every pool for the few that share a crashing value, so the crash
+  belongs to whoever reads it. A value taken inside and not given back goes
+  with the work; a caller takes it outside and lends it.
+- **A page is refused it.** The runtime built for wasm32 has no way back out of
+  a crash, so `kanso build --wasm` says so where the call is written.
+
+**How it works.** A contained step runs under `setjmp`, and a crash inside one
+jumps back. The dead frames released nothing, so the catch does it: the beats
+they opened close and hand up what they hold, a constant half built goes back
+to unbuilt, and the lazy bindings born since the step began go to the beat the
+work ran in. The scheduler then drops every fiber under the nearest contained
+join and puts what follows the work in the first one's place.
+`contained_crashes_leave_nothing_behind` crashes 400 times with a list built
+and a binding pending each time, and ends with nothing live:
+`crashes_contained=400`, `thunk_frees=400`, `thunk_live_exit=0`.
+
+**Every crash goes through one function now**, `k_crash`. The deaths that must
+not be caught say so by name: `k_out_of_memory`, and `k_broken` for a runtime
+that disagrees with itself.
+
+**A bug this found.** `effect 4 .> (&told "a")` printed `a was told <io>` from
+a compiled program and `a was told 4` from the interpreter. A partial and the
+arguments finishing it lower to one call, and the pipe's value counted as an
+argument while it was still an effect. A piped partial goes to the bind as the
+callback it is. `a_partial_piped_into_waits_for_the_answer` pins it, and four
+new ratchet rows cover it and the containment.
+
+**What CI measured.** A program that contains nothing carries the new runtime
+code and seldom runs it. Every binary's `text` grows about 7 KB, to 5,657,592
+over the fourteen, and there is more runtime to compile:
+`codegen_instructions_dev` is 80,820,363 and `codegen_instructions_release` is
+281,335,829. `work_runbench` goes to 1,032,251,008, up 0.27%, and
+`work_runbench_dev` to 2,942,450,756. Which of the additions on the ordinary
+path that is was not isolated. The other benchmarks move by hundreds:
+`work_basket` 17,521,559, `work_deepbench` 188,492,664, `work_digestbench`
+2,596,609, `work_escapebench` 40,160,375, `work_indexbench` 1,739,032,
+`work_jsonbench` 547,290,964, `work_livebench` 921,437,819, `work_oneshot`
+8,731,745, `work_pendbench` 144,282,800, `work_readbench` 4,434,122,
+`work_scanbench` 124,426 and `work_widebench` 27,952,120. In the front end
+`compile_instructions` is 25,135,659 and `entry_instructions` 133,781,013. In
+the tab `browser_compile_instructions` is 415,498,382 and
+`browser_run_instructions` 95,940,295. A constant's cell is marked ready by the
+call that begins building it, so every program emits a line or more fewer.
+
+Welfare falls 0.01, and the floor goes down with it: the feature is ruled, and
+its cost is what CI read.

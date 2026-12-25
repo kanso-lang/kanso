@@ -646,7 +646,7 @@ impl<'a> Backend<'a> {
         // is presented to IO and eager evaluation is a resource heuristic
         // inside that contract rather than a semantic an engine may expose.
         //
-        // The ready flag is set BEFORE the builder runs, for the same reason
+        // `k_caf_begin` sets the ready flag BEFORE the builder runs, for the same reason
         // `k_caf_init` seeded every cell before running any builder: a
         // constant that mentions itself re-enters here, and it has to find the
         // blackhole rather than the zeroed global, which is an integer zero
@@ -665,9 +665,8 @@ impl<'a> Backend<'a> {
                %is = icmp eq i8 %r, 0\n  \
                br i1 %is, label %build, label %ready\n\
              build:\n  \
-               %b = call %KValue @k_caf_blackhole()\n  \
+               %b = call %KValue @k_caf_begin(ptr @{cell}_ready)\n  \
                store %KValue %b, ptr @{cell}\n  \
-               store i8 1, ptr @{cell}_ready\n  \
                %v = call tailcc %KValue @{build}()\n  \
                %f = call %KValue @k_caf_complete(%KValue %v, %KValue %b)\n  \
                store %KValue %f, ptr @{cell}\n  \

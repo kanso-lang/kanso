@@ -273,7 +273,6 @@ impl<'a> Backend<'a> {
         nspan: Span,
         held: &[Expr],
         rest: &[Expr],
-        piped: bool,
         span: Span,
     ) -> Result<String, String> {
         let mut all = Vec::new();
@@ -285,7 +284,7 @@ impl<'a> Backend<'a> {
         }
         all.extend(rest.iter().cloned());
         let callee = Box::new(Expr::Ident(name.clone(), nspan, crate::ast::Resolution::default()));
-        self.emit_call_full(f, &callee, &all, piped, span)
+        self.emit_call_full(f, &callee, &all, false, span)
     }
 
     /// `&g a b` over a declared group, held by `k_partial{n}` over the value
@@ -668,11 +667,14 @@ impl<'a> Backend<'a> {
                 // the callee's at run time, so the held arguments build the
                 // runtime partial and the rest reach it through `k_call`,
                 // which is where the count is settled.
-                if let Expr::App { head: inner, args: held, .. } = head.as_ref() {
+                // A partial piped into waits for what the pipe hands over,
+                // which an effect has not answered yet, so it goes to the bind
+                // as the callback it is.
+                if let (Expr::App { head: inner, args: held, .. }, false) = (head.as_ref(), *piped)
+                {
                     if let Expr::Partial(name, nspan) = inner.as_ref() {
                         if self.declared(name) {
-                            return self
-                                .emit_finished_partial(f, name, *nspan, held, args, *piped, *span);
+                            return self.emit_finished_partial(f, name, *nspan, held, args, *span);
                         }
                     }
                 }
