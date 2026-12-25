@@ -1,0 +1,16 @@
+fn say n
+  print "{n}"
+  n
+
+fn add a b
+  a + b
+
+fn twice n
+  add (say n) 1
+  _ = add (say n) 2
+  n * 2
+
+pub play =
+  add (say 1) 2
+  _ = add (say 2) 3
+  print "{twice 3}"

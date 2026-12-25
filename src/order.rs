@@ -1355,12 +1355,15 @@ impl Writer<'_> {
         for (i, s) in stmts.into_iter().enumerate() {
             match s {
                 Stmt::Bind { pattern, expr } => {
+                    let before = steps.len();
                     let (e, d) = self.raw(expr, env, &mut steps);
                     self.bind(&pattern, d.answers, env);
                     // `_ = f x` runs `f x` and says that its answer is not read
                     match (d.io, pattern) {
                         (false, Pattern::Wildcard(at)) => {
-                            self.idle(unread(at), &e, env);
+                            if steps.len() == before {
+                                self.idle(unread(at), &e, env);
+                            }
                             steps.push(Step::Pure(unasked(self.fresh(), e)));
                         }
                         (false, pattern) => steps.push(Step::Pure(Stmt::Bind { pattern, expr: e })),
@@ -1386,9 +1389,10 @@ impl Writer<'_> {
                         true => {
                             steps.push(Step::Run { name: Name::new("_"), written: None, what: e });
                         }
-                        false if steps.len() > before => {}
                         false => {
-                            self.idle(unread(at), &e, env);
+                            if steps.len() == before {
+                                self.idle(unread(at), &e, env);
+                            }
                             steps.push(Step::Pure(unasked(self.fresh(), e)));
                         }
                     }

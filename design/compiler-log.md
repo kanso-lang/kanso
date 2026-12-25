@@ -1396,14 +1396,18 @@ was called, and both engines stopped with "`<fn>` is not callable". They work it
 out there now, in the arm a call takes when the value is no closure of the right
 count.
 
-The eighth came from programs written at random. A generator outside the tree
-writes functions that call each other with loops, branches, returns, lambdas and
-functions kept in records, lists and tables, and works out for itself what each
-program prints. `_ = f n` in a function whose caller handed it something that
-does no i/o was refused by both engines when it ran, as a pattern a binding
-cannot have. Such a line is now a name nobody asks for, so it is checked and
-never worked out. With that fixed, 9,806 programs print what the generator says
-on the interpreter and 278 on the native engine.
+The eighth came from programs written at random.
+`tests/random_programs_print_in_order.rs` writes functions that call each other
+with loops, branches, returns, lambdas and functions kept in records, lists and
+tables, and works out what each program prints with an evaluator of its own.
+`_ = f n` in a function whose caller handed it something that does no i/o was
+refused by both engines when it ran, as a pattern a binding cannot have. Such a
+line is now a name nobody asks for, so it is checked and never worked out. A
+line whose argument does i/o, `add (say 1) "x"`, had a gap beside it: the call
+around the i/o was dropped before the checker saw it. It is kept for the checker
+now, and `_ =` in front of it is accepted as the bare line is. With both fixed,
+30,000 programs on the interpreter and 1,500 on the native engine print what the
+evaluator says. CI runs 1,000 and 120 of them.
 
 The effects differential runs 29 combinations of i/o in arguments, branches,
 lambdas and loops on both engines, and none differs.
@@ -1482,8 +1486,8 @@ on main, up to eleven deep, come out linear.
 
 What it costs and what it saves, as CI counts it. The front end does less than
 before, for all that it has one more pass: `compile_instructions` fell to
-26,443,766 from 26,757,547, `entry_instructions` to 141,992,225 from
-142,622,965, `library_instructions` to 73,589,114 from 75,614,339,
+26,443,915 from 26,757,547, `entry_instructions` to 141,992,790 from
+142,622,965, `library_instructions` to 73,589,132 from 75,614,339,
 `compile_allocs` to 13,680 from 14,349 and `compile_peak_bytes` to 636,205
 from 644,305. The corpora and the library were
 rewritten in the same change, so none of that is the pass alone.
@@ -1497,8 +1501,8 @@ These rose. `work_pendbench` landed on 151,480,898, up 7,198,098, because clang
 no longer copies `render/to_string` into the lambda that calls it 800,000
 times. The function reads the same as on main and only the caller around it
 changed, so that is the inliner's choice. `interp_instructions` landed on
-717,423,191 and `interp_allocs` on 1,099,702, and the browser on
-`browser_compile_instructions` 430,832,803, `browser_compile_peak_bytes`
+717,423,191 and `interp_allocs` on 1,099,704, and the browser on
+`browser_compile_instructions` 430,834,306, `browser_compile_peak_bytes`
 896,850 and `browser_run_peak_bytes` 1,638,400, one wasm page more. The arm
 that works out a function still waiting to be read adds seven lines to each
 module that calls one: `module_lines` 4,350, `module_calls` 497 and
