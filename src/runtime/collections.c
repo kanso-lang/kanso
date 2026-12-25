@@ -50,14 +50,6 @@ __attribute__((noreturn, noinline)) static void k_die_not_callable(KValue f) {
     k_die(said);
 }
 
-/* What a value that is neither a closure nor a function's reference calls. A
-   lazy binding handed back by a function that did not read it is still a cell
-   when its answer is called, so it is worked out here. */
-static __attribute__((noinline)) KValue k_callee(KValue f) {
-    if (f.tag != K_THUNK) k_die_not_callable(f);
-    return k_force(f);
-}
-
 /* A buffer for a list that outlives the beat it is being appended in. The
    bytes builder has answered this question since the string accumulator
    landed: a header in the arena but below the current mark arrived before this
@@ -351,7 +343,8 @@ KValue k_call0(KValue f) {
         r = k_ref_at(r, 0);
         return ((KValue(*)(void))r->fn)();
     }
-    return k_call0(k_callee(f));
+    k_die_not_callable(f);
+    return k_none();
 }
 
 KValue k_call1(KValue f, KValue a) {
@@ -370,7 +363,8 @@ KValue k_call1(KValue f, KValue a) {
         r = k_ref_at(r, 1);
         return ((KValue(*)(KValue))r->fn)(a);
     }
-    return k_call1(k_callee(f), a);
+    k_die_not_callable(f);
+    return k_none();
 }
 
 /* Calling a lambda value with more than one argument. The closure's fn pointer
@@ -390,7 +384,8 @@ KValue k_call2(KValue f, KValue a, KValue b) {
         r = k_ref_at(r, 2);
         return ((KValue(*)(KValue, KValue))r->fn)(a, b);
     }
-    return k_call2(k_callee(f), a, b);
+    k_die_not_callable(f);
+    return k_none();
 }
 
 KValue k_call3(KValue f, KValue a, KValue b, KValue c) {
@@ -412,7 +407,8 @@ KValue k_call3(KValue f, KValue a, KValue b, KValue c) {
         r = k_ref_at(r, 3);
         return ((KValue(*)(KValue, KValue, KValue))r->fn)(a, b, c);
     }
-    return k_call3(k_callee(f), a, b, c);
+    k_die_not_callable(f);
+    return k_none();
 }
 
 KValue k_call4(KValue f, KValue a, KValue b, KValue c, KValue d) {
@@ -429,7 +425,8 @@ KValue k_call4(KValue f, KValue a, KValue b, KValue c, KValue d) {
         r = k_ref_at(r, 4);
         return ((KValue(*)(KValue, KValue, KValue, KValue))r->fn)(a, b, c, d);
     }
-    return k_call4(k_callee(f), a, b, c, d);
+    k_die_not_callable(f);
+    return k_none();
 }
 
 /* A partial over a VALUE: `&f 2` where `f` is a parameter, a lambda, a
@@ -527,12 +524,13 @@ static KValue k_dispatch_n(KValue callee, long long n, KValue* args) {
         k_die_arity(c->arity, n);
     }
     if (callee.tag == K_FNREF) return k_call_ref_wide((KFnref*)(intptr_t)callee.payload, n, args);
-    return k_dispatch_n(k_callee(callee), n, args);
+    k_die_not_callable(callee);
+    return k_none();
 }
 
 static KValue k_partial_apply(KClosure* p, long long n, KValue* fresh) {
     KValue* env = (KValue*)p->env;
-    KValue callee = env[0];
+    KValue callee = k_force(env[0]);
     long long held = p->ncaps - 1;
     long long total = held + n;
     KValue* all = k_alloc(sizeof(KValue) * (total ? total : 1));
@@ -561,7 +559,7 @@ static KValue k_partial_run(KClosure* p) {
     KValue* env = (KValue*)p->env;
     long long held = p->ncaps - 1;
     long long arity = k_callee_arity(env[0]);
-    if (arity >= 0 && held == arity) return k_dispatch_n(env[0], held, env + 1);
+    if (arity >= 0 && held == arity) return k_dispatch_n(k_force(env[0]), held, env + 1);
     k_die_arity(arity > held ? arity - held : 0, 0);
     return k_none();
 }
