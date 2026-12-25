@@ -1,0 +1,4 @@
+error[exhaustive]: this can be a number no arm of `named` takes (arms take 0) — resolve it here, or give `named` an arm for the rest (in a_number_past_a_typed_arm_and_a_written_one.kso) (module a_number_past_a_typed_arm_and_a_written_one)
+  --> a_number_past_a_typed_arm_and_a_written_one.kso:10:26
+  10 | pub play = print (named (length [1 2]))
+                                ^

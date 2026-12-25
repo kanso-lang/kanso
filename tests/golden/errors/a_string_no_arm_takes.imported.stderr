@@ -1,0 +1,4 @@
+error[exhaustive]: this can be a string no arm of `price` takes (arms take "matcha", "mochi") — resolve it here, or give `price` an arm for the rest (in a_string_no_arm_takes.kso) (module a_string_no_arm_takes)
+  --> a_string_no_arm_takes.kso:9:9
+   9 |   price "{item} tea"
+               ^

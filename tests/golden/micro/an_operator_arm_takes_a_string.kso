@@ -1,0 +1,12 @@
+# A string or a list beside a record is the record's arm to take. A string
+# written out there was refused as no number.
+type doc
+  text
+
+fn + a:doc s:string
+  doc "{a.text}{s}"
+
+fn * a:doc _:[]string
+  a
+
+pub play = print "{doc "a" + "b"} {doc "c" * ["d"]}"

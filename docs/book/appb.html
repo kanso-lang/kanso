@@ -49,6 +49,7 @@ extra_css: /book/book.css
 <a href="#b-char_code"><code>text/char_code</code></a>
 <a href="#b-chars"><code>text/chars</code></a>
 <a href="#b-concat"><code>list/concat</code></a>
+<a href="#b-decimal"><code>decimal/…</code></a>
 <a href="#b-delete"><code>delete</code></a>
 <a href="#b-ends_with"><code>text/ends_with?</code></a>
 <a href="#b-entries"><code>entries</code></a>
@@ -138,6 +139,52 @@ round-half 3
 to_int 42
 to_float 3.14
 to_float-int 5.0</code></pre>
+  </div>
+</div>
+
+<h2 id="b-decimal">exact decimals</h2>
+
+<p>a float is stored in binary, and a tenth has no finite binary spelling, so <code>0.1 + 0.2</code> is a hair over three tenths. <code>std/decimal</code> keeps the digits you wrote as an int beside a count of the places after the point, and an int here has no largest value, so adding, subtracting and multiplying are exact at any size. use it for money. the operators take two decimals, or a decimal and an int in either order. there is no arm for a float, which has already been rounded, so <code>price + 0.5</code> does not compile and <code>price + decimal/scaled 5 1</code> does.</p>
+
+<h3 id="b-decimal-divide"><code>decimal/divide</code></h3>
+<p class="builtin-sig"><code>decimal/divide (decimal | int) (decimal | int) int → decimal | divide_by_zero</code></p>
+<p>the quotient to as many places as you ask for. a third has no last digit, so there is no <code>/</code> between decimals and the call says where to stop. the last place is rounded the way <code>decimal/round</code> rounds it.</p>
+
+<h3 id="b-decimal-fixed"><code>decimal/fixed</code></h3>
+<p class="builtin-sig"><code>decimal/fixed (decimal | int) int → string</code></p>
+<p>the number written with exactly that many places, rounded if it has more. a decimal prints without trailing zeros, so <code>199.90</code> on a price tag is <code>fixed price 2</code>.</p>
+
+<h3 id="b-decimal-of"><code>decimal/of</code></h3>
+<p class="builtin-sig"><code>decimal/of string → decimal | decimal/malformed</code></p>
+<p>reads digits, optionally with a point and digits after it, and a <code>-</code> in front. everything else is <code>malformed</code>, which holds the text: <code>".5"</code>, <code>"+1"</code> and <code>"2e3"</code> are. text written in the program is read when it is compiled, so <code>decimal/of "0.1"</code> owes no arm for <code>malformed</code> and <code>decimal/of "O.1"</code> does not compile.</p>
+
+<h3 id="b-decimal-round"><code>decimal/round</code></h3>
+<p class="builtin-sig"><code>decimal/round (decimal | int) int → decimal</code></p>
+<p>the nearest decimal with at most that many places. a tie goes to the neighbour whose last digit is even, so <code>2.5</code> rounds to <code>2</code> and <code>3.5</code> to <code>4</code>, and a long column of ties does not drift upward. <code>math/round</code> takes a tie away from zero. a negative count rounds to tens, hundreds and so on.</p>
+
+<h3 id="b-decimal-scaled"><code>decimal/scaled</code></h3>
+<p class="builtin-sig"><code>decimal/scaled int int → decimal</code></p>
+<p>a whole number of units and how many of its digits come after the point: <code>scaled 1999 2</code> is <code>19.99</code>. a price kept as cents becomes a decimal this way.</p>
+
+<div class="code-panel">
+  <div class="code-panel-title">decimals.kso</div>
+  <pre><code><span class="k">import</span> <span class="s">"std/decimal"</span>
+
+price <span class="o">=</span> <span class="f">decimal/scaled</span> <span class="n">1999</span> <span class="n">2</span>
+<span class="f">print</span> <span class="s">"as floats: <span class="i">{0.1 + 0.2}</span>"</span>
+  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"exactly: <span class="i">{decimal/of </span>"</span><span class="n">0.1</span><span class="s">" + decimal/of "</span><span class="n">0.2</span><span class="s">"}"</span>)
+  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"three: <span class="i">{price * 3}</span>"</span>)
+  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"a third: <span class="i">{decimal/divide price 3 2}</span>"</span>)
+  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"under twenty: <span class="i">{price &lt; 20}</span>"</span>)
+  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"ten, on the tag: <span class="i">{decimal/fixed (price * 10) 2}</span>"</span>)</code></pre>
+  <div class="code-output">
+    <div class="code-panel-title">kanso run decimals.kso</div>
+    <pre><code>as floats: 0.30000000000000004
+exactly: 0.3
+three: 59.97
+a third: 6.66
+under twenty: true
+ten, on the tag: 199.90</code></pre>
   </div>
 </div>
 

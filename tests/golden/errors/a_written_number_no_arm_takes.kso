@@ -1,0 +1,9 @@
+# The argument is written out, so the arms are held to the one value it is:
+# `size 1` is fine beside it.
+fn size 0
+  "none"
+
+fn size 1
+  "one"
+
+pub play = print "{size 1} {size 9}"

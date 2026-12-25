@@ -1,0 +1,54 @@
+# Written values beside an arm for the rest, in each of the ways an arm can
+# take the rest: a name, a `_`, the type, a type above it, and both bools.
+# The check that asks for that arm (#2621) has nothing to ask here, and
+# nothing to say about what comes out of a list, whose items it knows nothing
+# about.
+import "std/list"
+
+type scalar int string
+
+fn size 0
+  "none"
+
+fn size n
+  "{n}"
+
+fn price "matcha"
+  600
+
+fn price _
+  300
+
+fn typed 0
+  "zero"
+
+fn typed n:int
+  "int {n}"
+
+fn wide 0
+  "zero"
+
+fn wide "a"
+  "letter"
+
+fn wide s:scalar
+  "scalar {s}"
+
+fn told true
+  "yes"
+
+fn told false
+  "no"
+
+fn bit 0
+  "off"
+
+fn bit 1
+  "on"
+
+fn all n s
+  bits = list/fold [0 1] "" (acc b -> "{acc}+{bit b}")
+  same = told (n == 3)
+  "{size n} {price s} {typed n} {wide n} {wide s} {same}\n{told (n < 0)} {bits}"
+
+pub play = print (all (length [1 2 3]) "x{length [1]}")

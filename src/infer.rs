@@ -195,6 +195,8 @@ pub enum Outcome {
     Missing,
     /// what `/` and `%` answer for a zero divisor
     ZeroDivisor,
+    /// a number, a string or a bool that no arm written for its kind takes
+    Unlisted,
     /// a type of the program's own; `Inference::untaken` says which
     Named,
 }
@@ -349,6 +351,10 @@ struct Ctx<'a> {
     /// handles there. The third word of a `groups` value is where a group's
     /// row starts.
     turned_down: Vec<Set>,
+    /// By group and parameter position, in the rows `turned_down` uses, the
+    /// kinds that position's arms take only as written values. Empty where no
+    /// group in the program has one.
+    unlisted: Vec<Set>,
     /// By parameter, the outcomes a body hands back to its caller.
     returned: crate::outcomes::Returned,
     /// By call, what its arguments are that it hands back, and which of the
@@ -458,6 +464,147 @@ fn note_arrivals(ctx: &mut Ctx<'_>, called: &str, at: crate::diag::Span, sets: &
                 let decl = ctx.current_index as u32;
                 ctx.arrivals.insert(Arrival::new(decl, called, at, pos, outcome));
             }
+        }
+    }
+}
+
+/// The kinds a group's arms take at each position only as written values. An
+/// arm for 0 and an arm for 1 leave every other number without one; a `true`
+/// arm alone leaves `false`. For an operator, every number, string and bool
+/// its arms leave out: the arms are asked about one that stands beside a
+/// record. `==` answers for any two values, whatever its arms take.
+fn unlisted(
+    program: &Program,
+    groups: &HashMap<(&str, usize), (u32, u32, u32)>,
+    members: &[usize],
+    passed_over: &[bool],
+    types: &HashMap<&str, usize>,
+    rows: usize,
+) -> Vec<Set> {
+    let mut left: Vec<Set> = Vec::new();
+    for (key, &(start, end, row)) in groups {
+        let arms = || {
+            (start as usize..end as usize)
+                .filter(|&k| !passed_over[k])
+                .map(|k| &program.fns[members[k]].params)
+        };
+        let operator = key.0 != "==" && crate::is_operator(key.0);
+        for pos in 0..key.1 {
+            let written = match operator {
+                true => PRIMS,
+                false => arms().fold(0, |held, params| held | written_kind(&params[pos])),
+            };
+            if written == 0 {
+                continue;
+            }
+            let open =
+                written & !arms().fold(0, |t, params| t | takes(&params[pos], program, types));
+            if open != 0 {
+                left.resize(rows, 0);
+                left[row as usize + pos] = open;
+            }
+        }
+    }
+    left
+}
+
+/// What an operator's arms are asked about beside a record.
+const PRIMS: Set = ANY_INT | FLOAT | STR | BOOL;
+
+/// The kind of value a pattern writes out, if it writes one.
+fn written_kind(pattern: &Pattern) -> Set {
+    match pattern {
+        Pattern::IntLit(..) => ANY_INT,
+        Pattern::StrLit(..) => STR,
+        Pattern::Nullary(name, _) if name == "true" || name == "false" => BOOL,
+        _ => 0,
+    }
+}
+
+/// The numbers, strings and bools an arm takes whatever their value is.
+fn takes(pattern: &Pattern, program: &Program, types: &HashMap<&str, usize>) -> Set {
+    match pattern {
+        Pattern::Var(..) | Pattern::Wildcard(..) | Pattern::Keyed { .. } => TOP,
+        Pattern::Nullary(name, _) if name == "true" => TRUE,
+        Pattern::Nullary(name, _) if name == "false" => FALSE,
+        Pattern::Annotated { ty, .. } => type_takes(ty, program, types, 0),
+        _ => 0,
+    }
+}
+
+fn type_takes(ty: &str, program: &Program, types: &HashMap<&str, usize>, steps: usize) -> Set {
+    match ty {
+        "int" => ANY_INT,
+        "string" => STR,
+        "bool" => BOOL,
+        "float64" => FLOAT,
+        "bytes" | "none" | "done" => 0,
+        "some" | "any" => TOP,
+        _ if ty.contains('[') || crate::ast::is_effect_type(ty) => 0,
+        _ => {
+            // a name nothing declares is reported where it is written, and a
+            // type that names itself by way of another is too
+            let Some(&at) = types.get(ty).filter(|_| steps <= program.types.len()) else {
+                return TOP;
+            };
+            let parts = &program.types[at];
+            let each = parts.members.iter().chain(parts.parent.as_ref());
+            each.fold(0, |t, part| t | type_takes(part, program, types, steps + 1))
+        }
+    }
+}
+
+/// The kinds in `set` that say what the value is. A division by zero answers
+/// `divide_by_zero`, which a set holds as a string and a record together, so
+/// a string beside a record may be no string of the program's.
+fn told_apart(set: Set) -> Set {
+    match set & (STR | REC) == STR | REC {
+        true => set & !STR,
+        false => set,
+    }
+}
+
+/// Notes an argument known to be of a kind its position takes only as written
+/// values. A set grows as the pass goes on, and one that has grown to what the
+/// pass knows nothing about says nothing, so the last visit to a call decides.
+fn note_unlisted(ctx: &mut Ctx<'_>, called: &str, at: crate::diag::Span, row: usize, sets: &[Set]) {
+    const ANYTHING: Set = FLOAT | STR | LIST | MAP;
+    if ctx.unlisted.is_empty() {
+        return;
+    }
+    for (pos, &set) in sets.iter().enumerate() {
+        let left = told_apart(set) & ctx.unlisted[row + pos];
+        if left == 0 {
+            continue;
+        }
+        let decl = ctx.current_index as u32;
+        let arrival = Arrival::new(decl, called, at, pos, Outcome::Unlisted);
+        match set & ANYTHING == ANYTHING {
+            true => ctx.arrivals.remove(&arrival),
+            false => ctx.arrivals.insert(arrival),
+        };
+    }
+}
+
+/// Notes a number, a string or a bool beside a record, where an operator's
+/// arms leave it out: the record sends the pair to the arms. A side that may
+/// be something else says nothing, since the pair may then be the builtin's.
+fn note_left_out(ctx: &mut Ctx<'_>, op: &str, at: crate::diag::Span, row: usize, a: Set, b: Set) {
+    if ctx.unlisted.is_empty() {
+        return;
+    }
+    let a_record = |set: Set| set & RECS != 0 && set & !(RECS | THUNK | RUN) == 0;
+    for (pos, beside, set) in [(0, b, a), (1, a, b)] {
+        let decl = ctx.current_index as u32;
+        let arrival = Arrival::new(decl, op, at, pos, Outcome::Unlisted);
+        let left = told_apart(set) & ctx.unlisted[row + pos];
+        // a set only grows, so the last visit says what the pair is
+        if left != 0 && a_record(beside) && set & TOP != TOP {
+            let sole = set & !(left | THUNK) == 0;
+            ctx.arrivals.insert(arrival);
+            ctx.untaken.insert(arrival, if sole { left } else { left | RUN });
+        } else {
+            ctx.arrivals.remove(&arrival);
         }
     }
 }
@@ -787,6 +934,8 @@ pub fn infer(program: &Program) -> Inference {
         returned = crate::outcomes::Returned::of(&refusals, &type_names, &outcomes);
         turned_down = refusals.solve();
     }
+    let unlisted =
+        unlisted(program, &groups, &group_members, &passed_over, &type_names, caught_at as usize);
     let mut ctx = Ctx {
         consts: literal_consts(program),
         defers_into_containers,
@@ -823,6 +972,7 @@ pub fn infer(program: &Program) -> Inference {
         oracle: None,
         told: HashMap::default(),
         turned_down,
+        unlisted,
         returned,
         handed: HashMap::default(),
     };
@@ -2133,7 +2283,10 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
             // Without it, `a + b` over a float or a record read as a float
             // alone, and release assumed the tag of a record that came back.
             let armed = match ctx.groups.get(&(*op, 2)) {
-                Some(&(start, end, _)) if (a | b) & RECS != 0 => {
+                Some(&(start, end, row)) if (a | b) & RECS != 0 => {
+                    if !matches!(*op, "==" | "!=") {
+                        note_left_out(ctx, op, *span, row as usize, a, b);
+                    }
                     let mut out = 0;
                     for k in start as usize..end as usize {
                         let i = ctx.group_members[k];
@@ -2157,11 +2310,11 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
                 // A zero divisor answers a value (ruled
                 // 2026-08-10): `divide_by_zero` over a string where some arm
                 // names the math failure types, the bare string where none
-                // does. One written as a nonzero literal cannot be zero.
-                "/" | "%" if nonzero_literal(rhs) => numeric_result(op, a, b),
+                // does. One the program shows is never zero leaves a number.
+                "/" | "%" if never_zero(ctx, rhs, env) => numeric_result(op, a, b),
                 "/" | "%" => {
                     let numbers = |s: Set| s & (ANY_INT | FLOAT) != 0;
-                    let zero = numbers(a) && numbers(b) && !never_zero(ctx, rhs, env);
+                    let zero = numbers(a) && numbers(b);
                     let known = if zero { ZERO } else { 0 };
                     STR | REC | known | numeric_result(op, a, b)
                 }
@@ -2552,6 +2705,7 @@ fn eval_call<'a>(
                 note_named(ctx, name, *name_span, pos, left, set);
             }
         }
+        note_unlisted(ctx, name, *name_span, caught_at, arg_sets);
         let folded = folded(args, arg_sets, ctx.lambda_answer);
         let receiver = pinned_receiver(name, args, env);
         let mut every = KNOWN | NAMED;

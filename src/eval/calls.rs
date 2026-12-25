@@ -768,6 +768,14 @@ impl<'a> Interp<'a> {
                         }
                     }
                 }
+                // `==` answers for any two values, and an arm only adds to
+                // it: a pair no arm takes is compared as it was before
+                None if &*name == "==" && args.len() == 2 => {
+                    let right = args.pop().expect("two arguments");
+                    let left = args.pop().expect("two arguments");
+                    let cells = Cells { id: &thunk_identity, force: &|v| self.force_thunk(v) };
+                    return eval_binop("==", sub_base(left), sub_base(right), span, &cells);
+                }
                 None => {
                     // a getter that matched nothing is a field error, in the
                     // reader's words: they wrote `x.name`, not `Get_name x`

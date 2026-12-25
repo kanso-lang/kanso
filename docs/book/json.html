@@ -272,12 +272,12 @@ err at 1: unexpected character `?`</code></pre>
   p <span class="o">=</span> <span class="f">run</span><span class="o">.</span>to <span class="o">+</span> <span class="n">1</span>
   <span class="f">string_from</span> p (p <span class="o">+</span> <span class="n">1</span>) (<span class="f">text/utf8</span> (<span class="f">text/slice</span> run))
 
-<span class="k">fn</span> <span class="f">string_end</span> cs <span class="n">92</span> run
-  fresh <span class="o">=</span> <span class="f">text/bytes</span> <span class="s">""</span>
-  <span class="f">str_chars</span> cs (<span class="f">run</span><span class="o">.</span>to <span class="o">+</span> <span class="n">1</span>) (<span class="f">text/append</span> fresh (<span class="f">text/slice</span> run))
-
 <span class="k">fn</span> <span class="f">string_end</span> _ none run
   <span class="f">fail</span> (<span class="f">run</span><span class="o">.</span>to <span class="o">+</span> <span class="n">1</span>) <span class="s">"unterminated string"</span>
+
+<span class="k">fn</span> <span class="f">string_end</span> cs _ run
+  fresh <span class="o">=</span> <span class="f">text/bytes</span> <span class="s">""</span>
+  <span class="f">str_chars</span> cs (<span class="f">run</span><span class="o">.</span>to <span class="o">+</span> <span class="n">1</span>) (<span class="f">text/append</span> fresh (<span class="f">text/slice</span> run))
 
 <span class="k">fn</span> <span class="f">string_from</span> at _ none
   <span class="f">fail</span> at <span class="s">"invalid utf-8 in string"</span>
@@ -286,7 +286,7 @@ err at 1: unexpected character `?`</code></pre>
   <span class="f">parsed</span> p s</code></pre>
 </div>
 
-<p><code>text/span_to</code> answers a <code>span</code>: the bytes it lies in and two positions, <code>from</code> and <code>to</code>, running up to the next quote (<code>34</code>) or backslash (<code>92</code>). <code>string_end</code> dispatches on the byte that stopped it. a quote ends the string, and its value is one slice of the input. a backslash moves the bytes so far into an accumulator, and the slow path appends decoded bytes one escape at a time. <code>none</code> means the input ended inside the string. slicing a span cannot fail, because only <code>std/text</code> builds one, and only after checking that its range lies inside the bytes. the slow path is another dispatch table, one arm per escape character:</p>
+<p><code>text/span_to</code> answers a <code>span</code>: the bytes it lies in and two positions, <code>from</code> and <code>to</code>, running up to the next quote (<code>34</code>) or backslash (<code>92</code>). <code>string_end</code> dispatches on the byte that stopped it. a quote ends the string, and its value is one slice of the input. <code>none</code> means the input ended inside the string. the last arm takes any other byte, which here can only be the backslash: it moves the bytes so far into an accumulator, and the slow path appends decoded bytes one escape at a time. slicing a span cannot fail, because only <code>std/text</code> builds one, and only after checking that its range lies inside the bytes. the slow path is another dispatch table, one arm per escape character:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">lib/json/text.kso</div>

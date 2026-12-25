@@ -2212,4 +2212,23 @@ rows_dq88 = list/concat rows_dq87 [kept_cells unfinished uncaught_fiber]
 
 rows_dq89 = list/concat rows_dq88 [eager_partial]
 
-rows_d = list/concat rows_dq89 [itself]
+# A value no arm takes is refused, and one the checker cannot name is not.
+unlisted = row
+  "a value no arm takes let through"
+  true
+  "cargo test --release --test golden error_corpus"
+  "specs (unit, golden, differential)"
+  (breaking "a_value_no_arm_takes_let_through")
+  release
+
+unnamed = row
+  "a value the checker cannot name asked for an arm"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "an_unknown_value_asked_for_an_arm")
+  release
+
+rows_dq90 = list/concat rows_dq89 [unlisted unnamed]
+
+rows_d = list/concat rows_dq90 [itself]

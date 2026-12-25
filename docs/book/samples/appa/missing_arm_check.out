@@ -1,0 +1,4 @@
+error[exhaustive]: this can be a string no arm of `price` takes (arms take "matcha", "mochi") — resolve it here, or give `price` an arm for the rest (in missing_arm_check.kso)
+  --> missing_arm_check.kso:10:15
+  10 | print "{price order}"
+                     ^

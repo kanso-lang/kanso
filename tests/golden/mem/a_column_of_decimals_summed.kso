@@ -1,0 +1,12 @@
+import "std/decimal"
+
+# What a sum of two thousand prices allocates: a decimal for each price and
+# one for each running total. The digits stay inside a word, so no bignum is
+# made.
+fn total 0 sum
+  sum
+
+fn total n:int sum
+  total (n - 1) (sum + decimal/scaled (n * 7) 2)
+
+pub play = print "{total 2000 (decimal/scaled 0 0)}"

@@ -1,0 +1,74 @@
+import "std/decimal"
+import "std/io"
+import "std/os"
+import "std/text"
+
+# One case to a line: an operation, two numbers and a count of places,
+# space-separated. A number with no point in it is handed over as an int, so
+# the arms that take one are asked too.
+pub fn first_arg a
+  return "" if length a < 1
+  a[1]
+
+pub fn read missing:os/failure
+  io/write_err "cannot read the cases: {missing}\n" .> (_ -> os/exit 1)
+
+pub fn read text
+  judged (text/split text "\n") 1
+
+fn judged lines at
+  return effect "" if at < 1 or at > length lines
+  line = lines[at]
+  return judged lines (at + 1) if line == ""
+  io/write "{answer (text/split line " ")}\n" .> (_ -> judged lines (at + 1))
+
+fn answer f
+  return "a case has four fields" if length f != 4
+  return "{decimal/of f[2]}" if f[1] == "read"
+  done_with f[1] (number f[2]) (number f[3]) (int_of (text/to_int f[4]))
+
+fn number s
+  either (text/to_int s) s
+
+fn either none s
+  or_zero (decimal/of s)
+
+fn either n _
+  n
+
+# A case that is not a number shows as a wrong answer, never as a crash.
+fn or_zero _:decimal/malformed
+  0
+
+fn or_zero d
+  d
+
+fn int_of none
+  0
+
+fn int_of n
+  n
+
+fn done_with "+" a b _
+  "{a + b}"
+
+fn done_with "-" a b _
+  "{a - b}"
+
+fn done_with "*" a b _
+  "{a * b}"
+
+fn done_with "/" a b places
+  "{decimal/divide a b places}"
+
+fn done_with "round" a _ places
+  "{decimal/round a places}"
+
+fn done_with "fixed" a _ places
+  "{decimal/fixed a places}"
+
+fn done_with "order" a b _
+  "{a < b} {a > b} {a <= b} {a >= b} {a == b}"
+
+fn done_with _ _ _ _
+  "no such operation"

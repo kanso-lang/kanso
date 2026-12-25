@@ -610,8 +610,8 @@ fn a_loop_seeded_with_a_list_its_caller_reads_copies_it_once() {
 /// stood and died on `nope` in the first case.
 #[test]
 fn a_lazy_binding_nobody_reads_never_runs() {
-    let defs = "fn nope 1\n  1\n\nfn f4 0 x\n  x\n\nfn f4 _ _\n  7\n\n\
-                fn shown z\n  v = nope 2\n  f4 z v\n\n";
+    let defs = "import \"std/bits\"\n\nfn far n\n  n\n\nfn f4 0 x\n  x\n\nfn f4 _ _\n  7\n\n\
+                fn shown z\n  v = bits/shl 1 (far 99)\n  f4 z v\n\n";
     for (name, call, want) in [
         ("ignored.kso", "print (shown 1)\n", Answer::Ran(0, "7\n".to_string())),
         (
@@ -619,8 +619,8 @@ fn a_lazy_binding_nobody_reads_never_runs() {
             "print (shown 0)\n",
             Answer::Ran(
                 1,
-                "error[runtime]: no overload of `nope` matches these arguments\n  \
-                 failed in shown at read.kso:11\n"
+                "error[runtime]: shl shifts by 0 to 63 places, got 99\n  \
+                 failed in shown at read.kso:13\n"
                     .to_string(),
             ),
         ),

@@ -1,0 +1,10 @@
+# A type that is not a number takes none of the numbers the written arm leaves.
+type shade bool string
+
+fn named 0
+  "zero"
+
+fn named s:shade
+  "{s}"
+
+pub play = print (named (length [1 2]))

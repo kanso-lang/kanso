@@ -559,6 +559,31 @@ size <span class="o">=</span> <span class="n">9</span>
 
 <p>the caret is on the operator or the call that cannot take the value. hand the value to a function with an arm for it first, and do the arithmetic in the other arm. where the value goes to a function of your own, the message names the function and spells the arm it wants.</p>
 
+<p>arms written for particular numbers or strings leave every other one without an arm. this shop has a price for two teas, and an order can be any string:</p>
+
+<div class="code-panel">
+  <div class="code-panel-title">missing_arm_check.kso</div>
+  <pre><code><span class="k">import</span> <span class="s">"std/text"</span>
+
+<span class="k">fn</span> <span class="f">price</span> <span class="s">"matcha"</span>
+  <span class="n">600</span>
+
+<span class="k">fn</span> <span class="f">price</span> <span class="s">"mochi"</span>
+  <span class="n">300</span>
+
+order <span class="o">=</span> <span class="f">text/trim</span> <span class="s">" taiyaki "</span>
+<span class="f">print</span> <span class="s">"<span class="i">{price order}</span>"</span></code></pre>
+  <div class="code-output">
+    <div class="code-panel-title">kanso check missing_arm_check.kso</div>
+    <pre><code><span class="k">error[exhaustive]</span>: this can be a string no arm of `price` takes (arms take "matcha", "mochi") — resolve it here, or give `price` an arm for the rest (in missing_arm_check.kso)
+<span class="c">  --&gt; missing_arm_check.kso:10:15</span>
+  10 | print "{price order}"
+                     <span class="k">^</span></code></pre>
+  </div>
+</div>
+
+<p>the arm for the rest is one with a name or a <code>_</code> where the others have a value, <code>fn price _</code> here. a <code>true</code> arm with no <code>false</code> beside it is refused the same way when the answer can be <code>false</code>.</p>
+
 <p>an answer that nothing reads is refused too. writing a file can fail, and this program would say <code>saved</code> either way:</p>
 
 <div class="code-panel">

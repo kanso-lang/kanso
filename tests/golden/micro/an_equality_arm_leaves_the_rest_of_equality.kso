@@ -1,0 +1,24 @@
+# An arm adds to `==`. A pair no arm takes is compared as it was before the
+# arm was written, by its parts; both engines ended the program on one.
+type money
+  cents
+
+type pair
+  left
+  right
+
+fn == a:money n:int
+  a.cents == n
+
+fn == n:int b:money
+  b == n
+
+fn asked a b
+  if (a == b) "same" "not same"
+
+pub play = effect ""
+  .> (_ -> print "{money 3 == 3} {3 == money 3} {money 3 != 4}")
+  .> (_ -> print "{money 3 == money 3} {money 3 == money 4}")
+  .> (_ -> print "{money 3 == none} {money 3 == "3"} {none == money 3}")
+  .> (_ -> print "{pair 1 2 == pair 1 2} {pair 1 2 != money 1}")
+  .> (_ -> print "{asked (money 1) (money 1)}, {asked "a" (money 1)}")

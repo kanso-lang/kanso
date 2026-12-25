@@ -11,10 +11,10 @@
 set -e
 f=src/infer.rs
 grep -q "fn widen_param" src/infer.rs
-line='                Some(&(start, end, _)) if (a | b) & RECS != 0 => {'
+line='                Some(&(start, end, row)) if (a | b) & RECS != 0 => {'
 [ "$(grep -cxF "$line" "$f")" -eq 1 ] || {
   echo "the operator-arm match in eval_expr moved; this mutation needs rewriting" >&2
   exit 1
 }
-sed -i 's/^                Some(&(start, end, _)) if (a | b) \& RECS != 0 => {$/                Some(\&(start, end, _)) if false \&\& (a | b) \& RECS != 0 => {/' "$f"
-grep -qxF '                Some(&(start, end, _)) if false && (a | b) & RECS != 0 => {' "$f"
+sed -i 's/^                Some(&(start, end, row)) if (a | b) \& RECS != 0 => {$/                Some(\&(start, end, row)) if false \&\& (a | b) \& RECS != 0 => {/' "$f"
+grep -qxF '                Some(&(start, end, row)) if false && (a | b) & RECS != 0 => {' "$f"
