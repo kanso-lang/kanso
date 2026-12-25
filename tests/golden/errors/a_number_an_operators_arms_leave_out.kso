@@ -1,0 +1,28 @@
+# An operator between a record and a number goes to its arms, so a number no
+# arm takes ended the program. A money and a pick below are each beside
+# something an arm takes on that side, and pass.
+type money
+  cents
+
+fn + (money a) (money b)
+  money (a + b)
+
+fn * (money a) n:int
+  money (a * n)
+
+fn < (money a) (money b)
+  a < b
+
+fn half n
+  n / 2.0
+
+fn pick true
+  2
+
+fn pick false
+  1.5
+
+pub play = effect ""
+  .> (_ -> print "{money 3 + 0.5} {4 + money 3} {money 3 * 2}")
+  .> (_ -> print "{money 3 * half 3} {money 3 < 2}")
+  .> (_ -> print "{money 3 * pick (length "abc" > 2)} {money 1 == 0.5}")

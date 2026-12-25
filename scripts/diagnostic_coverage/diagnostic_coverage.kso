@@ -248,7 +248,7 @@ fn bodied kind rest
   return "" if length segs < 1
   headed kind group (length (squeezed segs[1]) == 0)
 
-fn headed _ _ _ false
+fn headed _ _ false
   ""
 
 fn headed kind group true

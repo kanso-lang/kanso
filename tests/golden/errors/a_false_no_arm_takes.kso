@@ -1,0 +1,9 @@
+# `true` has an arm and `false` has none at this arity, which is how a script
+# of this repository's own had it.
+fn told true
+  "empty"
+
+fn told false loudly
+  "{loudly}"
+
+pub play = print "{told (length [1] == 0)} {told false 1}"

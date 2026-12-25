@@ -1,0 +1,11 @@
+# A shop with two prices and a customer who may ask for a third thing.
+fn price "matcha"
+  600
+
+fn price "mochi"
+  300
+
+fn bill item
+  price "{item} tea"
+
+pub play = print "{bill "green"}"

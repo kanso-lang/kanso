@@ -1,0 +1,10 @@
+import "std/text"
+
+fn price "matcha"
+  600
+
+fn price "mochi"
+  300
+
+order = text/trim " taiyaki "
+print "{price order}"
