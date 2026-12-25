@@ -3585,6 +3585,14 @@ pub fn builtin_set(name: &str, args: &[Set]) -> Set {
     builtin_answer(name, args) & !(KNOWN | RUN)
 }
 
+/// Whether a builtin's answer may hold a function it was handed: its answer
+/// is, or may hold, a value of any kind.
+pub fn may_hand_on(name: &str) -> bool {
+    let holds = LIST | MAP | REC | FN | THUNK | DESC;
+    let of_text = matches!(name, "builtin_chars" | "builtin_split" | "builtin_keys");
+    !of_text && builtin_set(name, &[TOP; 3]) & holds != 0
+}
+
 /// `builtin_set`, with a none the builtin can answer marked as known.
 fn builtin_answer(name: &str, args: &[Set]) -> Set {
     let name = name.strip_prefix("builtin_").unwrap_or(name);

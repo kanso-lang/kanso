@@ -2411,7 +2411,18 @@ lent_names = row
   (breaking "a_test_lent_every_name")
   release
 
-seen_rows = [shipped_see checked_see early_see met_files lent_names]
+# A function handed work is copied, and copies that read the same are one.
+like_copies = row
+  "copies that read the same kept"
+  true
+  "cargo test --release --test compile_cost"
+  "specs (unit, golden, differential)"
+  (breaking "copies_that_read_the_same_kept")
+  release
+
+seen_checks = [shipped_see checked_see early_see]
+
+seen_rows = list/concat seen_checks [met_files lent_names like_copies]
 
 rows_dq91 = list/concat rows_dq90 seen_rows
 

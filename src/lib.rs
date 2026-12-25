@@ -1915,12 +1915,17 @@ fn qualify(
         .map(|f| f.file.clone())
         .collect();
     let is_twin = |f: &ast::FnDecl| f.synthetic && !own_files.contains(&f.file);
-    // A constant an import enrols gives way to a name the module declares,
-    // as it does in a play file (`resolve` in eval.rs). A constant has no
-    // arity to dispatch on, so in the shared bare space it answered any
-    // mention of the name read as a value: kv's `fn read_line acc x`, handed
-    // to `list/fold` beside std/io's `read_line`, was std/io's description on
-    // every engine.
+    // A constant an import enrols, or a function of `()`, gives way to a name
+    // the module declares, as it does in a play file (`resolve` in eval.rs).
+    // Neither takes anything to dispatch on, so in the shared bare space it
+    // answered any mention of the name read as a value: kv's
+    // `fn read_line acc x`, handed to `list/fold` beside std/io's
+    // `read_line`, was std/io's on every engine.
+    let dispatches = |f: &ast::FnDecl| match f.params.as_slice() {
+        [] => false,
+        [ast::Pattern::Nullary(what, _)] => what.as_str() != "done",
+        _ => true,
+    };
     let shadowed: Vec<String> = {
         let declared_here: crate::hash::Set<&str> = dep
             .fns
@@ -1930,14 +1935,12 @@ fn qualify(
             .collect();
         dep.fns
             .iter()
-            .filter(|f| {
-                is_twin(f) && f.params.is_empty() && declared_here.contains(f.name.as_str())
-            })
+            .filter(|f| is_twin(f) && !dispatches(f) && declared_here.contains(f.name.as_str()))
             .map(|f| f.name.to_string())
             .collect()
     };
     if !shadowed.is_empty() {
-        dep.fns.retain(|f| !(is_twin(f) && f.params.is_empty() && shadowed.contains(&f.name)));
+        dep.fns.retain(|f| !(is_twin(f) && !dispatches(f) && shadowed.contains(&f.name)));
     }
     let mut own_bare: crate::hash::Set<&str> = crate::hash::Set::default();
     let mut twin_bare: crate::hash::Set<&str> = crate::hash::Set::default();

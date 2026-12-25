@@ -159,94 +159,101 @@ fn return_type_names<'a>(
 
 fn body_types<'a>(
     decl: &'a FnDecl,
-    program: &Program,
+    program: &'a Program,
     type_names: &HashSet<&str>,
     groups: &Groups<'a>,
     returns: &[HashSet<&'a str>],
     reads: &mut Vec<u32>,
 ) -> HashSet<&'a str> {
-    let mut env: HashMap<&str, HashSet<&'a str>> = HashMap::default();
+    let known = Known { program, type_names, groups, returns };
+    let mut env: Env<'a> = HashMap::default();
     let mut tail = HashSet::default();
     for (i, stmt) in decl.body.iter().enumerate() {
         match stmt {
             Stmt::Bind { pattern, expr } => {
-                let set = expr_types(expr, type_names, groups, returns, &env, reads);
+                let set = known.expr_types(expr, &env, reads);
                 if let Pattern::Var(name, _) = pattern {
                     env.insert(name, set);
                 }
             }
             Stmt::Expr(e) if i == decl.body.len() - 1 => {
-                tail = expr_types(e, type_names, groups, returns, &env, reads);
+                tail = known.expr_types(e, &env, reads);
             }
             Stmt::Expr(_) => {}
         }
     }
-    let _ = program;
     tail
 }
 
-fn expr_types<'a>(
-    e: &'a Expr,
-    type_names: &HashSet<&str>,
-    groups: &Groups<'a>,
-    returns: &[HashSet<&'a str>],
-    env: &HashMap<&str, HashSet<&'a str>>,
-    reads: &mut Vec<u32>,
-) -> HashSet<&'a str> {
-    match e {
-        Expr::Ident(name, _, _) => name_types(name, type_names, groups, returns, env, reads),
-        Expr::App { head, args, .. } => {
-            if let Expr::Ident(name, _, _) = head.as_ref() {
-                if name == "if" && args.len() == 3 {
-                    let mut set = expr_types(&args[1], type_names, groups, returns, env, reads);
-                    set.extend(expr_types(&args[2], type_names, groups, returns, env, reads));
-                    return set;
-                }
-                return name_types(name, type_names, groups, returns, env, reads);
-            }
-            HashSet::default()
-        }
-        _ => HashSet::default(),
-    }
+/// What a body's answer is read against.
+struct Known<'a, 'k> {
+    program: &'a Program,
+    type_names: &'k HashSet<&'k str>,
+    groups: &'k Groups<'a>,
+    returns: &'k [HashSet<&'a str>],
 }
 
-fn name_types<'a>(
-    name: &'a str,
-    type_names: &HashSet<&str>,
-    groups: &Groups<'a>,
-    returns: &[HashSet<&'a str>],
-    env: &HashMap<&str, HashSet<&'a str>>,
-    reads: &mut Vec<u32>,
-) -> HashSet<&'a str> {
-    // Every name this answers with is a type the program declares, so the set
-    // holds borrows of the program's own strings. It used to hold copies:
-    // 2,706 allocations on lib/json, for names that were already in memory.
-    if type_names.contains(name) {
-        return HashSet::from_iter([name]);
+type Env<'a> = HashMap<&'a str, HashSet<&'a str>>;
+
+impl<'a> Known<'a, '_> {
+    fn expr_types(&self, e: &'a Expr, env: &Env<'a>, reads: &mut Vec<u32>) -> HashSet<&'a str> {
+        match e {
+            Expr::Ident(name, _, _) => self.name_types(name, 0, env, reads),
+            Expr::App { head, args, .. } => {
+                if let Expr::Ident(name, _, _) = head.as_ref() {
+                    if name == "if" && args.len() == 3 {
+                        let mut set = self.expr_types(&args[1], env, reads);
+                        set.extend(self.expr_types(&args[2], env, reads));
+                        return set;
+                    }
+                    return self.name_types(name, args.len(), env, reads);
+                }
+                HashSet::default()
+            }
+            _ => HashSet::default(),
+        }
     }
-    if let Some(local) = env.get(name) {
-        return local.clone();
+
+    /// The types a name read with `count` arguments can answer. A group's arms
+    /// of another count are another function.
+    fn name_types(
+        &self,
+        name: &'a str,
+        count: usize,
+        env: &Env<'a>,
+        reads: &mut Vec<u32>,
+    ) -> HashSet<&'a str> {
+        // Every name this answers with is a type the program declares, so the
+        // set holds borrows of the program's own strings. It used to hold
+        // copies: 2,706 allocations on lib/json, for names that were already
+        // in memory.
+        if self.type_names.contains(name) {
+            return HashSet::from_iter([name]);
+        }
+        if let Some(local) = env.get(name) {
+            return local.clone();
+        }
+        // A group whose arms are one declaration, as most are, hands back
+        // exactly that declaration's answer, so there is nothing to union and
+        // the clone sizes itself in one go. The union below started at nothing
+        // and grew: 829 of the compile's 1,283 table growths came from this
+        // one loop. The dependency is recorded either way, because this body
+        // is only as settled as the ones it reads.
+        let mut taken = self
+            .groups
+            .get(name)
+            .iter()
+            .copied()
+            .filter(|&i| self.program.fns[i as usize].params.len() == count);
+        let Some(first) = taken.next() else { return HashSet::default() };
+        reads.push(first);
+        let mut set = self.returns[first as usize].clone();
+        for i in taken {
+            reads.push(i);
+            set.extend(self.returns[i as usize].iter().copied());
+        }
+        set
     }
-    // A group whose arms are one declaration — most of them — hands back
-    // exactly that declaration's answer, so there is nothing to union and the
-    // clone sizes itself in one go. The union below started at nothing and
-    // grew: 829 of the compile's 1,283 table growths came from this one loop.
-    let group = groups.get(name);
-    if let [only] = group {
-        // The dependency is recorded here too. The one-arm shortcut answers
-        // from declaration *only, so this body is only as settled as that one
-        // is, and a worklist that never heard about the edge would stop early.
-        reads.push(*only);
-        return returns[*only as usize].clone();
-    }
-    let mut set = HashSet::default();
-    for &i in group {
-        // the dependency, recorded where it is taken: this body's answer is
-        // only as settled as declaration i's
-        reads.push(i);
-        set.extend(returns[i as usize].iter().copied());
-    }
-    set
 }
 
 /// Types some pub operation accepts: a param naming the type in any decl of

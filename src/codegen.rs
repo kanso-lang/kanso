@@ -2333,7 +2333,7 @@ impl<'a> Backend<'a> {
                 wsym(name, arity),
                 params.join(", ")
             );
-            let (label, _) = self.intern(&format!("{name}\0"));
+            let (label, _) = self.intern(&format!("{}\0", crate::ast::spoken(name)));
             // The same group's next count, which a call with other than this
             // many arguments walks to. `wrappers` is sorted, so it follows.
             let next = match wrappers.iter().find(|(n, a)| n == name && *a > arity) {

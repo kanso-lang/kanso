@@ -32,14 +32,27 @@ use crate::diag::{Diagnostic, Span};
 use crate::hash::Map;
 use crate::name::Name;
 
+mod alike;
+
 /// The bound value of an IO call the program did not name. Source names are
 /// lowercase, so it collides with nothing.
 pub(crate) const RAN: &str = "Ran_";
 
 /// Handed a function that does IO, each of these would run it when somebody
-/// read an item, at a moment nobody wrote.
-const LAZY: [&str; 6] =
-    ["list/iterate", "list/map", "list/reject", "list/select", "list/tie", "list/sort_by"];
+/// read an item, at a moment nobody wrote. Each is with the count it calls the
+/// function with, since a name of several counts may do IO at another.
+const LAZY: [(&str, usize); 6] = [
+    ("list/iterate", 1),
+    ("list/map", 1),
+    ("list/reject", 1),
+    ("list/select", 1),
+    ("list/sort_by", 1),
+    ("list/tie", 2),
+];
+
+fn lazy(name: &str) -> Option<usize> {
+    LAZY.iter().find(|(lazy, _)| *lazy == name).map(|(_, count)| *count)
+}
 
 /// What a value may do, joined with `|`: `RUNS` where calling it, or calling
 /// something it holds, does IO, and `GIVES` where what that call answers acts
@@ -112,13 +125,26 @@ impl Does {
 struct Tables<'a> {
     program: &'a Program,
     /// Every declaration of a name, by index.
-    groups: Map<&'a str, Vec<u32>>,
+    groups: &'a Map<&'a str, Vec<u32>>,
     /// The declarations worth reading: those that reach an effect or a field
     /// that holds one. The rest are pure whatever this pass learns.
     active: Vec<bool>,
     does: Map<Variant<'a>, Does>,
     /// The variants in the order they were met, which numbers the copies.
     met: Vec<Variant<'a>>,
+    /// Each variant's place among them, and the ones to read again.
+    places: Map<Variant<'a>, u32>,
+    stale: Vec<bool>,
+    again: Vec<u32>,
+    /// The variants whose last reading stood on a fact, and the one being
+    /// read now.
+    stood_on: Map<Fact<'a>, Vec<u32>>,
+    reading: Option<u32>,
+    /// Whether a variant's last reading came on any IO, and the copies it
+    /// calls. One that came on none reads as its declaration does, if what it
+    /// calls does too.
+    acted: Vec<bool>,
+    calls: Vec<Vec<u32>>,
     /// A record's fields that hold a value which acts, by type and position,
     /// and the same fields by name.
     slots: Map<(&'a str, usize), Acts>,
@@ -132,6 +158,17 @@ struct Tables<'a> {
     wider: Map<Variant<'a>, Mask>,
     /// The copy being read, where it is one.
     here: Option<Variant<'a>>,
+}
+
+/// Something learned that a reading stood on: what a variant does, what a
+/// type's fields or a field of a name may hold, and what an unknown caller
+/// hands a function of a count.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Fact<'a> {
+    Does(Variant<'a>),
+    Slots(&'a str),
+    Field(&'a str),
+    Loose(usize),
 }
 
 /// The names in scope and whether each one's value acts.
@@ -161,12 +198,20 @@ fn builtin_acts(name: &str) -> Acts {
     }
 }
 
+/// What a builtin's answer may do, given what it was handed.
+fn handed_on(name: &str, mask: Mask) -> Acts {
+    match mask != 0 && crate::infer::may_hand_on(name) {
+        true => all_of(mask),
+        false => PURE,
+    }
+}
+
 /// A lazy step handed a function that does IO is refused, and is read as though
 /// it had been handed a pure one, so that the refusal is the only one.
 fn refused_apart(name: &str, handed: usize, mask: Mask) -> Mask {
-    match LAZY.contains(&name) {
-        true => mask & !at_place(handed.saturating_sub(1), RUNS),
-        false => mask,
+    match lazy(name) {
+        Some(_) => mask & !at_place(handed.saturating_sub(1), RUNS),
+        None => mask,
     }
 }
 
@@ -300,6 +345,28 @@ fn mentions(program: &Program) -> Mentions<'_> {
 }
 
 impl<'a> Tables<'a> {
+    /// Notes that the variant being read stands on this.
+    fn stands_on(&mut self, fact: Fact<'a>) {
+        let Some(k) = self.reading else { return };
+        let on = self.stood_on.entry(fact).or_default();
+        if on.last() != Some(&k) {
+            on.push(k);
+        }
+    }
+
+    /// Has each variant that stood on this read again.
+    fn learned(&mut self, fact: Fact<'a>) {
+        for k in self.stood_on.remove(&fact).unwrap_or_default() {
+            self.read_again(k);
+        }
+    }
+
+    fn read_again(&mut self, k: u32) {
+        if !std::mem::replace(&mut self.stale[k as usize], true) {
+            self.again.push(k);
+        }
+    }
+
     /// Marks what mentions `decl`'s name, and what mentions those, as worth
     /// reading.
     fn wake(&mut self, seen: &Mentions<'a>, mut queue: Vec<u32>) {
@@ -308,7 +375,13 @@ impl<'a> Tables<'a> {
                 continue;
             }
             self.changed = true;
-            let name = self.program.fns[at as usize].name.as_str();
+            let decl = &self.program.fns[at as usize];
+            let name = decl.name.as_str();
+            let v = Variant { name, arity: decl.params.len(), mask: 0 };
+            self.learned(Fact::Does(v));
+            if let Some(&k) = self.places.get(&v) {
+                self.read_again(k);
+            }
             queue.extend(seen.names.get(name).into_iter().flatten());
         }
     }
@@ -328,15 +401,20 @@ impl<'a> Tables<'a> {
         if let Some(here) = self.here.filter(|h| h.name == name && h.arity == arity) {
             let own = self.settled_on(name, arity, here.mask);
             if mask & !own != 0 {
-                self.wider.insert(Variant { mask: own, ..here }, own | mask);
+                let narrow = Variant { mask: own, ..here };
+                self.wider.insert(narrow, own | mask);
+                self.learned(Fact::Does(narrow));
                 self.changed = true;
             }
             mask |= own;
         }
         let v = Variant { name, arity, mask: self.settled_on(name, arity, mask) };
         let mask = v.mask;
+        self.stands_on(Fact::Does(v));
         if let Some(d) = self.does.get(&v) {
-            return *d;
+            let d = *d;
+            self.calls_copy(v);
+            return d;
         }
         if mask == 0 {
             // a group nothing woke is pure, and needs no entry
@@ -346,9 +424,23 @@ impl<'a> Tables<'a> {
             }
         }
         self.does.insert(v, Does::default());
+        let k = self.met.len() as u32;
         self.met.push(v);
+        self.places.insert(v, k);
+        self.stale.push(false);
+        self.acted.push(false);
+        self.calls.push(Vec::new());
+        self.read_again(k);
+        self.calls_copy(v);
         self.changed = true;
         Does::default()
+    }
+
+    fn calls_copy(&mut self, v: Variant<'a>) {
+        if let Some(k) = self.reading.filter(|_| v.mask != 0) {
+            let to = self.places[&v];
+            self.calls[k as usize].push(to);
+        }
     }
 
     fn holds(&mut self, ty: &'a str, at: usize, acts: Acts) {
@@ -356,18 +448,21 @@ impl<'a> Tables<'a> {
             if let Some(&i) = self.types.get(ty) {
                 if let Some((field, ..)) = self.program.types[i].fields.get(at) {
                     widen(&mut self.fields, field.as_str(), acts);
+                    self.learned(Fact::Field(field.as_str()));
                 }
             }
+            self.learned(Fact::Slots(ty));
             self.changed = true;
         }
     }
 
-    fn field(&self, name: &str) -> Acts {
+    fn field(&mut self, name: &'a str) -> Acts {
+        self.stands_on(Fact::Field(name));
         self.fields.get(name).copied().unwrap_or(PURE)
     }
 
     /// The names a pattern binds, `acts` being the value it takes apart.
-    fn bind(&self, p: &'a Pattern, acts: Acts, env: &mut Env<'a>) {
+    fn bind(&mut self, p: &'a Pattern, acts: Acts, env: &mut Env<'a>) {
         match p {
             Pattern::Var(n, _) => env.push((n.as_str(), acts)),
             Pattern::Annotated { name, .. } => env.push((name.as_str(), acts)),
@@ -376,6 +471,9 @@ impl<'a> Tables<'a> {
                     env.push((w.0.as_str(), acts));
                 }
                 let known = self.types.contains_key(ty.as_str());
+                if known {
+                    self.stands_on(Fact::Slots(ty.as_str()));
+                }
                 for (k, f) in fields.iter().enumerate() {
                     let held = match known {
                         true => self.slots.get(&(ty.as_str(), k)).copied().unwrap_or(PURE),
@@ -394,15 +492,20 @@ impl<'a> Tables<'a> {
         }
     }
 
-    /// Reads one variant again and says whether what it does has grown.
-    fn read(&mut self, v: Variant<'a>) {
+    /// Reads one variant again, and those that stood on what it did when it
+    /// does more.
+    fn read(&mut self, k: u32) {
+        let v = self.met[k as usize];
         if self.wider.contains_key(&v) {
             return;
         }
+        self.reading = Some(k);
+        self.acted[k as usize] = false;
+        self.calls[k as usize].clear();
         self.here = Some(v).filter(|v| v.mask != 0);
         let mut found = Does::default();
         let mut env: Env<'a> = Vec::new();
-        for at in self.groups[v.name].clone() {
+        for &at in &self.groups[v.name] {
             let decl = &self.program.fns[at as usize];
             if decl.params.len() != v.arity || (v.mask == 0 && !self.active[at as usize]) {
                 continue;
@@ -417,8 +520,10 @@ impl<'a> Tables<'a> {
         }
         if self.does[&v] != found {
             self.does.insert(v, found);
+            self.learned(Fact::Does(v));
             self.changed = true;
         }
+        self.reading = None;
     }
 
     fn body(&mut self, stmts: &'a [Stmt], env: &mut Env<'a>) -> Does {
@@ -443,6 +548,20 @@ impl<'a> Tables<'a> {
 
     /// What evaluating an expression does, and whether its value acts.
     fn look(&mut self, e: &'a Expr, env: &mut Env<'a>) -> Does {
+        let does = self.look_at(e, env);
+        if does.io {
+            self.acts();
+        }
+        does
+    }
+
+    fn acts(&mut self) {
+        if let Some(k) = self.reading {
+            self.acted[k as usize] = true;
+        }
+    }
+
+    fn look_at(&mut self, e: &'a Expr, env: &mut Env<'a>) -> Does {
         match e {
             Expr::Int(..) | Expr::Float(..) | Expr::Bytes(..) => Does::default(),
             Expr::Str(parts, _) => {
@@ -455,9 +574,16 @@ impl<'a> Tables<'a> {
                 Does { io, answers: PURE }
             }
             Expr::Ident(name, ..) => self.named(name.as_str(), env),
-            Expr::Partial(name, _) => Does::pure(self.named(name.as_str(), env).answers),
+            Expr::Partial(name, _) => {
+                let named = self.named(name.as_str(), env);
+                if named.io {
+                    self.acts();
+                }
+                Does::pure(named.answers)
+            }
             Expr::Lambda { params, body, .. } => {
                 let floor = env.len();
+                self.stands_on(Fact::Loose(params.len()));
                 for (k, (name, _)) in params.iter().enumerate() {
                     let acts = self.loose.get(&(params.len(), k)).copied();
                     env.push((name.as_str(), acts.unwrap_or(PURE)));
@@ -506,10 +632,10 @@ impl<'a> Tables<'a> {
         if let Some(answers) = local(env, name) {
             return Does::pure(answers);
         }
-        if let Some(group) = self.groups.get(name).cloned() {
+        if let Some(group) = self.groups.get(name) {
             let mut out = Does::default();
-            let mask = self.open_mask(&group, 0);
-            for at in group {
+            let mask = self.open_mask(group, 0);
+            for &at in group {
                 let arity = self.program.fns[at as usize].params.len();
                 let d = self.variant(name, arity, mask);
                 match arity {
@@ -525,17 +651,41 @@ impl<'a> Tables<'a> {
         }
     }
 
-    fn open_mask(&self, group: &[u32], held: usize) -> Mask {
-        let counts = group.iter().map(|&i| self.program.fns[i as usize].params.len());
+    /// What a group's name does as a value that is called with one count.
+    fn called_with(&mut self, name: &'a str, count: usize) -> Option<Acts> {
+        let group = self.groups.get(name)?;
+        let program = self.program;
+        if !group.iter().any(|&i| program.fns[i as usize].params.len() == count) {
+            return None;
+        }
+        let mask = self.open_mask(group, 0);
+        Some(self.variant(name, count, mask).as_function())
+    }
+
+    fn open_mask(&mut self, group: &[u32], held: usize) -> Mask {
+        let program = self.program;
+        let counts = group.iter().map(|&i| program.fns[i as usize].params.len());
+        for arity in counts.clone().filter(|&arity| arity >= held) {
+            self.stands_on(Fact::Loose(arity - held));
+        }
         open_mask(&self.loose, counts, held)
     }
 
     fn call(&mut self, head: &'a Expr, args: &'a [Expr], env: &mut Env<'a>) -> Does {
         let mut io = false;
         let mut mask: Mask = 0;
+        let step = match head {
+            Expr::Ident(name, ..) if local(env, name.as_str()).is_none() => lazy(name.as_str()),
+            _ => None,
+        };
         for (k, a) in args.iter().enumerate() {
-            let d = self.look(a, env);
+            let mut d = self.look(a, env);
             io |= d.io;
+            if let (Some(count), Expr::Ident(name, ..)) = (step, a) {
+                if k + 1 == args.len() && local(env, name.as_str()).is_none() {
+                    d.answers = self.called_with(name.as_str(), count).unwrap_or(d.answers);
+                }
+            }
             mask |= at_place(k, d.answers);
         }
         let (name, partial) = match head {
@@ -546,6 +696,7 @@ impl<'a> Tables<'a> {
                 for k in 0..args.len().min(MASKED) {
                     let acts = in_mask(mask, k);
                     if acts != PURE && widen(&mut self.loose, (args.len(), k), acts) {
+                        self.learned(Fact::Loose(args.len()));
                         self.changed = true;
                     }
                 }
@@ -553,20 +704,24 @@ impl<'a> Tables<'a> {
                 return Does { io: io | held.io | of.io, answers: of.answers };
             }
         };
+        // a lazy step handed IO is refused where it is written
+        if mask != refused_apart(name, args.len(), mask) {
+            self.acts();
+        }
         let mask = refused_apart(name, args.len(), mask);
         // a field read, which another module's compile wrote as a call
         if let Some(field) = crate::ast::getter_field(name) {
             return Does { io, answers: self.field(field) };
         }
-        if let Some(group) = self.groups.get(name).cloned() {
+        if let Some(group) = self.groups.get(name) {
             let mut out = Does { io, answers: PURE };
             let mut seen = 0u64;
             let given = mask;
             let mask = match partial {
-                true => mask | self.open_mask(&group, args.len()),
+                true => mask | self.open_mask(group, args.len()),
                 false => mask,
             };
-            for at in group {
+            for &at in group {
                 let arity = self.program.fns[at as usize].params.len();
                 // a partial is held for whichever count its call reaches
                 let fits = match partial {
@@ -601,7 +756,7 @@ impl<'a> Tables<'a> {
         match (name, args) {
             ("if" | "builtin_if", [_, _, _]) => Does { io, answers: all_of(mask >> 2) },
             _ if partial => Does { io, answers: builtin_acts(name) | held_by_a_partial(mask) },
-            _ => Does { io: io | effect(name), answers: all_of(mask) },
+            _ => Does { io: io | effect(name), answers: handed_on(name, mask) },
         }
     }
 }
@@ -678,12 +833,23 @@ struct Job {
 /// Writes the binds a program's IO needs, and answers what it had to refuse.
 pub fn put_in_order(program: &mut Program) -> Vec<Diagnostic> {
     let (learned, jobs, bare) = {
+        let mut groups: Map<&str, Vec<u32>> = Map::default();
+        for (i, f) in program.fns.iter().enumerate() {
+            groups.entry(f.name.as_str()).or_default().push(i as u32);
+        }
         let mut t = Tables {
             program,
-            groups: Map::default(),
+            groups: &groups,
             active: vec![false; program.fns.len()],
             does: Map::default(),
             met: Vec::new(),
+            places: Map::default(),
+            stale: Vec::new(),
+            again: Vec::new(),
+            stood_on: Map::default(),
+            reading: None,
+            acted: Vec::new(),
+            calls: Vec::new(),
             slots: Map::default(),
             fields: Map::default(),
             loose: Map::default(),
@@ -692,9 +858,6 @@ pub fn put_in_order(program: &mut Program) -> Vec<Diagnostic> {
             wider: Map::default(),
             here: None,
         };
-        for (i, f) in program.fns.iter().enumerate() {
-            t.groups.entry(f.name.as_str()).or_default().push(i as u32);
-        }
         for (i, ty) in program.types.iter().enumerate() {
             if ty.members.is_empty() {
                 t.types.insert(ty.name.as_str(), i);
@@ -717,6 +880,7 @@ pub fn put_in_order(program: &mut Program) -> Vec<Diagnostic> {
     // its last is a line nobody reads.
     let mut written = vec![false; program.fns.len()];
     let mut copies: Vec<FnDecl> = Vec::new();
+    let mut from: Vec<usize> = Vec::new();
     // the copies first, from bodies nobody has rewritten yet
     for job in jobs.iter().filter(|j| j.mask != 0) {
         let mut decl = program.fns[job.at].clone();
@@ -724,6 +888,7 @@ pub fn put_in_order(program: &mut Program) -> Vec<Diagnostic> {
         decl.name = job.name.as_str().to_string();
         w.decl(&mut decl, job);
         copies.push(decl);
+        from.push(job.at);
     }
     w.here = None;
     for job in jobs.iter().filter(|j| j.mask == 0) {
@@ -736,6 +901,7 @@ pub fn put_in_order(program: &mut Program) -> Vec<Diagnostic> {
             w.unread(decl);
         }
     }
+    alike::fold(&mut program.fns, &mut copies, &from, &written);
     program.fns.extend(copies);
     // a copy is told what its declaration was, and is written before it
     let place = |d: &Diagnostic| (d.file.clone(), d.span.line, d.span.col);
@@ -777,7 +943,8 @@ fn told_unread(stmts: &[Stmt]) -> fn(Span) -> Diagnostic {
     }
 }
 
-/// Reads every variant until none of them learns anything.
+/// Reads each variant, and again when something its reading stood on has
+/// changed, until none of them learns anything.
 fn settle<'a>(t: &mut Tables<'a>, seen: &Mentions<'a>) {
     let mut asked = vec![false; t.program.fns.len()];
     loop {
@@ -788,10 +955,11 @@ fn settle<'a>(t: &mut Tables<'a>, seen: &Mentions<'a>) {
                 t.variant(f.name.as_str(), f.params.len(), 0);
             }
         }
-        let mut k = 0;
-        while k < t.met.len() {
-            t.read(t.met[k]);
-            k += 1;
+        while !t.again.is_empty() {
+            for k in std::mem::take(&mut t.again) {
+                t.stale[k as usize] = false;
+                t.read(k);
+            }
         }
         let mut holding = open_to_work(t, seen);
         for n in t.fields.keys().copied().chain(t.slots.keys().map(|(ty, _)| *ty)) {
@@ -825,9 +993,37 @@ fn open_to_work<'a>(t: &Tables<'a>, seen: &Mentions<'a>) -> Vec<u32> {
     out
 }
 
+/// Whether each variant met would be written apart from its declaration: it
+/// came on some IO, it calls a copy that did, or it is another count of one,
+/// since a group's counts stay one name.
+fn written_apart(t: &Tables<'_>) -> Vec<bool> {
+    let mut callers: Vec<Vec<u32>> = vec![Vec::new(); t.met.len()];
+    for (k, calls) in t.calls.iter().enumerate() {
+        calls.iter().for_each(|&to| callers[to as usize].push(k as u32));
+    }
+    let mut counts: Map<(&str, Mask), u32> = Map::default();
+    for (k, v) in t.met.iter().enumerate().filter(|(_, v)| v.mask != 0) {
+        let k = k as u32;
+        if let Some(other) = counts.insert((v.name, v.mask), k) {
+            callers[k as usize].push(other);
+            callers[other as usize].push(k);
+        }
+    }
+    let mut out = t.acted.clone();
+    let mut queue: Vec<u32> = (0..out.len() as u32).filter(|&k| out[k as usize]).collect();
+    while let Some(k) = queue.pop() {
+        for &by in &callers[k as usize] {
+            if !std::mem::replace(&mut out[by as usize], true) {
+                queue.push(by);
+            }
+        }
+    }
+    out
+}
+
 fn learn(t: &Tables<'_>) -> (Learned, Vec<Job>) {
     let mut groups: Map<String, (Vec<usize>, Vec<Copy>)> = Map::default();
-    for (name, at) in &t.groups {
+    for (name, at) in t.groups {
         let mut counts: Vec<usize> =
             at.iter().map(|&i| t.program.fns[i as usize].params.len()).collect();
         counts.sort_unstable();
@@ -838,9 +1034,11 @@ fn learn(t: &Tables<'_>) -> (Learned, Vec<Job>) {
     let widened = |v: &Variant<'_>| t.wider.contains_key(v);
     // a copy is numbered by what it is for, so a group's counts stay one name
     let mut numbers: Map<(&str, Mask), u32> = Map::default();
-    for v in t.met.iter().filter(|v| !widened(v)) {
+    let apart = written_apart(t);
+    for (v, apart) in t.met.iter().zip(apart).filter(|(v, _)| !widened(v)) {
         let name = match v.mask {
             0 => Name::new(v.name),
+            _ if !apart => Name::new(v.name),
             // the compiler's numbering of a second copy, which a reader is
             // never shown
             mask => {
@@ -852,7 +1050,9 @@ fn learn(t: &Tables<'_>) -> (Learned, Vec<Job>) {
         let does = t.does[v];
         for &at in &t.groups[v.name] {
             let at = at as usize;
-            if t.program.fns[at].params.len() == v.arity && (v.mask != 0 || t.active[at]) {
+            if t.program.fns[at].params.len() == v.arity
+                && (v.mask != 0 && apart || v.mask == 0 && t.active[at])
+            {
                 jobs.push(Job { at, mask: v.mask, name: name.clone() });
             }
         }
@@ -1007,6 +1207,7 @@ impl Writer<'_> {
             self.bind(p, in_mask(job.mask, k), &mut env);
         }
         let before = self.diags.len();
+        self.next = 0;
         let stmts = std::mem::take(&mut decl.body);
         let (body, does) = self.body(stmts, &mut env, decl.span);
         decl.body = body;
@@ -1302,6 +1503,17 @@ impl Writer<'_> {
         }
     }
 
+    /// What a group's name does as a value that is called with one count.
+    fn called_with(&self, name: &str, count: usize, env: &Names) -> Option<Acts> {
+        if Self::local(env, name).is_some() {
+            return None;
+        }
+        let (counts, _) = self.learned.groups.get(name)?;
+        let mask = self.open_mask(counts, 0);
+        let does = self.copy(name, count, mask).map(|(_, does)| does);
+        counts.contains(&count).then(|| does.unwrap_or_default().as_function())
+    }
+
     fn open_mask(&self, counts: &[usize], held: usize) -> Mask {
         open_mask(&self.learned.loose, counts.iter().copied(), held)
     }
@@ -1373,11 +1585,20 @@ impl Writer<'_> {
         // the last argument, where calling it does IO: the function each of
         // the lazy steps takes
         let mut handed = None;
+        let step = known.as_ref().and_then(|(name, _)| lazy(name.as_str()));
+        let last = args.len();
         for (k, a) in args.into_iter().enumerate() {
             let at = a.span();
+            let named = match (step, &a) {
+                (Some(count), Expr::Ident(n, ..)) if k + 1 == last => {
+                    self.called_with(n.as_str(), count, env)
+                }
+                _ => None,
+            };
             let (a, acts) = self.value(a, env, steps);
+            let acts = named.unwrap_or(acts);
             mask |= at_place(k, acts);
-            handed = Some(at).filter(|_| acts & RUNS != 0);
+            handed = (acts & RUNS != 0).then_some(at);
             out.push(a);
         }
         let with =
@@ -1393,7 +1614,7 @@ impl Writer<'_> {
             return (with(head, out), Does::pure(answers));
         }
         if let Some((counts, _)) = self.learned.groups.get(name.as_str()) {
-            if let Some(at) = handed.filter(|_| LAZY.contains(&name.as_str())) {
+            if let Some(at) = handed.filter(|_| lazy(name.as_str()).is_some()) {
                 let name = name.as_str();
                 self.diags.push(Diagnostic::new(
                     "io",
@@ -1456,7 +1677,7 @@ impl Writer<'_> {
         }
         let does = match partial {
             true => Does::pure(builtin_acts(name.as_str()) | held_by_a_partial(mask)),
-            false => Does { io: effect(name.as_str()), answers: all_of(mask) },
+            false => Does { io: effect(name.as_str()), answers: handed_on(name.as_str(), mask) },
         };
         (with(head, out), does)
     }

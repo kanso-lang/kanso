@@ -1219,9 +1219,8 @@ fn lex_line(content: &str, line: usize, col_offset: usize) -> Result<LexedLine, 
             ));
         }
         if c == '.' {
-            match s.peek(1) {
-                Some(retired @ ('>' | '!' | '?')) => return Err(retired_chain(retired, span)),
-                _ => {}
+            if let Some(retired @ ('>' | '!' | '?')) = s.peek(1) {
+                return Err(retired_chain(retired, span));
             }
         }
         if c == ':' && s.peek(1) == Some('<') {

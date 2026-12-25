@@ -1,0 +1,22 @@
+import "std/json"
+
+# Two functions share the name `read`, told apart by how many values they
+# take. `size` calls the one that answers a number, so the other's refusal
+# does not leave here.
+pub fn size s
+  read s
+
+fn read s
+  length s
+
+fn read s _
+  json/decode s
+
+fn refused? _:json/parse_failure
+  true
+
+fn refused? _
+  false
+
+pub fn json? s
+  not refused? (read s 2)

@@ -873,6 +873,7 @@ fn shape(e: &kanso::ast::Expr) -> &'static str {
         Index { .. } => "Index",
         Lambda { .. } => "Lambda",
         BinOp { .. } => "BinOp",
+        // written by the pass that puts IO in order, never by the parser
         Join { .. } => "Join",
         Block(..) => "Block",
         Upcast { .. } => "Upcast",
@@ -1025,7 +1026,6 @@ fn every_construct_is_carried_by_a_program_the_page_runs() {
         "Index",
         "Lambda",
         "BinOp",
-        "Join",
         "Block",
         "Upcast",
         "Guard",

@@ -1,0 +1,15 @@
+# A function handed one that does IO is compiled apart for it, and a call of
+# it with a count no arm takes names the function as it is written.
+fn told say a b
+  say "{a}"
+  say "{b}"
+
+fn told say a b c
+  say "{a}"
+  say "{b}{c}"
+
+fn handed f
+  f print 1 2
+  f print
+
+pub play = handed told
