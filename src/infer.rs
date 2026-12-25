@@ -599,12 +599,13 @@ fn note_left_out(ctx: &mut Ctx<'_>, op: &str, at: crate::diag::Span, row: usize,
         let arrival = Arrival::new(decl, op, at, pos, Outcome::Unlisted);
         let left = told_apart(set) & ctx.unlisted[row + pos];
         // a set only grows, so the last visit says what the pair is
-        match left != 0 && a_record(beside) && set & TOP != TOP {
-            true => {
-                ctx.untaken.insert(arrival, left | if set & !(left | THUNK) == 0 { 0 } else { RUN })
-            }
-            false => ctx.untaken.remove(&arrival),
-        };
+        if left != 0 && a_record(beside) && set & TOP != TOP {
+            let sole = set & !(left | THUNK) == 0;
+            ctx.arrivals.insert(arrival);
+            ctx.untaken.insert(arrival, if sole { left } else { left | RUN });
+        } else {
+            ctx.arrivals.remove(&arrival);
+        }
     }
 }
 

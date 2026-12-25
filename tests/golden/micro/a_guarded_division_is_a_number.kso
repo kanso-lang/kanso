@@ -1,0 +1,34 @@
+# A division answers a number or `divide_by_zero`. Shown a divisor that is
+# never zero it answers a number, and neither `told` nor `*` is asked for an
+# arm for a string. Handled, the zero divisor is no string either.
+type money
+  cents
+
+fn * (money c) n:int
+  money (c * n)
+
+fn told "x"
+  "ex"
+
+fn told n:int
+  "int {n}"
+
+fn seen "x"
+  "ex"
+
+fn seen n:int
+  "int {n}"
+
+fn seen _:divide_by_zero
+  "zero"
+
+fn handed q
+  seen q
+
+fn split n:int m:int
+  return "none" if m == 0
+  "{told (n / m)} {money 3 * (n / m)}"
+
+pub play = effect ""
+  .> (_ -> print "{split 6 3}, {split 1 0}, {told "x"}")
+  .> (_ -> print "{seen (7 % 0)}, {handed (length "abc" / 0)}")

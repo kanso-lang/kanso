@@ -488,14 +488,14 @@ fn list_names(decl: &crate::ast::FnDecl) -> Vec<&str> {
 
 /// An arithmetic operator handed a value it is never defined for. `+`, `-`,
 /// `*`, `/` and `%` take numbers, and an operator arm routes only a record, so
-/// a string, a list or a map stops the run on every engine (ruled on #1975,
+/// a string, a list or a map beside no record stops the run on every engine (ruled on #1975,
 /// "a run-time failure names the line it happened on"). The operand is known
 /// to be one when it is a literal with nothing interpolated, or a call of such
 /// literals into a group whose every arm answers one. A call over a name is
 /// left to the run, which names the line.
 fn wrong_kind_at_an_operator(
     e: &Expr,
-    returns: &HashMap<(&str, usize), crate::infer::Set>,
+    tables: &AfterInfer,
     shadow: &dyn Fn(&str) -> bool,
     diags: &mut Vec<Diagnostic>,
 ) {
@@ -514,7 +514,12 @@ fn wrong_kind_at_an_operator(
     if !matches!(*op, "+" | "-" | "*" | "/" | "%") {
         return;
     }
-    for side in [lhs.as_ref(), rhs.as_ref()] {
+    // a program's own arm may take one beside its record
+    let armed = tables.groups.contains_key(&(*op, 2));
+    for (side, beside) in [(lhs.as_ref(), rhs.as_ref()), (rhs.as_ref(), lhs.as_ref())] {
+        if armed && !plain(beside) {
+            continue;
+        }
         let kind = match side {
             Expr::Str(..) if plain(side) => "a string",
             Expr::List(..) if plain(side) => "a list",
@@ -522,7 +527,7 @@ fn wrong_kind_at_an_operator(
             Expr::App { head, args, piped: false, .. } if args.iter().all(plain) => {
                 match head.as_ref() {
                     Expr::Ident(maker, _, _) if !shadow(maker.as_str()) => {
-                        match returns.get(&(maker.as_str(), args.len())) {
+                        match tables.returns.get(&(maker.as_str(), args.len())) {
                             Some(&STR) => "a string",
                             Some(&LIST) => "a list",
                             Some(&MAP) => "a map",
@@ -760,7 +765,10 @@ fn left_out_at(
 ) {
     use crate::infer::{ANY_INT, FLOAT, RUN, STR};
     let arrival = crate::infer::Arrival::new(decl, op, at, pos, crate::infer::Outcome::Unlisted);
-    let Some(&left) = tables.outcomes.untaken.get(&arrival) else { return };
+    if !tables.arrivals.contains(&arrival) {
+        return;
+    }
+    let left = tables.outcomes.untaken.get(&arrival).copied().unwrap_or(0);
     let kinds = [(ANY_INT, "an int"), (FLOAT, "a float"), (STR, "a string")];
     let kind = kinds.iter().find(|(set, _)| left & set != 0).map_or("a bool", |(_, said)| said);
     let fns = tables.outcomes.program.fns.iter();
@@ -1535,7 +1543,7 @@ fn check_after_infer<'p>(
                 string_where_a_list_goes(cur, aliases, returns, &shadow, none_diags);
                 list_where_a_map_goes(cur, aliases, returns, &shadow, decl, none_diags);
                 answered_argument_at(cur, &tables, &arms_of, &shadow, none_diags);
-                wrong_kind_at_an_operator(cur, returns, &shadow, none_diags);
+                wrong_kind_at_an_operator(cur, &tables, &shadow, none_diags);
                 if missing[i] {
                     outcome_at(cur, &tables, i as u32, &decl.file, marks.2, none_diags);
                 }
