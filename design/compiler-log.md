@@ -1657,7 +1657,7 @@ It is not kept now and so is not copied, and nearly every program of the
 allocation vein evacuates a little less. Eight of the vein's programs were
 rewritten: a line that used to hold a pipe is now several lines, or a function
 handed to `fiber/together`, which allocates a fiber and a list for the answers.
-The run program makes 59,000 fewer allocations than it did before the analysis
+The run program makes 55,000 fewer allocations than it did before the analysis
 read through a line, because as many pushes now grow a list where it stands.
 Its bytes rose with that, since a list that grows doubles what it holds, and
 fell below main's when a short list's first buffer shrank. A list older
@@ -1840,35 +1840,50 @@ no in-line copy at all. `stepped` in the same golden counts it: 42 functions,
 and 2,068 with the memory of what was written taken out. The same steps piped
 on main, up to eleven deep, come out linear.
 
+The stress sweep then found a wrong answer that main gives too (#2646). A
+stage copies what a loop carries into a pair of buffers, and the pop brings the
+answer back out. The pop stopped at any arena node whose own slots survive, so
+it found a carried value under `[acc]` and passed over one under `[[acc]]`,
+and the next loop at that depth wrote over it. Three such loops in a row
+printed `[[[[2 3 4]]] [[[2 3 4]]] [[[1 2 3]]]]` for three lists of `[1 2 3]`.
+Since 2026-10-10 a pop after a skipped lap walks the whole value for this same
+reason. A pop now also walks through every node above its mark, which are the only ones
+made since the stage, and asks nothing when none was. Three `survive_slots`
+rows fell with it and no allocation counter moved. The micro golden is
+`a_result_built_on_the_last_lap`. A chain of i/o lines ends the same way, and
+the sweep had never reached one because a stress build kept the ordinary
+quarter megabyte before a chain stops staging. It is a kilobyte there now.
+
 What it costs and what it saves, as CI counts it. The front end does less than
 before, for all that it has one more pass: `compile_instructions` fell to
-26,443,915 from 26,757,547, `entry_instructions` to 141,992,790 from
-142,622,965, `library_instructions` to 73,589,132 from 75,614,339,
+26,443,971 from 26,757,327, `entry_instructions` to 141,993,236 from
+142,622,713, `library_instructions` to 73,589,640 from 75,613,743,
 `compile_allocs` to 13,680 from 14,349 and `compile_peak_bytes` to 636,205
 from 644,305. The corpora and the library were
 rewritten in the same change, so none of that is the pass alone.
 
-Programs run faster where a loop does i/o: `work_runbench` fell to
-1,013,578,419 from 1,032,251,491, and its allocations by 251,578;
-`work_deepbench` to 173,512,663 from 188,492,664. The browser's
-`browser_run_instructions` fell to 90,144,834 from 95,940,295.
+`work_runbench` fell to 1,019,380,427 from 1,032,317,407, and its allocations
+by 247,739. `work_widebench` fell to 26,964,299 from 27,952,120, the browser's
+`browser_run_instructions` to 90,157,528 from 95,940,671, and `text`, the
+fourteen binaries added up, to 5,656,612 from 5,663,966.
 
-These rose. `work_pendbench` landed on 151,480,898, up 7,198,098, because clang
-no longer copies `render/to_string` into the lambda that calls it 800,000
+These rose. `work_deepbench` landed on 199,240,618 from 188,492,664. It builds
+lists of eight a line at a time, and each now grows in one buffer from malloc
+where it was copied at every push; the copies were cheap at eight and are not
+at a thousand. `work_pendbench` landed on 151,662,080 from 144,282,800, because
+clang no longer copies `render/to_string` into the lambda that calls it 800,000
 times. The function reads the same as on main and only the caller around it
 changed, so that is the inliner's choice. `interp_instructions` landed on
-717,423,191 and `interp_allocs` on 1,099,704, and the browser on
-`browser_compile_instructions` 430,834,306, `browser_compile_peak_bytes`
-896,850 and `browser_run_peak_bytes` 1,638,400, one wasm page more. The arm
+719,560,699 and `interp_allocs` on 1,099,745, and the browser on
+`browser_compile_instructions` 433,740,064, `browser_compile_peak_bytes`
+897,016 and `browser_run_peak_bytes` 1,638,400, one wasm page more. The arm
 that works out a function still waiting to be read adds seven lines to each
 module that calls one: `module_lines` 4,350, `module_calls` 497 and
-`module_branches` 200, and with them `emit_instructions` 5,571,033,
-`codegen_instructions_dev` 81,328,460 and `codegen_instructions_release`
-282,209,928. The decoder's own `emitted_lines` is 13,313, two more. `text`,
-the fourteen binaries added up, is 5,661,703, and five rows moved by fewer than
-170 instructions: `work_digestbench` 2,596,621, `work_encodebench`
-2,372,134,159, `work_jsonbench` 547,290,976, `work_oneshot` 8,732,093 and
-`work_readbench` 4,434,135.
+`module_branches` 200, and with them `emit_instructions` 5,599,678,
+`codegen_instructions_dev` 81,343,650 and `codegen_instructions_release`
+282,191,601. The decoder's own `emitted_lines` is 13,313, two more, and
+`emitted_other_defines` 2,502. `work_encodebench` is 2,372,147,244 and
+`work_escapebench` 40,172,923, both by less than 14,000.
 
 ## 2026-12-25 — gavel: no platforms
 

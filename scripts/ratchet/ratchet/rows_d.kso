@@ -2546,7 +2546,15 @@ floor_steps = row
   (breaking "a_floor_measured_at_every_step")
   release
 
-floor_rows = [floored_carry map_measured floor_steps]
+deep_result = row
+  "a loop's result left two lists deep in the carry"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_result_two_deep_left_in_the_carry")
+  release
+
+floor_rows = [floored_carry map_measured floor_steps deep_result]
 
 swept_rows = list/concat [lined_beat short_storage] floor_rows
 
