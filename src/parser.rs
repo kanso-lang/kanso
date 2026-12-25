@@ -936,6 +936,32 @@ fn parse_body(body: &[Line]) -> Result<Vec<Stmt>, Diagnostic> {
     Ok(rest)
 }
 
+/// The `if` inside the parentheses a `return` line asks of one, which have done
+/// their work once the line is split.
+fn inner_if(tokens: &[(Tok, Span, u32)]) -> &[(Tok, Span, u32)] {
+    match tokens {
+        [(Tok::LParen, ..), inner @ .., (Tok::RParen, ..)]
+            if matches!(inner, [(Tok::Ident(n), ..), ..] if n == "if") && !leaves(inner) =>
+        {
+            inner
+        }
+        _ => tokens,
+    }
+}
+
+/// Whether these tokens close a group they did not open.
+fn leaves(tokens: &[(Tok, Span, u32)]) -> bool {
+    let mut depth = 0i32;
+    tokens.iter().any(|(tok, ..)| {
+        match tok {
+            Tok::LParen | Tok::LGroup => depth += 1,
+            Tok::RParen | Tok::RGroup => depth -= 1,
+            _ => {}
+        }
+        depth < 0
+    })
+}
+
 /// `return X if C`: X and C split at the line's single top-level `if`.
 fn parse_return(line: &Line) -> Result<(Expr, Expr, Span), Diagnostic> {
     let span = line.tokens[0].1;
@@ -958,10 +984,10 @@ fn parse_return(line: &Line) -> Result<(Expr, Expr, Span), Diagnostic> {
         };
         return Err(Diagnostic::new("formatting", message.to_string(), span));
     };
-    let mut early_p = P::new(&line.tokens[1..*at], line.number);
+    let mut early_p = P::new(inner_if(&line.tokens[1..*at]), line.number);
     let early = early_p.parse_expr()?;
     early_p.expect_done()?;
-    let mut cond_p = P::new(&line.tokens[*at + 1..], line.number);
+    let mut cond_p = P::new(inner_if(&line.tokens[*at + 1..]), line.number);
     let cond = cond_p.parse_expr()?;
     cond_p.expect_done()?;
     Ok((cond, early, span))
