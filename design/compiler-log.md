@@ -1605,6 +1605,15 @@ strings, and both learned the byte first: `'"'` in `string_end` hid the next
 line from the first of them. The editor grammar and the playground's
 highlighter paint it.
 
+CI counts the shipped library at its new spelling. `compile_instructions`
+fell to 26,757,547 (-100,785), `library_instructions` to 75,614,339
+(-248,056), `entry_instructions` to 142,622,965 (-485,329) and
+`browser_compile_instructions` to 426,941,693 (-562,284).
+`interp_instructions` rose to 715,470,334 (+228,276). The interpreter runs the
+same int patterns it ran before, and this branch isolates no cause for the
+rise. Three memory rows rose by one each: `compile_allocs` to 14,349,
+`compile_peak_bytes` to 644,305 and `interp_allocs` to 1,067,432.
+
 ## 2026-12-25 — the literal check asks about print and nothing else a builtin takes
 
 #2637 gave a call to a builtin its own check on what the arguments are, and the
