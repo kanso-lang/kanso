@@ -27,6 +27,18 @@ function span(cls, text) {
   return cls ? `<span class="${cls}">${esc(text)}</span>` : esc(text);
 }
 
+const BYTE = /^'(?:\\.|[^\\])'/;
+
+function interpolationEnd(line, from) {
+  /* where this interpolation's closing brace sits, past a '}' byte in it */
+  let i = from;
+  while (i < line.length && line[i] !== '}') {
+    const byte = line.slice(i).match(BYTE);
+    i += byte ? byte[0].length : 1;
+  }
+  return i < line.length ? i : -1;
+}
+
 function highlightString(line, start) {
   /* returns [html, endIndex] for a string literal starting at `start` */
   let html = '';
@@ -45,7 +57,7 @@ function highlightString(line, start) {
       break;
     }
     if (ch === '{') {
-      const close = line.indexOf('}', i);
+      const close = interpolationEnd(line, i);
       if (close === -1) {
         run += ch;
         i += 1;
@@ -77,6 +89,13 @@ function highlightLine(line) {
     if (hash) {
       html += span('c', hash[0]);
       break;
+    }
+    /* a byte in single quotes is an int, so '"' opens no string */
+    const byte = rest.match(BYTE);
+    if (byte) {
+      html += span('i', byte[0]);
+      i += byte[0].length;
+      continue;
     }
     if (line[i] === '"') {
       const [strHtml, end] = highlightString(line, i);

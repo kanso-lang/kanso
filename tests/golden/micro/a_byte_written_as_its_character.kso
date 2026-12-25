@@ -1,0 +1,49 @@
+# A byte in single quotes is the int it stands for (ruled 2026-12-25). It is a
+# token, so it works wherever an int does: a value, a pattern, a map key, an
+# operand. `'"'` opens no string, `'#'` no comment and `'['` no list, on a line
+# of its own and inside an interpolation.
+fn named ','
+  "comma"
+
+fn named '"'
+  "quote"
+
+fn named '#'
+  "hash"
+
+fn named '\''
+  "apostrophe"
+
+fn named '\\'
+  "backslash"
+
+fn named '\n'
+  "newline"
+
+fn named b:int
+  "byte {b}"
+
+fn opener? '['
+  true
+
+fn opener? '{'
+  true
+
+fn opener? _
+  false
+
+pub play =
+  heard = [(named ',') (named '"') (named '#') (named '\'') (named '\\')]
+  hash = '#' # a comment after a byte
+  spanning = [
+    '['
+    (named '[')
+    '"' # a quote, and a comment after it
+    (named ',')
+    "a longer line of text than the others, so the list spans lines"
+  ]
+  print "{heard} {hash} {length spanning}"
+  print "{named '\n'} {named '\r'} {named '\t'} {named ' '} {named '~'}"
+  print "{named '"'} {named '#'} {named '}'} {named '{'} it's 'fine'"
+  print "{[(opener? '[') (opener? '{') (opener? ']')]}"
+  print "{'a' + 1} {'9' - '0'} {'a' < 'b'} {{ '=':"equals" }['=']}"

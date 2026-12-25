@@ -1,0 +1,4 @@
+error[syntax]: unknown escape `\q`
+  --> a_byte_literal_with_an_unknown_escape.kso:2:18
+   2 | pub play = print '\q'
+                        ^

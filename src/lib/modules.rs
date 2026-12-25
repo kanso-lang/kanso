@@ -248,6 +248,7 @@ fn reach_words(text: &str, into: &mut crate::hash::Set<String>) {
         }
         match b {
             b'"' => i = reach_string(text, i + 1, into),
+            b'\'' => i += crate::lexer::past_apostrophe(bytes, i, false),
             b'#' if !*blocks.get_or_insert_with(|| text.contains("\"\"\"")) => {
                 i = crate::compare::byte_from(bytes, i, b'\n');
             }
@@ -299,6 +300,7 @@ fn reach_string(text: &str, mut i: usize, into: &mut crate::hash::Set<String>) -
                 depth = depth.saturating_sub(1);
                 i += 1;
             }
+            b'\'' if depth > 0 => i += crate::lexer::past_apostrophe(bytes, i, false),
             _ if depth > 0 && (b.is_ascii_alphabetic() || b == b'_') => {
                 i = reach_word(text, i, into);
             }

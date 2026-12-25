@@ -1,0 +1,2 @@
+# A string in single quotes: the lexer names the quotes it wants.
+pub play = print 'hello'

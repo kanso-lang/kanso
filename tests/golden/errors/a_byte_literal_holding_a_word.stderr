@@ -1,0 +1,4 @@
+error[syntax]: single quotes hold one byte; a string is written `"hello"`
+  --> a_byte_literal_holding_a_word.kso:2:18
+   2 | pub play = print 'hello'
+                        ^

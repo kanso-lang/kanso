@@ -194,55 +194,25 @@ fn literal_argument_at(
         }
         return;
     };
-    // THE CHEAP TEST COMES FIRST, and the shadowing lookup is not one.
-    // Every arm below is guarded by `literal_kind(arg)`, so a call
-    // with no literal argument can say nothing at all — and asking
-    // that is a discriminant match on each argument, where what it
-    // skips hashes the callee's name three times over and takes a
-    // qualified name apart.
+    // THE CHEAP TEST COMES FIRST. Every arm below is guarded by
+    // `literal_kind(arg)`, so a call with no literal argument can say nothing
+    // at all, and asking that is a discriminant match on each argument, where
+    // what it skips hashes the callee's name.
     if !args.iter().any(|arg| literal_kind(arg).is_some()) || bound.contains(name.as_str()) {
         return;
     }
     let groups = &tables.groups;
     let types = &tables.types;
-    // a std wrapper is a rename over a builtin, so the builtin's
-    // demand is the one that will actually be met
-    let alias = tables.builtins.get(&(name.as_str(), args.len())).copied();
-    let bare =
-        alias.unwrap_or_else(|| crate::ast::split_qual(name).map(|(_, n)| n).unwrap_or(name));
-    let bare = bare.strip_prefix("builtin_").unwrap_or(bare);
-    // A program that declares its own `run` calls its own `run`,
-    // and the arms below say what those take. Without this, every
-    // function sharing a bare name with a builtin would inherit
-    // the builtin's demands.
-    //
-    // A std wrapper is a declaration too, and it forwards to the
-    // builtin rather than replacing it — so treating it as a
-    // shadow silenced the demand for every builtin somebody had
-    // written a wrapper over. That is how `print 5` came to be
-    // refused at compile time naming its argument while
-    // `text/chars 5` answered a bare runtime string: not a
-    // decision, an accident of which names have wrappers.
-    let forwards = alias.is_some();
-    let declared = groups.has(name, args.len());
-    // A type the program declares shadows a builtin of that name as a
-    // function does: `type run` is built with `run 1 2 3`.
-    let shadowed = !forwards && (declared || types.contains_key(name.as_str()));
-    for (i, arg) in args.iter().enumerate() {
-        let Some(kind) = literal_kind(arg) else { continue };
-        let Some(allowed) = builtin_demand(bare, i).filter(|_| !shadowed && bare == "print") else {
-            continue;
-        };
-        if allowed & lit_set(kind) == 0 {
-            let want = describe_demand(allowed);
-            diags.push(Diagnostic::new(
-                "type",
-                format!("`{bare}` takes {} here, not {}", or_join(want), describe_literal(kind)),
-                arg.span(),
-            ));
-        }
+    // No program can take the name `print`, so the call is the builtin's. What
+    // every other builtin takes, inference asks of the argument's value.
+    if let ("print", [arg]) = (name.as_str(), args.as_slice()) {
+        let kind = literal_kind(arg).filter(|k| *k != LitKind::Str);
+        diags.extend(kind.map(|kind| {
+            let given = describe_literal(kind);
+            Diagnostic::new("type", format!("`print` takes a string here, not {given}"), arg.span())
+        }));
     }
-    if declared {
+    if groups.has(name, args.len()) {
         for (i, arg) in args.iter().enumerate() {
             let Some(kind) = literal_kind(arg) else { continue };
             let admitted = groups

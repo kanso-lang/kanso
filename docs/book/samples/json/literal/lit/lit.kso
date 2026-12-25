@@ -7,8 +7,8 @@ pub type parse_failure
 # The first byte chose the arm, so what is left to check is the tail of one
 # known keyword, compared where it sits. Reading past the end answers `none`,
 # which equals no byte, so a truncated literal needs no length test.
-fn alse? cs p
-  cs[p + 1] == 97 and cs[p + 2] == 108 and cs[p + 3] == 115 and cs[p + 4] == 101
+fn alse? b p
+  b[p + 1] == 'a' and b[p + 2] == 'l' and b[p + 3] == 's' and b[p + 4] == 'e'
 
 pub fn decode_literal s
   cs = text/bytes s
@@ -17,21 +17,21 @@ pub fn decode_literal s
 fn fail p reason
   parse_failure p reason
 
-fn rue? cs p
-  cs[p + 1] == 114 and cs[p + 2] == 117 and cs[p + 3] == 101
+fn rue? b p
+  b[p + 1] == 'r' and b[p + 2] == 'u' and b[p + 3] == 'e'
 
-fn ull? cs p
-  cs[p + 1] == 117 and cs[p + 2] == 108 and cs[p + 3] == 108
+fn ull? b p
+  b[p + 1] == 'u' and b[p + 2] == 'l' and b[p + 3] == 'l'
 
-fn value_for 102 cs p
+fn value_for 'f' cs p
   matched = alse? cs p
   word matched p false
 
-fn value_for 110 cs p
+fn value_for 'n' cs p
   matched = ull? cs p
   word matched p "null"
 
-fn value_for 116 cs p
+fn value_for 't' cs p
   matched = rue? cs p
   word matched p true
 

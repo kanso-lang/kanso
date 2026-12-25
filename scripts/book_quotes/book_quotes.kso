@@ -90,9 +90,14 @@ fn unescaped s
   text/replace (text/replace opened "&gt;" ">") "&amp;" "&"
 
 fn code_only s
-  bare = regexp/replace_all (regexp/to_pattern "#[^\n]*") s ""
+  unspelled = regexp/replace_all a_byte s "0"
+  bare = regexp/replace_all (regexp/to_pattern "#[^\n]*") unspelled ""
   unquoted = unannotated (regexp/replace_all a_string bare "\"\"")
   regexp/replace_all qualified unquoted ""
+
+# A byte in single quotes goes first: a `"` in one opens no string, and a `#`
+# no comment.
+a_byte = regexp/to_pattern "'(?:\\\\.|[^\\\\])'"
 
 a_string = regexp/to_pattern "\"(?:\\\\.|[^\"\\\\])*\""
 

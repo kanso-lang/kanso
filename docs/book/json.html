@@ -84,26 +84,25 @@ not JSON at byte 10: invalid literal</code></pre>
   <pre><code><span class="k">fn</span> <span class="f">parse_value</span> cs p
   value_for cs<span class="o">[</span>p<span class="o">]</span> cs p
 
-<span class="c"># value starts by byte: 34 quote, 91 bracket, 102 f, 110 n, 116 t, 123 brace</span>
-<span class="k">fn</span> <span class="f">value_for</span> <span class="i">34</span> cs p
+<span class="k">fn</span> <span class="f">value_for</span> <span class="i">'"'</span> cs p
   parse_string cs <span class="o">(</span>p <span class="o">+</span> <span class="i">1</span><span class="o">)</span>
 
-<span class="k">fn</span> <span class="f">value_for</span> <span class="i">91</span> cs p
+<span class="k">fn</span> <span class="f">value_for</span> <span class="i">'['</span> cs p
   parse_array cs <span class="o">(</span>p <span class="o">+</span> <span class="i">1</span><span class="o">)</span>
 
-<span class="k">fn</span> <span class="f">value_for</span> <span class="i">102</span> cs p
+<span class="k">fn</span> <span class="f">value_for</span> <span class="i">'f'</span> cs p
   matched <span class="o">=</span> alse? cs p
   word matched p <span class="i">5</span> <span class="k">false</span>
 
-<span class="k">fn</span> <span class="f">value_for</span> <span class="i">110</span> cs p
+<span class="k">fn</span> <span class="f">value_for</span> <span class="i">'n'</span> cs p
   matched <span class="o">=</span> ull? cs p
   word matched p <span class="i">4</span> json_null
 
-<span class="k">fn</span> <span class="f">value_for</span> <span class="i">116</span> cs p
+<span class="k">fn</span> <span class="f">value_for</span> <span class="i">'t'</span> cs p
   matched <span class="o">=</span> rue? cs p
   word matched p <span class="i">4</span> <span class="k">true</span>
 
-<span class="k">fn</span> <span class="f">value_for</span> <span class="i">123</span> cs p
+<span class="k">fn</span> <span class="f">value_for</span> <span class="i">'{'</span> cs p
   parse_object cs <span class="o">(</span>p <span class="o">+</span> <span class="i">1</span><span class="o">)</span>
 
 <span class="k">fn</span> <span class="f">value_for</span> <span class="k">none</span> _ p
@@ -122,14 +121,14 @@ not JSON at byte 10: invalid literal</code></pre>
 <span class="c"># away, and comparing that to a list of codes walked both element by element</span>
 <span class="c"># with a tag check on each. Reading past the end answers none, which matches</span>
 <span class="c"># nothing, so a truncated literal needs no length test of its own.</span>
-<span class="k">fn</span> <span class="f">alse</span>? cs p
-  cs<span class="o">[</span>p <span class="o">+</span> <span class="i">1</span><span class="o">]</span> <span class="o">==</span> <span class="i">97</span> and cs<span class="o">[</span>p <span class="o">+</span> <span class="i">2</span><span class="o">]</span> <span class="o">==</span> <span class="i">108</span> and cs<span class="o">[</span>p <span class="o">+</span> <span class="i">3</span><span class="o">]</span> <span class="o">==</span> <span class="i">115</span> and cs<span class="o">[</span>p <span class="o">+</span> <span class="i">4</span><span class="o">]</span> <span class="o">==</span> <span class="i">101</span>
+<span class="k">fn</span> <span class="f">alse</span>? b p
+  b<span class="o">[</span>p <span class="o">+</span> <span class="i">1</span><span class="o">]</span> <span class="o">==</span> <span class="i">'a'</span> and b<span class="o">[</span>p <span class="o">+</span> <span class="i">2</span><span class="o">]</span> <span class="o">==</span> <span class="i">'l'</span> and b<span class="o">[</span>p <span class="o">+</span> <span class="i">3</span><span class="o">]</span> <span class="o">==</span> <span class="i">'s'</span> and b<span class="o">[</span>p <span class="o">+</span> <span class="i">4</span><span class="o">]</span> <span class="o">==</span> <span class="i">'e'</span>
 
-<span class="k">fn</span> <span class="f">ull</span>? cs p
-  cs<span class="o">[</span>p <span class="o">+</span> <span class="i">1</span><span class="o">]</span> <span class="o">==</span> <span class="i">117</span> and cs<span class="o">[</span>p <span class="o">+</span> <span class="i">2</span><span class="o">]</span> <span class="o">==</span> <span class="i">108</span> and cs<span class="o">[</span>p <span class="o">+</span> <span class="i">3</span><span class="o">]</span> <span class="o">==</span> <span class="i">108</span>
+<span class="k">fn</span> <span class="f">ull</span>? b p
+  b<span class="o">[</span>p <span class="o">+</span> <span class="i">1</span><span class="o">]</span> <span class="o">==</span> <span class="i">'u'</span> and b<span class="o">[</span>p <span class="o">+</span> <span class="i">2</span><span class="o">]</span> <span class="o">==</span> <span class="i">'l'</span> and b<span class="o">[</span>p <span class="o">+</span> <span class="i">3</span><span class="o">]</span> <span class="o">==</span> <span class="i">'l'</span>
 
-<span class="k">fn</span> <span class="f">rue</span>? cs p
-  cs<span class="o">[</span>p <span class="o">+</span> <span class="i">1</span><span class="o">]</span> <span class="o">==</span> <span class="i">114</span> and cs<span class="o">[</span>p <span class="o">+</span> <span class="i">2</span><span class="o">]</span> <span class="o">==</span> <span class="i">117</span> and cs<span class="o">[</span>p <span class="o">+</span> <span class="i">3</span><span class="o">]</span> <span class="o">==</span> <span class="i">101</span>
+<span class="k">fn</span> <span class="f">rue</span>? b p
+  b<span class="o">[</span>p <span class="o">+</span> <span class="i">1</span><span class="o">]</span> <span class="o">==</span> <span class="i">'r'</span> and b<span class="o">[</span>p <span class="o">+</span> <span class="i">2</span><span class="o">]</span> <span class="o">==</span> <span class="i">'u'</span> and b<span class="o">[</span>p <span class="o">+</span> <span class="i">3</span><span class="o">]</span> <span class="o">==</span> <span class="i">'e'</span>
 
 <span class="k">fn</span> <span class="f">word</span> <span class="k">true</span> p n v
   parsed <span class="o">(</span>p <span class="o">+</span> n<span class="o">)</span> v
@@ -138,7 +137,7 @@ not JSON at byte 10: invalid literal</code></pre>
   fail p <span class="s">"invalid literal"</span></code></pre>
 </div>
 
-<p><code>value_for</code> has eight arms. six are the bytes that begin a string, an array, an object or one of the three keywords. one takes <code>none</code>: reading past the end of the bytes answers <code>none</code>, so running out of input is one more value to dispatch on. the last arm takes everything else. <code>number_start?</code> asks whether the byte can begin a number, and <code>value_blank</code> skips a blank byte and dispatches again, or names the unexpected character. each keyword has a checker for its own tail. the first byte already chose the arm, so <code>rue?</code> compares the three bytes after it where they sit, and <code>word</code> turns that verdict into a <code>parsed</code> or a failure. here is that path as a small project of its own: <code>lit</code> holds the decoder, <code>report</code> prints its answers, and the entry tries four inputs:</p>
+<p><code>value_for</code> has eight arms. six are the bytes that begin a string, an array, an object or one of the three keywords, each written as the character it is: a byte in single quotes is an int, so <code>'['</code> is 91. one takes <code>none</code>: reading past the end of the bytes answers <code>none</code>, so running out of input is one more value to dispatch on. the last arm takes everything else. <code>number_start?</code> asks whether the byte can begin a number, and <code>value_blank</code> skips a blank byte and dispatches again, or names the unexpected character. each keyword has a checker for its own tail. the first byte already chose the arm, so <code>rue?</code> compares the three bytes after it where they sit, and <code>word</code> turns that verdict into a <code>parsed</code> or a failure. here is that path as a small project of its own: <code>lit</code> holds the decoder, <code>report</code> prints its answers, and the entry tries four inputs:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">literal/lit/lit.kso</div>
@@ -151,8 +150,8 @@ not JSON at byte 10: invalid literal</code></pre>
 <span class="c"># The first byte chose the arm, so what is left to check is the tail of one</span>
 <span class="c"># known keyword, compared where it sits. Reading past the end answers `none`,</span>
 <span class="c"># which equals no byte, so a truncated literal needs no length test.</span>
-<span class="k">fn</span> <span class="f">alse?</span> cs p
-  cs[p <span class="o">+</span> <span class="n">1</span>] <span class="o">==</span> <span class="n">97</span> and cs[p <span class="o">+</span> <span class="n">2</span>] <span class="o">==</span> <span class="n">108</span> and cs[p <span class="o">+</span> <span class="n">3</span>] <span class="o">==</span> <span class="n">115</span> and cs[p <span class="o">+</span> <span class="n">4</span>] <span class="o">==</span> <span class="n">101</span>
+<span class="k">fn</span> <span class="f">alse?</span> b p
+  b[p <span class="o">+</span> <span class="n">1</span>] <span class="o">==</span> <span class="n">'a'</span> and b[p <span class="o">+</span> <span class="n">2</span>] <span class="o">==</span> <span class="n">'l'</span> and b[p <span class="o">+</span> <span class="n">3</span>] <span class="o">==</span> <span class="n">'s'</span> and b[p <span class="o">+</span> <span class="n">4</span>] <span class="o">==</span> <span class="n">'e'</span>
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">decode_literal</span> s
   cs <span class="o">=</span> <span class="f">text/bytes</span> s
@@ -161,21 +160,21 @@ not JSON at byte 10: invalid literal</code></pre>
 <span class="k">fn</span> <span class="f">fail</span> p reason
   <span class="f">parse_failure</span> p reason
 
-<span class="k">fn</span> <span class="f">rue?</span> cs p
-  cs[p <span class="o">+</span> <span class="n">1</span>] <span class="o">==</span> <span class="n">114</span> and cs[p <span class="o">+</span> <span class="n">2</span>] <span class="o">==</span> <span class="n">117</span> and cs[p <span class="o">+</span> <span class="n">3</span>] <span class="o">==</span> <span class="n">101</span>
+<span class="k">fn</span> <span class="f">rue?</span> b p
+  b[p <span class="o">+</span> <span class="n">1</span>] <span class="o">==</span> <span class="n">'r'</span> and b[p <span class="o">+</span> <span class="n">2</span>] <span class="o">==</span> <span class="n">'u'</span> and b[p <span class="o">+</span> <span class="n">3</span>] <span class="o">==</span> <span class="n">'e'</span>
 
-<span class="k">fn</span> <span class="f">ull?</span> cs p
-  cs[p <span class="o">+</span> <span class="n">1</span>] <span class="o">==</span> <span class="n">117</span> and cs[p <span class="o">+</span> <span class="n">2</span>] <span class="o">==</span> <span class="n">108</span> and cs[p <span class="o">+</span> <span class="n">3</span>] <span class="o">==</span> <span class="n">108</span>
+<span class="k">fn</span> <span class="f">ull?</span> b p
+  b[p <span class="o">+</span> <span class="n">1</span>] <span class="o">==</span> <span class="n">'u'</span> and b[p <span class="o">+</span> <span class="n">2</span>] <span class="o">==</span> <span class="n">'l'</span> and b[p <span class="o">+</span> <span class="n">3</span>] <span class="o">==</span> <span class="n">'l'</span>
 
-<span class="k">fn</span> <span class="f">value_for</span> <span class="n">102</span> cs p
+<span class="k">fn</span> <span class="f">value_for</span> <span class="n">'f'</span> cs p
   matched <span class="o">=</span> <span class="f">alse?</span> cs p
   <span class="f">word</span> matched p false
 
-<span class="k">fn</span> <span class="f">value_for</span> <span class="n">110</span> cs p
+<span class="k">fn</span> <span class="f">value_for</span> <span class="n">'n'</span> cs p
   matched <span class="o">=</span> <span class="f">ull?</span> cs p
   <span class="f">word</span> matched p <span class="s">"null"</span>
 
-<span class="k">fn</span> <span class="f">value_for</span> <span class="n">116</span> cs p
+<span class="k">fn</span> <span class="f">value_for</span> <span class="n">'t'</span> cs p
   matched <span class="o">=</span> <span class="f">rue?</span> cs p
   <span class="f">word</span> matched p true
 
@@ -225,9 +224,9 @@ err at 1: unexpected character `?`</code></pre>
   </div>
 </div>
 
-<p>the tail predicates compare bytes: <code>114</code>, <code>117</code>, <code>101</code> is <code>rue</code> in utf-8. <code>nope</code> starts with <code>n</code>, so the parser commits to <code>null</code> and <code>word</code> reports the mismatch. <code>?</code> starts no value, so the catch-all arm names it. <code>fail</code> answers a <code>parse_failure</code> record, the shape chapter 04 gives an outcome the caller handles, and <code>report</code>'s <code>show</code> reads the position from it.</p>
+<p>the tail predicates compare bytes, so <code>rue?</code> asks for an <code>'r'</code>, a <code>'u'</code> and an <code>'e'</code> in the three places after the one that chose the arm. <code>nope</code> starts with <code>n</code>, so the parser commits to <code>null</code> and <code>word</code> reports the mismatch. <code>?</code> starts no value, so the catch-all arm names it. <code>fail</code> answers a <code>parse_failure</code> record, the shape chapter 04 gives an outcome the caller handles, and <code>report</code>'s <code>show</code> reads the position from it.</p>
 
-<p>arrays and objects work the same way one level up. <code>array_delim</code> dispatches on the byte after an element: <code>44</code>, a comma, means more items, <code>93</code> means the array is done, <code>none</code> means the input ended inside it, and anything else is whitespace to skip or a mistake to name. the object path adds a key: <code>obj_key_start</code> insists on a quote, <code>obj_key_end</code> demands the colon, and <code>obj_value</code> puts each pair into the map. every step passes its whole state, the bytes and a position, forward as arguments, so there is no parser state to restore. the comments in <code>value.kso</code> record why some of these states call themselves and others hand off to a twin: each choice was measured, in instructions, on the benchmark chapter 15 describes.</p>
+<p>arrays and objects work the same way one level up. <code>array_delim</code> dispatches on the byte after an element: <code>','</code> means more items, <code>']'</code> means the array is done, <code>none</code> means the input ended inside it, and anything else is whitespace to skip or a mistake to name. the object path adds a key: <code>obj_key_start</code> insists on a quote, <code>obj_key_end</code> demands the colon, and <code>obj_value</code> puts each pair into the map. every step passes its whole state, the bytes and a position, forward as arguments, so there is no parser state to restore. the comments in <code>value.kso</code> record why some of these states call themselves and others hand off to a twin: each choice was measured, in instructions, on the benchmark chapter 15 describes.</p>
 
 <h2>strings and the escape path</h2>
 
@@ -245,7 +244,7 @@ err at 1: unexpected character `?`</code></pre>
   <span class="f">plain_at</span> cs p (<span class="f">builtin_plain_string</span> cs p)
 
 <span class="k">fn</span> <span class="f">plain_at</span> cs p none
-  <span class="f">string_at</span> cs (<span class="f">text/span_to</span> cs p <span class="n">34</span> <span class="n">92</span>)
+  <span class="f">string_at</span> cs (<span class="f">text/span_to</span> cs p <span class="n">'"'</span> <span class="n">'\\'</span>)
 
 <span class="k">fn</span> <span class="f">plain_at</span> cs p e:int
   <span class="f">undone</span> cs p e (<span class="f">builtin_unescape</span> cs p e)
@@ -254,7 +253,7 @@ err at 1: unexpected character `?`</code></pre>
   <span class="f">parsed</span> (p <span class="o">+</span> <span class="n">1</span> <span class="o">+</span> length (<span class="f">text/bytes</span> s)) s
 
 <span class="k">fn</span> <span class="f">undone</span> cs p _ none
-  <span class="f">string_at</span> cs (<span class="f">text/span_to</span> cs p <span class="n">34</span> <span class="n">92</span>)
+  <span class="f">string_at</span> cs (<span class="f">text/span_to</span> cs p <span class="n">'"'</span> <span class="n">'\\'</span>)
 
 <span class="k">fn</span> <span class="f">undone</span> _ _ e s
   <span class="f">parsed</span> (e <span class="o">+</span> <span class="n">1</span>) s
@@ -268,7 +267,7 @@ err at 1: unexpected character `?`</code></pre>
 <span class="k">fn</span> <span class="f">string_at</span> cs run
   <span class="f">string_end</span> cs cs[run<span class="o">.</span>to <span class="o">+</span> <span class="n">1</span>] run
 
-<span class="k">fn</span> <span class="f">string_end</span> _ <span class="n">34</span> run
+<span class="k">fn</span> <span class="f">string_end</span> _ <span class="n">'"'</span> run
   p <span class="o">=</span> <span class="f">run</span><span class="o">.</span>to <span class="o">+</span> <span class="n">1</span>
   <span class="f">string_from</span> p (p <span class="o">+</span> <span class="n">1</span>) (<span class="f">text/utf8</span> (<span class="f">text/slice</span> run))
 
@@ -286,35 +285,35 @@ err at 1: unexpected character `?`</code></pre>
   <span class="f">parsed</span> p s</code></pre>
 </div>
 
-<p><code>text/span_to</code> answers a <code>span</code>: the bytes it lies in and two positions, <code>from</code> and <code>to</code>, running up to the next quote (<code>34</code>) or backslash (<code>92</code>). <code>string_end</code> dispatches on the byte that stopped it. a quote ends the string, and its value is one slice of the input. <code>none</code> means the input ended inside the string. the last arm takes any other byte, which here can only be the backslash: it moves the bytes so far into an accumulator, and the slow path appends decoded bytes one escape at a time. slicing a span cannot fail, because only <code>std/text</code> builds one, and only after checking that its range lies inside the bytes. the slow path is another dispatch table, one arm per escape character:</p>
+<p><code>text/span_to</code> answers a <code>span</code>: the bytes it lies in and two positions, <code>from</code> and <code>to</code>, running up to the next quote or backslash. <code>string_end</code> dispatches on the byte that stopped it. a quote ends the string, and its value is one slice of the input. <code>none</code> means the input ended inside the string. the last arm takes any other byte, which here can only be the backslash: it moves the bytes so far into an accumulator, and the slow path appends decoded bytes one escape at a time. slicing a span cannot fail, because only <code>std/text</code> builds one, and only after checking that its range lies inside the bytes. the slow path is another dispatch table, one arm per escape character:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">lib/json/text.kso</div>
-  <pre><code><span class="k">fn</span> <span class="f">str_escape</span> cs <span class="n">34</span> p acc
-  <span class="f">str_chars</span> cs (p <span class="o">+</span> <span class="n">2</span>) (<span class="f">text/append</span> acc <span class="n">34</span>)
+  <pre><code><span class="k">fn</span> <span class="f">str_escape</span> cs <span class="n">'"'</span> p acc
+  <span class="f">str_chars</span> cs (p <span class="o">+</span> <span class="n">2</span>) (<span class="f">text/append</span> acc <span class="n">'"'</span>)
 
-<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="n">47</span> p acc
-  <span class="f">str_chars</span> cs (p <span class="o">+</span> <span class="n">2</span>) (<span class="f">text/append</span> acc <span class="n">47</span>)
+<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="n">'/'</span> p acc
+  <span class="f">str_chars</span> cs (p <span class="o">+</span> <span class="n">2</span>) (<span class="f">text/append</span> acc <span class="n">'/'</span>)
 
-<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="n">92</span> p acc
-  <span class="f">str_chars</span> cs (p <span class="o">+</span> <span class="n">2</span>) (<span class="f">text/append</span> acc <span class="n">92</span>)
+<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="n">'\\'</span> p acc
+  <span class="f">str_chars</span> cs (p <span class="o">+</span> <span class="n">2</span>) (<span class="f">text/append</span> acc <span class="n">'\\'</span>)
 
-<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="n">98</span> p acc
+<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="n">'b'</span> p acc
   <span class="f">str_chars</span> cs (p <span class="o">+</span> <span class="n">2</span>) (<span class="f">text/append</span> acc <span class="n">8</span>)
 
-<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="n">102</span> p acc
+<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="n">'f'</span> p acc
   <span class="f">str_chars</span> cs (p <span class="o">+</span> <span class="n">2</span>) (<span class="f">text/append</span> acc <span class="n">12</span>)
 
-<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="n">110</span> p acc
-  <span class="f">str_chars</span> cs (p <span class="o">+</span> <span class="n">2</span>) (<span class="f">text/append</span> acc <span class="n">10</span>)
+<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="n">'n'</span> p acc
+  <span class="f">str_chars</span> cs (p <span class="o">+</span> <span class="n">2</span>) (<span class="f">text/append</span> acc <span class="n">'\n'</span>)
 
-<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="n">114</span> p acc
-  <span class="f">str_chars</span> cs (p <span class="o">+</span> <span class="n">2</span>) (<span class="f">text/append</span> acc <span class="n">13</span>)
+<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="n">'r'</span> p acc
+  <span class="f">str_chars</span> cs (p <span class="o">+</span> <span class="n">2</span>) (<span class="f">text/append</span> acc <span class="n">'\r'</span>)
 
-<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="n">116</span> p acc
-  <span class="f">str_chars</span> cs (p <span class="o">+</span> <span class="n">2</span>) (<span class="f">text/append</span> acc <span class="n">9</span>)
+<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="n">'t'</span> p acc
+  <span class="f">str_chars</span> cs (p <span class="o">+</span> <span class="n">2</span>) (<span class="f">text/append</span> acc <span class="n">'\t'</span>)
 
-<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="n">117</span> p acc
+<span class="k">fn</span> <span class="f">str_escape</span> cs <span class="n">'u'</span> p acc
   <span class="f">str_unicode</span> cs p acc
 
 <span class="k">fn</span> <span class="f">str_escape</span> _ none p _
@@ -371,7 +370,7 @@ err at 1: unexpected character `?`</code></pre>
   <span class="f">fail</span> p <span class="s">"a `\\u` escape needs four hex digits"</span></code></pre>
 </div>
 
-<p>eight arms handle the one-letter escapes (<code>110</code> is <code>\n</code>), one handles <code>\u</code>, and two name what went wrong: the input ended, or the escape is not one json has. for <code>\uXXXX</code>, <code>str_hex4</code> reads four hex digits into a code point. <code>hex_from</code> goes round once a digit, and a byte that is not one ends the loop there with <code>none</code>. <code>text/from_code</code> turns the code point into a character. a code point in the surrogate range is half a character, for which it answers <code>none</code>, and <code>str_surrogate</code> looks for the other half written beside it. the digit functions are small enough to run on their own:</p>
+<p>eight arms handle the one-letter escapes, one handles <code>\u</code>, and two name what went wrong: the input ended, or the escape is not one json has. for <code>\uXXXX</code>, <code>str_hex4</code> reads four hex digits into a code point. <code>hex_from</code> goes round once a digit, and a byte that is not one ends the loop there with <code>none</code>. <code>text/from_code</code> turns the code point into a character. a code point in the surrogate range is half a character, for which it answers <code>none</code>, and <code>str_surrogate</code> looks for the other half written beside it. the digit functions are small enough to run on their own:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">unicode.kso</div>
@@ -405,16 +404,16 @@ err at 1: unexpected character `?`</code></pre>
   <span class="f">hex_from</span> cs (p <span class="o">+</span> <span class="n">1</span>) stop (n <span class="o">*</span> <span class="n">16</span> <span class="o">+</span> d)
 
 <span class="k">fn</span> <span class="f">hex_alpha</span> c
-  <span class="f">if</span> (<span class="n">96</span> <span class="o">&lt;</span> c and c <span class="o">&lt;</span> <span class="n">103</span>) (c <span class="o">-</span> <span class="n">87</span>) (<span class="f">hex_upper</span> c)
+  <span class="f">if</span> (c <span class="o">&gt;=</span> <span class="n">'a'</span> and c <span class="o">&lt;=</span> <span class="n">'f'</span>) (c <span class="o">-</span> <span class="n">87</span>) (<span class="f">hex_upper</span> c)
 
 <span class="k">fn</span> <span class="f">hex_digit</span> none
   <span class="f">none</span>
 
 <span class="k">fn</span> <span class="f">hex_digit</span> c
-  <span class="f">if</span> (<span class="n">47</span> <span class="o">&lt;</span> c and c <span class="o">&lt;</span> <span class="n">58</span>) (c <span class="o">-</span> <span class="n">48</span>) (<span class="f">hex_alpha</span> c)
+  <span class="f">if</span> (c <span class="o">&gt;=</span> <span class="n">'0'</span> and c <span class="o">&lt;=</span> <span class="n">'9'</span>) (c <span class="o">-</span> <span class="n">'0'</span>) (<span class="f">hex_alpha</span> c)
 
 <span class="k">fn</span> <span class="f">hex_upper</span> c
-  <span class="f">if</span> (<span class="n">64</span> <span class="o">&lt;</span> c and c <span class="o">&lt;</span> <span class="n">71</span>) (c <span class="o">-</span> <span class="n">55</span>) none
+  <span class="f">if</span> (c <span class="o">&gt;=</span> <span class="n">'A'</span> and c <span class="o">&lt;=</span> <span class="n">'F'</span>) (c <span class="o">-</span> <span class="n">55</span>) none
 
 <span class="f">print</span> (<span class="f">decode_u</span> <span class="s">"00e9"</span>)
 <span class="f">print</span> (<span class="f">decode_u</span> <span class="s">"305f"</span>)
@@ -486,14 +485,14 @@ four hex digits, please</code></pre>
 <span class="k">fn</span> <span class="f">number_at</span> _ p n
   <span class="f">parsed</span> p n
 
-<span class="k">fn</span> <span class="f">number_start?</span> <span class="n">45</span>
+<span class="k">fn</span> <span class="f">number_start?</span> <span class="n">'-'</span>
   <span class="f">true</span>
 
 <span class="k">fn</span> <span class="f">number_start?</span> none
   <span class="f">false</span>
 
 <span class="k">fn</span> <span class="f">number_start?</span> c
-  <span class="n">47</span> <span class="o">&lt;</span> c and c <span class="o">&lt;</span> <span class="n">58</span></code></pre>
+  c <span class="o">&gt;=</span> <span class="n">'0'</span> and c <span class="o">&lt;=</span> <span class="n">'9'</span></code></pre>
 </div>
 
 <p>here is the same path on its own, with the library's <code>spanned</code> and <code>number_done</code> folded into one <code>converted</code>:</p>
@@ -562,16 +561,16 @@ inputs <span class="o">=</span> [<span class="s">"42"</span> <span class="s">"-1
   <span class="f">if</span> (<span class="f">ws?</span> cs[p]) (<span class="f">skip_ws</span> cs (p <span class="o">+</span> <span class="n">1</span>)) p
 
 <span class="c"># json whitespace bytes: tab, newline, carriage return, space</span>
-<span class="k">fn</span> <span class="f">ws?</span> <span class="n">9</span>
+<span class="k">fn</span> <span class="f">ws?</span> <span class="n">'\t'</span>
   <span class="f">true</span>
 
-<span class="k">fn</span> <span class="f">ws?</span> <span class="n">10</span>
+<span class="k">fn</span> <span class="f">ws?</span> <span class="n">'\n'</span>
   <span class="f">true</span>
 
-<span class="k">fn</span> <span class="f">ws?</span> <span class="n">13</span>
+<span class="k">fn</span> <span class="f">ws?</span> <span class="n">'\r'</span>
   <span class="f">true</span>
 
-<span class="k">fn</span> <span class="f">ws?</span> <span class="n">32</span>
+<span class="k">fn</span> <span class="f">ws?</span> <span class="n">' '</span>
   <span class="f">true</span>
 
 <span class="k">fn</span> <span class="f">ws?</span> none
@@ -622,18 +621,18 @@ inputs <span class="o">=</span> [<span class="s">"42"</span> <span class="s">"-1
   <span class="f">false</span>
 
 <span class="k">fn</span> <span class="f">digit?</span> c
-  <span class="n">47</span> <span class="o">&lt;</span> c and c <span class="o">&lt;</span> <span class="n">58</span>
+  c <span class="o">&gt;=</span> <span class="n">'0'</span> and c <span class="o">&lt;=</span> <span class="n">'9'</span>
 
-<span class="k">fn</span> <span class="f">ws?</span> <span class="n">9</span>
+<span class="k">fn</span> <span class="f">ws?</span> <span class="n">'\t'</span>
   <span class="f">true</span>
 
-<span class="k">fn</span> <span class="f">ws?</span> <span class="n">10</span>
+<span class="k">fn</span> <span class="f">ws?</span> <span class="n">'\n'</span>
   <span class="f">true</span>
 
-<span class="k">fn</span> <span class="f">ws?</span> <span class="n">13</span>
+<span class="k">fn</span> <span class="f">ws?</span> <span class="n">'\r'</span>
   <span class="f">true</span>
 
-<span class="k">fn</span> <span class="f">ws?</span> <span class="n">32</span>
+<span class="k">fn</span> <span class="f">ws?</span> <span class="n">' '</span>
   <span class="f">true</span>
 
 <span class="k">fn</span> <span class="f">ws?</span> none
@@ -826,7 +825,7 @@ test_roundtrip ... ok
   <pre><code><span class="c"># one byte accumulator threads the whole tree, so every emitted byte is</span>
 <span class="c"># copied once into the builder and once into the final string</span>
 <span class="k">fn</span> <span class="f">elem_onto</span> acc x
-  encode_onto <span class="o">(</span>text<span class="o">/</span>append acc <span class="i">44</span><span class="o">)</span> x
+  encode_onto <span class="o">(</span>text<span class="o">/</span>append acc <span class="i">','</span><span class="o">)</span> x
 
 <span class="c"># Everything the encoder appends is text or an ascii byte, so the bytes it</span>
 <span class="c"># hands back are text already and `built_text` takes them without checking.</span>
@@ -841,8 +840,8 @@ pub <span class="k">fn</span> <span class="f">encode</span> v
 
 <span class="k">fn</span> <span class="f">encode_list</span> acc xs
   return text<span class="o">/</span>append acc <span class="s">"[]"</span> <span class="f">if</span> <span class="f">length</span> xs <span class="o">==</span> <span class="i">0</span>
-  opened <span class="o">=</span> encode_onto <span class="o">(</span>text<span class="o">/</span>append acc <span class="i">91</span><span class="o">)</span> xs<span class="o">[</span><span class="i">1</span><span class="o">]</span>
-  text<span class="o">/</span>append <span class="o">(</span>encode_items opened xs <span class="i">2</span><span class="o">)</span> <span class="i">93</span>
+  opened <span class="o">=</span> encode_onto <span class="o">(</span>text<span class="o">/</span>append acc <span class="i">'['</span><span class="o">)</span> xs<span class="o">[</span><span class="i">1</span><span class="o">]</span>
+  text<span class="o">/</span>append <span class="o">(</span>encode_items opened xs <span class="i">2</span><span class="o">)</span> <span class="i">']'</span>
 
 <span class="k">fn</span> <span class="f">encode_onto</span> acc <span class="k">true</span>
   text<span class="o">/</span>append acc <span class="s">"true"</span>
@@ -878,23 +877,23 @@ pub <span class="k">fn</span> <span class="f">encode</span> v
   <pre><code><span class="k">import</span> <span class="s">"std/list"</span>
 <span class="k">import</span> <span class="s">"std/text"</span>
 
-<span class="k">fn</span> <span class="f">esc_byte</span> acc <span class="n">9</span>
-  <span class="f">text/append</span> (<span class="f">text/append</span> acc <span class="n">92</span>) <span class="n">116</span>
+<span class="k">fn</span> <span class="f">esc_byte</span> acc <span class="n">'\t'</span>
+  <span class="f">text/append</span> (<span class="f">text/append</span> acc <span class="n">'\\'</span>) <span class="n">'t'</span>
 
-<span class="k">fn</span> <span class="f">esc_byte</span> acc <span class="n">10</span>
-  <span class="f">text/append</span> (<span class="f">text/append</span> acc <span class="n">92</span>) <span class="n">110</span>
+<span class="k">fn</span> <span class="f">esc_byte</span> acc <span class="n">'\n'</span>
+  <span class="f">text/append</span> (<span class="f">text/append</span> acc <span class="n">'\\'</span>) <span class="n">'n'</span>
 
-<span class="k">fn</span> <span class="f">esc_byte</span> acc <span class="n">13</span>
-  <span class="f">text/append</span> (<span class="f">text/append</span> acc <span class="n">92</span>) <span class="n">114</span>
+<span class="k">fn</span> <span class="f">esc_byte</span> acc <span class="n">'\r'</span>
+  <span class="f">text/append</span> (<span class="f">text/append</span> acc <span class="n">'\\'</span>) <span class="n">'r'</span>
 
-<span class="k">fn</span> <span class="f">esc_byte</span> acc <span class="n">34</span>
-  <span class="f">text/append</span> (<span class="f">text/append</span> acc <span class="n">92</span>) <span class="n">34</span>
+<span class="k">fn</span> <span class="f">esc_byte</span> acc <span class="n">'"'</span>
+  <span class="f">text/append</span> (<span class="f">text/append</span> acc <span class="n">'\\'</span>) <span class="n">'"'</span>
 
-<span class="k">fn</span> <span class="f">esc_byte</span> acc <span class="n">92</span>
-  <span class="f">text/append</span> (<span class="f">text/append</span> acc <span class="n">92</span>) <span class="n">92</span>
+<span class="k">fn</span> <span class="f">esc_byte</span> acc <span class="n">'\\'</span>
+  <span class="f">text/append</span> (<span class="f">text/append</span> acc <span class="n">'\\'</span>) <span class="n">'\\'</span>
 
 <span class="k">fn</span> <span class="f">esc_byte</span> acc b
-  <span class="f">if</span> (b <span class="o">&lt;</span> <span class="n">32</span>) (<span class="f">u_bytes</span> acc b) (<span class="f">text/append</span> acc b)
+  <span class="f">if</span> (b <span class="o">&lt;</span> <span class="n">' '</span>) (<span class="f">u_bytes</span> acc b) (<span class="f">text/append</span> acc b)
 
 <span class="k">fn</span> <span class="f">escape_able</span> acc bs
   <span class="f">list/fold</span> bs acc (<span class="f">a</span> b <span class="o">-&gt;</span> <span class="f">esc_byte</span> a b)
@@ -904,7 +903,7 @@ pub <span class="k">fn</span> <span class="f">encode</span> v
 
 <span class="k">fn</span> <span class="f">escape_onto</span> acc s
   bs <span class="o">=</span> <span class="f">text/bytes</span> s
-  <span class="f">escape_clean</span> acc s bs (<span class="f">text/find2_below</span> bs <span class="n">1</span> <span class="n">34</span> <span class="n">92</span> <span class="n">32</span>)
+  <span class="f">escape_clean</span> acc s bs (<span class="f">text/find2_below</span> bs <span class="n">1</span> <span class="n">'"'</span> <span class="n">'\\'</span> <span class="n">' '</span>)
 
 <span class="k">fn</span> <span class="f">escape_str</span> s
   <span class="f">text/utf8</span> (<span class="f">escape_onto</span> (<span class="f">text/bytes</span> <span class="s">""</span>) s)

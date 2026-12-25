@@ -1,0 +1,2 @@
+# The escapes are the ones a string has, and the quote.
+pub play = print '\q'

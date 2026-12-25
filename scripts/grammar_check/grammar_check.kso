@@ -33,6 +33,8 @@ type expectation
 
 grammar_path = "editors/kanso/syntaxes/kanso.tmLanguage.json"
 
+byte_scope = "constant.character"
+
 comment_scope = "comment.line"
 
 operator_scope = "keyword.operator"
@@ -61,7 +63,11 @@ e8 = expectation "x = \"hi\" \"yo\"" ["\"hi\"" "\"yo\""] string_scope
 
 e9 = expectation "  shout s . print" ["."] operator_scope
 
-expectations = [e1 e2 e3 e4 e5 e6 e7 e8 e9]
+# A quote in single quotes is a byte, so it opens no string and the hash after
+# it opens no comment.
+e10 = expectation "fn str_char _ '\"' p '#'" ["'\"'" "'#'"] byte_scope
+
+expectations = [e1 e2 e3 e4 e5 e6 e7 e8 e9 e10]
 
 fn read_grammar raw
   checked (json/decode raw)

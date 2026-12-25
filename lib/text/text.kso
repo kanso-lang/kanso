@@ -106,11 +106,11 @@ pub fn ends_with? s suffix
 # The letters a to z become A to Z. Every other character, accented letters
 # among them, passes through unchanged.
 pub fn uppercase s
-  recased (chars s) [] 1 97 "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+  recased (chars s) [] 1 'a' "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 # The letters A to Z become a to z, and nothing else changes.
 pub fn lowercase s
-  recased (chars s) [] 1 65 "abcdefghijklmnopqrstuvwxyz"
+  recased (chars s) [] 1 'A' "abcdefghijklmnopqrstuvwxyz"
 
 fn recased cs out i lo to
   return join out "" if i > length cs

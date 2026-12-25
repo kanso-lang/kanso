@@ -5,16 +5,16 @@ fn skip_ws cs p
   if (ws? cs[p]) (skip_ws cs (p + 1)) p
 
 # json whitespace bytes: tab, newline, carriage return, space
-fn ws? 9
+fn ws? '\t'
   true
 
-fn ws? 10
+fn ws? '\n'
   true
 
-fn ws? 13
+fn ws? '\r'
   true
 
-fn ws? 32
+fn ws? ' '
   true
 
 fn ws? none

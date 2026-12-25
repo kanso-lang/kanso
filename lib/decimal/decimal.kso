@@ -238,4 +238,4 @@ fn read_units units places _
   scaled units places
 
 fn digits? s
-  list/all? (text/bytes s) (b -> b > 47 and b < 58)
+  list/all? (text/bytes s) (b -> b >= '0' and b <= '9')

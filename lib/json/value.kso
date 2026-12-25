@@ -1,9 +1,9 @@
 import "std/text"
 
-fn array_delim cs 44 p acc
+fn array_delim cs ',' p acc
   array_items cs (p + 1) acc
 
-fn array_delim _ 93 p acc
+fn array_delim _ ']' p acc
   parsed (p + 1) acc
 
 fn array_delim _ none p _
@@ -30,10 +30,10 @@ fn array_delim cs c p acc
 fn array_delim_past cs p acc
   array_delim_after cs cs[p] p acc
 
-fn array_delim_after cs 44 p acc
+fn array_delim_after cs ',' p acc
   array_items cs (p + 1) acc
 
-fn array_delim_after _ 93 p acc
+fn array_delim_after _ ']' p acc
   parsed (p + 1) acc
 
 fn array_delim_after _ none p _
@@ -51,7 +51,7 @@ fn array_bad c p
 fn array_items cs p acc
   array_step cs (parse_value cs p) acc
 
-fn array_open _ 93 p
+fn array_open _ ']' p
   parsed (p + 1) []
 
 fn array_open _ none p
@@ -64,7 +64,7 @@ fn array_open cs c p
 fn array_open_past cs p
   array_open_after cs cs[p] p
 
-fn array_open_after _ 93 p
+fn array_open_after _ ']' p
   parsed (p + 1) []
 
 fn array_open_after _ none p
@@ -85,10 +85,10 @@ fn bad_value_char c p
 fn obj_colon cs p k acc
   obj_value cs (parse_value cs p) k acc
 
-fn obj_delim cs 44 p acc
+fn obj_delim cs ',' p acc
   obj_items cs (p + 1) acc
 
-fn obj_delim _ 125 p acc
+fn obj_delim _ '}' p acc
   parsed (p + 1) acc
 
 fn obj_delim _ none p _
@@ -101,10 +101,10 @@ fn obj_delim cs c p acc
 fn obj_delim_past cs p acc
   obj_delim_after cs cs[p] p acc
 
-fn obj_delim_after cs 44 p acc
+fn obj_delim_after cs ',' p acc
   obj_items cs (p + 1) acc
 
-fn obj_delim_after _ 125 p acc
+fn obj_delim_after _ '}' p acc
   parsed (p + 1) acc
 
 fn obj_delim_after _ none p _
@@ -129,7 +129,7 @@ fn obj_key _ f:parse_failure _
 fn obj_key cs (parsed p k) acc
   obj_key_end cs cs[p] p k acc
 
-fn obj_key_end cs 58 p k acc
+fn obj_key_end cs ':' p k acc
   obj_colon cs (p + 1) k acc
 
 fn obj_key_end _ none p _ _
@@ -142,7 +142,7 @@ fn obj_key_end cs c p k acc
 fn obj_key_end_past cs p k acc
   obj_key_end_after cs cs[p] p k acc
 
-fn obj_key_end_after cs 58 p k acc
+fn obj_key_end_after cs ':' p k acc
   obj_colon cs (p + 1) k acc
 
 fn obj_key_end_after _ none p _ _
@@ -154,7 +154,7 @@ fn obj_key_end_after _ _ p _ _
 fn colon_bad p
   fail p "expected `:`"
 
-fn obj_key_start cs 34 p acc
+fn obj_key_start cs '"' p acc
   key_at cs (p + 1) (builtin_plain_string cs (p + 1)) acc
 
 fn obj_key_start _ none p _
@@ -179,7 +179,7 @@ fn key_at cs p found acc
 fn key_bad p
   fail p "expected a string key"
 
-fn obj_open _ 125 p
+fn obj_open _ '}' p
   parsed (p + 1) {}
 
 fn obj_open _ none p
@@ -192,7 +192,7 @@ fn obj_open cs c p
 fn obj_open_past cs p
   obj_open_after cs cs[p] p
 
-fn obj_open_after _ 125 p
+fn obj_open_after _ '}' p
   parsed (p + 1) {}
 
 fn obj_open_after _ none p
@@ -219,26 +219,25 @@ fn parse_object cs p
 fn parse_value cs p
   value_for cs[p] cs p
 
-# value starts by byte: 34 quote, 91 bracket, 102 f, 110 n, 116 t, 123 brace
-fn value_for 34 cs p
+fn value_for '"' cs p
   parse_string cs (p + 1)
 
-fn value_for 91 cs p
+fn value_for '[' cs p
   parse_array cs (p + 1)
 
-fn value_for 102 cs p
+fn value_for 'f' cs p
   matched = alse? cs p
   word matched p 5 false
 
-fn value_for 110 cs p
+fn value_for 'n' cs p
   matched = ull? cs p
   word matched p 4 json_null
 
-fn value_for 116 cs p
+fn value_for 't' cs p
   matched = rue? cs p
   word matched p 4 true
 
-fn value_for 123 cs p
+fn value_for '{' cs p
   parse_object cs (p + 1)
 
 fn value_for none _ p
@@ -257,14 +256,14 @@ fn value_blank c cs p
 # away, and comparing that to a list of codes walked both element by element
 # with a tag check on each. Reading past the end answers none, which matches
 # nothing, so a truncated literal needs no length test of its own.
-fn alse? cs p
-  cs[p + 1] == 97 and cs[p + 2] == 108 and cs[p + 3] == 115 and cs[p + 4] == 101
+fn alse? b p
+  b[p + 1] == 'a' and b[p + 2] == 'l' and b[p + 3] == 's' and b[p + 4] == 'e'
 
-fn ull? cs p
-  cs[p + 1] == 117 and cs[p + 2] == 108 and cs[p + 3] == 108
+fn ull? b p
+  b[p + 1] == 'u' and b[p + 2] == 'l' and b[p + 3] == 'l'
 
-fn rue? cs p
-  cs[p + 1] == 114 and cs[p + 2] == 117 and cs[p + 3] == 101
+fn rue? b p
+  b[p + 1] == 'r' and b[p + 2] == 'u' and b[p + 3] == 'e'
 
 fn word true p n v
   parsed (p + n) v

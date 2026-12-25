@@ -321,7 +321,6 @@ struct PerNode<'a> {
     arities: crate::hash::Map<&'a str, usize>,
     groups: LiteralGroups<'a>,
     types: HashMap<&'a str, &'a TypeDecl>,
-    builtins: &'a HashMap<(&'a str, usize), &'a str>,
     scan: FieldScan<'a>,
     /// The three questions the name walk asked on its own descent. One
     /// reference, like the four above it, because `Named` was already the
@@ -380,11 +379,10 @@ struct DeclState<'a> {
 
 /// Answers `check_named_per_node`'s three questions in its own vector, which
 /// the caller splices in where that check used to push.
-fn check_per_node<'a>(
-    program: &'a Program,
+fn check_per_node(
+    program: &Program,
     rewritten: &crate::Rewrites,
     diags: &mut Vec<Diagnostic>,
-    builtins: &'a HashMap<(&'a str, usize), &'a str>,
     root: bool,
 ) -> Vec<Diagnostic> {
     let mut arities: crate::hash::Map<&str, usize> =
@@ -408,9 +406,6 @@ fn check_per_node<'a>(
         arities,
         groups: LiteralGroups::of(program),
         types: program.types.iter().map(|t| (t.name.as_str(), t)).collect(),
-        // Borrowed: the map is keyed by an owned name, and looking one up
-        // needed a String built from the callee at every call expression.
-        builtins,
         named: Named {
             // Construction is positional and complete, and the same seam hid
             // it: a type declared in one file of a module and built in another
@@ -1715,7 +1710,7 @@ fn check_whole<'a>(
     // Three checks read what inference knows, and inference over a whole
     // program is the most expensive thing the front end does. One pass,
     // handed round.
-    let named_diags = check_per_node(program, rewritten, &mut diags, &builtins, root);
+    let named_diags = check_per_node(program, rewritten, &mut diags, root);
     let walked = diags.len();
     if diags.iter().any(|d| d.kind == "arity") {
         // inference indexes an if's branches, so it never runs over a shape
