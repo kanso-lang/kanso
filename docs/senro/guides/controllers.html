@@ -95,12 +95,12 @@ per_page <span class="o">=</span> 25</code></pre>
 
 <div class="code-panel">
   <div class="code-panel-title">examples/notebook/notes.kso</div>
-  <pre><code><span class="k">fn</span> <span class="f">made</span> req w:<span class="f">models/invalid</span>
+  <pre><code><span class="k">fn</span> <span class="f">made</span> req w:<span class="f">web/invalid</span>
   path <span class="o">=</span> <span class="f">routes/path_to</span> <span class="s">"notes/create"</span>
-  form req path <span class="s">"POST"</span> (filled w.record) w.problems 422
+  form req path <span class="s">"POST"</span> (filled w.record) w.problems <span class="n">422</span>
 
-<span class="k">fn</span> <span class="f">made</span> _ w:<span class="f">web/denied</span>
-  <span class="f">web/refusal</span> w
+<span class="k">fn</span> <span class="f">made</span> _ f:<span class="f">web/refused</span>
+  f
 
 <span class="k">fn</span> <span class="f">made</span> _ w
   <span class="f">web/redirect</span> (<span class="f">routes/path_to</span> <span class="s">"notes/show"</span> w.id)</code></pre>
@@ -135,7 +135,7 @@ per_page <span class="o">=</span> 25</code></pre>
 
 <h2>when a write is refused</h2>
 
-<p>a model's write answers the row it wrote, or one of three other things. <code>models/invalid</code> means a rule failed, and carries the record as sent and the problem with each field. <code>web/denied</code> means the model's policy said this viewer may not make the change. <code>web/absent</code> means the row is not there. an action has an arm for each it can meet, and the last arm is the write that worked.</p>
+<p>a model's write answers the row it wrote, or a value that says why there is none. <code>web/invalid</code> means a rule failed, and carries the record as sent and the problem with each field. <code>web/denied</code> means the model's policy said this viewer may not make the change. <code>web/absent</code> means the row is not there. <code>pg/failure</code> means the database could not do it. <code>web/refused</code> is the type that covers them all, so an action meets every one with a single arm. an arm above that one takes the refusal the action has its own answer for, and the last arm is the write that worked.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">examples/notebook/notes.kso</div>
@@ -143,26 +143,23 @@ per_page <span class="o">=</span> 25</code></pre>
   given <span class="o">=</span> picked (<span class="f">web/input</span> req)
   <span class="f">note/update</span> db id given <span class="o">.&gt;</span> (w <span class="o">-&gt;</span> effect (changed req id w))
 
-<span class="k">fn</span> <span class="f">changed</span> req id w:<span class="f">models/invalid</span>
+<span class="k">fn</span> <span class="f">changed</span> req id w:<span class="f">web/invalid</span>
   path <span class="o">=</span> <span class="f">routes/path_to</span> <span class="s">"notes/update"</span> id
-  form req path <span class="s">"PATCH"</span> (filled w.record) w.problems 422
+  form req path <span class="s">"PATCH"</span> (filled w.record) w.problems <span class="n">422</span>
 
-<span class="k">fn</span> <span class="f">changed</span> _ _ w:<span class="f">web/denied</span>
-  <span class="f">web/refusal</span> w
-
-<span class="k">fn</span> <span class="f">changed</span> _ _ w:<span class="f">web/absent</span>
-  <span class="f">web/refusal</span> w
+<span class="k">fn</span> <span class="f">changed</span> _ _ f:<span class="f">web/refused</span>
+  f
 
 <span class="k">fn</span> <span class="f">changed</span> _ id _
   <span class="f">web/redirect</span> (<span class="f">routes/path_to</span> <span class="s">"notes/show"</span> id)</code></pre>
 </div>
 
-<p><code>web/refusal</code> turns a denial into a 403 and an absence into a 404. an action may also answer either value as it stands, and the server writes the same response for it. a read that finds no row answers <code>none</code>, and the action answers <code>http/not_found</code>.</p>
+<p>the arm for <code>web/refused</code> answers the value as it stands, and the server writes the response: 404 for a row that is not there, 403 for a policy's no, 422 with each problem for a broken rule, and 500 for what the database could not do, with the reason on standard error. a read answers the same values, so <code>shown</code> has the same arm. leave it out and the app does not compile.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">examples/notebook/notes.kso</div>
-  <pre><code><span class="k">fn</span> <span class="f">shown</span> _ none
-  <span class="f">http/not_found</span>
+  <pre><code><span class="k">fn</span> <span class="f">shown</span> _ f:<span class="f">web/refused</span>
+  f
 
 <span class="k">fn</span> <span class="f">shown</span> req record
   attributes <span class="o">=</span> <span class="f">note/note_attributes</span> record

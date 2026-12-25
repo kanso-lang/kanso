@@ -400,6 +400,15 @@ impl<'a> Backend<'a> {
                 ));
                 Ok(t.to_string())
             }
+            // An imported file: its bytes stand once among the literals, and
+            // the value is a view of them.
+            Expr::Bytes(held, _) => {
+                let text = self.byte_const(f, held);
+                let t = f.tmp();
+                f.line_fmt(format_args!("{t} = call %KValue @k_b_bytes(%KValue {text})"));
+                f.record(&t, BYTES);
+                Ok(t.to_string())
+            }
             Expr::Str(parts, span) => {
                 let joins_builder = self.builder_joins.contains(&(
                     f.file.clone(),

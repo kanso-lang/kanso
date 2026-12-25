@@ -1,0 +1,4 @@
+import "./a_folders_name/a/sub"
+import "./a_folders_name/b/sub"
+
+print (sub/made 1)

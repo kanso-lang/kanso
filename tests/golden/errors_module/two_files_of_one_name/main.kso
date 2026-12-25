@@ -1,0 +1,4 @@
+import "./index.css"
+import "./index.html"
+
+print index/text

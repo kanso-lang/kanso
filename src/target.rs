@@ -7,6 +7,9 @@
 //! no matter: a file the server and the page share may read a file in a
 //! function the page never calls.
 //!
+//! A release build is asked the same question about `debug/see`, which is for
+//! the person writing the program and is refused before it ships (#2622).
+//!
 //! `os/args` and `os/env` are a page's to answer. A program run with no
 //! arguments and nothing set in its environment is an ordinary one, and that is
 //! how a page runs every program.
@@ -44,6 +47,9 @@ const NOT_IN_A_PAGE: [(&str, &str); 24] = [
     ("builtin_write_file", "files"),
 ];
 
+/// The builtin a release build refuses.
+const NOT_IN_A_RELEASE: &str = "builtin_see";
+
 /// Where the program is to run.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Target {
@@ -58,6 +64,7 @@ thread_local! {
             false => Target::Native,
         })
     };
+    static RELEASE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Compiles for `target` from here on.
@@ -65,13 +72,37 @@ pub fn build_for(target: Target) {
     TARGET.with(|t| t.set(target));
 }
 
+/// Compiles to ship from here on.
+pub fn build_release() {
+    RELEASE.with(|r| r.set(true));
+}
+
+/// Why what this build makes may not hold `builtin`, if it may not.
+fn refusal(builtin: &str) -> Option<String> {
+    if RELEASE.with(|r| r.get()) && builtin == NOT_IN_A_RELEASE {
+        let why = "is for looking at a program while you write it, so a release build refuses it";
+        return Some(why.to_string());
+    }
+    if TARGET.with(|t| t.get()) == Target::Native {
+        return None;
+    }
+    let (_, what) = NOT_IN_A_PAGE.iter().find(|(asked, _)| *asked == builtin)?;
+    Some(format!("needs {what}, which a browser does not have"))
+}
+
 /// What the program reaches that its target cannot do. Nothing is asked of a
-/// native build, or of a program that never loaded a module that could ask.
+/// native build that is not a release, or of a program that never loaded a
+/// module that could ask.
 pub fn check(program: &Program) -> Vec<Diagnostic> {
+    let browser = TARGET.with(|t| t.get()) == Target::Browser;
     let asks = |d: &FnDecl| {
-        ["std/fiber/", "std/io/", "std/net/", "std/os/"].iter().any(|m| d.file.starts_with(m))
+        browser
+            && ["std/fiber/", "std/io/", "std/net/", "std/os/"]
+                .iter()
+                .any(|m| d.file.starts_with(m))
     };
-    if TARGET.with(|t| t.get()) == Target::Native || !program.fns.iter().any(asks) {
+    let looks = RELEASE.with(|r| r.get()) && crate::debug::held(program);
+    if !looks && !program.fns.iter().any(asks) {
         return Vec::new();
     }
     Reach::of(program).missing()
@@ -82,9 +113,9 @@ struct Reach<'a> {
     /// The declaration that calls each one reached, and where; its own index
     /// for the entry. Every declaration is first reached by a shortest route.
     called_by: Vec<Option<(usize, Span)>>,
-    /// Each declaration that asks for something: the builtin, what it asks
-    /// for, and where.
-    needs: Vec<(usize, &'static str, &'static str, Span)>,
+    /// Each declaration that asks for something: the builtin, why it is
+    /// refused, and where.
+    needs: Vec<(usize, String, String, Span)>,
 }
 
 impl<'a> Reach<'a> {
@@ -102,9 +133,10 @@ impl<'a> Reach<'a> {
         }
         while let Some(at) = queue.pop_front() {
             let mut call = |name: &str, given: Option<usize>, span: Span| {
-                if let Some((asked, what)) = NOT_IN_A_PAGE.iter().find(|(asked, _)| *asked == name)
-                {
-                    needs.push((at, *asked, *what, span));
+                if name.starts_with("builtin_") {
+                    if let Some(why) = refusal(name) {
+                        needs.push((at, name.to_string(), why, span));
+                    }
                 }
                 let Some(group) = named.get(name) else { return };
                 let takes = |i: &usize| given == Some(program.fns[*i].params.len());
@@ -126,7 +158,8 @@ impl<'a> Reach<'a> {
     fn missing(&self) -> Vec<Diagnostic> {
         let mut told: Vec<(usize, Span)> = Vec::new();
         let mut diags = Vec::new();
-        for &(at, asked, what, span) in &self.needs {
+        for (at, asked, why, span) in &self.needs {
+            let (at, span) = (*at, *span);
             // From the entry to the declaration that asks, each with its call.
             let mut route = vec![at];
             while let Some((from, _)) =
@@ -158,7 +191,7 @@ impl<'a> Reach<'a> {
                 1 => String::new(),
                 _ => format!(", and the program reaches it by {}", spoken.join(" → ")),
             };
-            let message = format!("{asked} needs {what}, which a browser does not have{way}");
+            let message = format!("{asked} {why}{way}");
             diags.push(Diagnostic::new("target", message, site.1).about(&decl(site.0).file));
         }
         diags.sort_by(|a, b| {

@@ -1,8 +1,11 @@
 import "std/text"
 
 pub fn opaque x
-  x
+  answered (y -> y) x
 
 pub play =
   part = text/slice "hello" (opaque "a") 2
   print "{part}"
+
+fn answered f x
+  f x

@@ -1,0 +1,9 @@
+import "std/net/http"
+import "std/text"
+
+# `std/net/http` trims strings, in functions this program never reaches. What
+# they hand `text/trim` says nothing about the number handed here, which is
+# refused as it is where `std/net/http` is not imported (#2631).
+page = http/ok "hi"
+
+pub play = print "{page.status}{text/trim 5}"

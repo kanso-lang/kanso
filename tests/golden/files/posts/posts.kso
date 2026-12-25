@@ -1,0 +1,9 @@
+import "./index.html"
+import t "std/text"
+
+pub drawn = index/text
+
+# Growing the bytes copies them: the file's own stand in the program.
+pub signed = t/append (t/append raw "!") "!"
+
+pub raw = index/bytes

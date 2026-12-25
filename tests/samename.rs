@@ -1,17 +1,12 @@
 use std::process::Command;
 
-/// Two directories both named `shape`, so both modules qualify their
-/// declarations under the same prefix and both `blank` types answer to
-/// `shape/blank`. The compiler gave each its own type id and wrote both into
-/// the same switch, which clang refused: `duplicate case value in switch`.
-/// Nothing built, on a program with no overlapping function to blame.
-///
-/// One module means one `shape/blank`, and the two arrivals collapse. The
-/// names were already indistinguishable to every consumer — what changed is
-/// that the emitter stops writing two cases for one name. Watched failing on
-/// main before this landed.
+/// Two folders called `shape`, each with a `blank`. Both types were once
+/// `shape/blank`, each had a type id, and the emitter wrote both into one
+/// switch, which clang refused: `duplicate case value in switch`. They are two
+/// modules with a name each now (#2636), and the file importing both has a
+/// word for each.
 #[test]
-fn two_modules_of_one_name_emit_one_type() {
+fn two_modules_of_one_name_emit_two_types() {
     let path = format!("{}/tests/golden/samename", env!("CARGO_MANIFEST_DIR"));
     for engine in [&[][..], &["--interp"][..]] {
         let output = Command::new(env!("CARGO_BIN_EXE_kanso"))

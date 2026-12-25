@@ -1,0 +1,3 @@
+import "./wrods.txt"
+
+print wrods/text

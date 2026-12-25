@@ -177,7 +177,8 @@ pub struct Inference {
     /// Where a none or a zero divisor's answer is known to arrive; see
     /// `MISS` and `ZERO`.
     pub arrivals: crate::hash::Set<Arrival>,
-    /// Beside each `Outcome::Named` arrival, the bits nothing there takes, and
+    /// Beside each `Outcome::Unfit` arrival, what the operand is. Beside each
+    /// `Outcome::Named` one, the bits nothing there takes, and
     /// `RUN` where what arrives is an effect nobody opened. That is refused as
     /// one, and what it would hand over has not arrived.
     pub untaken: HashMap<Arrival, Set>,
@@ -197,6 +198,9 @@ pub enum Outcome {
     ZeroDivisor,
     /// a number, a string or a bool that no arm written for its kind takes
     Unlisted,
+    /// a value of a kind its operator or its builtin never takes, or a pair an
+    /// operator never orders
+    Unfit,
     /// a type of the program's own; `Inference::untaken` says which
     Named,
 }
@@ -340,6 +344,13 @@ struct Ctx<'a> {
     facts: Vec<Fact<'a>>,
     arrivals: crate::hash::Set<Arrival>,
     untaken: HashMap<Arrival, Set>,
+    /// What each group's parameters owe, by the row `groups` names third.
+    owed: Vec<crate::owed::Owed>,
+    /// Whether any operand has been noted as one its operator never takes.
+    unfit: bool,
+    /// Whether some type of the program is built on a number or a string, so a
+    /// record may be one.
+    stands_for_a_value: bool,
     outcomes: crate::outcomes::Outcomes,
     /// What a call to the shipped library with every argument written out
     /// answers, by the declaration it stands in and the place its name is
@@ -606,6 +617,112 @@ fn note_left_out(ctx: &mut Ctx<'_>, op: &str, at: crate::diag::Span, row: usize,
         } else {
             ctx.arrivals.remove(&arrival);
         }
+    }
+}
+
+/// Notes an operand known to be of no kind its operator takes, and a pair no
+/// order is defined for (#2629). The arithmetic operators take numbers, the
+/// bitwise three whole numbers, and an ordering two numbers or two strings. A
+/// record goes to the operator's arms where it has some. Where it has none, a
+/// record may still stand for the number or the string its type is built on,
+/// so it is known to be neither only in a program with no such type.
+fn note_unfit(ctx: &mut Ctx<'_>, op: &str, at: crate::diag::Span, armed: bool, a: Set, b: Set) {
+    if matches!(op, "==" | "!=") {
+        return;
+    }
+    let record = if ctx.stands_for_a_value { RECS } else { 0 };
+    let takes = crate::owed::operand(op) | record;
+    let to_the_arms = armed && (a | b) & RECS != 0;
+    let never = |set: Set| known(set) && !to_the_arms && kinds(set) & takes == 0;
+    let (a_never, b_never) = (never(a), never(b));
+    let apart =
+        crate::owed::orders(op) && !(a_never || b_never || to_the_arms) && no_order(a, b, record);
+    for (pos, set, unfit) in [(0, a, a_never || apart), (1, b, b_never || apart)] {
+        note_fit(ctx, op, at, pos, set, unfit);
+    }
+}
+
+/// Whether two values are known to be a number and a string, which have no
+/// order between them. `record` is what may stand for either.
+fn no_order(a: Set, b: Set, record: Set) -> bool {
+    let without = |kind: Set| kinds(a) & kind == 0 || kinds(b) & kind == 0;
+    known(a) && known(b) && without(crate::owed::NUMBER | record) && without(STR | record)
+}
+
+/// Notes an argument known to be of no kind a builtin takes there (#2631), by
+/// `BUILTIN_TAKES`. A record may stand for a value here as it may beside an
+/// operator, and a none has checks of its own.
+fn note_unfit_arguments(ctx: &mut Ctx<'_>, name: &str, at: crate::diag::Span, sets: &[Set]) {
+    let record = if ctx.stands_for_a_value { RECS } else { 0 };
+    for (pos, &set) in sets.iter().enumerate() {
+        if !(known(set) || ctx.unfit) {
+            continue;
+        }
+        let Some(takes) = builtin_takes(name, pos) else { continue };
+        let taken = takes | record | NONE | if takes & INT != 0 { ANY_INT } else { 0 };
+        note_fit(ctx, name, at, pos, set, known(set) && kinds(set) & taken == 0);
+    }
+}
+
+/// Notes an argument known to be of no kind that gets past what the function
+/// does with it (`owed`), and a number beside a string where it orders the two.
+fn note_owed(ctx: &mut Ctx<'_>, name: &str, at: crate::diag::Span, row: usize, sets: &[Set]) {
+    let record = if ctx.stands_for_a_value { RECS } else { 0 };
+    for (pos, &set) in sets.iter().enumerate() {
+        let owed = ctx.owed[row + pos];
+        if owed.takes & TOP == TOP && owed.beside == 0 {
+            continue;
+        }
+        let never = known(set) && kinds(set) & (owed.takes | record | NONE) == 0;
+        let apart = (sets.iter().enumerate().take(64))
+            .any(|(i, &other)| owed.beside >> i & 1 == 1 && no_order(set, other, record));
+        note_fit(ctx, name, at, pos, set, never || apart);
+    }
+}
+
+/// What a value is, without the marks that say how it arrived.
+fn kinds(set: Set) -> Set {
+    set & (TOP | NAMED) & !THUNK
+}
+
+/// Whether a set says what a value is. An outcome and an effect have checks of
+/// their own, and a value nothing reaches is of no kind at all.
+fn known(set: Set) -> bool {
+    kinds(set) != 0 && set & (KNOWN | NAMED | DESC) == 0
+}
+
+/// Notes a value handed to something that never takes it, or takes the note
+/// back: a set only grows, so the last visit says what the value is.
+#[inline(always)]
+fn note_fit(
+    ctx: &mut Ctx<'_>,
+    called: &str,
+    at: crate::diag::Span,
+    pos: usize,
+    set: Set,
+    unfit: bool,
+) {
+    if unfit || ctx.unfit {
+        note_or_forget(ctx, called, at, pos, set, unfit);
+    }
+}
+
+#[cold]
+fn note_or_forget(
+    ctx: &mut Ctx<'_>,
+    called: &str,
+    at: crate::diag::Span,
+    pos: usize,
+    set: Set,
+    unfit: bool,
+) {
+    let arrival = Arrival::new(ctx.current_index as u32, called, at, pos, Outcome::Unfit);
+    if unfit {
+        ctx.arrivals.insert(arrival);
+        ctx.untaken.insert(arrival, kinds(set));
+        ctx.unfit = true;
+    } else if ctx.arrivals.remove(&arrival) {
+        ctx.untaken.remove(&arrival);
     }
 }
 
@@ -936,12 +1053,23 @@ pub fn infer(program: &Program) -> Inference {
     }
     let unlisted =
         unlisted(program, &groups, &group_members, &passed_over, &type_names, caught_at as usize);
+    let demand = crate::phase::watched("infer/demand", || crate::demand::analyze(program));
+    let owed = crate::phase::watched("infer/owed", || {
+        let arms = crate::owed::Arms {
+            program,
+            groups: &groups,
+            members: &group_members,
+            demand: &demand,
+            declared: &|ty| type_takes(ty, program, &type_names, 0),
+        };
+        crate::owed::owed(&arms, caught_at as usize)
+    });
     let mut ctx = Ctx {
         consts: literal_consts(program),
         defers_into_containers,
         lambda_answer: TOP,
         program,
-        demand: crate::phase::watched("infer/demand", || crate::demand::analyze(program)),
+        demand,
         current: ("", 0),
         current_index: 0,
         readers: vec![0u64; program.fns.len() * reader_words],
@@ -967,6 +1095,9 @@ pub fn infer(program: &Program) -> Inference {
         facts: Vec::new(),
         arrivals: Default::default(),
         untaken: HashMap::default(),
+        owed,
+        unfit: false,
+        stands_for_a_value: program.types.iter().any(|t| t.parent.is_some()),
         outcomes,
         settled: HashMap::default(),
         oracle: None,
@@ -2190,6 +2321,7 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
             unless_present(ctx, expr, set)
         }
         Expr::Float(..) => FLOAT,
+        Expr::Bytes(..) => BYTES,
         Expr::Str(parts, _) => {
             for part in parts {
                 if let TemplatePart::Interp(inner) = part {
@@ -2270,6 +2402,7 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
             let a = eval_expr(ctx, lhs, env);
             let b = eval_expr(ctx, rhs, env);
             note_arrivals(ctx, op, *span, &[a, b]);
+            note_unfit(ctx, op, *span, ctx.groups.contains_key(&(*op, 2)), a, b);
             if (a | b) & NAMED != 0 && !matches!(*op, "==" | "!=") {
                 let row = ctx.groups.get(&(*op, 2)).map(|&(.., row)| row as usize);
                 for (pos, set) in [a, b].into_iter().enumerate() {
@@ -2706,6 +2839,7 @@ fn eval_call<'a>(
             }
         }
         note_unlisted(ctx, name, *name_span, caught_at, arg_sets);
+        note_owed(ctx, name, *name_span, caught_at, arg_sets);
         let folded = folded(args, arg_sets, ctx.lambda_answer);
         let receiver = pinned_receiver(name, args, env);
         let mut every = KNOWN | NAMED;
@@ -2815,6 +2949,7 @@ fn eval_call<'a>(
             note_named(ctx, name, *name_span, pos, set, set);
         }
     }
+    note_unfit_arguments(ctx, name, *name_span, arg_sets);
     let mut answer = builtin_answer(name, arg_sets);
     if answer & KNOWN != 0 && !piped {
         answer = settled(ctx, head, *name_span, args, env).unwrap_or(answer);
@@ -3202,12 +3337,17 @@ fn desc_yield<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
 /// may round to `none` and an int rounds to itself (ruled 2026-09-29), and
 /// the union would hand one float caller's `none` to every int caller.
 fn per_call_builtin(decl: &FnDecl) -> Option<&str> {
+    renamed_builtin(decl).filter(|&builtin| builtin == "round")
+}
+
+/// The builtin an arm hands its parameters to unchanged, in their own order.
+fn renamed_builtin(decl: &FnDecl) -> Option<&str> {
     let [Stmt::Expr(Expr::App { head, args, piped: false, .. })] = decl.body.as_slice() else {
         return None;
     };
     let Expr::Ident(name, _, _) = head.as_ref() else { return None };
     let builtin = name.strip_prefix("builtin_")?;
-    if builtin != "round" || args.len() != decl.params.len() {
+    if args.len() != decl.params.len() {
         return None;
     }
     let passed = args
@@ -3467,6 +3607,7 @@ fn builtin_answer(name: &str, args: &[Set]) -> Set {
         "is_desc" => BOOL,
         "bytes" => BYTES,
         "to_bytes" => BYTES | MISSING,
+        "see" => NONE,
         "base64_spell" => STR,
         "base64_read" => BYTES | MISSING,
         "find2" => INT,

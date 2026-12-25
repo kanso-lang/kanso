@@ -7,5 +7,12 @@ type point
   y
 
 pub play =
-  p = point 1 2
+  p = opaque (point 1 2)
   print "{length p}"
+
+# What a function handed in answers is past what the check knows.
+fn opaque x
+  answered (v -> v) x
+
+fn answered f x
+  f x

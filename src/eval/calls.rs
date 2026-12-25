@@ -788,7 +788,7 @@ impl<'a> Interp<'a> {
                         },
                         message: match (crate::ast::getter_field(&name), subject) {
                             (Some(field), Some(Value::Record { ty, .. })) => {
-                                format!("`{ty}` has no field `{field}`")
+                                format!("`{}` has no field `{field}`", crate::ast::spoken(&ty))
                             }
                             (Some(_), Some(value)) => format!(
                                 "`.` reads a field of a record, not {}",

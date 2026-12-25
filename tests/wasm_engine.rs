@@ -220,12 +220,17 @@ impl Toolchain {
     }
 
     /// Compile an entry beside the modules it imports by `./`, handed over as
-    /// the page hands them, and run it.
+    /// the page hands them, and run it. A name with an extension is a file
+    /// the program imports as one.
     fn run_beside(&mut self, name: &str, source: &str, modules: &[(&str, &str)]) -> Answer {
         self.call("kanso_forget_sources", &[], &mut []).expect("the sources clear");
         for (stem, text) in modules {
             let (path_ptr, path_len) = self.write(stem);
-            let (file_ptr, file_len) = self.write(&format!("{stem}.kso"));
+            let file = match stem.contains('.') {
+                true => stem.to_string(),
+                false => format!("{stem}.kso"),
+            };
+            let (file_ptr, file_len) = self.write(&file);
             let (src_ptr, src_len) = self.write(text);
             let args = [path_ptr, path_len, file_ptr, file_len, src_ptr, src_len].map(Val::I32);
             self.call("kanso_hand_source", &args, &mut []).expect("the module is accepted");
@@ -854,6 +859,7 @@ fn shape(e: &kanso::ast::Expr) -> &'static str {
         Float(..) => "Float",
         MapLit(..) => "MapLit",
         Str(..) => "Str",
+        Bytes(..) => "Bytes",
         Ident(..) => "Ident",
         Partial(..) => "Partial",
         List(..) => "List",
@@ -1091,6 +1097,31 @@ fn the_page_builds_a_partial_over_a_value() {
     match toolchain.run("of_param.kso", program) {
         Answer::Ran(code, out) => assert_eq!((code, out.as_str()), (0, "14\n")),
         Answer::Declined(said) => panic!("the page still declines it: {said}"),
+        Answer::CompileError(said) => panic!("the front door refused it: {said}"),
+    }
+}
+
+/// The prompt has no standard error of its own, so what `debug/see` writes is
+/// shown above the answer (#2622).
+#[test]
+fn the_playground_prompt_shows_what_debug_sees() {
+    let Some(mut toolchain) = page() else { return };
+    let (_, _) = toolchain.prompt("import \"std/debug\"");
+    let (code, said) = toolchain.prompt("debug/see 3 + 1");
+    assert_eq!((code, said.as_str()), (0, "repl:3  3\n4\n"));
+}
+
+/// A page reads an imported file out of the program, since it was read when
+/// the program compiled (#2624).
+#[test]
+fn the_page_holds_an_imported_file() {
+    let Some(mut toolchain) = page() else { return };
+    let program = "import \"./words.txt\"\n\nprint words/text\nprint words/bytes\n";
+    match toolchain.run_beside("main.kso", program, &[("words.txt", "hé")]) {
+        Answer::Ran(code, out) => {
+            assert_eq!((code, out.as_str()), (0, "hé\n[104 195 169]\n"))
+        }
+        Answer::Declined(said) => panic!("the page declines it: {said}"),
         Answer::CompileError(said) => panic!("the front door refused it: {said}"),
     }
 }

@@ -1,0 +1,4 @@
+error[type]: `with_margin` hands this to `+`, which takes numbers, and this is a string
+  --> operand_check.kso:4:21
+   4 | print "{with_margin "menu"} wide"
+                           ^

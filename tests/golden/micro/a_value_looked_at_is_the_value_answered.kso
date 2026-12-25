@@ -1,0 +1,39 @@
+# `debug/see` writes the file, the line and the value to standard error, and
+# answers the value, so nothing that reads it can tell. A none goes through,
+# though the function has no arm for one, and a renamed or handed-on `see`
+# names the line it is written on.
+import look { see:spy } "std/debug"
+import "std/list"
+
+pub type user
+  name
+
+fn to_string u:user
+  "user {u.name}"
+
+fn total items
+  list/fold items 0 (sum i -> look/see (sum + i))
+
+fn picked flag
+  unread = look/see "nobody reads this"
+  pick flag unread
+
+fn pick true x
+  x
+
+fn pick _ _
+  "skipped"
+
+fn twice f x
+  f x + f x
+
+pub play =
+  ada = spy (user "Ada")
+  absent = look/see (list/find [1 2] (n -> n == 9))
+  print "{total [1 2 3]}"
+  print (picked false)
+  print (picked true)
+  print "{twice spy 4}"
+  print ada.name
+  print "{absent == none}"
+  print "{spy 3.5 + 1}"

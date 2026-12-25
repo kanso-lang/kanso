@@ -20,342 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-22 — a field read off a none is refused
-
-`u.name`, where `u` is a lookup that found nothing, checked clean and stopped
-the program at run time. The check had left it out on purpose: a program run
-directly was asked before its field reads became getter calls and an imported
-one after, so the same line would have been refused through an import and run
-direct. #2582 made both routes read a field alike, and that reason went with
-it.
-
-A none known to arrive at a field read is refused at the value being read:
-"this can be a none, and a none has no field `name`". An index a guard
-bounds, or a name tested against `none` first, is settled as it is before an
-operator. A read off a parameter is not asked, because the call that hands
-the parameter a none has to answer for it.
-
-About 75 reads here and in senro's `pg` needed an answer, and none was a bug
-on its own. Most were loops that dispatched on `at > length xs` as a bool and
-indexed in the second arm. They return early on the bound instead, and lose
-an arm apiece. `list/find`, which answers the element or a none, replaced a
-select, a copy and an index in two places.
-
-## 2026-12-22 — gavel: a division by zero is handled, or it does not compile
-
-Clay, 2026-12-22: "of course something today makes you deal with division by
-zero. if you get back that value and there's not any handler that receives it,
-that would be a compiler error." It had been put to him as an open question
-and was not one: it is the ruling of 2026-07-24, that a value arriving where
-no arm accepts it is a compile error, asked of what `/` answers. The compiler
-did not enforce it. `share 100 0 + 1` checked clean and stopped at run time.
-
-A division whose divisor may be zero now carries that fact the way a lookup
-carries its none, through bindings, calls, fields and `.>`. Handed to an
-operator, a field read, a function or a builtin that takes no text, it is
-refused: "this can be a `divide_by_zero` and `+` does not take one". An arm
-for `divide_by_zero`, for `math_failure` above it or for `string` above that
-takes it. A bare name and `_` do not, as they do not take a none. Printing one,
-comparing it with `==` and returning it are all left alone.
-
-The compiler leaves out a division whose divisor it can show is not zero: a
-number worked out from literals and constants, a length plus one, the length
-of a constant list, a value a guard or an `if` tested, or a parameter whose
-zero an arm above takes. A literal `0` takes no `0.0`, so a parameter written
-`b:float64` is not excused by that arm. A bare `b` is, and a `0.0` that
-reaches it still stops at run time: an arm that divides there has to say
-`b == 0`, which holds of both. Two floats that are each not zero
-can still multiply to `0.0`, so a product is excused only where one side is
-one or more.
-
-Thirty-one places in the tree needed an answer: twenty-four in scripts, two in
-benchmarks, one in an example and four in fixtures. No library module was
-among them. Three of the fixtures pinned the run-time failure this refuses.
-Two reach it through a list now, which forgets what it was handed, and one
-through a field that two records share. The two benchmarks drain a map by `i * 7919 % n + 1` and return early where `n` is
-zero. The book's voting programs divide by the spread of a ballot, which is
-zero for a voter who likes every candidate the same, and their `or_zero`
-takes that case now.
-
-**Rows**, this entry's and the field read's together, since they are one
-change. The front end carries a second outcome and asks about it at each
-operator, call and field read: `compile_instructions` rises to 23,233,367,
-`entry_instructions` to 120,930,290, `library_instructions` to 64,624,147,
-`emit_instructions` to 5,663,344, `browser_compile_instructions` to
-416,894,630, `browser_compile_peak_bytes` to 985,208, `compile_allocs` to
-13,550 and `compile_peak_bytes` to 551,254. The benchmarks' early returns
-write `emitted_other_lines` 186,480, `emitted_other_calls` 22,383 and
-`emitted_other_branches` 19,910, a `text` of 6,043,545 and a
-`work_runbench_dev` of 3,050,157,570, where the release build reads 1,258
-fewer. The interpreter's corpus lands on `interp_allocs` 1,065,797,
-`interp_peak_bytes` 1,491,792 and `browser_run_instructions` 100,372,464, with
-`interp_instructions` at 741,341,019, which is 906,169 below the stage before
-this one. The floor goes down by what this costs, because the ruling asks for
-it.
-
-## 2026-12-22 — three ratchet rows watch code that runs again
-
-Three rows of the nightly ratchet had stayed green under their mutations since
-the nightly began finishing (#2577). Each named a gate that no longer runs what
-the mutation breaks.
-
-- `the_whole_module_searched_for_the_closure_jump` and
-  `a_narrowing_that_searches_by_the_word` break the tail-call narrowing, and
-  were read by the browser's compile row. The tab has not narrowed its module
-  since 2026-10-24. The native build still does, so `emit_instructions` is
-  their witness now. In this container the first moves it from 5,636,302 to
-  5,703,484.
-- The second mutation undid one of the narrowing's three byte searches, and
-  that one is worth nothing on its own: 308 instructions fewer without it. It
-  undoes all three now, which costs 29,713.
-- `a_playground_reading_high_pointers_as_negative` breaks how the page reads
-  an answer from the engine's memory. The site's smoke test asked by running a
-  program, and a program's output comes from the runtime's own memory since the
-  tab began running compiled modules. The test calls the interpreter by name,
-  which is what a browser without wasm tail calls runs, and the mutation throws
-  the RangeError it is named for.
-
-No row of any golden moves.
-
-## 2026-12-23 — inference reads a group's arms in the order dispatch tries them
-
-A function's arms may sit apart in a file, and dispatch tries the most
-specific one first wherever it is written. Inference read them in the order
-they are written. A `string` arm under a catch-all looked like an arm nothing
-reaches, so the string it answers was left out of what the group can answer.
-Codegen then read the answer as a number and multiplied the text's address:
-
-```
-fn sized _
-  7
-
-fn doubled n
-  n * 2
-
-fn sized s:string
-  "size {s}"
-```
-
-`doubled (sized "x")` printed `280536532705856` from a compiled build, where
-the interpreter refuses it, "`*` is not defined for these values". The check
-that asks arms to appear most specific first compares neighbours, and these
-two have another function between them.
-
-The members of each group are sorted once, most specific first, by what
-`Pattern::rank` says of each parameter. A group already in that order, which
-is nearly all of them, is only looked at.
-`runtime/an_arm_written_under_the_catch_all` pins the refusal on both engines
-and was red without the sort.
-
-Looking at each group costs the compiler a little everywhere:
-`compile_instructions` rises by 9,175 to 23,242,542, `emit_instructions` by
-872 to 5,664,216, `entry_instructions` by 45,814 to 120,976,104,
-`library_instructions` by 25,231 to 64,649,378 and
-`browser_compile_instructions` by 128,840 to 417,023,470. No compiled
-benchmark moves.
-
-The refusal of an outcome nobody handles (#2580) found it: senro's
-`migrations_of` is written this way, and the check asked for an arm that is
-there.
-
-## 2026-12-23 — an outcome of the program's own is handled, or it does not compile
-
-The last part of #2580. `os/read_file` answers a string or a
-`file_not_found`, and nothing asked what became of the second:
-`os/read_file "notes.txt" .> (t -> print (length (text/chars t)))` checked
-clean and stopped at run time saying "chars takes a string". Inference had one
-bit for every record, so a value that had been past a `file_not_found` arm
-still read as a string or a record, and a check on it would have refused the
-programs that do handle the file.
-
-A type some declaration answers beside another kind of value is an outcome,
-and each now has a bit of its own. An arm that names one, or a type above it,
-or a typeset it belongs to, takes that bit from the arms below, so what a
-handled outcome leaves behind is only the rest (#2575). Where one still
-arrives at an operator, at a builtin that takes no record, at a field it does
-not have, or at a function with no arm for it, the program is refused: "this
-can be a `os/file_not_found` and `text/chars` has no arm for it".
-
-A bare name takes an outcome, unlike a `none` or a `divide_by_zero`, because
-storing a record or handing it on is ordinary. What the body does with the
-name decides. `fn shout t` over `"{t}!"` is left alone, and over `length t` it
-is refused, at the call that handed it the outcome. A parameter joins the
-values of every caller, so the outcome is held against each call and never
-carried into the body, where one caller's missing file would be read as
-everybody's.
-
-A value nothing is known about is not asked: what comes out of a list or a map,
-a function's argument with no caller in sight, a field two unrelated types
-share. There is room for 103 outcomes. The largest program here has 47 among
-its 675 types, and one past the last bit is read as a plain record, which
-refuses less.
-
-A lazy sequence held by a name is caught by the same question. It had been
-refused only where the call was written out, and `length seq` two lines later
-stopped at run time. The message says what it said there, that a lazy sequence
-becomes a list with `list/to_list`.
-
-**What it found.** senro's page of assets answered a request for a file that
-was not there with a run-time error where it now answers 404. senro's
-generator stopped the same way when the directory it copies from had no such
-file, and says which file is missing (senro#206). `std/regexp` had a parsed
-class reach a step that knew only compiled ones, and a pattern's flags shared
-a type with its parse. Four scripts, a benchmark's build test and one fixture
-read a file with no thought for its absence.
-
-A program that declares a function under the name of one of std/list's types,
-such as `bounded`, had the type read in place of its function. Asking about
-types by name showed it, and the function is what the name means now.
-
-`errors/a_missing_file_nobody_takes`,
-`errors/an_outcome_of_the_programs_own_nobody_takes`,
-`errors/a_lazy_sequence_held_by_name` and `micro/an_outcome_an_arm_takes` pin
-what is refused and what is not. The ratchet's
-`an_outcome_reaches_past_its_arm` forgets what an arm took, and the last of
-those goes red.
-
-**Rows.** Following what each body does with a name costs the front end about
-5% on small programs and more on large ones: `compile_instructions` rises by
-1,268,009 to 24,510,551, `entry_instructions` by 8,464,322 to 129,440,426,
-`library_instructions` by 4,364,592 to 69,013,970, `emit_instructions` by
-63,495 to 5,727,711 and `browser_compile_instructions` by 11,325,186 to
-428,348,656. A set of what a value may be is 16 bytes where it was 8, and
-`compile_peak_bytes` rises to 584,158. `compile_allocs` lands on
-13,959, `browser_compile_peak_bytes` on 1,001,184, `front_end_visits` on
-6,913 and `module_visits` on 5,179.
-
-A string that has passed a `file_not_found` arm is known to be a string where
-a function has one arm to give it, and more is freed and shared for it. The
-run program frees one more block it had handed up (`run_ten_blocks` 1) and
-copies a little more to do so: `run_evac_allocs` 2,815, `run_evac_bytes`
-4,631,776, `run_survive_slots` 4,807, `run_allocs` 2,573,635 and
-`run_alloc_bytes` 269,478,819. Its instructions rise by 343,146 to
-1,059,022,495 (`work_runbench`), and by 119,587 to 3,050,277,157 at the dev
-tier. `interp_instructions` rises by 446,296 to 741,787,315. The regular
-expressions' new arms are the emitted rows: `emitted_other_defines` 2,423,
-`emitted_other_calls` 22,396, `emitted_other_branches` 19,919,
-`emitted_other_lines` 186,701 and `text` 6,055,342.
-
-The book's second `wordfreq` shows both sides of that. On its 12.7 KB text the
-allocations go from 3,307 to 8,511, because the words are copied out of what
-`words` built so that it can be freed, and the run costs 15% more
-instructions. On 1.27 MB the peak falls from 244 MB to 154 MB.
-
-#2573 and the rest of #2570 were the other rulings open. This came first
-because #2570 takes the failure channel away, and the check is what takes over
-from it.
-
-## 2026-12-23 — a file that is not there is always an answer, and its text keeps its type
-
-`os/read_file!` and `os/read_bytes!` are gone, as #2570 asks, after the four
-`!` functions of 2026-12-22. They turned a missing file into a failure that
-carried on to the end of the program. `os/read_file` and `os/read_bytes`
-answer `os/file_not_found`, and since the entry above a caller with no arm for
-it does not compile.
-
-A script, a benchmark or a gate that has nothing to do without its file reads
-it through `scripts/needed`, which prints `cannot read <path>: no such file`
-and exits 1. A program that has something to say about the missing file has an
-arm: `hako install` and `update` do, and so do the book's samples, which now
-teach the arm where they taught the bang. The effects chapter shows its failure with `os/list_dir`,
-which still fails with an `err`; that goes when the rest of the channel does.
-kq's three benchmark programs (kq#254) and two of senro's specs (senro#207)
-were the other callers.
-
-**Two disagreements between the engines came out of rewriting the fixtures.**
-The interpreter called a path that runs through a file (`menu.txt/inside`)
-unreadable, where a compiled program answered `file_not_found`; both answer
-`file_not_found`. A compiled program asked to read a directory said it was out
-of memory from `read_file` and answered no bytes at all from `read_bytes`,
-because opening a directory succeeds and only the read fails; both refuse it
-as unreadable, as the interpreter did.
-`micro/a_path_under_a_file_is_not_found` and
-`micro/a_directory_is_not_read_as_a_file` pin them.
-
-**What a wrapper reads kept its type (#2585).** Reading through a wrapper cost
-the compiler what it knew about the text, for two reasons. `effect x` was
-taken to hand on anything at all, where it hands on `x`. And every arm of a
-function was compiled with what the whole function is handed, so the text
-under a `_:os/file_not_found` arm was still "a string or that record" to the
-backend, though inference had already taken the record away. Both are fixed: a
-box made by hand is remembered by the place it is written, and an arm's body
-is compiled with what the arms above it left. In `tests/cohort.rs` a decode of
-400,000 escapes under such an arm frees what it built (`cohort_frees` 2, from
-1) and so does one whose text came from `effect "null"` on one branch (1, from
-0). `an_arm_forgets_the_arms_above_it` joins the ratchet for the first, and
-`a_wrapped_read_loses_its_beat` still turns oneshot red.
-
-Following `effect x` also refuses more. A senro spec encoded a round of
-answers that may be `none`, and says so now (senro#208).
-
-**Rows.** Reading through `needed` rather than through the bang costs a
-benchmark ten allocations and sixteen copies, once, when it starts. That is
-allocs 1,125,024, alloc_bytes 152,572,784, evac_allocs 32 and evac_bytes 1,104
-on the decoder; digest_allocs 6,932, digest_alloc_bytes 674,266,
-digest_evac_allocs 65 and digest_evac_bytes 4,752; encode_allocs 5,332,660,
-encode_alloc_bytes 665,662,896, encode_evac_allocs 41 and encode_evac_bytes
-1,488; live_allocs 8,324, live_alloc_bytes 114,152,640, live_evac_allocs 35
-and live_evac_bytes 1,184; oneshot_allocs 7,527, oneshot_alloc_bytes
-1,487,856, oneshot_evac_allocs 35 and oneshot_evac_bytes 1,200; read_allocs
-424, read_alloc_bytes 199,152, read_evac_allocs 32 and read_evac_bytes 1,104;
-wide_allocs 128,028, wide_alloc_bytes 5,591,264, wide_evac_allocs 142 and
-wide_evac_bytes 516,576. The mixed run went the other way on every counter:
-run_allocs 2,573,581 from 2,573,635, run_evac_allocs 2,633 and run_evac_bytes
-4,625,936, and it no longer promotes a tenured block, so run_ten_frees and
-run_ten_handups read 0.
-
-The emitted decoder grew by `needed`: emitted_calls 1,547, emitted_defines
-167, emitted_lines 14,393, emitted_other_calls 22,482, emitted_other_defines
-2,466, emitted_other_lines 187,139 and text 6,069,842. The work those
-benchmarks do moved with it: work_digestbench 2,970,096, work_encodebench
-2,335,231,024, work_jsonbench 547,558,560, work_livebench 938,504,942,
-work_oneshot 9,829,438, work_readbench 4,442,882, work_widebench 28,561,219,
-work_runbench 1,061,413,961, work_runbench_dev 3,052,935,394, and
-work_basket 18,142,567, work_pendbench 153,909,249 and work_scanbench 118,383
-by under fifty instructions each.
-
-Remembering what a box holds, and settling an arm's sets before its body, is
-work in the compiler: compile_instructions 24,512,899, entry_instructions
-129,456,653, library_instructions 69,022,908, emit_instructions 5,775,339,
-codegen_instructions_dev 85,878,599, codegen_instructions_release 319,745,858,
-browser_compile_instructions 429,592,435, browser_run_instructions
-100,407,690 and interp_allocs 1,067,155.
-
-## 2026-12-23 — an index asks what it was handed
-
-`menu[k][1]` compiled where `menu[k]` may be `none`, and stopped when it ran:
-`indexing takes a list or string with a 1-based position, or a map with a
-key`. A field read of the same value has been refused since 2026-12-22, and so
-has an operator. An index was the read left out, found while moving senro to a
-`json/decode` that answers `json/parse_failure`: `(json/decode raw)["user"]`
-would have gone on compiling with a record where the map should be.
-
-The rule is Clay's of 2026-12-22, that a value with nothing to receive it is a
-compile error, so nothing new was decided. Inference notes a `none`, a
-`divide_by_zero` or a named outcome that reaches the base of an index as it
-notes one that reaches a field read, and a parameter a body indexes is asked
-of whoever handed it the value (`outcomes::Refusals`). The index itself is not
-asked, because a map may hold any value for a key. A lazy sequence is an
-outcome too, so `(list/map xs f)[1]` is told about `list/to_list` when it is
-compiled, where it was told when it ran.
-
-`errors/an_outcome_has_nothing_to_index` holds the four refusals and the four
-reads that are settled, `errors/a_lazy_sequence_has_no_index` the sequence,
-and `an_index_takes_any_outcome` joins the ratchet, watched red.
-
-Read over everything in reach it refused fourteen lines of three scripts,
-eleven of senro's (senro#209) and five fixtures, and nothing in `lib/`, kq,
-vse or kanso-json. One of senro's was live: a stylesheet map that is not JSON
-ended the request with a run-time error. The diff port in
-`entryfile/a_view_left_in_a_carry_buffer` had one too, for a file with no
-lines.
-
-**Rows.** The question costs `library_instructions` 33,491, to 69,056,399, and
-`entry_instructions` 58,756, to 129,515,409. `emit_instructions` lands on
-5,775,621, which is 282 more. Two rows fall: `compile_instructions` by 2,613,
-to 24,510,286, and the browser's compile by 179,652, to 429,412,783. Neither
-fall was traced to a cause.
-
 ## 2026-12-23 — json/decode says what was wrong
 
 `json/decode!` is gone, as #2570 asks. `json/decode` answered `none` for text
@@ -1739,3 +1403,326 @@ the wrong way turns it red.
 
 `a_column_of_decimals_summed` adds 2,000 prices and makes 4,006 allocations,
 so what a sum costs is watched.
+
+## 2026-12-25 — a file is imported like a module
+
+Clay approved it on 2026-12-24, from the list of what Roc has that kanso does
+not (#2624).
+
+```
+import "./words.txt"
+
+print "{length words/text} characters"
+```
+
+An import whose path ends in an extension other than `.kso` brings in the file
+as a module of two constants, `text` and `bytes`. It is read while the program
+compiles, and the binary holds it once whichever of the two is used. Aliases,
+renames, re-exports, the unused-import check and `kanso test` work on it as
+they do on any module, because it is one: the loader builds a program of two
+declarations and hands it to the code that loads modules.
+
+- **A file that is not UTF-8 has `bytes` alone.** Asking for `text` is an
+  unknown name, and the message says why it is missing.
+- **Two files of one name are refused.** `index.html` and `index.css` are both
+  `index`, so the message asks for a word for one of them and shows the line.
+- **A file belongs to the module that imports it.** A module is known by the
+  last word of its path everywhere in a program, so two called `sub` in
+  different folders cannot meet in one. Files called `index.html` in two
+  folders are too ordinary for that rule. Each module's file names get the
+  module's own in front as they leave it, with a mark no source can write.
+- **A folder is not imported.** The first program that wants one can say what
+  shape it wants the names and contents in.
+
+The bytes are a new kind of literal in the syntax tree that no source spells,
+since a string there must be UTF-8. Compiled code
+copies them into memory once, the first time a program reads them, as it does
+a string literal.
+
+`Import::qual` now answers what an import's names are written after. Eleven
+places worked it out for themselves.
+
+## 2026-12-25 — `debug/see` writes a value and answers it
+
+Clay approved it on 2026-12-24, from the list of what Roc has that kanso does
+not (#2622). `debug/see x` writes `total.kso:4  350` to standard error and
+answers `x`. It is the one function that acts without being an effect, and
+nothing a program computes can tell that it ran.
+
+- **It never changes what compiles.** The first build was an ordinary library
+  function, and the checks held it to a function's rules: a none handed to it
+  was refused for want of an arm, on the line a person would most want to look
+  at. The whole-program check now reads a copy of the program with each
+  `debug/see x` replaced by `x`. A program without `std/debug` makes no copy.
+- **The place is written in by the compiler.** After the checks each call
+  becomes one of a function that takes the place as its first argument. An
+  alias, a renamed `see` and a `see` handed to `list/fold` all name the line
+  they are written on.
+- **Work is not moved past it.** The work-ahead pass runs pure calls during a
+  sleep because running them early cannot be seen. A line written early can,
+  so a program that holds `std/debug` is left as it was written.
+- **A release build refuses it**, by the walk that refuses a socket in a
+  browser build, and says how the program reaches it.
+
+The interpreter and compiled code write the same lines in the same order for
+every program in the corpus. The order is the one values are worked out in,
+which is nobody's promise: a binding nothing reads writes nothing.
+
+`docs/book-play.js` said its list of what a tab cannot replay was a copy of one
+in `scripts/browser_differential_run`. That script reads the list from the page
+now, and the comment says so.
+
+## 2026-12-25 — an operand its operator never takes is refused when the program compiles
+
+`one "a" < 2`, where `one` answers a record, passed check and ended the program
+(#2629). So did `true + 2` and `"a" < 2`. The check that refused `"x" * 2` read
+literals and left everything else to the run. Clay's ruling of 2026-12-22, that
+a value nothing receives is a compile error, covers these.
+
+Inference already knows what each side of an operator can be, so it now notes a
+side that can be nothing the operator takes. Arithmetic takes numbers, the
+bitwise three take whole numbers, and an ordering takes two numbers or two
+strings. A side that may be the right kind still goes to the run. The check on
+literals is deleted, since inference knows a literal too.
+
+- **The report points at the call.** In `fn twice n = n * 2`, called as
+  `twice "x"`, the mistake is the call. The entry on #2633 below says how a
+  call is held to what the function does.
+- **A library's own line is never the answer.** Where the value came to a
+  library's operator some other way, such as out of a list, the run still stops
+  there and its report names the program's line that called in (#2099).
+- **A record is refused only where it cannot be a number.** A type may be built
+  on `int` or `string`, and its values work as one. Inference calls both
+  records, so a program that declares such a type keeps the old behaviour for a
+  record beside an operator with no arm.
+- **An effect and a named outcome are left to the checks that already refuse
+  them**, whose messages say what to do.
+
+Nothing in the library, the scripts, kq or senro's 190 directories had to
+change. Five programs in the run-time corpus did. Each pinned what an operator
+says when it stops a run, with a value the compiler can now see. Their values
+come out of a list that holds a number too.
+
+## 2026-12-25 — a builtin handed a kind it never takes is refused when the program compiles
+
+The operators' rule now covers the builtins (#2631). `length (measured 0)`,
+where `measured` answers 5, passed check and ended the program, because the
+check read an argument only where it was written out as a literal. Inference
+notes an argument that can be nothing the builtin's row of `BUILTIN_TAKES`
+allows.
+
+Three narrower checks are gone: the literal check for every builtin but
+`print`, the one for a string handed to `list/concat`, whose advice moved to
+the new message, and the one for a list handed to `put` and its kin.
+
+Every program in the library, the scripts, kq and senro compiles as it did.
+One benchmark did not. `bench/compile_corpus` handed `text/append` a string,
+which it has never taken. The compile gates only check that package and never
+run it, so nobody saw. It turns its text into bytes now, and the rows measured
+on it are re-based on the corrected program.
+
+Fifty-four programs in the run-time corpus pin what a builtin says when it
+stops a run. Each hands over its wrong value through a function passed in as an
+argument, whose answer the check cannot know, and each message is unchanged.
+
+Two ratchet rows had to move with the check, and CI found both. A type named
+like a builtin was protected by the literal check, and inference protects it
+now, so `a_builtin_demand_over_a_declared_type` breaks inference's reading. The
+mutation that lets a remainder by a literal be a string or a record no longer
+builds the benchmarks, because the operators' check refuses them.
+`a_literal_divisor_that_might_fail` lets a big integer in instead, and the
+emitted code moves.
+
+## 2026-12-25 — a call is held to what the function does with it
+
+What a parameter holds is joined over every call, so a call with a number hid
+another with a string (#2633):
+
+```
+fn row n
+  text/pad_start "{n}" 4 " "
+
+print (row 7)
+print (text/pad_start "a" "4" " ")
+```
+
+`src/owed.rs` now reads the bodies and works out what each parameter owes: the
+kinds that get past everything the function does with it. An operand of `-` has
+to be a number. A parameter handed to another function owes what that one asks.
+Every call is held to the answer, whatever the other calls hand over, and the
+last line above is refused where it stands.
+
+**The committee's question was which paths count.** Two readings were on the
+table for `fn shown n more? = if more? (n + 1) n`, called as `shown "a" false`.
+One refuses it, because a branch of the function cannot work with a string. The
+other lets it through, because this call never takes that branch. The committee
+chose the second: a call is refused when every path through the function stops
+on it. The program runs, and a check that refuses a program that runs is wrong
+about it. So the two branches of an `if` are joined, and what stands in a
+lambda or a lazy binding is left out, since it may never run.
+
+- **An arm no longer answers for calls that never reach it.** The first form of
+  #2631 refused `expect s . to (contain 8)` where `s` is a list. `contain` has
+  an arm for text, which splits it at the 8, and one for lists. The arm for
+  text saw only numbers, so it was refused, though no list reaches it. A
+  parameter is now never refused where the body reads it.
+- **Two parameters may be ordered.** `before? 1 "b"` is refused, since `<`
+  compares the two and neither is wrong alone.
+- **Two special cases went.** A function that only renames a builtin needed its
+  own check at each call, and a refusal used to infer the program a second
+  time to find who called. Both follow from the general rule.
+- **What it leaves.** A call that is wrong on one path of two still ends the
+  run when it takes that one, and so does a value that comes out of a list.
+
+The analysis is one more walk over the bodies. `kanso check` of
+`scripts/ratchet` goes from 195,171,689 instructions to 198,061,061, and of
+`bench/entry_corpus` from 138,289,073 to 145,364,768, both counted by callgrind
+in this container.
+
+**What the five changes of this branch cost**, on CI's machine. The checks run
+on every program, so the front end pays for them:
+
+| row | was | is |
+|---|---|---|
+| `compile_instructions` | 25,320,747 | 26,853,885 |
+| `entry_instructions` | 134,500,799 | 143,041,382 |
+| `library_instructions` | 70,987,505 | 75,852,889 |
+| `browser_compile_instructions` | 416,440,804 | 427,340,911 |
+| `emit_instructions` | 5,467,902 | 5,557,348 |
+| `compile_allocs` | 14,242 | 14,348 |
+| `compile_peak_bytes` | 632,421 | 644,208 |
+| `front_end_visits` | 6,876 | 6,885 |
+| `interp_instructions` | 714,284,934 | 715,148,510 |
+| `interp_allocs` | 1,067,155 | 1,067,421 |
+| `codegen_instructions_dev` | 80,820,363 | 80,828,290 |
+| `codegen_instructions_release` | 281,335,829 | 281,365,092 |
+| `text` | 5,657,080 | 5,657,976 |
+
+Before each call was held by itself, `bench/entry_corpus` cost 194,236,022
+here, so the analysis is also the cheaper of the two ways to refuse a builtin's
+argument. The runtime gained the function that writes what `debug/see` saw, and
+each of the fourteen binaries `text` adds up is 64 bytes larger.
+
+The programs themselves run as they did. `work_encodebench` lands on
+2,372,134,013, 336 more, `work_runbench` on 1,032,251,491, 14 more, and
+`work_runbench_dev` on 2,942,451,156, 400 more. `work_oneshot` and
+`work_livebench` fell by 595 and 350.
+
+The welfare floor goes down by what this costs. It is the price of refusing
+these programs when they compile, which the language owes.
+
+## 2026-12-25 — a module's own name wins over a type an import brings
+
+senro's Postgres client has a function `signed_in`. Moving half of the client
+into a module with a type of that name got the function refused: "`signed_in`
+takes no fields; its bare mention is its value" (#2635). The names of every
+type with no fields, a module's own and its imports', went into one set, and a
+call to any name in it was refused. A type with a field raised no complaint, so
+a library that added a type with none broke importers that never named it.
+
+A name the module declares for itself is now left out of what its imports
+bring. Two places gather these names, one for a module and one for a file a
+person plays, and each has a ratchet row.
+
+With that mended the two engines disagreed about a play file. Native code
+called the file's function and the interpreter read the name as the import's
+type. The interpreter already held that a declared name wins over what an
+import brought, for every kind of thing but this one.
+
+A parameter spelled like an imported type with no fields still matches that
+type and nothing else. An import's `pub` names arrive bare, so that is what the
+spelling says, and the refusal at the call names the type.
+
+**`merge` stays a copy (#2625).** Clay asked whether a value copied to be
+changed could be changed where it stands when nobody reads the original again.
+Lists, maps and strings do that already, and `merge` on a record does not. A
+million merges into one record of three fields, counted by callgrind in a
+release build:
+
+| the loop | instructions | allocations |
+|---|---|---|
+| `merge p { "x":(p.x + 1) }` | 151,648,923 | 1,000,005 |
+| the constructor, with every field written out | 141,648,935 | 1,000,005 |
+| `put` on a list of three, in place | 100,354,378 | 6 |
+| the three fields handed on as parameters | 948,564 | 2 |
+
+Writing into the record would cost about what the list does, a third less. No
+program calls `merge` in the library, the scripts, the benchmarks, the
+examples, kq, senro or shirabe, so nothing would run faster. The memory does
+not grow: each lap gives its record back. A program that merges in a loop is
+the reason to look again.
+
+## 2026-12-25 — a module is known by where it lives
+
+Two folders called `sub`, each imported by another module, were one module
+(#2636). `qualify` spelled a dependency's names after the word its importer
+wrote, so both groups were `sub/made`. Where the arms overlapped the program
+was refused, with neither module at fault and, between two packages, nobody
+able to rename. Where they did not overlap it compiled: `two/asked 1` answered
+`anything, says b` alone and `one, says a` once the program imported `one` as
+well, on both engines. A folder called `json` beside `std/json` met the same
+way.
+
+An alias split what a name had joined. `import b "../box"` in one file and
+`import "../box"` in another loaded `b/box` and `box/box`, two types for one
+declaration, and `taker/took (maker/made 4)` answered "something else".
+
+- **The loader names each module once per program**, by the folder or file it
+  resolves to (`Places` in src/lib/imports.rs). The first of a name keeps it,
+  and later ones are numbered with the mark no source can write, `sub~2~`.
+  `ast::spoken` takes the number off, so a printed record, a refusal and a
+  trace all say `sub`.
+- **A shipped module's name is its own** whether or not the program imports
+  it. Fusion, interpolation and the interpreter find `list/`, `text/` and
+  `render/` by name, and a program's own folder called `list` was read as the
+  library's.
+- **Each file's words are read once its imports are loaded**
+  (`speak_as_loaded`), so every pass after that compares one name for one
+  module. Complaints about the file are put back in its words
+  (`in_the_files_words`): `import b "../box"` and `b/nope` is refused as
+  `b/nope`.
+- **One word for two modules in one file is refused**, with an alias to write.
+  Two files of one module may each use the word for their own import.
+- **A derivation is shown the app in the entry's words.** It writes kanso from
+  the names it is handed, and `text~2~/shout` is not kanso. An app's `text`
+  folder can be described and derived into beside `std/text`, which was
+  refused before as reading the app around the description.
+- **Each file of a module keeps the names it gave an import.** Two files that
+  import one folder, one of them renaming a function, had the first file's
+  import stand for both, and the other's words were unknown.
+- **A test file calls the module beside it by its folder's name**, though it
+  wrote no import for it. The library's own `lib/json` and `lib/net/http`
+  suites found this: beside the shipped `json`, the folder is `json~2~`, and
+  their arms for `json/parse_failure` named nothing.
+- **An imported file is named the same way**, so `own_files_names`, which
+  renamed two folders' `index.html` apart (#2624), is gone.
+
+Eight mutations were each seen red, `two_files_of_one_name_meet` among them,
+rewritten for its new home.
+
+**`strlen` joins the preloaded functions.** #2632's entry row read 143,041,382
+in one run and 143,041,389 in the next, from the same source. The profiles
+differ in one function under `main`: glibc's `strlen` costs an eight-byte name
+20 instructions in the middle of a page and 29 where it ends one, and 22 where
+it starts near the end, so a name crossing over costs seven more. The entry
+corpus derives, so its directory is listed, and the disk's own order puts one
+name or another there. The first guess, that the stack had moved, was wrong:
+the strings on it cost the same at every offset tried. The counted runs load a
+`strlen` that takes a byte a step, and `address_blind.sh` refuses to start
+unless a name costs the same at both places. It refused with the function left
+out.
+
+**What it cost**, on CI, over #2632's rows. The compiler does more at each
+import, and the longest rises are where the most is imported.
+`entry_instructions` lands on 143,108,294 (+66,912), `library_instructions` on
+75,862,395 (+9,506), `compile_instructions` on 26,858,332 (+4,447),
+`emit_instructions` on 5,570,445 (+13,097), `interp_instructions` on
+715,242,058 (+93,548) and `browser_compile_instructions` on 427,503,977
+(+163,066). In memory, `interp_allocs` is 1,067,431 (+10), `interp_peak_bytes`
+1,508,718 (+435), `compile_peak_bytes` 644,304 (+96) and
+`browser_compile_peak_bytes` 896,127 (+223).
+
+`startup_instructions` reads 54,062, up 3,555, and that one is the new
+`strlen`: one binary counted under both sets of preloaded functions differs by
+3,687 here. The same comparison puts 5,490 of the entry row's rise and 316 of
+the compile row's down to it.

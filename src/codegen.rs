@@ -67,7 +67,7 @@ fn ties(program: &Program) -> bool {
     program.fns.iter().filter(|d| !d.name.starts_with("list/")).any(|d| d.body.iter().any(stmt))
 }
 
-pub(crate) const BUILTIN_CALLS: [&str; 84] = [
+pub(crate) const BUILTIN_CALLS: [&str; 85] = [
     "effect",
     "built_text",
     "net_port",
@@ -98,6 +98,7 @@ pub(crate) const BUILTIN_CALLS: [&str; 84] = [
     "random_bytes",
     "write",
     "write_err",
+    "see",
     "exit",
     "env",
     "exists",
@@ -584,7 +585,7 @@ fn emit_written_as(
     // `list/next`, two frames later. Forcing where the program as written
     // would have looked keeps the place a death names the interpreter's.
     debug_assert!(!crate::versions::covers(&program), "a rewrite bound a name over one in scope");
-    let program = match crate::ahead::lifts(&program) || crate::ahead::pools(&program) {
+    let program = match crate::ahead::may_move(&program) {
         true => {
             let mut owned = match program {
                 Given::Owned(p) => p,
@@ -2564,21 +2565,29 @@ impl<'a> Backend<'a> {
     }
 
     fn intern(&mut self, text: &str) -> (String, usize) {
-        let bytes = text.as_bytes().to_vec();
-        let len = bytes.len();
-        if let Some(name) = self.interned.get(&bytes) {
+        self.intern_bytes(text.as_bytes())
+    }
+
+    fn intern_bytes(&mut self, held: &[u8]) -> (String, usize) {
+        let len = held.len();
+        if let Some(name) = self.interned.get(held) {
             return (name.clone(), len);
         }
         let name = format!("s{}", self.strings.len());
+        let bytes = held.to_vec();
         self.interned.insert(bytes.clone(), name.clone());
         self.strings.push((name.clone(), bytes));
         (name, len)
     }
 
     fn str_const(&mut self, f: &mut FnEmit, text: &str) -> String {
+        self.byte_const(f, text.as_bytes())
+    }
+
+    fn byte_const(&mut self, f: &mut FnEmit, held: &[u8]) -> String {
         // a literal is the same value every evaluation, so it builds once
         // into a permanent slot instead of allocating per visit
-        let (name, len) = self.intern(text);
+        let (name, len) = self.intern_bytes(held);
         let t = f.tmp();
         f.line_fmt(format_args!(
             "{t} = call %KValue @k_str_lit_fast(ptr @{name}, i64 {len}, ptr @{name}_lit)"
@@ -2681,11 +2690,15 @@ impl<'a> Backend<'a> {
             }
             let id = self.type_ids[ty.name.as_str()] as usize;
             let (name, _len) = self.intern(&format!("{}\0", ty.name));
-            shown[id] = match root.is_empty() || crate::ast::has_slash(&ty.name) {
+            let spoken = match root.is_empty() || crate::ast::has_slash(&ty.name) {
+                true => crate::ast::spoken(&ty.name).into_owned(),
+                false => format!("{root}/{}", ty.name),
+            };
+            shown[id] = match spoken == ty.name {
                 true => name.clone(),
                 false => {
                     differs = true;
-                    self.intern(&format!("{root}/{}\0", ty.name)).0
+                    self.intern(&format!("{spoken}\0")).0
                 }
             };
             names[id] = name;
@@ -2820,7 +2833,7 @@ impl<'a> Backend<'a> {
 
 fn collect_idents(expr: &Expr, out: &mut Vec<String>) {
     match expr {
-        Expr::Int(..) | Expr::Float(..) | Expr::Partial(..) => {}
+        Expr::Int(..) | Expr::Float(..) | Expr::Bytes(..) | Expr::Partial(..) => {}
         Expr::Block(stmts, _) => {
             for stmt in stmts {
                 match stmt {

@@ -1,0 +1,4 @@
+error[unused]: unused import "./words.txt"
+  --> tests/golden/errors_module/an_imported_file_nobody_uses/main.kso:1:8
+   1 | import "./words.txt"
+              ^

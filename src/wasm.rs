@@ -302,6 +302,7 @@ pub extern "C" fn kanso_repl_eval(ptr: *const u8, len: usize) -> i32 {
             };
             let mut text = executor.stdout;
             text.push_str(&executor.stderr);
+            text.push_str(&crate::debug::said());
             if !shown.is_empty() {
                 text.push_str(&shown);
                 text.push('\n');
@@ -310,7 +311,7 @@ pub extern "C" fn kanso_repl_eval(ptr: *const u8, len: usize) -> i32 {
             0
         }
         Err(message) => {
-            set_out(&message);
+            set_out(&(crate::debug::said() + &message));
             1
         }
     }

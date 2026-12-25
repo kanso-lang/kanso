@@ -1,0 +1,14 @@
+# A value the compiler knows is of no kind its operator takes ends every run
+# that reaches it, so it is refused while the program compiles (#2629). The
+# arithmetic operators take numbers, the bitwise three whole numbers, and an
+# ordering two numbers or two strings. A record goes to an operator's arms,
+# and this program writes none.
+type doc
+  text
+
+fn titled n
+  doc n
+
+pub play = print "{titled "a" < 2} {titled "a" + 2} {true + 2}"
+  .> (_ -> print "{"a" < 2} {[1] < [2]} {"{titled 3}" + 2}")
+  .> (_ -> print "{1.5 & 2} {(x -> x) * 2} {2 % "{titled 3}"} {2 - {"a":1}}")

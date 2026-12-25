@@ -1,0 +1,16 @@
+import "std/derive"
+import "std/list"
+import "std/text"
+
+# A constant naming what each module the entry imports holds, and an arm
+# written into it.
+pub fn listed p
+  list/fold p.modules [] (acc m -> list/concat acc (told m.name m))
+
+fn told "main" _
+  []
+
+fn told name m
+  held = list/to_list (list/map m.functions (f -> text/uppercase f.name))
+  again = "pub fn again n\n  shout (shout n)\n"
+  [(derive/declare name "{name}_holds" held) (derive/define name again)]

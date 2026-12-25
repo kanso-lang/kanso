@@ -83,8 +83,8 @@ fn lit_set(kind: LitKind) -> crate::infer::Set {
     }
 }
 
-/// A demand in words: the literal kinds it admits, and bytes, which no
-/// literal is but several builtins take.
+/// A demand in words: the literal kinds it admits, and bytes and functions,
+/// which no literal is but some builtins take.
 fn describe_demand(set: crate::infer::Set) -> Vec<String> {
     let mut words: Vec<String> =
         [LitKind::Int, LitKind::Float, LitKind::Str, LitKind::List, LitKind::Map]
@@ -94,6 +94,9 @@ fn describe_demand(set: crate::infer::Set) -> Vec<String> {
             .collect();
     if set & crate::infer::BYTES != 0 {
         words.push("bytes".to_string());
+    }
+    if set & crate::infer::FN != 0 {
+        words.push("a function".to_string());
     }
     words
 }
@@ -227,7 +230,7 @@ fn literal_argument_at(
     let shadowed = !forwards && (declared || types.contains_key(name.as_str()));
     for (i, arg) in args.iter().enumerate() {
         let Some(kind) = literal_kind(arg) else { continue };
-        let Some(allowed) = builtin_demand(bare, i).filter(|_| !shadowed) else {
+        let Some(allowed) = builtin_demand(bare, i).filter(|_| !shadowed && bare == "print") else {
             continue;
         };
         if allowed & lit_set(kind) == 0 {

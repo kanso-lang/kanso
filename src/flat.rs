@@ -237,7 +237,7 @@ fn eligible(program: &Program, name: &str, arity: usize) -> bool {
         }
         any = true;
     }
-    any && !name.contains(crate::ast::BARE_MARK)
+    any && !crate::ast::in_bare_space(name)
 }
 
 /// The carriers: positions found from the calls handed a producer's answer

@@ -1,0 +1,3 @@
+import "./logo.png"
+
+print logo/text

@@ -891,17 +891,154 @@ pool_rows = list/concat pool_cells (list/concat pool_counts pool_more)
 
 rows_dq14 = list/concat rows_dq13 pool_rows
 
-# An arithmetic operator handed a literal string, list or map is refused at
-# check (#1975). Left to the run, the error corpus holds a refusal nobody made.
-operator_kind_unchecked = row
-  "an operator's certain wrong kind left to the run"
+# An operand of a kind its operator never takes is refused at check (#1975,
+# #2629), and so is a builtin's argument (#2631). Left to the run, the error
+# corpus holds diagnostics nobody raised.
+operand_unchecked = row
+  "an operand its operator never takes left to the run"
   true
   "cargo test --release --test golden error_corpus"
   "specs (unit, golden, differential)"
-  (breaking "an_operator_kind_left_to_the_run")
+  (breaking "an_operand_left_to_the_run")
   no_setup
 
-rows_dq15 = list/concat rows_dq14 [operator_kind_unchecked]
+argument_unchecked = row
+  "a builtin's argument of a kind it never takes left to the run"
+  true
+  "cargo test --release --test golden error_corpus"
+  "specs (unit, golden, differential)"
+  (breaking "a_builtin_argument_left_to_the_run")
+  no_setup
+
+# Each call is held to what the function does with a parameter on every path
+# (#2633): on fewer it misses a mistake, and on more it refuses programs that
+# run.
+bad_call_hidden = row
+  "a good call that hides a bad one"
+  true
+  "cargo test --release --test golden error_corpus"
+  "specs (unit, golden, differential)"
+  (breaking "a_good_call_hides_a_bad_one")
+  no_setup
+
+path_not_taken = row
+  "a call held to a path it never takes"
+  true
+  "cargo test --release --test golden micro_corpus_agrees"
+  "specs (unit, golden, differential)"
+  (breaking "a_call_held_to_a_path_it_never_takes")
+  no_setup
+
+arm_not_reached = row
+  "an arm judged by calls that never reach it"
+  true
+  "cargo test --release --test golden micro_corpus_agrees"
+  "specs (unit, golden, differential)"
+  (breaking "an_arm_judged_by_every_call")
+  no_setup
+
+# A name a module declares is its own, whatever an import calls by it (#2635).
+module_name_taken = row
+  "an import's type read for a module's own function"
+  true
+  "cargo test --release --test a_name_of_its_own a_module"
+  "specs (unit, golden, differential)"
+  (breaking "an_import_takes_a_modules_name")
+  no_setup
+
+play_name_taken = row
+  "an import's type read for a play file's own function"
+  true
+  "cargo test --release --test a_name_of_its_own a_play"
+  "specs (unit, golden, differential)"
+  (breaking "an_import_takes_a_play_files_name")
+  no_setup
+
+play_name_misread = row
+  "an import's type answering for a play file's function when it is run"
+  true
+  "cargo test --release --test a_name_of_its_own a_play"
+  "specs (unit, golden, differential)"
+  (breaking "an_import_answers_for_a_play_files_function")
+  no_setup
+
+module_by_word = row
+  "a module known by the word its importer wrote"
+  true
+  "cargo test --release --test a_module_is_where_it_lives two_folders"
+  "specs (unit, golden, differential)"
+  (breaking "a_module_known_by_its_importers_word")
+  no_setup
+
+library_name_taken = row
+  "a folder given a shipped module's name"
+  true
+  "cargo test --release --test a_module_is_where_it_lives two_folders"
+  "specs (unit, golden, differential)"
+  (breaking "a_library_name_given_away")
+  no_setup
+
+numbered_for_derive = row
+  "a derivation shown the number of a module"
+  true
+  "cargo test --release --test derivations"
+  "specs (unit, golden, differential)"
+  (breaking "a_derivation_shown_the_loaders_names")
+  no_setup
+
+loaders_words = row
+  "a refusal in the loader's words for a module"
+  true
+  "cargo test --release --test a_module_is_where_it_lives a_refusal"
+  "specs (unit, golden, differential)"
+  (breaking "a_refusal_in_the_loaders_words")
+  no_setup
+
+one_word_for_two = row
+  "two modules one file calls by one word"
+  true
+  "cargo test --release --test a_module_is_where_it_lives one_file"
+  "specs (unit, golden, differential)"
+  (breaking "one_word_for_two_modules")
+  no_setup
+
+renames_for_all = row
+  "one file's renames read for every file of its module"
+  true
+  "cargo test --release --test a_module_is_where_it_lives each_file"
+  "specs (unit, golden, differential)"
+  (breaking "one_files_renames_stand_for_all")
+  no_setup
+
+module_beside_a_test = row
+  "a test file's own module called by its number"
+  true
+  "cargo test --release --test std_suites every_standard_module"
+  "specs (unit, golden, differential)"
+  (breaking "a_test_files_module_goes_by_its_number")
+  no_setup
+
+of_operands = [operand_unchecked argument_unchecked]
+
+of_calls = [bad_call_hidden path_not_taken arm_not_reached]
+
+own_names = [module_name_taken play_name_taken play_name_misread]
+
+of_places = [module_by_word library_name_taken numbered_for_derive]
+
+of_words = [loaders_words one_word_for_two renames_for_all]
+
+of_beside = list/concat of_places of_words
+
+of_modules = list/concat of_beside [module_beside_a_test]
+
+of_names = list/concat own_names of_modules
+
+operands = list/concat of_operands of_calls
+
+held_names = list/concat operands of_names
+
+rows_dq15 = list/concat rows_dq14 held_names
 
 # A run-time failure names the line it happened on, on every engine (#1975).
 # Each half dropped turns the runtime corpus red where the engines disagree.
@@ -2231,4 +2368,40 @@ unnamed = row
 
 rows_dq90 = list/concat rows_dq89 [unlisted unnamed]
 
-rows_d = list/concat rows_dq90 [itself]
+# `debug/see` is refused by a release build, looked past by the checks and
+# written where it stands, and a file's names are its importer's.
+shipped_see = row
+  "a release build that ships a see"
+  true
+  "cargo test --release --test a_release_build_looks_at_nothing"
+  "specs (unit, golden, differential)"
+  (breaking "a_release_build_that_ships_a_see")
+  release
+
+checked_see = row
+  "a see the checks read"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_see_the_checks_read")
+  release
+
+early_see = row
+  "work that looks run early"
+  true
+  "cargo test --release --test work_ahead"
+  "specs (unit, golden, differential)"
+  (breaking "work_that_looks_run_early")
+  release
+
+met_files = row
+  "two files of one name meet"
+  true
+  "cargo test --release --test a_file_is_imported"
+  "specs (unit, golden, differential)"
+  (breaking "two_files_of_one_name_meet")
+  release
+
+rows_dq91 = list/concat rows_dq90 [shipped_see checked_see early_see met_files]
+
+rows_d = list/concat rows_dq91 [itself]

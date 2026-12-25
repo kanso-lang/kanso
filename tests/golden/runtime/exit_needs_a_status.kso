@@ -7,6 +7,9 @@ type wrong
   b
 
 pub fn opaque v
-  v
+  answered (y -> y) v
 
 pub play = os/exit (opaque (wrong 1 2))
+
+fn answered f x
+  f x

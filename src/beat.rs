@@ -1749,7 +1749,11 @@ fn expr_allocates(
         "value_at",
     ];
     match e {
-        Expr::List(..) | Expr::MapLit(..) | Expr::Lambda { .. } | Expr::Partial(..) => true,
+        Expr::List(..)
+        | Expr::MapLit(..)
+        | Expr::Lambda { .. }
+        | Expr::Partial(..)
+        | Expr::Bytes(..) => true,
         Expr::Block(stmts, _) => stmts.iter().any(|st| match st {
             Stmt::Bind { expr, .. } | Stmt::Expr(expr) => {
                 expr_allocates(expr, fn_names, allocating, seed_pass, site)
@@ -2322,7 +2326,7 @@ fn frameless_names<'a>(e: &'a Expr, out: &mut HashSet<&'a str>) {
                 }
             }
         }
-        Expr::Int(..) | Expr::Float(..) => {}
+        Expr::Int(..) | Expr::Float(..) | Expr::Bytes(..) => {}
     }
 }
 
@@ -2399,7 +2403,7 @@ fn collect_names<'a>(e: &'a Expr, out: &mut HashSet<&'a str>) {
                 }
             }
         }
-        Expr::Int(..) | Expr::Float(..) => {}
+        Expr::Int(..) | Expr::Float(..) | Expr::Bytes(..) => {}
     }
 }
 
@@ -2500,7 +2504,7 @@ fn collect_value_uses<'a>(e: &'a Expr, out: &mut crate::hash::Set<&'a str>) {
                 }
             }
         }
-        Expr::Int(..) | Expr::Float(..) => {}
+        Expr::Int(..) | Expr::Float(..) | Expr::Bytes(..) => {}
     }
 }
 

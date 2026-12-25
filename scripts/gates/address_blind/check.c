@@ -17,6 +17,9 @@
 #include "copy.c"
 #undef memcpy
 #undef memmove
+#define strlen blind_strlen
+#include "length.c"
+#undef strlen
 
 static int sign(int x) { return (x > 0) - (x < 0); }
 
@@ -103,6 +106,15 @@ int main(void) {
         blind_memcpy(y + 3000, a + 7, n);
         if (memcmp(x, y, 4096)) {
             fprintf(stderr, "memcpy disagrees with libc at n=%zu\n", n);
+            return 1;
+        }
+        cases++;
+    }
+    for (size_t n = 0; n <= 300; n++) {
+        memset(x, 'x', n);
+        x[n] = 0;
+        if (blind_strlen((char *)x) != strlen((char *)x)) {
+            fprintf(stderr, "strlen disagrees with libc at n=%zu\n", n);
             return 1;
         }
         cases++;

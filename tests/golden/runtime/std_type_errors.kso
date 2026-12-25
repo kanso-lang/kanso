@@ -9,5 +9,12 @@ type wrong
   b
 
 pub play =
-  bad = wrong 1 2
+  bad = opaque (wrong 1 2)
   print "{math/sqrt bad}"
+
+# What a function handed in answers is past what the check knows.
+fn opaque x
+  answered (v -> v) x
+
+fn answered f x
+  f x

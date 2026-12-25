@@ -1,0 +1,4 @@
+import "../lib"
+
+pub fn f n
+  area n

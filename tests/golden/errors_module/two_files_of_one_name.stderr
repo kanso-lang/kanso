@@ -1,0 +1,4 @@
+error[import]: `index` names both "./index.css" and "./index.html" — give one a word of its own: `import html "./index.html"`
+  --> tests/golden/errors_module/two_files_of_one_name/main.kso:2:8
+   2 | import "./index.html"
+              ^

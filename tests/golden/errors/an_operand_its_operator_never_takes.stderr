@@ -1,0 +1,40 @@
+error[type]: `<` takes two numbers or two strings, and this is a record (module an_operand_its_operator_never_takes)
+  --> an_operand_its_operator_never_takes.kso:12:20
+  12 | pub play = print "{titled "a" < 2} {titled "a" + 2} {true + 2}"
+                          ^
+error[type]: `+` takes numbers, and this is a record (module an_operand_its_operator_never_takes)
+  --> an_operand_its_operator_never_takes.kso:12:37
+  12 | pub play = print "{titled "a" < 2} {titled "a" + 2} {true + 2}"
+                                           ^
+error[type]: `+` takes numbers, and this is a bool (module an_operand_its_operator_never_takes)
+  --> an_operand_its_operator_never_takes.kso:12:54
+  12 | pub play = print "{titled "a" < 2} {titled "a" + 2} {true + 2}"
+                                                            ^
+error[type]: `<` takes two numbers or two strings, and these are a string and an int (module an_operand_its_operator_never_takes)
+  --> an_operand_its_operator_never_takes.kso:13:26
+  13 |   .> (_ -> print "{"a" < 2} {[1] < [2]} {"{titled 3}" + 2}")
+                                ^
+error[type]: `<` takes two numbers or two strings, and this is a list (module an_operand_its_operator_never_takes)
+  --> an_operand_its_operator_never_takes.kso:13:30
+  13 |   .> (_ -> print "{"a" < 2} {[1] < [2]} {"{titled 3}" + 2}")
+                                    ^
+error[type]: `+` takes numbers, and this is a string (module an_operand_its_operator_never_takes)
+  --> an_operand_its_operator_never_takes.kso:13:42
+  13 |   .> (_ -> print "{"a" < 2} {[1] < [2]} {"{titled 3}" + 2}")
+                                                ^
+error[type]: `&` takes whole numbers, and this is a float (module an_operand_its_operator_never_takes)
+  --> an_operand_its_operator_never_takes.kso:14:20
+  14 |   .> (_ -> print "{1.5 & 2} {(x -> x) * 2} {2 % "{titled 3}"} {2 - {"a":1}}")
+                          ^
+error[type]: `*` takes numbers, and this is a function (module an_operand_its_operator_never_takes)
+  --> an_operand_its_operator_never_takes.kso:14:30
+  14 |   .> (_ -> print "{1.5 & 2} {(x -> x) * 2} {2 % "{titled 3}"} {2 - {"a":1}}")
+                                    ^
+error[type]: `%` takes numbers, and this is a string (module an_operand_its_operator_never_takes)
+  --> an_operand_its_operator_never_takes.kso:14:49
+  14 |   .> (_ -> print "{1.5 & 2} {(x -> x) * 2} {2 % "{titled 3}"} {2 - {"a":1}}")
+                                                       ^
+error[type]: `-` takes numbers, and this is a map (module an_operand_its_operator_never_takes)
+  --> an_operand_its_operator_never_takes.kso:14:68
+  14 |   .> (_ -> print "{1.5 & 2} {(x -> x) * 2} {2 % "{titled 3}"} {2 - {"a":1}}")
+                                                                          ^

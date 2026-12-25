@@ -4,4 +4,11 @@
 # they refuse in the same words.
 import "std/text"
 
-pub play = print "{text/append ["a"] "x"}"
+pub play = print "{text/append (opaque ["a"]) "x"}"
+
+# What a function handed in answers is past what the check knows.
+fn opaque x
+  answered (v -> v) x
+
+fn answered f x
+  f x

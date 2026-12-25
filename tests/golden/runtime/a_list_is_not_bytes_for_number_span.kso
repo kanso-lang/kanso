@@ -1,3 +1,10 @@
 import "std/text"
 
-pub play = print "{text/number_span [49 50] 1}"
+pub play = print "{text/number_span (opaque [49 50]) 1}"
+
+# What a function handed in answers is past what the check knows.
+fn opaque x
+  answered (v -> v) x
+
+fn answered f x
+  f x

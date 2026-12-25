@@ -483,6 +483,13 @@ fn micro_corpus_survives_a_release_build() {
             .current_dir(&stage)
             .output()
             .expect("kanso runs");
+        // a release build refuses a program that looks at its values (#2622)
+        if text.contains(" \"std/debug\"\n") {
+            let said = String::from_utf8_lossy(&built.stderr);
+            assert!(said.contains("a release build refuses it"), "{name}: {said}");
+            let _ = std::fs::remove_dir_all(&stage);
+            continue;
+        }
         assert!(
             built.status.success(),
             "{name} does not release-build: {}",

@@ -1,0 +1,4 @@
+error[type]: `split` takes a string here, not an int (module a_rename_is_held_at_each_call)
+  --> a_rename_is_held_at_each_call.kso:9:54
+   9 | pub play = print "{length (halves "a,b")}{text/split 5 ","}"
+                                                            ^

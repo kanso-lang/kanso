@@ -529,7 +529,7 @@ pub fn shown_type(ty: &str) -> String {
         let (root, own) = &*r.borrow();
         match !root.is_empty() && own.contains(ty) {
             true => format!("{root}/{ty}"),
-            false => ty.to_string(),
+            false => crate::ast::spoken(ty).into_owned(),
         }
     })
 }
@@ -1433,6 +1433,7 @@ impl<'a> Interp<'a> {
             }
             Expr::Block(stmts, _) => self.eval_stmts(stmts, env, frame),
             Expr::Float(x, _) => Ok(Value::Float(*x)),
+            Expr::Bytes(held, _) => Ok(Value::Bytes(Rc::new(held.to_vec()))),
             Expr::MapLit(pairs, span) => {
                 let mut entries = Entries::new();
                 for (key_expr, value_expr) in pairs {
@@ -1814,8 +1815,8 @@ impl<'a> Interp<'a> {
     /// name beats a field-less type, and a literal beats a reference.
     fn resolve(&self, name: &str, span: Span) -> Result<Named<'a>, RuntimeError> {
         // A name the program declares wins over what an import enrolled under
-        // the same bare name and over the descriptor names below, as an
-        // enrolled type gives way in `callee`: make's `fn read_line at s`
+        // the same bare name, a type with no fields included, and over the
+        // descriptor names below, as an enrolled type gives way in `callee`: make's `fn read_line at s`
         // beside std/io's `read_line` constant was read as the constant and
         // stopped with "`<io>` is not callable".
         let own = self.fns.get(name).is_some_and(|decls| decls.iter().any(|d| !d.synthetic));
@@ -1844,7 +1845,7 @@ impl<'a> Interp<'a> {
             "now" => return Ok(Named::Now),
             _ => {}
         }
-        if let Some(decl) = self.type_decl(name) {
+        if let Some(decl) = self.type_decl(name).filter(|_| !own) {
             if decl.parent.is_none() && decl.members.is_empty() && decl.fields.is_empty() {
                 // a bare spelling an import enrolled is the type it stands
                 // for, as a constructor call's record already is

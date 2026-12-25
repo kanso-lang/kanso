@@ -1,0 +1,17 @@
+import "./index.html"
+import logo "./my-logo.png"
+import "./nothing.txt"
+import "./pages"
+import "./posts"
+import md { text:notes } "./words.md"
+import "./words.txt"
+
+print "{length words/text} characters in {length words/bytes} bytes"
+print words/text
+print words/bytes
+print logo/bytes
+print "{length nothing/text} {length nothing/bytes}"
+print notes
+print "{index/text} {pages/drawn} {posts/drawn}"
+print posts/signed
+print posts/raw

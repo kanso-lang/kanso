@@ -1,0 +1,7 @@
+import "std/debug"
+import "std/list"
+
+fn total prices
+  list/fold prices 0 (sum price -> debug/see (sum + price))
+
+print "{total [370 290 160]}"

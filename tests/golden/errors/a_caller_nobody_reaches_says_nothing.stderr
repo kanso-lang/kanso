@@ -1,0 +1,4 @@
+error[type]: `text/trim` hands this to `slice`, which takes a list, a string, or bytes, and this is an int (module a_caller_nobody_reaches_says_nothing)
+  --> a_caller_nobody_reaches_says_nothing.kso:9:43
+   9 | pub play = print "{page.status}{text/trim 5}"
+                                                 ^

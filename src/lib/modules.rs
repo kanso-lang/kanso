@@ -11,7 +11,7 @@
 /// Every module the loader serves from the copy embedded in this binary.
 /// `tests/every_shipped_module_checks_clean.rs` holds this list to the
 /// loader's table and compiles each with its merged check asked.
-pub const SHIPPED_MODULES: [&str; 22] = [
+pub const SHIPPED_MODULES: [&str; 23] = [
     "std/render",
     "std/list",
     "std/time",
@@ -30,6 +30,7 @@ pub const SHIPPED_MODULES: [&str; 22] = [
     "std/sha256",
     "std/p256",
     "std/decimal",
+    "std/debug",
     "std/base64",
     "std/derive",
     "std/regexp",
@@ -41,14 +42,19 @@ pub const SHIPPED_MODULES: [&str; 22] = [
 /// fixed when the binary is built; this is where that answer is checked.
 pub fn check_shipped(path: &str) -> Result<(), String> {
     let outer = CHECK_SHIPPED.with(|c| c.replace(true));
-    let import = ast::Import {
+    let mut import = ast::Import {
         path: path.to_string(),
         span: diag::Span::at(0, 0),
         alias: None,
         renames: Vec::new(),
+        known: None,
     };
     let mut visited = crate::hash::Set::default();
-    let loaded = load_dependencies(std::path::Path::new("."), &[import], &mut visited);
+    let loaded = load_dependencies(
+        std::path::Path::new("."),
+        std::slice::from_mut(&mut import),
+        &mut visited,
+    );
     CHECK_SHIPPED.with(|c| c.set(outer));
     loaded.map(|_| ())
 }
@@ -127,7 +133,7 @@ thread_local! {
 /// whether it set any name aside.
 fn load_to_describe(
     base: &std::path::Path,
-    imports: &[ast::Import],
+    imports: &mut [ast::Import],
 ) -> (Result<Loaded, String>, bool) {
     DESCRIBING.with(|d| d.set(true));
     DEFERRED.with(|d| d.set(false));
@@ -501,6 +507,9 @@ fn survey(
                 Some(files) => (std::path::PathBuf::from(local), Some(files), base.clone()),
                 None => {
                     let Ok(dir) = resolve_import(&base, path) else { continue };
+                    if dir.is_file() && names_a_file(&dir) {
+                        continue;
+                    }
                     let inner = match dir.is_file() {
                         true => dir.parent().map(|p| p.to_path_buf()).unwrap_or_default(),
                         false => dir.clone(),
@@ -728,7 +737,7 @@ fn hako_import(dir: &std::path::Path) -> Option<String> {
 /// defined, each joined to the module it was defined in as one more file.
 fn load_with_definitions(
     base: &std::path::Path,
-    imports: &[ast::Import],
+    imports: &mut [ast::Import],
     definitions: &[(String, String, String)],
 ) -> Result<Loaded, String> {
     // Per module, in the order its first definition arrives: the imports its
@@ -841,10 +850,7 @@ fn check_reexports(
         .map(|f| f.name.clone())
         .chain(dep_program.types.iter().filter(|t| t.is_pub).map(|t| t.name.clone()))
         .collect();
-    let import_quals: Vec<String> = import_list
-        .iter()
-        .map(|i| i.alias.clone().unwrap_or_else(|| short_name(&i.path).to_string()))
-        .collect();
+    let import_quals: Vec<String> = import_list.iter().map(|i| i.qual().to_string()).collect();
     for re in &program.reexports {
         apply_reexport(dep_program, &was_pub, &import_quals, re)
             .map_err(|d| diag::render(&[d], file, source))?;
@@ -1366,7 +1372,9 @@ fn compile_module_loaded(
     let mut import_list: Vec<ast::Import> = Vec::new();
     for (_, _, program) in &parsed {
         for import in &program.imports {
-            if !import_list.iter().any(|i| i.path == import.path) {
+            // A rename is one file's, so an import with others is another.
+            let same = |i: &ast::Import| i.path == import.path && i.renames == import.renames;
+            if !import_list.iter().any(same) {
                 import_list.push(import.clone());
             }
         }
@@ -1401,7 +1409,10 @@ fn compile_module_loaded(
         false => dir,
     };
     let (mut dep_program, exports, surfaced) =
-        phase::watched("load_dependencies", || load_dependencies(base, &import_list, visited))?;
+        phase::watched("load_dependencies", || load_dependencies(base, &mut import_list, visited))?;
+    for (file, source, program) in &mut parsed {
+        speak_as_loaded(program, &import_list, file, source)?;
+    }
     // A module's surface is its own. Dependency pubs demote at this
     // boundary — importers of this module see none of them — and only an
     // explicit re-export puts an imported name back on the surface, as a
@@ -1419,10 +1430,7 @@ fn compile_module_loaded(
     for t in &mut dep_program.types {
         t.is_pub = false;
     }
-    let import_quals: Vec<String> = import_list
-        .iter()
-        .map(|i| i.alias.clone().unwrap_or_else(|| short_name(&i.path).to_string()))
-        .collect();
+    let import_quals: Vec<String> = import_list.iter().map(|i| i.qual().to_string()).collect();
     for (file, source, program) in &parsed {
         for re in &program.reexports {
             apply_reexport(&mut dep_program, &was_pub, &import_quals, re)
@@ -1455,12 +1463,7 @@ fn compile_module_loaded(
         quals.clear();
         used_quals(program, &mut quals);
         named.clear();
-        named.extend(
-            program
-                .imports
-                .iter()
-                .map(|i| i.alias.clone().unwrap_or_else(|| short_name(&i.path).to_string())),
-        );
+        named.extend(program.imports.iter().map(|i| i.qual().to_string()));
         borrowed.clear();
         borrowed.extend(
             quals.iter().filter(|q| !named.contains(*q) && **q != own && *q != "render").cloned(),
@@ -1507,8 +1510,10 @@ fn compile_module_loaded(
         all_markers.extend(check::marker_names(program));
         module_types.extend(program.types.iter().map(|t| t.name.clone()));
     }
+    // A name the module declares is its own, whatever an import calls by it.
+    let brought = check::marker_names(&dep_program).into_iter();
+    all_markers.extend(brought.filter(|m| !all_names.contains(m.as_str())));
     all_names.extend(check::declared_names(&dep_program).into_iter().map(Name::new));
-    all_markers.extend(check::marker_names(&dep_program));
     let dep_types: crate::hash::Set<String> =
         dep_program.types.iter().map(|t| t.name.clone()).collect();
     let shadowable: crate::hash::Set<String> = dep_program
@@ -1621,6 +1626,7 @@ fn compile_module_loaded(
             }
         }
         set_aside(&mut diags);
+        in_the_files_words(&mut diags, &program.imports, file);
         diags.sort_by_key(|d| (d.span.line, d.span.col));
         if !diags.is_empty() {
             return Err(diag::render(&diags, file, source));
@@ -1633,6 +1639,7 @@ fn compile_module_loaded(
         }
         foreign_destructures(program, &mut diags);
         if !diags.is_empty() {
+            in_the_files_words(&mut diags, &program.imports, file);
             diags.sort_by_key(|d| (d.span.line, d.span.col));
             return Err(diag::render(&diags, file, source));
         }
@@ -1783,8 +1790,7 @@ fn twins_no_importer_names(
     parsed: &[(String, String, ast::Program)],
     surfaced: &Surfaced,
 ) -> Vec<String> {
-    let qual_of =
-        |i: &ast::Import| i.alias.clone().unwrap_or_else(|| short_name(&i.path).to_string());
+    let qual_of = |i: &ast::Import| i.qual().to_string();
     let declared = |name: &str| parsed.iter().any(|(_, _, p)| p.fns.iter().any(|f| f.name == name));
     let mut away = Vec::new();
     for (name, by) in surfaced {
@@ -1824,10 +1830,20 @@ fn hidden_from<'a>(
     surfaced: &'a Surfaced,
     declared_here: &crate::hash::Set<&str>,
 ) -> crate::hash::Map<&'a str, String> {
-    let qual_of =
-        |i: &ast::Import| i.alias.clone().unwrap_or_else(|| short_name(&i.path).to_string());
+    let qual_of = |i: &ast::Import| i.qual().to_string();
     let mine: crate::hash::Set<String> = program.imports.iter().map(qual_of).collect();
     let mut hidden = crate::hash::Map::default();
+    // A name this file renamed is spelled the new way here, whatever a file
+    // beside it that imports the same module says.
+    for import in &program.imports {
+        for (theirs, _) in &import.renames {
+            if let Some((name, _)) = surfaced.get_key_value(theirs) {
+                if !declared_here.contains(name.as_str()) && surfaced[name].len() == 1 {
+                    hidden.insert(name.as_str(), import.word().to_string());
+                }
+            }
+        }
+    }
     for (name, by) in surfaced {
         if declared_here.contains(name.as_str())
             || by.keys().any(|q| q == "render" || mine.contains(q))

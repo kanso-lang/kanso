@@ -1,0 +1,7 @@
+import "std/json"
+
+# `json` has a type with no fields by this name.
+fn json_null n
+  json/encode [n]
+
+print (json_null 3)

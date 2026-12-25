@@ -53,6 +53,13 @@ pub const PREFIX: &str = "ahead~";
 /// park. It starts with `PREFIX`, so the pool forces it with the rest.
 pub const MOVED: &str = "ahead~moved~";
 
+/// Whether this pass has work to move. A program that looks at its values with
+/// `debug/see` keeps every line where it was written: a call run early writes
+/// what it saw early, which can be seen (#2622).
+pub fn may_move(program: &Program) -> bool {
+    (lifts(program) || pools(program)) && !crate::debug::held(program)
+}
+
 /// The effect words whose arguments the effect is certain to evaluate.
 const EFFECT_WORDS: &[&str] = &["print", "builtin_print", "write", "builtin_write"];
 
@@ -60,7 +67,7 @@ type Arities = HashMap<String, Vec<usize>>;
 
 /// Whether `lift` could change anything, asked before the emitter copies a
 /// program it was only lent.
-pub fn lifts(program: &Program) -> bool {
+fn lifts(program: &Program) -> bool {
     let Some(entry) = program.fns.iter().find(|f| f.name == ENTRY) else {
         return false;
     };
@@ -407,7 +414,7 @@ pub const SLEEP_POOLED: &str = "ahead~sleep";
 const CAPTURES: usize = 8;
 
 /// Whether `pool` could change anything.
-pub fn pools(program: &Program) -> bool {
+fn pools(program: &Program) -> bool {
     program.fns.iter().any(|f| poolable(program, f))
         || can_sleep(program)
             && program.fns.iter().any(|f| {

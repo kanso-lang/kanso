@@ -1,0 +1,15 @@
+# Looking at a value while a program runs. `debug/see x` writes the file, the
+# line and what `"{x}"` would show to standard error, and answers `x`, so it
+# goes around any expression and comes out again without another edit (#2622).
+#
+# It writes when its value is worked out, so a binding nobody reads writes
+# nothing. `kanso build --release` refuses a program that reaches it.
+pub fn see value
+  seen "" value
+
+# What every call of `see` becomes, with the place it is written.
+fn seen place value
+  beside (builtin_see "{place}  {value}\n") value
+
+fn beside _:none value
+  value

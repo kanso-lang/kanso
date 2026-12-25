@@ -47,12 +47,16 @@ fn transcript(verb: &str, program: &Path, engine: &[&str]) -> (String, String, O
 }
 
 fn the_transcript_is_the_one_written(verb: &str, name: &str, program: &Path) {
+    ends_as_written(verb, name, program, 1);
+}
+
+fn ends_as_written(verb: &str, name: &str, program: &Path, exit: i32) {
     for engine in [&[][..], &["--interp"][..]] {
         let (out, err, code) = transcript(verb, program, engine);
 
         assert_eq!(out, golden(name, "stdout"), "{name}, engine {engine:?}: {err}");
         assert_eq!(err, golden(name, "stderr"), "{name}, engine {engine:?}");
-        assert_eq!(code, Some(1), "{name}, engine {engine:?}");
+        assert_eq!(code, Some(exit), "{name}, engine {engine:?}");
     }
 }
 
@@ -120,6 +124,14 @@ fn pooled_work_that_overflowed_leaves_no_name_behind() {
     let name = "pooled_work_that_overflowed_leaves_no_name_behind";
     let program = corpus().join(format!("{name}.kso"));
     the_transcript_is_the_one_written("play", name, &program);
+}
+
+/// Work that writes what it sees is left where it is written (#2622).
+#[test]
+fn a_value_looked_at_is_written_where_it_stands() {
+    let name = "a_value_looked_at_is_written_where_it_stands";
+    let program = corpus().join(format!("{name}.kso"));
+    ends_as_written("play", name, &program, 0);
 }
 
 /// The rig the compiler page tells a reader to build. Nothing else reads

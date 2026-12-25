@@ -265,6 +265,7 @@ edited <span class="o">=</span> put <span class="f">given/note</span> <span clas
   <pre><code><span class="k">import</span> <span class="s">"../../jobs"</span>
 <span class="k">import</span> <span class="s">"../../models"</span>
 <span class="k">import</span> <span class="s">"../../visit"</span>
+<span class="k">import</span> <span class="s">"../../web"</span>
 <span class="k">import</span> <span class="s">"./credential"</span>
 <span class="k">import</span> <span class="s">"./unconfirmed_job"</span>
 <span class="k">import</span> <span class="s">"./user"</span>
@@ -324,9 +325,10 @@ edited <span class="o">=</span> put <span class="f">given/note</span> <span clas
   <span class="f">s</span>
 
 <span class="c"># The link opens a page with a button, and the button's form sends a PATCH</span>
-<span class="c"># to the same path without `/edit`.</span>
-<span class="k">fn</span> <span class="f">confirmed</span> _ none
-  <span class="f">err</span> <span class="s">"making the account mailed no link"</span>
+<span class="c"># to the same path without `/edit`. An account that was mailed no link stays</span>
+<span class="c"># unconfirmed, and the sign-in after this is refused.</span>
+<span class="k">fn</span> <span class="f">confirmed</span> v none
+  effect v
 
 <span class="k">fn</span> <span class="f">confirmed</span> v letter
   <span class="f">visit/patch</span> v (<span class="f">text/replace</span> (<span class="f">visit/link_in</span> letter) <span class="s">"/edit"</span> <span class="s">""</span>) {}
@@ -366,9 +368,10 @@ edited <span class="o">=</span> put <span class="f">given/note</span> <span clas
     <span class="o">.&gt;</span> (at <span class="o">-&gt;</span> <span class="f">visit/get</span> v at)
     <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> effect (expect v.status . to (equal 200)))
 
-<span class="c"># A note for an example's pages to sit under, and the path to them.</span>
+<span class="c"># A note for an example's pages to sit under, and the path to them. One that</span>
+<span class="c"># could not be made leaves no path to them.</span>
 <span class="k">fn</span> <span class="f">pages_path</span> v
-  <span class="f">note/create</span> v.db <span class="f">given/note</span> <span class="o">.&gt;</span> (n <span class="o">-&gt;</span> effect <span class="s">"/notes/{n.id}/pages"</span>)</code></pre>
+  <span class="f">note/create</span> v.db <span class="f">given/note</span> <span class="o">.&gt;</span> (n <span class="o">-&gt;</span> effect (pages_of n))</code></pre>
 </div>
 
 <p>the same works for anything an example needs in the database first: call the model with <code>v.db</code>, as an action would.</p>

@@ -1,0 +1,26 @@
+import "std/math"
+import "std/text"
+
+# What a builtin takes is one table, and a value is held to it at check
+# wherever inference knows the kind (#2631): through a binding, out of a call,
+# or by a parameter, where the call that passed it is what is refused. A value
+# whose kind nobody knows is left to the run.
+type point
+  x
+  y
+
+fn measured _
+  5
+
+fn wide s
+  length s
+
+fn answered f x
+  f x
+
+pub play =
+  n = 2
+  a = "{text/chars n}{length (measured 0)}{length (point 1 2)}"
+  b = "{math/sqrt "a"}{put { 1:"a" } 2.5 "b"}{text/to_bytes "ab"}"
+  c = "{wide 3}{length (answered (v -> v) 3)}"
+  print "{a}{b}{c}"

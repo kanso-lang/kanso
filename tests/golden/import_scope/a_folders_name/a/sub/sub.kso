@@ -1,0 +1,11 @@
+pub type box
+  a
+
+pub fn made n
+  box n
+
+pub fn kind 1
+  "one, says a"
+
+pub fn kind _:int
+  "an int, says a"

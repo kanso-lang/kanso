@@ -1946,7 +1946,7 @@ fn child_exprs(e: &Expr) -> Kids<'_> {
         Expr::List(items, _) => Kids::Exprs(items.iter()),
         Expr::MapLit(pairs, _) => Kids::Pairs(None, pairs.iter()),
         Expr::Str(parts, _) => Kids::Parts(parts.iter()),
-        Expr::Partial(..) | Expr::Int(..) | Expr::Float(..) | Expr::Ident(..) => {
+        Expr::Partial(..) | Expr::Int(..) | Expr::Float(..) | Expr::Bytes(..) | Expr::Ident(..) => {
             Kids::Two(None, None)
         }
     }

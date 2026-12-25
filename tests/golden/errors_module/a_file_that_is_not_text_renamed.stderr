@@ -1,0 +1,1 @@
+error: `./my-logo.png` exports no `text` to rename — `./my-logo.png` is not UTF-8 text, so it has `bytes` and no `text`

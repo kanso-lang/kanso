@@ -1,4 +1,14 @@
 # Ordering across two types has no answer to give: whether 1 comes before "a"
 # is a question about a convention nobody chose. Equality answers it — they are
-# not the same value — so only the ordering refuses.
-pub play = print "{1 < "a"}"
+# not the same value — so only the ordering refuses. The check refuses a pair
+# it can see (#2629), so these two come out of one list, where it cannot tell
+# them apart.
+fn before? _ none
+  false
+
+fn before? a b
+  a < b
+
+pair = [1 "a"]
+
+pub play = print "{before? 1 pair[2]}"

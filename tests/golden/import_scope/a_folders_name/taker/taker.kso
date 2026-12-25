@@ -1,0 +1,7 @@
+import "../a/sub"
+
+pub fn took _:sub/box
+  "a's box"
+
+pub fn took _
+  "something else"

@@ -1,0 +1,5 @@
+pub fn area n
+  n * 2
+
+pub fn wide n
+  n * 3

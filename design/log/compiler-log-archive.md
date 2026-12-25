@@ -119116,3 +119116,339 @@ lands on 6,043,401. The decoder is written in 72 more lines:
 The other programs together come to `emitted_other_lines` 186,469,
 `emitted_other_calls` 22,382 and `emitted_other_branches` 19,908. The score
 rises.
+
+## 2026-12-22 — a field read off a none is refused
+
+`u.name`, where `u` is a lookup that found nothing, checked clean and stopped
+the program at run time. The check had left it out on purpose: a program run
+directly was asked before its field reads became getter calls and an imported
+one after, so the same line would have been refused through an import and run
+direct. #2582 made both routes read a field alike, and that reason went with
+it.
+
+A none known to arrive at a field read is refused at the value being read:
+"this can be a none, and a none has no field `name`". An index a guard
+bounds, or a name tested against `none` first, is settled as it is before an
+operator. A read off a parameter is not asked, because the call that hands
+the parameter a none has to answer for it.
+
+About 75 reads here and in senro's `pg` needed an answer, and none was a bug
+on its own. Most were loops that dispatched on `at > length xs` as a bool and
+indexed in the second arm. They return early on the bound instead, and lose
+an arm apiece. `list/find`, which answers the element or a none, replaced a
+select, a copy and an index in two places.
+
+## 2026-12-22 — gavel: a division by zero is handled, or it does not compile
+
+Clay, 2026-12-22: "of course something today makes you deal with division by
+zero. if you get back that value and there's not any handler that receives it,
+that would be a compiler error." It had been put to him as an open question
+and was not one: it is the ruling of 2026-07-24, that a value arriving where
+no arm accepts it is a compile error, asked of what `/` answers. The compiler
+did not enforce it. `share 100 0 + 1` checked clean and stopped at run time.
+
+A division whose divisor may be zero now carries that fact the way a lookup
+carries its none, through bindings, calls, fields and `.>`. Handed to an
+operator, a field read, a function or a builtin that takes no text, it is
+refused: "this can be a `divide_by_zero` and `+` does not take one". An arm
+for `divide_by_zero`, for `math_failure` above it or for `string` above that
+takes it. A bare name and `_` do not, as they do not take a none. Printing one,
+comparing it with `==` and returning it are all left alone.
+
+The compiler leaves out a division whose divisor it can show is not zero: a
+number worked out from literals and constants, a length plus one, the length
+of a constant list, a value a guard or an `if` tested, or a parameter whose
+zero an arm above takes. A literal `0` takes no `0.0`, so a parameter written
+`b:float64` is not excused by that arm. A bare `b` is, and a `0.0` that
+reaches it still stops at run time: an arm that divides there has to say
+`b == 0`, which holds of both. Two floats that are each not zero
+can still multiply to `0.0`, so a product is excused only where one side is
+one or more.
+
+Thirty-one places in the tree needed an answer: twenty-four in scripts, two in
+benchmarks, one in an example and four in fixtures. No library module was
+among them. Three of the fixtures pinned the run-time failure this refuses.
+Two reach it through a list now, which forgets what it was handed, and one
+through a field that two records share. The two benchmarks drain a map by `i * 7919 % n + 1` and return early where `n` is
+zero. The book's voting programs divide by the spread of a ballot, which is
+zero for a voter who likes every candidate the same, and their `or_zero`
+takes that case now.
+
+**Rows**, this entry's and the field read's together, since they are one
+change. The front end carries a second outcome and asks about it at each
+operator, call and field read: `compile_instructions` rises to 23,233,367,
+`entry_instructions` to 120,930,290, `library_instructions` to 64,624,147,
+`emit_instructions` to 5,663,344, `browser_compile_instructions` to
+416,894,630, `browser_compile_peak_bytes` to 985,208, `compile_allocs` to
+13,550 and `compile_peak_bytes` to 551,254. The benchmarks' early returns
+write `emitted_other_lines` 186,480, `emitted_other_calls` 22,383 and
+`emitted_other_branches` 19,910, a `text` of 6,043,545 and a
+`work_runbench_dev` of 3,050,157,570, where the release build reads 1,258
+fewer. The interpreter's corpus lands on `interp_allocs` 1,065,797,
+`interp_peak_bytes` 1,491,792 and `browser_run_instructions` 100,372,464, with
+`interp_instructions` at 741,341,019, which is 906,169 below the stage before
+this one. The floor goes down by what this costs, because the ruling asks for
+it.
+
+## 2026-12-22 — three ratchet rows watch code that runs again
+
+Three rows of the nightly ratchet had stayed green under their mutations since
+the nightly began finishing (#2577). Each named a gate that no longer runs what
+the mutation breaks.
+
+- `the_whole_module_searched_for_the_closure_jump` and
+  `a_narrowing_that_searches_by_the_word` break the tail-call narrowing, and
+  were read by the browser's compile row. The tab has not narrowed its module
+  since 2026-10-24. The native build still does, so `emit_instructions` is
+  their witness now. In this container the first moves it from 5,636,302 to
+  5,703,484.
+- The second mutation undid one of the narrowing's three byte searches, and
+  that one is worth nothing on its own: 308 instructions fewer without it. It
+  undoes all three now, which costs 29,713.
+- `a_playground_reading_high_pointers_as_negative` breaks how the page reads
+  an answer from the engine's memory. The site's smoke test asked by running a
+  program, and a program's output comes from the runtime's own memory since the
+  tab began running compiled modules. The test calls the interpreter by name,
+  which is what a browser without wasm tail calls runs, and the mutation throws
+  the RangeError it is named for.
+
+No row of any golden moves.
+
+## 2026-12-23 — inference reads a group's arms in the order dispatch tries them
+
+A function's arms may sit apart in a file, and dispatch tries the most
+specific one first wherever it is written. Inference read them in the order
+they are written. A `string` arm under a catch-all looked like an arm nothing
+reaches, so the string it answers was left out of what the group can answer.
+Codegen then read the answer as a number and multiplied the text's address:
+
+```
+fn sized _
+  7
+
+fn doubled n
+  n * 2
+
+fn sized s:string
+  "size {s}"
+```
+
+`doubled (sized "x")` printed `280536532705856` from a compiled build, where
+the interpreter refuses it, "`*` is not defined for these values". The check
+that asks arms to appear most specific first compares neighbours, and these
+two have another function between them.
+
+The members of each group are sorted once, most specific first, by what
+`Pattern::rank` says of each parameter. A group already in that order, which
+is nearly all of them, is only looked at.
+`runtime/an_arm_written_under_the_catch_all` pins the refusal on both engines
+and was red without the sort.
+
+Looking at each group costs the compiler a little everywhere:
+`compile_instructions` rises by 9,175 to 23,242,542, `emit_instructions` by
+872 to 5,664,216, `entry_instructions` by 45,814 to 120,976,104,
+`library_instructions` by 25,231 to 64,649,378 and
+`browser_compile_instructions` by 128,840 to 417,023,470. No compiled
+benchmark moves.
+
+The refusal of an outcome nobody handles (#2580) found it: senro's
+`migrations_of` is written this way, and the check asked for an arm that is
+there.
+
+## 2026-12-23 — an outcome of the program's own is handled, or it does not compile
+
+The last part of #2580. `os/read_file` answers a string or a
+`file_not_found`, and nothing asked what became of the second:
+`os/read_file "notes.txt" .> (t -> print (length (text/chars t)))` checked
+clean and stopped at run time saying "chars takes a string". Inference had one
+bit for every record, so a value that had been past a `file_not_found` arm
+still read as a string or a record, and a check on it would have refused the
+programs that do handle the file.
+
+A type some declaration answers beside another kind of value is an outcome,
+and each now has a bit of its own. An arm that names one, or a type above it,
+or a typeset it belongs to, takes that bit from the arms below, so what a
+handled outcome leaves behind is only the rest (#2575). Where one still
+arrives at an operator, at a builtin that takes no record, at a field it does
+not have, or at a function with no arm for it, the program is refused: "this
+can be a `os/file_not_found` and `text/chars` has no arm for it".
+
+A bare name takes an outcome, unlike a `none` or a `divide_by_zero`, because
+storing a record or handing it on is ordinary. What the body does with the
+name decides. `fn shout t` over `"{t}!"` is left alone, and over `length t` it
+is refused, at the call that handed it the outcome. A parameter joins the
+values of every caller, so the outcome is held against each call and never
+carried into the body, where one caller's missing file would be read as
+everybody's.
+
+A value nothing is known about is not asked: what comes out of a list or a map,
+a function's argument with no caller in sight, a field two unrelated types
+share. There is room for 103 outcomes. The largest program here has 47 among
+its 675 types, and one past the last bit is read as a plain record, which
+refuses less.
+
+A lazy sequence held by a name is caught by the same question. It had been
+refused only where the call was written out, and `length seq` two lines later
+stopped at run time. The message says what it said there, that a lazy sequence
+becomes a list with `list/to_list`.
+
+**What it found.** senro's page of assets answered a request for a file that
+was not there with a run-time error where it now answers 404. senro's
+generator stopped the same way when the directory it copies from had no such
+file, and says which file is missing (senro#206). `std/regexp` had a parsed
+class reach a step that knew only compiled ones, and a pattern's flags shared
+a type with its parse. Four scripts, a benchmark's build test and one fixture
+read a file with no thought for its absence.
+
+A program that declares a function under the name of one of std/list's types,
+such as `bounded`, had the type read in place of its function. Asking about
+types by name showed it, and the function is what the name means now.
+
+`errors/a_missing_file_nobody_takes`,
+`errors/an_outcome_of_the_programs_own_nobody_takes`,
+`errors/a_lazy_sequence_held_by_name` and `micro/an_outcome_an_arm_takes` pin
+what is refused and what is not. The ratchet's
+`an_outcome_reaches_past_its_arm` forgets what an arm took, and the last of
+those goes red.
+
+**Rows.** Following what each body does with a name costs the front end about
+5% on small programs and more on large ones: `compile_instructions` rises by
+1,268,009 to 24,510,551, `entry_instructions` by 8,464,322 to 129,440,426,
+`library_instructions` by 4,364,592 to 69,013,970, `emit_instructions` by
+63,495 to 5,727,711 and `browser_compile_instructions` by 11,325,186 to
+428,348,656. A set of what a value may be is 16 bytes where it was 8, and
+`compile_peak_bytes` rises to 584,158. `compile_allocs` lands on
+13,959, `browser_compile_peak_bytes` on 1,001,184, `front_end_visits` on
+6,913 and `module_visits` on 5,179.
+
+A string that has passed a `file_not_found` arm is known to be a string where
+a function has one arm to give it, and more is freed and shared for it. The
+run program frees one more block it had handed up (`run_ten_blocks` 1) and
+copies a little more to do so: `run_evac_allocs` 2,815, `run_evac_bytes`
+4,631,776, `run_survive_slots` 4,807, `run_allocs` 2,573,635 and
+`run_alloc_bytes` 269,478,819. Its instructions rise by 343,146 to
+1,059,022,495 (`work_runbench`), and by 119,587 to 3,050,277,157 at the dev
+tier. `interp_instructions` rises by 446,296 to 741,787,315. The regular
+expressions' new arms are the emitted rows: `emitted_other_defines` 2,423,
+`emitted_other_calls` 22,396, `emitted_other_branches` 19,919,
+`emitted_other_lines` 186,701 and `text` 6,055,342.
+
+The book's second `wordfreq` shows both sides of that. On its 12.7 KB text the
+allocations go from 3,307 to 8,511, because the words are copied out of what
+`words` built so that it can be freed, and the run costs 15% more
+instructions. On 1.27 MB the peak falls from 244 MB to 154 MB.
+
+#2573 and the rest of #2570 were the other rulings open. This came first
+because #2570 takes the failure channel away, and the check is what takes over
+from it.
+
+## 2026-12-23 — a file that is not there is always an answer, and its text keeps its type
+
+`os/read_file!` and `os/read_bytes!` are gone, as #2570 asks, after the four
+`!` functions of 2026-12-22. They turned a missing file into a failure that
+carried on to the end of the program. `os/read_file` and `os/read_bytes`
+answer `os/file_not_found`, and since the entry above a caller with no arm for
+it does not compile.
+
+A script, a benchmark or a gate that has nothing to do without its file reads
+it through `scripts/needed`, which prints `cannot read <path>: no such file`
+and exits 1. A program that has something to say about the missing file has an
+arm: `hako install` and `update` do, and so do the book's samples, which now
+teach the arm where they taught the bang. The effects chapter shows its failure with `os/list_dir`,
+which still fails with an `err`; that goes when the rest of the channel does.
+kq's three benchmark programs (kq#254) and two of senro's specs (senro#207)
+were the other callers.
+
+**Two disagreements between the engines came out of rewriting the fixtures.**
+The interpreter called a path that runs through a file (`menu.txt/inside`)
+unreadable, where a compiled program answered `file_not_found`; both answer
+`file_not_found`. A compiled program asked to read a directory said it was out
+of memory from `read_file` and answered no bytes at all from `read_bytes`,
+because opening a directory succeeds and only the read fails; both refuse it
+as unreadable, as the interpreter did.
+`micro/a_path_under_a_file_is_not_found` and
+`micro/a_directory_is_not_read_as_a_file` pin them.
+
+**What a wrapper reads kept its type (#2585).** Reading through a wrapper cost
+the compiler what it knew about the text, for two reasons. `effect x` was
+taken to hand on anything at all, where it hands on `x`. And every arm of a
+function was compiled with what the whole function is handed, so the text
+under a `_:os/file_not_found` arm was still "a string or that record" to the
+backend, though inference had already taken the record away. Both are fixed: a
+box made by hand is remembered by the place it is written, and an arm's body
+is compiled with what the arms above it left. In `tests/cohort.rs` a decode of
+400,000 escapes under such an arm frees what it built (`cohort_frees` 2, from
+1) and so does one whose text came from `effect "null"` on one branch (1, from
+0). `an_arm_forgets_the_arms_above_it` joins the ratchet for the first, and
+`a_wrapped_read_loses_its_beat` still turns oneshot red.
+
+Following `effect x` also refuses more. A senro spec encoded a round of
+answers that may be `none`, and says so now (senro#208).
+
+**Rows.** Reading through `needed` rather than through the bang costs a
+benchmark ten allocations and sixteen copies, once, when it starts. That is
+allocs 1,125,024, alloc_bytes 152,572,784, evac_allocs 32 and evac_bytes 1,104
+on the decoder; digest_allocs 6,932, digest_alloc_bytes 674,266,
+digest_evac_allocs 65 and digest_evac_bytes 4,752; encode_allocs 5,332,660,
+encode_alloc_bytes 665,662,896, encode_evac_allocs 41 and encode_evac_bytes
+1,488; live_allocs 8,324, live_alloc_bytes 114,152,640, live_evac_allocs 35
+and live_evac_bytes 1,184; oneshot_allocs 7,527, oneshot_alloc_bytes
+1,487,856, oneshot_evac_allocs 35 and oneshot_evac_bytes 1,200; read_allocs
+424, read_alloc_bytes 199,152, read_evac_allocs 32 and read_evac_bytes 1,104;
+wide_allocs 128,028, wide_alloc_bytes 5,591,264, wide_evac_allocs 142 and
+wide_evac_bytes 516,576. The mixed run went the other way on every counter:
+run_allocs 2,573,581 from 2,573,635, run_evac_allocs 2,633 and run_evac_bytes
+4,625,936, and it no longer promotes a tenured block, so run_ten_frees and
+run_ten_handups read 0.
+
+The emitted decoder grew by `needed`: emitted_calls 1,547, emitted_defines
+167, emitted_lines 14,393, emitted_other_calls 22,482, emitted_other_defines
+2,466, emitted_other_lines 187,139 and text 6,069,842. The work those
+benchmarks do moved with it: work_digestbench 2,970,096, work_encodebench
+2,335,231,024, work_jsonbench 547,558,560, work_livebench 938,504,942,
+work_oneshot 9,829,438, work_readbench 4,442,882, work_widebench 28,561,219,
+work_runbench 1,061,413,961, work_runbench_dev 3,052,935,394, and
+work_basket 18,142,567, work_pendbench 153,909,249 and work_scanbench 118,383
+by under fifty instructions each.
+
+Remembering what a box holds, and settling an arm's sets before its body, is
+work in the compiler: compile_instructions 24,512,899, entry_instructions
+129,456,653, library_instructions 69,022,908, emit_instructions 5,775,339,
+codegen_instructions_dev 85,878,599, codegen_instructions_release 319,745,858,
+browser_compile_instructions 429,592,435, browser_run_instructions
+100,407,690 and interp_allocs 1,067,155.
+
+## 2026-12-23 — an index asks what it was handed
+
+`menu[k][1]` compiled where `menu[k]` may be `none`, and stopped when it ran:
+`indexing takes a list or string with a 1-based position, or a map with a
+key`. A field read of the same value has been refused since 2026-12-22, and so
+has an operator. An index was the read left out, found while moving senro to a
+`json/decode` that answers `json/parse_failure`: `(json/decode raw)["user"]`
+would have gone on compiling with a record where the map should be.
+
+The rule is Clay's of 2026-12-22, that a value with nothing to receive it is a
+compile error, so nothing new was decided. Inference notes a `none`, a
+`divide_by_zero` or a named outcome that reaches the base of an index as it
+notes one that reaches a field read, and a parameter a body indexes is asked
+of whoever handed it the value (`outcomes::Refusals`). The index itself is not
+asked, because a map may hold any value for a key. A lazy sequence is an
+outcome too, so `(list/map xs f)[1]` is told about `list/to_list` when it is
+compiled, where it was told when it ran.
+
+`errors/an_outcome_has_nothing_to_index` holds the four refusals and the four
+reads that are settled, `errors/a_lazy_sequence_has_no_index` the sequence,
+and `an_index_takes_any_outcome` joins the ratchet, watched red.
+
+Read over everything in reach it refused fourteen lines of three scripts,
+eleven of senro's (senro#209) and five fixtures, and nothing in `lib/`, kq,
+vse or kanso-json. One of senro's was live: a stylesheet map that is not JSON
+ended the request with a run-time error. The diff port in
+`entryfile/a_view_left_in_a_carry_buffer` had one too, for a file with no
+lines.
+
+**Rows.** The question costs `library_instructions` 33,491, to 69,056,399, and
+`entry_instructions` 58,756, to 129,515,409. `emit_instructions` lands on
+5,775,621, which is 282 more. Two rows fall: `compile_instructions` by 2,613,
+to 24,510,286, and the browser's compile by 179,652, to 429,412,783. Neither
+fall was traced to a cause.

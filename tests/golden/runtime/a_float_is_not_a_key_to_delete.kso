@@ -1,3 +1,10 @@
 # `delete` refuses a key the way `put` does: only an int or a string keys a
 # map, so a float is not a key there is anything to delete.
-pub play = print "{delete { 1:"a" } 2.5}"
+pub play = print "{delete { 1:"a" } (opaque 2.5)}"
+
+# What a function handed in answers is past what the check knows.
+fn opaque x
+  answered (v -> v) x
+
+fn answered f x
+  f x

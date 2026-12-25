@@ -3,6 +3,9 @@
 import "std/os"
 
 fn same x
-  x
+  answered (y -> y) x
 
 pub play = os/modified (same 1) .> (t -> print "{t}")
+
+fn answered f x
+  f x

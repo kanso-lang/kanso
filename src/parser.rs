@@ -342,12 +342,18 @@ fn parse_import(line: &Line, body: &[Line]) -> Result<Import, Diagnostic> {
     match line.tokens.as_slice() {
         [(Tok::KwImport, _, _), (Tok::Str(parts), span, _)] => {
             let path = plain_path(parts, *span)?;
-            Ok(Import { path, span: *span, alias: None, renames: Vec::new() })
+            Ok(Import { path, span: *span, alias: None, renames: Vec::new(), known: None })
         }
         // import t "path" — alias the qualifier
         [(Tok::KwImport, _, _), (Tok::Ident(alias), _, _), (Tok::Str(parts), span, _)] => {
             let path = plain_path(parts, *span)?;
-            Ok(Import { path, span: *span, alias: Some(alias.to_string()), renames: Vec::new() })
+            Ok(Import {
+                path,
+                span: *span,
+                alias: Some(alias.to_string()),
+                renames: Vec::new(),
+                known: None,
+            })
         }
         // import { theirs:yours ... } "path" — renames only; a bare word in
         // braces is redundant (the compiler prunes; bare access is default)
@@ -356,7 +362,7 @@ fn parse_import(line: &Line, body: &[Line]) -> Result<Import, Diagnostic> {
             match rest.get(i) {
                 Some((Tok::Str(parts), span, _)) if rest.len() == i + 1 && !renames.is_empty() => {
                     let path = plain_path(parts, *span)?;
-                    Ok(Import { path, span: *span, alias: None, renames })
+                    Ok(Import { path, span: *span, alias: None, renames, known: None })
                 }
                 _ => Err(Diagnostic::new(
                     "syntax",
@@ -372,7 +378,13 @@ fn parse_import(line: &Line, body: &[Line]) -> Result<Import, Diagnostic> {
             match rest.get(i) {
                 Some((Tok::Str(parts), span, _)) if rest.len() == i + 1 && !renames.is_empty() => {
                     let path = plain_path(parts, *span)?;
-                    Ok(Import { path, span: *span, alias: Some(alias.to_string()), renames })
+                    Ok(Import {
+                        path,
+                        span: *span,
+                        alias: Some(alias.to_string()),
+                        renames,
+                        known: None,
+                    })
                 }
                 _ => Err(Diagnostic::new(
                     "syntax",
@@ -1285,6 +1297,7 @@ fn expr_span(e: &Expr) -> Span {
         | Expr::Field { span: s, .. }
         | Expr::Upcast { span: s, .. }
         | Expr::Float(_, s)
+        | Expr::Bytes(_, s)
         | Expr::MapLit(_, s)
         | Expr::Str(_, s)
         | Expr::Ident(_, s, _)
