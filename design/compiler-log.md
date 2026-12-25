@@ -1606,6 +1606,38 @@ The analysis is one more walk over the bodies. `kanso check` of
 `bench/entry_corpus` from 138,289,073 to 145,364,768, both counted by callgrind
 in this container.
 
+**What the five changes of this branch cost**, on CI's machine. The checks run
+on every program, so the front end pays for them:
+
+| row | was | is |
+|---|---|---|
+| `compile_instructions` | 25,320,747 | 26,853,885 |
+| `entry_instructions` | 134,500,799 | 143,041,382 |
+| `library_instructions` | 70,987,505 | 75,852,889 |
+| `browser_compile_instructions` | 416,440,804 | 427,340,911 |
+| `emit_instructions` | 5,467,902 | 5,557,348 |
+| `compile_allocs` | 14,242 | 14,348 |
+| `compile_peak_bytes` | 632,421 | 644,208 |
+| `front_end_visits` | 6,876 | 6,885 |
+| `interp_instructions` | 714,284,934 | 715,148,510 |
+| `interp_allocs` | 1,067,155 | 1,067,421 |
+| `codegen_instructions_dev` | 80,820,363 | 80,828,290 |
+| `codegen_instructions_release` | 281,335,829 | 281,365,092 |
+| `text` | 5,657,080 | 5,657,976 |
+
+Before each call was held by itself, `bench/entry_corpus` cost 194,236,022
+here, so the analysis is also the cheaper of the two ways to refuse a builtin's
+argument. The runtime gained the function that writes what `debug/see` saw, and
+each of the fourteen binaries `text` adds up is 64 bytes larger.
+
+The programs themselves run as they did. `work_encodebench` lands on
+2,372,134,013, 336 more, `work_runbench` on 1,032,251,491, 14 more, and
+`work_runbench_dev` on 2,942,451,156, 400 more. `work_oneshot` and
+`work_livebench` fell by 595 and 350.
+
+The welfare floor goes down by what this costs. It is the price of refusing
+these programs when they compile, which the language owes.
+
 ## 2026-12-25 — a module's own name wins over a type an import brings
 
 senro's Postgres client has a function `signed_in`. Moving half of the client
