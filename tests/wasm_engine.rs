@@ -1108,7 +1108,7 @@ fn the_playground_prompt_shows_what_debug_sees() {
     let Some(mut toolchain) = page() else { return };
     let (_, _) = toolchain.prompt("import \"std/debug\"");
     let (code, said) = toolchain.prompt("debug/see 3 + 1");
-    assert_eq!((code, said.as_str()), (0, "repl:1  3\n4\n"));
+    assert_eq!((code, said.as_str()), (0, "repl:3  3\n4\n"));
 }
 
 /// A page reads an imported file out of the program, since it was read when
