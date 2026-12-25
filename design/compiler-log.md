@@ -1703,3 +1703,18 @@ the strings on it cost the same at every offset tried. The counted runs load a
 `strlen` that takes a byte a step, and `address_blind.sh` refuses to start
 unless a name costs the same at both places. It refused with the function left
 out.
+
+**What it cost**, on CI, over #2632's rows. The compiler does more at each
+import, and the longest rises are where the most is imported.
+`entry_instructions` lands on 143,108,294 (+66,912), `library_instructions` on
+75,862,395 (+9,506), `compile_instructions` on 26,858,332 (+4,447),
+`emit_instructions` on 5,570,445 (+13,097), `interp_instructions` on
+715,242,058 (+93,548) and `browser_compile_instructions` on 427,503,977
+(+163,066). In memory, `interp_allocs` is 1,067,431 (+10), `interp_peak_bytes`
+1,508,718 (+435), `compile_peak_bytes` 644,304 (+96) and
+`browser_compile_peak_bytes` 896,127 (+223).
+
+`startup_instructions` reads 54,062, up 3,555, and that one is the new
+`strlen`: one binary counted under both sets of preloaded functions differs by
+3,687 here. The same comparison puts 5,490 of the entry row's rise and 316 of
+the compile row's down to it.
