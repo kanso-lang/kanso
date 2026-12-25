@@ -1,0 +1,9 @@
+pub type halted
+
+pub type stopped
+
+pub fn ran _
+  halted
+
+pub fn ran_out _
+  stopped

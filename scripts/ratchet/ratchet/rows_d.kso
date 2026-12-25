@@ -937,13 +937,34 @@ arm_not_reached = row
   (breaking "an_arm_judged_by_every_call")
   no_setup
 
+# A name a module declares is its own, whatever an import calls by it (#2635).
+module_name_taken = row
+  "an import's type read for a module's own function"
+  true
+  "cargo test --release --test a_name_of_its_own a_module"
+  "specs (unit, golden, differential)"
+  (breaking "an_import_takes_a_modules_name")
+  no_setup
+
+play_name_taken = row
+  "an import's type read for a play file's own function"
+  true
+  "cargo test --release --test a_name_of_its_own a_play"
+  "specs (unit, golden, differential)"
+  (breaking "an_import_takes_a_play_files_name")
+  no_setup
+
 of_operands = [operand_unchecked argument_unchecked]
 
 of_calls = [bad_call_hidden path_not_taken arm_not_reached]
 
+own_names = [module_name_taken play_name_taken]
+
 operands = list/concat of_operands of_calls
 
-rows_dq15 = list/concat rows_dq14 operands
+held_names = list/concat operands own_names
+
+rows_dq15 = list/concat rows_dq14 held_names
 
 # A run-time failure names the line it happened on, on every engine (#1975).
 # Each half dropped turns the runtime corpus red where the engines disagree.

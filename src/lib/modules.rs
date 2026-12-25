@@ -1500,8 +1500,10 @@ fn compile_module_loaded(
         all_markers.extend(check::marker_names(program));
         module_types.extend(program.types.iter().map(|t| t.name.clone()));
     }
+    // A name the module declares is its own, whatever an import calls by it.
+    let brought = check::marker_names(&dep_program).into_iter();
+    all_markers.extend(brought.filter(|m| !all_names.contains(m.as_str())));
     all_names.extend(check::declared_names(&dep_program).into_iter().map(Name::new));
-    all_markers.extend(check::marker_names(&dep_program));
     let dep_types: crate::hash::Set<String> =
         dep_program.types.iter().map(|t| t.name.clone()).collect();
     let shadowable: crate::hash::Set<String> = dep_program

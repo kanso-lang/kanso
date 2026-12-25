@@ -1,0 +1,11 @@
+import "../lib"
+
+# `lib` has a type with no fields by each of these names.
+type halted
+  why
+
+pub fn seen n
+  "{halted n} {stopped n}"
+
+fn stopped n
+  "{lib/ran n} {lib/ran_out n} {n}"

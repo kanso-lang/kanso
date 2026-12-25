@@ -859,7 +859,8 @@ fn check_beside(
         .chain(deps.types.iter().filter(|t| t.synthetic).map(|t| t.name.clone()))
         .collect();
     let mut all_markers = check::marker_names(program);
-    all_markers.extend(check::marker_names(deps));
+    let own = check::declared_names(program);
+    all_markers.extend(check::marker_names(deps).into_iter().filter(|m| !own.contains(m.as_str())));
     let mut all_type_names: crate::hash::Set<String> =
         program.types.iter().map(|t| t.name.clone()).collect();
     all_type_names.extend(deps.types.iter().map(|t| t.name.clone()));

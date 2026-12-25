@@ -119341,3 +119341,79 @@ instructions. On 1.27 MB the peak falls from 244 MB to 154 MB.
 #2573 and the rest of #2570 were the other rulings open. This came first
 because #2570 takes the failure channel away, and the check is what takes over
 from it.
+
+## 2026-12-23 — a file that is not there is always an answer, and its text keeps its type
+
+`os/read_file!` and `os/read_bytes!` are gone, as #2570 asks, after the four
+`!` functions of 2026-12-22. They turned a missing file into a failure that
+carried on to the end of the program. `os/read_file` and `os/read_bytes`
+answer `os/file_not_found`, and since the entry above a caller with no arm for
+it does not compile.
+
+A script, a benchmark or a gate that has nothing to do without its file reads
+it through `scripts/needed`, which prints `cannot read <path>: no such file`
+and exits 1. A program that has something to say about the missing file has an
+arm: `hako install` and `update` do, and so do the book's samples, which now
+teach the arm where they taught the bang. The effects chapter shows its failure with `os/list_dir`,
+which still fails with an `err`; that goes when the rest of the channel does.
+kq's three benchmark programs (kq#254) and two of senro's specs (senro#207)
+were the other callers.
+
+**Two disagreements between the engines came out of rewriting the fixtures.**
+The interpreter called a path that runs through a file (`menu.txt/inside`)
+unreadable, where a compiled program answered `file_not_found`; both answer
+`file_not_found`. A compiled program asked to read a directory said it was out
+of memory from `read_file` and answered no bytes at all from `read_bytes`,
+because opening a directory succeeds and only the read fails; both refuse it
+as unreadable, as the interpreter did.
+`micro/a_path_under_a_file_is_not_found` and
+`micro/a_directory_is_not_read_as_a_file` pin them.
+
+**What a wrapper reads kept its type (#2585).** Reading through a wrapper cost
+the compiler what it knew about the text, for two reasons. `effect x` was
+taken to hand on anything at all, where it hands on `x`. And every arm of a
+function was compiled with what the whole function is handed, so the text
+under a `_:os/file_not_found` arm was still "a string or that record" to the
+backend, though inference had already taken the record away. Both are fixed: a
+box made by hand is remembered by the place it is written, and an arm's body
+is compiled with what the arms above it left. In `tests/cohort.rs` a decode of
+400,000 escapes under such an arm frees what it built (`cohort_frees` 2, from
+1) and so does one whose text came from `effect "null"` on one branch (1, from
+0). `an_arm_forgets_the_arms_above_it` joins the ratchet for the first, and
+`a_wrapped_read_loses_its_beat` still turns oneshot red.
+
+Following `effect x` also refuses more. A senro spec encoded a round of
+answers that may be `none`, and says so now (senro#208).
+
+**Rows.** Reading through `needed` rather than through the bang costs a
+benchmark ten allocations and sixteen copies, once, when it starts. That is
+allocs 1,125,024, alloc_bytes 152,572,784, evac_allocs 32 and evac_bytes 1,104
+on the decoder; digest_allocs 6,932, digest_alloc_bytes 674,266,
+digest_evac_allocs 65 and digest_evac_bytes 4,752; encode_allocs 5,332,660,
+encode_alloc_bytes 665,662,896, encode_evac_allocs 41 and encode_evac_bytes
+1,488; live_allocs 8,324, live_alloc_bytes 114,152,640, live_evac_allocs 35
+and live_evac_bytes 1,184; oneshot_allocs 7,527, oneshot_alloc_bytes
+1,487,856, oneshot_evac_allocs 35 and oneshot_evac_bytes 1,200; read_allocs
+424, read_alloc_bytes 199,152, read_evac_allocs 32 and read_evac_bytes 1,104;
+wide_allocs 128,028, wide_alloc_bytes 5,591,264, wide_evac_allocs 142 and
+wide_evac_bytes 516,576. The mixed run went the other way on every counter:
+run_allocs 2,573,581 from 2,573,635, run_evac_allocs 2,633 and run_evac_bytes
+4,625,936, and it no longer promotes a tenured block, so run_ten_frees and
+run_ten_handups read 0.
+
+The emitted decoder grew by `needed`: emitted_calls 1,547, emitted_defines
+167, emitted_lines 14,393, emitted_other_calls 22,482, emitted_other_defines
+2,466, emitted_other_lines 187,139 and text 6,069,842. The work those
+benchmarks do moved with it: work_digestbench 2,970,096, work_encodebench
+2,335,231,024, work_jsonbench 547,558,560, work_livebench 938,504,942,
+work_oneshot 9,829,438, work_readbench 4,442,882, work_widebench 28,561,219,
+work_runbench 1,061,413,961, work_runbench_dev 3,052,935,394, and
+work_basket 18,142,567, work_pendbench 153,909,249 and work_scanbench 118,383
+by under fifty instructions each.
+
+Remembering what a box holds, and settling an arm's sets before its body, is
+work in the compiler: compile_instructions 24,512,899, entry_instructions
+129,456,653, library_instructions 69,022,908, emit_instructions 5,775,339,
+codegen_instructions_dev 85,878,599, codegen_instructions_release 319,745,858,
+browser_compile_instructions 429,592,435, browser_run_instructions
+100,407,690 and interp_allocs 1,067,155.
