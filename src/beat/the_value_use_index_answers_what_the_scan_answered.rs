@@ -145,6 +145,6 @@ fn value_use(e: &Expr, name: &str) -> bool {
             TemplatePart::Interp(inner) => value_use(inner, name),
             TemplatePart::Lit(_) => false,
         }),
-        Expr::Int(..) | Expr::Float(..) => false,
+        Expr::Int(..) | Expr::Float(..) | Expr::Bytes(..) => false,
     }
 }

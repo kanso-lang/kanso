@@ -29,7 +29,7 @@
 # measured-on clang=19.1.1
 jsonbench 547290964
 encodebench 2372133677
-oneshot 8731745
+oneshot 8732522
 basket 17521559
 widebench 27952120
 deepbench 188492664
@@ -39,6 +39,6 @@ indexbench 1739032
 scanbench 124426
 digestbench 2596609
 readbench 4434122
-livebench 921437819
-runbench 1032251008
+livebench 921438687
+runbench 1032251477
 runbench_dev 2942450756

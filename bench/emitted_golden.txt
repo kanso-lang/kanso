@@ -24,6 +24,6 @@
 # design/compiler-log.md, which holds the history of every move, and
 # regenerate.
 defines=179
-calls=1521
-branches=1157
+calls=1519
+branches=1161
 lines=13311
