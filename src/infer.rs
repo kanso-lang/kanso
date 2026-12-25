@@ -177,7 +177,8 @@ pub struct Inference {
     /// Where a none or a zero divisor's answer is known to arrive; see
     /// `MISS` and `ZERO`.
     pub arrivals: crate::hash::Set<Arrival>,
-    /// Beside each `Outcome::Named` arrival, the bits nothing there takes, and
+    /// Beside each `Outcome::Unfit` arrival, what the operand is. Beside each
+    /// `Outcome::Named` one, the bits nothing there takes, and
     /// `RUN` where what arrives is an effect nobody opened. That is refused as
     /// one, and what it would hand over has not arrived.
     pub untaken: HashMap<Arrival, Set>,
@@ -197,6 +198,8 @@ pub enum Outcome {
     ZeroDivisor,
     /// a number, a string or a bool that no arm written for its kind takes
     Unlisted,
+    /// an operand of a kind its operator never takes, or a pair it never orders
+    Unfit,
     /// a type of the program's own; `Inference::untaken` says which
     Named,
 }
@@ -340,6 +343,14 @@ struct Ctx<'a> {
     facts: Vec<Fact<'a>>,
     arrivals: crate::hash::Set<Arrival>,
     untaken: HashMap<Arrival, Set>,
+    /// The parameter `handed_by` asks about, and the calls found to reach it.
+    asked: Option<(usize, usize)>,
+    handed_by: Vec<Option<(u32, crate::diag::Span)>>,
+    /// Whether any operand has been noted as one its operator never takes.
+    unfit: bool,
+    /// Whether some type of the program is built on a number or a string, so a
+    /// record may be one.
+    stands_for_a_value: bool,
     outcomes: crate::outcomes::Outcomes,
     /// What a call to the shipped library with every argument written out
     /// answers, by the declaration it stands in and the place its name is
@@ -609,6 +620,49 @@ fn note_left_out(ctx: &mut Ctx<'_>, op: &str, at: crate::diag::Span, row: usize,
     }
 }
 
+/// Notes an operand known to be of no kind its operator takes, and a pair no
+/// order is defined for (#2629). The arithmetic operators take numbers, the
+/// bitwise three whole numbers, and an ordering two numbers or two strings. A
+/// record goes to the operator's arms where it has some. Where it has none, a
+/// record may still stand for the number or the string its type is built on,
+/// so it is known to be neither only in a program with no such type.
+fn note_unfit(ctx: &mut Ctx<'_>, op: &str, at: crate::diag::Span, armed: bool, a: Set, b: Set) {
+    const NUMBER: Set = ANY_INT | FLOAT;
+    if matches!(op, "==" | "!=") {
+        return;
+    }
+    let record = if ctx.stands_for_a_value { RECS } else { 0 };
+    let ordered = matches!(op, "<" | "<=" | ">" | ">=");
+    let number = match op {
+        "&" | "|" | "^" => ANY_INT | record,
+        _ => NUMBER | record,
+    };
+    let string = if ordered { STR | record } else { 0 };
+    let kinds = |set: Set| set & (TOP | NAMED) & !THUNK;
+    // an outcome and an effect have checks of their own, and an operand nothing
+    // reaches is of no kind at all
+    let known = |set: Set| kinds(set) != 0 && set & (KNOWN | NAMED | DESC) == 0;
+    let to_the_arms = armed && (a | b) & RECS != 0;
+    let never = |set: Set| known(set) && !to_the_arms && kinds(set) & (number | string) == 0;
+    let (a_never, b_never) = (never(a), never(b));
+    let apart = ordered
+        && !(a_never || b_never || to_the_arms)
+        && known(a)
+        && known(b)
+        && [number, string].iter().all(|k| kinds(a) & k == 0 || kinds(b) & k == 0);
+    for (pos, set, unfit) in [(0, a, a_never || apart), (1, b, b_never || apart)] {
+        let arrival = Arrival::new(ctx.current_index as u32, op, at, pos, Outcome::Unfit);
+        // a set only grows, so the last visit says what the operand is
+        if unfit {
+            ctx.arrivals.insert(arrival);
+            ctx.untaken.insert(arrival, kinds(set));
+            ctx.unfit = true;
+        } else if ctx.unfit && ctx.arrivals.remove(&arrival) {
+            ctx.untaken.remove(&arrival);
+        }
+    }
+}
+
 /// What compiling actually did, as opposed to what it wrote. Emitted text
 /// measures the product; these count the process — the fixpoint rounds and
 /// the expression visits that produce it.
@@ -751,6 +805,25 @@ fn field_readers(program: &Program, type_names: &HashMap<&str, usize>) -> Vec<Ve
 }
 
 pub fn infer(program: &Program) -> Inference {
+    infer_asking(program, None).0
+}
+
+/// The calls that reach a declaration's parameter, each as the declaration it
+/// stands in and its argument there, or none for one handed an outcome, which
+/// is refused by name where it is called. This infers the whole program again, so
+/// it is asked only by a check that has something to refuse.
+pub fn handed_by(
+    program: &Program,
+    decl: usize,
+    pos: usize,
+) -> Vec<Option<(u32, crate::diag::Span)>> {
+    infer_asking(program, Some((decl, pos))).1
+}
+
+fn infer_asking(
+    program: &Program,
+    asked: Option<(usize, usize)>,
+) -> (Inference, Vec<Option<(u32, crate::diag::Span)>>) {
     work::pass();
     // The arms of each dispatch group, as one flat vector and a range apiece.
     // The range table is what the fixpoint reads; the per-group `Vec` this
@@ -967,6 +1040,10 @@ pub fn infer(program: &Program) -> Inference {
         facts: Vec::new(),
         arrivals: Default::default(),
         untaken: HashMap::default(),
+        asked,
+        handed_by: Vec::new(),
+        unfit: false,
+        stands_for_a_value: program.types.iter().any(|t| t.parent.is_some()),
         outcomes,
         settled: HashMap::default(),
         oracle: None,
@@ -1121,7 +1198,8 @@ pub fn infer(program: &Program) -> Inference {
     };
     ctx.returns.iter_mut().for_each(folded);
     ctx.type_fields.iter_mut().flatten().for_each(folded);
-    Inference {
+    let handed_by = std::mem::take(&mut ctx.handed_by);
+    let inference = Inference {
         params: ctx.params,
         param_starts: ctx.param_starts,
         returns: ctx.returns,
@@ -1130,7 +1208,8 @@ pub fn infer(program: &Program) -> Inference {
         untaken: ctx.untaken,
         named: ctx.outcomes.named,
         told: ctx.told,
-    }
+    };
+    (inference, handed_by)
 }
 
 /// What an enclosing `if` has established about the reads under one of its
@@ -2271,6 +2350,7 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
             let a = eval_expr(ctx, lhs, env);
             let b = eval_expr(ctx, rhs, env);
             note_arrivals(ctx, op, *span, &[a, b]);
+            note_unfit(ctx, op, *span, ctx.groups.contains_key(&(*op, 2)), a, b);
             if (a | b) & NAMED != 0 && !matches!(*op, "==" | "!=") {
                 let row = ctx.groups.get(&(*op, 2)).map(|&(.., row)| row as usize);
                 for (pos, set) in [a, b].into_iter().enumerate() {
@@ -2735,6 +2815,14 @@ fn eval_call<'a>(
             }
             for (p, set) in arg_sets.iter().enumerate() {
                 widen_param(ctx, i, p, *set);
+            }
+            if let Some((_, p)) = ctx.asked.filter(|&(asked, _)| asked == i) {
+                let from = (ctx.current_index as u32, args[p].span());
+                let spoken_for = arg_sets[p] & (KNOWN | NAMED) != 0;
+                let from = (!spoken_for).then_some(from);
+                if arg_sets[p] != 0 && !ctx.handed_by.contains(&from) {
+                    ctx.handed_by.push(from);
+                }
             }
             // Where nothing says a none arrives, nothing says that what the
             // arm for one answers does. Where one cannot arrive, the arm

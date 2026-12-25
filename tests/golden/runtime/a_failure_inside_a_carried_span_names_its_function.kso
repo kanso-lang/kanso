@@ -4,10 +4,18 @@ import "std/text"
 # span's fields, so the span is carried as its fields through a copy of
 # `measured` the compiler makes. A failure inside that copy names the
 # function and the line the author wrote, here the `*` a string cannot take.
+# The label comes out of a list that holds a number too, or the check would
+# refuse it (#2629).
 fn measured _ none
   0
 
 fn measured label run
   label * run.to
 
-pub play = print (measured "width" (text/span_to (text/bytes "ab,c") 1 44 59))
+fn labelled none
+  0
+
+fn labelled label
+  measured label (text/span_to (text/bytes "ab,c") 1 44 59)
+
+pub play = print (labelled [3 "width"][2])

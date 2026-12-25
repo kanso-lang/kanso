@@ -1,0 +1,4 @@
+fn with_margin size
+  size + 2
+
+print "{with_margin "menu"} wide"

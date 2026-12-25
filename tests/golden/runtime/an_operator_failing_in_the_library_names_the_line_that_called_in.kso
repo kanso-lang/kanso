@@ -1,9 +1,13 @@
 # An operator inside the library fails on what the program handed it: the
-# width `pad_start` subtracts from is a string. The report names the
+# width `pad_start` subtracts from is a string, out of a list that holds a
+# number too, so the check cannot tell (#2629). The report names the
 # library's line and, under it, the program's (ruled on #2099).
 import "std/text"
 
-pub fn opaque x
-  x
+fn padded none
+  ""
 
-pub play = print (text/pad_start "a" (opaque "x") " ")
+fn padded wide
+  text/pad_start "a" wide " "
+
+pub play = print (padded [4 "x"][2])

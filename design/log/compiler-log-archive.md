@@ -119189,3 +119189,27 @@ fewer. The interpreter's corpus lands on `interp_allocs` 1,065,797,
 `interp_instructions` at 741,341,019, which is 906,169 below the stage before
 this one. The floor goes down by what this costs, because the ruling asks for
 it.
+
+## 2026-12-22 — three ratchet rows watch code that runs again
+
+Three rows of the nightly ratchet had stayed green under their mutations since
+the nightly began finishing (#2577). Each named a gate that no longer runs what
+the mutation breaks.
+
+- `the_whole_module_searched_for_the_closure_jump` and
+  `a_narrowing_that_searches_by_the_word` break the tail-call narrowing, and
+  were read by the browser's compile row. The tab has not narrowed its module
+  since 2026-10-24. The native build still does, so `emit_instructions` is
+  their witness now. In this container the first moves it from 5,636,302 to
+  5,703,484.
+- The second mutation undid one of the narrowing's three byte searches, and
+  that one is worth nothing on its own: 308 instructions fewer without it. It
+  undoes all three now, which costs 29,713.
+- `a_playground_reading_high_pointers_as_negative` breaks how the page reads
+  an answer from the engine's memory. The site's smoke test asked by running a
+  program, and a program's output comes from the runtime's own memory since the
+  tab began running compiled modules. The test calls the interpreter by name,
+  which is what a browser without wasm tail calls runs, and the mutation throws
+  the RangeError it is named for.
+
+No row of any golden moves.

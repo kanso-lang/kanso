@@ -86,6 +86,35 @@ impl AfterInfer<'_, '_> {
         handed_on::handed_on(self.outcomes.program, name, arity, pos, &takes)
     }
 
+    /// Where an operand nobody's operator takes is refused, and the function it
+    /// went through. One that arrives by a parameter is refused at each call
+    /// that hands it over, since that is where the mistake is. A library's
+    /// line is no use to a reader, so an operand of its own that came some
+    /// other way is left to the run, whose report names the program's line
+    /// that called in (ruled on #2099).
+    fn refused_operand(&self, decl: usize, operand: &Expr) -> Vec<RefusedAt> {
+        let fns = &self.outcomes.program.fns;
+        let mut refused = Vec::new();
+        let mut seen = HashSet::default();
+        let mut left = vec![(decl, operand.span(), None)];
+        while let Some((at, span, through)) = left.pop() {
+            let owner = &fns[at];
+            let taken = param_written_at(owner, span).filter(|&pos| seen.insert((at, pos)));
+            let calls = taken.map(|pos| crate::infer::handed_by(self.outcomes.program, at, pos));
+            match calls.filter(|calls| !calls.is_empty()) {
+                Some(calls) => {
+                    left.extend(calls.iter().flatten().map(|&(from, span)| (from as usize, span, Some(at))))
+                }
+                None if crate::library::is_library_file(&owner.file) => {}
+                None => {
+                    let through = through.map(|at: usize| fns[at].name.clone());
+                    refused.push((Some(std::sync::Arc::clone(&owner.file)), through, span));
+                }
+            }
+        }
+        refused
+    }
+
     /// The record `e` is, where a call written out in full says so: the call
     /// itself, or a name bound to one in this body or as a constant.
     fn told(&self, decl: usize, e: &Expr) -> Option<&str> {
@@ -111,6 +140,33 @@ impl AfterInfer<'_, '_> {
         let Expr::Ident(_, at, _) = head.as_ref() else { return None };
         self.told.get(&(decl, *at)).map(String::as_str)
     }
+}
+
+/// The file a refusal is in, the function that handed the value on, and where.
+type RefusedAt = (Option<std::sync::Arc<str>>, Option<String>, Span);
+
+/// The parameter a declaration reads at `span`, where what is written there is
+/// a bare parameter's name that nothing in the body binds again.
+fn param_written_at(decl: &FnDecl, span: Span) -> Option<usize> {
+    let mut stack: Vec<&Expr> = decl
+        .body
+        .iter()
+        .map(|stmt| match stmt {
+            Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
+        })
+        .collect();
+    let mut written = None;
+    while let Some(e) = stack.pop() {
+        match e {
+            Expr::Ident(name, at, _) if *at == span => written = Some(name.as_str()),
+            _ => crate::for_each_child(e, |c| stack.push(c)),
+        }
+    }
+    let name = written?;
+    let mut rebound = HashSet::default();
+    decl.body.iter().for_each(|stmt| bound_in_stmt(stmt, &mut rebound));
+    let pos = decl.params.iter().position(|p| matches!(p, Pattern::Var(n, _) if n == name))?;
+    (!rebound.contains(name)).then_some(pos)
 }
 
 /// An effect handed to a position every arm throws away never happens. The
@@ -486,66 +542,6 @@ fn list_names(decl: &crate::ast::FnDecl) -> Vec<&str> {
     lists
 }
 
-/// An arithmetic operator handed a value it is never defined for. `+`, `-`,
-/// `*`, `/` and `%` take numbers, and an operator arm routes only a record, so
-/// a string, a list or a map beside no record stops the run on every engine (ruled on #1975,
-/// "a run-time failure names the line it happened on"). The operand is known
-/// to be one when it is a literal with nothing interpolated, or a call of such
-/// literals into a group whose every arm answers one. A call over a name is
-/// left to the run, which names the line.
-fn wrong_kind_at_an_operator(
-    e: &Expr,
-    tables: &AfterInfer,
-    shadow: &dyn Fn(&str) -> bool,
-    diags: &mut Vec<Diagnostic>,
-) {
-    use crate::infer::{LIST, MAP, STR};
-    // written whole
-    fn plain(e: &Expr) -> bool {
-        match e {
-            Expr::Int(..) | Expr::Float(..) => true,
-            Expr::Str(parts, _) => parts.iter().all(|p| matches!(p, TemplatePart::Lit(_))),
-            Expr::List(items, _) => items.iter().all(plain),
-            Expr::MapLit(pairs, _) => pairs.iter().all(|(k, v)| plain(k) && plain(v)),
-            _ => false,
-        }
-    }
-    let Expr::BinOp { op, lhs, rhs, .. } = e else { return };
-    if !matches!(*op, "+" | "-" | "*" | "/" | "%") {
-        return;
-    }
-    // a program's own arm may take one beside its record
-    let armed = tables.groups.contains_key(&(*op, 2));
-    for (side, beside) in [(lhs.as_ref(), rhs.as_ref()), (rhs.as_ref(), lhs.as_ref())] {
-        if armed && !plain(beside) {
-            continue;
-        }
-        let kind = match side {
-            Expr::Str(..) if plain(side) => "a string",
-            Expr::List(..) if plain(side) => "a list",
-            Expr::MapLit(..) if plain(side) => "a map",
-            Expr::App { head, args, piped: false, .. } if args.iter().all(plain) => {
-                match head.as_ref() {
-                    Expr::Ident(maker, _, _) if !shadow(maker.as_str()) => {
-                        match tables.returns.get(&(maker.as_str(), args.len())) {
-                            Some(&STR) => "a string",
-                            Some(&LIST) => "a list",
-                            Some(&MAP) => "a map",
-                            _ => continue,
-                        }
-                    }
-                    _ => continue,
-                }
-            }
-            _ => continue,
-        };
-        diags.push(Diagnostic::new(
-            "type",
-            format!("`{op}` takes numbers, and this is {kind}"),
-            side.span(),
-        ));
-    }
-}
 
 /// Whether an arm's pattern names what a zero divisor answers: the type
 /// itself, a type above it, or a typeset with one of those in it. A bare name
@@ -592,6 +588,7 @@ fn none_exhaustive_at(
 ) {
     zero_divisor_at(e, tables, decl, owner, diags);
     unlisted_at(e, tables, decl, owner, diags);
+    unfit_at(e, tables, decl, diags);
     let arrives = |called: &str, at: Span, pos: usize| {
         let missing = crate::infer::Outcome::Missing;
         tables.arrivals.contains(&crate::infer::Arrival::new(decl, called, at, pos, missing))
@@ -782,6 +779,58 @@ fn left_out_at(
         ),
     };
     diags.push(Diagnostic::new("exhaustive", message, side.span()));
+}
+
+/// An operand of a kind its operator never takes, or a pair of kinds no order
+/// is defined for (#2629). Every engine stops on one.
+fn unfit_at(e: &Expr, tables: &AfterInfer, decl: u32, diags: &mut Vec<Diagnostic>) {
+    let Expr::BinOp { op, lhs, rhs, span } = e else { return };
+    let unfit = |pos: usize| {
+        let arrival = crate::infer::Arrival::new(decl, op, *span, pos, crate::infer::Outcome::Unfit);
+        tables.arrivals.contains(&arrival).then(|| kind_said(tables.outcomes.untaken[&arrival]))
+    };
+    let takes = match *op {
+        "&" | "|" | "^" => "whole numbers",
+        "<" | "<=" | ">" | ">=" => "two numbers or two strings",
+        _ => "numbers",
+    };
+    let (what, at) = match (unfit(0), unfit(1)) {
+        (Some(a), Some(b)) if a != b && takes.starts_with("two") => {
+            (format!("these are {a} and {b}"), rhs)
+        }
+        (Some(a), _) => (format!("this is {a}"), lhs),
+        (None, Some(b)) => (format!("this is {b}"), rhs),
+        (None, None) => return,
+    };
+    let refused = tables.refused_operand(decl as usize, at);
+    diags.extend(refused.into_iter().map(|(file, through, span)| {
+        let message = match through {
+            None => format!("`{op}` takes {takes}, and {what}"),
+            Some(name) => format!("`{name}` hands this to `{op}`, which takes {takes}, and {what}"),
+        };
+        Diagnostic { file, ..Diagnostic::new("type", message, span) }
+    }));
+}
+
+/// The kinds in a set, as a reader names them.
+fn kind_said(set: crate::infer::Set) -> String {
+    use crate::infer::{ANY_INT, BOOL, BYTES, DONE, FLOAT, FN, LIST, MAP, NONE, REC, STR};
+    let kinds = [
+        (ANY_INT, "an int"),
+        (FLOAT, "a float"),
+        (STR, "a string"),
+        (BOOL, "a bool"),
+        (LIST, "a list"),
+        (MAP, "a map"),
+        (BYTES, "bytes"),
+        (FN, "a function"),
+        (REC, "a record"),
+        (NONE, "a none"),
+        (DONE, "`done`"),
+    ];
+    let held: Vec<&str> =
+        kinds.iter().filter(|(kind, _)| set & kind != 0).map(|&(_, said)| said).collect();
+    held.join(" or ")
 }
 
 /// What a zero divisor answers, handed to something with no arm for it
@@ -1543,7 +1592,6 @@ fn check_after_infer<'p>(
                 string_where_a_list_goes(cur, aliases, returns, &shadow, none_diags);
                 list_where_a_map_goes(cur, aliases, returns, &shadow, decl, none_diags);
                 answered_argument_at(cur, &tables, &arms_of, &shadow, none_diags);
-                wrong_kind_at_an_operator(cur, &tables, &shadow, none_diags);
                 if missing[i] {
                     outcome_at(cur, &tables, i as u32, &decl.file, marks.2, none_diags);
                 }

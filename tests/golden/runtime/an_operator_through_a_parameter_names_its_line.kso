@@ -1,7 +1,11 @@
-# The ports' case from #1893: a string reaches `*` through a parameter, which
-# the check cannot see, so the run stops. It names the line the operator is
+# The ports' case from #1893: a string reaches `*` through a parameter. The
+# list it comes out of holds a number too, so the check cannot say which one
+# arrives (#2629) and the run stops. It names the line the operator is
 # written on, inside `twice`, on every engine (ruled on #1975).
+fn twice none
+  0
+
 fn twice n
   n * 2
 
-pub play = print "{twice "x"}"
+pub play = print "{twice [1 "x"][2]}"
