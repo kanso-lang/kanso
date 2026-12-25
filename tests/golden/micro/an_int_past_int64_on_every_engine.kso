@@ -12,14 +12,15 @@ big = 9223372036854775807
 
 low = 0 - big - 1
 
-pub play = print "one past the largest: {big + 1}"
-  .> (_ -> print "one below the least: {low - 1}")
-  .> (_ -> print "the largest doubled: {big * 2}")
-  .> (_ -> print "the largest added to itself: {big + big}")
-  .> (_ -> print "a square just past: {3037000500 * 3037000500}")
-  .> (_ -> print "the least negated: {0 - low}")
-  .> (_ -> print "the least over minus one: {low / (0 - 1)}")
-  .> (_ -> print "the least squared: {low * low}")
-  .> (_ -> print "a sum that crosses: {list/sum [big 1]}")
-  .> (_ -> print "and back inside: {big + 1 - 1 == big}")
-  .> (_ -> print "ordered past the edge: {big + 1 > big}")
+pub play =
+  print "one past the largest: {big + 1}"
+  print "one below the least: {low - 1}"
+  print "the largest doubled: {big * 2}"
+  print "the largest added to itself: {big + big}"
+  print "a square just past: {3037000500 * 3037000500}"
+  print "the least negated: {0 - low}"
+  print "the least over minus one: {low / (0 - 1)}"
+  print "the least squared: {low * low}"
+  print "a sum that crosses: {list/sum [big 1]}"
+  print "and back inside: {big + 1 - 1 == big}"
+  print "ordered past the edge: {big + 1 > big}"

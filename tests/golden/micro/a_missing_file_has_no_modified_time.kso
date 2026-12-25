@@ -6,6 +6,7 @@ import "std/os"
 fn said r
   print "{r}"
 
-pub play = os/modified "no_such_file.txt" .> said
-  .> (_ -> os/modified "no_such_dir/inside.txt" .> said)
-  .> (_ -> os/read_file "no_such_file.txt" .> said)
+pub play =
+  said (os/modified "no_such_file.txt")
+  said (os/modified "no_such_dir/inside.txt")
+  said (os/read_file "no_such_file.txt")

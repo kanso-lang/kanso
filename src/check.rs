@@ -31,7 +31,7 @@ use num_traits::Zero;
 /// cost the tab's compiler and the interpreter more than the scan it
 /// replaced. `AMBIENT` and `BUILTIN_ARITY` come off it sorted, as they were
 /// written.
-pub const BUILTIN_TABLE: [(&str, Option<usize>, u8); 96] = [
+pub const BUILTIN_TABLE: [(&str, Option<usize>, u8); 97] = [
     ("built_text", Some(1), BUILTIN),
     ("append", Some(2), BUILTIN),
     ("args", Some(0), BUILTIN),
@@ -118,6 +118,7 @@ pub const BUILTIN_TABLE: [(&str, Option<usize>, u8); 96] = [
     ("pool_make", Some(1), BUILTIN),
     ("pool_take", Some(1), BUILTIN),
     ("pool_give", Some(2), BUILTIN),
+    ("beside", Some(2), BUILTIN),
     ("contain", Some(1), BUILTIN),
     ("tie", Some(3), BUILTIN),
     ("tie_ref", Some(3), BUILTIN),
@@ -205,14 +206,14 @@ const fn counts<const N: usize>() -> [(&'static str, usize); N] {
     out
 }
 
-pub const BUILTINS: [&str; 90] = names(BUILTIN);
+pub const BUILTINS: [&str; 91] = names(BUILTIN);
 
 /// The bare-name subset: what resolves without an import. Everything else
 /// in BUILTINS is internal, reached only through std wrapper modules.
 pub const AMBIENT: [&str; 12] = sorted_names(BARE);
 
 /// What each builtin takes, read off the table and sorted by name.
-pub const BUILTIN_ARITY: [(&str, usize); 95] = counts();
+pub const BUILTIN_ARITY: [(&str, usize); 96] = counts();
 
 /// What a builtin takes, under either spelling. A std wrapper module reaches
 /// a native through the `builtin_` prefix, and that call is a call.
@@ -1767,7 +1768,6 @@ fn check_whole<'a>(
         &mut none_diags,
     );
     diags.append(&mut effect_diags);
-    check_discarded_value(program, &returns, &mut diags);
     // This route hands its diagnostics back in push order — only the gated
     // return above sorts — so where a check pushes is what a reader sees.
     // The walk ran first and its two non-gating questions belong where the
@@ -2529,89 +2529,6 @@ fn moved_name(name: &str) -> String {
             format!(" — it moved to `os/{rest}`, and `std/io` keeps the reading and writing")
         }
         _ => String::new(),
-    }
-}
-
-/// A non-final statement that is a call answering no effect computes something nobody reads.
-///
-/// The parser catches the same thing for a literal, where shape alone decides.
-/// A call needs the fixpoint: `print x` and `double 21` are the same shape, and
-/// only inference separates them. Left to the runtime it dies inside the
-/// group's join naming `&`, an operator the author never wrote.
-fn check_discarded_value(
-    program: &Program,
-    returns: &HashMap<(&str, usize), crate::infer::Set>,
-    diags: &mut Vec<Diagnostic>,
-) {
-    use crate::infer::DESC;
-
-    // A construction answers its own type and nothing else, so it is refused
-    // wherever a call that can only answer a value is. A typeset is a
-    // vocabulary rather than a constructor, and takes no arguments.
-    let ctors: HashSet<(&str, usize)> = program
-        .types
-        .iter()
-        .filter(|t| t.members.is_empty())
-        .map(|t| match t.parent {
-            Some(_) => (t.name.as_str(), 1),
-            None => (t.name.as_str(), t.fields.len()),
-        })
-        .collect();
-
-    let refused = |e: &Expr| -> bool {
-        let Expr::App { head, args, piped: false, .. } = e else { return false };
-        let Expr::Ident(name, _, _) = head.as_ref() else { return false };
-        match returns.get(&(name.as_str(), args.len())) {
-            Some(set) => set & DESC == 0,
-            None => ctors.contains(&(name.as_str(), args.len())),
-        }
-    };
-
-    // One vector for every statement: a fresh one per statement was an
-    // allocation for each of lib/json's 718 expression lines.
-    let mut leaves = Vec::new();
-    for decl in &program.fns {
-        if decl.synthetic {
-            continue;
-        }
-        let Some(end) = decl.body.len().checked_sub(1) else { continue };
-        for (at, stmt) in decl.body.iter().enumerate() {
-            let Stmt::Expr(expr) = stmt else { continue };
-            // Adjacent lines are one joined expression by now, so the members
-            // of a group are leaves of its join spine rather than statements.
-            leaves.clear();
-            flatten_join(expr, &mut leaves);
-            // The body's result is the last leaf of the last statement; every
-            // other leaf is a line whose value nothing reads.
-            let keep = match at == end {
-                true => leaves.len().saturating_sub(1),
-                false => leaves.len(),
-            };
-            for leaf in &leaves[..keep] {
-                if refused(leaf) {
-                    diags.push(
-                        Diagnostic::new(
-                            "unused",
-                            "this value is never used: a non-final line binds a name, or \
-                         is an effect joining the group"
-                                .to_string(),
-                            leaf.span(),
-                        )
-                        .about(&decl.file),
-                    );
-                }
-            }
-        }
-    }
-}
-
-fn flatten_join<'a>(e: &'a Expr, out: &mut Vec<&'a Expr>) {
-    match e {
-        Expr::Join { lhs, rhs, .. } => {
-            flatten_join(lhs, out);
-            flatten_join(rhs, out);
-        }
-        _ => out.push(e),
     }
 }
 

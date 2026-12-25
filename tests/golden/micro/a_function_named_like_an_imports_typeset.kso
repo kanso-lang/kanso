@@ -12,6 +12,7 @@ fn said f:os/failure
 fn said _
   failure "it is there"
 
-pub play = print (failure "no")
-  .> (_ -> os/list_dir "/no/such/dir")
-  .> (r -> print (said r))
+pub play =
+  print (failure "no")
+  r = os/list_dir "/no/such/dir"
+  print (said r)

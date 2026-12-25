@@ -13,4 +13,6 @@ fn shown z
   m = put { "a":1 } (id z) 5
   "{m[id z]} {[7 8][id 2]} {"ab"[id 1]} {m[word "a"]}"
 
-pub play = os/args .> (a -> print (shown (length a)))
+pub play =
+  a = os/args ()
+  print (shown (length a))

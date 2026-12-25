@@ -51,4 +51,6 @@ fn onto _ none
 fn onto acc piece
   text/utf8 (text/append acc piece)
 
-pub play = os/args .> (a -> print (shown (length a)))
+pub play =
+  a = os/args ()
+  print (shown (length a))

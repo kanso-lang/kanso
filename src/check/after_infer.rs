@@ -913,8 +913,8 @@ impl Outcomes<'_> {
 /// `what` names.
 fn unread(what: &str) -> String {
     format!(
-        "this can answer a {what}, and nothing reads a line's answer — hand it on with `.>` \
-         to a function with an arm for it"
+        "this can answer a {what}, and nothing reads a line's answer — hand it to a \
+         function with an arm for it"
     )
 }
 

@@ -53,7 +53,8 @@ fn each_under xs n
 # answers is compared rather than handed to an operator that needs a number.
 never? = 2 < 1 and 1 / 0 == 9
 
-pub play = print "{weeks 30} {minutes 50000} {spread [1 2] 90} {name_at 4}"
-  .> (_ -> print "{mean [4 8]} {mean []} {over 9 2} {over 9 0}")
-  .> (_ -> print "{under 9 2} {under 9 0} {gcd 12 18} {never?}")
-  .> (_ -> print "{each_over [4 8] 2} {each_over [4 8] 0} {each_under [6] 3}")
+pub play =
+  print "{weeks 30} {minutes 50000} {spread [1 2] 90} {name_at 4}"
+  print "{mean [4 8]} {mean []} {over 9 2} {over 9 0}"
+  print "{under 9 2} {under 9 0} {gcd 12 18} {never?}"
+  print "{each_over [4 8] 2} {each_over [4 8] 0} {each_under [6] 3}"

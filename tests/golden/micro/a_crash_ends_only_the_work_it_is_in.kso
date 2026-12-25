@@ -10,8 +10,8 @@ pub fn opaque v
 
 fn answer n
   print "{n} starts"
-    .> (_ -> time/sleep 20)
-    .> (_ -> effect "{n} is {bits/shl 1 (opaque n)}")
+  time/sleep 20
+  "{n} is {bits/shl 1 (opaque n)}"
 
 fn page c:fiber/crashed
   print "sorry: {c.why}"
@@ -20,11 +20,13 @@ fn page text
   print text
 
 fn served n
-  fiber/contain (_ -> answer n) .> page
+  page (fiber/contain (_ -> answer n))
 
 fn all _
   served 3
   served 64
   served 5
 
-pub play = all 0 .> (_ -> print "still here")
+pub play =
+  all 0
+  print "still here"

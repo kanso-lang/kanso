@@ -5,21 +5,25 @@ import "std/net"
 # in the listener's queue, and a queue too short for a burst leaves the
 # rest waiting to try again.
 fn called _ 0
-  effect 0
+  0
 
 fn called p n
-  net/dial "127.0.0.1" p .> net/or_exit .> (_ -> called p (n - 1))
+  net/or_exit (net/dial "127.0.0.1" p)
+  called p (n - 1)
 
 fn taken _ 0
-  effect "a hundred callers waited, and each was taken"
+  "a hundred callers waited, and each was taken"
 
 fn taken l n
-  net/accept l .> net/or_exit .> (_ -> taken l (n - 1))
+  net/or_exit (net/accept l)
+  taken l (n - 1)
 
 fn queued l p
-  called p 100 .> (_ -> taken l 100)
+  called p 100
+  taken l 100
 
 fn started l
-  net/port l .> net/or_exit .> (p -> queued l p)
+  p = net/or_exit (net/port l)
+  queued l p
 
-pub play = net/listen 0 .> net/or_exit .> started .> print
+pub play = print (started (net/or_exit (net/listen 0)))

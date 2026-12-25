@@ -4,15 +4,17 @@ import "std/time"
 # A give to a full pool parks its fiber until another fiber takes.
 fn filler p
   pool/give p 1
-    .> (_ -> print "one in")
-    .> (_ -> pool/give p 2)
-    .> (_ -> print "two in")
+  print "one in"
+  pool/give p 2
+  print "two in"
 
 fn drainer p
-  time/sleep 10 .> (_ -> pool/take p) .> (v -> print "took {v}")
+  time/sleep 10
+  v = pool/take p
+  print "took {v}"
 
 fn both p
   filler p
   drainer p
 
-pub play = pool/make 1 .> both
+pub play = both (pool/make 1)

@@ -10,5 +10,6 @@ fn walked xs i acc
 fn edges xs
   "{xs[0]} {xs[-1]} {xs[length xs]} {xs[length xs + 1]}"
 
-pub play = print "sum: {walked [3 5 7 11] 1 0}"
-  .> (_ -> print "edges: {edges [3 5 7 11]}")
+pub play =
+  print "sum: {walked [3 5 7 11] 1 0}"
+  print "edges: {edges [3 5 7 11]}"

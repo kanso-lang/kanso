@@ -29,8 +29,9 @@ fn early n
 fn mapped f
   list/to_list (list/map [1 2] f)
 
-pub play = print (told (mk 1))
-  .> (_ -> print "{list/to_list (list/map [1 2] (_ -> mk 2))}")
-  .> (_ -> print "{list/to_list (list/map [1 2] (n -> chosen (n > 1)))}")
-  .> (_ -> print "{list/to_list (list/map [1 2] (n -> early n))}")
-  .> (_ -> print "{mapped (_ -> mk 7)}")
+pub play =
+  print (told (mk 1))
+  print "{list/to_list (list/map [1 2] (_ -> mk 2))}"
+  print "{list/to_list (list/map [1 2] (n -> chosen (n > 1)))}"
+  print "{list/to_list (list/map [1 2] (n -> early n))}"
+  print "{mapped (_ -> mk 7)}"

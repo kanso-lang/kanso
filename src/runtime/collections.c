@@ -351,7 +351,11 @@ KValue k_call1(KValue f, KValue a) {
     if (f.tag == K_CLOSURE) {
         KClosure* c = (KClosure*)(intptr_t)f.payload;
         if (c->arity < 0) return k_partial_apply(c, 1, &a);
-        if (c->arity != 1) k_die_arity(c->arity, 1);
+        if (c->arity != 1) {
+            /* `held ()`: every argument was supplied already */
+            if (c->arity == 0 && a.tag == K_DONE) return k_call0(f);
+            k_die_arity(c->arity, 1);
+        }
         return c->fn(c->env, a);
     }
     if (f.tag == K_FNREF) {
@@ -533,6 +537,10 @@ static KValue k_partial_apply(KClosure* p, long long n, KValue* fresh) {
     for (long long i = 0; i < n; i++) all[held + i] = fresh[i];
     long long arity = k_callee_arity(callee);
     if (arity >= 0 && total == arity) return k_dispatch_n(callee, total, all);
+    /* `held ()` where `held` has every argument already: nothing is left to
+       take, so `()` runs it. */
+    if (n == 1 && arity == held && fresh[0].tag == K_DONE)
+        return k_dispatch_n(callee, held, all);
     if (arity >= 0 && total > arity) {
         char t[24], a[24], said[128];
         k_itoa(t, total);

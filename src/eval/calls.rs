@@ -7,20 +7,9 @@ impl<'a> Interp<'a> {
             Value::Closure(closure) => self.call_closure(&closure, args, span),
             Value::TableFn(handle) => foreign_call(handle, args, span),
             Value::Partial(callee, supplied) => {
-                // `()` runs a partial rather than supplying more to it, so an
-                // empty argument list is the call form and never an
-                // accumulation of nothing. A partial still short of every arm
-                // has nothing to run, and says how many it is short by.
-                match args.is_empty() {
-                    true => {
-                        self.run_partial(callee.as_ref().clone(), supplied.as_ref(), span, frame)
-                    }
-                    false => {
-                        let mut all = supplied.as_ref().clone();
-                        all.extend(args);
-                        self.apply_partial(callee.as_ref().clone(), all, span, frame)
-                    }
-                }
+                let mut all = supplied.as_ref().clone();
+                all.extend(args);
+                self.apply_partial(callee.as_ref().clone(), all, span, frame)
             }
             other => Err(RuntimeError {
                 at: None,
@@ -68,30 +57,6 @@ impl<'a> Interp<'a> {
                 .collect(),
             _ => Vec::new(),
         }
-    }
-
-    /// `foo()` on a partial. Complete, it is the call the partial was built
-    /// for; short, it is an arity error naming what is still missing, which is
-    /// the count the compiled engines report from the closure they lowered it
-    /// to.
-    fn run_partial(
-        &self,
-        callee: Value,
-        supplied: &[Value],
-        span: Span,
-        frame: &Frame,
-    ) -> EvalResult {
-        let arities = self.arities_of(&callee);
-        if arities.contains(&supplied.len()) {
-            return self.call(callee, supplied.to_vec(), span, frame);
-        }
-        let waiting = arities.iter().filter(|a| **a > supplied.len()).min().copied();
-        let short = waiting.map(|a| a - supplied.len()).unwrap_or(0);
-        Err(RuntimeError {
-            at: None,
-            message: format!("this function takes {short} argument(s), got 0"),
-            span,
-        })
     }
 
     fn call_closure(&self, closure: &ClosureData, args: Vec<Value>, span: Span) -> EvalResult {
@@ -176,6 +141,13 @@ impl<'a> Interp<'a> {
         let arities = self.arities_of(&callee);
         if arities.contains(&args.len()) {
             return self.call(callee, args, span, frame);
+        }
+        // `held ()` where `held` has every argument already: nothing is left
+        // to take, so `()` runs it.
+        if let [held @ .., Value::Done] = args.as_slice() {
+            if arities.contains(&held.len()) {
+                return self.call(callee, held.to_vec(), span, frame);
+            }
         }
         if arities.iter().all(|a| *a < args.len()) && !arities.is_empty() {
             let names: Vec<String> = arities.iter().map(usize::to_string).collect();

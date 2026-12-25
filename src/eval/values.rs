@@ -89,15 +89,13 @@ fn div_float(a: f64, b: f64) -> EvalResult {
     }
 }
 
-/// `a & b`: join two descriptions to run with no order between them.
-pub fn join_values(left: Value, right: Value, span: Span) -> EvalResult {
-    match (&left, &right) {
-        (Value::Desc(a), Value::Desc(b)) => {
-            Ok(Value::Desc(Rc::new(Desc::Join(a.clone(), b.clone()))))
-        }
-        _ => {
-            Err(RuntimeError { at: None, message: "a group joins descriptions".to_string(), span })
-        }
+/// `a & b`: two effects run with no order between them. A side that answered a
+/// plain value has nothing left to run.
+pub fn join_values(left: Value, right: Value) -> Value {
+    match (left, right) {
+        (Value::Desc(a), Value::Desc(b)) => Value::Desc(Rc::new(Desc::Join(a, b))),
+        (Value::Desc(a), _) => Value::Desc(a),
+        (_, b) => b,
     }
 }
 

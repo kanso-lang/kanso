@@ -18,12 +18,13 @@ fn word run
 
 bs = text/bytes "kanso"
 
-pub play = print (shown (text/to_span bs 2 4))
-  .> (_ -> print (shown (text/to_span bs 1 5)))
-  .> (_ -> print (shown (text/to_span bs 3 2)))
-  .> (_ -> print (shown (text/to_span bs 6 5)))
-  .> (_ -> print (shown (text/to_span bs 4 6)))
-  .> (_ -> print (shown (text/to_span bs 0 2)))
-  .> (_ -> print (shown (text/to_span bs 7 6)))
-  .> (_ -> print (shown (text/to_span bs 4 2)))
-  .> (_ -> print (word (text/to_span "kanso" 2 3)))
+pub play =
+  print (shown (text/to_span bs 2 4))
+  print (shown (text/to_span bs 1 5))
+  print (shown (text/to_span bs 3 2))
+  print (shown (text/to_span bs 6 5))
+  print (shown (text/to_span bs 4 6))
+  print (shown (text/to_span bs 0 2))
+  print (shown (text/to_span bs 7 6))
+  print (shown (text/to_span bs 4 2))
+  print (word (text/to_span "kanso" 2 3))

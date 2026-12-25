@@ -14,6 +14,7 @@ fn encoded _:json/parse_failure
 fn encoded v
   json/encode v
 
-pub play = print "{text/slice "abcdef" 2 4}"
-  .> (_ -> print "{decoded}")
-  .> (_ -> print "{encoded decoded}")
+pub play =
+  print "{text/slice "abcdef" 2 4}"
+  print "{decoded}"
+  print "{encoded decoded}"

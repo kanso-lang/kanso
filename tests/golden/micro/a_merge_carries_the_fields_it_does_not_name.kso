@@ -16,6 +16,7 @@ fn promote r
 
 u = user 47 "clay" "cook"
 
-pub play = print "{merge u { "age":48 "name":"clay s" }}"
-  .> (_ -> print "{promote u} {promote (badge "sam" "guest")}")
-  .> (_ -> print "{u}")
+pub play =
+  print "{merge u { "age":48 "name":"clay s" }}"
+  print "{promote u} {promote (badge "sam" "guest")}"
+  print "{u}"

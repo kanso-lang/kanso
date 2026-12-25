@@ -36,8 +36,8 @@ fn told xs
   print "held {xs[1]}"
 
 fn both make
-  fiber/contain (_ -> make 3) .> told
-  fiber/contain (_ -> make 90) .> told
+  told (fiber/contain (_ -> make 3))
+  told (fiber/contain (_ -> make 90))
 
 pub play =
   both made

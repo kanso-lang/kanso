@@ -19,12 +19,13 @@ fn sliced run
 
 bs = text/bytes "ab,cd;e\tf"
 
-pub play = print (shown (text/span_to bs 1 44 59))
-  .> (_ -> print (shown (text/span_to bs 4 44 59)))
-  .> (_ -> print (shown (text/span_to bs 7 44 59)))
-  .> (_ -> print (shown (text/span_to bs 3 44 59)))
-  .> (_ -> print (shown (text/span_to bs 10 44 59)))
-  .> (_ -> print (shown (text/span_to bs 0 44 59)))
-  .> (_ -> print (shown (text/span_to bs 11 44 59)))
-  .> (_ -> print (shown (text/span_to_below bs 7 44 59 32)))
-  .> (_ -> print (sliced (text/span_to (text/bytes "kanso") 2 115 99)))
+pub play =
+  print (shown (text/span_to bs 1 44 59))
+  print (shown (text/span_to bs 4 44 59))
+  print (shown (text/span_to bs 7 44 59))
+  print (shown (text/span_to bs 3 44 59))
+  print (shown (text/span_to bs 10 44 59))
+  print (shown (text/span_to bs 0 44 59))
+  print (shown (text/span_to bs 11 44 59))
+  print (shown (text/span_to_below bs 7 44 59 32))
+  print (sliced (text/span_to (text/bytes "kanso") 2 115 99))

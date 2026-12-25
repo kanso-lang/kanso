@@ -3,7 +3,9 @@ import "std/net"
 pub fn opaque x
   answered (y -> y) x
 
-pub play = net/dial (opaque 7) 5432 .> (r -> print "{r}")
+pub play =
+  r = net/dial (opaque 7) 5432
+  print "{r}"
 
 fn answered f x
   f x

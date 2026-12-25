@@ -10,4 +10,6 @@ pub fn shown z
   k = list/first (list/take [z] 0)
   "{{ "a":1 }[k]}"
 
-pub play = os/args .> (a -> print (shown (length a)))
+pub play =
+  a = os/args ()
+  print (shown (length a))

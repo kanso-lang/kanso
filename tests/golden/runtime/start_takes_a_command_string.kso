@@ -3,7 +3,9 @@ import "std/os"
 pub fn opaque x
   answered (y -> y) x
 
-pub play = os/start (opaque 7) [] .> (p -> print "{p}")
+pub play =
+  p = os/start (opaque 7) []
+  print "{p}"
 
 fn answered f x
   f x

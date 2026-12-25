@@ -32,6 +32,7 @@ fn split n:int m:int
 fn asked m:int
   "{seen (7 % m)}, {handed (7 / m)}"
 
-pub play = effect ""
-  .> (_ -> print "{split 6 3}, {split 1 0}, {told "x"}, {seen "x"}")
-  .> (_ -> print "{asked 0}, {asked 2}")
+pub play =
+  ""
+  print "{split 6 3}, {split 1 0}, {told "x"}, {seen "x"}"
+  print "{asked 0}, {asked 2}"

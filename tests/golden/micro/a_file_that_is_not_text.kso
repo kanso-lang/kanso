@@ -12,5 +12,6 @@ fn counted f:os/failure
 fn counted b
   io/write "{length b} {b}\n"
 
-pub play = os/read_file "not_text.bin" .> counted
-  .> (_ -> os/read_bytes "not_text.bin" .> counted)
+pub play =
+  counted (os/read_file "not_text.bin")
+  counted (os/read_bytes "not_text.bin")

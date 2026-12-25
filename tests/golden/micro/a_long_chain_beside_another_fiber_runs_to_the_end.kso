@@ -3,7 +3,8 @@
 # hundred thousand of them ran out of it (#2276). The links now go round a
 # loop, so the chain's length costs no stack.
 fn counted tag n
-  if (n == 0) (print "{tag} done") (effect n .> (_ -> counted tag (n - 1)))
+  n
+  if (n == 0) (print "{tag} done") (counted tag (n - 1))
 
 fn both n
   counted "long" n

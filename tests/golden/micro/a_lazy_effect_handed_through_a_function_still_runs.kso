@@ -2,20 +2,26 @@
 # answers the binding as it was given. It is still an effect: `.>` runs it,
 # whether it is the chain's subject or a callback's answer.
 fn kept none _
-  effect "nothing"
+  "nothing"
 
 fn kept _ e
   e
 
 fn noted n
-  print "ran {n}" .> (_ -> effect "row {n}")
+  print "ran {n}"
+  "row {n}"
 
 fn handed n
   change = noted n
-  kept 1 change .> (w -> print w)
+  w = kept 1 change
+  print w
 
 fn answered n
   change = noted n
-  effect 1 .> (r -> kept r change) .> (w -> print w)
+  r = 1
+  w = kept r change
+  print w
 
-pub play = handed 1 .> (_ -> answered 2)
+pub play =
+  handed 1
+  answered 2

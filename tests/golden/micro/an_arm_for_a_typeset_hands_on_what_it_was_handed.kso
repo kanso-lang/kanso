@@ -47,6 +47,7 @@ fn told w:wrong
 fn told s
   text/uppercase s
 
-pub play = print (said (then (found "z") (t -> "{t} pie")))
-  .> (_ -> print (said (then (found "a") (t -> "{t} pie"))))
-  .> (_ -> print (told (then (opened "b") (t -> "{t} pie"))))
+pub play =
+  print (said (then (found "z") (t -> "{t} pie")))
+  print (said (then (found "a") (t -> "{t} pie")))
+  print (told (then (opened "b") (t -> "{t} pie")))

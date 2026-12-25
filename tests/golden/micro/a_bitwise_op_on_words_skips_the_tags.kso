@@ -17,6 +17,6 @@ fn masked a b
 pub play =
   top = 4294967295
   print "spun:    {spun 2882400018 7}"
-    .> (_ -> print "rounds:  {rounds 1779033703 1000}")
-    .> (_ -> print "masked:  {masked top top}")
-    .> (_ -> print "not:     {bits/complement 5 & 255}")
+  print "rounds:  {rounds 1779033703 1000}"
+  print "masked:  {masked top top}"
+  print "not:     {bits/complement 5 & 255}"

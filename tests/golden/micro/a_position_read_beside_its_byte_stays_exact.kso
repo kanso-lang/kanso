@@ -35,5 +35,5 @@ big = 18446744073709551616
 pub play =
   s = text/bytes "   x"
   print "{skip s s[1] 1} {skip s s[0 - 1] (0 - 1)} {skip s s[top] top}"
-    .> (_ -> print "{skip s s[big] big} {skip s s[0 - big] (0 - big)}")
-    .> (_ -> print "{step s s[1] 1} {step s 32 top}")
+  print "{skip s s[big] big} {skip s s[0 - big] (0 - big)}"
+  print "{step s s[1] 1} {step s 32 top}"

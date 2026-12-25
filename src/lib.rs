@@ -27,6 +27,7 @@ pub mod library;
 pub mod linear;
 pub mod lsp;
 pub mod name;
+pub mod order;
 pub mod outcomes;
 pub mod owed;
 pub mod parser;
@@ -81,7 +82,8 @@ pub fn compile(file: &str, source: &str, require_entry: bool) -> Result<ast::Pro
         .map_err(|d| diag::render(&d, file, source))?;
     phase::watched("finish_program", || finish_program(&mut program));
     stamp_file(&mut program, file);
-    let diags = check::check(&mut program, require_entry);
+    let mut diags = order::put_in_order(&mut program);
+    diags.extend(check::check(&mut program, require_entry));
     versions::part(&mut program);
     desugar_field_reads(&mut program);
     measured_slices_are_slices(&mut program);
@@ -258,11 +260,13 @@ fn compile_parsed_entry(
     // them. The check runs first and the rewrite second over a program
     // neither changes in between, so asking twice was asking the same
     // question of the same program.
+    let unread = phase::watched("put_in_order", || order::put_in_order(&mut merged));
     let counts = inline::group_sizes(&merged);
     let builtins = inline::aliases_from(&merged, &counts);
     let wrappers = inline::wrapper_table(&builtins, &counts);
     let mut merged_diags =
         check::check_merged_after_aliases_with(&merged, true, true, &rewritten, builtins);
+    merged_diags.extend(unread);
     inline::apply_wrappers(&mut merged, &wrappers);
     match merged_diags.is_empty() {
         true => {
@@ -435,7 +439,9 @@ fn compile_one(file: &str, source: &str, drop_unused: bool) -> Result<ast::Progr
     // quotes `m/one` where the source says `one` -- the spelling kanso#1120
     // settled. `Rewrites` is how the check gets told.
     let rewritten = canonicalize_bare_aliases(&mut program);
+    let unread = order::put_in_order(&mut program);
     let mut merged_diags = check::check_merged_after_aliases(&program, false, true, &rewritten);
+    merged_diags.extend(unread);
     if !merged_diags.is_empty() {
         in_the_files_words(&mut merged_diags, &program.imports, file);
         return Err(render_merged(&merged_diags, file, source));
@@ -732,7 +738,9 @@ fn compile_library_beside(
     // quotes `m/one` where the source says `one` -- the spelling kanso#1120
     // settled. `Rewrites` is how the check gets told.
     let rewritten = canonicalize_bare_aliases(&mut program);
+    let unread = order::put_in_order(&mut program);
     let mut merged_diags = check::check_merged_after_aliases(&program, false, root, &rewritten);
+    merged_diags.extend(unread);
     if !merged_diags.is_empty() {
         in_the_files_words(&mut merged_diags, &program.imports, file);
         return Err(render_merged(&merged_diags, file, source));

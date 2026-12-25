@@ -13,26 +13,24 @@ fn heard words
   print "read {words}"
 
 fn told near
-  net/read near .> heard
+  heard (net/read near)
 
 fn swapped p near
   time/sleep 20
-    .> (_ -> net/close_conn near)
-    .> (_ -> net/dial "127.0.0.1" p)
-    .> net/or_exit
+  net/close_conn near
+  net/or_exit (net/dial "127.0.0.1" p)
 
 fn both p near
   told near
   swapped p near
 
 fn joined l p
-  net/dial "127.0.0.1" p
-    .> net/or_exit
-    .> (_ -> net/accept l)
-    .> net/or_exit
-    .> (near -> both p near)
+  net/or_exit (net/dial "127.0.0.1" p)
+  near = net/or_exit (net/accept l)
+  both p near
 
 fn started l
-  net/port l .> net/or_exit .> (p -> joined l p)
+  p = net/or_exit (net/port l)
+  joined l p
 
-pub play = net/listen 0 .> net/or_exit .> started
+pub play = started (net/or_exit (net/listen 0))

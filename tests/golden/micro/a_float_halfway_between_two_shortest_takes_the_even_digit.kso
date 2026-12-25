@@ -19,4 +19,6 @@ fn shown z
   b = text/join vs " "
   "{a}\n{b}"
 
-pub play = os/args .> (a -> print (shown (length a)))
+pub play =
+  a = os/args ()
+  print (shown (length a))

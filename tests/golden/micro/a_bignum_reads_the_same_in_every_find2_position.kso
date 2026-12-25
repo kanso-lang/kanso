@@ -10,11 +10,12 @@ fn opaque v
 
 bs = text/bytes "abc"
 
-pub play = print "{text/find2 bs (opaque 18446744073709551616) 98 99}"
-  .> (_ -> print "{text/find2 bs 1 (opaque 18446744073709551714) 0}")
-  .> (_ -> print "{text/find2 bs 1 0 (opaque -18446744073709551715)}")
-  .> (_ -> print "{text/find2_below bs 2 0 0 (opaque 18446744073709551616)}")
-  .> (_ -> print "{text/find2_below bs 1 0 0 (opaque -18446744073709551616)}")
+pub play =
+  print "{text/find2 bs (opaque 18446744073709551616) 98 99}"
+  print "{text/find2 bs 1 (opaque 18446744073709551714) 0}"
+  print "{text/find2 bs 1 0 (opaque -18446744073709551715)}"
+  print "{text/find2_below bs 2 0 0 (opaque 18446744073709551616)}"
+  print "{text/find2_below bs 1 0 0 (opaque -18446744073709551616)}"
 
 fn there none
   0

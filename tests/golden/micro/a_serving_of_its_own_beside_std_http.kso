@@ -12,5 +12,7 @@ fn serving at routes _
 fn told r
   "{r.status} {r.reason}"
 
-pub play = print (serving 1 none 2) .> (_ -> print (serving 80 ["a"] 2))
-  .> (_ -> print (told (http/text_page "x")))
+pub play =
+  print (serving 1 none 2)
+  print (serving 80 ["a"] 2)
+  print (told (http/text_page "x"))

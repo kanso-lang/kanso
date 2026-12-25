@@ -6,6 +6,8 @@ fn held e
 fn shown e
   "held {e}"
 
-pub play = effect 5 .> (n -> print "{n + 1}")
-  .> (_ -> print "{shown (effect 5)} {shown (held (effect 5))}")
-  .> (_ -> effect "handed on" .> print)
+pub play =
+  n = 5
+  print "{n + 1}"
+  print "{shown (5)} {shown (held (5))}"
+  print "handed on"

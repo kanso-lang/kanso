@@ -3,8 +3,8 @@ import "std/list"
 import "std/text"
 
 # Specs that nest, as RSpec's and Ginkgo's do. A test is still a constant:
-# `describe` answers an effect that runs the examples under it, prints them
-# as an outline, and yields true when every one passed.
+# `describe` runs the examples under it, prints them as an outline, and
+# answers true when every one passed.
 #
 #     test_stack = describe "a stack" [
 #       (before (_ -> stack/empty))
@@ -15,10 +15,10 @@ import "std/text"
 #       ])
 #     ]
 #
-# An example is handed a value and passes when it answers true, or an effect
-# that yields true. The value is what the hooks above it built: each
-# `before` is handed the value so far and answers the next, outermost
-# first, and every example gets hooks of its own, run fresh.
+# An example is handed a value and passes when it answers true. The value is
+# what the hooks above it built: each `before` is handed the value so far
+# and answers the next, outermost first, and every example gets hooks of its
+# own, run fresh.
 #
 # `around` is the hook the others are made of. It is handed the value so far
 # and the rest of the example as a function, and it runs the rest when and
@@ -28,8 +28,7 @@ import "std/text"
 #
 # A given is a named value an example reads, as RSpec's `let` is. `given
 # name f` hands `f` the givens so far, as a map, and the example's map gains
-# `name` with what `f` answered. An effect is opened first, so a later given
-# and the example read its value. `around name wrap` puts what the hook hands
+# `name` with what `f` answered. `around name wrap` puts what the hook hands
 # on into the map the same way. A context that restates a name replaces its
 # parent's given in place, as a subclass overrides a method, so a given
 # below it that reads the name reads the context's value:
@@ -59,7 +58,7 @@ type hook
   name
   wrap
 
-# What `describe` yields when an example did not pass: how many.
+# What `describe` answers when an example did not pass: how many.
 pub type failed
   examples
 
@@ -78,7 +77,8 @@ type failure
 
 pub fn describe name items
   start = tally 0 []
-  io/write "{name}\n" .> (_ -> each_of items [] name 1 start) .> summed
+  io/write "{name}\n"
+  summed (each_of items [] name 1 start)
 
 # A group inside a `describe`, with hooks of its own inside the ones around
 # it.
@@ -98,7 +98,7 @@ pub fn given name supply
   hook name (v rest -> supplied (givens_of v) name supply rest)
 
 fn supplied g name supply rest
-  settled (supply (reader g)) .> (x -> rest (with g name x))
+  rest (with g name (supply (reader g)))
 
 fn givens_of none
   givens {}
@@ -113,17 +113,20 @@ fn reader g
   (name -> g.values[name])
 
 pub fn before step
-  hook "" (v rest -> settled (step v) .> rest)
+  hook "" (v rest -> rest (step v))
 
 # What `step` leaves once the example is done, whatever the example answered.
 pub fn after step
-  hook "" (v rest -> rest v .> (got -> settled (step v) .> (_ -> effect got)))
+  hook "" (v rest ->
+    got = rest v
+    step v
+    got
+  )
 
 fn each_of items outer path depth t
   own = list/to_list (list/select items hook?)
   mine = list/fold own outer (acc h -> overridden acc h)
-  run = (acc item -> acc .> (now -> one item mine path depth now))
-  list/fold items (effect t) run
+  list/fold items t (now item -> one item mine path depth now)
 
 # A group's hook joins the ones around it, after them, unless it names a
 # given one of them named: then it takes that one's place.
@@ -133,46 +136,41 @@ fn overridden hooks h
   list/to_list (list/map hooks (o -> if (o.name == h.name) h o))
 
 fn one _:hook _ _ _ t
-  effect t
+  t
 
 fn one g:group hooks path depth t
   io/write "{pad depth}{g.name}\n"
-    .> (_ -> each_of g.items hooks "{path} {g.name}" (depth + 1) t)
+  each_of g.items hooks "{path} {g.name}" (depth + 1) t
 
 fn one e:example hooks path depth t
   wrap = (rest h -> inside h rest)
   whole = list/fold (list/reverse hooks) (v -> judged e.body v) wrap
-  settled (whole none) .> (got -> told e "{path} {e.name}" depth t got)
+  told e "{path} {e.name}" depth t (whole none)
 
 # One hook around the rest of an example.
 fn inside h rest
   (v -> h.wrap v rest)
 
 fn judged body g:givens
-  settled (body (reader g))
+  body (reader g)
 
 fn judged body v
-  settled (body v)
-
-fn settled e:<some>effect
-  e
-
-fn settled v
-  effect v
+  body v
 
 fn told e _ depth t true
   io/write "{pad depth}{e.name}\n"
-    .> (_ -> effect (tally (t.count + 1) t.failures))
+  tally (t.count + 1) t.failures
 
 fn told e full depth t got
   failures = push t.failures (failure full got)
   io/write "{pad depth}{e.name} (FAILED)\n"
-    .> (_ -> effect (tally (t.count + 1) failures))
+  tally (t.count + 1) failures
 
 fn summed t
   told_of = list/to_list (list/map t.failures (f -> "\n{f.name}\n  {f.got}\n"))
   count = "\n{counted t.count}, {length t.failures} failed\n"
-  io/write "{text/join told_of ""}{count}" .> (_ -> effect (verdict t))
+  io/write "{text/join told_of ""}{count}"
+  verdict t
 
 fn counted 1
   "1 example"

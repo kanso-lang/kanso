@@ -1,3 +1,5 @@
 # the strict index answers a box: the element when the position is present,
 # and the run ends at the miss otherwise. `.>` opens it.
-pub play = [10 20 30][2] .> (v -> print "{v}")
+pub play =
+  v = [10 20 30][2]
+  print "{v}"

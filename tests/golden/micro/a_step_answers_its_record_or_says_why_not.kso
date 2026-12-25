@@ -102,11 +102,12 @@ texts = ["7" "n" "b" "[12n]" "[1x]" "[1" ""]
 
 read_all = list/to_list (list/map texts (t -> read t 1))
 
-pub play = print (text/join (list/to_list (list/map read_all told)) "\n")
-  .> (_ -> print "{list/to_list (list/map read_all stopped)}")
-  .> (_ -> print "{list/to_list (list/map texts (t -> told (read t 1)))}")
-  .> (_ -> print "{list/to_list (list/map texts place)}")
-  .> (_ -> print "{list/to_list (list/map texts placed)}")
-  .> (_ -> print "{told (either "7" true)} | {told (either "7" false)}")
-  .> (_ -> print "{told (checked "7")} | {told (checked "77")}")
-  .> (_ -> print (told (checked "x")))
+pub play =
+  print (text/join (list/to_list (list/map read_all told)) "\n")
+  print "{list/to_list (list/map read_all stopped)}"
+  print "{list/to_list (list/map texts (t -> told (read t 1)))}"
+  print "{list/to_list (list/map texts place)}"
+  print "{list/to_list (list/map texts placed)}"
+  print "{told (either "7" true)} | {told (either "7" false)}"
+  print "{told (checked "7")} | {told (checked "77")}"
+  print (told (checked "x"))

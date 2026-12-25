@@ -14,25 +14,28 @@ fn wrapped true words
   "outer of {words}"
 
 fn sized 0 _
-  effect 0
+  0
 
 fn sized _ words
-  effect (length words)
+  length words
 
 fn handled n
   inner = built n
   outer = wrapped (n - n / 2 * 2 == 0) inner
-  time/sleep 3 .> (_ -> sized n outer) .> (k -> tallied n k)
+  time/sleep 3
+  k = sized n outer
+  tallied n k
 
 fn tallied n k
   return print "pass {n} read {k}" if n - n / 2000 * 2000 == 0
-  effect 0
+  0
 
 fn served 0
   print "served them all"
 
 fn served n
   handled n
-  time/sleep 0 .> (_ -> served (n - 1))
+  time/sleep 0
+  served (n - 1)
 
 pub play = served 6000

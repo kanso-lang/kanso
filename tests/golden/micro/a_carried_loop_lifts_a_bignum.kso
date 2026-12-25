@@ -16,5 +16,6 @@ fn grown r acc n
   pad = "{n}:{n}:{n}:{n}:{n}:{n}:{n}:{n}:{n}:{n}:{n}:{n}"
   tripled r (acc + length pad - length pad) (n - 1)
 
-pub play = print "{tripled (rect 1 2) 1 300 % 1000000007}"
-  .> (_ -> print "{tripled (rect 0 2) 2 90}")
+pub play =
+  print "{tripled (rect 1 2) 1 300 % 1000000007}"
+  print "{tripled (rect 0 2) 2 90}"

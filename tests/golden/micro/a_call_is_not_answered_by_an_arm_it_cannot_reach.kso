@@ -6,9 +6,12 @@ fn asked none
   none
 
 fn asked path
-  time/sleep 1 .> (_ -> effect "{path}!")
+  time/sleep 1
+  "{path}!"
 
 fn said a
   "<{a}>"
 
-pub play = asked "x" .> (e -> print (said e))
+pub play =
+  e = asked "x"
+  print (said e)

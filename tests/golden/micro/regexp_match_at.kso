@@ -17,5 +17,5 @@ pub play =
   later = regexp/match_at (regexp/to_pattern "[a-z]+") "abc def" 4
   next = regexp/match_at (regexp/to_pattern "[a-z]+") "abc def" 5
   print "at 1: {ended here}"
-    .> (_ -> print "at 4 (a space): {later}")
-    .> (_ -> print "at 5: {told next}")
+  print "at 4 (a space): {later}"
+  print "at 5: {told next}"

@@ -14,4 +14,6 @@ fn shown z
   quotients = [(4 / z)]
   "{scaled 10 quotients[1]}"
 
-pub play = os/args .> (a -> print (shown (length a)))
+pub play =
+  a = os/args ()
+  print (shown (length a))

@@ -12,11 +12,12 @@ fn shown c
 fn asked n
   "{n} is {shown (text/from_code n)}"
 
-pub play = print "{asked 65}, {asked 233}, {asked 128512}"
-  .> (_ -> print "{asked 55295 . seen}, {asked 55296}, {asked 57343}")
-  .> (_ -> print "{asked 57344 . seen}, {asked 1114111 . seen}")
-  .> (_ -> print "{asked 1114112}, {asked (0 - 1)}")
-  .> (_ -> print "{asked (4611686018427387904 * 8)}")
+pub play =
+  print "{asked 65}, {asked 233}, {asked 128512}"
+  print "{asked 55295 . seen}, {asked 55296}, {asked 57343}"
+  print "{asked 57344 . seen}, {asked 1114111 . seen}"
+  print "{asked 1114112}, {asked (0 - 1)}"
+  print "{asked (4611686018427387904 * 8)}"
 
 # The characters either side of the halves draw nothing, so only that there
 # was one is written.

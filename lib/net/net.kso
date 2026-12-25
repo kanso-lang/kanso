@@ -48,7 +48,8 @@ fn to_string f:untrusted
 # standard error and the program ends with status 1. It is `os/or_exit` for a
 # connection.
 pub fn or_exit f:failure
-  builtin_write_err "{f}\n" .> (_ -> builtin_exit 1)
+  builtin_write_err "{f}\n"
+  builtin_exit 1
 
 pub fn or_exit answer
   answer
@@ -57,7 +58,7 @@ pub fn or_exit answer
 # what it gave — a program that pinned a number would collide with whatever
 # else the machine is running.
 pub fn listen at
-  builtin_listen at .> (r -> held at r)
+  held at (builtin_listen at)
 
 fn held at (builtin_refused reason)
   unavailable at reason
@@ -66,10 +67,10 @@ fn held _ h
   listener h
 
 pub fn port l
-  builtin_net_port l.handle .> told
+  told (builtin_net_port l.handle)
 
 pub fn accept l
-  builtin_accept l.handle .> taken
+  taken (builtin_accept l.handle)
 
 fn taken (builtin_refused reason)
   closed reason
@@ -86,7 +87,7 @@ fn told answer
 # A connection out, as Go's net.Dial makes one. The host is a name or an
 # address.
 pub fn dial host at
-  builtin_dial host at .> (r -> reached host at r)
+  reached host at (builtin_dial host at)
 
 fn reached host at (builtin_refused reason)
   unreachable host at reason
@@ -97,15 +98,15 @@ fn reached _ _ h
 # What has arrived, as text, once something has. An empty text is the other
 # end saying it has finished.
 pub fn read c
-  builtin_net_read c.handle .> told
+  told (builtin_net_read c.handle)
 
 # The same read as `read`, handing back the bytes as they arrived. A protocol
 # that frames its messages in binary, as Postgres does, reads with this.
 pub fn read_bytes c
-  builtin_net_read_bytes c.handle .> told
+  told (builtin_net_read_bytes c.handle)
 
 pub fn write c text
-  builtin_net_write c.handle text .> told
+  told (builtin_net_write c.handle text)
 
 # Closing what is closed already is what was asked for.
 pub fn close_conn c
@@ -120,7 +121,7 @@ pub fn close_listener l
 # because Postgres asks for TLS inside a plain one; a dial straight into TLS
 # is a dial and then this.
 pub fn secured c host
-  builtin_net_secure c.handle host .> (r -> trusted host r)
+  trusted host (builtin_net_secure c.handle host)
 
 fn trusted host (builtin_refused reason)
   untrusted host reason
@@ -130,7 +131,7 @@ fn trusted _ h
 
 # A connection out that speaks TLS from its first byte, as HTTPS does.
 pub fn dial_tls host at
-  dial host at .> (c -> wrapped c host)
+  wrapped (dial host at) host
 
 fn wrapped c:conn host
   secured c host
@@ -142,4 +143,4 @@ fn wrapped missed _
 # IPv6 address in its short form. A server reads it to tell one client from
 # another, as a sign-in that counts attempts does.
 pub fn peer c
-  builtin_net_peer c.handle .> told
+  told (builtin_net_peer c.handle)

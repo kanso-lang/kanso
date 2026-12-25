@@ -595,9 +595,11 @@ KValue k_b_write_file(KValue path, KValue content) {
     return k_mkdesc(5, path, content);
 }
 
-/* a & b: join two descriptions to run with no order between them. */
+/* a & b: two effects run with no order between them. A side that answered a
+   plain value has nothing left to run. */
 KValue k_desc_join(KValue a, KValue b) {
-    if (a.tag != K_DESC || b.tag != K_DESC) k_die("a group joins descriptions");
+    if (a.tag != K_DESC) return b;
+    if (b.tag != K_DESC) return a;
     return k_mkdesc(7, a, b);
 }
 

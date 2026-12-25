@@ -7,24 +7,21 @@ import "std/time"
 # write after the reset has arrived fails. Each pause lets the close and the
 # reset cross the loopback, which a release build otherwise outruns.
 fn ended l
-  net/port l
-    .> net/or_exit
-    .> (p -> net/dial "127.0.0.1" p)
-    .> net/or_exit
-    .> (far -> spoken l far)
+  p = net/or_exit (net/port l)
+  far = net/or_exit (net/dial "127.0.0.1" p)
+  spoken l far
 
 fn spoken l far
-  net/accept l
-    .> net/or_exit
-    .> (near -> net/close_conn far .> (_ -> kept near))
+  near = net/or_exit (net/accept l)
+  net/close_conn far
+  kept near
 
 fn kept near
   time/sleep 100
-    .> (_ -> net/write near "one")
-    .> net/or_exit
-    .> (_ -> time/sleep 100)
-    .> (_ -> net/write near "two")
-    .> (r -> again near r)
+  net/or_exit (net/write near "one")
+  time/sleep 100
+  r = net/write near "two"
+  again near r
 
 fn again near _:done
   net/write near "three"
@@ -32,4 +29,4 @@ fn again near _:done
 fn again _ failed
   failed
 
-pub play = net/listen 0 .> net/or_exit .> ended .> print
+pub play = print (ended (net/or_exit (net/listen 0)))

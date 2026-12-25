@@ -22,4 +22,6 @@ fn spelled none
 fn spelled bs
   text/utf8 bs
 
-pub play = os/args .> (a -> print (shown (length a)))
+pub play =
+  a = os/args ()
+  print (shown (length a))

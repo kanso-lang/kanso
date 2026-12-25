@@ -1,11 +1,12 @@
 import "std/regexp"
 
-pub play = print "plain:     {plain}"
-  .> (_ -> print "blind:     {blind}")
-  .> (_ -> print "blind cls: {blind_cls}")
-  .> (_ -> print "dot stops: {regexp/find (regexp/to_pattern "a.b") "a\nb"}")
-  .> (_ -> print "dot goes:  {dot_goes}")
-  .> (_ -> print "both:      {both}")
+pub play =
+  print "plain:     {plain}"
+  print "blind:     {blind}"
+  print "blind cls: {blind_cls}"
+  print "dot stops: {regexp/find (regexp/to_pattern "a.b") "a\nb"}"
+  print "dot goes:  {dot_goes}"
+  print "both:      {both}"
 
 plain = regexp/find (regexp/to_pattern "cat") "a CAT sat"
 

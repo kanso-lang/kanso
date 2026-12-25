@@ -6,8 +6,11 @@ import "std/list"
 # the interpreter printed the sum. rg's walk over a directory of a hundred files
 # folds its effects this way.
 fn added chain x
-  chain .> (acc -> effect (acc + x))
+  acc = chain
+  acc + x
 
 steps = list/to_list (list/take (list/iterate 1 (n -> n + 1)) 1000)
 
-pub play = list/fold steps (effect 0) added .> (n -> print "total {n}")
+pub play =
+  n = list/fold steps 0 added
+  print "total {n}"

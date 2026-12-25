@@ -122,6 +122,12 @@ pub fn cycle coll
 pub fn drop coll n
   skipped n (iter coll)
 
+# Calls `f` on every element now, in order, and answers a list of what each
+# call gave. It is the walk for work that does something: `map` waits until
+# somebody reads an element, so it takes a function that only answers.
+pub fn each coll f
+  fold coll [] (got x -> push got (f x))
+
 pub fn find (sorted items) pred
   bisect items pred 1 (length items) 0
 

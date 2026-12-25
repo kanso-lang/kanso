@@ -13,4 +13,4 @@ fn told v
 
 # What `fiber/contain` is handed is a function, so that nothing runs before the
 # watching starts. A value of another kind was worked out already.
-pub play = fiber/contain (opaque 7) .> told
+pub play = told (fiber/contain (opaque 7))

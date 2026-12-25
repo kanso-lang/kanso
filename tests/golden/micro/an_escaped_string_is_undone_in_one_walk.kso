@@ -23,19 +23,20 @@ fn said s
 
 far = "a long value with an escape far from its start"
 
-pub play = said "\"\\n\""
-  .> (_ -> said "\"a\\tb\"")
-  .> (_ -> said "\"\\\"quoted\\\"\"")
-  .> (_ -> said "\"ends with a slash \\\\\"")
-  .> (_ -> said "\"\\\\\\\\ two \\\\\\\\\"")
-  .> (_ -> said "\"1234567\\n\"")
-  .> (_ -> said "\"12345678\\n\"")
-  .> (_ -> said "\"123456789\\n9876543210\\t\"")
-  .> (_ -> said "\"\\b\\f\\n\\r\\t\\/\\\"\\\\\"")
-  .> (_ -> said "[\"x\\ny\", \"plain\", \"é\\té\"]")
-  .> (_ -> said "\{\"k\\ney\": \"v\\nal\", \"k2\": \"\\\"\"}")
-  .> (_ -> said "\"caf\\u00e9 \\n\"")
-  .> (_ -> said "\"bad \\x escape\"")
-  .> (_ -> said "\"runs out \\n")
-  .> (_ -> said "\"runs out on a slash \\")
-  .> (_ -> said "[\"{far}, \\n and more after it\"]")
+pub play =
+  said "\"\\n\""
+  said "\"a\\tb\""
+  said "\"\\\"quoted\\\"\""
+  said "\"ends with a slash \\\\\""
+  said "\"\\\\\\\\ two \\\\\\\\\""
+  said "\"1234567\\n\""
+  said "\"12345678\\n\""
+  said "\"123456789\\n9876543210\\t\""
+  said "\"\\b\\f\\n\\r\\t\\/\\\"\\\\\""
+  said "[\"x\\ny\", \"plain\", \"é\\té\"]"
+  said "\{\"k\\ney\": \"v\\nal\", \"k2\": \"\\\"\"}"
+  said "\"caf\\u00e9 \\n\""
+  said "\"bad \\x escape\""
+  said "\"runs out \\n"
+  said "\"runs out on a slash \\"
+  said "[\"{far}, \\n and more after it\"]"

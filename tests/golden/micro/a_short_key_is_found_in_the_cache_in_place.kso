@@ -35,4 +35,4 @@ fn shown _:json/parse_failure
 fn shown v
   json/encode v
 
-pub play = io/write "{json/decode source .> shown}\n"
+pub play = io/write "{shown (json/decode source)}\n"

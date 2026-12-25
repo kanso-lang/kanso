@@ -8,4 +8,4 @@ fn answer _
 fn saw text
   print "bind saw: {text}"
 
-pub play = bind (time/sleep 0 .> answer) saw
+pub play = bind (answer (time/sleep 0)) saw

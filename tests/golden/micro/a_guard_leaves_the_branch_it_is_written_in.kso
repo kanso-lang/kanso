@@ -16,5 +16,6 @@ fn tipped cents people split
     whole + 1
   owed + 10
 
-pub play = print "{tipped 100 0 true} {tipped (0 - 5) 2 true}"
-  .> (_ -> print "{tipped 100 4 true} {tipped 7 4 false}")
+pub play =
+  print "{tipped 100 0 true} {tipped (0 - 5) 2 true}"
+  print "{tipped 100 4 true} {tipped 7 4 false}"

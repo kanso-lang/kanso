@@ -5,9 +5,11 @@ import "std/os"
 
 pub play = made
 
-made = os/make_dir "." .> os/or_exit .> (_ -> told)
+made =
+  os/or_exit (os/make_dir ".")
+  told
 
-told = os/is_dir "." .> said
+told = said (os/is_dir ".")
 
 fn said yes
   print "{yes}"

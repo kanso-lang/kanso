@@ -1,8 +1,9 @@
 import "std/os"
 
-pub play = os/exists "listing" .> show
-  .> (_ -> os/exists "listing/nope" .> show)
-  .> (_ -> os/list_dir "listing" .> show)
+pub play =
+  show (os/exists "listing")
+  show (os/exists "listing/nope")
+  show (os/list_dir "listing")
 
 pub fn show v
   print "{v}"

@@ -17,7 +17,9 @@ plain = [x 7]
 
 past = plain[2]
 
-pub play = print "loose: {length loose}" .> (_ -> print "past: {past}")
+pub play =
+  print "loose: {length loose}"
+  print "past: {past}"
 
 fn there none
   []

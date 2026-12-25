@@ -17,4 +17,6 @@ fn sized s:string
 fn shown a
   "{doubled (sized (length a))} {doubled (sized "{length a}")}"
 
-pub play = os/args .> (a -> print (shown a))
+pub play =
+  a = os/args ()
+  print (shown a)

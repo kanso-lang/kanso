@@ -18,6 +18,7 @@ fn letters none
 fn letters b
   text/utf8 b
 
-pub play = os/random_bytes 32 .> told
-  .> (_ -> os/random_bytes 1 .> told)
-  .> (_ -> os/random_bytes 0 .> told)
+pub play =
+  told (os/random_bytes 32)
+  told (os/random_bytes 1)
+  told (os/random_bytes 0)

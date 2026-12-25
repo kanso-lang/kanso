@@ -1611,10 +1611,10 @@ impl<'a> Interp<'a> {
                     },
                 }
             }
-            Expr::Join { lhs, rhs, span } => {
+            Expr::Join { lhs, rhs, .. } => {
                 let left = self.force_thunk(self.eval(lhs, env, frame)?)?;
                 let right = self.force_thunk(self.eval(rhs, env, frame)?)?;
-                join_values(left, right, *span)
+                Ok(join_values(left, right))
             }
         }
     }

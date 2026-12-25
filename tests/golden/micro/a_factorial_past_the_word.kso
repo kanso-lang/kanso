@@ -31,16 +31,17 @@ fn kind n:int
 fn kind x
   "something else {x}"
 
-pub play = print "{fact 100}"
-  .> (_ -> print "{fib 0 1 300}")
-  .> (_ -> print "{list/last (powers [1] 200)}")
-  .> (_ -> print "{math/round 1000000000000000000000000000000.0}")
-  .> (_ -> print "{math/round (0.0 - 123456789012345678901234.0)}")
-  .> (_ -> print "{text/to_int "123456789012345678901234567890"}")
-  .> (_ -> print "{text/to_int "-9223372036854775809"}")
-  .> (_ -> print "{kind (fact 30)} {kind 2.5}")
-  .> (_ -> print "{math/sqrt (fact 30)} {fact 25 / 2.0}")
-  .> (_ -> print "{fact 25 / fact 23} {fact 25 % 1000000007}")
+pub play =
+  print "{fact 100}"
+  print "{fib 0 1 300}"
+  print "{list/last (powers [1] 200)}"
+  print "{math/round 1000000000000000000000000000000.0}"
+  print "{math/round (0.0 - 123456789012345678901234.0)}"
+  print "{text/to_int "123456789012345678901234567890"}"
+  print "{text/to_int "-9223372036854775809"}"
+  print "{kind (fact 30)} {kind 2.5}"
+  print "{math/sqrt (fact 30)} {fact 25 / 2.0}"
+  print "{fact 25 / fact 23} {fact 25 % 1000000007}"
 
 fn tail_of none
   0

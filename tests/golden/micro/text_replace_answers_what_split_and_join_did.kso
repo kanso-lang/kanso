@@ -35,4 +35,4 @@ pub play =
   n = line "a" "" "-"
   o = line "" "" "-"
   io/write "{a}\n{b}\n{c}\n{d}\n{e}\n{f}\n{g}\n{h}\n{i}\n{j}\n{k}\n{l}\n"
-    .> (_ -> io/write "{m}\n{n}\n{o}\n")
+  io/write "{m}\n{n}\n{o}\n"

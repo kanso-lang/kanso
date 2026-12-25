@@ -15,6 +15,7 @@ fn said f:os/failure
 fn said text
   text
 
-pub play = print "{counted 1} {doubled 4}"
-  .> (_ -> os/read_file "/nowhere/at/all")
-  .> (r -> print (said r))
+pub play =
+  print "{counted 1} {doubled 4}"
+  r = os/read_file "/nowhere/at/all"
+  print (said r)

@@ -15,4 +15,6 @@ fn shown z
   f = &add base
   "{f 3} {f 4} {base}"
 
-pub play = os/args .> (a -> print (shown (length a)))
+pub play =
+  a = os/args ()
+  print (shown (length a))

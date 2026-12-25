@@ -13,8 +13,11 @@ fn opaque v
 
 lazy = io/write "second\n"
 
-d = io/write "first\n" .> (_ -> lazy)
+d =
+  io/write "first\n"
+  lazy
 
 pub play =
   xs = [(opaque d)]
-  print "built" .> (_ -> xs[1])
+  print "built"
+  xs[1]

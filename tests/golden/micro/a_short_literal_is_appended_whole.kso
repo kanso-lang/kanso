@@ -54,11 +54,12 @@ fn last_eight none
 fn last_eight s
   text/slice s 177 184
 
-pub play = print "one:   {text/utf8 (one 23 (text/bytes ""))}"
-  .> (_ -> print "three: {text/utf8 (three 23 (text/bytes ""))}")
-  .> (_ -> print "eight: {size (text/utf8 (eight 23 (text/bytes "")))}")
-  .> (_ -> print "nine:  {size (text/utf8 (nine 23 (text/bytes "")))}")
-  .> (_ -> print "mixed: {text/utf8 (mixed 11 (text/bytes ""))}")
-  .> (_ -> print "ends:  {last_eight eights}")
+pub play =
+  print "one:   {text/utf8 (one 23 (text/bytes ""))}"
+  print "three: {text/utf8 (three 23 (text/bytes ""))}"
+  print "eight: {size (text/utf8 (eight 23 (text/bytes "")))}"
+  print "nine:  {size (text/utf8 (nine 23 (text/bytes "")))}"
+  print "mixed: {text/utf8 (mixed 11 (text/bytes ""))}"
+  print "ends:  {last_eight eights}"
 
 eights = text/utf8 (eight 23 (text/bytes ""))

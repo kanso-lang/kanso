@@ -3326,6 +3326,13 @@ fn desc_yield<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
             };
             desc_yield_of(ctx, early) | rest_yield
         }
+        // a plain value beside an effect is handed on as it is
+        Expr::Str(..) => STR,
+        Expr::List(..) => LIST,
+        Expr::Block(stmts, _) => match stmts.last() {
+            Some(Stmt::Expr(e)) => desc_yield_of(ctx, e),
+            _ => TOP,
+        },
         _ => TOP,
     }
 }

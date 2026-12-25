@@ -5,16 +5,19 @@ import "std/pool"
 # fiber. Natively the chain stops part way to be staged; the parked fiber,
 # woken by the give and spawned first, must not run in that gap.
 fn taker p
-  pool/take p .> (v -> print "taker got {v}")
+  v = pool/take p
+  print "taker got {v}"
 
 fn churned n
-  if (n == 0) (print "giver done") (effect n .> (_ -> churned (n - 1)))
+  n
+  if (n == 0) (print "giver done") (churned (n - 1))
 
 fn giver p
-  pool/give p "cup" .> (_ -> churned 20000)
+  pool/give p "cup"
+  churned 20000
 
 fn both p
   taker p
   giver p
 
-pub play = pool/make 1 .> both
+pub play = both (pool/make 1)

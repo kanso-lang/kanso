@@ -11,34 +11,38 @@ type pair
 # which can only go where the closed one was. Closing the old handle again
 # does nothing, and the connection in its place still takes a write.
 fn paired l p
-  net/dial "127.0.0.1" p .> net/or_exit .> (far -> with_near l far)
+  far = net/or_exit (net/dial "127.0.0.1" p)
+  with_near l far
 
 fn with_near l far
-  net/accept l .> net/or_exit .> (near -> effect (pair far near))
+  near = net/or_exit (net/accept l)
+  pair far near
 
 fn filled _ _ 0
-  effect 0
+  0
 
 fn filled l p n
-  paired l p .> (_ -> filled l p (n - 1))
+  paired l p
+  filled l p (n - 1)
 
 fn twice p old
-  net/dial "127.0.0.1" p
-    .> net/or_exit
-    .> (_ -> net/close_conn old)
-    .> (_ -> net/dial "127.0.0.1" p)
-    .> net/or_exit
-    .> (far -> net/close_conn old .> (_ -> heard far))
+  net/or_exit (net/dial "127.0.0.1" p)
+  net/close_conn old
+  far = net/or_exit (net/dial "127.0.0.1" p)
+  net/close_conn old
+  heard far
 
 fn heard far
-  net/write far "still here"
-    .> net/or_exit
-    .> (_ -> "the connection in its place is open")
+  net/or_exit (net/write far "still here")
+  "the connection in its place is open"
 
 fn held l p
-  paired l p .> (first -> filled l p 30 .> (_ -> twice p first.far))
+  first = paired l p
+  filled l p 30
+  twice p first.far
 
 fn started l
-  net/port l .> net/or_exit .> (p -> held l p)
+  p = net/or_exit (net/port l)
+  held l p
 
-pub play = net/listen 0 .> net/or_exit .> started .> print
+pub play = print (started (net/or_exit (net/listen 0)))

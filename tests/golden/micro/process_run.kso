@@ -6,5 +6,8 @@ import "std/os"
 fn report a
   "status {a.status} said {a.stdout}"
 
-pub play = os/run "printf" ["ready"] .> os/or_exit .> (a -> print (report a))
-  .> (_ -> os/run "false" [] .> os/or_exit .> (b -> print (report b)))
+pub play =
+  a = os/or_exit (os/run "printf" ["ready"])
+  print (report a)
+  b = os/or_exit (os/run "false" [])
+  print (report b)

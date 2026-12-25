@@ -13,6 +13,7 @@ fn told _:os/file_not_found
 fn told _
   io/write "something is there\n"
 
-pub play = os/read_file under .> told
-  .> (_ -> os/read_bytes under .> told)
-  .> (_ -> os/modified under .> told)
+pub play =
+  told (os/read_file under)
+  told (os/read_bytes under)
+  told (os/modified under)

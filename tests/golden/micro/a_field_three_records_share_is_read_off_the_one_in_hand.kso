@@ -21,7 +21,7 @@ fn text_at n
   (at n).value
 
 fn heard n
-  effect n .> text_at
+  text_at n
 
 fn told m:missed
   offered m.value
@@ -38,7 +38,8 @@ fn offered v
 fn kept fs
   held (fs[1] "kept")
 
-pub play = heard 12
-  .> (t -> told t)
-  .> (_ -> told nobody)
-  .> (_ -> offered (kept [(s -> s)]).value)
+pub play =
+  t = heard 12
+  told t
+  told nobody
+  offered (kept [(s -> s)]).value

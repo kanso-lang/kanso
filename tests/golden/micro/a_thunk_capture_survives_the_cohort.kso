@@ -86,7 +86,8 @@ ours_now = "{ours_a}compile_peak_bytes=872591\n"
 fn against golden base_text found
   return io/write "" if length golden < 2
   prefix = golden[2]
-  io/write "" .> (_ -> weighed golden prefix base_text ours_now found)
+  io/write ""
+  weighed golden prefix base_text ours_now found
 
 fn weighed golden prefix base_text ours found
   mine = counted ours prefix
@@ -140,7 +141,8 @@ fn present g
 
 fn started _
   g = present bench_memory[1]
-  against g held [] .> (ms -> priced "" ms)
+  ms = against g held []
+  priced "" ms
 
 fn priced _ ms
   verdict ms ""
@@ -148,7 +150,8 @@ fn priced _ ms
 fn verdict moves added
   worse = list/to_list (list/select moves (m -> m.worse))
   better = list/to_list (list/reject moves (m -> m.worse))
-  said moves .> (_ -> weighed_up moves worse better added)
+  said moves
+  weighed_up moves worse better added
 
 fn weighed_up _ worse _ added
   quiet = list/to_list (list/select worse (m -> silent? added m))
@@ -169,10 +172,10 @@ fn listed _ true
 fn listed quiet false
   lines = list/to_list (list/map quiet key_line)
   io/write "\nUNPRICED n={length quiet} k={length lines}\n"
-    .> (_ -> io/write (text/join lines ""))
-    .> (_ -> io/write "compiler-log delta of this branch:\n")
-    .> (_ -> io/write (text/join (list/to_list (list/map quiet key_line)) ""))
-    .> (_ -> io/write "{advice}\n")
+  io/write (text/join lines "")
+  io/write "compiler-log delta of this branch:\n"
+  io/write (text/join (list/to_list (list/map quiet key_line)) "")
+  io/write "{advice}\n"
 
 fn key_line m
   "  {m.key}\n"

@@ -4,6 +4,10 @@ pub struct Span {
     pub col: u32,
 }
 
+/// The part of a span's column that is a column. The byte above it is a mark
+/// on a node the compiler wrote, which `order` sets.
+pub const COLUMN: u32 = (1 << 24) - 1;
+
 impl Span {
     /// A line and column counted as `usize` by the lexer and the passes,
     /// narrowed to what the struct holds. Four billion lines is the limit and
@@ -47,6 +51,7 @@ impl Diagnostic {
         // A group in a module's bare overload space is spelled `dep/~join`
         // inside the compiler and `dep/join` by everyone else.
         let message = crate::ast::spoken(&message).into_owned();
+        let span = Span { line: span.line, col: span.col & COLUMN };
         Diagnostic { kind, message, span, file: None }
     }
 

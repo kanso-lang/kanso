@@ -1,5 +1,5 @@
 import "std/os"
 
-pub play = os/run "kanso_no_such_binary" []
-  .> os/or_exit
-  .> (a -> print "{a.status}")
+pub play =
+  a = os/or_exit (os/run "kanso_no_such_binary" [])
+  print "{a.status}"

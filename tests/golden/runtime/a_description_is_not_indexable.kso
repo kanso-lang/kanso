@@ -10,6 +10,8 @@ pub fn opaque v
   return 0 if length held < 1
   held[1]
 
-d = io/write "a\n" .> (_ -> io/write "b\n")
+d =
+  io/write "a\n"
+  io/write "b\n"
 
 pub play = print "{(opaque d)[1]}"

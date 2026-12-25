@@ -10,9 +10,15 @@ fn counted c
   refused "{c} is spoken for"
 
 fn after p
-  pool/take p .> (c -> print "back in the pool: {c}")
+  c = pool/take p
+  print "back in the pool: {c}"
 
 fn lent p
-  pool/with p counted .> (u -> print "failed: {u.reason}") .> (_ -> after p)
+  u = pool/with p counted
+  print "failed: {u.reason}"
+  after p
 
-pub play = pool/make 1 .> (p -> pool/give p 700 .> (_ -> lent p))
+pub play =
+  p = pool/make 1
+  pool/give p 700
+  lent p

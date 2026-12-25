@@ -37,9 +37,10 @@ fn swapped a b s i n
   return "{a} {b} {length s}" if i == n
   swapped b a "{i}{i}" (i + 1) n
 
-pub play = print (records (pt 1 2) (pt 1 2) "" 0 12)
-  .> (_ -> print (texts "a" "b" "" 0 8))
-  .> (_ -> print (lists [0] [0] "" 0 12))
-  .> (_ -> print (maps { "k":0 } { "k":0 } "" 0 12))
-  .> (_ -> print (twice_over (pt 1 2) (pt 3 4) (pt 5 6) "" 0 12))
-  .> (_ -> print (swapped [1] [2] "" 0 5001))
+pub play =
+  print (records (pt 1 2) (pt 1 2) "" 0 12)
+  print (texts "a" "b" "" 0 8)
+  print (lists [0] [0] "" 0 12)
+  print (maps { "k":0 } { "k":0 } "" 0 12)
+  print (twice_over (pt 1 2) (pt 3 4) (pt 5 6) "" 0 12)
+  print (swapped [1] [2] "" 0 5001)

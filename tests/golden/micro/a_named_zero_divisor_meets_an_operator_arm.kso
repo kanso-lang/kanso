@@ -11,4 +11,6 @@ fn + m:math_failure n:int
 fn shown z
   "{7 % z + 1}"
 
-pub play = os/args .> (a -> print (shown (length a)))
+pub play =
+  a = os/args ()
+  print (shown (length a))

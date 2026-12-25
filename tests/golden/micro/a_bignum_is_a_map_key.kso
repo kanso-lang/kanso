@@ -8,6 +8,7 @@ m = put (put (put (put { 1:"one" } big "big") (0 - big) "neg") (big * big) "sq")
   9223372036854775807
   "max"
 
-pub play = print m
-  .> (_ -> print "{m[big]} {m[9223372036854775807 + 1]} {m[big * big]}")
-  .> (_ -> print "{m[0 - big]} {m[big + 2]} {m[1]}")
+pub play =
+  print m
+  print "{m[big]} {m[9223372036854775807 + 1]} {m[big * big]}"
+  print "{m[0 - big]} {m[big + 2]} {m[1]}"

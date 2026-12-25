@@ -10,7 +10,8 @@ import "std/os"
 #
 # Input that is not text answers `os/unreadable`, as a file that is not text
 # does, and `os/or_exit` tells the two of them alike.
-pub stdin = builtin_stdin .> text_in
+pub fn stdin ()
+  text_in builtin_stdin
 
 pub fn write content
   builtin_write content
@@ -19,11 +20,12 @@ pub fn write content
 pub fn write_err content
   builtin_write_err content
 
-# The next line of standard input without its line ending, or `done` once the
+# The next line of standard input without its line ending, or `()` once the
 # input has ended. An interactive loop writes a prompt between reads, and each
 # read happens where the program says it does: what was written before it has
 # gone out before the read waits.
-pub read_line = builtin_read_line .> text_in
+pub fn read_line ()
+  text_in builtin_read_line
 
 fn text_in (builtin_refused reason)
   os/cannot_read "standard input" reason

@@ -1,3 +1,6 @@
+import "std/list"
+import "std/pool"
+
 # Work that may crash without ending the program. A crash is a run the
 # language has no answer for: a call no arm takes, a function called with the
 # wrong count, a shift by a thousand places. Left alone it ends the whole
@@ -10,12 +13,17 @@
 pub type crashed
   why
 
+# One piece of work, and the pool its answer is left in.
+type seat
+  work
+  answer
+
 fn to_string c:crashed
   c.why
 
 # Runs `work` and answers what it answered, or `crashed` if it could not go
-# on. `work` is a function so that nothing in it has begun when `contain`
-# starts to watch: `fiber/contain (_ -> answer request) .> page`.
+# on. `work` is a function of `()`, so nothing in it has begun when `contain`
+# starts to watch: `page (fiber/contain (() -> answer request))`.
 #
 # Everything `work` does is inside, the fibers it starts among them: when one
 # crashes the rest stop where they are, and what follows is handed `crashed`
@@ -25,10 +33,23 @@ fn to_string c:crashed
 # Running out of stack or memory ends the program as it always did, and so
 # does `os/exit`.
 pub fn contain work
-  builtin_contain work .> ended
+  ended (builtin_contain work)
 
 fn ended (builtin_refused why)
   crashed why
 
 fn ended answer
   answer
+
+# Runs each of `works` on a fiber of its own, at the same time, and answers
+# what each one answered, in the order they were handed over, once every one
+# has finished. Each is a function of `()`:
+# `fiber/together [(() -> steep tea) (() -> warm milk)]`.
+pub fn together works
+  seats = list/each works (work -> seat work (pool/make 1))
+  all = list/fold (list/reverse seats) (() -> ()) beside_the_rest
+  all ()
+  list/each seats (s -> pool/take s.answer)
+
+fn beside_the_rest rest s
+  (() -> builtin_beside (() -> pool/give s.answer (s.work ())) rest)

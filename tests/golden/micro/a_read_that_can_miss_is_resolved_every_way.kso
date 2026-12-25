@@ -63,4 +63,4 @@ pub play =
   print "{viewed seen} {viewed unseen}"
   print "{doubled seen} {doubled unseen}"
   print "{bumped (tally 6)}"
-  os/env "KANSO_DEFINITELY_UNSET_XYZ" .> told
+  told (os/env "KANSO_DEFINITELY_UNSET_XYZ")

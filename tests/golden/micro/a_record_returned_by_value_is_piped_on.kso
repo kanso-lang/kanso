@@ -19,4 +19,6 @@ fn shown none
 fn shown (pair a b)
   "{a}/{b}"
 
-pub play = print (half 4 .> shown) .> (_ -> print (half 0 .> shown))
+pub play =
+  print (shown (half 4))
+  print (shown (half 0))

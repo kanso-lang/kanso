@@ -15,26 +15,27 @@ fn shown f:json/parse_failure
 fn shown v
   print "{v}"
 
-pub play = read "[ \t]"
-  .> (_ -> read "[\n 1]")
-  .> (_ -> read "[\r\n")
-  .> (_ -> read "[  x]")
-  .> (_ -> read "[1 \t,2]")
-  .> (_ -> read "[1\n]")
-  .> (_ -> read "[1  ")
-  .> (_ -> read "[1 \r x]")
-  .> (_ -> read "\{ \n}")
-  .> (_ -> read "\{\t\"a\":1}")
-  .> (_ -> read "\{  ")
-  .> (_ -> read "\{ \r3}")
-  .> (_ -> read "\{\"a\":1, \n\"b\":2}")
-  .> (_ -> read "\{\"a\":1,\t")
-  .> (_ -> read "\{\"a\":1,  4}")
-  .> (_ -> read "\{\"a\" \t:1}")
-  .> (_ -> read "\{\"a\"\n")
-  .> (_ -> read "\{\"a\"  x}")
-  .> (_ -> read "\{\"a\":1 \n,\"b\":2}")
-  .> (_ -> read "\{\"a\":1\r}")
-  .> (_ -> read "\{\"a\":1  ")
-  .> (_ -> read "\{\"a\":1 \tx}")
-  .> (_ -> read " \n [ \{ \"a\" : [ 1 , 2 ] , \"b\" : \{ } } , [ ] ] ")
+pub play =
+  read "[ \t]"
+  read "[\n 1]"
+  read "[\r\n"
+  read "[  x]"
+  read "[1 \t,2]"
+  read "[1\n]"
+  read "[1  "
+  read "[1 \r x]"
+  read "\{ \n}"
+  read "\{\t\"a\":1}"
+  read "\{  "
+  read "\{ \r3}"
+  read "\{\"a\":1, \n\"b\":2}"
+  read "\{\"a\":1,\t"
+  read "\{\"a\":1,  4}"
+  read "\{\"a\" \t:1}"
+  read "\{\"a\"\n"
+  read "\{\"a\"  x}"
+  read "\{\"a\":1 \n,\"b\":2}"
+  read "\{\"a\":1\r}"
+  read "\{\"a\":1  "
+  read "\{\"a\":1 \tx}"
+  read " \n [ \{ \"a\" : [ 1 , 2 ] , \"b\" : \{ } } , [ ] ] "

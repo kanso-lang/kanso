@@ -16,6 +16,7 @@ n = name "kanso"
 
 first = "{length n} {loud n} {text/slice n 2 3} {text/trim (name " a ")}"
 
-pub play = print first
-  .> (_ -> print "{length (text/split n "n")} {length (text/chars n)}")
-  .> (_ -> print "{text/to_int (digits "42")} {text/char_code (name "a")}")
+pub play =
+  print first
+  print "{length (text/split n "n")} {length (text/chars n)}"
+  print "{text/to_int (digits "42")} {text/char_code (name "a")}"

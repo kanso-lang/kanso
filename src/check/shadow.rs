@@ -142,18 +142,7 @@ fn check_fn_body_shadow<'a>(
                 resolver.bind_target(pattern);
                 resolver.arriving = false;
             }
-            Stmt::Expr(expr) => {
-                resolver.resolve_expr(expr);
-                if i != last {
-                    resolver.diags.push(Diagnostic::new(
-                        "unused",
-                        "unused expression: every non-final line binds a name (sequence \
-                         effects with `.>`)"
-                            .to_string(),
-                        expr.span(),
-                    ));
-                }
-            }
+            Stmt::Expr(expr) => resolver.resolve_expr(expr),
         }
     }
     resolver.flush_unused(0);
@@ -300,8 +289,7 @@ impl<'a> Resolver<'a> {
             // A block's names are its own and go when it ends.
             Expr::Block(stmts, _) => {
                 let from = self.locals.len();
-                let last = stmts.len().saturating_sub(1);
-                for (i, stmt) in stmts.iter().enumerate() {
+                for stmt in stmts {
                     match stmt {
                         Stmt::Bind { pattern, expr } => {
                             self.resolve_expr(expr);
@@ -309,21 +297,7 @@ impl<'a> Resolver<'a> {
                             self.bind_pattern(pattern);
                             self.arriving = false;
                         }
-                        // The same rule the outer walk applies, applied here
-                        // too. A non-final line whose value goes nowhere is a
-                        // description nobody joined.
-                        Stmt::Expr(expr) => {
-                            self.resolve_expr(expr);
-                            if i != last {
-                                self.diags.push(Diagnostic::new(
-                                    "unused",
-                                    "unused expression: every non-final line binds a name \
-                                     (sequence effects with `.>`)"
-                                        .to_string(),
-                                    expr.span(),
-                                ));
-                            }
-                        }
+                        Stmt::Expr(expr) => self.resolve_expr(expr),
                     }
                 }
                 if matches!(expr, Expr::Block(..)) {

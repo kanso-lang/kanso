@@ -15,6 +15,7 @@ different = money 700
 
 pub play = said
 
-said = print "{same == alike} {same != alike}"
-  .> (_ -> print "{same == different} {same != different}")
-  .> (_ -> print "{1 == 1} {1 != 1} {"a" != "b"}")
+said =
+  print "{same == alike} {same != alike}"
+  print "{same == different} {same != different}"
+  print "{1 == 1} {1 != 1} {"a" != "b"}"

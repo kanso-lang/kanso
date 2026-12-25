@@ -15,11 +15,12 @@ fn told d
 fn halves n
   "{decimal/round (decimal/scaled n 1) 0}"
 
-pub play = effect ""
-  .> (_ -> print "{0.1 + 0.2} {decimal/scaled 1 1 + decimal/scaled 2 1}")
-  .> (_ -> print "{halves 5} {halves 15} {halves 25} {halves -25}")
-  .> (_ -> print "{price "19.9"} {price "-0.001"} {price "1e3"}")
-  .> (_ -> print "{decimal/divide 2 3 4} {decimal/divide 1 0 4}")
-  .> (_ -> print "{decimal/scaled 5 -2} {decimal/round 1251 -2}")
-  .> (_ -> print "{decimal/scaled 10 1 == 1} {decimal/scaled 5 1 != 1}")
-  .> (_ -> print "{decimal/scaled 5 1 < 1} {2 - decimal/scaled 25 2}")
+pub play =
+  ""
+  print "{0.1 + 0.2} {decimal/scaled 1 1 + decimal/scaled 2 1}"
+  print "{halves 5} {halves 15} {halves 25} {halves -25}"
+  print "{price "19.9"} {price "-0.001"} {price "1e3"}"
+  print "{decimal/divide 2 3 4} {decimal/divide 1 0 4}"
+  print "{decimal/scaled 5 -2} {decimal/round 1251 -2}"
+  print "{decimal/scaled 10 1 == 1} {decimal/scaled 5 1 != 1}"
+  print "{decimal/scaled 5 1 < 1} {2 - decimal/scaled 25 2}"

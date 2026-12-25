@@ -17,7 +17,11 @@ fn positive f:os/unreadable
 fn positive t
   t > 0
 
-pub play = os/modified "listing/alpha.txt"
-  .> (a -> os/modified "listing/alpha.txt" .> (b -> compared a b))
-  .> (_ -> os/modified "listing" .> (d -> print "{positive d}"))
-  .> (_ -> os/modified "listing/alpha.txt/inside" .> (r -> print "{r}"))
+pub play =
+  a = os/modified "listing/alpha.txt"
+  b = os/modified "listing/alpha.txt"
+  compared a b
+  d = os/modified "listing"
+  print "{positive d}"
+  r = os/modified "listing/alpha.txt/inside"
+  print "{r}"

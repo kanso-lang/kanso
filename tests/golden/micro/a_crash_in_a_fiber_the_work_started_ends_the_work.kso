@@ -9,10 +9,12 @@ pub fn opaque v
   v
 
 fn slow n
-  time/sleep 40 .> (_ -> print "{n} woke")
+  time/sleep 40
+  print "{n} woke"
 
 fn bad n
-  time/sleep 10 .> (_ -> print "{bits/shl 1 (opaque n)}")
+  time/sleep 10
+  print "{bits/shl 1 (opaque n)}"
 
 fn both _
   slow "inside"
@@ -26,6 +28,9 @@ fn told _
 
 fn all _
   slow "outside"
-  fiber/contain (_ -> both 0 .> (_ -> print "after both")) .> told
+  told (fiber/contain (_ ->
+    both 0
+    print "after both"
+  ))
 
 pub play = all 0

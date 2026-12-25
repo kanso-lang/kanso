@@ -20,16 +20,16 @@ fn outcome answer
   answer
 
 fn answered c
-  net/read c
-    .> net/or_exit
-    .> (asked -> fiber/contain (_ -> effect (page (text/to_int asked))))
-    .> (answer -> net/write c (outcome answer) .> net/or_exit)
+  asked = net/or_exit (net/read c)
+  answer = fiber/contain (_ -> (page (text/to_int asked)))
+  net/or_exit (net/write c (outcome answer))
 
 fn served l
-  net/accept l .> net/or_exit .> answered
+  answered (net/or_exit (net/accept l))
 
 fn heard c said
-  net/read c .> net/or_exit .> (answer -> print "{said}: {answer}")
+  answer = net/or_exit (net/read c)
+  print "{said}: {answer}"
 
 fn all l a b c
   served l
@@ -38,23 +38,26 @@ fn all l a b c
   sent a b c
 
 fn sent a b c
-  net/write a "4"
-    .> net/or_exit
-    .> (_ -> net/write b "64")
-    .> net/or_exit
-    .> (_ -> net/write c "5")
-    .> net/or_exit
-    .> (_ -> heard a "4")
-    .> (_ -> heard b "64")
-    .> (_ -> heard c "5")
+  net/or_exit (net/write a "4")
+  net/or_exit (net/write b "64")
+  net/or_exit (net/write c "5")
+  heard a "4"
+  heard b "64"
+  heard c "5"
 
 fn dialled port
-  net/dial "127.0.0.1" port .> net/or_exit
+  net/or_exit (net/dial "127.0.0.1" port)
 
 fn joined l p
-  dialled p .> (a -> dialled p .> (b -> dialled p .> (c -> all l a b c)))
+  a = dialled p
+  b = dialled p
+  c = dialled p
+  all l a b c
 
 fn started l
-  net/port l .> net/or_exit .> (p -> joined l p)
+  p = net/or_exit (net/port l)
+  joined l p
 
-pub play = net/listen 0 .> net/or_exit .> started .> (_ -> print "still here")
+pub play =
+  started (net/or_exit (net/listen 0))
+  print "still here"

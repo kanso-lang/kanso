@@ -19,4 +19,6 @@ fn shown z
   held = [(7 % z)]
   "{1 + held[1]}"
 
-pub play = os/args .> (a -> print (shown (length a)))
+pub play =
+  a = os/args ()
+  print (shown (length a))

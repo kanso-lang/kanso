@@ -16,9 +16,10 @@ fn == n:int b:money
 fn asked a b
   if (a == b) "same" "not same"
 
-pub play = effect ""
-  .> (_ -> print "{money 3 == 3} {3 == money 3} {money 3 != 4}")
-  .> (_ -> print "{money 3 == money 3} {money 3 == money 4}")
-  .> (_ -> print "{money 3 == none} {money 3 == "3"} {none == money 3}")
-  .> (_ -> print "{pair 1 2 == pair 1 2} {pair 1 2 != money 1}")
-  .> (_ -> print "{asked (money 1) (money 1)}, {asked "a" (money 1)}")
+pub play =
+  ""
+  print "{money 3 == 3} {3 == money 3} {money 3 != 4}"
+  print "{money 3 == money 3} {money 3 == money 4}"
+  print "{money 3 == none} {money 3 == "3"} {none == money 3}"
+  print "{pair 1 2 == pair 1 2} {pair 1 2 != money 1}"
+  print "{asked (money 1) (money 1)}, {asked "a" (money 1)}"

@@ -26,4 +26,6 @@ fn scaled _ p
 fn shown r
   "{scaled 10 r.left}"
 
-pub play = os/args .> (a -> print (shown (picked (length a) (length a))))
+pub play =
+  a = os/args ()
+  print (shown (picked (length a) (length a)))

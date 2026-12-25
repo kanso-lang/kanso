@@ -43,4 +43,6 @@ fn shown z
   ended = "{kind (fin done)} {over (fin done)}"
   "{picked} {both} {either} {not no} {early yes} {count} {ended} {held}"
 
-pub play = os/args .> (a -> print (shown (length a)))
+pub play =
+  a = os/args ()
+  print (shown (length a))

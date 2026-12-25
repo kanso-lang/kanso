@@ -6,12 +6,16 @@ fn told name v
   print "{name} was told {v}"
 
 fn work n
-  time/sleep 1 .> (_ -> effect n)
+  time/sleep 1
+  n
 
 fn plain n
   n + 1
 
 fn all _
-  effect 4 .> (&told "a") .> (_ -> work 5 .> (&told "b"))
+  told "a" 4
+  told "b" (work 5)
 
-pub play = all 0 .> (_ -> plain 6 .> (&told "c"))
+pub play =
+  all 0
+  told "c" (plain 6)

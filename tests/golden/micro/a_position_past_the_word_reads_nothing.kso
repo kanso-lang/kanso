@@ -13,7 +13,8 @@ fn shown none
 fn shown other
   "{other}"
 
-pub play = print "{shown xs[big]} {shown xs[0 - big]}"
-  .> (_ -> print "{shown "abc"[big]}")
-  .> (_ -> print "{shown (text/slice "abcdef" 1 big)}")
-  .> (_ -> print "{shown (text/bytes "abc")[big]}")
+pub play =
+  print "{shown xs[big]} {shown xs[0 - big]}"
+  print "{shown "abc"[big]}"
+  print "{shown (text/slice "abcdef" 1 big)}"
+  print "{shown (text/bytes "abc")[big]}"

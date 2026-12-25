@@ -16,6 +16,7 @@ pub fn opaque v
   v
 
 pub play =
-  d = io/write "a\n" .> (_ -> io/write "b\n")
+  io/write "a\n"
+  d = io/write "b\n"
   { x y } = opaque d
   print "{x} {y}"

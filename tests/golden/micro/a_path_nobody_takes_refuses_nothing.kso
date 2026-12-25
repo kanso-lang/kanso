@@ -21,5 +21,6 @@ fn spelled x
   x = "{x}!"
   text/split x ","
 
-pub play = print "{list/to_list (list/map [8 9] (contains 8))}"
-  .> (_ -> print "{shown "a" false} {spelled 3}")
+pub play =
+  print "{list/to_list (list/map [8 9] (contains 8))}"
+  print "{shown "a" false} {spelled 3}"

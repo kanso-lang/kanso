@@ -8,6 +8,8 @@ type box
 pub fn show _
   print "y"
 
-d = print "x" .> (_ -> show (box d))
+d =
+  print "x"
+  show (box d)
 
 pub play = d
