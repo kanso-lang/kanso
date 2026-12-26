@@ -22,9 +22,7 @@ impl<'a> Backend<'a> {
             // a value inference rules out as a cell skips the cell test
             let bind =
                 if self.may_hold_thunk(f, &line) { "k_maybe_bind" } else { "k_bind_settled" };
-            f.line_fmt(format_args!(
-                "{t} = call %KValue @{bind}(%KValue {line}, %KValue {below})"
-            ));
+            f.line_fmt(format_args!("{t} = call %KValue @{bind}(%KValue {line}, %KValue {below})"));
             f.record(&t, TOP);
             return Ok(t.to_string());
         }
