@@ -1759,4 +1759,14 @@ Appendix A no longer tells the story of `any`.
 puts one back to watch it fail. CLAUDE.md states the rule, and asks the pull
 request that removes a part of the language to fix the pages with it.
 
+About thirty more passages explained a rule of the language by what it used to
+be: slices, minus signs, `play`, modules reached two ways, sockets, bytes. They
+state the rule. The passages about the compiler's own workings are #2668.
+
+Reading them turned up two examples on the page that no longer compile. The one
+with two nodes naming each other read through a map, which may answer `none`,
+and it holds the nodes in constants now. The one that gives `money` a rendering
+had fallen behind `examples/custom_render.kso`, and `book_panels` reads the
+compiler page now, so that panel follows the file.
+
 No compiler source changed, so no counter moved.

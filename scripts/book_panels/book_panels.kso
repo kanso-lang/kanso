@@ -163,7 +163,7 @@ fn over_chapters write
 
 # The site's own pages quote programs from examples/, and once said so while
 # five of seven panels had drifted from the files they named.
-site_pages = ["../about.html" "../index.html"]
+site_pages = ["../about.html" "../compiler.html" "../index.html"]
 
 fn with_site names
   list/to_list (list/concat names site_pages)
@@ -324,6 +324,9 @@ fn in_order p
   list/sort_by every (x -> x.m.from)
 
 fn dir_of "../about.html"
+  "examples"
+
+fn dir_of "../compiler.html"
   "examples"
 
 fn dir_of "../index.html"

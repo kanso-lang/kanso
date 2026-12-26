@@ -439,16 +439,15 @@ basket         10,000                0          1,048,576</code></pre>
 <p>string interpolation looks like a language feature and compiles like a library. <code>"{x}"</code> is a call on an ordinary dispatch group named <code>to_string</code>, whose arms for the primitive types ship with the primitives themselves. so giving your own type a custom rendering is not an api to learn—it's the language's one mechanism, applied:</p>
 
 <div class="code-panel">
-  <div class="code-panel-title">custom_render.kso—in the differential corpus, both engines</div>
-  <pre><code><span class="k">type</span> <span class="t">money</span>
-  cents:<span class="t">int</span>
+  <div class="code-panel-title">examples/custom_render.kso</div>
+  <pre><code><span class="k">type</span> money
+  <span class="f">cents</span>
 
-<span class="k">pub</span> play =
-  price = <span class="f">money</span> <span class="n">350</span>
-  <span class="f">print</span> <span class="s">"that costs {price}"</span>
+<span class="k">fn</span> <span class="f">to_string</span> (<span class="f">money</span> cents)
+  <span class="s">"$<span class="i">{cents / 100}</span>.<span class="i">{cents - cents / 100 * 100}</span>"</span>
 
-<span class="k">fn</span> <span class="f">to_string</span> (<span class="t">money</span> cents)
-  <span class="s">"${cents / 100}.{cents - (cents / 100 * 100)}"</span></code></pre>
+price <span class="o">=</span> <span class="f">money</span> <span class="n">350</span>
+<span class="f">print</span> <span class="s">"that costs <span class="i">{price}</span>"</span></code></pre>
 </div>
 
 <p>that program prints <code>that costs $3.50</code>. no import, no interface declaration, no registration—an arm for a type you own joins the group, and dispatch does the rest. the ownership rule from the import model is what keeps this safe: nobody can re-arm <code>to_string</code> for <code>int</code>, because no module owns both the group and the primitive, so <code>"{42}"</code> renders identically in every program ever compiled. and that guarantee is also an optimization license: where the compiler can see a value is primitive-only, it skips the dispatch entirely and emits the direct renderer—custom rendering costs nothing on the paths that don't use it, which the cost golden pins as a constant.</p>
@@ -1027,17 +1026,19 @@ greeter/play</code></pre>
 
 <h2 id="knot"><span class="sec-num">14</span>a constant may name itself</h2>
 
-<p>read a data file describing relationships and you have to build the graph it describes, which means a node holding a node that holds the first one back. a constant may name itself in its own body, and that is enough to say it:</p>
+<p>read a data file describing relationships and you have to build the graph it describes, which means a node holding a node that holds the first one back. a constant may name another that names it back, or name itself, and that is enough to say it:</p>
 
 <pre><code>type node
   name
-  peers
+  peer
 
-graph = { "a":(node "a" [graph["b"]]) "b":(node "b" [graph["a"]]) }
+ada = node "ada" grace
 
-pub play = print "{graph["a"].peers[1].name}"</code></pre>
+grace = node "grace" ada
 
-<p>that prints <code>b</code>. the rule that admits it is about demand rather than mention. a constructor stores its arguments and never looks at them, and a list or map literal stores every element, so a name appearing inside one goes into a field and is read later, by which time the constant it names has an answer. a name appearing anywhere that scrutinises it, an operator or a guard or a call that forces what it is handed, is still a demand, and <code>x = x + 1</code> gets exactly the error it always got.</p>
+pub shown = "{ada.peer.peer.name}"</code></pre>
+
+<p><code>shown</code> is <code>ada</code>. the rule that admits it is about demand rather than mention. a constructor stores its arguments and never looks at them, and a list or map literal stores every element, so a name appearing inside one goes into a field and is read later, by which time the constant it names has an answer. a name appearing anywhere that scrutinises it, an operator or a guard or a call that forces what it is handed, is still a demand, and <code>x = x + 1</code> gets exactly the error it always got.</p>
 
 <p>admitting the program is the smaller half. the constant lives in a cell that is filled once and read thereafter, rather than recomputing on every read, which is what stops the definition chasing itself down the stack. a storing position inside it emits a value that waits instead of a value, and both the type inference and the code that decides where to force learn that a container read may hand back one of those. all of it is gated on the program holding such a constant at all, so a program without one emits and pays exactly what it did before.</p>
 
@@ -1117,7 +1118,7 @@ list through a helper   entries=1  edges_ok=true  carried=[]</code></pre>
 
 <p>that has a consequence at the surface. <code>geo</code> re-exports list's <code>sort</code> under the name <code>order</code>, and no declaration anywhere is spelled <code>geo/order</code> — the declaration is <code>list/order</code>, and geo put it on its surface. so the qualified spelling is resolved where it is written: a module that surfaces a name it does not own has <code>geo/order</code> turned into the owner's spelling before anything looks it up. minting a declaration for it would put the two copies back.</p>
 
-<pre><code>import "../geo"
+<pre><code>import "./geo"
 
 print "{order [3 1 2]}"        # the bare spelling
 print "{geo/order [3 1 2]}"    # and the qualified one</code></pre>
