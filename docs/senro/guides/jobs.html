@@ -62,7 +62,8 @@ description: "senro keeps the work an app does after a request as rows of a Post
 <span class="c">#</span>
 <span class="c"># `prepared` makes the table jobs live in when it is missing.</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">prepared</span> db
-  <span class="f">pg/run</span> db ledger <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> after r db)
+  r <span class="o">=</span> <span class="f">pg/run</span> db ledger
+  after r db
 
 ledger <span class="o">=</span> <span class="s">""</span>"
   create table <span class="k">if</span> <span class="k">not</span> exists senro_jobs (
@@ -96,7 +97,8 @@ ledger <span class="o">=</span> <span class="s">""</span>"
 <span class="c"># since the epoch) or after.</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">later</span> db queue name args t
   given <span class="o">=</span> [queue name (<span class="f">json/encode</span> args) <span class="s">"{t}"</span>]
-  <span class="f">pg/query</span> db queued given <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> after r db)
+  r <span class="o">=</span> <span class="f">pg/query</span> db queued given
+  after r db
 
 queued <span class="o">=</span> <span class="s">""</span>"
   insert into senro_jobs (queue, name, args, run_at)
@@ -116,12 +118,13 @@ queued <span class="o">=</span> <span class="s">""</span>"
 lease_ms <span class="o">=</span> 5 <span class="o">*</span> 60 <span class="o">*</span> 1000
 
 <span class="c"># Claims one job on `queue` that is due at `t`, and runs it. `table` maps</span>
-<span class="c"># a job's name to a function of the session and the job's arguments that</span>
-<span class="c"># answers an effect. The answer says what happened: `none` when no job was</span>
-<span class="c"># due, or a line naming the job and how it went.</span>
+<span class="c"># a job's name to a function of the session and the job's arguments. The</span>
+<span class="c"># answer says what happened: `none` when no job was due, or a line naming</span>
+<span class="c"># the job and how it went.</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">worked</span> db queue table t
   given <span class="o">=</span> [queue <span class="s">"{t}"</span> <span class="s">"{t + lease_ms}"</span> <span class="s">"{attempts_allowed}"</span>]
-  <span class="f">pg/query</span> db claimed given <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> ran db table t r)
+  r <span class="o">=</span> <span class="f">pg/query</span> db claimed given
+  ran db table t r
 
 claimed <span class="o">=</span> <span class="s">""</span>"
   update senro_jobs set run_at <span class="o">=</span> $3::bigint, attempts <span class="o">=</span> attempts <span class="o">+</span> 1
@@ -136,7 +139,7 @@ claimed <span class="o">=</span> <span class="s">""</span>"
 <span class="s">""</span>"</code></pre>
 </div>
 
-<p><code>performers</code> maps a job's name to a function of the database session and the job's arguments that answers an effect. a job whose performer succeeds is deleted. <code>jobs/worked</code> answers a line saying what happened, or <code>none</code> when nothing was due.</p>
+<p><code>performers</code> maps a job's name to a function of the database session and the job's arguments. a job whose performer succeeds is deleted. <code>jobs/worked</code> answers a line saying what happened, or <code>none</code> when nothing was due.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">jobs/jobs.kso</div>
@@ -147,7 +150,7 @@ claimed <span class="o">=</span> <span class="s">""</span>"
   run_first db table t (<span class="f">list/first</span> r.rows)
 
 <span class="k">fn</span> <span class="f">run_first</span> _ _ _ none
-  effect none
+  none
 
 <span class="k">fn</span> <span class="f">run_first</span> db table t row
   j <span class="o">=</span> job_of row
@@ -157,7 +160,8 @@ claimed <span class="o">=</span> <span class="s">""</span>"
   failed db j t <span class="s">"no performer is named {j.name}"</span>
 
 <span class="k">fn</span> <span class="f">run_by</span> db perform j t
-  <span class="f">fiber/contain</span> (_ <span class="o">-&gt;</span> perform db j.args) <span class="o">.&gt;</span> (answer <span class="o">-&gt;</span> settled db j t answer)
+  answer <span class="o">=</span> <span class="f">fiber/contain</span> (_ <span class="o">-&gt;</span> perform db j.args)
+  settled db j t answer
 
 <span class="k">fn</span> <span class="f">settled</span> db j t u:unfinished
   failed db j t u.reason
@@ -169,7 +173,8 @@ claimed <span class="o">=</span> <span class="s">""</span>"
   failed db j t <span class="s">"{c}"</span>
 
 <span class="k">fn</span> <span class="f">settled</span> db j _ _
-  <span class="f">pg/query</span> db finished [j.id] <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> after r <span class="s">"ran {j.name}"</span>)
+  r <span class="o">=</span> <span class="f">pg/query</span> db finished [j.id]
+  after r <span class="s">"ran {j.name}"</span>
 
 finished <span class="o">=</span> <span class="s">"delete from senro_jobs where id = $1::bigint"</span></code></pre>
 </div>
@@ -187,7 +192,8 @@ finished <span class="o">=</span> <span class="s">"delete from senro_jobs where 
   wait <span class="o">=</span> (n <span class="o">*</span> n <span class="o">*</span> n <span class="o">*</span> n <span class="o">+</span> <span class="n">2</span>) <span class="o">*</span> <span class="n">1000</span>
   given <span class="o">=</span> [j.id reason <span class="s">"{t + wait}"</span>]
   said <span class="o">=</span> <span class="s">"failed {j.name} on attempt {n}: {reason}"</span>
-  <span class="f">pg/query</span> db kept given <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> after r said)
+  r <span class="o">=</span> <span class="f">pg/query</span> db kept given
+  after r said
 
 kept <span class="o">=</span> <span class="s">""</span>"
   update senro_jobs set failure <span class="o">=</span> $2, run_at <span class="o">=</span> $3::bigint
@@ -232,12 +238,14 @@ apart <span class="o">=</span> [<span class="n">1000000</span> <span class="n">1
 <span class="c"># Works the default queue once at each time in `times`, printing what each</span>
 <span class="c"># step did.</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">stepped</span> db moments
-  <span class="f">list/fold</span> moments (effect db) (acc at <span class="o">-&gt;</span> acc <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> step db <span class="s">"default"</span> at))
+  <span class="f">list/each</span> moments (at <span class="o">-&gt;</span> step db <span class="s">"default"</span> at)
+  db
 
 <span class="c"># Works the default queue once at each time in `times`, printing what each</span>
 <span class="c"># step did.</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">stepped</span> db moments
-  <span class="f">list/fold</span> moments (effect db) (acc at <span class="o">-&gt;</span> acc <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> step db <span class="s">"default"</span> at))
+  <span class="f">list/each</span> moments (at <span class="o">-&gt;</span> step db <span class="s">"default"</span> at)
+  db
 
 <span class="k">fn</span> <span class="f">told</span> none
   <span class="s">"nothing due"</span>
@@ -281,21 +289,24 @@ at 0: failed crash on attempt 1: shl shifts by 0 to 63 places, got 200
   <pre><code><span class="c"># Works `queue` for as long as the process runs: a job when one is due, and</span>
 <span class="c"># a second's sleep when none is. Each job's outcome goes to standard error.</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">worker</span> connect db queue table
-  turned connect db queue table <span class="o">.&gt;</span> (d <span class="o">-&gt;</span> worker connect d queue table)
+  d <span class="o">=</span> turned connect db queue table
+  worker connect d queue table
 
 <span class="c"># One turn of a worker: a job when one is due, and a second's sleep when</span>
 <span class="c"># none is. It answers the session the next turn works with, which is a new</span>
 <span class="c"># one when this turn lost its connection.</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">turned</span> connect db queue table
-  <span class="f">time/now</span>
-    <span class="o">.&gt;</span> (t <span class="o">-&gt;</span> worked db queue table t)
-    <span class="o">.&gt;</span> (said <span class="o">-&gt;</span> carried_on connect db said)
+  t <span class="o">=</span> <span class="f">time/now</span> ()
+  said <span class="o">=</span> worked db queue table t
+  carried_on connect db said
 
 <span class="k">fn</span> <span class="f">carried_on</span> connect db f:<span class="f">pg/failure</span>
-  told <span class="s">"the queue could not be read: {f}"</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> renewed connect db)
+  told <span class="s">"the queue could not be read: {f}"</span>
+  renewed connect db
 
 <span class="k">fn</span> <span class="f">carried_on</span> _ db said
-  told said <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> db)
+  told said
+  db
 
 <span class="c"># A claim that fails has usually lost its connection, because Postgres</span>
 <span class="c"># restarted or ended it. The worker closes the session and opens another,</span>
@@ -303,14 +314,18 @@ at 0: failed crash on attempt 1: shl shifts by 0 to 63 places, got 200
 <span class="c"># whose database restarted carries on with the jobs and the mail rather than</span>
 <span class="c"># stopping for as long as the server runs (`spec/db/rejoined`).</span>
 <span class="k">fn</span> <span class="f">renewed</span> connect db
-  <span class="f">pg/close</span> db <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">time/sleep</span> <span class="n">1000</span>) <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> opened connect)
+  <span class="f">pg/close</span> db
+  <span class="f">time/sleep</span> <span class="n">1000</span>
+  opened connect
 
 <span class="c"># A session, however long it takes to get one.</span>
 <span class="k">fn</span> <span class="f">opened</span> connect
-  connect <span class="o">.&gt;</span> (db <span class="o">-&gt;</span> open_or_again connect db)
+  db <span class="o">=</span> connect ()
+  open_or_again connect db
 
 <span class="k">fn</span> <span class="f">open_or_again</span> connect _:<span class="f">pg/failure</span>
-  <span class="f">time/sleep</span> <span class="n">1000</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> opened connect)
+  <span class="f">time/sleep</span> <span class="n">1000</span>
+  opened connect
 
 <span class="k">fn</span> <span class="f">open_or_again</span> _ db
   db
@@ -319,8 +334,8 @@ at 0: failed crash on attempt 1: shl shifts by 0 to 63 places, got 200
 <span class="c"># fiber of its own, on a session `connect` opens. The worker makes the jobs</span>
 <span class="c"># table when it is missing before it starts.</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">beside</span> connect queue table served
-  <span class="f">os/env</span> <span class="s">"SENRO_ONLY"</span>
-    <span class="o">.&gt;</span> (only <span class="o">-&gt;</span> started (text_of only) connect queue table served)
+  only <span class="o">=</span> <span class="f">os/env</span> <span class="s">"SENRO_ONLY"</span>
+  started (text_of only) connect queue table served
 
 <span class="c"># Under `senro migrate` there is nothing to work beside (web/serve).</span>
 <span class="k">fn</span> <span class="f">started</span> <span class="s">"migrate"</span> _ _ _ served
@@ -328,9 +343,8 @@ at 0: failed crash on attempt 1: shl shifts by 0 to 63 places, got 200
 
 <span class="c"># A table with no performers has nothing to work, so no worker starts.</span>
 <span class="k">fn</span> <span class="f">started</span> _ connect queue table served
-  <span class="k">return</span> served <span class="k">if</span> length (keys table) <span class="o">==</span> <span class="n">0</span>
-  working connect queue table
-  served
+  <span class="k">return</span> served () <span class="k">if</span> length (keys table) <span class="o">==</span> <span class="n">0</span>
+  <span class="f">fiber/beside</span> (() <span class="o">-&gt;</span> working connect queue table) served
 
 <span class="k">fn</span> <span class="f">told</span> none
   <span class="f">time/sleep</span> <span class="n">1000</span>
@@ -377,17 +391,14 @@ fresh <span class="o">=</span> <span class="s">""</span>"
   set search_path to senro_performed_spec
 <span class="s">""</span>"
 
-<span class="f">pg/connect</span> <span class="s">"127.0.0.1"</span> <span class="n">54329</span> <span class="s">"postgres"</span> <span class="s">"postgres"</span> <span class="s">""</span>
-  <span class="o">.&gt;</span> (db <span class="o">-&gt;</span> <span class="f">step/ran</span> db [fresh])
-  <span class="o">.&gt;</span> (db <span class="o">-&gt;</span> <span class="f">jobs/prepared</span> db)
-  <span class="o">.&gt;</span> <span class="f">step/sure</span>
-  <span class="o">.&gt;</span> (db <span class="o">-&gt;</span> <span class="f">jobs/perform_at</span> db <span class="s">"greet"</span> { <span class="s">"name"</span>:<span class="s">"Ada"</span> } <span class="f">steps/t</span>)
-  <span class="o">.&gt;</span> <span class="f">step/sure</span>
-  <span class="o">.&gt;</span> (db <span class="o">-&gt;</span> <span class="f">jobs/perform_later</span> db <span class="s">"tidy"</span> { <span class="s">"older_than"</span>:<span class="s">"30"</span> })
-  <span class="o">.&gt;</span> <span class="f">step/sure</span>
-  <span class="o">.&gt;</span> (db <span class="o">-&gt;</span> <span class="f">steps/worked</span> db performers)
-  <span class="o">.&gt;</span> (db <span class="o">-&gt;</span> <span class="f">pg/close</span> db)
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">jobs/beside</span> <span class="f">steps/unreachable</span> <span class="f">jobs/default_queue</span> {} <span class="f">steps/served</span>)</code></pre>
+db <span class="o">=</span> <span class="f">pg/connect</span> <span class="s">"127.0.0.1"</span> <span class="n">54329</span> <span class="s">"postgres"</span> <span class="s">"postgres"</span> <span class="s">""</span>
+db2 <span class="o">=</span> <span class="f">step/ran</span> db [fresh]
+db3 <span class="o">=</span> <span class="f">step/sure</span> (<span class="f">jobs/prepared</span> db2)
+db4 <span class="o">=</span> <span class="f">step/sure</span> (<span class="f">jobs/perform_at</span> db3 <span class="s">"greet"</span> { <span class="s">"name"</span>:<span class="s">"Ada"</span> } <span class="f">steps/t</span>)
+db5 <span class="o">=</span> <span class="f">step/sure</span> (<span class="f">jobs/perform_later</span> db4 <span class="s">"tidy"</span> { <span class="s">"older_than"</span>:<span class="s">"30"</span> })
+db6 <span class="o">=</span> <span class="f">steps/worked</span> db5 performers
+<span class="f">pg/close</span> db6
+<span class="f">jobs/beside</span> <span class="f">steps/unreachable</span> <span class="f">jobs/default_queue</span> {} <span class="f">steps/served</span></code></pre>
 </div>
 
 <div class="code-output">
@@ -460,15 +471,16 @@ served, with no worker beside it</code></pre>
 <span class="c"># it is queued.</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">delivered_later</span> db m
   why <span class="o">=</span> refusal m
-  <span class="k">return</span> effect (unsent why) <span class="k">if</span> why <span class="o">!=</span> <span class="s">""</span>
+  <span class="k">return</span> unsent why <span class="k">if</span> why <span class="o">!=</span> <span class="s">""</span>
   fields <span class="o">=</span> { <span class="s">"body"</span>:m.body <span class="s">"from"</span>:m.from <span class="s">"subject"</span>:m.subject <span class="s">"to"</span>:m.to }
-  <span class="f">time/now</span> <span class="o">.&gt;</span> (t <span class="o">-&gt;</span> <span class="f">jobs/later</span> db <span class="s">"mail"</span> <span class="s">"deliver"</span> fields t)
+  t <span class="o">=</span> <span class="f">time/now</span> ()
+  <span class="f">jobs/later</span> db <span class="s">"mail"</span> <span class="s">"deliver"</span> fields t
 
 <span class="c"># The performers a worker on the `mail` queue runs.</span>
 <span class="k">pub</span> <span class="f">performers</span> <span class="o">=</span> { <span class="s">"deliver"</span>:deliver }
 
 <span class="k">fn</span> <span class="f">deliver</span> _ f
-  <span class="f">delivered</span> (<span class="f">message_in</span> f)
+  sent_or_again (delivered (message_in f))
 
 <span class="c"># The message a job's stored fields hold.</span>
 <span class="k">fn</span> <span class="f">message_in</span> f
@@ -484,10 +496,10 @@ served, with no worker beside it</code></pre>
 <span class="c"># letter is queued on `db` and sent by the worker beside the server. First, a</span>
 <span class="c"># link to a new password, bound to the digest the account keeps, so it works</span>
 <span class="c"># once.</span>
-<span class="k">pub</span> <span class="k">fn</span> reset req db id email kept
-  time<span class="o">/</span>now
-    <span class="o">.&gt;</span> (t <span class="o">-&gt;</span> mail<span class="o">/</span>url_for (reset_path req id kept t))
-    <span class="o">.&gt;</span> (link <span class="o">-&gt;</span> mail<span class="o">/</span>delivered_later db (reset_letter email link))</code></pre>
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">reset</span> req db id email kept
+  t <span class="o">=</span> <span class="f">time/now</span> ()
+  link <span class="o">=</span> <span class="f">mail/url_for</span> (reset_path req id kept t)
+  <span class="f">mail/delivered_later</span> db (reset_letter email link)</code></pre>
 </div>
 
 <p>and since the app has a mailer, <code>app/run</code> starts a worker on the <code>mail</code> queue beside the server, which runs as long as the server does:</p>

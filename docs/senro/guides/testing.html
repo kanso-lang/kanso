@@ -44,33 +44,36 @@ test_notes <span class="o">=</span> <span class="f">describe</span> <span class=
 ]
 
 <span class="k">fn</span> <span class="f">listed</span> v
-  <span class="f">visit/get</span> v <span class="s">"/notes"</span> <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> <span class="f">effect</span> (<span class="f">expect</span> v<span class="o">.</span><span class="f">status</span> <span class="o">.</span> <span class="f">to</span> (<span class="f">equal</span> <span class="n">200</span>)))
+  page <span class="o">=</span> <span class="f">visit/get</span> v <span class="s">"/notes"</span>
+  expect page.status . to (equal <span class="n">200</span>)
 
 <span class="k">fn</span> <span class="f">offered</span> v
-  <span class="f">visit/get</span> v <span class="s">"/notes/new"</span> <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> <span class="f">effect</span> (<span class="f">expect</span> v<span class="o">.</span><span class="f">status</span> <span class="o">.</span> <span class="f">to</span> (<span class="f">equal</span> <span class="n">200</span>)))
+  page <span class="o">=</span> <span class="f">visit/get</span> v <span class="s">"/notes/new"</span>
+  expect page.status . to (equal <span class="n">200</span>)
 
 <span class="k">fn</span> <span class="f">made</span> v
-  <span class="f">visit/post</span> v <span class="s">"/notes"</span> given/note
-    <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> <span class="f">visit/followed</span> v)
-    <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> <span class="f">effect</span> (<span class="f">expect</span> v<span class="o">.</span><span class="f">body</span> <span class="o">.</span> <span class="f">to</span> (<span class="f">contain</span> <span class="s">"milk"</span>)))
+  sent <span class="o">=</span> <span class="f">visit/post</span> v <span class="s">"/notes"</span> <span class="f">given/note</span>
+  page <span class="o">=</span> <span class="f">visit/followed</span> sent
+  expect page.body . to (contain <span class="s">"milk"</span>)
 
 <span class="k">fn</span> <span class="f">changed</span> v
-  <span class="f">visit/post</span> v <span class="s">"/notes"</span> given/note
-    <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> <span class="f">visit/patch</span> v (<span class="f">visit/location</span> v) edited)
-    <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> <span class="f">visit/followed</span> v)
-    <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> <span class="f">effect</span> (<span class="f">expect</span> v<span class="o">.</span><span class="f">body</span> <span class="o">.</span> <span class="f">to</span> (<span class="f">contain</span> <span class="s">"bread"</span>)))
+  sent <span class="o">=</span> <span class="f">visit/post</span> v <span class="s">"/notes"</span> <span class="f">given/note</span>
+  patched <span class="o">=</span> <span class="f">visit/patch</span> sent (<span class="f">visit/location</span> sent) edited
+  page <span class="o">=</span> <span class="f">visit/followed</span> patched
+  expect page.body . to (contain <span class="s">"bread"</span>)
 
 <span class="k">fn</span> <span class="f">refused</span> v
-  <span class="f">visit/post</span> v <span class="s">"/notes"</span> broken
-    <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> <span class="f">effect</span> (<span class="f">expect</span> v<span class="o">.</span><span class="f">status</span> <span class="o">.</span> <span class="f">to</span> (<span class="f">equal</span> <span class="n">422</span>)))
+  sent <span class="o">=</span> <span class="f">visit/post</span> v <span class="s">"/notes"</span> broken
+  expect sent.status . to (equal <span class="n">422</span>)
 
 <span class="k">fn</span> <span class="f">removed</span> v
-  <span class="f">visit/post</span> v <span class="s">"/notes"</span> given/note <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> <span class="f">gone</span> v (<span class="f">visit/location</span> v))
+  sent <span class="o">=</span> <span class="f">visit/post</span> v <span class="s">"/notes"</span> <span class="f">given/note</span>
+  gone sent (<span class="f">visit/location</span> sent)
 
 <span class="k">fn</span> <span class="f">gone</span> v at
-  <span class="f">visit/remove</span> v at
-    <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> <span class="f">visit/get</span> v at)
-    <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> <span class="f">effect</span> (<span class="f">expect</span> v<span class="o">.</span><span class="f">status</span> <span class="o">.</span> <span class="f">to</span> (<span class="f">equal</span> <span class="n">404</span>)))
+  left <span class="o">=</span> <span class="f">visit/remove</span> v at
+  page <span class="o">=</span> <span class="f">visit/get</span> left at
+  expect page.status . to (equal <span class="n">404</span>)
 
 edited <span class="o">=</span> <span class="f">put</span> given/note <span class="s">"title"</span> <span class="s">"bread"</span>
 
@@ -204,7 +207,7 @@ test_signing_in <span class="o">=</span> <span class="f">describe</span> <span c
 
 <p>three hooks set an example up. <code>before</code> takes a function that is handed what the hooks so far built and answers what the example gets. <code>after</code> runs once the example has answered. <code>around</code> is handed the value so far and the rest of the example, and decides what happens on each side of it. a group's hooks wrap those of the groups inside it, and they run afresh for every example, so no example sees what another left. the book's chapter on modules has <a href="/book/modules.html">the whole of it</a>.</p>
 
-<p>a given names a value the examples read, as RSpec's <code>let</code> does. <code>given "title" f</code> hands <code>f</code> a function that reads the givens declared above it, and the example is handed the same function, so it reads <code>g "title"</code>. a context can restate a given, and the restated one takes its parent's place in the order, so a given declared below it reads the context's value. a given that answers an effect, such as a request a visit sends, is opened before the next given reads it. <code>around "visit" (visit/within routes connected)</code> puts the visit among the givens the same way. run in the notebook the generators write, this passes both examples:</p>
+<p>a given names a value the examples read, as RSpec's <code>let</code> does. <code>given "title" f</code> hands <code>f</code> a function that reads the givens declared above it, and the example is handed the same function, so it reads <code>g "title"</code>. a context can restate a given, and the restated one takes its parent's place in the order, so a given declared below it reads the context's value. a given that does i/o, such as a request a visit sends, runs once, in its place in the order. <code>around "visit" (visit/within routes connected)</code> puts the visit among the givens the same way. run in the notebook the generators write, this passes both examples:</p>
 
 <pre><code>test_notes_made = describe "a note made from the form" [
   around "visit" (visit/within routes connected)
@@ -221,7 +224,8 @@ fn form title
   { "pages":"3" "title":title }
 
 fn shown made title
-  visit/followed made .> (v -> effect (expect v.body . to (contain title)))</code></pre>
+  v = visit/followed made
+  expect v.body . to (contain title)</code></pre>
 
 <p>in the second context, <code>made</code> posts the form with "bread", because the restated <code>title</code> took the first one's place. every given in scope runs once for each example. the specs the generators write pass one visit along instead, since each example's steps follow from the one before.</p>
 
@@ -234,17 +238,17 @@ fn shown made title
 <div class="code-panel">
   <div class="code-panel-title">examples/notebook/notes_test.kso</div>
   <pre><code><span class="k">fn</span> <span class="f">changed</span> v
-  <span class="f">visit/post</span> v <span class="s">"/notes"</span> <span class="f">given/note</span>
-    <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> <span class="f">visit/patch</span> v (<span class="f">visit/location</span> v) edited)
-    <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> <span class="f">visit/followed</span> v)
-    <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> effect (expect v.body . to (contain <span class="s">"bread"</span>)))
+  sent <span class="o">=</span> <span class="f">visit/post</span> v <span class="s">"/notes"</span> <span class="f">given/note</span>
+  patched <span class="o">=</span> <span class="f">visit/patch</span> sent (<span class="f">visit/location</span> sent) edited
+  page <span class="o">=</span> <span class="f">visit/followed</span> patched
+  expect page.body . to (contain <span class="s">"bread"</span>)
 
 edited <span class="o">=</span> put <span class="f">given/note</span> <span class="s">"title"</span> <span class="s">"bread"</span></code></pre>
 </div>
 
 <p>each step answers a new visit, and the next step is handed it. <code>visit/location v</code> after the post is the new note's path, <code>/notes/1</code> or whatever id the row got, so the example never has to know the id. <code>edited</code> is the note's form with the title changed.</p>
 
-<p>a visit keeps the cookies the app sets and sends them with the next request. an example that signs in is signed in for what it asks next, and a notice set by one answer shows on the page after it. a request goes through everything a served one does: the route table, the check for a form posted from another site, sessions, the sign-in requirement and the page's <code>admits</code>.</p>
+<p>a visit keeps the cookies the app sets and sends them with the next request. an example that signs in is signed in for what it asks next, and a notice set by one answer shows on the page after it. a request goes through everything a served one does: the route table, the check for a form posted from another site, sessions, the sign-in requirement and the page's <code>admits?</code>.</p>
 
 <h2>the transaction around an example</h2>
 
@@ -254,7 +258,7 @@ edited <span class="o">=</span> put <span class="f">given/note</span> <span clas
 
 <p><code>visit/within</code> opens a database session, begins a transaction, hands the example a visit that has asked for nothing yet, and rolls the transaction back when the example has answered. it rolls back when the example fails too. every example therefore starts from the same database, and they can run in any order. a Rails test is wrapped in a transaction the same way.</p>
 
-<p><code>routes</code> and <code>connected</code> come from the app's entry: the route table it derives and the effect that opens its database. a test file beside a <code>main.kso</code> reads the names the entry binds, so a spec tests the app as the entry wires it. an entry made with authentication also binds <code>signed</code>, the same routes with the sign-in requirement around them. a spec that passes <code>routes</code> is testing its resource alone, and one that passes <code>signed</code> meets the sign-in page first.</p>
+<p><code>routes</code> and <code>connected</code> come from the app's entry: the route table it derives and the function that opens its database. a test file beside a <code>main.kso</code> reads the names the entry binds, so a spec tests the app as the entry wires it. an entry made with authentication also binds <code>signed</code>, the same routes with the sign-in requirement around them. a spec that passes <code>routes</code> is testing its resource alone, and one that passes <code>signed</code> meets the sign-in page first.</p>
 
 <h2>signing in</h2>
 
@@ -282,33 +286,35 @@ edited <span class="o">=</span> put <span class="f">given/note</span> <span clas
   <span class="f">password</span>
 
 <span class="k">fn</span> <span class="f">turned_back</span> v
-  <span class="f">visit/get</span> v <span class="s">"/"</span> <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> <span class="f">effect</span> (<span class="f">expect</span> (<span class="f">visit/location</span> v) <span class="o">.</span> <span class="f">to</span> (<span class="f">equal</span> door)))
+  v2 <span class="o">=</span> <span class="f">visit/get</span> v <span class="s">"/"</span>
+  expect (<span class="f">visit/location</span> v2) . to (equal door)
 
 <span class="k">fn</span> <span class="f">held_back</span> v
-  <span class="f">signed_up</span> v address
-    <span class="o">.&gt;</span> (m <span class="o">-&gt;</span> <span class="f">visit/post</span> m<span class="o">.</span><span class="f">visit</span> <span class="s">"/session"</span> (<span class="f">account_of</span> m))
-    <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> <span class="f">effect</span> (<span class="f">expect</span> v<span class="o">.</span><span class="f">status</span> <span class="o">.</span> <span class="f">to</span> (<span class="f">equal</span> <span class="n">403</span>)))
+  m <span class="o">=</span> signed_up v address
+  v2 <span class="o">=</span> <span class="f">visit/post</span> m.visit <span class="s">"/session"</span> (account_of m)
+  expect v2.status . to (equal <span class="n">403</span>)
 
 <span class="k">fn</span> <span class="f">joined</span> v
-  <span class="f">signed_up</span> v address <span class="o">.&gt;</span> <span class="f">signed_in</span>
+  signed_in (signed_up v address)
 
 <span class="c"># The page that makes the account shows its password in a form, and the</span>
 <span class="c"># password is the account's once the form is sent (senro#180).</span>
 <span class="k">fn</span> <span class="f">signed_up</span> v email
-  <span class="f">unsaved</span> v email <span class="o">.&gt;</span> (m <span class="o">-&gt;</span> <span class="f">saved</span> m)
+  m <span class="o">=</span> unsaved v email
+  saved m
 
 <span class="k">fn</span> <span class="f">unsaved</span> v email
-  <span class="f">visit/post</span> v <span class="s">"/registration"</span> { <span class="s">"email"</span>:email }
-    <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> <span class="f">effect</span> (<span class="f">newcomer</span> v email (<span class="f">shown_password</span> v<span class="o">.</span>body)))
+  v2 <span class="o">=</span> <span class="f">visit/post</span> v <span class="s">"/registration"</span> { <span class="s">"email"</span>:email }
+  newcomer v2 email (shown_password v2.body)
 
 <span class="k">fn</span> <span class="f">saved</span> m
-  <span class="f">visit/patch</span> m<span class="o">.</span><span class="f">visit</span> <span class="s">"/registration"</span> (<span class="f">account_of</span> m)
-    <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> <span class="f">effect</span> (<span class="f">newcomer</span> v m<span class="o">.</span><span class="f">email</span> m<span class="o">.</span>password))
+  v <span class="o">=</span> <span class="f">visit/patch</span> m.visit <span class="s">"/registration"</span> (account_of m)
+  newcomer v m.email m.password
 
 <span class="k">fn</span> <span class="f">signed_in</span> m
-  <span class="f">visit/mailed</span> m<span class="o">.</span><span class="f">visit</span>
-    <span class="o">.&gt;</span> (letters <span class="o">-&gt;</span> <span class="f">confirmed</span> m<span class="o">.</span><span class="f">visit</span> (<span class="f">list/find</span> letters (l <span class="o">-&gt;</span> <span class="f">l</span><span class="o">.</span>to <span class="o">==</span> m<span class="o">.</span>email)))
-    <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> <span class="f">visit/post</span> v <span class="s">"/session"</span> (<span class="f">account_of</span> m))
+  letters <span class="o">=</span> <span class="f">visit/mailed</span> m.visit
+  v <span class="o">=</span> confirmed m.visit (<span class="f">list/find</span> letters (l <span class="o">-&gt;</span> l.to <span class="o">==</span> m.email))
+  <span class="f">visit/post</span> v <span class="s">"/session"</span> (account_of m)
 
 <span class="k">fn</span> <span class="f">account_of</span> m
   { <span class="s">"email"</span>:m<span class="o">.</span><span class="f">email</span> <span class="s">"password"</span>:m<span class="o">.</span>password }
@@ -328,31 +334,34 @@ edited <span class="o">=</span> put <span class="f">given/note</span> <span clas
 <span class="c"># to the same path without `/edit`. An account that was mailed no link stays</span>
 <span class="c"># unconfirmed, and the sign-in after this is refused.</span>
 <span class="k">fn</span> <span class="f">confirmed</span> v none
-  effect v
+  v
 
 <span class="k">fn</span> <span class="f">confirmed</span> v letter
   <span class="f">visit/patch</span> v (<span class="f">text/replace</span> (<span class="f">visit/link_in</span> letter) <span class="s">"/edit"</span> <span class="s">""</span>) {}
 
 <span class="k">fn</span> <span class="f">opened</span> v
-  <span class="f">visit/get</span> v <span class="s">"/"</span> <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> <span class="f">effect</span> (<span class="f">expect</span> v<span class="o">.</span><span class="f">status</span> <span class="o">.</span> <span class="f">to</span> (<span class="f">equal</span> <span class="n">200</span>)))
+  v2 <span class="o">=</span> <span class="f">visit/get</span> v <span class="s">"/"</span>
+  expect v2.status . to (equal <span class="n">200</span>)
 
 <span class="k">fn</span> <span class="f">over</span> v
-  <span class="f">visit/remove</span> v <span class="s">"/session"</span>
-    <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> <span class="f">visit/get</span> v <span class="s">"/"</span>)
-    <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> <span class="f">effect</span> (<span class="f">expect</span> (<span class="f">visit/location</span> v) <span class="o">.</span> <span class="f">to</span> (<span class="f">equal</span> door)))
+  v2 <span class="o">=</span> <span class="f">visit/remove</span> v <span class="s">"/session"</span>
+  v3 <span class="o">=</span> <span class="f">visit/get</span> v2 <span class="s">"/"</span>
+  expect (<span class="f">visit/location</span> v3) . to (equal door)
 
 <span class="c"># A second account, made, confirmed and signed in, then signed out and in</span>
 <span class="c"># again with the password its page showed.</span>
 <span class="k">fn</span> <span class="f">returned</span> v
-  <span class="f">visit/remove</span> v <span class="s">"/session"</span>
-    <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> <span class="f">signed_up</span> v other)
-    <span class="o">.&gt;</span> (m <span class="o">-&gt;</span> <span class="f">signed_in</span> m <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> <span class="f">out_and_in</span> v m))
-    <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> <span class="f">visit/get</span> v <span class="s">"/"</span>)
-    <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> <span class="f">effect</span> (<span class="f">expect</span> v<span class="o">.</span><span class="f">status</span> <span class="o">.</span> <span class="f">to</span> (<span class="f">equal</span> <span class="n">200</span>)))
+  v2 <span class="o">=</span> <span class="f">visit/remove</span> v <span class="s">"/session"</span>
+  m <span class="o">=</span> signed_up v2 other
+  v3 <span class="o">=</span> signed_in m
+  v4 <span class="o">=</span> out_and_in v3 m
+  v5 <span class="o">=</span> <span class="f">visit/get</span> v4 <span class="s">"/"</span>
+  expect v5.status . to (equal <span class="n">200</span>)
 
 <span class="k">fn</span> <span class="f">out_and_in</span> v m
-  again <span class="o">=</span> { <span class="s">"email"</span>:m<span class="o">.</span><span class="f">email</span> <span class="s">"password"</span>:m<span class="o">.</span>password }
-  <span class="f">visit/remove</span> v <span class="s">"/session"</span> <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> <span class="f">visit/post</span> v <span class="s">"/session"</span> again)</code></pre>
+  again <span class="o">=</span> { <span class="s">"email"</span>:m.email <span class="s">"password"</span>:m.password }
+  v2 <span class="o">=</span> <span class="f">visit/remove</span> v <span class="s">"/session"</span>
+  <span class="f">visit/post</span> v2 <span class="s">"/session"</span> again</code></pre>
 </div>
 
 <p>to test a page of your own as a signed-in visitor, put its examples in a group with the same <code>before</code>.</p>
@@ -364,14 +373,15 @@ edited <span class="o">=</span> put <span class="f">given/note</span> <span clas
 <div class="code-panel">
   <div class="code-panel-title">examples/notebook/pages_test.kso</div>
   <pre><code><span class="k">fn</span> <span class="f">listed</span> v
-  pages_path v
-    <span class="o">.&gt;</span> (at <span class="o">-&gt;</span> <span class="f">visit/get</span> v at)
-    <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> effect (expect v.status . to (equal 200)))
+  at <span class="o">=</span> pages_path v
+  page <span class="o">=</span> <span class="f">visit/get</span> v at
+  expect page.status . to (equal 200)
 
 <span class="c"># A note for an example's pages to sit under, and the path to them. One that</span>
 <span class="c"># could not be made leaves no path to them.</span>
 <span class="k">fn</span> <span class="f">pages_path</span> v
-  <span class="f">note/create</span> v.db <span class="f">given/note</span> <span class="o">.&gt;</span> (n <span class="o">-&gt;</span> effect (pages_of n))</code></pre>
+  made_note <span class="o">=</span> <span class="f">note/create</span> v.db <span class="f">given/note</span>
+  pages_of made_note</code></pre>
 </div>
 
 <p>the same works for anything an example needs in the database first: call the model with <code>v.db</code>, as an action would.</p>
@@ -383,10 +393,10 @@ edited <span class="o">=</span> put <span class="f">given/note</span> <span clas
 <div class="code-panel">
   <div class="code-panel-title">spec/db/performed/steps.kso</div>
   <pre><code><span class="k">fn</span> <span class="f">step</span> db table
-  <span class="f">time/now</span>
-    <span class="o">.&gt;</span> (now <span class="o">-&gt;</span> <span class="f">jobs/worked</span> db jobs/default_queue table (now <span class="o">+</span> 1000))
-    <span class="o">.&gt;</span> (said <span class="o">-&gt;</span> print (told said))
-    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> db)</code></pre>
+  now <span class="o">=</span> <span class="f">time/now</span> ()
+  said <span class="o">=</span> <span class="f">jobs/worked</span> db <span class="f">jobs/default_queue</span> table (now <span class="o">+</span> 1000)
+  print (told said)
+  db</code></pre>
 </div>
 
 <p>this is from senro's own suite, which works a queue three times and prints what each step did. it passes a time a second past now, so a job queued for now is due. in an app's spec the database is <code>v.db</code> and the table is <code>performers</code>.</p>

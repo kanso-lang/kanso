@@ -150,16 +150,16 @@ pub type signature
   <div class="code-panel-title">spec/errors/order_not_a_column/main.kso</div>
   <pre><code><span class="c"># An order written out that the comments table does not have, asked of the</span>
 <span class="c"># model by its module's name.</span>
-<span class="f">pg/connect</span> <span class="s">"127.0.0.1"</span> 54329 <span class="s">"postgres"</span> <span class="s">"postgres"</span> <span class="s">""</span>
-  <span class="o">.&gt;</span> (db <span class="o">-&gt;</span> <span class="f">comment/ordered</span> db <span class="s">"written_at"</span>)
-  <span class="o">.&gt;</span> (cs <span class="o">-&gt;</span> print cs)</code></pre>
+db <span class="o">=</span> <span class="f">pg/connect</span> <span class="s">"127.0.0.1"</span> 54329 <span class="s">"postgres"</span> <span class="s">"postgres"</span> <span class="s">""</span>
+cs <span class="o">=</span> <span class="f">comment/ordered</span> db <span class="s">"written_at"</span>
+print cs</code></pre>
 </div>
 <div class="code-output">
   <div class="code-panel-title">kanso check</div>
-  <pre><code>error[derive]: `written_at` is not a column of `comments`: it has id, post_id, body, author
-  --&gt; ./main.kso:11:13
-  11 |   .&gt; (db -&gt; comment/ordered db "written_at")
-                   ^</code></pre>
+  <pre><code>error[derive]: `written_at` is not a column of `comments`: it has id, post_id, body, author, created_at, updated_at
+  --&gt; ./main.kso:11:6
+  11 | cs = comment/ordered db "written_at"
+            ^</code></pre>
 </div>
 
 <p>a field or an order that arrives in a variable is checked when the call runs, before any SQL is sent, and one that names no column is an error there.</p>
@@ -233,14 +233,16 @@ hail's likes: 0
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">create</span> req db
   viewer <span class="o">=</span> <span class="f">web/viewer</span> req
   f <span class="o">=</span> put (<span class="f">web/input</span> req) <span class="s">"name"</span> viewer
-  <span class="f">signature/create</span> db f <span class="o">.&gt;</span> (w <span class="o">-&gt;</span> signed req db w)
+  w <span class="o">=</span> <span class="f">signature/create</span> db f
+  signed req db w
 
 <span class="c"># A signature the rules turned back: the page again, answered 422, with the</span>
 <span class="c"># form as the visitor filled it in and what to fix.</span>
 <span class="k">fn</span> <span class="f">signed</span> req db w:<span class="f">web/invalid</span>
   s <span class="o">=</span> <span class="f">web/session</span> req
   form <span class="o">=</span> filled w.record.message w.problems
-  <span class="f">signature/newest</span> db <span class="o">.&gt;</span> (book <span class="o">-&gt;</span> shown req book s form <span class="n">422</span>)
+  book <span class="o">=</span> <span class="f">signature/newest</span> db
+  shown req book s form <span class="n">422</span>
 
 <span class="c"># A signature kept. The answer sends the browser back to the list, so</span>
 <span class="c"># reloading it does not sign the book again.</span>
@@ -262,9 +264,8 @@ hail's likes: 0
 <span class="k">import</span> <span class="s">"std/list"</span>
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">post</span> db id
-  <span class="f">models/found</span> <span class="s">""</span> db <span class="f">post/post_model</span> id
-    <span class="o">.&gt;</span> <span class="f">step/asked</span>
-    <span class="o">.&gt;</span> (p <span class="o">-&gt;</span> said db (titled p))
+  p <span class="o">=</span> <span class="f">step/asked</span> (<span class="f">models/found</span> <span class="s">""</span> db <span class="f">post/post_model</span> id)
+  said db (titled p)
 
 <span class="k">fn</span> <span class="f">titled</span> _:<span class="f">web/absent</span>
   <span class="s">"no post"</span>
@@ -273,19 +274,20 @@ hail's likes: 0
   <span class="s">"post: {p.title}"</span>
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">comments</span> viewer db id
-  <span class="f">models/where</span> viewer db <span class="f">comment/comment_model</span> <span class="s">"post_id"</span> id
-    <span class="o">.&gt;</span> <span class="f">step/asked</span>
-    <span class="o">.&gt;</span> (cs <span class="o">-&gt;</span> said db <span class="s">"as [{viewer}]: {bodies cs}"</span>)
+  cs <span class="o">=</span> <span class="f">step/asked</span> (<span class="f">models/where</span> viewer db <span class="f">comment/comment_model</span> <span class="s">"post_id"</span> id)
+  said db <span class="s">"as [{viewer}]: {bodies cs}"</span>
 
 <span class="k">fn</span> <span class="f">bodies</span> cs
   <span class="f">list/to_list</span> (<span class="f">list/map</span> cs (c <span class="o">-&gt;</span> c.body))
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">unread</span> db
   field <span class="o">=</span> <span class="s">"author_id"</span>
-  <span class="f">models/where</span> <span class="s">""</span> db <span class="f">comment/comment_model</span> field <span class="n">1</span> <span class="o">.&gt;</span> <span class="f">step/told</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> db)
+  <span class="f">step/told</span> (<span class="f">models/where</span> <span class="s">""</span> db <span class="f">comment/comment_model</span> field <span class="n">1</span>)
+  db
 
 <span class="k">fn</span> <span class="f">said</span> db line
-  print line <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> effect db)</code></pre>
+  print line
+  db</code></pre>
 </div>
 
 <p>the SQL these functions write goes to Postgres through <code>pg</code>, a client written in kanso. it speaks Postgres's wire protocol, logs in with SCRAM-SHA-256, and secures the connection with TLS when <code>pg/connect_tls</code> asks for it. what a visitor types goes to Postgres as a parameter and is never read as SQL.</p>
@@ -311,39 +313,29 @@ hail's likes: 0
 <span class="k">import</span> <span class="s">"std/list"</span>
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">pages_of</span> db id
-  <span class="f">models/find</span> db <span class="f">note/note_model</span> id
-    <span class="o">.&gt;</span> <span class="f">step/sure</span>
-    <span class="o">.&gt;</span> (n <span class="o">-&gt;</span> <span class="f">page/of_note</span> db n)
-    <span class="o">.&gt;</span> <span class="f">step/sure</span>
-    <span class="o">.&gt;</span> (ps <span class="o">-&gt;</span> said db <span class="s">"note {id}: {list/to_list (list/map ps page/bodied)}"</span>)
+  n <span class="o">=</span> <span class="f">step/sure</span> (<span class="f">models/find</span> db <span class="f">note/note_model</span> id)
+  ps <span class="o">=</span> <span class="f">step/sure</span> (<span class="f">page/of_note</span> db n)
+  said db <span class="s">"note {id}: {list/to_list (list/map ps page/bodied)}"</span>
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">note_of</span> db id
-  <span class="f">models/find</span> db <span class="f">page/page_model</span> id
-    <span class="o">.&gt;</span> <span class="f">step/sure</span>
-    <span class="o">.&gt;</span> (p <span class="o">-&gt;</span> <span class="f">note/of_page</span> db p)
-    <span class="o">.&gt;</span> <span class="f">step/sure</span>
-    <span class="o">.&gt;</span> (n <span class="o">-&gt;</span> said db <span class="s">"page {id}: {note/titled n}"</span>)
+  p <span class="o">=</span> <span class="f">step/sure</span> (<span class="f">models/find</span> db <span class="f">page/page_model</span> id)
+  n <span class="o">=</span> <span class="f">step/sure</span> (<span class="f">note/of_page</span> db p)
+  said db <span class="s">"page {id}: {note/titled n}"</span>
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">notes_by</span> db id
-  <span class="f">models/find</span> db <span class="f">writer/writer_model</span> id
-    <span class="o">.&gt;</span> <span class="f">step/sure</span>
-    <span class="o">.&gt;</span> (w <span class="o">-&gt;</span> <span class="f">note/of_author</span> db w)
-    <span class="o">.&gt;</span> <span class="f">step/sure</span>
-    <span class="o">.&gt;</span> (ns <span class="o">-&gt;</span> said db <span class="s">"writer {id}: {list/to_list (list/map ns note/titled)}"</span>)
+  w <span class="o">=</span> <span class="f">step/sure</span> (<span class="f">models/find</span> db <span class="f">writer/writer_model</span> id)
+  ns <span class="o">=</span> <span class="f">step/sure</span> (<span class="f">note/of_author</span> db w)
+  said db <span class="s">"writer {id}: {list/to_list (list/map ns note/titled)}"</span>
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">author_of</span> db id
-  <span class="f">models/find</span> db <span class="f">note/note_model</span> id
-    <span class="o">.&gt;</span> <span class="f">step/sure</span>
-    <span class="o">.&gt;</span> (n <span class="o">-&gt;</span> <span class="f">writer/author_of_note</span> db n)
-    <span class="o">.&gt;</span> <span class="f">step/sure</span>
-    <span class="o">.&gt;</span> (w <span class="o">-&gt;</span> said db <span class="s">"note {id}: {writer/named w}"</span>)
+  n <span class="o">=</span> <span class="f">step/sure</span> (<span class="f">models/find</span> db <span class="f">note/note_model</span> id)
+  w <span class="o">=</span> <span class="f">step/sure</span> (<span class="f">writer/author_of_note</span> db n)
+  said db <span class="s">"note {id}: {writer/named w}"</span>
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">cover_of</span> db id
-  <span class="f">models/find</span> db <span class="f">note/note_model</span> id
-    <span class="o">.&gt;</span> <span class="f">step/sure</span>
-    <span class="o">.&gt;</span> (n <span class="o">-&gt;</span> <span class="f">cover/of_note</span> db n)
-    <span class="o">.&gt;</span> <span class="f">step/sure</span>
-    <span class="o">.&gt;</span> (c <span class="o">-&gt;</span> said db <span class="s">"note {id}: {shown c}"</span>)
+  n <span class="o">=</span> <span class="f">step/sure</span> (<span class="f">models/find</span> db <span class="f">note/note_model</span> id)
+  c <span class="o">=</span> <span class="f">step/sure</span> (<span class="f">cover/of_note</span> db n)
+  said db <span class="s">"note {id}: {shown c}"</span>
 
 <span class="k">fn</span> <span class="f">shown</span> none
   <span class="s">"no cover"</span>
@@ -352,7 +344,8 @@ hail's likes: 0
   <span class="f">cover/shown</span> c
 
 <span class="k">fn</span> <span class="f">said</span> db line
-  print line <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> effect db)</code></pre>
+  print line
+  db</code></pre>
 </div>
 
 <div class="code-output">
@@ -365,6 +358,44 @@ note 2: writer: bo
 note 2: cover: kettle.png
 note 1: no cover
 cover 1: note: second</code></pre>
+</div>
+
+<h2>what a key cannot say</h2>
+
+<p>two things about a relationship are not in its foreign key. one is that a table exists only to join two others, as <code>taggings</code> joins posts to tags. the other is a column that breaks the naming convention, in a database senro did not design. a model's module says both in <code>associations</code>, a list of calls:</p>
+
+<div class="code-panel">
+  <div class="code-panel-title">spec/db/joined/post.kso</div>
+  <pre><code><span class="k">import</span> <span class="s">"../../../models"</span>
+
+<span class="c"># The column that holds a post's owner is `owner_ref`, which senro would not</span>
+<span class="c"># choose, so the module says what it is. `post/of_owner` and</span>
+<span class="c"># `user/owner_of_post` come of it.</span>
+<span class="k">pub</span> associations <span class="o">=</span> [
+  (<span class="f">models/legacy_foreign_key</span> <span class="s">"owner"</span> <span class="s">"owner_ref"</span> <span class="s">"users"</span>)
+  (<span class="f">models/through</span> <span class="s">"taggings"</span>)
+]
+
+<span class="c"># A post whose title says so shows to nobody, so a tag's posts leave it out.</span>
+<span class="k">pub</span> <span class="k">fn</span> visible? _ p
+  p.title != <span class="s">"hidden"</span></code></pre>
+</div>
+
+<p><code>models/through "taggings"</code> gives posts a reader for every other key <code>taggings</code> holds. here that is <code>post/of_tag db tag</code>, the posts with a tag, each once, and only the ones the viewer may see. the same line in <code>tag.kso</code> gives <code>tag/of_post db post</code>. the joining table needs no model of its own. when both of its keys point at one table, as they do when users follow users, the readers are named for the columns: <code>user/of_follower db u</code> answers the users <code>u</code> follows.</p>
+
+<p><code>models/legacy_foreign_key name column parent</code> names the row a column holds. it takes the name to call it, the column, and the table the row is in, and it gives the readers a column called <code>owner_id</code> would have had: <code>post/of_owner db user</code> and <code>user/owner_of_post db post</code>. it also covers a column that has no foreign key in the database at all. a new table has no use for it, which is why its name says legacy.</p>
+
+<p>a foreign key on a column that is not <code>&lt;name&gt;_id</code> stops the build until a <code>legacy_foreign_key</code> names it. a <code>legacy_foreign_key</code> on a column the convention already reads stops it too, and so does a joining table with no key to the model.</p>
+
+<div class="code-output">
+  <div class="code-panel-title">kanso run spec/db/joined</div>
+  <pre><code>1 owns ["first"]
+post 3 is bo's
+post 1 is tagged ["tea" "snow"]
+tag 1 is on ["first" "third"]
+1 follows ["bo" "cy"]
+["ada" "bo"] follow 3
+follow 1 is of bo</code></pre>
 </div>
 
 <h2>a page at a time</h2>
@@ -381,7 +412,8 @@ cover 1: note: second</code></pre>
   n <span class="o">=</span> length params
   limited <span class="o">=</span> <span class="s">"{sql} limit ${n + 1} offset ${n + 2}"</span>
   asked <span class="o">=</span> <span class="f">list/concat</span> params [<span class="s">"{per + 1}"</span> <span class="s">"{(number - 1) * per}"</span>]
-  <span class="f">pg/query</span> db limited asked <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> paged_out r number per)
+  r <span class="o">=</span> <span class="f">pg/query</span> db limited asked
+  paged_out r number per
 
 <span class="k">fn</span> <span class="f">page_of</span> rows number per
   on_it <span class="o">=</span> <span class="f">list/to_list</span> (<span class="f">list/take</span> rows per)

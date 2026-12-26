@@ -21,7 +21,7 @@ description: "how a senro module says who may reach its pages, and how that one 
 
 <h2>who may reach a page</h2>
 
-<p>an app behind <code>web/requiring_sign_in</code> asks every action for a visitor who has signed in, except the ones its module lists in <code>without_sign_in</code>. that settles signed in or not. to say more, a module defines <code>admits</code>.</p>
+<p>an app behind <code>web/requiring_sign_in</code> asks every action for a visitor who has signed in, except the ones its module lists in <code>without_sign_in</code>. that settles signed in or not. to say more, a module defines <code>admits?</code>.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">spec/serve/admitted/ledger.kso</div>
@@ -31,28 +31,28 @@ description: "how a senro module says who may reach its pages, and how that one 
 <span class="k">import</span> <span class="s">"std/net/http"</span>
 
 <span class="c"># Only the bookkeeper, viewer 1, may reach the ledger.</span>
-<span class="k">pub</span> <span class="k">fn</span> <span class="f">admits</span> _ viewer _
-  effect (viewer <span class="o">==</span> <span class="s">"1"</span>)
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">admits?</span> _ viewer _
+  viewer <span class="o">==</span> <span class="s">"1"</span>
 
 <span class="c"># The ledger asks the server for the books' total, as a component's action</span>
 <span class="c"># would from the browser, and draws the tally, whose action runs there.</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">index</span> _ _
   asks <span class="o">=</span> <span class="f">data/asking?</span> (<span class="f">books/total</span> 3)
   drawn <span class="o">=</span> <span class="f">tally/view</span> <span class="s">"raised by nobody"</span>
-  effect (<span class="f">http/text_page</span> <span class="s">"the ledger, which asks the server: {asks}\n{drawn}"</span>)</code></pre>
+  <span class="f">http/text_page</span> <span class="s">"the ledger, which asks the server: {asks}\n{drawn}"</span></code></pre>
 </div>
 
-<p><code>admits</code> takes the action's name, the viewer's id and a database session, and answers an effect of true or false. it is asked once a request is past the sign-in, before the action runs. a viewer it refuses is answered 403, and the action does not run. a module with no <code>admits</code> admits whoever the sign-in does.</p>
+<p><code>admits?</code> takes the action's name, the viewer's id and a database session, and answers true or false. it is asked once a request is past the sign-in, before the action runs. a viewer it refuses is answered 403, and the action does not run. a module with no <code>admits?</code> admits whoever the sign-in does.</p>
 
-<p>the first parameter is the action's name, so a module that guards only some actions writes an arm for each and one for the rest. the session asks as the viewer, so a check can read what it needs, such as the viewer's own row, through the models. that is why it answers an effect.</p>
+<p>the first parameter is the action's name, so a module that guards only some actions writes an arm for each and one for the rest. the session asks as the viewer, so a check can read what it needs, such as the viewer's own row, through the models.</p>
 
 <div class="code-output">
   <div class="code-panel-title">a module that guards one action</div>
-  <pre><code><span class="k">pub</span> <span class="k">fn</span> <span class="f">admits</span> <span class="s">"destroy"</span> viewer _
-  effect (viewer <span class="o">==</span> <span class="s">"1"</span>)
+  <pre><code><span class="k">pub</span> <span class="k">fn</span> <span class="f">admits?</span> <span class="s">"destroy"</span> viewer _
+  viewer <span class="o">==</span> <span class="s">"1"</span>
 
-<span class="k">pub</span> <span class="k">fn</span> <span class="f">admits</span> _ _ _
-  effect true</code></pre>
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">admits?</span> _ _ _
+  true</code></pre>
 </div>
 
 <h2>what a page asks the server for</h2>
@@ -64,7 +64,7 @@ description: "how a senro module says who may reach its pages, and how that one 
 <ul>
   <li>the page uses each provider called. this is worked out while the app compiles, from its calls: the page's module must lean on a module that asks for the provider, meaning the module itself or one its calls reach, as an action reaches the component whose action asks.</li>
   <li>when the page asks for a sign-in, the visitor has one.</li>
-  <li>the page's module admits the viewer, by the same <code>admits</code> the page itself is held to.</li>
+  <li>the page's module admits the viewer, by the same <code>admits?</code> the page itself is held to.</li>
 </ul>
 
 <p>so a provider is written with no check of its own for what the page has checked.</p>
@@ -75,7 +75,7 @@ description: "how a senro module says who may reach its pages, and how that one 
 <span class="c"># asks. It checks nothing about the viewer, since the page that asks for it</span>
 <span class="c"># has been checked already.</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">total</span> viewer _ years
-  effect <span class="s">"{years} years of books, read for viewer {viewer}"</span></code></pre>
+  <span class="s">"{years} years of books, read for viewer {viewer}"</span></code></pre>
 </div>
 
 <p>senro's spec for this serves a small app. the ledger above admits only viewer 1 and asks for <code>books/total</code>. the desk admits anyone who has signed in, and shows what the ledger shows, so it leans on the ledger's module.</p>
@@ -98,7 +98,7 @@ description: "how a senro module says who may reach its pages, and how that one 
 <span class="k">derive</span> <span class="f">kata/views</span>
 <span class="k">derive</span> <span class="f">routes/rest</span>
 
-connected <span class="o">=</span> <span class="f">pg/connect</span> <span class="s">"127.0.0.1"</span> 54329 <span class="s">"postgres"</span> <span class="s">"postgres"</span> <span class="s">""</span>
+connected <span class="o">=</span> (() <span class="o">-&gt;</span> <span class="f">pg/connect</span> <span class="s">"127.0.0.1"</span> 54329 <span class="s">"postgres"</span> <span class="s">"postgres"</span> <span class="s">""</span>)
 
 acting <span class="o">=</span> <span class="f">web/components</span> routes [<span class="f">tally/component</span>]
 
@@ -132,7 +132,7 @@ HTTP/1.1 404 Not Found: not found
 HTTP/1.1 200 OK: &lt;div data-component="tally" data-runs="server" data-state="i3JhaXNlZCBieSAx"&gt;&lt;div class="tally"&gt;&lt;span&gt;raised by 1&lt;/span&gt;&lt;button data-on-click="raised"&gt;+&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;</code></pre>
 </div>
 
-<p>line by line: a visitor who has not signed in asks for the books from the desk, which wants a sign-in, and from the front page, which does not use them, and is refused both times, and is refused the tally's action from the desk too. viewer 2 signs in and asks for the ledger page, and is refused by <code>admits</code>. viewer 2 then asks for the books from the ledger and is refused by the same check; from the desk, and is answered, because the desk admits anyone signed in; from the front page, and is refused because that page does not use them; and without naming a page, and is refused. viewer 2's posts of the tally's action go the same way: refused from the ledger, the front page and no page, and answered from the desk with the tally drawn again. viewer 1 gets the ledger page, which draws the tally, and the books from it. the next request names a provider the app does not have, which is not found, and the last is viewer 1 raising the tally from the ledger.</p>
+<p>line by line: a visitor who has not signed in asks for the books from the desk, which wants a sign-in, and from the front page, which does not use them, and is refused both times, and is refused the tally's action from the desk too. viewer 2 signs in and asks for the ledger page, and is refused by <code>admits?</code>. viewer 2 then asks for the books from the ledger and is refused by the same check; from the desk, and is answered, because the desk admits anyone signed in; from the front page, and is refused because that page does not use them; and without naming a page, and is refused. viewer 2's posts of the tally's action go the same way: refused from the ledger, the front page and no page, and answered from the desk with the tally drawn again. viewer 1 gets the ledger page, which draws the tally, and the books from it. the next request names a provider the app does not have, which is not found, and the last is viewer 1 raising the tally from the ledger.</p>
 
 <h2>what stays with the provider</h2>
 
@@ -163,7 +163,7 @@ HTTP/1.1 200 OK: &lt;div data-component="tally" data-runs="server" data-state="i
 <span class="c"># asks. `noted` also takes the event's value, which the page posts beside</span>
 <span class="c"># the state.</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">raised</span> viewer _
-  effect <span class="s">"raised by {viewer}"</span></code></pre>
+  <span class="s">"raised by {viewer}"</span></code></pre>
 </div>
 
 <div class="code-panel">

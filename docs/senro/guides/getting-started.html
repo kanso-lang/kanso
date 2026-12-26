@@ -118,7 +118,7 @@ connected <span class="o">=</span> <span class="f">pg/from_env</span>
 
 <h2>actions and routes</h2>
 
-<p>an action is a public function in a resource's module. it takes the request and a database session and answers an effect that yields the response. its name places it: <code>index</code> is <code>GET /entries</code>, <code>create</code> is <code>POST /entries</code>, and the other five of a resource's seven actions follow Rails. a public function with any other name is refused where it is declared.</p>
+<p>an action is a public function in a resource's module. it takes the request and a database session and answers the response. its name places it: <code>index</code> is <code>GET /entries</code>, <code>create</code> is <code>POST /entries</code>, and the other five of a resource's seven actions follow Rails. a public function with any other name is refused where it is declared.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">examples/guestbook/entries.kso</div>
@@ -134,7 +134,8 @@ connected <span class="o">=</span> <span class="f">pg/from_env</span>
 <span class="c"># notice clears it.</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">index</span> req db
   s <span class="o">=</span> <span class="f">web/session</span> req
-  <span class="f">signature/newest</span> db <span class="o">.&gt;</span> (book <span class="o">-&gt;</span> shown req book s (filled <span class="s">""</span> {}) 200)
+  book <span class="o">=</span> <span class="f">signature/newest</span> db
+  shown req book s (filled <span class="s">""</span> {}) 200
 
 <span class="c"># A signature is made through its model, whose rules decide whether it is</span>
 <span class="c"># fit to keep. It is signed with the name of the account signed in. The</span>
@@ -143,7 +144,8 @@ connected <span class="o">=</span> <span class="f">pg/from_env</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">create</span> req db
   viewer <span class="o">=</span> <span class="f">web/viewer</span> req
   f <span class="o">=</span> put (<span class="f">web/input</span> req) <span class="s">"name"</span> viewer
-  <span class="f">signature/create</span> db f <span class="o">.&gt;</span> (w <span class="o">-&gt;</span> signed req db w)</code></pre>
+  w <span class="o">=</span> <span class="f">signature/create</span> db f
+  signed req db w</code></pre>
 </div>
 
 <p>neither action writes SQL. <code>index</code> reads the book with <code>signature/newest</code>. <code>create</code> reads who is signed in from the session, which is a cookie signed with the app's secret, and signs the entry with that name. it never sees a visitor who is not signed in: the entry serves every action that its module does not open through <code>web/requiring_sign_in</code>, which sends that visitor to the sign-in page first (the sessions guide has the details). the form goes through the model: <code>signature/create</code> checks the policy and the rules and answers either the new record or the problems to show. the <code>db</code> an action is handed already knows who is signed in, so the policy is asked about that visitor without the action handing the model a viewer.</p>

@@ -41,7 +41,8 @@ body_limit <span class="o">=</span> 10485760
 <span class="c"># stops sending. `wanted` is the whole request's length once its head is in,</span>
 <span class="c"># and -1 until then.</span>
 <span class="k">fn</span> <span class="f">gathered</span> c had wanted
-  <span class="f">net/read_bytes</span> c <span class="o">.&gt;</span> (more <span class="o">-&gt;</span> gathered_after c had wanted more)
+  more <span class="o">=</span> <span class="f">net/read_bytes</span> c
+  gathered_after c had wanted more
 
 <span class="k">fn</span> <span class="f">gathered_after</span> c had wanted more
   <span class="k">return</span> had <span class="k">if</span> length more <span class="o">==</span> <span class="n">0</span>
@@ -79,7 +80,8 @@ body_limit <span class="o">=</span> 10485760
   <pre><code><span class="c"># A client that sends `Expect: 100-continue` waits to hear that the server</span>
 <span class="c"># will take its body before it sends it, as curl does for a large upload.</span>
 <span class="k">fn</span> <span class="f">continued</span> c raw want
-  <span class="f">net/write</span> c <span class="s">"HTTP/1.1 100 Continue\r\n\r\n"</span> <span class="o">.&gt;</span> (w <span class="o">-&gt;</span> gathered_on w c raw want)
+  w <span class="o">=</span> <span class="f">net/write</span> c <span class="s">"HTTP/1.1 100 Continue\r\n\r\n"</span>
+  gathered_on w c raw want
 
 <span class="k">fn</span> <span class="f">expects?</span> raw
   at <span class="o">=</span> found raw blank_line 1
@@ -95,25 +97,26 @@ body_limit <span class="o">=</span> 10485760
 <div class="code-panel">
   <div class="code-panel-title">web/uploads.kso</div>
   <pre><code><span class="k">fn</span> <span class="f">stored_as</span> p none
-  effect [(field_name p.name) (text_or_blank p.content)]
+  [(field_name p.name) (text_or_blank p.content)]
 
 <span class="k">fn</span> <span class="f">stored_as</span> p <span class="s">""</span>
-  effect [(field_name p.name) <span class="s">""</span>]
+  [(field_name p.name) <span class="s">""</span>]
 
 <span class="k">fn</span> <span class="f">stored_as</span> p filename
-  <span class="f">os/random_bytes</span> <span class="n">16</span>
-    <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> written (hexed r) p filename)
-    <span class="o">.&gt;</span> (key <span class="o">-&gt;</span> keyed_field p key)
+  r <span class="o">=</span> <span class="f">os/random_bytes</span> <span class="n">16</span>
+  key <span class="o">=</span> written (hexed r) p filename
+  keyed_field p key
 
 <span class="k">fn</span> <span class="f">written</span> key p filename
-  storage <span class="o">.&gt;</span> (place <span class="o">-&gt;</span> written_in place key p filename)
+  place <span class="o">=</span> storage ()
+  written_in place key p filename
 
 <span class="k">fn</span> <span class="f">written_in</span> dir:string key p filename
   about <span class="o">=</span> <span class="s">"{p.kind}\n{filename}"</span>
-  <span class="f">os/make_dir</span> dir
-    <span class="o">.&gt;</span> (w <span class="o">-&gt;</span> then w (_ <span class="o">-&gt;</span> <span class="f">os/write_file</span> <span class="s">"{dir}/{key}"</span> p.content))
-    <span class="o">.&gt;</span> (w <span class="o">-&gt;</span> then w (_ <span class="o">-&gt;</span> <span class="f">os/write_file</span> <span class="s">"{dir}/{key}.meta"</span> about))
-    <span class="o">.&gt;</span> (w <span class="o">-&gt;</span> then w (_ <span class="o">-&gt;</span> key))</code></pre>
+  w <span class="o">=</span> <span class="f">os/make_dir</span> dir
+  w2 <span class="o">=</span> then w (_ <span class="o">-&gt;</span> <span class="f">os/write_file</span> <span class="s">"{dir}/{key}"</span> p.content)
+  w3 <span class="o">=</span> then w2 (_ <span class="o">-&gt;</span> <span class="f">os/write_file</span> <span class="s">"{dir}/{key}.meta"</span> about)
+  then w3 (_ <span class="o">-&gt;</span> key)</code></pre>
 </div>
 
 <p>the fields are then written out the way a browser writes an ordinary form, <code>title=a%20cat&amp;photo=4f1c…</code>, so an action reads them with <code>web/form</code> and <code>web/value</code> as it reads any other. it stores the key in a column the way it stores a title.</p>
@@ -130,7 +133,7 @@ body_limit <span class="o">=</span> 10485760
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">create</span> req _
   f <span class="o">=</span> <span class="f">web/input</span> req
   said <span class="o">=</span> <span class="f">list/map</span> [<span class="s">"title"</span> <span class="s">"photo"</span> <span class="s">"notes"</span> <span class="s">"song"</span>] (n <span class="o">-&gt;</span> <span class="f">web/value</span> f n)
-  effect (<span class="f">http/text_page</span> (<span class="f">text/join</span> (<span class="f">list/to_list</span> said) <span class="s">"\n"</span>))</code></pre>
+  <span class="f">http/text_page</span> (<span class="f">text/join</span> (<span class="f">list/to_list</span> said) <span class="s">"\n"</span>)</code></pre>
 </div>
 
 <p>a scaffold field declared <code>name:attachment</code> writes all of this: a text column for the key, a file input in a form sent as <code>multipart/form-data</code>, and an update that keeps the stored file when the input is left empty. the generators guide shows the notebook's <code>cover</code>.</p>

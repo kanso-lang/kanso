@@ -21,23 +21,23 @@ description: "what a senro action is handed, how it reads a form and a query str
 
 <h2>what an action is handed</h2>
 
-<p>an action takes the request and a database session, and an action on one row takes the row's id after them. it answers an effect that yields the response.</p>
+<p>an action takes the request and a database session, and an action on one row takes the row's id after them. it answers the response.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">examples/notebook/notes.kso</div>
   <pre><code><span class="k">pub</span> <span class="k">fn</span> <span class="f">show</span> req db id:int
-  <span class="f">note/find</span> db id <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> effect (shown req r))
+  shown req (<span class="f">note/find</span> db id)
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">new</span> req _
   path <span class="o">=</span> <span class="f">routes/path_to</span> <span class="s">"notes/create"</span>
-  effect (form req path <span class="s">"POST"</span> blank {} 200)
+  form req path <span class="s">"POST"</span> blank {} 200
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">create</span> req db
   given <span class="o">=</span> sent (<span class="f">web/input</span> req)
-  <span class="f">note/create</span> db given <span class="o">.&gt;</span> (w <span class="o">-&gt;</span> effect (made req w))
+  made req (<span class="f">note/create</span> db given)
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">destroy</span> _ db id:int
-  <span class="f">note/destroy</span> db id <span class="o">.&gt;</span> (w <span class="o">-&gt;</span> effect (gone w))</code></pre>
+  gone (<span class="f">note/destroy</span> db id)</code></pre>
 </div>
 
 <p><code>req</code> is the request as kanso's <code>std/net/http</code> parsed it. <code>req.method</code> and <code>req.path</code> are text, <code>req.headers</code> is a map keyed by each header's name in lowercase, and <code>req.body</code> is what a form posted. <code>db</code> is a Postgres session the server lends the action from its pool and takes back when the action has answered, so two requests never share one. an action names a parameter <code>_</code> when it has no use for it, as <code>new</code> does with the session.</p>
@@ -66,7 +66,7 @@ description: "what a senro action is handed, how it reads a form and a query str
   <div class="code-panel-title">examples/notebook/notes.kso</div>
   <pre><code><span class="k">pub</span> <span class="k">fn</span> <span class="f">index</span> req db
   number <span class="o">=</span> <span class="f">models/page_number</span> (<span class="f">web/value</span> (<span class="f">web/query</span> req) <span class="s">"page"</span>)
-  <span class="f">note/paged</span> db number per_page <span class="o">.&gt;</span> (p <span class="o">-&gt;</span> effect (listing req p))
+  listing req (<span class="f">note/paged</span> db number per_page)
 
 <span class="c"># How many rows a page of the list shows.</span>
 per_page <span class="o">=</span> 25</code></pre>
@@ -114,7 +114,7 @@ per_page <span class="o">=</span> 25</code></pre>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">destroy</span> req _
   s <span class="o">=</span> <span class="f">web/signed_out</span> (<span class="f">web/session</span> req)
   r <span class="o">=</span> <span class="f">web/redirect</span> (<span class="f">routes/path_to</span> <span class="s">"session/new"</span>) <span class="s">"Signed out."</span>
-  effect (<span class="f">web/kept</span> req r s)</code></pre>
+  <span class="f">web/kept</span> req r s</code></pre>
 </div>
 
 <h2>answering JSON</h2>
@@ -141,7 +141,7 @@ per_page <span class="o">=</span> 25</code></pre>
   <div class="code-panel-title">examples/notebook/notes.kso</div>
   <pre><code><span class="k">pub</span> <span class="k">fn</span> <span class="f">update</span> req db id:int
   given <span class="o">=</span> picked (<span class="f">web/input</span> req)
-  <span class="f">note/update</span> db id given <span class="o">.&gt;</span> (w <span class="o">-&gt;</span> effect (changed req id w))
+  changed req id (<span class="f">note/update</span> db id given)
 
 <span class="k">fn</span> <span class="f">changed</span> req id w:<span class="f">web/invalid</span>
   path <span class="o">=</span> <span class="f">routes/path_to</span> <span class="s">"notes/update"</span> id
@@ -176,7 +176,7 @@ per_page <span class="o">=</span> 25</code></pre>
   <li><code>rate_limits</code> maps an action to how often one client may call it, such as <code>{ "create":"10 per 3 minutes" }</code>. a call past the limit is answered 429 without reaching the action. see <a href="sessions.html">sessions and sign-in</a>.</li>
   <li><code>everyone_limits</code> is written the same way and counts every client together, for an action that costs the app something each time, such as a letter.</li>
   <li><code>without_sign_in</code> lists the actions a visitor may reach before signing in, in an app whose entry asks for a sign-in everywhere else. see <a href="sessions.html">sessions and sign-in</a>.</li>
-  <li><code>admits action viewer db</code> says who may reach each action, and is asked once for a page and the data it loads. see <a href="authorization.html">authorization</a>.</li>
+  <li><code>admits? action viewer db</code> says who may reach each action, and is asked once for a page and the data it loads. see <a href="authorization.html">authorization</a>.</li>
 </ul>
 
 <p>the notebook's password resets use three of them. a visitor who has lost a password cannot sign in, so all four actions are open without a sign-in, and asking for a link is limited both by client and for every client together:</p>
