@@ -6,11 +6,12 @@ fn said word
 fn longer? a b
   a > b
 
-total = said "one" + said "three"
-print "{total} {said "four"} and {said "eleven"}"
-sizes = [(said "a") (said "bb") (said "ccc")]
-print "{sizes}"
-keyed = { "k":(said "map") }
-print "{keyed}"
-longest? = longer? (said "left") (said "right, longer")
-print longest?
+pub play =
+  total = said "one" + said "three"
+  print "{total} {said "four"} and {said "eleven"}"
+  sizes = [(said "a") (said "bb") (said "ccc")]
+  print "{sizes}"
+  keyed = { "k":(said "map") }
+  print "{keyed}"
+  longest? = longer? (said "left") (said "right, longer")
+  print longest?

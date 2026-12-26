@@ -119772,3 +119772,213 @@ Sixteen fixtures in the runtime corpus carried a `.stderr` beside the
 `.imported.stderr` that is their golden. No test read the first, and at least
 one still quoted a message that had been reworded. They are gone, and the
 corpus refuses a pair as the error corpus does.
+
+## 2026-12-23 — a pattern is a value, and one written out is read as the program compiles
+
+`std/regexp` was the last of the library that raised. `find`, `split` and
+their neighbours read the pattern's text themselves, so each of them could
+fail, and each answered an effect to carry the failure. A program that split
+a line into words had a box to open for it.
+
+`regexp/to_pattern` reads the text and answers a pattern, or a
+`regexp/bad_pattern` with a reason. The other functions take a pattern and
+answer a plain value. A call whose argument is written out in the program is
+settled while it compiles: `to_pattern "[a-z]+"` is known to be a pattern and
+asks for no other arm, and `to_pattern "("` is refused with what is wrong
+with it, "the pattern ends inside a group, class, count or escape". A pattern
+put together at run time can be bad, and the checker asks for the arm.
+
+The committee took the maker over a literal syntax for patterns. A new
+literal would need its own escapes, and the check it buys comes from reading a
+constant, which the compiler can do for any string.
+
+`errors/a_pattern_that_cannot_be_read` and
+`errors/a_pattern_put_together_at_run_time` pin the two refusals, and
+`micro/an_unclosed_pattern_is_a_bad_pattern` the reasons.
+
+The book's `wordfreq` makes 13,257 allocations on its 12.7 KB text where it
+made 15,856, and splitting alone makes 7,876 where it made 15,677. The chapter
+used to end by dropping the regular expression for speed. Measured again, the
+version without it takes the same time on a 1.27 MB text and holds a third
+more memory, so the chapter now measures the replacement and keeps the
+original. The cost golden that chapter shows a reader was written over with
+half a line by #2591, and nothing said so, because nothing ran the script that
+makes it. `book_check` runs it now.
+
+## 2026-12-23 — the error channel is gone
+
+The rest of #2570. `err`, `.?`, `.!`, `rescue`, `annotate` and `wrap_err` are
+no longer in the language, and neither is `std/testing`, which existed to
+look inside a failure. An effect describes something the runtime will do, and
+what it yields says how that went.
+
+With them went what each engine kept for a failure on its way up: the box,
+the trace of functions it passed, the package that raised it, the licence a
+rescue checked against that package, the merge of two failures at a join, and
+the test a compiled function made of each argument before its first arm. `src`
+is about 2,600 lines shorter than before the pattern work. `src/provenance.rs`
+is `src/library.rs` now and says only which files belong to a library.
+
+**What stops a program.** `os/exit`, and a mistake the checker cannot see: an
+element of a mixed list used as a number, recursion past the stack, memory
+running out. The last three print a line and end with status 1, and nothing in
+the program can catch them. A program whose every fiber waits on an empty pool
+is in the same class, and prints the sentence it always did with no place
+beside it, because no one line is at fault.
+
+**Decisions of the committee**, also on the issue:
+
+- A builtin that is refused by the host answers a value only the library can
+  name, `builtin_refused reason`, and the library's own arm turns it into the
+  type a program sees.
+- Standard input that is not text answers `os/unreadable`, as a file does.
+- The words the channel used are ordinary names again.
+- An arm written for a type another module owns travels with the type. Where
+  one would tie with an arm of the module that is calling, the module's own
+  arm wins. An err used to fall between the two. This extends rule 4 of the
+  2026-10-12 gavel.
+
+**What it found.** The book's appendix of diagnostics had no entry for
+`error[exhaustive]` or `error[effect]`, the two families a reader now meets
+most. Rewriting the failure chapter turned up a hole in the check itself: an
+outcome answered beside a value read from a map is not asked about, because an
+unknown value holds every outcome's bit. That is #2597, and it is next.
+
+**What moved in memory.** A lap that carried a `none` or a failure used to
+skip its rewind, on the ground that the call would only pass the value on. A
+none is a value an arm takes, so a loop that carried one never handed its
+garbage back. `mem/a_loop_carrying_a_none_gives_its_garbage_back` held
+33,554,432 bytes and holds 1,048,576.
+
+A scanner's record travels in registers, and its slot stays unboxed beside an
+arm for another type, `e@(parse_failure _ _)`, where only an err's arm was
+excused before. A value that is not the record crosses a loop's rewind in the
+same two words with its mark kept aside, so the record it stands in for is no
+longer built once a lap.
+`mem/a_built_outcome_crosses_a_beat_carry_in_two_words` pins that for an
+outcome with a string of its own.
+
+**What moved in the program's speed.** Measured in this container against the
+branch below, with the same LLVM. Every binary's machine code is 5 to 11%
+smaller. Ten of the fourteen benchmarks ran fewer instructions, deepbench by
+4.8% and runbench by 1.1%, because the tests are gone. jsonbench ran 6.0%
+more: LLVM had inlined `json/obj_value` into its caller at the 2000 threshold,
+and on the shorter code it stopped, for a reason nobody has isolated.
+
+The threshold is 2500 now. Against 2000 on this tree, jsonbench reads
+547,290,660 where it read 581,597,127, runbench 1,031,315,016 where it read
+1,056,531,367, and pendbench 144,239,822 where it read 151,437,154. At 3000
+and 4000 runbench reads 1,032,627,436 and 1,032,650,642. Building runbench
+takes 7.1 seconds of processor time at 2500, 6.5 at 2000 and 7.8 at 4000. The
+branch below took 7.1 at 2000, so a release build costs what it did.
+
+encodebench runs 1.6% more and the threshold does not reach it: LLVM calls
+`esc_byte` from the fold's loop where it used to inline it into the lambda. At
+4000 it comes back, 5.2% under 2000, which is not enough to buy the build.
+
+**What got worse in the counters.** Each of these is small, and each has a
+line here because the trend gate asks for one.
+
+- `a_growing_map_in_a_rewound_loop_waits_for_its_copy_evac_bytes` is
+  22,429,104, from 21,148,784, with
+  `a_growing_map_in_a_rewound_loop_waits_for_its_copy_evac_allocs` 431,
+  `a_growing_map_in_a_rewound_loop_waits_for_its_copy_alloc_bytes` 45,252,736
+  and `a_growing_map_in_a_rewound_loop_waits_for_its_copy_allocs` 80,087. The
+  move arrived with the commit that lets a none cross a rewind in two words.
+  The loop runs the same number of passes. Why its stages copy more has not
+  been isolated.
+- `scan_evac_allocs` is 63 and `scan_evac_bytes` 9,744, from 37 and 8,912.
+  They arrived with the same work, as did the rise in `run_evac_allocs` to
+  2,246, from 2,220. `run_cohort_frees` went from 13 to 16 over the three
+  steps before it.
+- `an_evaluator_carrying_any_value_round_its_cycle_rewinds_sh_str` is
+  1,367,616, from 1,279,776, because the fixture now asks for its bytes from
+  a string. Its `sh_buf` went from 91,456 to nothing, and it allocates less
+  in all.
+- `module_defines` is 132, from 131: the lent module defines one function
+  more, in 1,214 lines where it took 1,311.
+
+The ratchet loses the mutations that broke only the channel. The rest that
+named its lines break the lines that do the work now, some of them under new
+names, and `a_traveling_arm_ties_with_the_modules_own` is new.
+
+## 2026-12-23 — an outcome beside a value from a map is asked about
+
+A function that looks a dish up in a map and names the miss answers a price
+or an `unlisted`. The checker let that answer into arithmetic, and the
+program stopped at run time (#2597).
+
+The issue blamed the outcomes' bits, on the reading that an unknown value
+holds all of them. It holds none. What an unknown value holds is the bit for
+an effect, and an outcome beside that bit is passed over, because an effect's
+set carries what the effect will hand over and that has not arrived. So every
+outcome joined with a value from a map, a list or a function value read as
+one still inside an effect.
+
+A known effect has a bit of its own now, set where one is made: `print`, a
+`.>`, a join, `effect`, and the builtins that answer one. `MISS` sits beside
+`NONE` the same way, and for the same reason. An outcome is passed over
+beside that bit and refused without it.
+
+No program in the repository, nor kq or vse, held the mistake. The code the
+compiler writes for nine benchmarks is the same to the byte, and `kanso check`
+of the compile corpus reads 26,108,172 instructions here where it read
+26,110,828.
+
+## 2026-12-23 — an outcome a function hands back is its caller's
+
+`fn held r` over `r` answers what it was given. A missing file handed to it
+came back with nothing said about it, and `text/chars` stopped at run time on
+the value (#2595). The checker holds an outcome against what a body does with
+its parameter and leaves it out of the body's own set, because that set joins
+every caller. So the answer never held it.
+
+`outcomes::Returned` says for each parameter which outcomes come back: every
+one a bare name takes, less what the arms above took. It reads the tail of a
+body, through `if`, a guard, a block and `effect`, and follows a parameter
+handed on to another function there. The outcomes are added at the call, from
+what that call was handed. An argument written out as a literal picks among
+the arms, and the walk stops there, which refuses less.
+
+The first build refused `os/run .. .> os/or_exit .> (_ -> ..)` in three
+scripts. `os/or_exit` ends in `effect r`, and its set holds what every caller
+hands it, so a finished process read as one kind of answer among several, and
+an answer of several kinds may not be dropped. An arm that is one of its own
+parameters and nothing else now answers what the call was handed there and
+no more, which is the way #2595 asked for.
+
+No program in the repository, kq or vse had the mistake. The code written for
+nine benchmarks is the same to the byte. `kanso check` of `lib/json` reads
+16,830,702 instructions here where it read 16,627,309, and of the compile
+corpus 26,471,649 where it read 26,115,415.
+
+## 2026-12-23 — a refusal says what the reader can do about it
+
+Three things about arms and the types they name (#2598, #2599, #2592).
+
+A call refused for an outcome ended "or give `regexp/split` a
+`_:regexp/bad_pattern` arm (in main.kso)". `regexp/split` is the library's, so
+nobody can, and `main.kso` was the file of the call. The second way out is
+offered only for a function of the program now. It names the file that
+function is in and spells the type as that file would.
+
+`f:torn` over a type `shape` exports was told no type is called `torn`. An
+import brings its functions and its constructors under their bare names, and
+an annotation was the one place its types did not answer to theirs. The
+committee read that as a gap and not a rule: nothing in the log or the archive
+asks for the qualifier, and a test file, which calls its library's functions
+bare, had no way to write the arm at all when the library's directory is
+called `kanso-json`. So `f:torn`, `f:[]torn` and a wrapper over `torn` take the
+imported type. A module's own `torn` wins over an import's, as it does for a
+construction, and a name two imports bring is refused with both spellings, as
+a bare call is. `(torn at)` with two owners took one of them in silence and is
+refused the same way. An import whose only use is a type in a pattern counts
+as used.
+
+The same walk had two more holes. An annotation with a module in it was
+checked by nobody: a comment left it to the import resolver, which never
+asked. `_:os/file_not_fuond` checked clean and was an arm that never ran, and
+the file that was not there went on to the arm below. It is refused in the
+words a bare unknown name is. And `_:held/held` over a type `held` keeps
+private was let through where a call of a private function is refused. No
+program in the repository, kq or vse held either.

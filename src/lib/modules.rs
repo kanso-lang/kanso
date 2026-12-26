@@ -1326,16 +1326,6 @@ fn module_sources(
     Ok(sources)
 }
 
-/// A module with no entry keeps its lines as written for the program that
-/// imports it, so what is put in order here is a copy, for the check.
-fn checked_in_order(
-    mut merged: ast::Program,
-    rewritten: &Rewrites,
-) -> (Vec<diag::Diagnostic>, Vec<diag::Diagnostic>) {
-    let unread = order::put_in_order(&mut merged);
-    (check::check_merged_after_aliases(&merged, false, false, rewritten), unread)
-}
-
 fn compile_module_loaded(
     dir: &std::path::Path,
     require_entry: bool,
@@ -1714,21 +1704,6 @@ fn compile_module_loaded(
     // readers as the entry path.
     let rewritten =
         phase::watched("canonicalize_bare_aliases", || canonicalize_bare_aliases(&mut merged));
-    // As on the entry path: the check and the rewrite ask the same program
-    // the same question back to back, so the fixpoint and the group count are
-    // built once and handed to each.
-    //
-    // The program that runs has its IO put in order here, once, when every
-    // module it holds is known: whether a call does IO depends on the
-    // functions its callers hand it. A module on its way into another program
-    // is ordered to be checked, in a copy, and handed on as it was written.
-    let mut unread = Vec::new();
-    if require_entry {
-        unread = phase::watched("put_in_order", || order::put_in_order(&mut merged));
-    }
-    let counts = inline::group_sizes(&merged);
-    let builtins = inline::aliases_from(&merged, &counts);
-    let wrappers = inline::wrapper_table(&builtins, &counts);
     // A shipped library module, merged with its dependencies, holds nothing
     // but the shipped library, which is fixed when this binary is built and
     // checked clean as a root by `every_shipped_module_checks_clean`. Its
@@ -1736,17 +1711,30 @@ fn compile_module_loaded(
     // it, and it was asked once per import in every compile.
     let shipped =
         SHIPPED_STD.with(|c| c.get()) && embedded.is_some() && !CHECK_SHIPPED.with(|c| c.get());
-    let mut diags = match shipped {
-        true => Vec::new(),
-        false if require_entry => phase::watched("check_merged", || {
-            check::check_merged_after_aliases_with(&merged, true, true, &rewritten, builtins)
-        }),
+    // The program that runs has its IO put in order here, once, when every
+    // module it holds is known: whether a call does IO depends on the
+    // functions its callers hand it. A module on its way into another program
+    // is ordered to be checked, and handed on as it was written.
+    let (mut diags, mut unread) = match require_entry {
+        true => (Vec::new(), phase::watched("put_in_order", || order::put_in_order(&mut merged))),
+        false if shipped => (Vec::new(), Vec::new()),
         false => phase::watched("check_merged", || {
-            let (found, of_order) = checked_in_order(merged.clone(), &rewritten);
-            unread = of_order;
-            found
+            order::in_order_for(&mut merged, |ordered| {
+                check::check_merged_after_aliases(ordered, false, false, &rewritten)
+            })
         }),
     };
+    // As on the entry path: the check and the rewrite ask the same program
+    // the same question back to back, so the fixpoint and the group count are
+    // built once and handed to each.
+    let counts = inline::group_sizes(&merged);
+    let builtins = inline::aliases_from(&merged, &counts);
+    let wrappers = inline::wrapper_table(&builtins, &counts);
+    if require_entry && !shipped {
+        diags = phase::watched("check_merged", || {
+            check::check_merged_after_aliases_with(&merged, true, true, &rewritten, builtins)
+        });
+    }
     inline::apply_wrappers(&mut merged, &wrappers);
     diags.append(&mut unread);
     set_aside(&mut diags);

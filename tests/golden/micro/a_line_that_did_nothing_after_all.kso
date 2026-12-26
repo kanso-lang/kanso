@@ -1,0 +1,19 @@
+fn quiet n
+  n + 1
+
+fn nested f n
+  if (n > 0)
+    _ = f n
+    f (n + 1)
+  n
+
+fn once f n
+  _ = f n
+  f (n + 1)
+  n + 2
+
+pub play =
+  print (once print 1)
+  print (once quiet 1)
+  print (nested print 5)
+  print (nested quiet 5)

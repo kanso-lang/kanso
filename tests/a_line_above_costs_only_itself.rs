@@ -1,0 +1,101 @@
+//! A line that does IO costs the lines below it nothing.
+//!
+//! The lines below one are compiled as a function the program did not write,
+//! and an analysis that stops at a function loses all of them. One did: a
+//! record's list grown by a helper was copied at every step when a `print`
+//! stood above the call, 1 MB of storage become 9 GB, and every golden agreed,
+//! because no program in the memory corpus had printed first.
+//!
+//! So each program in that corpus is run again with a line above everything
+//! `play` does. The line itself takes two blocks and 96 bytes. A program that
+//! takes more than that has lost something, or is named here with what it takes.
+
+use std::path::Path;
+use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+/// What a program takes beyond its golden, where that is more than the line:
+/// blocks, then bytes.
+const TAKES: [(&str, i64, i64); 6] = [
+    ("a_lazy_binding_under_two_holders_outlives_the_first", 8, 87616),
+    ("an_unasked_equality_stays_a_cell", 6, 256),
+    ("contained_crashes_leave_nothing_behind", 2, 12896),
+    ("fresh_builder", 2, 324),
+    ("fresh_cycle", 2, 324),
+    ("skipped_binding", 4, 144),
+];
+
+const LINE: (i64, i64) = (2, 96);
+
+/// The program with a line above the rest of `play`, or nothing where `play`
+/// is written some other way.
+fn with_a_line_above(source: &str) -> Option<String> {
+    let (above, play) = source.split_once("\npub play =")?;
+    let (first, below) = play.split_once('\n').unwrap_or((play, ""));
+    let first = match first.trim() {
+        "" => String::new(),
+        all => format!("  {all}\n"),
+    };
+    Some(format!("{above}\npub play =\n  print \"a line\"\n{first}{below}"))
+}
+
+fn counter(said: &str, name: &str) -> i64 {
+    let value = said.lines().find_map(|l| l.strip_prefix(name)?.strip_prefix('='));
+    value.and_then(|v| v.parse().ok()).unwrap_or_else(|| panic!("no {name} in {said}"))
+}
+
+/// What is wrong with one program, or nothing.
+fn asked(program: &Path, dir: &Path) -> Option<String> {
+    let name = program.file_stem()?.to_str()?;
+    let golden = std::fs::read_to_string(program.with_extension("mem")).expect("a mem golden");
+    let source = with_a_line_above(&std::fs::read_to_string(program).expect("reads"))?;
+    std::fs::write(dir.join(format!("{name}.kso")), source).expect("writes");
+    let entry = dir.join(format!("run_{name}.kso"));
+    std::fs::write(&entry, format!("import \"./{name}\"\n\n{name}/play\n")).expect("writes");
+    let out = Command::new(env!("CARGO_BIN_EXE_kanso"))
+        .args(["run", entry.to_str()?])
+        .env("KANSO_COUNTERS", "1")
+        .env("KANSO_SEED", "1")
+        .output()
+        .expect("kanso runs");
+    let said = String::from_utf8_lossy(&out.stderr);
+    if !out.status.success() {
+        return Some(format!("{name} did not run: {said}"));
+    }
+    let more = |what| counter(&said, what) - counter(&golden, what);
+    let (blocks, bytes) = (more("allocs"), more("alloc_bytes"));
+    let named = TAKES.iter().find(|(n, ..)| *n == name);
+    let right = match named {
+        Some(&(_, b, n)) => (blocks, bytes) == (b, n),
+        None => blocks <= LINE.0 && bytes <= LINE.1,
+    };
+    (!right).then(|| format!("{name} takes {blocks} blocks and {bytes} bytes more"))
+}
+
+#[test]
+fn a_line_above_costs_only_itself() {
+    let dir = std::env::temp_dir().join(format!("kanso-line-above-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a directory");
+    let corpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/mem");
+    let programs: Vec<_> = std::fs::read_dir(corpus)
+        .expect("the mem corpus")
+        .map(|e| e.expect("an entry").path())
+        .filter(|p| p.extension().is_some_and(|e| e == "kso"))
+        .collect();
+    assert!(programs.len() > 100, "the mem corpus has {} programs", programs.len());
+    let next = AtomicUsize::new(0);
+    let work = || {
+        let mut wrong = Vec::new();
+        while let Some(p) = programs.get(next.fetch_add(1, Ordering::Relaxed)) {
+            wrong.extend(asked(p, &dir));
+        }
+        wrong
+    };
+    let mut wrong: Vec<String> = std::thread::scope(|s| {
+        let hands: Vec<_> = (0..4).map(|_| s.spawn(work)).collect();
+        hands.into_iter().flat_map(|h| h.join().expect("a worker")).collect()
+    });
+    std::fs::remove_dir_all(&dir).expect("removed");
+    wrong.sort();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

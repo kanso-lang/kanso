@@ -1,0 +1,11 @@
+fn say n
+  print "{n}"
+  n
+
+fn add a b
+  a + b
+
+pub play =
+  add (say 1) "x"
+  _ = add (say 2) "y"
+  print "3"

@@ -37,12 +37,12 @@ print "order: {order}"</code></pre>
 <div class="code-panel">
   <div class="code-panel-title">kanso install teaorder</div>
   <pre><code>installed 1 hako(s):
-  kanso-lang/kanso-json v0.2.0</code></pre>
+  kanso-lang/kanso-json v0.2.1</code></pre>
 </div>
 
 <div class="code-panel">
   <div class="code-panel-title">teaorder/hako.lock</div>
-  <pre><code>kanso-lang/kanso-json v0.2.0 55d42bf67e24861ff0ac7fa91bcb66a0bf1dc341 git</code></pre>
+  <pre><code>kanso-lang/kanso-json v0.2.1 9b0710b997bbd7ba28c44ad5b06eebca4be511ef git</code></pre>
 </div>
 
 <p>the lock has one line per hako: its name, the release tag, the sha git reported for that tag, and the protocol it was fetched with. commit it with the program. anyone who clones the repository and runs <code>kanso install</code> fetches exactly the same code, and a build never chooses a version on its own.</p>
@@ -60,7 +60,7 @@ print "order: {order}"</code></pre>
 
 <div class="code-panel">
   <div class="code-panel-title">kanso list teaorder</div>
-  <pre><code>kanso-lang/kanso-json v0.2.0 55d42bf67e24 git</code></pre>
+  <pre><code>kanso-lang/kanso-json v0.2.1 9b0710b997bb git</code></pre>
 </div>
 
 <p><code>kanso update</code> walks each pin forward to the highest release and rewrites the lock. given a hako's name as well, <code>kanso update teaorder kanso-lang/kanso-json</code>, it moves that hako alone. run the tests after an update: the lock changing is the whole of what happened, so a failing test points straight at the dependency.</p>

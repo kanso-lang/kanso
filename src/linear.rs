@@ -133,6 +133,11 @@ macro_rules! grows_first {
 pub(crate) use grows_first;
 
 fn walk_for_moved(decl: &FnDecl, e: &Expr, out: &mut HashSet<(std::sync::Arc<str>, usize, usize)>) {
+    // A lambda may run after the frame that mentions the name once has read it
+    // again, or more than once, so no write inside one is moved.
+    if matches!(e, Expr::Lambda { .. }) {
+        return;
+    }
     if let Expr::App { head, args, span, .. } = e {
         let writes = match head.as_ref() {
             Expr::Ident(n, _, _) => match n.as_str() {
@@ -153,11 +158,6 @@ fn walk_for_moved(decl: &FnDecl, e: &Expr, out: &mut HashSet<(std::sync::Arc<str
         }
     }
     for child in child_exprs(e) {
-        // A lambda may run after the frame that mentions the name once has
-        // read it again, or more than once, so no write inside one is moved.
-        if matches!(child, Expr::Lambda { .. }) {
-            continue;
-        }
         walk_for_moved(decl, child, out);
     }
 }
@@ -647,14 +647,7 @@ impl<'a> Analysis<'a> {
         for k in params {
             let (name, arity, j) = &k;
             let stays = self.group(name, *arity).all(|d| match &d.params[*j] {
-                Pattern::Var(p, _) => d.body.iter().enumerate().all(|(n, stmt)| {
-                    let tail = n + 1 == d.body.len();
-                    match stmt {
-                        Stmt::Bind { expr, .. } => self.elems_stay(p, expr, d, Kept::Held),
-                        Stmt::Expr(e) if tail => self.elems_stay(p, e, d, Kept::Answer),
-                        Stmt::Expr(e) => self.elems_stay(p, e, d, Kept::Held),
-                    }
-                }),
+                Pattern::Var(p, _) => self.elems_stay_below(p, &d.body, d, Kept::Answer),
                 _ => true,
             }) && self.elems_handed_over(name, *arity, *j);
             if !stays {
@@ -744,6 +737,10 @@ impl<'a> Analysis<'a> {
     /// answered whole, and an element is read only to be compared, read
     /// further or interpolated, or taken out to go back in at its key.
     fn elems_stay(&self, p: &str, e: &Expr, ctx: &FnDecl, kept: Kept) -> bool {
+        if let Some((what, below)) = crate::order::line(e) {
+            return self.elems_stay(p, what, ctx, Kept::Held)
+                && self.elems_stay(p, below, ctx, kept);
+        }
         let named = |x: &Expr| matches!(x, Expr::Ident(n, _, _) if n == p);
         match e {
             Expr::Ident(n, _, _) if n == p => kept == Kept::Answer,
@@ -792,16 +789,19 @@ impl<'a> Analysis<'a> {
             Expr::Guard { cond, early, rest, .. } => {
                 self.elems_stay(p, cond, ctx, Kept::Read)
                     && self.elems_stay(p, early, ctx, Kept::Answer)
-                    && rest.iter().enumerate().all(|(n, stmt)| match stmt {
-                        Stmt::Expr(t) if n + 1 == rest.len() => self.elems_stay(p, t, ctx, kept),
-                        Stmt::Bind { expr, .. } | Stmt::Expr(expr) => {
-                            self.elems_stay(p, expr, ctx, Kept::Held)
-                        }
-                    })
+                    && self.elems_stay_below(p, rest, ctx, kept)
             }
+            Expr::Block(stmts, _) => self.elems_stay_below(p, stmts, ctx, kept),
             Expr::Lambda { .. } => mentions(p, e) == 0,
             _ => child_exprs(e).all(|c| self.elems_stay(p, c, ctx, Kept::Held)),
         }
+    }
+
+    fn elems_stay_below(&self, p: &str, stmts: &[Stmt], ctx: &FnDecl, kept: Kept) -> bool {
+        stmts.iter().enumerate().all(|(n, stmt)| match stmt {
+            Stmt::Expr(t) if n + 1 == stmts.len() => self.elems_stay(p, t, ctx, kept),
+            Stmt::Bind { expr, .. } | Stmt::Expr(expr) => self.elems_stay(p, expr, ctx, Kept::Held),
+        })
     }
 
     /// A read `p[k]` that takes the element away: `p` is a map parameter
@@ -1497,8 +1497,8 @@ fn bound_in<'a>(body: &'a [Stmt], var: &str) -> Option<&'a Expr> {
     for stmt in body {
         match stmt {
             Stmt::Bind { pattern: Pattern::Var(n, _), expr } if n == var => return Some(expr),
-            Stmt::Expr(Expr::Guard { rest, .. }) => {
-                if let Some(e) = bound_in(rest, var) {
+            Stmt::Expr(e) => {
+                if let Some(e) = below(e).and_then(|rest| bound_in(rest, var)) {
                     return Some(e);
                 }
             }
@@ -1506,6 +1506,21 @@ fn bound_in<'a>(body: &'a [Stmt], var: &str) -> Option<&'a Expr> {
         }
     }
     None
+}
+
+/// The lines under a guard, or under a line that does IO: more of the body
+/// `e` is the last statement of.
+fn below(e: &Expr) -> Option<&[Stmt]> {
+    if let Some((_, rest)) = crate::order::line(e) {
+        return match rest {
+            Expr::Block(stmts, _) => Some(stmts),
+            _ => below(rest),
+        };
+    }
+    match e {
+        Expr::Guard { rest, .. } => Some(rest),
+        _ => None,
+    }
 }
 
 /// The parameters each group hands back or replaces with a fresh literal,
@@ -1571,8 +1586,7 @@ fn takes_from(p: &str, body: &[Stmt]) -> bool {
     }
     body.iter().any(|stmt| match stmt {
         Stmt::Bind { expr, .. } => reads(p, expr),
-        Stmt::Expr(Expr::Guard { rest, .. }) => takes_from(p, rest),
-        Stmt::Expr(_) => false,
+        Stmt::Expr(e) => below(e).is_some_and(|rest| takes_from(p, rest)),
     })
 }
 
@@ -1586,8 +1600,8 @@ fn take_of<'b>(p: &str, read: &Expr, body: &'b [Stmt]) -> Option<&'b str> {
     let Expr::Ident(k, _, _) = index.as_ref() else { return None };
     for (i, stmt) in body.iter().enumerate() {
         match stmt {
-            Stmt::Expr(Expr::Guard { rest, .. }) => {
-                if let Some(v) = take_of(p, read, rest) {
+            Stmt::Expr(e) => {
+                if let Some(v) = below(e).and_then(|rest| take_of(p, read, rest)) {
                     return Some(v);
                 }
             }
@@ -1749,6 +1763,15 @@ fn walk_for_push_in(
     out: &mut HashSet<(std::sync::Arc<str>, usize, usize)>,
     scoped: Option<&str>,
 ) {
+    // A lambda body is not walked here. Whether a write inside one is safe
+    // depends on when the lambda runs, and only the shapes handled below
+    // answer that: a folder is applied at once, per element, to the
+    // accumulator the fold owns. Anything else may run twice, or while the
+    // frame that used the value once is still holding it: `f = (n -> push xs
+    // n)` reads as a single use of `xs`, and every call of `f` starts from it.
+    if matches!(e, Expr::Lambda { .. }) {
+        return;
+    }
     if let Expr::App { head, args, span, .. } = e {
         // push extends a list, append extends a byte builder, and each writes
         // into its own frontier when nobody else holds the value
@@ -1788,16 +1811,6 @@ fn walk_for_push_in(
         }
     }
     for child in child_exprs(e) {
-        // A lambda body is not walked here. Whether a write inside one is safe
-        // depends on when the lambda runs, and only the shapes handled above
-        // answer that: a folder is applied at once, per element, to the
-        // accumulator the fold owns. Anything else may be a continuation that
-        // escapes into a suspended effect and runs while the frame that
-        // "used the value once" is still holding it — `xs . (p -> push acc p)`
-        // reads as a single use of `acc` and is not one.
-        if matches!(child, Expr::Lambda { .. }) {
-            continue;
-        }
         walk_for_push_in(a, decl, child, out, scoped);
     }
 }
@@ -1932,7 +1945,13 @@ fn field_reads_in(var: &str, e: &Expr) -> usize {
     here + child_exprs(e).map(|c| field_reads_in(var, c)).sum::<usize>()
 }
 
+/// A line that does IO and the lines below it are two children, in the order
+/// they run: the lines below stand in a function the program did not write,
+/// which runs once.
 fn child_exprs(e: &Expr) -> Kids<'_> {
+    if let Some((what, below)) = crate::order::line(e) {
+        return Kids::Two(Some(what), Some(below));
+    }
     match e {
         Expr::Field { base: x, .. }
         | Expr::Upcast { expr: x, .. }

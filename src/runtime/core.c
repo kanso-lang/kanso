@@ -43,11 +43,21 @@
 #ifdef KANSO_STRESS
 #define K_DRIFT_MIN ((size_t)1)
 #define K_DRIFT_WAIT(kc) K_DRIFT_MIN
+#define K_CHAIN_WAIT(kc) K_DRIFT_MIN
+#define K_FLOOR_MIN ((size_t)1 << 10)
+#define K_FLOOR_WAIT(read) K_DRIFT_MIN
 #define K_COHORT_MIN 1LL
 #define K_SCRUB(at, n) do { if (n) memset((at), 0xA5, (size_t)(n)); } while (0)
 #else
 #define K_DRIFT_MIN ((size_t)1 << 18)
 #define K_DRIFT_WAIT(kc) (2 * (kc)->last_copy > K_DRIFT_MIN ? 2 * (kc)->last_copy : K_DRIFT_MIN)
+/* A list copied to fit takes up to four times its bytes when it next grows,
+   and a chain that waited for less would copy it again for that growth alone. */
+#define K_CHAIN_WAIT(kc) (4 * (kc)->last_copy > K_DRIFT_MIN ? 4 * (kc)->last_copy : K_DRIFT_MIN)
+/* A chain step whose value would copy more than this leaves it in the arena
+   and takes its next mark above it. */
+#define K_FLOOR_MIN ((size_t)1 << 18)
+#define K_FLOOR_WAIT(read) (4 * (read) > K_DRIFT_MIN ? 4 * (read) : K_DRIFT_MIN)
 #define K_COHORT_MIN (1LL << 19)
 #define K_SCRUB(at, n) ((void)0)
 #endif
@@ -178,13 +188,20 @@ typedef struct KThunk {
     int forced;
     int argc;
     KValue result;
-    struct KThunk* next_free;
+    /* A cell on the free list has a next one. A live cell whose answer is at
+       risk has the count of laps when the answer was made (k_memo_note). */
+    union {
+        struct KThunk* next_free;
+        long long lap;
+    };
     KValue args[8];
     /* A cell the work-ahead pool made (#1856). It is how the pool holds its
        work, not a lazy binding the program has, so the thunk counters, which
        both engines must agree on, leave it out. Last, so no field the
        emitted code reads moves. */
-    int pooled;
+    short pooled;
+    /* The beat whose storage an at-risk answer sits in, by depth. */
+    short at_depth;
     /* Who answers for this cell when no frame does (K_CELL_*, below). Zero
        for a cell its frame releases, and for one made outside every beat. */
     int held;
@@ -566,13 +583,15 @@ KValue k_b_render_value(KValue v);
    every later force — in the streaming shape, once a block. sha256 forces one
    cell sixty-four times a block and evaluated it sixty-four times.
 
-   So the memo is kept and marked AT RISK instead. A rewind may take the answer
-   away, and a carry evacuation may move it somewhere a rewind cannot reach —
-   k_deep_copy's thunk arm re-points `result` for exactly that reason — and
-   which of the two happened is a question with a cheap answer: is the storage
-   still in the live chain. Asked at the next force, where it costs a walk of a
-   block list rather than a re-evaluation, and answered once per force rather
-   than once per rewind.
+   So the memo is kept and marked AT RISK instead, with the depth of the beat
+   whose storage it sits in and the count of laps when it was made. That beat's
+   next rewind counts a lap, and so does the rewind of any beat outside it. The
+   next force compares the two, so it learns whether the answer is still there
+   without the rewind looking for the cell.
+
+   The address alone cannot say. After a rewind the loop hands the same
+   addresses out again, and until 2026-12-26 a force that found its answer's
+   address in the live arena read whatever the lap had written there (#2649).
 
    A list of at-risk cells checked at each rewind would be the other shape and
    is worse: a cell is refcounted and can be freed and handed out again while
@@ -583,19 +602,18 @@ KValue k_b_render_value(KValue v);
    asked to run again has to still have them. */
 static int k_memo_outlives(KValue result);
 
-/* Is an at-risk memo's answer still where it was left? A non-heap answer never
-   moved. A heap one is gone if the rewind retired the block it sat in, or left
-   the bump pointer below it. NULL mark means the whole live chain, which is
-   the question here: not "does it outlive some mark" but "is it still there".
-   Storage outside the arena — a builder's malloc, tenured bytes — reads as
-   gone, which costs a recompute and is never wrong. */
-static int k_still_live(const void* p);
-static int k_is_heap(long long tag);
+/* Is an at-risk memo's answer still where it was left? No beat from its own
+   outwards may have counted a lap since. Storage outside the arena — a
+   builder's malloc, tenured bytes — reads as gone, which costs a recompute and
+   is never wrong. */
+static int k_memo_still_there(KThunk* t);
+static void k_memo_note(KThunk* t);
 
-static int k_memo_still_there(KThunk* t) {
-    if (!k_is_heap(t->result.tag)) return 1;
-    return k_still_live((const void*)(intptr_t)t->result.payload);
-}
+/* Whether a force has read an at-risk answer. That answer may sit in the
+   storage of a beat further out than the innermost, so a cell whose own answer
+   came from one is asked about every mark; any other answer that outlives the
+   innermost beat was handed to the cell, and lives as long as the cell. */
+static int k_memo_met = 0;
 
 /* The cold half, kept out of line. Everything but "the memo is standing" is
    here, because k_force is called once per demanded cell and the caller pays
@@ -605,12 +623,14 @@ KValue k_force(KValue v);
 
 static __attribute__((noinline)) KValue k_force_slow(KThunk* t) {
     if (t->forced == K_MEMO_AT_RISK) {
-        if (k_memo_still_there(t)) return t->result;
+        if (k_memo_still_there(t)) { k_memo_met = 1; return t->result; }
         t->forced = K_MEMO_NONE;
     }
     if (t->site == K_SITE_BLACKHOLE) { k_site = 0; k_site_id = 0; k_die("a lazy binding demands its own value"); }
     if (K_CELL_CHECKING && t->site == K_SITE_LET_GO) k_broken("a lazy binding was read after its cell was freed");
     if (K_COUNTING && !t->pooled) k_stat_thunk_evals++;
+    int met = k_memo_met;
+    k_memo_met = 0;
     KValue answer = d_thunk_eval(t->site, t->args);
     /* The computation can answer with a cell of its own: a deferred binding
        handed back through a pass-through arm is the next call's deferred
@@ -618,8 +638,10 @@ static __attribute__((noinline)) KValue k_force_slow(KThunk* t) {
        what the interpreter's force has always walked to. */
     answer = k_force(answer);
     t->result = answer;
-    if (!k_memo_outlives(answer)) {
-        t->forced = K_MEMO_AT_RISK;
+    int outlives = k_memo_outlives(answer);
+    k_memo_met |= met;
+    if (!outlives) {
+        k_memo_note(t);
         return t->result;
     }
     t->forced = K_MEMO_KEPT;
@@ -1322,6 +1344,17 @@ static inline __attribute__((always_inline)) void k_viewreg_migrate(int d) {
     k_viewreg_migrate_held(d);
 }
 
+/* A beat whose storage holds an at-risk answer says so in its registry word,
+   which sends its next rewind to the slow path, and that counts a lap here. A
+   loop that holds no such answer never comes. */
+#define K_REG_MEMO 16
+static long long k_memo_laps = 0;
+static long long k_memo_lapped[K_BEAT_MAX];
+
+static inline __attribute__((always_inline)) void k_memo_lap(int d) {
+    if (k_reg_any_at(d) & K_REG_MEMO) k_memo_lapped[d] = ++k_memo_laps;
+}
+
 /* The cells each beat holds (K_CELL_HELD). It grows rather than spilling, for
    the view registry's reason: a bank that quietly stops taking entries goes
    back to the leak this exists to remove. */
@@ -1385,16 +1418,18 @@ static __attribute__((noinline)) void k_cellreg_end_held(int d) {
         if (!(t->held & K_CELL_KEPT)) k_cell_let_go(t);
     }
     k_cellreg_n[d] = 0;
-    k_reg_any_at(d) &= ~K_REG_CELL;
+    k_memo_lap(d);
+    k_reg_any_at(d) &= ~(K_REG_CELL | K_REG_MEMO);
 }
 
 static inline __attribute__((always_inline)) void k_cellreg_end(int d) {
-    if (d < 0 || d >= K_BEAT_MAX || k_cellreg_n[d] == 0) return;
+    if (d < 0 || d >= K_BEAT_MAX || !(k_reg_any_at(d) & (K_REG_CELL | K_REG_MEMO))) return;
     k_cellreg_end_held(d);
 }
 
 /* A pop that keeps its region hands its cells to the enclosing beat with
-   everything else it built. With no enclosing beat they live to exit. */
+   everything else it built, and the storage its at-risk answers sit in. With
+   no enclosing beat they live to exit. */
 static __attribute__((noinline)) void k_cellreg_migrate_held(int d) {
     for (long long i = 0; i < k_cellreg_n[d]; i++) {
         KThunk* t = k_cellreg[d][i];
@@ -1402,11 +1437,12 @@ static __attribute__((noinline)) void k_cellreg_migrate_held(int d) {
         if (d > 0) k_cellreg_push(d - 1, t);
     }
     k_cellreg_n[d] = 0;
-    k_reg_any_at(d) &= ~K_REG_CELL;
+    if (d > 0) k_reg_any_at(d - 1) |= k_reg_any_at(d) & K_REG_MEMO;
+    k_reg_any_at(d) &= ~(K_REG_CELL | K_REG_MEMO);
 }
 
 static inline __attribute__((always_inline)) void k_cellreg_migrate(int d) {
-    if (d < 0 || d >= K_BEAT_MAX || k_cellreg_n[d] == 0) return;
+    if (d < 0 || d >= K_BEAT_MAX || !(k_reg_any_at(d) & (K_REG_CELL | K_REG_MEMO))) return;
     k_cellreg_migrate_held(d);
 }
 
@@ -1596,6 +1632,7 @@ void k_beat_rewind_slow(KMark* m) {
         k_chunkreg_flush((int)d);
         k_viewreg_flush((int)d);
         k_permreg_flush((int)d);
+        k_memo_lap((int)d);
         k_reg_any_at(d) = 0;
         if (k_cellreg_n[d]) k_cellreg_lap((int)d);
     }
@@ -1794,14 +1831,12 @@ typedef struct { char* data; size_t cap; size_t used; } KCarryBuf;
    they were one pair of globals shared by every depth until 2026-09-07, and
    an inner chain read the outer chain's last stage as its own.
 
-   skipped says a lap went by without staging since the last stage did. The
-   pop reads it: see k_beat_pop_slow.
-
-   last_copy is what the last stage at this depth copied, kept across loops:
+   last_copy is what the last stage at this depth copied, with the slots of the
+   lists and maps it read through where they stand, kept across loops:
    k_beat_lap_carry sizes its wait by it. */
 typedef struct {
     KCarryBuf from; KCarryBuf to; int used_flag;
-    const char* at_arena; const void* at_blocks; int skipped;
+    const char* at_arena; const void* at_blocks;
     size_t last_copy;
 } KCarry;
 KCarry k_carries[K_BEAT_MAX];
@@ -1836,7 +1871,6 @@ __attribute__((always_inline)) void k_beat_push(void) {
             k_broken("a beat mark and the arena disagree about the room that is left");
         }
         k_carries[k_beat_depth].used_flag = 0;
-        k_carries[k_beat_depth].skipped = 0;
         k_carries[k_beat_depth].from.used = 0;
         k_carries[k_beat_depth].to.used = 0;
         /* A loop's drift is measured from its own entry. The position an
@@ -1917,9 +1951,8 @@ static int k_survives(const void* p, KMark* m) {
     return 0;
 }
 
-/* Is this address still in the live chain at all — the question an at-risk
-   memo asks after some rewind may have happened. A NULL mark is the whole
-   chain up to the bump pointer, which is exactly "not reclaimed". */
+/* Is this address in the live chain at all? A NULL mark is the whole chain up
+   to the bump pointer. */
 static int k_still_live(const void* p) {
     return k_survives(p, NULL);
 }
@@ -2195,73 +2228,6 @@ static const char* k_from_hi = NULL;
 static int k_carry_holds(const void* p) {
     const char* q = (const char*)p;
     return q >= k_from_lo && q < k_from_hi;
-}
-
-/* A carry pointer can reach an arena node without the copy machinery ever
-   seeing it: the program writes one in place, through `set`, a map insert or
-   a list push, into a node that was already there. Those writes are the only
-   such path, and the pop's copy-out cannot find what they leave behind by
-   walking the result -- it prunes at a survivor whose immediate interior
-   survives, and the pointer sits one level deeper. So that copy-out stopped
-   pruning, and pruning is worth 4.97% of deepbench.
-
-   The writes can say instead. `k_carry_written` latches the first time one of
-   them stores a pointer into a live carry buffer, and the copy-out prunes
-   while it is clear: before that write there is nothing for the deep walk to
-   find, and after it the walk is exactly what shipped. The latch never
-   clears, so this only ever turns the walk ON later than it was on before.
-
-   Asking has to be nearly free, because seven of the hottest paths in the
-   runtime ask it. One unsigned compare against a span answers three questions
-   at once: a span of zero means no carry buffer is live OR the latch is
-   already set, and a pointer outside the span is outside every buffer. What
-   the span admits goes to `k_note_exact`, which walks the live pairs; the
-   span is a bounding box and holds whatever the allocator put between them.
-   Measured with the exact question asked, the benchmark corpus latches
-   nowhere and the trend gate -- the program whose crash found this -- latches
-   on 1,634 writes. */
-static uintptr_t k_cbox_base = 0;
-static size_t k_cbox_span = 0;
-static int k_carry_written = 0;
-
-/* The box is over the buffers that are LIVE, not over every one ever
-   malloc'd, and it is recomputed at the two places the set changes: the
-   sizing malloc and the cohort free. */
-static void k_cbox_refresh(void) {
-    const char* lo = NULL;
-    const char* hi = NULL;
-    for (long long d = 0; d < K_BEAT_MAX; d++) {
-        KCarry* c = &k_carries[d];
-        KCarryBuf* bufs[2] = { &c->from, &c->to };
-        for (int i = 0; i < 2; i++) {
-            if (!bufs[i]->data) continue;
-            if (!lo || bufs[i]->data < lo) lo = bufs[i]->data;
-            if (bufs[i]->data + bufs[i]->cap > hi) hi = bufs[i]->data + bufs[i]->cap;
-        }
-    }
-    k_cbox_base = (uintptr_t)lo;
-    k_cbox_span = k_carry_written ? 0 : (size_t)(hi - lo);
-}
-
-static void k_note_exact(KValue written) {
-    const char* q = (const char*)(intptr_t)written.payload;
-    for (long long d = 0; d < K_BEAT_MAX; d++) {
-        KCarryBuf* f = &k_carries[d].from;
-        KCarryBuf* t = &k_carries[d].to;
-        if ((f->data && q >= f->data && q < f->data + f->cap)
-            || (t->data && q >= t->data && q < t->data + t->cap)) {
-            k_carry_written = 1;
-            k_cbox_span = 0;
-            return;
-        }
-    }
-}
-
-static inline __attribute__((always_inline))
-void k_note_if_carried(KValue written) {
-    if (!k_is_heap(written.tag)) return;
-    if ((uintptr_t)written.payload - k_cbox_base < k_cbox_span)
-        k_note_exact(written);
 }
 
 static void k_from_window(int on) {

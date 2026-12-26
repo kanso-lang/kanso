@@ -441,7 +441,7 @@ static KValue k_pool_kept(KValue v, KCarryBuf** held) {
     if (!buf->data) k_out_of_memory("giving to a pool");
     buf->cap = need ? need : 16;
     buf->used = 0;
-    KCopy cp = { buf, &none, 0, 0, 0, 1 };
+    KCopy cp = { buf, &none, 0, 0, 1 };
     k_ptrmap_begin(&k_copy_map);
     k_copy_map_live = 0;
     *held = buf;
@@ -452,7 +452,7 @@ static KValue k_pool_kept(KValue v, KCarryBuf** held) {
 static KValue k_pool_handed(KValue v, KCarryBuf* held) {
     if (!held) return v;
     KMark none = { NULL, NULL, 0 };
-    KCopy cp = { NULL, &none, 1, 0, 0 };
+    KCopy cp = { NULL, &none, 1, 0 };
     k_ptrmap_begin(&k_copy_map);
     k_copy_map_live = 0;
     KValue out = k_deep_copy(v, &cp);
@@ -1620,6 +1620,8 @@ static KValue k_exec(KDesc* d) {
             KValue cur;
             cur.tag = K_DESC;
             cur.payload = k_ptr(d);
+            size_t wait = K_DRIFT_MIN;
+            int floored = 0;
             for (;;) {
                 KDesc* dd = k_as_desc(cur);
                 if (dd->dtag != 6) {
@@ -1643,15 +1645,17 @@ static KValue k_exec(KDesc* d) {
                    large value re-walked every step; a step that does not
                    walk cannot re-walk. The drift test alone keeps the mark
                    inside its block and the garbage under a quarter
-                   megabyte past the last staged top, and the stage that
+                   megabyte past the last staged top, or under four times
+                   what that stage copied where that is more, so a list a
+                   program grows a line at a time is copied for a share of
+                   its growth and not for every item. The stage that
                    ends a drift sizes and copies whatever the steps since
                    left, small or large: the same choices as before, made
                    once a drift instead of once a step. */
                 KCarry* kc = &k_carries[k_beat_depth - 1];
                 if (kc->at_blocks == (const void*)k_blocks
                     && kc->at_arena
-                    && (size_t)(k_arena - kc->at_arena) < K_DRIFT_MIN) {
-                    kc->skipped = 1;
+                    && (size_t)(k_arena - kc->at_arena) < wait) {
                     cur = next;
                     continue;
                 }
@@ -1667,19 +1671,28 @@ static KValue k_exec(KDesc* d) {
                    floor, the same trade the cohort's keep makes. */
                 k_ptrmap_begin(&k_copy_seen);
                 k_copy_seen_live = 0;
-                k_copy_size_budget = (size_t)(1 << 18);
+                k_copy_size_budget = K_FLOOR_MIN;
                 k_copy_size_spent = 0;
                 size_t nsz = k_copy_size(next, &k_beat_stack[k_beat_depth - 1]);
                 k_copy_size_budget = 0;
-                if (nsz > (size_t)(1 << 18)) {
-                    k_beat_set_depth(k_beat_depth - 1);
-                    k_chunkreg_migrate(k_beat_depth);
-                    k_viewreg_migrate(k_beat_depth);
-                    k_permreg_migrate(k_beat_depth);
-                    k_cellreg_migrate(k_beat_depth);
+                if (nsz > K_FLOOR_MIN) {
+                    /* The pop brings what an earlier stage left in the carry
+                       pair back into the arena. Left there it was below no
+                       mark, so every later step measured it whole and floored
+                       again, and the next stage wrote over it. */
+                    cur = k_beat_pop(next);
                     k_beat_push();
-                    k_carries[k_beat_depth - 1].at_arena = NULL;
-                    cur = next;
+                    /* The step after a floor is measured at once, and stages
+                       what little it made. One that measures large again is a
+                       step that rebuilds a large value, a map answered with
+                       one key more, so the next measuring waits until as many
+                       bytes again have gone by as four times this one read. */
+                    if (floored) {
+                        wait = K_FLOOR_WAIT(k_copy_size_spent);
+                    } else {
+                        k_carries[k_beat_depth - 1].at_arena = NULL;
+                    }
+                    floored = 1;
                 } else {
                     /* The drift test above already said no, so a value that
                        is not floored is staged: copied out through the
@@ -1696,6 +1709,8 @@ static KValue k_exec(KDesc* d) {
                     cur = k_carry_take(0);
                     kc->at_arena = k_arena;
                     kc->at_blocks = (const void*)k_blocks;
+                    wait = K_CHAIN_WAIT(kc);
+                    floored = 0;
                 }
             }
         }

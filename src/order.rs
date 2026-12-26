@@ -237,6 +237,8 @@ fn local(env: &Env<'_>, name: &str) -> Option<Acts> {
 /// The mentions index: for each name, field or type, the declarations that
 /// write it. Reaching an effect spreads backwards along it.
 struct Mentions<'a> {
+    /// The declared names: any other this pass does not know is a local.
+    groups: &'a Map<&'a str, Vec<u32>>,
     names: Map<&'a str, Vec<u32>>,
     fields: Map<&'a str, Vec<u32>>,
     /// Where a name is read as a value, not called: whoever it reaches may
@@ -256,7 +258,8 @@ pub(crate) fn keep_reached(program: &mut Program, own: usize) {
     }
     let mut kept = vec![true; own];
     kept.resize(program.fns.len(), false);
-    let written = mentions(program);
+    let groups = grouped(program);
+    let written = mentions(program, &groups);
     while let Some(at) = (own..kept.len()).find(|&i| {
         let by = written.names.get(program.fns[i].name.as_str());
         !kept[i] && by.is_some_and(|by| by.iter().any(|&d| kept[d as usize]))
@@ -270,8 +273,18 @@ pub(crate) fn keep_reached(program: &mut Program, own: usize) {
     });
 }
 
-fn mentions(program: &Program) -> Mentions<'_> {
+/// Every declaration of a name, by index.
+fn grouped(program: &Program) -> Map<&str, Vec<u32>> {
+    let mut groups: Map<&str, Vec<u32>> = Map::default();
+    for (i, f) in program.fns.iter().enumerate() {
+        groups.entry(f.name.as_str()).or_default().push(i as u32);
+    }
+    groups
+}
+
+fn mentions<'a>(program: &'a Program, groups: &'a Map<&'a str, Vec<u32>>) -> Mentions<'a> {
     let mut out = Mentions {
+        groups,
         names: Map::default(),
         fields: Map::default(),
         values: Map::default(),
@@ -284,6 +297,15 @@ fn mentions(program: &Program) -> Mentions<'_> {
             held.push(at);
         }
     }
+    fn name<'a>(name: &'a str, at: u32, called: bool, out: &mut Mentions<'a>) {
+        let declared = out.groups.contains_key(name);
+        if declared || effect(name) {
+            note(&mut out.names, name, at);
+        }
+        if declared && !called {
+            note(&mut out.values, name, at);
+        }
+    }
     fn pattern<'a>(p: &'a Pattern, at: u32, out: &mut Mentions<'a>) {
         if let Pattern::Ctor { ty, fields, .. } = p {
             note(&mut out.fields, ty.as_str(), at);
@@ -294,13 +316,10 @@ fn mentions(program: &Program) -> Mentions<'_> {
     }
     fn expr<'a>(e: &'a Expr, at: u32, out: &mut Mentions<'a>) {
         match e {
-            Expr::Ident(name, ..) | Expr::Partial(name, _) => {
-                note(&mut out.names, name.as_str(), at);
-                note(&mut out.values, name.as_str(), at);
-            }
+            Expr::Ident(n, ..) | Expr::Partial(n, _) => name(n.as_str(), at, false, out),
             Expr::App { head, args, .. } => {
                 match head.as_ref() {
-                    Expr::Ident(name, ..) => note(&mut out.names, name.as_str(), at),
+                    Expr::Ident(n, ..) => name(n.as_str(), at, true, out),
                     head => expr(head, at, out),
                 }
                 args.iter().for_each(|a| expr(a, at, out));
@@ -673,6 +692,25 @@ impl<'a> Tables<'a> {
         open_mask(&self.loose, counts, held)
     }
 
+    /// A call of a value: whoever it turns out to be may be handed this work.
+    fn unknown(&mut self, head: &Expr, held: Acts, count: usize, mask: Mask) -> Does {
+        // a partial waits for a call that hands over the rest, however many
+        let counts = match head {
+            Expr::Partial(..) if mask != 0 => count + 1..=MASKED,
+            _ => count..=count,
+        };
+        for count in counts {
+            for k in 0..count.min(MASKED) {
+                let acts = in_mask(mask, k);
+                if acts != PURE && widen(&mut self.loose, (count, k), acts) {
+                    self.learned(Fact::Loose(count));
+                    self.changed = true;
+                }
+            }
+        }
+        unknown_call(head, held, mask)
+    }
+
     fn call(&mut self, head: &'a Expr, args: &'a [Expr], env: &mut Env<'a>) -> Does {
         let mut io = false;
         let mut mask: Mask = 0;
@@ -695,14 +733,7 @@ impl<'a> Tables<'a> {
             Expr::Partial(name, _) if local(env, name.as_str()).is_none() => (name.as_str(), true),
             _ => {
                 let held = self.look(head, env);
-                for k in 0..args.len().min(MASKED) {
-                    let acts = in_mask(mask, k);
-                    if acts != PURE && widen(&mut self.loose, (args.len(), k), acts) {
-                        self.learned(Fact::Loose(args.len()));
-                        self.changed = true;
-                    }
-                }
-                let of = unknown_call(head, held.answers, mask);
+                let of = self.unknown(head, held.answers, args.len(), mask);
                 return Does { io: io | held.io | of.io, answers: of.answers };
             }
         };
@@ -716,6 +747,12 @@ impl<'a> Tables<'a> {
             return Does { io, answers: self.field(field) };
         }
         if let Some(group) = self.groups.get(name) {
+            let counts = group.iter().map(|&at| self.program.fns[at as usize].params.len());
+            if called_through(counts, args.len(), partial) {
+                let held = self.variant(name, 0, 0).answers;
+                let of = self.unknown(head, held, args.len(), mask);
+                return Does { io: io | of.io, answers: of.answers };
+            }
             let mut out = Does { io, answers: PURE };
             let mut seen = 0u64;
             let given = mask;
@@ -761,6 +798,17 @@ impl<'a> Tables<'a> {
             _ => Does { io: io | effect(name), answers: handed_on(name, mask) },
         }
     }
+}
+
+/// Whether a call by a declared name calls what a constant of the name holds,
+/// since no function of the name takes what it was handed.
+fn called_through(
+    counts: impl Iterator<Item = usize> + Clone,
+    handed: usize,
+    partial: bool,
+) -> bool {
+    let fits = |count: usize| count == handed || partial && count > handed;
+    counts.clone().any(|count| count == 0) && !counts.into_iter().any(fits)
 }
 
 /// What an unknown caller may hand a function held as a value, `held` of its
@@ -817,10 +865,10 @@ struct Copy {
 /// rewritten under it.
 struct Learned {
     /// Every declared name, with the counts it takes and its copies.
-    groups: Map<String, (Vec<usize>, Vec<Copy>)>,
+    groups: Map<Name, (Vec<usize>, Vec<Copy>)>,
     /// What each of a record type's fields may do.
-    slots: Map<String, Mask>,
-    fields: Map<String, Acts>,
+    slots: Map<Name, Mask>,
+    fields: Map<Name, Acts>,
     loose: Map<(usize, usize), Acts>,
 }
 
@@ -834,11 +882,31 @@ struct Job {
 
 /// Writes the binds a program's IO needs, and answers what it had to refuse.
 pub fn put_in_order(program: &mut Program) -> Vec<Diagnostic> {
+    ordered(program, |_, _| {})
+}
+
+/// Asks `check` about a program put in order, and hands the program back as it
+/// was written. A module on its way into another program is ordered there, and
+/// only the declarations this wrote are held in both forms meanwhile.
+pub fn in_order_for<T>(
+    program: &mut Program,
+    check: impl FnOnce(&Program) -> T,
+) -> (T, Vec<Diagnostic>) {
+    let own = program.fns.len();
+    let mut kept: Vec<(usize, FnDecl)> = Vec::new();
+    let refused = ordered(program, |at, decl| kept.push((at, decl.clone())));
+    let found = check(program);
+    program.fns.truncate(own);
+    for (at, decl) in kept {
+        program.fns[at] = decl;
+    }
+    (found, refused)
+}
+
+/// `put_in_order`, showing `before` each declaration it is about to rewrite.
+fn ordered(program: &mut Program, mut before: impl FnMut(usize, &FnDecl)) -> Vec<Diagnostic> {
     let (learned, jobs, bare) = {
-        let mut groups: Map<&str, Vec<u32>> = Map::default();
-        for (i, f) in program.fns.iter().enumerate() {
-            groups.entry(f.name.as_str()).or_default().push(i as u32);
-        }
+        let groups = grouped(program);
         let mut t = Tables {
             program,
             groups: &groups,
@@ -865,7 +933,7 @@ pub fn put_in_order(program: &mut Program) -> Vec<Diagnostic> {
                 t.types.insert(ty.name.as_str(), i);
             }
         }
-        let seen = mentions(program);
+        let seen = mentions(program, &groups);
         let first: Vec<u32> = seen
             .names
             .iter()
@@ -896,15 +964,19 @@ pub fn put_in_order(program: &mut Program) -> Vec<Diagnostic> {
     w.here = None;
     for job in jobs.iter().filter(|j| j.mask == 0) {
         written[job.at] = true;
+        before(job.at, &program.fns[job.at]);
         w.decl(&mut program.fns[job.at], job);
     }
-    for at in bare {
-        let decl = &program.fns[at as usize];
-        if !written[at as usize] && !decl.synthetic {
-            w.unread(decl);
-        }
+    let bare = bare.into_iter().map(|at| at as usize).filter(|&at| !written[at]);
+    for at in bare.clone().filter(|&at| !program.fns[at].synthetic) {
+        w.unread(&program.fns[at]);
     }
     w.let_off(&program.fns);
+    for at in bare {
+        before(at, &program.fns[at]);
+        w.next = 0;
+        w.name_unread(&mut program.fns[at].body);
+    }
     alike::fold(&mut program.fns, &mut copies, &from, &written);
     program.fns.extend(copies);
     // a copy is told what its declaration was, and is written before it
@@ -920,6 +992,12 @@ pub fn never_read(at: Span) -> Diagnostic {
         "this value is never used: a line above the last one binds a name or does IO".to_string(),
         at,
     )
+}
+
+/// A line that did no IO after all, as a name nobody asks for: the check still
+/// reads it, and nothing works it out.
+fn unasked(name: Name, e: Expr) -> Stmt {
+    Stmt::Bind { pattern: Pattern::Var(name, e.span()), expr: e }
 }
 
 /// What a line above the last one is told. The parser ends an `if` that has no
@@ -1026,13 +1104,13 @@ fn written_apart(t: &Tables<'_>) -> Vec<bool> {
 }
 
 fn learn(t: &Tables<'_>) -> (Learned, Vec<Job>) {
-    let mut groups: Map<String, (Vec<usize>, Vec<Copy>)> = Map::default();
+    let mut groups: Map<Name, (Vec<usize>, Vec<Copy>)> = Map::default();
     for (name, at) in t.groups {
         let mut counts: Vec<usize> =
             at.iter().map(|&i| t.program.fns[i as usize].params.len()).collect();
         counts.sort_unstable();
         counts.dedup();
-        groups.insert(name.to_string(), (counts, Vec::new()));
+        groups.insert(Name::new(name), (counts, Vec::new()));
     }
     let mut jobs = Vec::new();
     let widened = |v: &Variant<'_>| t.wider.contains_key(v);
@@ -1054,9 +1132,7 @@ fn learn(t: &Tables<'_>) -> (Learned, Vec<Job>) {
         let does = t.does[v];
         for &at in &t.groups[v.name] {
             let at = at as usize;
-            if t.program.fns[at].params.len() == v.arity
-                && (v.mask != 0 && apart || v.mask == 0 && t.active[at])
-            {
+            if t.program.fns[at].params.len() == v.arity && apart {
                 jobs.push(Job { at, mask: v.mask, name: name.clone() });
             }
         }
@@ -1071,14 +1147,14 @@ fn learn(t: &Tables<'_>) -> (Learned, Vec<Job>) {
             held.1.push(Copy { arity: v.arity, mask: v.mask, name, does });
         }
     }
-    let mut slots: Map<String, Mask> = Map::default();
+    let mut slots: Map<Name, Mask> = Map::default();
     for ty in t.types.keys() {
-        slots.insert(ty.to_string(), 0);
+        slots.insert(Name::new(ty), 0);
     }
     for ((ty, k), acts) in &t.slots {
         *slots.get_mut(*ty).expect("a slot is of a type") |= at_place(*k, *acts);
     }
-    let fields = t.fields.iter().map(|(f, acts)| (f.to_string(), *acts)).collect();
+    let fields = t.fields.iter().map(|(f, acts)| (Name::new(f), *acts)).collect();
     (Learned { groups, slots, fields, loose: t.loose.clone() }, jobs)
 }
 
@@ -1131,6 +1207,21 @@ fn bound(what: Expr, name: Name, written: Option<Span>, then: Expr, at: Span) ->
         span: at,
     };
     Expr::App { head: Box::new(step), args: vec![what], span: at, piped: true }
+}
+
+/// The effect and what runs after it, where `e` is a line that does IO with the
+/// lines below it. Nothing holds the step but the line it waits for, so it runs
+/// once for each time the body does, as a line of the body would.
+pub(crate) fn line(e: &Expr) -> Option<(&Expr, &Expr)> {
+    match e {
+        Expr::App { head, args, piped: true, .. } => match (head.as_ref(), args.as_slice()) {
+            (Expr::Lambda { body, span, .. }, [what]) if span.col >> 24 == ON_LAMBDA => {
+                Some((what, body))
+            }
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 /// A body as one expression.
@@ -1279,11 +1370,17 @@ impl Writer<'_> {
         for (i, s) in stmts.into_iter().enumerate() {
             match s {
                 Stmt::Bind { pattern, expr } => {
+                    let before = steps.len();
                     let (e, d) = self.raw(expr, env, &mut steps);
                     self.bind(&pattern, d.answers, env);
                     // `_ = f x` runs `f x` and says that its answer is not read
                     match (d.io, pattern) {
-                        (false, Pattern::Wildcard(at)) => self.idle(unread(at), &e, env),
+                        (false, Pattern::Wildcard(at)) => {
+                            if steps.len() == before {
+                                self.idle(unread(at), &e, env);
+                            }
+                            steps.push(Step::Pure(unasked(self.fresh(), e)));
+                        }
                         (false, pattern) => steps.push(Step::Pure(Stmt::Bind { pattern, expr: e })),
                         (true, Pattern::Wildcard(_)) => {
                             steps.push(Step::Run { name: self.fresh(), written: None, what: e });
@@ -1307,8 +1404,12 @@ impl Writer<'_> {
                         true => {
                             steps.push(Step::Run { name: Name::new("_"), written: None, what: e });
                         }
-                        false if steps.len() > before => {}
-                        false => self.idle(unread(at), &e, env),
+                        false => {
+                            if steps.len() == before {
+                                self.idle(unread(at), &e, env);
+                            }
+                            steps.push(Step::Pure(unasked(self.fresh(), e)));
+                        }
                     }
                 }
                 Stmt::Expr(Expr::Guard { cond, early, rest, span }) => {
@@ -1380,6 +1481,35 @@ impl Writer<'_> {
             self.idle(unread(at), expr, env);
         }
         env.truncate(floor);
+    }
+
+    /// The same lines, each given a name nobody asks for.
+    fn name_unread(&mut self, stmts: &mut [Stmt]) {
+        let last = stmts.len().saturating_sub(1);
+        for (i, s) in stmts.iter_mut().enumerate() {
+            let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = &mut *s;
+            self.name_unread_within(expr);
+            let named =
+                matches!(s, Stmt::Bind { pattern, .. } if !matches!(pattern, Pattern::Wildcard(_)));
+            if named || i == last {
+                continue;
+            }
+            let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = &mut *s;
+            let e = std::mem::replace(expr, Expr::Block(Vec::new(), Span::at(0, 0)));
+            *s = unasked(self.fresh(), e);
+        }
+    }
+
+    fn name_unread_within(&mut self, e: &mut Expr) {
+        if let Expr::Block(stmts, _) = e {
+            return self.name_unread(stmts);
+        }
+        if let Expr::Guard { cond, early, rest, .. } = e {
+            self.name_unread_within(cond);
+            self.name_unread_within(early);
+            return self.name_unread(rest);
+        }
+        crate::for_each_child_mut(e, &mut |child| self.name_unread_within(child));
     }
 
     fn unread_within(&mut self, e: &Expr, env: &mut Names) {
@@ -1627,6 +1757,11 @@ impl Writer<'_> {
             return (with(head, out), Does::pure(answers));
         }
         if let Some((counts, _)) = self.learned.groups.get(name.as_str()) {
+            if called_through(counts.iter().copied(), n, partial) {
+                let held = self.copy(name.as_str(), 0, 0).map_or(PURE, |(_, does)| does.answers);
+                let does = unknown_call(&head, held, mask);
+                return (with(head, out), does);
+            }
             if let Some(at) = handed.filter(|_| lazy(name.as_str()).is_some()) {
                 let name = name.as_str();
                 self.diags.push(Diagnostic::new(

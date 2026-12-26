@@ -1,0 +1,19 @@
+fn add a b
+  a + b
+
+fn handed x
+  x
+
+fn picked true f
+  f
+
+fn picked false _
+  (_ _ -> 0)
+
+pub play =
+  last = handed add
+  f = picked true last
+  half = &f 2
+  more = &half 3
+  print (half 3)
+  print (more ())

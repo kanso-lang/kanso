@@ -121,6 +121,43 @@ static inline int k_outlives_beat(const void* p) {
     return k_survives(p, NULL) && k_survives(p, inner);
 }
 
+/* An accumulator on its way into the loop that grows it. The loop rewinds the
+   arena under it, which is sound while its header lies below the loop's mark:
+   what it outgrows then goes outside the arena, and the beat that reclaims the
+   header frees it. A header a stage has moved into a carry pair or a tenure
+   block lies below no mark, so its next buffer would be cut from the lap and go
+   with it. The header is copied into the arena before the mark is taken.
+   Nothing else holds the old one, or the loop could not write in place. */
+static __attribute__((noinline, cold)) KValue k_home_moved(KValue v) {
+    const void* p = (const void*)(intptr_t)v.payload;
+    if (k_survives(p, NULL)) return v;
+    if (v.tag == K_LIST) {
+        KList* l = k_alloc(sizeof(KList));
+        *l = *(const KList*)p;
+        v.payload = k_ptr(l);
+        return v;
+    }
+    KMap* from = (KMap*)p;
+    if (k_map_has_gone(from)) k_map_close_gone(from);
+    KMap* m = k_alloc(sizeof(KMap));
+    *m = *from;
+    /* a view on storage of its own stays registered to the old header, which
+       frees it */
+    if (m->sorted != m->pairs) {
+        m->sorted = NULL;
+        m->sorted_len = 0;
+    }
+    v.payload = k_ptr(m);
+    return v;
+}
+
+KValue k_home(KValue v) {
+    if (v.tag != K_LIST && v.tag != K_MAP) return v;
+    const char* q = (const char*)(intptr_t)v.payload;
+    if (k_blocks && q >= (const char*)(k_blocks + 1) && q < k_arena) return v;
+    return k_home_moved(v);
+}
+
 /* A bignum written in place into a list or map that predates the beat. The
    analysis licenses an int as an accumulator's element because a word holds
    no pointer, and a bignum does: it was built in the arena, after the mark,
@@ -478,6 +515,7 @@ KValue k_partial4(KValue f, KValue a, KValue b, KValue c, KValue d) {
    arities_of does, so `&m` over `m = &k 2` runs when one more arrives rather
    than growing. A value that is not callable answers none. */
 static long long k_callee_arity(KValue callee) {
+    callee = k_force(callee);
     if (callee.tag == K_CLOSURE) {
         KClosure* c = (KClosure*)(intptr_t)callee.payload;
         if (c->arity >= 0 || c->fn) return c->arity;
@@ -529,7 +567,7 @@ static KValue k_dispatch_n(KValue callee, long long n, KValue* args) {
 
 static KValue k_partial_apply(KClosure* p, long long n, KValue* fresh) {
     KValue* env = (KValue*)p->env;
-    KValue callee = env[0];
+    KValue callee = k_force(env[0]);
     long long held = p->ncaps - 1;
     long long total = held + n;
     KValue* all = k_alloc(sizeof(KValue) * (total ? total : 1));
@@ -558,7 +596,7 @@ static KValue k_partial_run(KClosure* p) {
     KValue* env = (KValue*)p->env;
     long long held = p->ncaps - 1;
     long long arity = k_callee_arity(env[0]);
-    if (arity >= 0 && held == arity) return k_dispatch_n(env[0], held, env + 1);
+    if (arity >= 0 && held == arity) return k_dispatch_n(k_force(env[0]), held, env + 1);
     k_die_arity(arity > held ? arity - held : 0, 0);
     return k_none();
 }
@@ -1152,7 +1190,6 @@ static __attribute__((noinline)) KValue k_list_put(KValue lv, KValue at, KValue 
     }
     val = k_big_kept(val, l);
     l->items[i - 1] = val;
-    k_note_if_carried(val);
     return lv;
 }
 
@@ -1165,15 +1202,12 @@ KValue k_b_put_mut(KValue mv, KValue key, KValue val) {
     KValue* held = k_map_replace(m, key, val);
     if (held && m->sorted == m->pairs) {
         /* a view that is the pairs was set in the log itself */
-        k_note_if_carried(val);
         return mv;
     }
     KBuf* buf = k_buf_of(m->pairs);
     if (buf->used == m->len * 2 && m->len * 2 + 2 <= k_buf_cap(buf)) {
         m->pairs[m->len * 2] = key;
         m->pairs[m->len * 2 + 1] = val;
-        k_note_if_carried(key);
-        k_note_if_carried(val);
         buf->used += 2;
         m->len++;
         if (K_COUNTING) k_stat_put_mut_fast++;
@@ -1214,10 +1248,8 @@ KValue k_b_put_mut(KValue mv, KValue key, KValue val) {
         } else if (m->sorted == m->pairs) {
             m->sorted = np;
         }
-        if (held && from != m->pairs) {
-            /* the view the log was copied from already held it */
-            k_note_if_carried(val);
-        } else {
+        /* a view the log was copied from already holds it */
+        if (!held || from == m->pairs) {
             np[n * 2] = key;
             np[n * 2 + 1] = val;
             n++;
@@ -1255,8 +1287,6 @@ KValue k_b_put(KValue mv, KValue key, KValue val) {
            the key unsorted and any duplicate to be resolved on read */
         m->pairs[m->len * 2] = key;
         m->pairs[m->len * 2 + 1] = val;
-        k_note_if_carried(key);
-        k_note_if_carried(val);
         buf->used += 2;
         out->len = m->len + 1;
         out->pairs = m->pairs;

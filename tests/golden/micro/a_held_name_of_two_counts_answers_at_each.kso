@@ -12,5 +12,6 @@ held = [told]
 
 pick = held[1]
 
-print (pick print)
-pick print 2
+pub play =
+  print (pick print)
+  pick print 2

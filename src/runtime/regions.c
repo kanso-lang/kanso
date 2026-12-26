@@ -165,7 +165,6 @@ KValue k_cohort_pop(KValue r) {
         free(done->to.data);
         done->from = (KCarryBuf){ NULL, 0, 0 };
         done->to = (KCarryBuf){ NULL, 0, 0 };
-        k_cbox_refresh();
     }
     k_spare_release(2);
     return r;
@@ -265,9 +264,9 @@ __attribute__((noinline)) void k_beat_iter_carry(void) {
         c->to.data = malloc(need ? need : 16);
         if (!c->to.data) { fputs("out of memory\n", stderr); exit(1); }
         c->to.cap = need ? need : 16;
-        k_cbox_refresh();
     }
     c->to.used = 0;
+    k_repair_walked = 0;
     KCopy cp = { &c->to, m, 0, 0 };
     k_size_in_ten = 0;
     k_ptrmap_begin(&k_copy_map);
@@ -279,13 +278,12 @@ __attribute__((noinline)) void k_beat_iter_carry(void) {
     k_pend_keep_repaired(k_beat_depth - 1);
     k_beat_rewind(m);
     k_repaired_settle(m);
-    c->last_copy = c->to.used;
+    c->last_copy = c->to.used + sizeof(KValue) * k_repair_walked;
     KCarryBuf swap = c->from;
     c->from = c->to;
     c->to = swap;
     K_SCRUB(swap.data, swap.cap);
     c->used_flag = 1;
-    c->skipped = 0;
     k_ten_on = 0;
     k_from_window(0);
     k_pend_staging = 0;
@@ -327,13 +325,12 @@ static __attribute__((noinline)) void k_lap_stage(KCarry* kc) {
    its last stage, and moves the place it measures from into this block, that
    far back. The laps after it ask one subtraction again. */
 static __attribute__((noinline)) void k_lap_in_a_new_block(KCarry* kc, long long d, size_t wait) {
-    if (!kc->at_arena || k_beat_stack[d].reg_any) { k_lap_stage(kc); return; }
+    if (!kc->at_arena || (k_beat_stack[d].reg_any & ~K_REG_MEMO)) { k_lap_stage(kc); return; }
     size_t n = k_drift_since(kc->at_arena, kc->at_blocks);
     if (n >= wait) { k_lap_stage(kc); return; }
     kc->at_arena = k_arena - n;
     kc->at_blocks = (const void*)k_blocks;
     if (K_COUNTING) k_stat_beat_iters++;
-    kc->skipped = 1;
 }
 
 /* The wait grows with what the last stage copied. Once a loop's live state
@@ -356,12 +353,11 @@ void k_beat_lap_carry(void) {
     KCarry* kc = &k_carries[d];
     size_t wait = K_DRIFT_WAIT(kc);
     if (kc->at_blocks != (const void*)k_blocks) { k_lap_in_a_new_block(kc, d, wait); return; }
-    if (!kc->at_arena || (k_beat_stack[d].reg_any & ~(K_REG_VIEW | K_REG_CELL))
+    if (!kc->at_arena || (k_beat_stack[d].reg_any & ~(K_REG_VIEW | K_REG_CELL | K_REG_MEMO))
         || (size_t)(k_arena - kc->at_arena) >= wait) {
         k_lap_stage(kc);
         return;
     }
     if (K_COUNTING) k_stat_beat_iters++;
-    kc->skipped = 1;
 }
 

@@ -79,7 +79,7 @@ KValue k_caf_freeze(KValue v) {
     buf->cap = need ? need : 16;
     buf->used = 0;
     k_frozen_note(buf->data, buf->cap);
-    KCopy cp = { buf, &none, 0, 0, 0, 1 };
+    KCopy cp = { buf, &none, 0, 0, 1 };
     k_ptrmap_begin(&k_copy_map);
     k_copy_map_live = 0;
     return k_deep_copy(v, &cp);
@@ -94,7 +94,14 @@ KValue k_caf_complete(KValue built, KValue seeded) {
     if (built.tag == K_THUNK && seeded.tag == K_THUNK && built.payload == seeded.payload) {
         { k_site = 0; k_site_id = 0; k_die("a lazy binding demands its own value"); }
     }
-    k_caf_depth--;
+    char* ready = k_caf_building[--k_caf_depth];
+    /* `play` and its like answer work to be run. The lines in it write in
+       place what they alone hold, and they hold it for one run, so the work is
+       made again for the next. */
+    if (built.tag == K_DESC) {
+        *ready = 0;
+        return built;
+    }
     KValue frozen = k_caf_freeze(built);
     /* A field that stored this cell mid-flight holds the SEED, and the frozen
        value is a copy of what the builder made — so storing the copy in the

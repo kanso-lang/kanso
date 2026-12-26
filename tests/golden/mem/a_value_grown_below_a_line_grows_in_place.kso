@@ -1,0 +1,49 @@
+import "std/io"
+
+# The lines below one that does IO are the rest of the same body, so a value
+# they alone hold is written in place there as it would be above it. A helper
+# called below the line, and a loop that writes a line on every step.
+type bag
+  items
+  n
+
+fn filled b 0
+  length b.items + b.n
+
+fn filled b i
+  filled (bag (push b.items i) (b.n + 1)) (i - 1)
+
+fn listed xs 0
+  print "{length xs}"
+
+fn listed xs i
+  io/write ""
+  listed (push xs i) (i - 1)
+
+fn mapped m 0
+  print "{length m}"
+
+fn mapped m i
+  io/write ""
+  mapped (put m i i) (i - 1)
+
+fn or_map none
+  {}
+
+fn or_map m
+  m
+
+fn spread m i 0
+  print "{length (or_map m[i % 5])}"
+
+fn spread m i left
+  io/write ""
+  inner = or_map m[i % 5]
+  spread (put m (i % 5) (put inner i i)) (i + 1) (left - 1)
+
+pub play =
+  print "start"
+  print "{filled (bag [] 0) 20000}"
+  listed [] 20000
+  mapped {} 20000
+  spread {} 1 20000

@@ -11,7 +11,7 @@ use std::process::Command;
 /// 2026-12-23 every arm of a group was compiled with what the whole group is
 /// handed, a string or that record here, and the decode was not licensed
 /// (#2585). `evac_bytes` tells the two apart: without the decode's cohort it
-/// reads 608, and the decode's copies the decoded string twice, into the side
+/// reads a few hundred, and the decode's copies the decoded string twice, into the side
 /// buffer and back.
 ///
 /// The input is written here rather than committed, because what this needs
@@ -41,7 +41,7 @@ fn a_bound_branch_chosen_pipe_still_fires_the_cohort() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(stdout, "held 400000\n", "stdout mismatch: {stderr}");
     assert!(stderr.contains("cohort_frees=2"), "a cohort never fired: {stderr}");
-    assert!(stderr.contains("evac_bytes=800672"), "the decode's cohort kept its region: {stderr}");
+    assert!(stderr.contains("evac_bytes=800432"), "the decode's cohort kept its region: {stderr}");
     assert!(output.status.success());
 }
 

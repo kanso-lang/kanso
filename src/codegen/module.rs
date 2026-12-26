@@ -278,11 +278,23 @@ fn call_twin(n: usize, convention: ClosureConvention, inline: bool) -> String {
     let cc = convention.keyword();
     let _ = writeln!(s, "  %r = call {cc}%KValue %fnp(ptr %env{args})");
     let _ = writeln!(s, "  ret %KValue %r");
-    let _ = writeln!(s, "slow:");
-    let _ = writeln!(s, "  %s = call %KValue @k_call{n}(%KValue %f{args})");
-    let _ = writeln!(s, "  ret %KValue %s");
-    let _ = writeln!(s, "}}");
+    s.push_str(&slow_arm(n, &args));
     s
+}
+
+/// What neither twin jumps to. A lazy binding handed back by a function that
+/// did not read it is still a cell when its answer is called, so it is worked
+/// out here. Asked in `k_call{n}` instead, the question gives every call of a
+/// function value a frame to set up.
+fn slow_arm(n: usize, args: &str) -> String {
+    format!(
+        "slow:\n  %iscell = icmp eq i64 %ftag, 14\n  \
+         br i1 %iscell, label %cell, label %plain\n\
+         cell:\n  %g = call %KValue @k_force(%KValue %f)\n  \
+         %w = call %KValue @k_call{n}(%KValue %g{args})\n  ret %KValue %w\n\
+         plain:\n  %s = call %KValue @k_call{n}(%KValue %f{args})\n  \
+         ret %KValue %s\n}}\n"
+    )
 }
 
 /// The twin of `k_call{n}` for a call in tail position. A lambda's body is on the
@@ -318,10 +330,7 @@ fn tail_call_twin(n: usize) -> String {
     let _ = writeln!(s, "  %env = load ptr, ptr %envp");
     let _ = writeln!(s, "  %r = musttail call tailcc %KValue %lam(ptr %env{args})");
     let _ = writeln!(s, "  ret %KValue %r");
-    let _ = writeln!(s, "slow:");
-    let _ = writeln!(s, "  %s = call %KValue @k_call{n}(%KValue %f{args})");
-    let _ = writeln!(s, "  ret %KValue %s");
-    let _ = writeln!(s, "}}");
+    s.push_str(&slow_arm(n, &args));
     s
 }
 

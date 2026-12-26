@@ -12,23 +12,19 @@ static int k_copy_seen_check(const void* p) {
     return 0;
 }
 
-/* deep: the walk may not prune at a survivor whose immediate interior
-   survives. Sharing a whole subtree is sound only while nothing inside it
-   points at storage about to be retired, and the copy-out at a carried pop
-   retires the depth's carry pair. One level down is all k_interior_survives
-   can see, so a node two levels down holding a carry pointer was left for
-   the caller's next stage to repair -- which was the next chain step until
-   a step could leave.
-   Set at that one call site, and set there from `k_carry_written`: the only
-   way such a pointer reaches such a node is an in-place write, and the seven
-   write sites latch that flag when they make one. Until they do there is
-   nothing below for the walk to find, and pruning is worth 4.97% of
-   deepbench. */
+/* fresh: the mark of the beat a carried pop is closing. The walk may prune at a
+   survivor whose immediate interior survives, which is as far as
+   k_interior_survives can see, and the pop retires the depth's carry pair. A
+   node made since the last stage can hold a carried value two levels down, so
+   the walk never prunes at a node above this mark, and asks an older node
+   about its slots against the mark. A write in place gives an older node such
+   a value only one level down: one that two holders could see is a copy. */
 typedef struct {
-    KCarryBuf* buf; KMark* mark; int to_arena; int in_ten; int deep;
+    KCarryBuf* buf; KMark* mark; int to_arena; int in_ten;
     /* Set by a copy into storage no beat owns, a constant's or a pool's: a
        held cell it reaches is kept for good (K_CELL_KEPT). */
     int keeps;
+    KMark* fresh;
 } KCopy;
 
 static void* k_copy_alloc(KCopy* cp, size_t n) {
@@ -159,6 +155,9 @@ static size_t k_copy_size_ptr(const void* p, size_t n, KMark* m) {
 
 static size_t k_repair_size(KValue v, const void* p, KMark* m);
 
+/* The slots of the lists and maps a stage repaired where they stand. */
+static size_t k_repair_walked = 0;
+
 /* `k_copy_size` returns zero for an immediate and for nothing else without
    looking at it, so a caller walking a container can skip the call entirely.
    deepbench folds over lists of ints, and the call it used to make per element
@@ -170,6 +169,8 @@ static inline int k_worth_sizing(KValue v) {
     return k_is_heap(v.tag) || v.tag == K_THUNK;
 }
 
+static int k_memo_walked(KThunk* t, KMark* m);
+
 static size_t k_copy_size(KValue v, KMark* m) {
     /* A thunk cell is malloc'd and survives every rewind, but what it holds
        — captured args, or a forced result — may live in the arena about to
@@ -179,7 +180,7 @@ static size_t k_copy_size(KValue v, KMark* m) {
         KThunk* t = (KThunk*)(intptr_t)v.payload;
         if (k_copy_seen_check(t)) return 0;
         size_t n = 0;
-        if (t->forced) n += k_copy_size(t->result, m);
+        if (k_memo_walked(t, m)) n += k_copy_size(t->result, m);
         for (int i = 0; i < t->argc; i++) n += k_copy_size(t->args[i], m);
         return n;
     }
@@ -302,16 +303,20 @@ static size_t k_repair_size(KValue v, const void* p, KMark* m) {
         }
         case K_LIST: {
             KList* l = (KList*)p;
-            if (!k_survives_x(l->items, m))
+            /* The repair leaves storage of a list's own where it is, so it is
+               no part of what the copy will take. */
+            if (!k_survives_x(l->items, m) && !k_buf_malloced(k_buf_of(l->items)))
                 n += k_copy_size_ptr(l->items, sizeof(KBuf) + sizeof(KValue) * (size_t)(l->len ? l->len : 1), m);
+            if (K_COUNTING) k_stat_survive_slots += l->len;
             for (long long i = 0; i < l->len; i++)
                 if (k_worth_sizing(l->items[i])) n += k_copy_size(l->items[i], m);
             break;
         }
         case K_MAP: {
             KMap* mp = (KMap*)p;
-            if (!k_survives_x(mp->pairs, m))
+            if (!k_survives_x(mp->pairs, m) && !k_buf_malloced(k_buf_of(mp->pairs)))
                 n += k_copy_size_ptr(mp->pairs, sizeof(KBuf) + sizeof(KValue) * (size_t)(2 * (mp->len ? mp->len : 1)), m);
+            if (K_COUNTING) k_stat_survive_slots += 2 * mp->len;
             for (long long i = 0; i < 2 * mp->len; i++)
                 if (k_worth_sizing(mp->pairs[i])) n += k_copy_size(mp->pairs[i], m);
             break;
@@ -443,7 +448,7 @@ static __attribute__((noinline, cold)) int k_pend_holds_below(KMark* m) {
 static __attribute__((noinline, cold)) int k_pend_unsettled(long long d) {
     KMark* m = &k_beat_stack[d];
     for (long long i = 0; i < k_pend_n; i++)
-        if ((k_pend[i].settled > d || m->reg_any) && k_pend_below(k_pend[i].v, m)) return 1;
+        if ((k_pend[i].settled > d || (m->reg_any & ~K_REG_MEMO)) && k_pend_below(k_pend[i].v, m)) return 1;
     return 0;
 }
 
@@ -500,6 +505,8 @@ static long long k_cellsave_put(const KThunk* t) {
     return at;
 }
 
+static void k_memo_copy(KThunk* t, KValue was, KCopy* cp);
+
 /* Tenuring is sticky, and it is never unset within one evacuation. A promoted
    node's fresh descendants must land beside it — leave one in the pair and the
    pair overwrites it two laps later while the tenured parent still points at
@@ -531,14 +538,14 @@ static KValue k_deep_copy(KValue v, KCopy* cp) {
             if (!cp->in_ten || !(was & 1)) return v;
             long long at = (long long)(was >> 1);
             slot->val = t;
-            if (t->forced) t->result = k_deep_copy(k_cellsave[at], cp);
+            k_memo_copy(t, k_cellsave[at], cp);
             for (int i = 0; i < t->argc; i++)
                 t->args[i] = k_deep_copy(k_cellsave[at + 1 + i], cp);
             return v;
         }
         k_copy_map_put(t, cp->in_ten ? (void*)t
                                      : (void*)(uintptr_t)(2 * k_cellsave_put(t) + 1));
-        if (t->forced) t->result = k_deep_copy(t->result, cp);
+        k_memo_copy(t, t->result, cp);
         for (int i = 0; i < t->argc; i++) t->args[i] = k_deep_copy(t->args[i], cp);
         return v;
     }
@@ -546,7 +553,8 @@ static KValue k_deep_copy(KValue v, KCopy* cp) {
     if (k_carry_holds((const void*)(intptr_t)v.payload)) cp->in_ten = 1;
     void* p = (void*)(intptr_t)v.payload;
     if (k_survives_x(p, cp->mark)) {
-        if (!cp->deep && k_interior_survives(v, p, cp->mark)) return v;
+        if (!(cp->fresh && k_where(p, cp->fresh) == K_WHERE_ABOVE)
+            && k_interior_survives(v, p, cp->fresh ? cp->fresh : cp->mark)) return v;
         /* A constant from k_alloc_const is never written after it is built,
            so what it points at is as permanent as it is, and repairing it
            would write into a constant -- a marker record's NULL field array
@@ -749,13 +757,14 @@ static void k_repair_interior(KValue v, void* p, KCopy* cp) {
                 memcpy(nb + 1, l->items, sizeof(KValue) * (size_t)l->len);
                 l->items = (KValue*)(nb + 1);
             }
+            k_repair_walked += (size_t)l->len;
             for (long long i = 0; i < l->len; i++) l->items[i] = k_deep_copy(l->items[i], cp);
             break;
         }
         case K_MAP: {
             KMap* mp = (KMap*)p;
             if (k_map_has_gone(mp)) k_map_close_gone(mp);
-            if (!k_survives_x(mp->pairs, cp->mark)) {
+            if (!k_survives_x(mp->pairs, cp->mark) && !k_buf_malloced(k_buf_of(mp->pairs))) {
                 long long cap = 2 * (mp->len ? mp->len : 1);
                 KBuf* nb = k_copy_alloc(cp, sizeof(KBuf) + sizeof(KValue) * (size_t)cap);
                 k_buf_set_cap(nb, cap, 0);
@@ -772,6 +781,7 @@ static void k_repair_interior(KValue v, void* p, KCopy* cp) {
                still names the old one, and a lookup that searches the view
                reads storage the next stage at this depth writes over. */
             int moved = 0;
+            k_repair_walked += 2 * (size_t)mp->len;
             for (long long i = 0; i < 2 * mp->len; i++) {
                 KValue nv = k_deep_copy(mp->pairs[i], cp);
                 moved |= nv.payload != mp->pairs[i].payload;
@@ -860,11 +870,55 @@ void k_carry_clear(int depth) {
    keeps the region alive — and if the loop carried, the result may live in
    a carry buffer, so it is copied out into the caller's arena before the
    buffers go idle. */
+static int k_memo_top(void) {
+    return k_beat_depth < K_BEAT_MAX ? k_beat_depth : K_BEAT_MAX;
+}
+
 static int k_memo_outlives(KValue result) {
     if (!k_is_heap(result.tag)) return 1;
-    if (k_beat_depth <= 0 || k_beat_depth > K_BEAT_MAX) return 1;
-    KMark* inner = &k_beat_stack[k_beat_depth - 1];
-    return k_survives((const void*)(intptr_t)result.payload, inner);
+    int d = k_memo_top();
+    if (d == 0) return 1;
+    const void* p = (const void*)(intptr_t)result.payload;
+    if (!k_survives(p, &k_beat_stack[d - 1])) return 0;
+    return !k_memo_met || k_survives(p, &k_beat_stack[0]);
+}
+
+/* The answer is at risk, from the innermost beat it lies above. One outside
+   the arena is marked as gone at once: its address may later be a block's. A
+   pop out of the outermost beat leaves nothing that could take it. */
+static void k_memo_note(KThunk* t) {
+    const void* p = (const void*)(intptr_t)t->result.payload;
+    int d = k_memo_top() - 1;
+    if (d < 0) { t->forced = K_MEMO_KEPT; return; }
+    t->forced = K_MEMO_AT_RISK;
+    k_memo_met = 1;
+    if (!k_still_live(p)) { t->at_depth = 0; t->lap = -1; return; }
+    while (d > 0 && k_survives(p, &k_beat_stack[d])) d--;
+    t->at_depth = (short)d;
+    t->lap = k_memo_laps;
+    k_reg_any_at(d) |= K_REG_MEMO;
+}
+
+static int k_memo_still_there(KThunk* t) {
+    for (int d = t->at_depth; d >= 0; d--)
+        if (k_memo_lapped[d] > t->lap) return 0;
+    return 1;
+}
+
+/* Whether a walk of this cell for a rewind to `m` has an answer to follow. An
+   at-risk one that a rewind took has none, and neither has one this rewind
+   would take: once moved out of the arena no force would read it again. */
+static int k_memo_walked(KThunk* t, KMark* m) {
+    if (t->forced != K_MEMO_AT_RISK) return t->forced;
+    return k_memo_still_there(t)
+        && (!m || k_survives((const void*)(intptr_t)t->result.payload, m));
+}
+
+/* The answer's half of evacuating a cell, from `was`, what it held. */
+static void k_memo_copy(KThunk* t, KValue was, KCopy* cp) {
+    if (!k_memo_walked(t, cp->mark)) { t->forced = K_MEMO_NONE; return; }
+    t->result = k_deep_copy(was, cp);
+    if (t->forced == K_MEMO_AT_RISK) k_memo_note(t);
 }
 
 /* Whether `p` lies in depth d's carry pair. */
@@ -946,13 +1000,16 @@ static __attribute__((noinline)) KValue k_beat_pop_slow(KValue r, long long d,
             /* The walk has no mark, so it counts every arena node as a
                survivor and stops at one whose interior survives too. That
                is sound while everything the result holds in the carry pair
-               sits under a node the walk reaches first. A lap that skipped
-               its stage breaks it: the lap builds fresh nodes in the arena
-               over values still in the pair, the walk stops at the fresh
-               node, and the next loop entered at this depth stages into
-               the same pair and writes over what the result still holds.
-               So a pop after a skipped lap walks the whole value. */
-            KCopy cp = { NULL, NULL, 1, 0, k_carry_written || c->skipped };
+               sits under a node the walk reaches first. Whatever the loop
+               built since its last stage breaks it: a fresh node in the
+               arena over a value still in the pair, two levels down, is one
+               the walk would stop above, and the next loop entered at this
+               depth stages into the same pair and writes over what the
+               result still holds. So the walk goes through every node above
+               the mark. */
+            KMark* m = &k_beat_stack[d];
+            KMark* fresh = k_arena == m->ptr && k_blocks == m->block ? NULL : m;
+            KCopy cp = { NULL, NULL, 1, 0, 0, fresh };
             k_ptrmap_begin(&k_copy_map);
             k_copy_map_live = 0;
             k_repaired_n = 0;
@@ -972,7 +1029,6 @@ static __attribute__((noinline)) KValue k_beat_pop_slow(KValue r, long long d,
     if (rewound) { k_ten_release(d); k_cellreg_end((int)d); }
     else k_ten_hand_up(d);
     c->used_flag = 0;
-    c->skipped = 0;
     return r;
 }
 
@@ -1017,7 +1073,6 @@ static __attribute__((noinline, cold)) void k_beat_abandon(int depth) {
         k_cellreg_migrate(d);
         k_ten_hand_up(d);
         c->used_flag = 0;
-        c->skipped = 0;
     }
 }
 

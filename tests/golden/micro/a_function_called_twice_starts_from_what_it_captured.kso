@@ -1,0 +1,37 @@
+fn captured xs
+  work = (n -> push xs n)
+  a = work 1
+  b = work 2
+  "{a} {b}"
+
+fn keyed m
+  work = (n -> put m n n)
+  a = work 1
+  b = work 2
+  "{a} {b}"
+
+fn returned xs
+  (n -> push xs n)
+
+fn several xs
+  work = (n ->
+    ys = push xs n
+    "{ys} of {length ys}"
+  )
+  a = work 1
+  b = work 2
+  "{a} {b} {xs}"
+
+fn twice f
+  a = f 1
+  b = f 2
+  "{a} {b}"
+
+fn work_on n
+  a = captured (push [] n)
+  b = keyed (put {} n n)
+  c = several (push [] n)
+  d = twice (returned (push [] n))
+  "{a}, {b}, {c}, {d}"
+
+pub play = print (work_on 5)
