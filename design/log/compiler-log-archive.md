@@ -120179,3 +120179,62 @@ it, and each now also asks the module for something.
 `browser_compile_instructions` from 434,319,598 to 432,541,614,
 `compile_allocs` from 13,999 to 13,871, `interp_allocs` from 1,060,900 to
 1,060,729 and `compile_peak_bytes` from 589,265 to 589,030.
+
+## 2026-12-23 — a name bound again is a binding of its own
+
+A body may bind a name it has bound already, a parameter's included, so long
+as each version is read before the next. Each version is a value of its own, and
+the compiler did not always treat it as one. In a native build a loop that
+rebuilt what it carried and read one part of the last turn's value answered
+wrongly without a word: over a list, `s = push [i i] s[1]` ended at
+`[199999 199999 199999]` where the interpreter ends at
+`[199999 199999 199998]`. Over a record it failed on a field the record has.
+And `y = add y 2` under an earlier `y` sent
+the compiler round forever (#2604).
+
+`beat` compares names. A self-tail-call passing `s` read as one passing the
+parameter `s` on unchanged, whose value needs no carrying out of the arena
+before a rewind, so the rewind freed what the turn had just built. And a local
+is followed through a map with one binding for each name, where the second `y`
+found itself.
+
+Two of `beat`'s questions were wrong, and other passes read names the same
+way, so the names are made to answer. Once a program has passed its check,
+`src/versions.rs` renames a binder that covers a name in scope, with the reads
+of it, to a name no program can spell. That comes before any rewrite. A body
+with nothing to rename is left as it is, and the emitter asserts in a debug
+build that no rewrite brought a covering name back.
+
+`micro/a_name_bound_again` holds the loops, a lambda's parameter over a local,
+a destructured name and a binding under a guard.
+`micro/a_name_bound_again_from_itself` holds the compile that never ended. Both
+failed on main. The new row `bound_again` puts the shared names back. The
+comment over the shadowing check said it refused a name bound twice, which it
+never did, and says now what it refuses.
+
+The interpreter shared three of these mistakes, so the two engines agreed on a
+wrong answer:
+
+- It writes in place where the linearity analysis says nobody else holds the
+  value, and that analysis read names. After `p = q` over a parameter `p`,
+  `put p "k" i` wrote into `q` as well.
+- Fusion moves a chain to the one place that reads it. `a = list/map xs f`,
+  then `xs = push xs 100`, folded the longer list.
+- The string hoist computes a string once when a statement spells it twice.
+  `"is {i}"` on both sides of `i = i * 2` was read once, above it.
+
+Parting the names at the emitter, which this change did first, reached none of
+the three. They are in `micro/a_name_bound_again` too.
+
+This was found by writing senro's code another way for #2574, where a chain of
+steps becomes a run of bindings and one name is bound again at every step.
+
+Random programs then looked for more of it. Each is a loop carrying one to
+four values of seven kinds, whose body binds up to five names, 60% of them
+names it already has, and passes them to its next turn. The compiler before
+this change disagreed with the interpreter on 55 of the first 370, and on 11
+of those it printed a wrong answer and exited 0. With the change 1,800 agreed.
+No function in `lib`, kq or shirabe binds a parameter's name again. senro has
+three that do, and none of them loops.
+
+The page has a section for this and for the three entries before it.

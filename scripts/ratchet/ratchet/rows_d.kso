@@ -2583,4 +2583,13 @@ rows_dq91 = list/concat rows_dq90 seen_rows
 
 rows_dq92 = list/concat rows_dq91 lazy_rows
 
-rows_d = list/concat rows_dq92 [itself]
+# A compile drops the cached binaries used longest ago (kanso#2663).
+run_cache = row
+  "a cache of compiled programs that only grows"
+  true
+  "cargo test --release --test the_run_cache_holds_to_a_size"
+  "specs (unit, golden, differential)"
+  (breaking "a_run_cache_that_keeps_everything")
+  release
+
+rows_d = list/concat rows_dq92 [itself run_cache]
