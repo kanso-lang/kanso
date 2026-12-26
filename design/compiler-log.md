@@ -1781,3 +1781,14 @@ types. `map[string []int]` was refused for its spacing, and with the space the
 message asked for it was refused as a slice written backwards. `map[string
 map[string decimal/decimal]]` was told `no type is called map[string`. Both
 nest either way round now.
+
+The two changes of this branch, this one and the derivation above it, move the
+compile rows together. `compile_instructions` lands on 26,419,143,
+`entry_instructions` on 142,047,000, `library_instructions` on 73,533,343 and
+`browser_compile_instructions` on 433,676,453, each a rise of 0.13% or less.
+Profiled on this container, the entry compile's rise is 190,708 instructions.
+About 93,000 of them are in hash tables growing, and 19,760 are the spacing
+check asking whether a bracket begins a type. That check first asked the longer
+question before the shorter one; the order was turned round, which took the
+entry row from 142,096,622 to where it is. `compile_allocs`,
+`emit_instructions` and `interp_allocs` fall.
