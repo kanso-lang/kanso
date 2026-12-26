@@ -1743,6 +1743,11 @@ table the loader reads and the list of shipped modules, from the directories
 under `lib/`. Both were kept by hand, with a test to hold them level, and that
 test is gone.
 
+The three routes through `kanso check` fall by 27,875, 227,691 and 220,979
+instructions, and the tab's compile by 111,714. `compile_allocs` is 13,669 and
+`interp_allocs` is 957,728, 3 and 5 more. Built over main's library text the
+first reads 13,666 again, so the longer files are what it counts.
+
 ## 2026-12-26 — the binaries kanso run keeps hold to a gibibyte
 
 `kanso run` keeps the binary of each program it compiles in the temp directory,
