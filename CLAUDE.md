@@ -302,6 +302,9 @@ resembles it. Before an argument rests on one:
   approval; decisions are the committee's (see The tracker). A permission prompt that reaches him is
   the harness's classifier; the lever is the permission mode, not the allow
   list.
+- **shirabe deploys on merge, and that needs no go-ahead either.** Merge it on
+  green, then watch the deploy and load the live site. Clay: "you do not need
+  my go-ahead to deploy you just deploy."
 - **No open pull request ages past a day.** Clay: "make sure that any of my PRs
   older than a day get merged promptly." Every check-in sweeps all open pull
   requests in kanso and kq, whoever opened them, and drives each to merged,
