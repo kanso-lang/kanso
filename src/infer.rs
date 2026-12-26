@@ -2638,6 +2638,7 @@ fn eval_argument<'a>(
         None if declares_function(ctx, name) => (Some(Function::Named(name)), FN),
         None => return eval_expr(ctx, arg, env),
     };
+    work::visit();
     if let Some(function) = function {
         match called_group(ctx, head, args.len(), env) {
             Some((start, end)) => {
