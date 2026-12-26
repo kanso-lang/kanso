@@ -1825,8 +1825,8 @@ fn validate_spacing(lexed_line: &LexedLine, line: usize, diags: &mut Vec<Diagnos
         // What decides is that the pair begins a type (`begins_a_type`).
         let slice_marker = matches!((prev, next), (Tok::RBracket, Tok::Ident(_)))
             && at > 0
-            && begins_a_type(&lexed_line.tokens, at - 1)
-            && matches!(lexed_line.tokens[at - 1].0, Tok::LBracket);
+            && matches!(lexed_line.tokens[at - 1].0, Tok::LBracket)
+            && begins_a_type(&lexed_line.tokens, at - 1);
         let required = match slice_marker {
             true => 0,
             false => required_gap(prev, next),
