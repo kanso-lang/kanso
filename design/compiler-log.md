@@ -20,38 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — a pattern is a value, and one written out is read as the program compiles
-
-`std/regexp` was the last of the library that raised. `find`, `split` and
-their neighbours read the pattern's text themselves, so each of them could
-fail, and each answered an effect to carry the failure. A program that split
-a line into words had a box to open for it.
-
-`regexp/to_pattern` reads the text and answers a pattern, or a
-`regexp/bad_pattern` with a reason. The other functions take a pattern and
-answer a plain value. A call whose argument is written out in the program is
-settled while it compiles: `to_pattern "[a-z]+"` is known to be a pattern and
-asks for no other arm, and `to_pattern "("` is refused with what is wrong
-with it, "the pattern ends inside a group, class, count or escape". A pattern
-put together at run time can be bad, and the checker asks for the arm.
-
-The committee took the maker over a literal syntax for patterns. A new
-literal would need its own escapes, and the check it buys comes from reading a
-constant, which the compiler can do for any string.
-
-`errors/a_pattern_that_cannot_be_read` and
-`errors/a_pattern_put_together_at_run_time` pin the two refusals, and
-`micro/an_unclosed_pattern_is_a_bad_pattern` the reasons.
-
-The book's `wordfreq` makes 13,257 allocations on its 12.7 KB text where it
-made 15,856, and splitting alone makes 7,876 where it made 15,677. The chapter
-used to end by dropping the regular expression for speed. Measured again, the
-version without it takes the same time on a 1.27 MB text and holds a third
-more memory, so the chapter now measures the replacement and keeps the
-original. The cost golden that chapter shows a reader was written over with
-half a line by #2591, and nothing said so, because nothing ran the script that
-makes it. `book_check` runs it now.
-
 ## 2026-12-23 — the error channel is gone
 
 The rest of #2570. `err`, `.?`, `.!`, `rescue`, `annotate` and `wrap_err` are
@@ -1588,3 +1556,27 @@ The micro goldens are `a_lazy_answer_read_again_after_a_rewind`,
 A generator of nested loops over lists of lazy strings, run under the stress
 runtime, printed what the interpreter prints for 1,024 programs of 1,024. The
 runtime before this got 28 of 246 wrong.
+
+## 2026-12-26 — the latch over a write in place is gone
+
+A pop once stopped at any node whose own slots survived, so a carried value
+written in place one level further down was left behind. The seven writes that
+could do that noted when they stored a pointer into a live carry pair, and
+after the first such write every pop walked its whole result. A lap that went
+by without a stage set a second flag for the same reason.
+
+Since #2646 a pop walks through every node made since the last stage and asks
+an older one about its slots against the mark. That covers what both flags
+were for. A write in place gives an older node a carried value only as a slot
+of its own, because a list or map two holders could see is copied first. Both
+flags, the box around the live pairs and the note at each write are removed
+(#2647). 923 random programs of loops, lists held in maps and lazy strings
+agree with the interpreter under the stress runtime with all of it gone, and
+so does the program the latch was written for,
+`tests/golden/mem/a_carried_value_written_into_an_older_node.kso`.
+
+A walk that goes into every node asks none of them about its slots, and one
+that may stop has to ask. So three rows rose: `pend_survive_slots` 78,012,
+`run_survive_slots` 5,015 and
+`a_settled_node_is_walked_once_by_a_loop_survive_slots` 1,739. Four others in
+the allocation vein fell.
