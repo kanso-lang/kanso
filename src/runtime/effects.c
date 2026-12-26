@@ -441,7 +441,7 @@ static KValue k_pool_kept(KValue v, KCarryBuf** held) {
     if (!buf->data) k_out_of_memory("giving to a pool");
     buf->cap = need ? need : 16;
     buf->used = 0;
-    KCopy cp = { buf, &none, 0, 0, 0, 1 };
+    KCopy cp = { buf, &none, 0, 0, 1 };
     k_ptrmap_begin(&k_copy_map);
     k_copy_map_live = 0;
     *held = buf;
@@ -452,7 +452,7 @@ static KValue k_pool_kept(KValue v, KCarryBuf** held) {
 static KValue k_pool_handed(KValue v, KCarryBuf* held) {
     if (!held) return v;
     KMark none = { NULL, NULL, 0 };
-    KCopy cp = { NULL, &none, 1, 0, 0 };
+    KCopy cp = { NULL, &none, 1, 0 };
     k_ptrmap_begin(&k_copy_map);
     k_copy_map_live = 0;
     KValue out = k_deep_copy(v, &cp);
@@ -1649,7 +1649,6 @@ static KValue k_exec(KDesc* d) {
                 if (kc->at_blocks == (const void*)k_blocks
                     && kc->at_arena
                     && (size_t)(k_arena - kc->at_arena) < K_DRIFT_MIN) {
-                    kc->skipped = 1;
                     cur = next;
                     continue;
                 }

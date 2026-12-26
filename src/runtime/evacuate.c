@@ -12,22 +12,15 @@ static int k_copy_seen_check(const void* p) {
     return 0;
 }
 
-/* deep: the walk may not prune at a survivor whose immediate interior
-   survives. Sharing a whole subtree is sound only while nothing inside it
-   points at storage about to be retired, and the copy-out at a carried pop
-   retires the depth's carry pair. One level down is all k_interior_survives
-   can see, so a node two levels down holding a carry pointer was left for
-   the caller's next stage to repair -- which was the next chain step until
-   a step could leave.
-   Set at that one call site, and set there from `k_carry_written`: the only
-   way such a pointer reaches a node older than the loop is an in-place write,
-   and the seven write sites latch that flag when they make one. Until they do
-   there is nothing in those nodes for the walk to find, and pruning is worth
-   4.97% of deepbench. A node made since the last stage holds one as soon as it
-   is built around a carried value, so the walk never prunes at a node above
-   `fresh`, the mark of the beat being popped. */
+/* fresh: the mark of the beat a carried pop is closing. The walk may prune at a
+   survivor whose immediate interior survives, which is as far as
+   k_interior_survives can see, and the pop retires the depth's carry pair. A
+   node made since the last stage can hold a carried value two levels down, so
+   the walk never prunes at a node above this mark, and asks an older node
+   about its slots against the mark. A write in place gives an older node such
+   a value only one level down: one that two holders could see is a copy. */
 typedef struct {
-    KCarryBuf* buf; KMark* mark; int to_arena; int in_ten; int deep;
+    KCarryBuf* buf; KMark* mark; int to_arena; int in_ten;
     /* Set by a copy into storage no beat owns, a constant's or a pool's: a
        held cell it reaches is kept for good (K_CELL_KEPT). */
     int keeps;
@@ -553,7 +546,7 @@ static KValue k_deep_copy(KValue v, KCopy* cp) {
     if (k_carry_holds((const void*)(intptr_t)v.payload)) cp->in_ten = 1;
     void* p = (void*)(intptr_t)v.payload;
     if (k_survives_x(p, cp->mark)) {
-        if (!cp->deep && !(cp->fresh && k_where(p, cp->fresh) == K_WHERE_ABOVE)
+        if (!(cp->fresh && k_where(p, cp->fresh) == K_WHERE_ABOVE)
             && k_interior_survives(v, p, cp->fresh ? cp->fresh : cp->mark)) return v;
         /* A constant from k_alloc_const is never written after it is built,
            so what it points at is as permanent as it is, and repairing it
@@ -1004,10 +997,10 @@ static __attribute__((noinline)) KValue k_beat_pop_slow(KValue r, long long d,
                the walk would stop above, and the next loop entered at this
                depth stages into the same pair and writes over what the
                result still holds. So the walk goes through every node above
-               the mark, and after a skipped lap through the whole value. */
+               the mark. */
             KMark* m = &k_beat_stack[d];
             KMark* fresh = k_arena == m->ptr && k_blocks == m->block ? NULL : m;
-            KCopy cp = { NULL, NULL, 1, 0, k_carry_written || c->skipped, 0, fresh };
+            KCopy cp = { NULL, NULL, 1, 0, 0, fresh };
             k_ptrmap_begin(&k_copy_map);
             k_copy_map_live = 0;
             k_repaired_n = 0;
@@ -1027,7 +1020,6 @@ static __attribute__((noinline)) KValue k_beat_pop_slow(KValue r, long long d,
     if (rewound) { k_ten_release(d); k_cellreg_end((int)d); }
     else k_ten_hand_up(d);
     c->used_flag = 0;
-    c->skipped = 0;
     return r;
 }
 
@@ -1072,7 +1064,6 @@ static __attribute__((noinline, cold)) void k_beat_abandon(int depth) {
         k_cellreg_migrate(d);
         k_ten_hand_up(d);
         c->used_flag = 0;
-        c->skipped = 0;
     }
 }
 

@@ -1821,14 +1821,11 @@ typedef struct { char* data; size_t cap; size_t used; } KCarryBuf;
    they were one pair of globals shared by every depth until 2026-09-07, and
    an inner chain read the outer chain's last stage as its own.
 
-   skipped says a lap went by without staging since the last stage did. The
-   pop reads it: see k_beat_pop_slow.
-
    last_copy is what the last stage at this depth copied, kept across loops:
    k_beat_lap_carry sizes its wait by it. */
 typedef struct {
     KCarryBuf from; KCarryBuf to; int used_flag;
-    const char* at_arena; const void* at_blocks; int skipped;
+    const char* at_arena; const void* at_blocks;
     size_t last_copy;
 } KCarry;
 KCarry k_carries[K_BEAT_MAX];
@@ -1863,7 +1860,6 @@ __attribute__((always_inline)) void k_beat_push(void) {
             k_broken("a beat mark and the arena disagree about the room that is left");
         }
         k_carries[k_beat_depth].used_flag = 0;
-        k_carries[k_beat_depth].skipped = 0;
         k_carries[k_beat_depth].from.used = 0;
         k_carries[k_beat_depth].to.used = 0;
         /* A loop's drift is measured from its own entry. The position an
@@ -2221,73 +2217,6 @@ static const char* k_from_hi = NULL;
 static int k_carry_holds(const void* p) {
     const char* q = (const char*)p;
     return q >= k_from_lo && q < k_from_hi;
-}
-
-/* A carry pointer can reach an arena node without the copy machinery ever
-   seeing it: the program writes one in place, through `set`, a map insert or
-   a list push, into a node that was already there. Those writes are the only
-   such path, and the pop's copy-out cannot find what they leave behind by
-   walking the result -- it prunes at a survivor whose immediate interior
-   survives, and the pointer sits one level deeper. So that copy-out stopped
-   pruning, and pruning is worth 4.97% of deepbench.
-
-   The writes can say instead. `k_carry_written` latches the first time one of
-   them stores a pointer into a live carry buffer, and the copy-out prunes
-   while it is clear: before that write there is nothing for the deep walk to
-   find, and after it the walk is exactly what shipped. The latch never
-   clears, so this only ever turns the walk ON later than it was on before.
-
-   Asking has to be nearly free, because seven of the hottest paths in the
-   runtime ask it. One unsigned compare against a span answers three questions
-   at once: a span of zero means no carry buffer is live OR the latch is
-   already set, and a pointer outside the span is outside every buffer. What
-   the span admits goes to `k_note_exact`, which walks the live pairs; the
-   span is a bounding box and holds whatever the allocator put between them.
-   Measured with the exact question asked, the benchmark corpus latches
-   nowhere and the trend gate -- the program whose crash found this -- latches
-   on 1,634 writes. */
-static uintptr_t k_cbox_base = 0;
-static size_t k_cbox_span = 0;
-static int k_carry_written = 0;
-
-/* The box is over the buffers that are LIVE, not over every one ever
-   malloc'd, and it is recomputed at the two places the set changes: the
-   sizing malloc and the cohort free. */
-static void k_cbox_refresh(void) {
-    const char* lo = NULL;
-    const char* hi = NULL;
-    for (long long d = 0; d < K_BEAT_MAX; d++) {
-        KCarry* c = &k_carries[d];
-        KCarryBuf* bufs[2] = { &c->from, &c->to };
-        for (int i = 0; i < 2; i++) {
-            if (!bufs[i]->data) continue;
-            if (!lo || bufs[i]->data < lo) lo = bufs[i]->data;
-            if (bufs[i]->data + bufs[i]->cap > hi) hi = bufs[i]->data + bufs[i]->cap;
-        }
-    }
-    k_cbox_base = (uintptr_t)lo;
-    k_cbox_span = k_carry_written ? 0 : (size_t)(hi - lo);
-}
-
-static void k_note_exact(KValue written) {
-    const char* q = (const char*)(intptr_t)written.payload;
-    for (long long d = 0; d < K_BEAT_MAX; d++) {
-        KCarryBuf* f = &k_carries[d].from;
-        KCarryBuf* t = &k_carries[d].to;
-        if ((f->data && q >= f->data && q < f->data + f->cap)
-            || (t->data && q >= t->data && q < t->data + t->cap)) {
-            k_carry_written = 1;
-            k_cbox_span = 0;
-            return;
-        }
-    }
-}
-
-static inline __attribute__((always_inline))
-void k_note_if_carried(KValue written) {
-    if (!k_is_heap(written.tag)) return;
-    if ((uintptr_t)written.payload - k_cbox_base < k_cbox_span)
-        k_note_exact(written);
 }
 
 static void k_from_window(int on) {

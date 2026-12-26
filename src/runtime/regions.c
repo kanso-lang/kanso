@@ -165,7 +165,6 @@ KValue k_cohort_pop(KValue r) {
         free(done->to.data);
         done->from = (KCarryBuf){ NULL, 0, 0 };
         done->to = (KCarryBuf){ NULL, 0, 0 };
-        k_cbox_refresh();
     }
     k_spare_release(2);
     return r;
@@ -265,7 +264,6 @@ __attribute__((noinline)) void k_beat_iter_carry(void) {
         c->to.data = malloc(need ? need : 16);
         if (!c->to.data) { fputs("out of memory\n", stderr); exit(1); }
         c->to.cap = need ? need : 16;
-        k_cbox_refresh();
     }
     c->to.used = 0;
     KCopy cp = { &c->to, m, 0, 0 };
@@ -285,7 +283,6 @@ __attribute__((noinline)) void k_beat_iter_carry(void) {
     c->to = swap;
     K_SCRUB(swap.data, swap.cap);
     c->used_flag = 1;
-    c->skipped = 0;
     k_ten_on = 0;
     k_from_window(0);
     k_pend_staging = 0;
@@ -333,7 +330,6 @@ static __attribute__((noinline)) void k_lap_in_a_new_block(KCarry* kc, long long
     kc->at_arena = k_arena - n;
     kc->at_blocks = (const void*)k_blocks;
     if (K_COUNTING) k_stat_beat_iters++;
-    kc->skipped = 1;
 }
 
 /* The wait grows with what the last stage copied. Once a loop's live state
@@ -362,6 +358,5 @@ void k_beat_lap_carry(void) {
         return;
     }
     if (K_COUNTING) k_stat_beat_iters++;
-    kc->skipped = 1;
 }
 

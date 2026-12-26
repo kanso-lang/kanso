@@ -1190,7 +1190,6 @@ static KValue k_b_push_into_proven(KValue lv, KValue item, int mutate, int prove
     if (buf->used == l->len && l->len < k_buf_cap(buf)) {
         /* this list is the frontier of its buffer: claim the next slot */
         l->items[l->len] = item;
-        k_note_if_carried(item);
         buf->used++;
         if (mutate) {
             l->len++;
@@ -1314,7 +1313,6 @@ KValue k_b_push_mut(KValue lv, KValue item) {
             else k_stat_push_mut_slow++;
         }
         l->items[l->len] = item;
-        k_note_if_carried(item);
         buf->used++;
         l->len++;
         return lv;
