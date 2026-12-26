@@ -222,6 +222,8 @@ fn analyze_inner(program: &Program, inference: &crate::infer::Inference) -> Esca
             _ => true,
         })
     });
+    // A call through a value hands over boxed words.
+    carries.retain(|(name, _, _), _| !inference.handed_out(name));
     // A by-value slot is handed a record's words, and a caller turns what it
     // holds into them with `k_parsed_words`, which reads two fields off a
     // record. Nothing else has words to hand over. An arm that takes anything

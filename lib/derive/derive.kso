@@ -1,32 +1,14 @@
-# What a derivation is handed and what it may answer (#2186).
+# What a derivation is handed and what it may answer. An entry that writes
+# `derive conventions/routes` has the compiler call that function, during
+# the build, with a `program` describing the entry and the modules it
+# imports.
 #
-# An entry that writes `derive conventions/routes` has the compiler call that
-# function, during the build, with a `program` describing the entry and the
-# modules it imports. The function answers a list of declarations, and the
-# compiler adds them to the entry before it checks anything, so a declaration
-# is checked like code someone wrote.
-#
-# `declare` makes a constant, `name = value`, in the entry. The value is
-# data: ints, strings, bools, lists, maps, records and references to
-# functions, which is how a route table names its handlers and why the
-# checker sees each one. `declare_type` makes a record type in the entry,
-# named `name` with the listed fields. `define` adds an arm or a record type,
-# written out as source, to the module `origin` names (`posts/post` puts it in
-# `posts`). The module compiles it as one more of its own files, so an arm may
-# claim the module's own types, the module's own code may use a type defined
-# there, and either is checked like code someone wrote there. A file's
-# imports are its own, so a definition that calls another module opens with
-# the imports it needs; the module's definitions share one file, which opens
-# with every import they name, once each and in order. A relative path is
-# written from the derivation's own module, as that module's imports are, so
-# a convention reaches its own library however the app keeps it.
-# `leave_out` says that a function's body runs in another program than this
-# one, such as one the server runs and a page only asks for. The arms of
-# `origin` that take `arity` parameters are not checked or compiled here, nor
-# are the private functions only they use, and a call that reaches one is a
-# compile error.
-# `refuse` makes a compile error at the item `origin` names, which is how a
-# convention reports a function it cannot place.
+# The function answers a list of declarations, and the compiler adds them to
+# the program before it checks anything, so a declaration is checked like
+# code someone wrote. `declare`, `declare_type`, `define`, `leave_out`,
+# `refuse` and `refuse_call` make the declarations.
+
+# What a derivation is handed: the entry and every module it imports.
 #
 # The entry comes first in `modules`, under its file's name. It holds
 # statements only, so it lists only its calls, and a convention that checks
@@ -40,6 +22,8 @@ pub type program
   modules
   files
 
+# One module of the program.
+#
 # `constants` maps each pub constant's name to its value, which is how a
 # derivation reads data the app keeps, such as its migrations.
 # `calls` lists every call a function in the module makes to a named
@@ -66,6 +50,7 @@ pub type module
   files
   sources
 
+# One call the program makes. `calls` in a module holds them.
 pub type call
   module
   caller
@@ -83,54 +68,85 @@ pub type function
   params
   reference
 
+# One parameter of a `function`: its name and its annotation.
 pub type param
   name
   annotation
 
+# A public record type: its name and its fields' names.
 pub type record
   name
   fields
 
+# What `declare` answers.
 pub type constant
   origin
   name
   value
 
+# What `declare_type` answers.
 pub type type_declaration
   origin
   name
   fields
 
+# What `define` answers.
 pub type definition
   origin
   source
 
+# What `leave_out` answers.
 pub type omission
   origin
   arity
 
+# What `refuse` answers.
 pub type refusal
   origin
   message
 
+# What `refuse_call` answers.
 pub type call_refusal
   call
   message
 
+# Makes the constant `name = value` in the entry. The value is data: ints,
+# strings, bools, lists, maps, records and references to functions, which is
+# how a route table names its handlers.
 pub fn declare origin name value
   constant origin name value
 
+# Makes a record type in the entry, with the listed fields.
 pub fn declare_type origin name fields
   type_declaration origin name fields
 
+# Adds an arm or a record type, written out as `source`, to the module
+# `origin` names: `posts/post` puts it in `posts`. The module compiles it as
+# one more of its own files, so an arm may claim the module's own types, and
+# the module's own code may use a type defined there.
+#
+# A file's imports are its own, so a definition that calls another module
+# opens with the imports it needs. The module's definitions share one file,
+# which opens with every import they name, once each and in order. A
+# relative path is written from the derivation's own module, so a convention
+# reaches its own library however the app keeps it.
 pub fn define origin source
   definition origin source
 
+# Says that a function's body runs in another program than this one, such as
+# one the server runs and a page only asks for. The arms of `origin` that
+# take `arity` parameters are not checked or compiled here, nor are the
+# private functions only they use, and a call that reaches one is a compile
+# error.
 pub fn leave_out origin arity
   omission origin arity
 
+# Fails the build at the item `origin` names, with `message`, which is how a
+# convention reports a function it cannot place.
 pub fn refuse origin message
   refusal origin message
 
+# Fails the build at the call `c`, one of a module's `calls`, with
+# `message`.
 pub fn refuse_call c message
   call_refusal c message

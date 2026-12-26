@@ -1,7 +1,10 @@
-# Milliseconds since the epoch. KANSO_NOW pins it, the way KANSO_SEED pins
-# the dice, so a run that timestamps can be replayed exactly.
+# The clock.
+
+# Milliseconds since the start of 1970, UTC. `KANSO_NOW` in the environment
+# sets it, so a run that writes the time can be repeated exactly.
 pub fn now ()
   builtin_now
 
+# Waits `ms` milliseconds. Other fibers go on meanwhile.
 pub fn sleep ms
   builtin_sleep ms

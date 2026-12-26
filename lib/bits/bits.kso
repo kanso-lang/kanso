@@ -1,20 +1,20 @@
-# Bitwise, over whole numbers 64 bits wide.
-#
-# Conjunction and disjunction are the spaced operators `&` and `|`, which is
-# also how a reader spells them. What is named here is what no operator says.
-#
-# A shift moves by 0 to 63 places. Anything else is undefined in the machine
-# and answers differently by host, so it is refused rather than guessed at.
-# Shifting right keeps the sign, which is what go, rust and java all spell
-# `>>`.
+# Bitwise work on whole numbers 64 bits wide. The operators `&` and `|` are
+# and and or, and this module names the rest. A shift moves by 0 to 63
+# places and refuses any other count.
+
+# Every bit of `a` turned over: `complement 5` is -6.
 pub fn complement a
   builtin_bit_not a
 
+# `a` with its bits moved left by `places`.
 pub fn shl a places
   builtin_bit_shl a places
 
+# `a` with its bits moved right by `places`. The sign is kept, so `shr -8 1`
+# is -4.
 pub fn shr a places
   builtin_bit_shr a places
 
+# The bits set in one of `a` and `b` but not in both: `xor 6 3` is 5.
 pub fn xor a b
   builtin_bit_xor a b

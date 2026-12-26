@@ -1,43 +1,34 @@
 # The operating system a program is standing on: its arguments, its
-# environment, its filesystem, its child processes, and the way it stops.
-#
-# The split is Go's, which is the split kanso agreed to mirror: `os` takes the
-# filesystem, the environment, the arguments and the processes, and `io` keeps
-# the read and write surface. Go answers most of the boundary cases and this
-# module answers the rest the same way — `MkdirAll` is `os`, so `make_dir` is
-# here; `os/exec` is a corner of `os` rather than a peer of it, so `run`,
-# `start` and `kill` are here too.
-#
-# The one Go does not answer is the standard streams. In Go they are files in
-# `os` and the writing is done from `fmt`, and kanso has neither files nor
-# `fmt` — what it has is three verbs. They stay in `io`, because a module that
-# keeps the read and write surface and holds nothing that reads or writes
-# would be a name with an empty room behind it.
-#
+# environment, its files, the processes it starts, and the way it stops. The
+# standard streams are in `std/io`.
+
 # What a finished process leaves behind.
 pub type process
   status
   stderr
   stdout
 
-# What the system may answer in place of what it was asked for. They are
-# values like any other: a program gives an arm to the one it cares about, or
-# one arm to `os/failure` for all of them, and one that gives neither does not
-# compile. Ruled 2026-09-03 for a file that is not there and 2026-12-22 for the
-# rest. A `reason` is a phrase for a person to read, the same on every host.
+# What a call answers in place of what it was asked for. A program gives an
+# arm to the one it cares about, or one arm to `os/failure` for all of them,
+# and one that gives neither does not compile. A `reason` is a phrase for a
+# person to read, the same on every host.
 pub type failure file_not_found not_started unreadable unwritable
 
+# No file or directory is at this path.
 pub type file_not_found
   path
 
+# A command that never ran.
 pub type not_started
   command
   reason
 
+# A file that is there and could not be read, or is not text.
 pub type unreadable
   path
   reason
 
+# A path the system would not write to.
 pub type unwritable
   path
   reason
@@ -54,9 +45,8 @@ fn to_string f:unreadable
 fn to_string f:unwritable
   "cannot write {f.path}: {f.reason}"
 
-# What a reader of its own answers when it could not read, so the arms and
-# `or_exit` that take a file's take it too. `std/io` answers one for standard
-# input.
+# An `unreadable` for a reader of your own, so the arms and `or_exit` that
+# take a file's take it too. `std/io` answers one for standard input.
 pub fn cannot_read what reason
   unreadable what reason
 
@@ -71,37 +61,42 @@ pub fn or_exit f:failure
 pub fn or_exit answer
   answer
 
+# The words the program was started with, after its own name.
 pub fn args ()
   builtin_args
 
-# An unset variable reads as none: not being configured is ordinary.
+# An environment variable's text, or none when it is not set.
 pub fn env name
   builtin_env name
 
 # Ends the program with a status, from 0 to 255. The program stops
 # there: no line after it runs and nothing can catch it. What was written
-# before it has reached its reader. Ruled 2026-12-22.
+# before it has reached its reader.
 pub fn exit code
   builtin_exit code
 
+# Whether a file or a directory is at this path.
 pub fn exists path
   builtin_exists path
 
-# `exists` cannot say which a path is, and walking a tree needs to know: a
-# name that is not a directory is a file to read rather than a place to
-# descend. Answers false for a path that is not there at all.
+# Whether a directory is at this path. A path with nothing at it answers
+# false.
 pub fn is_dir path
   builtin_is_dir path
 
-# Names within a directory, sorted, so output never depends on the order a
-# filesystem happens to hand them back.
+# The names in a directory, sorted.
 pub fn list_dir path
   found path (builtin_list_dir path)
 
-# Every missing parent is made too, and a directory that is there already is
-# what was asked for.
+# Makes a directory, and every missing parent. One that is there already is
+# left as it is.
 pub fn make_dir path
   written path (builtin_make_dir path)
+
+# The whole file, as text. A file that is not text answers `unreadable`;
+# `read_bytes` takes it.
+pub fn read_file path
+  found path (builtin_read_file path)
 
 # A builtin cannot name a type declared here, so it answers `none` for a file
 # that is not there and the reason for one that cannot be read, and the wrapper
@@ -111,9 +106,6 @@ pub fn make_dir path
 # type: inference gives a list index the top set, and the analyses that read
 # that set stop being able to prove things about the document. jsonbench's
 # decode loop stopped rewinding when the read briefly took that shape.
-pub fn read_file path
-  found path (builtin_read_file path)
-
 fn found path none
   file_not_found path
 
@@ -123,24 +115,18 @@ fn found path (builtin_refused reason)
 fn found _ answer
   answer
 
-# The other reader. `read_file` is text and refuses bytes that are not;
-# `read_bytes` hands the bytes back as they are, the way Rust ships fs::read
-# beside fs::read_to_string and Go os.ReadFile beside an explicit conversion
-# (ruled 2026-08-29). A missing file answers the same thing here.
+# The whole file, as bytes.
 pub fn read_bytes path
   found path (builtin_read_bytes path)
 
-# The answer is three things, so the wrapper reads the builtin's list into a
-# record: a builtin cannot name a type that is declared here.
-#
-# A non-zero status is an answer: a caller usually wants to read it, as a
-# missing repository answers 1. `not_started` is the process never running.
+# Runs a command with a list of arguments, waits for it, and answers a
+# `process`. A status that is not 0 is an answer like any other.
+# `not_started` means the command never ran.
 pub fn run cmd argv
   answered cmd (builtin_run cmd argv)
 
-# Where run waits, start hands back the process so the program decides when it
-# is done — a browser told to render a page ignores its own exit budget and
-# runs until something ends it.
+# Starts a command and answers at once with a handle for `kill`, for a
+# process the program ends when it is ready to.
 pub fn start cmd argv
   held cmd (builtin_start cmd argv)
 
@@ -150,8 +136,8 @@ fn held cmd (builtin_refused reason)
 fn held _ p
   p
 
-# Ends a process and waits for it to go. One that has already ended is what
-# was asked for.
+# Ends a process `start` began, and waits for it to go. One that has already
+# ended is left alone.
 pub fn kill p
   builtin_kill p
 
@@ -162,8 +148,8 @@ fn answered cmd r
   return not_started cmd "it left no answer" if length r < 3
   process r[1] r[3] r[2]
 
-# The whole file, replacing what was there. It answers `()`, or `unwritable`
-# where the system would not take it.
+# Writes the whole file, replacing what was there. It answers `()`, or
+# `unwritable` where the system would not take it.
 pub fn write_file path content
   written path (builtin_write_file path content)
 
@@ -179,9 +165,7 @@ fn written _ answer
 pub fn modified path
   found path (builtin_modified path)
 
-# n bytes from the operating system's secure source: getrandom(2) or
-# arc4random_buf natively, and crypto.getRandomValues in the browser. They are
-# for salts, keys and tokens, so KANSO_SEED, which replays `math/random`, does
-# not reach them (#2298).
+# `n` bytes from the operating system's secure source, for salts, keys and
+# tokens. `KANSO_SEED`, which replays `math/random`, does not reach them.
 pub fn random_bytes n
   builtin_random_bytes n

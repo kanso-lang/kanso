@@ -1,18 +1,28 @@
+# Text and bytes. A position is counted from 1, in characters for a text and
+# in bytes for bytes. A number written `'a'` is that character's code.
+
+# The bytes `acc` with a byte, a text or more bytes added at the end.
 pub fn append acc x
   builtin_append acc x
 
+# A text's bytes, as UTF-8.
 pub fn bytes s
   builtin_bytes s
 
+# The code point of a text one character long.
 pub fn char_code c
   builtin_char_code c
 
+# A list of a text's characters.
 pub fn chars s
   builtin_chars s
 
+# The position of the first byte at or after `p` that is `a` or `b`, or one
+# past the end when neither comes.
 pub fn find2 cs p a b
   builtin_find2 cs p a b
 
+# `find2`, stopping also at any byte below `lim`.
 pub fn find2_below cs p a b lim
   builtin_find2_below cs p a b lim
 
@@ -20,16 +30,19 @@ pub fn find2_below cs p a b lim
 pub fn from_code n
   builtin_from_code n
 
+# The parts with `sep` between each and the next.
 pub fn join parts sep
   builtin_join parts sep
 
+# The characters or bytes from `from` to `to`, both included, or none when
+# the range is not inside `s`.
 pub fn slice s from to
   builtin_slice s from to
 
-# Every occurrence of `sep` ends a piece, and an empty piece is a piece:
-# splitting "a,,b" answers three parts, and splitting "" answers one empty
-# one. That is what makes split and join inverses of each other. An empty
-# `sep` is between every two characters, so it answers the characters.
+# The pieces of `s` between the occurrences of `sep`. An empty piece is a
+# piece: splitting "a,,b" answers three, and splitting "" answers one empty
+# one, so `join` puts back what `split` took apart. An empty `sep` splits
+# between every two characters.
 pub fn split s sep
   builtin_split s sep
 
@@ -40,12 +53,13 @@ pub fn split s sep
 fn padding? c
   length (split " \t\n\r" c) > 1
 
-# Both ends, by index: shedding one character at a time copies what is left on
-# every step, which on a long string is the difference between a scan and a
-# quadratic.
+# The text without the spaces, tabs and line ends at either end.
 pub fn trim s
   from_front s 1 (length s)
 
+# Both ends, by index: shedding one character at a time copies what is left on
+# every step, which on a long string is the difference between a scan and a
+# quadratic.
 fn from_front s at n
   past_the_end s at n (at > n)
 
@@ -70,15 +84,16 @@ fn step_back s from at true
 fn step_back s from at false
   kept (slice s from at)
 
-# `bytes` covers strings; this covers numbers. A list holding a number outside
-# 0 to 255 answers none.
+# Bytes from a list of numbers. A number outside 0 to 255 answers none.
 pub fn to_bytes xs
   builtin_to_bytes xs
 
-# Text that is not a number answers none, an outcome the caller handles.
+# The number a text spells, as a float, or none for text that is not a
+# number.
 pub fn to_float x
   builtin_to_float x
 
+# The whole number a text spells, or none for text that is not one.
 pub fn to_int s
   builtin_to_int s
 
@@ -86,8 +101,8 @@ pub fn to_int s
 pub fn utf8 codes
   builtin_utf8 codes
 
-# The first position at or after p whose byte cannot be part of a JSON
-# number, negated when a `.`, `e` or `E` went past; p itself when it lies
+# The first position at or after `p` whose byte cannot be part of a JSON
+# number, negated when a `.`, `e` or `E` went past; `p` itself when it lies
 # outside the bytes.
 pub fn number_span cs p
   builtin_number_span cs p
@@ -164,9 +179,7 @@ fn kept none
 fn kept piece
   piece
 
-# Every occurrence of `from` becomes `to`. Occurrences are found left to
-# right and the search takes up again after the end of each, so the answer
-# is what `join (split s from) to` gives, in one pass and without the list
-# of pieces between, an empty `from` included.
+# `s` with every occurrence of `from` as `to`. They are found left to right,
+# and the search takes up again after the end of each.
 pub fn replace s from to
   builtin_replace s from to

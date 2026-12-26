@@ -42,8 +42,10 @@ not JSON at byte 10: invalid literal</code></pre>
 
 <div class="code-panel">
   <div class="code-panel-title">lib/json/json.kso</div>
-  <pre><code><span class="k">pub</span> <span class="k">type</span> json_null
+  <pre><code><span class="c"># What JSON's `null` reads as, and what is written as `null`.</span>
+<span class="k">pub</span> <span class="k">type</span> json_null
 
+<span class="c"># Where the decoder stopped, as a byte position counted from 1, and why.</span>
 <span class="k">pub</span> <span class="k">type</span> parse_failure
   <span class="f">position</span>
   <span class="f">reason</span>
@@ -52,8 +54,8 @@ not JSON at byte 10: invalid literal</code></pre>
   <span class="f">pos</span>
   <span class="f">value</span>
 
-<span class="c"># Text that is not JSON answers a `parse_failure`, which says where the decoder</span>
-<span class="c"># stopped and why. Each step below hands one on by an arm of its own.</span>
+<span class="c"># The value a JSON text spells, or a `parse_failure` saying where the</span>
+<span class="c"># decoder stopped and why.</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">decode</span> s
   cs <span class="o">=</span> <span class="f">text/bytes</span> s
   <span class="f">finish</span> cs (<span class="f">parse_value</span> cs <span class="n">1</span>)
@@ -829,8 +831,7 @@ test_roundtrip ... ok
 <span class="k">fn</span> <span class="f">elem_onto</span> acc x
   encode_onto <span class="o">(</span>text<span class="o">/</span>append acc <span class="i">','</span><span class="o">)</span> x
 
-<span class="c"># Everything the encoder appends is text or an ascii byte, so the bytes it</span>
-<span class="c"># hands back are text already and `built_text` takes them without checking.</span>
+<span class="c"># A value as JSON text.</span>
 pub <span class="k">fn</span> <span class="f">encode</span> v
   builtin_built_text <span class="o">(</span>encode_onto <span class="o">(</span>text<span class="o">/</span><span class="f">bytes</span> <span class="s">""</span><span class="o">)</span> v<span class="o">)</span>
 
@@ -845,6 +846,8 @@ pub <span class="k">fn</span> <span class="f">encode</span> v
   opened <span class="o">=</span> encode_onto <span class="o">(</span>text<span class="o">/</span>append acc <span class="i">'['</span><span class="o">)</span> xs<span class="o">[</span><span class="i">1</span><span class="o">]</span>
   text<span class="o">/</span>append <span class="o">(</span>encode_items opened xs <span class="i">2</span><span class="o">)</span> <span class="i">']'</span>
 
+<span class="c"># Everything the encoder appends is text or an ascii byte, so the bytes it</span>
+<span class="c"># hands back are text already and `built_text` takes them without checking.</span>
 <span class="k">fn</span> <span class="f">encode_onto</span> acc <span class="k">true</span>
   text<span class="o">/</span>append acc <span class="s">"true"</span>
 

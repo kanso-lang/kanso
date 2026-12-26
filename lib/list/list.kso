@@ -1,3 +1,12 @@
+# Lists, and the lazy sequences a list turns into on its way to another.
+# `map`, `select`, `take` and their kin answer a sequence that works out an
+# element when something reads it. `to_list` makes a list of one, and
+# `fold`, `sum`, `each` and the others that answer a single value read it to
+# the end. Functions here take a list or a sequence alike, and a position is
+# counted from 1.
+
+# What `take` on a list becomes when it is read: the elements from `at` to
+# `stop`.
 pub type bounded
   at
   stop
@@ -9,25 +18,31 @@ pub type broken_link
   from
   to
 
+# What `take` answers.
 pub type capped
   left
   source
 
+# What `naturals` is.
 pub type counting
   at
 
+# What `iter` answers for a list: the list, and the position to read next.
 pub type cursor
   at
   source
 
+# What `cycle` answers.
 pub type cycled
   at
   source
 
+# What `iterate` answers.
 pub type grown
   seed
   stretch
 
+# What `map` answers.
 pub type mapped
   shape
   source
@@ -35,29 +50,37 @@ pub type mapped
 type missing
   unfound
 
+# What `zip` answers.
 pub type paired
   left
   right
 
+# What `repeat` answers.
 pub type repeated
   value
 
+# What `select` and `reject` answer.
 pub type sifted
   keep
   source
   test
 
+# What `drop` answers.
 pub type skipped
   burn
   source
 
+# What `to_sorted` answers: a list known to be in order, which `find`
+# searches by halves.
 pub type sorted
   items
 
+# What `next` answers: one element, and the sequence after it.
 pub type step
   elem
   rest
 
+# Whether `pred` holds for every element. It stops at the first that fails.
 pub fn all? coll pred
   holds_all? (next (iter coll)) pred
 
@@ -67,6 +90,7 @@ fn holds_all? done _
 fn holds_all? (step e rest) pred
   if (pred e) (holds_all? (next rest) pred) false
 
+# Whether `pred` holds for some element. It stops at the first that passes.
 pub fn any? coll pred
   holds_any? (next (iter coll)) pred
 
@@ -76,9 +100,13 @@ fn holds_any? done _
 fn holds_any? (step e rest) pred
   if (pred e) true (holds_any? (next rest) pred)
 
+# The element for which `key` answers the most, or none when there are no
+# elements.
 pub fn argmax coll key
   unwrap_found (fold coll (missing true) (m x -> outrank_by m x key))
 
+# The element for which `key` answers the least, or none when there are no
+# elements.
 pub fn argmin coll key
   unwrap_found (fold coll (missing true) (m x -> underrank_by m x key))
 
@@ -113,12 +141,15 @@ fn bump n
 pub fn concat a b
   builtin_concat a b
 
+# How many elements `pred` holds for.
 pub fn count coll pred
   fold coll 0 (c x -> if (pred x) (c + 1) c)
 
+# The elements over and over, without end.
 pub fn cycle coll
   cycled 1 (to_list coll)
 
+# The elements after the first `n`.
 pub fn drop coll n
   skipped n (iter coll)
 
@@ -128,6 +159,9 @@ pub fn drop coll n
 pub fn each coll f
   fold coll [] (got x -> push got (f x))
 
+# The first element `pred` holds for, or none. In a `sorted`, `pred` must be
+# false up to some element and true from there on, and the search halves the
+# range instead of walking it.
 pub fn find (sorted items) pred
   bisect items pred 1 (length items) 0
 
@@ -140,6 +174,7 @@ fn found_in done _
 fn found_in (step e rest) pred
   if (pred e) e (found_in (next rest) pred)
 
+# The first element, or none when there are no elements.
 pub fn first coll
   first_of (next (iter coll))
 
@@ -149,13 +184,9 @@ fn first_of done
 fn first_of (step e _)
   e
 
-# Every arm of `fold` answers its `init` or an answer of `f`, and the compiler
-# reads a call's answer from what it passes on that promise (`folded` in
-# src/infer.rs).
-#
-# A cap around a cursor is a window over an array, and a window is walked by
-# index the way a bare list is. Pulling it through `next` builds a step and a
-# fresh window every element, both read once and dropped.
+# Goes through the elements in order, handing `f` the answer so far and an
+# element, and answers what the last call answered. `init` is the first
+# answer so far: `fold [1 2 3] 0 (acc n -> acc + n)` is 6.
 pub fn fold (capped left (cursor at source)) init f
   bounded_flat source init f at (at + left - 1)
 
@@ -172,6 +203,13 @@ pub fn fold (capped left (counting at)) init f
 fn counted_flat acc f at left
   if (left < 1) acc (counted_flat (f acc at) f (at + 1) (left - 1))
 
+# Every arm of `fold` answers its `init` or an answer of `f`, and the compiler
+# reads a call's answer from what it passes on that promise (`folded` in
+# src/infer.rs).
+#
+# A cap around a cursor is a window over an array, and a window is walked by
+# index the way a bare list is. Pulling it through `next` builds a step and a
+# fresh window every element, both read once and dropped.
 fn bounded_flat source acc f i stop
   if (stop < i) acc (bounded_more source acc f i stop)
 
@@ -236,16 +274,19 @@ fn bucket none
 fn bucket xs
   xs
 
+# A map from each key `key` answers to the list of elements that gave it.
 pub fn group_by coll key
   fold coll {} (acc x -> file_under acc (key x) x)
 
 fn file_under acc k x
   put acc k (push (bucket acc[k]) x)
 
-# last key wins on collision, as put itself does
+# A map from each key `key` answers to the element that gave it. When two
+# elements share a key the later one is kept.
 pub fn index_by coll key
   fold coll {} (acc x -> put acc (key x) x)
 
+# The sequence over a list. A sequence is answered as it is.
 pub fn iter (bounded at stop source)
   bounded at stop source
 
@@ -282,52 +323,62 @@ pub fn iter (skipped burn source)
 pub fn iter source
   cursor 1 source
 
-# A step is one element and what follows it, which is what `next` answers.
-# A type of your own joins the `next` protocol by arming `next` for its state
-# and answering `yield` of the element and the state after it. `iter` above
-# starts a cursor over a list. A step and a cursor are built here and nowhere
-# else, like every record a module declares (ruled 2026-08-14).
+# The step a sequence of your own answers from its `next`: an element, and
+# the state after it. Give `next` an arm for a type of yours and the
+# functions here read it.
 pub fn yield elem rest
   step elem rest
 
+# `seed`, then `stretch seed`, then `stretch` of that, without end: `take
+# (iterate 1 (n -> n * 2)) 4` is 1, 2, 4, 8.
 pub fn iterate seed stretch
   grown seed stretch
 
 fn join_parts before x after
   fold after (push before x) (acc y -> push acc y)
 
-# A list is read at its end; anything else is walked to it.
+# The last element, or none when there are no elements.
 pub fn last xs:[]some
   xs[length xs]
 
 pub fn last coll
   unwrap_found (fold coll (missing true) (_ x -> x))
 
+# What `f` answers for each element, worked out as each is read. For work
+# that does something, such as writing a file, use `each`.
 pub fn map coll f
   mapped f (iter coll)
 
+# The largest element, or none when there are no elements.
 pub fn max coll
   unwrap_found (fold coll (missing true) (m x -> outrank m x))
 
+# The sum over the count, as a float. With no elements that is a division by
+# zero.
 pub fn mean coll
   total = fold coll 0.0 (a x -> a + x)
   total / fold coll 0 (n _ -> n + 1)
 
+# The smallest element, or none when there are no elements.
 pub fn min coll
   unwrap_found (fold coll (missing true) (m x -> underrank m x))
 
+# 1, 2, 3 and on without end.
 pub naturals = counting 1
 
-# Taking from a cursor is a window, and a window is one record. The general
-# arm below wraps a cursor in a cap and rebuilds both every element — an
-# advanced cursor, a step, a fresh cap and another step, four records where
-# two will do.
+# `next seq` is the next element of a sequence as a `step`, or `done` after
+# the last.
 pub fn next (capped left (cursor at source))
   next (bounded at (at + left - 1) source)
 
 pub fn next (bounded at stop source)
   if (stop < at) done (next_bounded at stop source)
 
+# Taking from a cursor is a window, and a window is one record. The general
+# arm below wraps a cursor in a cap and rebuilds both every element — an
+# advanced cursor, a step, a fresh cap and another step, four records where
+# two will do.
+#
 # the window says when to stop asking; the source says when it has run out,
 # and taking more than there is has to end on the second one
 fn next_bounded at stop source
@@ -415,7 +466,7 @@ fn outrank_by (missing _) x _
 fn outrank_by m x key
   if (key m < key x) x m
 
-# the statistical spread; a bounded integer generator is naturals . take n
+# The largest element less the smallest, or none when there are no elements.
 pub fn spread coll
   gap (min coll) (max coll)
 
@@ -425,14 +476,15 @@ fn gap none none
 fn gap lo hi
   hi - lo
 
+# The elements `pred` does not hold for.
 pub fn reject coll pred
   sifted false (iter coll) pred
 
+# `value` over and over, without end.
 pub fn repeat value
   repeated value
 
-# The last element first. The walk reads by index from the end, so building the
-# answer is one push per element.
+# A list of the elements, last first.
 pub fn reverse coll
   xs = to_list coll
   backward [] xs (length xs)
@@ -443,6 +495,7 @@ fn backward out _ 0
 fn backward out xs i
   backward (push out xs[i]) xs (i - 1)
 
+# The elements `pred` holds for.
 pub fn select coll pred
   sifted true (iter coll) pred
 
@@ -452,6 +505,7 @@ fn skip_one done
 fn skip_one (step _ rest)
   rest
 
+# A list of the elements, smallest first.
 pub fn sort coll
   msort (to_list coll)
 
@@ -493,11 +547,8 @@ fn merge_runs out left right i j
 fn drain out xs i
   if (i > length xs) out (drain (push out xs[i]) xs (i + 1))
 
-# Orders by what `key` answers for each element, smallest first. Elements whose
-# keys tie keep the order they arrived in: the merge takes from the right half
-# only when its key is strictly smaller. `key` runs at each comparison rather
-# than once per element, which costs a call where a cached key would cost a
-# list of pairs.
+# The elements ordered by what `key` answers for each, smallest first.
+# Elements whose keys tie keep the order they arrived in.
 pub fn sort_by coll key
   xs = to_list coll
   keyed_whole xs key (length xs)
@@ -526,36 +577,42 @@ fn keyed_on out left right i j key
 fn keyed_pick out left right i j key
   keyed_take (key right[j] < key left[i]) out left right i j key
 
+# The right half's element goes first only when its key is strictly smaller,
+# which is what keeps ties in order. `key` runs at each comparison: once per
+# element would cost a list of pairs.
 fn keyed_take false out left right i j key
   keyed_runs (push out left[i]) left right (i + 1) j key
 
 fn keyed_take true out left right i j key
   keyed_runs (push out right[j]) left right i (j + 1) key
 
-# `coll` in the order `sort` gives it, wrapped as a `sorted`, the shape `find`
-# bisects. Sorting as it wraps is what keeps a `sorted` in order, so the bisect
-# never answers from a list it cannot trust.
+# The elements in the order `sort` gives them, as a `sorted`, which `find`
+# searches by halves.
 pub fn to_sorted coll
   sorted (sort coll)
 
+# The elements added together, or 0 when there are none.
 pub fn sum coll
   fold coll 0 (acc x -> acc + x)
 
+# The first `n` elements, or all of them when there are fewer.
 pub fn take coll n
   capped n (iter coll)
 
+# A map from each element to how many times it appears.
 pub fn tally coll
   fold coll {} (m x -> put m x (bump m[x]))
 
-# The rest of a list after a drop is one copy of its tail. Built a step at a
-# time it cost a step record and an advanced cursor per element, and walking
-# 5,000 elements by `list/to_list (list/drop xs 1)` took 6.5 seconds.
+# A list of the elements, each worked out now.
 pub fn to_list (skipped burn (cursor at source))
   rest_of source (at + burn)
 
 pub fn to_list coll
   fold coll [] (acc x -> push acc x)
 
+# The rest of a list after a drop is one copy of its tail. Built a step at a
+# time it cost a step record and an advanced cursor per element, and walking
+# 5,000 elements by `list/to_list (list/drop xs 1)` took 6.5 seconds.
 fn rest_of source from
   rested (builtin_rest_from source from) source from
 
@@ -587,35 +644,43 @@ fn unwrap_found (missing _)
 fn unwrap_found found
   found
 
-# both build through put, so a colliding key keeps its last value
-# Ruled 2026-10-04. `tie ids maker` calls `maker id ref` once for each id
-# and answers the map from key to the node it made. `ref k` is a reference to
-# the node made for `k`, and the maker may only store it in a constructor's
-# field, alone or in a list or map written there, because that node may not
-# be made yet: `node id [(ref "b") (ref "c")]` keeps two. Links read from
-# data are made the same way with `node id (list/to_list (list/map links ref))`;
-# a bare `list/map` is lazy and would call `ref` too late, so it is refused.
-# When every key is made the references resolve, so the nodes may form
-# cycles. A reference to a key that is not in the list answers a
-# `broken_link` instead of the map.
+# A map of nodes that may refer to one another, cycles included. `tie ids
+# maker` calls `maker id ref` once for each id and answers the map from the
+# id to the node it made.
+#
+# `ref k` is a reference to the node made for `k`, and the maker may only
+# store it in a field of what it builds, alone or in a list or a map written
+# there, because that node may not be made yet: `node id [(ref "b") (ref
+# "c")]` keeps two.
+#
+# For links read from data, make the list now with `node id (list/to_list
+# (list/map links ref))`. A bare `list/map` is lazy and would call `ref` too
+# late, so it is refused. A reference to an id that is not in the list
+# answers a `broken_link` in the place of the map.
 pub fn tie ids maker
   builtin_tie ids maker (from to -> broken_link from to)
 
+# A map from a list of pairs, `[key value]`. When two pairs share a key the
+# later one is kept.
 pub fn to_h pairs
   fold pairs {} (acc kv -> if (length kv < 2) acc (put acc kv[1] kv[2]))
 
+# The map with each key replaced by what `f` answers for it.
 pub fn transform_keys m f
   fold (entries m) {} (acc e -> put_renamed acc e f)
 
 fn put_renamed acc (entry k v) f
   put acc (f k) v
 
+# The map with each value replaced by what `f` answers for it.
 pub fn transform_values m f
   fold (entries m) {} (acc e -> put_shaped acc e f)
 
 fn put_shaped acc (entry k v) f
   put acc k (f v)
 
+# The first of `a` with the first of `b`, the second with the second, each
+# pair a list of two. It ends with the shorter one.
 pub fn zip a b
   paired (iter a) (iter b)
 

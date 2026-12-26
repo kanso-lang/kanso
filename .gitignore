@@ -93,6 +93,10 @@ run_counters.txt
 docs/kanso.wasm
 docs/kanso-runtime.wasm
 
+# The library's reference page, written from lib/ by scripts/library_page
+# each time the site is built.
+docs/library.html
+
 # The counting twin of each benchmark, built by scripts/gates/build_benchmarks.sh
 # beside the shipped one. Built artifacts, same as the bare names above.
 /basket-counters

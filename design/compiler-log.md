@@ -20,72 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — a carried slot is asked what it holds
-
-A loop that built each lap's string from the last one's could print bytes
-nothing had written, and exit 0 (#2606). `return "{p}!" if i == n` starts a
-template with `p` and mentions it nowhere else on that path, so the compiler
-names the slot as a string being extended in place. A slot so named crosses the
-loop's rewind by identity, because a copy would strip the room its string grows
-into. The lap below the exit is free to pass something else: a string built by
-a fold, a list, a map. Those are in the arena the rewind hands back.
-
-`k_carry_stage_kept` asks the value now. A string that owns room keeps its
-storage outside the arena, and it alone crosses by identity. Everything else is
-copied out as an ordinary slot is.
-
-`micro/a_carried_slot_filled_afresh` holds a string, a list and a map filled
-afresh, and beside them a string the loop does extend. The first two print
-garbage without the change. The new row `roomless` lets any string cross again.
-
-Random programs found this one too, once they were given helpers with guards,
-lists of records and lists of lists.
-
-`linear::handed_over_pushes` went in the same change. It answered for the
-older browser engine, which was dropped, and nothing has called it since.
-
-## 2026-12-23 — a read is finished only if it ran first
-
-A write goes into the map it is handed when nothing reads that map afterwards.
-In twelve ordinary shapes something did, and both engines wrote anyway
-(#2608):
-
-```
-q = put {} "a" i
-v = put q "b" q["a"]
-"{q} {v}"
-```
-
-printed `{ "a":1 "b":1 }` twice. Nothing writes to `q`.
-
-`put m k (bump m[k])` names `m` twice and holds it once, because a builtin's
-arguments are finished before it writes. The analysis counted the names and
-took such reads back off the total. It took them off without asking when they
-ran, and in several places it took them off twice:
-
-- the read beside a `put` came off once in the body's count and once more
-  where the `put` was judged;
-- uses were counted on the busier arm of an `if`, and the reads were taken off
-  for both arms together;
-- a condition's read came off wherever the condition stood. `v = put q "a" 7`
-  and then `return x if q["a"] == 1` read the seven;
-- a read bound to a name, `x = q["a"]`, came off below the write as it did
-  above it;
-- a closure stored in the map it reads was taken to have finished reading.
-
-`src/linear/uses.rs` counts in one walk now. On each path it keeps apart the
-uses that hold the value, the reads that run where they are written, and the
-reads in an expression that may run late. A read below a use counts as a use,
-and so does a late one beside it. The counting moved out of `linear.rs`, which
-is 180 lines shorter for it.
-
-`micro/a_write_leaves_the_name_it_came_from` holds the twelve shapes and two
-loops that must go on writing in place.
-
-The interpreter reads the same analysis, so comparing the engines had shown
-nothing. The random programs are now also run on an interpreter built with the
-analysis switched off, which copies on every write.
-
 ## 2026-12-23 — a string is lifted no further than the names it reads
 
 `return "none" if i == 0`, then `name = i * 2`, then `"is {name}"` on two
@@ -1733,6 +1667,81 @@ check asking whether a bracket begins a type. That check first asked the longer
 question before the shorter one; the order was turned round, which took the
 entry row from 142,096,622 to where it is. `compile_allocs`,
 `emit_instructions` and `interp_allocs` fall.
+
+## 2026-12-26 — a function handed out keeps the types its calls give it
+
+Naming a function without calling it used to give each of its parameters every
+type, since a value can be called with anything (#2433). A decoder a library
+handed to a list reader then had a position that might be a float, and its
+record went to the heap for every caller, the direct ones too. The way out was
+to write `p:int`, and nothing told the author so.
+
+The reading on the issue in early December was that field sets would have to be kept
+per construction site, which is a large analysis. Most hand-outs need much
+less. `list/map xs f` names `f` as an argument of a group the program declares,
+so inference now records which functions each parameter may hold, and a call
+through the parameter is a call of each of them with those arguments. A
+function that goes anywhere else, into a list, a record, an answer, a builtin
+or a call nobody can name, takes anything as before.
+
+The decoder with no annotation reads 512 bytes of records where it read 3,200,
+and makes 15 allocations where it made 57. That is what the annotated one
+reads, so the fixture that pinned the slow reading is gone and the other lost
+its `:int`. `framed` in runbench lost its `:int` as well.
+
+A random-program comparison of native code with the interpreter was built first
+and found two wrong answers that main already gives (#2660). Both need a
+function that answers a binding nobody read, which hands back an unforced cell.
+
+- A read off a list was taken to hold no cell unless a constant mentioned
+  itself, so `length xs[i]` could be refused for being handed a string. A
+  program that binds anything lazily now reads its lists as able to hold one.
+- A call through a value reaches a group by its wrapper, which did not force
+  what the arms look at, as a direct call does. The group chose by the cell's
+  own tag, and `f (made 5)` answered `other` past an `int` arm. The wrapper
+  forces those positions, in the programs that can make a cell.
+
+Of 10,001 generated programs the compiler refused 233, and the engines agreed on
+the other 9,768. Main's compiler disagrees with the interpreter on 11 of an
+earlier 301.
+
+What it costs is compile work, and what it buys is `work_runbench`, down
+6,374,324, with its dev build down 13,268,890. `compile_instructions` lands on
+26,513,532, `entry_instructions` on 142,552,731, `library_instructions` on
+73,786,133, `browser_compile_instructions` on 433,835,554 and
+`emit_instructions` on 5,603,909, each a rise of 0.36% or less. On this
+container the entry compile rises 473,360: 417,372 of it in inference's own two
+functions, which ask at every name whether it holds a function, and 37,162 in
+giving up on the ones that cannot be followed. `emitted_other_calls` is 21,042,
+46 more: calls that force a cell, where a wrapper's arms look at a position and
+where a list's element is used. `work_pendbench` is 147,627,935, 300 more, for
+one of the second kind. `interp_allocs` is 957,723, 16 more, since an interpreted run infers
+its program first.
+
+## 2026-12-26 — the library has a reference page, written from its own comments
+
+The book's appendix B teaches the everyday names with worked examples, and
+nothing on the site listed the rest: 23 modules, 251 public names, about 130 of
+them with no comment in the source either (#2658).
+
+`scripts/library_page` reads `lib/` and writes `docs/library.html`: each module
+with the comment its file opens with, and each public name with its parameters
+or fields and the comment above it. The site's build runs it, so the page is
+not committed and there is no second copy to correct. A public name with no
+comment, or a module with no opening one, is reported by name and the build
+stops. Every name has one now. Comments that spoke to whoever maintains a
+function moved down to the part they explain, and what stands above the
+function says what a caller needs.
+
+The compiler embeds the library's text and lexes a module on every compile that
+imports it, so a longer comment is a cost to every build. `build.rs` now writes
+the embedded copy with each comment line cut to its `#`. Checking a two-line
+program that imports `std/list` takes 7,813,531 instructions that way and
+7,892,871 with the comments left in, and the binary is 61,440 bytes smaller.
+The `#` keeps every line at the number a diagnostic names. It also writes the
+table the loader reads and the list of shipped modules, from the directories
+under `lib/`. Both were kept by hand, with a test to hold them level, and that
+test is gone.
 
 ## 2026-12-26 — the binaries kanso run keeps hold to a gibibyte
 

@@ -1,34 +1,37 @@
-# Sockets, in the shape Go's net package has: something you listen with,
-# something a connection is, and four things you do to one. What a program
-# holds is a record; the number inside it is the operating system's and
-# belongs to this module.
-#
-# What a call answers in place of what it was asked for, as `os/failure` is for
-# files: `closed` where the other end or this program has shut the connection,
-# or nothing came within the wait, `unavailable` for a port that cannot be
-# listened on, `unreachable` for a host that did not take the call, and
-# `untrusted` for one that could not prove who it is.
+# Sockets: something to listen with, a connection, and reading and writing
+# one.
+
+# What a call answers in place of what it was asked for. A program gives an
+# arm to the one it cares about, or one arm to `net/failure` for all of
+# them.
 pub type failure closed unavailable unreachable untrusted
 
+# The other end or this program has shut the connection, or nothing came
+# within the wait.
 pub type closed
   reason
 
+# A port that cannot be listened on.
 pub type unavailable
   port
   reason
 
+# A host that did not take the call.
 pub type unreachable
   host
   port
   reason
 
+# A host that could not prove who it is.
 pub type untrusted
   host
   reason
 
+# A port being listened on. `listen` answers one.
 pub type listener
   handle
 
+# A connection. `accept` and `dial` each answer one.
 pub type conn
   handle
 
@@ -44,9 +47,8 @@ fn to_string f:unreachable
 fn to_string f:untrusted
   "cannot secure the connection to {f.host}: {f.reason}"
 
-# Any answer but a failure, handed on as it is; a failure is written to
-# standard error and the program ends with status 1. It is `os/or_exit` for a
-# connection.
+# Any answer but a failure, handed on as it is. A failure is written to
+# standard error and the program ends with status 1.
 pub fn or_exit f:failure
   builtin_write_err "{f}\n"
   builtin_exit 1
@@ -54,9 +56,8 @@ pub fn or_exit f:failure
 pub fn or_exit answer
   answer
 
-# Port 0 asks the operating system for a free one, and `port` reads back
-# what it gave — a program that pinned a number would collide with whatever
-# else the machine is running.
+# Listens on the port `at`. Port 0 asks the operating system for a free one,
+# and `port` reads back which it gave.
 pub fn listen at
   held at (builtin_listen at)
 
@@ -66,9 +67,11 @@ fn held at (builtin_refused reason)
 fn held _ h
   listener h
 
+# The port a listener is on.
 pub fn port l
   told (builtin_net_port l.handle)
 
+# The next connection, once somebody makes one.
 pub fn accept l
   taken (builtin_accept l.handle)
 
@@ -84,8 +87,7 @@ fn told (builtin_refused reason)
 fn told answer
   answer
 
-# A connection out, as Go's net.Dial makes one. The host is a name or an
-# address.
+# A connection to another machine. The host is a name or an address.
 pub fn dial host at
   reached host at (builtin_dial host at)
 
@@ -100,26 +102,28 @@ fn reached _ _ h
 pub fn read c
   told (builtin_net_read c.handle)
 
-# The same read as `read`, handing back the bytes as they arrived. A protocol
-# that frames its messages in binary, as Postgres does, reads with this.
+# What has arrived, as bytes. A protocol that frames its messages in binary,
+# as Postgres does, reads with this.
 pub fn read_bytes c
   told (builtin_net_read_bytes c.handle)
 
+# Sends a text or bytes down the connection.
 pub fn write c text
   told (builtin_net_write c.handle text)
 
-# Closing what is closed already is what was asked for.
+# Closes a connection. Closing one that is closed already does nothing.
 pub fn close_conn c
   builtin_net_close c.handle
 
+# Stops listening.
 pub fn close_listener l
   builtin_net_close l.handle
 
-# The connection's traffic through TLS from here on, after a handshake that
-# checks the server's certificate for `host` against the machine's trusted
-# roots (`SSL_CERT_FILE` names others). It upgrades a connection already open
-# because Postgres asks for TLS inside a plain one; a dial straight into TLS
-# is a dial and then this.
+# Carries the connection's traffic through TLS from here on, after a
+# handshake that checks the server's certificate for `host` against the
+# machine's trusted roots (`SSL_CERT_FILE` names others). It is for a
+# protocol that asks for TLS inside a connection already open, as Postgres
+# does.
 pub fn secured c host
   trusted host (builtin_net_secure c.handle host)
 
@@ -129,7 +133,8 @@ fn trusted host (builtin_refused reason)
 fn trusted _ h
   conn h
 
-# A connection out that speaks TLS from its first byte, as HTTPS does.
+# A connection that speaks TLS from its first byte, as HTTPS does. The
+# server's certificate is checked as `secured` checks it.
 pub fn dial_tls host at
   wrapped (dial host at) host
 
