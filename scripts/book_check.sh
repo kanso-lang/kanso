@@ -235,7 +235,7 @@ mkdir -p "$scratch/docs/book"
 (cd docs/book && tar cf - .) | (cd "$scratch/docs/book" && tar xf -)
 # the site pages book_panels also reads, the examples they quote, and the
 # goldens their output panels show
-cp docs/index.html docs/about.html "$scratch/docs/"
+cp docs/index.html docs/about.html docs/compiler.html "$scratch/docs/"
 cp -R examples "$scratch/examples"
 mkdir -p "$scratch/tests/golden"
 cp -R tests/golden/examples tests/golden/errors "$scratch/tests/golden/"
