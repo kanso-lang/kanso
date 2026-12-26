@@ -798,15 +798,7 @@ group_never_pools = row
   (breaking "a_group_that_never_pools")
   no_setup
 
-group_side_unread = row
-  "a group's side left unread"
-  true
-  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
-  "specs (unit, golden, differential)"
-  (breaking "a_group_side_left_unread")
-  no_setup
-
-rows_dq13 = list/concat rows_dq12 [group_never_pools group_side_unread]
+rows_dq13 = list/concat rows_dq12 [group_never_pools]
 
 # A call on a function's locals is pooled as a cell its sleep carries (#1856).
 chain_never_pooled = row

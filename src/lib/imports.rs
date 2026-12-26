@@ -680,13 +680,10 @@ fn mark_bare_quals(
 /// Every module qualifier the program references: `json/decode` marks
 /// `json` as used, in expressions, patterns, and typeset members alike.
 fn used_quals(program: &ast::Program, quals: &mut crate::hash::Set<String>) {
-    // A TYPE NAME IS NOT ALWAYS ONE NAME. `<os/process>effect`, `map[string
-    // os/process]` and `[]os/process` each carry a qualified name inside a
-    // shell, and splitting the whole spelling at its first slash reads `<os`
-    // or `map[string os` as the qualifier -- a name no import can match, so
-    // the file is refused for borrowing an import it wrote and the import
-    // itself reads as unused. Every run of name characters is a name, and the
-    // ones holding a slash are the qualified ones.
+    // A type's name is not always one name: `map[string os/process]` carries a
+    // qualified one inside a shape, and splitting the whole spelling at its
+    // first slash reads `map[string os` as the qualifier. No import matches
+    // that, so an import the file names only there reads as unused.
     fn mark(name: &str, quals: &mut crate::hash::Set<String>) {
         // Every identifier in every body reaches this, so the common name --
         // one holding no slash, and so no qualifier anywhere inside it --
@@ -940,7 +937,7 @@ fn rename_module(name: &mut String, named: &crate::hash::Map<String, String>) {
         return;
     }
     let mut out = String::with_capacity(name.len());
-    for part in name.split_inclusive(['[', ']', ' ', '<', '>']) {
+    for part in name.split_inclusive(['[', ']', ' ']) {
         let known = ast::split_module(part).and_then(|(module, _)| named.get(module));
         match (known, ast::split_module(part)) {
             (Some(known), Some((_, rest))) => out.push_str(&ast::qualified(known, rest)),
