@@ -20,46 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — the checker asks for an arm only where a value can arrive
-
-senro is about 29,000 lines, written while the language had an error channel,
-and moving it over is the first large test of the checks that replaced it.
-The compiler refused eleven things there that were right as written. Each has a
-fixture now, and a ratchet row that takes the fix out and turns the
-fixture red.
-
-- A field three records share, read off a value one of them could not be, was
-  told of the outcomes in the other two.
-- A binding named for a typeset an import declares was read as the typeset.
-- A function that only hands a none on, or asks `x != none`, was asked for an
-  arm of its own.
-- A parameter called by a name an import has was taken for the import's
-  function.
-- An arm for a typeset answered every member, where the call could be one.
-- `fn blank none` answered its value to calls no none reaches.
-- A module's own `bytes`, beside `import "std/text"`, was held to what
-  `text/bytes` takes. This one is on main too.
-- `fn joined _ _ f:closed`, picked for its third argument, was read as
-  dropping a none in its first.
-- What a call hands over when it runs was read off every arm, including the
-  ones its literal arguments rule out.
-- A step that hands a none on was read as answering one where none arrives,
-  so a finished process left unread after it looked like a choice of two.
-- A page was refused for a function it never calls: the walk took `shape`,
-  bound by a pattern in `list/fold`, for the `shape` another module declares.
-
-In the other direction, a none printed by a wrapper with no arm for one had
-been let through, and is refused.
-
-A page has no file system, so senro's browser module stopped reading its page
-from one. The page's bytes arrive inside the event, as base64, and the wasm
-counter that ran it no longer lends it a file.
-
-The row `an imported origin prefixed twice` had a test of its own that no
-longer went red when the rule was broken. The micro corpus does, on
-`a_bare_imported_unit_is_its_module_s`, so the row reads that and the test is
-gone.
-
 ## 2026-12-23 — `base64/decode` answers bytes
 
 `base64/decode` read a string's bytes and then built a list with a boxed
@@ -1796,3 +1756,22 @@ in its condition, and the bare form is still refused.
 that check the order of i/o found it, and return an `if` early now.
 They also write functions that answer functions, constants that hold them, and
 two functions that call each other. 20,000 such programs print in order.
+
+## 2026-12-26 — a line that does IO hands its answer straight to the lines below
+
+`Expr::App` has carried `piped` since a program could write `a .> f` with
+anything for `f`. Taking `.>` out left one source for it, `order::bound`, and
+the head there is always a lambda of one parameter: the lines below the line
+(#2653). The arms that answered for a piped name, a piped partial or further
+arguments were in seven files and none of them could run. They are gone, and
+`ast.rs` says what `piped` means.
+
+Both engines also wrapped that lambda in a second function whose whole body was
+a call to it, because the head might once have been a name. The lambda is now
+the step itself.
+
+A node of its own was considered for the shape. An IO line and an applied
+lambda are read alike on purpose by most of the passes, so a second node would
+have each of them write that reading twice.
+
+Every allocation counter and every golden is unchanged.
