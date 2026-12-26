@@ -119924,3 +119924,30 @@ No program in the repository, nor kq or vse, held the mistake. The code the
 compiler writes for nine benchmarks is the same to the byte, and `kanso check`
 of the compile corpus reads 26,108,172 instructions here where it read
 26,110,828.
+
+## 2026-12-23 — an outcome a function hands back is its caller's
+
+`fn held r` over `r` answers what it was given. A missing file handed to it
+came back with nothing said about it, and `text/chars` stopped at run time on
+the value (#2595). The checker holds an outcome against what a body does with
+its parameter and leaves it out of the body's own set, because that set joins
+every caller. So the answer never held it.
+
+`outcomes::Returned` says for each parameter which outcomes come back: every
+one a bare name takes, less what the arms above took. It reads the tail of a
+body, through `if`, a guard, a block and `effect`, and follows a parameter
+handed on to another function there. The outcomes are added at the call, from
+what that call was handed. An argument written out as a literal picks among
+the arms, and the walk stops there, which refuses less.
+
+The first build refused `os/run .. .> os/or_exit .> (_ -> ..)` in three
+scripts. `os/or_exit` ends in `effect r`, and its set holds what every caller
+hands it, so a finished process read as one kind of answer among several, and
+an answer of several kinds may not be dropped. An arm that is one of its own
+parameters and nothing else now answers what the call was handed there and
+no more, which is the way #2595 asked for.
+
+No program in the repository, kq or vse had the mistake. The code written for
+nine benchmarks is the same to the byte. `kanso check` of `lib/json` reads
+16,830,702 instructions here where it read 16,627,309, and of the compile
+corpus 26,471,649 where it read 26,115,415.

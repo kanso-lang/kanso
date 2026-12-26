@@ -20,33 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — an outcome a function hands back is its caller's
-
-`fn held r` over `r` answers what it was given. A missing file handed to it
-came back with nothing said about it, and `text/chars` stopped at run time on
-the value (#2595). The checker holds an outcome against what a body does with
-its parameter and leaves it out of the body's own set, because that set joins
-every caller. So the answer never held it.
-
-`outcomes::Returned` says for each parameter which outcomes come back: every
-one a bare name takes, less what the arms above took. It reads the tail of a
-body, through `if`, a guard, a block and `effect`, and follows a parameter
-handed on to another function there. The outcomes are added at the call, from
-what that call was handed. An argument written out as a literal picks among
-the arms, and the walk stops there, which refuses less.
-
-The first build refused `os/run .. .> os/or_exit .> (_ -> ..)` in three
-scripts. `os/or_exit` ends in `effect r`, and its set holds what every caller
-hands it, so a finished process read as one kind of answer among several, and
-an answer of several kinds may not be dropped. An arm that is one of its own
-parameters and nothing else now answers what the call was handed there and
-no more, which is the way #2595 asked for.
-
-No program in the repository, kq or vse had the mistake. The code written for
-nine benchmarks is the same to the byte. `kanso check` of `lib/json` reads
-16,830,702 instructions here where it read 16,627,309, and of the compile
-corpus 26,471,649 where it read 26,115,415.
-
 ## 2026-12-23 — a refusal says what the reader can do about it
 
 Three things about arms and the types they name (#2598, #2599, #2592).
@@ -1437,6 +1410,32 @@ A generator of nested loops over lists of lazy strings, run under the stress
 runtime, printed what the interpreter prints for 1,024 programs of 1,024. The
 runtime before this got 28 of 246 wrong.
 
+## 2026-12-26 — the latch over a write in place is gone
+
+A pop once stopped at any node whose own slots survived, so a carried value
+written in place one level further down was left behind. The seven writes that
+could do that noted when they stored a pointer into a live carry pair, and
+after the first such write every pop walked its whole result. A lap that went
+by without a stage set a second flag for the same reason.
+
+Since #2646 a pop walks through every node made since the last stage and asks
+an older one about its slots against the mark. That covers what both flags
+were for. A write in place gives an older node a carried value only as a slot
+of its own, because a list or map two holders could see is copied first. Both
+flags, the box around the live pairs and the note at each write are removed
+(#2647). 923 random programs of loops, lists held in maps and lazy strings
+agree with the interpreter under the stress runtime with all of it gone, and
+so does the program the latch was written for,
+`tests/golden/mem/a_carried_value_written_into_an_older_node.kso`.
+
+A walk that goes into every node asks none of them about its slots, and one
+that may stop has to ask. So three rows rose: `pend_survive_slots` 78,012,
+`run_survive_slots` 5,015 and
+`a_settled_node_is_walked_once_by_a_loop_survive_slots` 1,739. The gate also
+counts a fall in shared nodes met twice as worse, and a shorter walk meets
+fewer: `a_carried_value_written_into_an_older_node_carry_dedup` 589 and
+`a_node_repaired_by_an_inner_pop_outlives_the_outer_stage_carry_dedup` 0.
+
 ## 2026-12-25 — gavel: a line that does i/o runs where it stands
 
 Clay asked whether the language needs `.>` and the box if it is not built on
@@ -1624,12 +1623,12 @@ than the lap it grows in takes its storage from malloc, which is where the
   `pend_evac_allocs` 3,603,
   `pend_perm_live_bytes` 4,112,
   `pend_perm_peak_bytes` 4,112,
-  `pend_survive_slots` 97,616;
+  `pend_survive_slots` 98,012;
 - `run_bytes_malloc` 18,752,
   `run_perm_live_bytes` 49,329,
   `run_perm_peak_bytes` 1,888,593,
   `run_push_mut_slow` 1,708,537,
-  `run_survive_slots` 6,169;
+  `run_survive_slots` 6,265;
 - `a_callback_lets_go_of_the_lazy_binding_it_read_evac_allocs` 99,
   `a_callback_lets_go_of_the_lazy_binding_it_read_evac_bytes` 3,888,
   `a_callback_lets_go_of_the_lazy_binding_it_read_held_peak_bytes` 73,968,
@@ -1697,7 +1696,7 @@ than the lap it grows in takes its storage from malloc, which is where the
   `a_set_in_a_record_admits_without_copying_allocs` 34,
   `a_set_in_a_record_admits_without_copying_bytes_malloc` 14;
 - `a_settled_node_is_walked_once_by_a_loop_carry_dedup` 0,
-  `a_settled_node_is_walked_once_by_a_loop_survive_slots` 1,903;
+  `a_settled_node_is_walked_once_by_a_loop_survive_slots` 1,959;
 - `an_accumulator_regrows_where_it_is_alloc_bytes` 587,632,
   `an_accumulator_regrows_where_it_is_allocs` 103,
   `an_accumulator_regrows_where_it_is_bytes_malloc` 80;
