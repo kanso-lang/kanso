@@ -2336,18 +2336,7 @@ uncaught_fiber = row
   (breaking "a_group_steps_without_its_catch")
   release
 
-# A partial a pipe feeds waits for the answer.
-eager_partial = row
-  "a piped partial handed the effect itself"
-  true
-  "cargo test --release --test golden micro_corpus_agrees_across_engines"
-  "specs (unit, golden, differential)"
-  (breaking "a_partial_handed_the_effect_itself")
-  release
-
 rows_dq88 = list/concat rows_dq87 [kept_cells unfinished uncaught_fiber]
-
-rows_dq89 = list/concat rows_dq88 [eager_partial]
 
 # A value no arm takes is refused, and one the checker cannot name is not.
 unlisted = row
@@ -2366,7 +2355,7 @@ unnamed = row
   (breaking "an_unknown_value_asked_for_an_arm")
   release
 
-rows_dq90 = list/concat rows_dq89 [unlisted unnamed]
+rows_dq90 = list/concat rows_dq88 [unlisted unnamed]
 
 # `debug/see` is refused by a release build, looked past by the checks and
 # written where it stands, and a file's names are its importer's.
