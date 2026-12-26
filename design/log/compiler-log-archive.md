@@ -120371,3 +120371,50 @@ and the programs' own rows move both ways: `work_basket` falls to 18,078,567,
 while `work_livebench` rises to 938,429,968 and `browser_run_instructions` from
 100,399,074 to 100,459,084. `codegen_instructions_release` reads 319,848,544,
 970 more than before.
+
+## 2026-12-23 — a parameter handed to another slot is as new as its own
+
+`go (pt (p.x + i) p.y) p` carries last lap's `p` in a second slot. A native
+build freed that value and read it back (#2611). Depending on what had landed
+in the storage, a program hung, or stopped with a stack error it had not
+earned.
+
+A bare parameter crosses a loop's rewind uncopied because it arrived at entry
+and lives below the mark. `arg_ok` asked whether the argument was a parameter,
+and did not ask what the loop puts in that parameter's slot. A slot fed from
+one that crosses now crosses as well, until no more do. The rule for a cycle
+of several functions has always run that fixpoint. The rule for a loop that
+calls itself did without.
+
+Two slots that only change places are fed by nothing new, and still cross
+uncopied. `micro/a_parameter_handed_to_another_slot` holds a record, a string,
+a list, a map, a value that moves two slots along, and that swap. The new row
+is `handed_along`.
+
+## 2026-12-23 — the sanitizer sweep rewinds at every lap
+
+A native loop holds its garbage until a quarter megabyte has gathered. Most
+programs in the corpora never rewind, and a value read after its storage went
+back usually still reads right. AddressSanitizer sees neither, because the
+arena's blocks stay allocated. kanso#2611 was a read of that kind.
+
+`KANSO_STRESS` builds the runtime with those waits at one byte and with every
+freed span overwritten. Nothing that ships defines it, and the object clang
+makes without it has the same instructions as before. `sweep.sh stress`, a
+second step of the sanitizer job, runs the memory and micro corpora on that
+runtime, under the sanitizer as well. The micro corpus had never been in the sweep.
+
+`micro/a_few_laps_of_a_parameter_handed_along` is #2611's loop stopped after
+five laps. With the mistake put back, an ordinary build still prints the right
+answer and the stress pass does not. The ratchet row `lapped_read` does that.
+
+The sweep had also stopped reading eight programs. #2591 gave seven benchmarks
+and the ratchet an import of `scripts/needed`, the sweep's staging directory
+did not hold it, and a program that would not build was reported as SKIP, which
+fails nothing. The scripts are staged now, and only a play file may be skipped.
+
+It passed one report by name, a sixteen-byte load past the end of a short
+string that stays inside its page. AddressSanitizer stops a program at its
+first report, so whatever that program did next went unread. The guard on that
+load now asks the sanitizer whether the bytes are readable, in a sanitized
+build only, and the sweep expects no report at all.

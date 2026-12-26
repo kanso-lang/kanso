@@ -20,53 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — a parameter handed to another slot is as new as its own
-
-`go (pt (p.x + i) p.y) p` carries last lap's `p` in a second slot. A native
-build freed that value and read it back (#2611). Depending on what had landed
-in the storage, a program hung, or stopped with a stack error it had not
-earned.
-
-A bare parameter crosses a loop's rewind uncopied because it arrived at entry
-and lives below the mark. `arg_ok` asked whether the argument was a parameter,
-and did not ask what the loop puts in that parameter's slot. A slot fed from
-one that crosses now crosses as well, until no more do. The rule for a cycle
-of several functions has always run that fixpoint. The rule for a loop that
-calls itself did without.
-
-Two slots that only change places are fed by nothing new, and still cross
-uncopied. `micro/a_parameter_handed_to_another_slot` holds a record, a string,
-a list, a map, a value that moves two slots along, and that swap. The new row
-is `handed_along`.
-
-## 2026-12-23 — the sanitizer sweep rewinds at every lap
-
-A native loop holds its garbage until a quarter megabyte has gathered. Most
-programs in the corpora never rewind, and a value read after its storage went
-back usually still reads right. AddressSanitizer sees neither, because the
-arena's blocks stay allocated. kanso#2611 was a read of that kind.
-
-`KANSO_STRESS` builds the runtime with those waits at one byte and with every
-freed span overwritten. Nothing that ships defines it, and the object clang
-makes without it has the same instructions as before. `sweep.sh stress`, a
-second step of the sanitizer job, runs the memory and micro corpora on that
-runtime, under the sanitizer as well. The micro corpus had never been in the sweep.
-
-`micro/a_few_laps_of_a_parameter_handed_along` is #2611's loop stopped after
-five laps. With the mistake put back, an ordinary build still prints the right
-answer and the stress pass does not. The ratchet row `lapped_read` does that.
-
-The sweep had also stopped reading eight programs. #2591 gave seven benchmarks
-and the ratchet an import of `scripts/needed`, the sweep's staging directory
-did not hold it, and a program that would not build was reported as SKIP, which
-fails nothing. The scripts are staged now, and only a play file may be skipped.
-
-It passed one report by name, a sixteen-byte load past the end of a short
-string that stays inside its page. AddressSanitizer stops a program at its
-first report, so whatever that program did next went unread. The guard on that
-load now asks the sanitizer whether the bytes are readable, in a sanitized
-build only, and the sweep expects no report at all.
-
 ## 2026-12-23 — the tab's compare is called, not copied
 
 The nightly ratchet found a blind row. `equal_bcmp` gives the tab's `bcmp` the
@@ -1770,3 +1723,30 @@ had fallen behind `examples/custom_render.kso`, and `book_panels` reads the
 compiler page now, so that panel follows the file.
 
 No compiler source changed, so no counter moved.
+
+## 2026-12-26 — the compiler page's test diary goes (#2668)
+
+The second instalment of #2668. Some fifty passages about the compiler's own
+workings now say what it does, with the measurement that chose it where there is
+one. Two passages stated things that stopped being true: that native code
+refuses an integer past the machine word, and that the front end's instruction
+count is held per chip.
+
+Many sections told how a gate, a golden or a measurement was found wrong and
+repaired. These are gone: 24, 25, 72, 73, 77, 78, 79, 88, 92, 98, 100, 107,
+109, 111, 112, 118, 119, 121 and 123. These say in a few paragraphs what the
+thing they are about does: 30, 34, 37, 40, 45, 64, 69, 70, 74, 75, 108 and 160.
+The searches behind all of them are in this log.
+
+Sections 33, 58, 113, 114 and 115 were five sittings with one question, which
+library loops may carry a value across a rewind. Two of them said a directory
+called `lib` changed the answer, which stopped being true on 2026-10-10. Section
+58 now gives the rule and the four alternatives that were measured and declined.
+
+No compiler source changed, so no counter moved.
+
+## 2026-12-26 — gavel: shirabe deploys on green
+
+Clay, asked for the go-ahead to merge a shirabe pull request, which deploys the
+site: "no you do not need my go-ahead to deploy you just deploy". CLAUDE.md
+carries the rule beside the one for merging. No code changed.
