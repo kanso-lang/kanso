@@ -72,10 +72,10 @@ fn staged() -> PathBuf {
 
     let rows = tree.join(module).join("rows_d.kso");
     let table = std::fs::read_to_string(&rows).expect("the last rows file reads");
-    assert_eq!(table.matches("[itself]").count(), 1, "the table's last row moved");
     let closing = table.rfind("\nrows_d = ").expect("the table closes in rows_d") + 1;
-    let joined = format!("{}{PROBE}{}", &table[..closing], &table[closing..])
-        .replace("[itself]", "[itself bound_probe]");
+    let (table, listed) = table.split_at(closing);
+    let listed = listed.trim_end().strip_suffix(']').expect("rows_d closes with a list");
+    let joined = format!("{table}{PROBE}{listed} bound_probe]\n");
     std::fs::write(&rows, joined).expect("the staged table writes");
 
     let gate = "echo \"limit $(ulimit -d)\"\n\
