@@ -1198,34 +1198,6 @@ text/to_bytes [104 300]               # none</code></pre>
 
 <p>that is the difference between a golden and a sweep, and it is worth being explicit about. a golden pins what somebody thought to write down. a sweep enumerates a space and asks the two engines to agree across all of it, which is the only way the fifteen cases nobody would have written get asked at all.</p>
 
-<h2 id="dirflag"><span class="sec-num">33</span>the directory a file sits in</h2>
-
-<p>a digest of eighty-eight kilobytes held eight hundred and forty-nine megabytes of resident memory. sha256 is a streaming algorithm &#8212; sixty-four schedule words, eight state words, everything a block builds dead the moment the next one starts &#8212; so the peak should be flat however long the message is. it was linear, and the allocated bytes and the peak agreed to within one per cent at every size, which is the whole diagnosis: nothing was reclaimed between blocks, so the peak was the total.</p>
-
-<p>the cause was not in sha256. copy <code>lib/sha256/sha256.kso</code> into a program&#8217;s own directory and import it as <code>./sha256</code> rather than <code>std/sha256</code>, and the same bytes read 1,048,576 arena bytes where the import read 90,177,536. the emitted code says what differs: the local build emits four carry rewinds and the imported one emits none. same nineteen functions, same emitted names.</p>
-
-<p>the beat analysis keeps imported groups out of the carry tier, and it decided which were imported by asking whether the declaration&#8217;s source path began <code>std/</code> or <code>lib/</code>. that field is the one error origins are built from &#8212; a diagnostic, read as a semantic marker, by string prefix. so the same sources built from a directory called <code>lib</code> read 90,177,536 where any other directory read 1,048,576, and a program&#8217;s memory behaviour depended on where its author kept it.</p>
-
-<p>five models of the shape were built before the bisection found it, and every one reclaimed: a two-function trampoline, a loop carrying a list rather than a scalar, an outer walk around an inner sixty-four-round loop, that shape with lists on both sides, and one long list grown by repeated push. each of them is the digest without the import, which is what makes them evidence rather than wasted work.</p>
-
-<p>removing the exclusion turns the peak flat &#8212; 108,003,328 bytes to 1,048,576 at ten kilobytes &#8212; for four hundredths of a per cent more allocations, and costs eleven emitted lines in one benchmark. it is also refused, and by the right thing. a test in the analysis itself pins which loops may rewind, and its argument is not about cost: the two encoders it admits thread raw bytes, which hold no pointers, so nothing in the accumulator can dangle across a rewind. a scanner threading a list of records is on the other side of that line. the claim that no evidence for the rule existed was made here and was wrong &#8212; the search went through the log and the archive and not the test suite, and a pin lives in code.</p>
-
-<p>with the pin read rather than assumed, the exclusion turned out not to be enforcing it. removing the prefix test admits four groups, all in <code>std/list</code>: three boolean predicates and a binary search, none of which accumulates. every group the json library itself declares is licensed identically either way. so the rule was buying those four predicates and the digest&#8217;s own cluster, and nothing else in the tree.</p>
-
-<p>and then the removal was built and timed, and the trade is the wrong way round. the digest is linear in time today and quadratic with the carry: at a hundred and twenty-eight kilobytes the peak falls from 1,262,485,520 bytes to 4,194,320 and the wall clock rises from 1.3 seconds to 68. ci said it before the table did &#8212; the job that digests a 1.6 megabyte blob takes forty-nine seconds on main and sat past twenty-five minutes on the branch. so the exclusion stays, the directory defect is pinned with both its numbers rather than fixed, and the open question is where the quadratic lives: every deterministic counter doubles when the message doubles, so the cost is in work nothing watches.</p>
-
-<p>three of the four timings that first said this change was free were measured wrong, and how is worth writing down. <code>kanso build</code> caches the native binary against the sources and the runtime, not against the compiler that emitted it. rebuilding the rust and re-running in the same directory re-runs the same binary. the two columns agreed because they were one column.</p>
-
-<p>the quadratic was in the deciding, not the copying. the carry evacuation asks whether each list it might share lies wholly below the mark, and on an eight kilobyte digest it asked 33,024 times, walked 8,256 slots each time, and found no heap slot on any of them &#8212; 272,646,144 slot examinations to reach the same answer, against 33,827 allocations that actually evacuated. what the evacuation copied was linear in the message the whole time.</p>
-
-<p>that made the change buildable, and it was built and swept: both arms in their own directories, every benchmark binary deleted first, the main arm reproducing all six allocation goldens byte for byte. the digest peak falls from 54,525,952 to 1,048,576 and its arena blocks from 52 to 1; digestbench retires 820,087,049 instructions where it retired 152,573,220. everything else in every vein moves by less than a tenth of a per cent.</p>
-
-<p>and the two halves turn out to defeat each other. a lazy binding whose result the carry does not carry is exactly what the rewind reclaims, so the digest&#8217;s thunk evaluations go back to 8,256 &#8212; one per force, which is the state before the memo landed. the 52x memory win is bought by discarding the memos, and recomputing them is where the work goes.</p>
-
-<p>welfare could not see any of that until it read the digest&#8217;s counters, so it does now, on both sides: retired instructions in run speed, peak bytes and arena blocks in run memory. pricing only the peak would rank any change that reclaims per block above one that does not however long it takes, which is the trade this section spent a day getting wrong in one direction and would then have got wrong in the other. with both sides priced the index reads 74.31 against 73.75 and the carry tier is declined by the model rather than by whoever measured it.</p>
-
-<p>one thing about that answer is worth knowing before it is quoted. run both arms again with the digest counters&#8217; baselines set to their own current values, and the verdict reverses: 70.14 against 72.99. a counter new to the index enters where its dimension already stands, so that it does not move the score on the day it lands &#8212; and on a saturating curve, where a counter enters also decides how much any later change to it can be worth. the decline stands on the model as written, and the reference is a separate argument that does not get made while a particular change hangs on it.</p>
-
 <h2 id="silicon"><span class="sec-num">34</span>one row, one value</h2>
 
 <p>each row of <code>bench/compile_instructions_golden.txt</code> is one exact number, and the gate accepts no other. the count covers the compiler's own frame, <code>kanso::main</code> and what it calls. it leaves out rust's start-up, which reads <code>/proc/self/maps</code> and costs whatever the host's memory map makes it cost.</p>
@@ -1238,7 +1210,7 @@ text/to_bytes [104 300]               # none</code></pre>
 
 <h2 id="notsize"><span class="sec-num">35</span>the vein the objective leaves out</h2>
 
-<p>eleven deterministic veins feed the welfare index. a twelfth is measured on every run, pinned in a golden and diffed by ci, and weighed at nothing: <code>bench/text_golden.txt</code>, the size of each benchmark&#8217;s machine code. that looks exactly like the gap &#167;33 closed for the digest, and giving code size a term is the obvious repair. a measurement says it would be wrong.</p>
+<p>eleven deterministic veins feed the welfare index. a twelfth is measured on every run, pinned in a golden and diffed by ci, and weighed at nothing: <code>bench/text_golden.txt</code>, the size of each benchmark&#8217;s machine code. giving code size a term looks like the obvious repair. a measurement says it would be wrong.</p>
 
 <p>the list-index twin &#8212; the inline ir shim that answers <code>xs[i]</code> without a call, in the family &#167;04 introduced &#8212; took encodebench&#8217;s <code>.text</code> down 144 bytes and its instruction count up 67,116,000, in one change, in a program that never indexes a list. inside <code>d_list/fold_3</code> the shape is sharper: 4,083 bytes of machine code became 3,682, and the smaller function ran fourteen per cent more instructions. llvm had been specialising that dispatcher into four copies, and the twin&#8217;s inlined body pushed its caller past the cost where that paid, so one shared body with more branching replaced four specialised ones. forcing the twin back out of line with <code>noinline</code> restores 4,083 bytes exactly &#8212; the same number, not a similar one &#8212; and encodebench&#8217;s pre-twin count to the instruction.</p>
 
@@ -1488,21 +1460,23 @@ baseline          2550854   42,344,081  112,580  41,878,959
 
 <p>what this leaves is per-call work spread thin over short paths, on both sides. the way down from here is emitting fewer instructions rather than finding a hot one, and anybody opening a profile of this project should read this section before spending a day in it.</p>
 
-<h2 id="carrybound"><span class="sec-num">58</span>the carry tier, decided by a byte count instead of a path</h2>
+<h2 id="carrybound"><span class="sec-num">58</span>which loops carry a value across a rewind</h2>
 
-<p>the beat gives a loop back its own garbage at every iteration. the carry tier is the version for loops that thread a value through: the value is staged, the arena rewinds, the value is copied back. it costs a copy per iteration and it is the difference between a scan that holds one block and one that holds a hundred and eighty-nine.</p>
+<p>the beat gives a loop back its own garbage at every iteration. the carry tier is the version for loops that thread a value through: the value is staged, the arena rewinds, and the value is copied back. it costs a copy per iteration, and it is what lets a loop hold one block where it would otherwise hold a hundred.</p>
 
-<p>which loops get it is decided by where their source file lives. <code>beat_loops</code> builds a set from <code>d.file.starts_with(&quot;std/&quot;) || d.file.starts_with(&quot;lib/&quot;)</code> and strips those groups&#39; carries. the reason written beside it is real &#8212; a shared library driver threading its caller&#39;s source through a loop would copy an unbounded value every iteration &#8212; but a path is a poor way to ask that question, and this section is the attempt to ask it properly.</p>
+<p>a loop in a standard-library module stays out of the tier. such a loop threads its caller's own data through, and copying that costs an unbounded amount at every lap. the compiler tells a shipped module by its file, whose name begins <code>std/</code>, and a package of your own is never one, whatever its directory is called. a library loop that carries nothing keeps its plain rewind, since that is only a pointer reset.</p>
 
-<p>the case for trying: the run program&#39;s arena peak is <strong>45,944,528</strong> bytes, and one of its eight phases holds 38,797,312 of that on 4.87% of the instructions. the loop holding it is <code>std/regexp</code>&#39;s walk, refused by the prefix. let it carry and the same benchmark holds 1,048,576 bytes in one block and runs 2.4x faster. that is not an artefact of a benchmark whose pattern never matches: add a capture so the loop fills its slots at every position and the fall is 489,684,992 to 2,097,152, with allocations within two thousand of each other and 201 KB evacuated to buy 490 MB.</p>
+<p>the prefix stands in for the size of the copy, and four rules that would ask about the copy itself were built, measured and declined.</p>
 
-<p>the property the prefix stands in for is the size of what the copy moves, and the runtime already knows it. <code>k_beat_iter_carry</code> sizes everything staged before it copies anything, so the bound is three lines at a point where the number is in hand: over the threshold, return without carrying, which leaves the arena un-rewound &#8212; grow-only, which is what these loops do today, so the fallback is correct by construction. at four kilobytes it admits the regexp walk and refuses sha256&#39;s, whose state and schedule are rebuilt every round: the digest benchmark goes from 4,569ms and 560 MB to 309ms and 2 MB.</p>
+<p><strong>no exclusion at all.</strong> the digest went from 1.3 seconds to 68 at 128 KB, and the run program was still going after ten minutes.</p>
 
-<p>the first version of it was eighteen times slower than the baseline on the run program, because the bound is checked after the sizing walk and a loop that declines pays that walk every iteration for nothing. latching the decision per beat depth fixes it &#8212; 7,334ms to 2,184ms with the peak and the evacuation byte-identical, which also says the latch changes nothing but the cost.</p>
+<p><strong>a bound on the bytes staged.</strong> the runtime sizes everything it stages before it copies, so it can decline a carry that is too large. at 4,096 bytes the run program's peak fell to 10,292,944 from 45,944,528 and it took 5.4 times as long. at 512 bytes it took 11% longer and the peak moved 0.4%. the carries that buy the memory are the same size as the ones that cost the time.</p>
 
-<p>and then the trade does not close. sweeping the threshold on the run program against a 405ms, 45,944,528-byte baseline: 512 bytes costs 11% of the time and moves the peak 0.4%, because the phase that holds the memory declines at that size; 4,096 bytes takes the peak to 10,292,944 and costs 5.4x the time. nothing in between gives both, because the carries that buy the win are the same size as the ones that cost the time. 128 bytes makes the peak <em>worse</em> than the baseline, which is its own unfinished question.</p>
+<p><strong>only the carries the cluster analysis has checked.</strong> the peak fell 3,145,728 bytes and the run program ran 7.4 times the instructions.</p>
 
-<p>so the prefix stays, and the objective is why: run speed carries more weight than run memory and is the term furthest from satisfied, so 5.4x the instructions for 4.5x the peak is declined by a wide margin. what would reopen this is a cheaper evacuation rather than a better threshold. two other shapes were tried and rejected on the way &#8212; removing the exclusion outright, which left the run program still running after ten minutes, and keying the decision on the inference sets of the carried positions, which separates these two programs only because one is well typed and the other defeats inference.</p>
+<p><strong>only carries one slot wide.</strong> it had the same 3,145,728 bytes at 0.04% more instructions, and a larger program ran out of memory under it: the walk that sizes a staged value read a length out of a node it could not interpret. the loop behind <code>list/any?</code> was in every failing build, and no small program has been found that fails. the next attempt starts from one.</p>
+
+<p>a cheaper copy would reopen the question. a better threshold would not.</p>
 
 <h2 id="permodule"><span class="sec-num">59</span>why the whole-program check runs once per module</h2>
 
@@ -2293,97 +2267,11 @@ memcmp        48,165,663 ->  46,830,275    -1,335,388</code></pre>
 
 <p>and it retires a lead. a loop trying twenty arms to find one looks like an obvious place for a pre-filter on the first argument&#39;s type. at 2.61 tried and 202,987 of 456,967 matching, the loop already tries barely more arms than it accepts, so there is little to filter. closed by the measurement rather than by an attempt.</p>
 
-<h2 id="whereproduction"><span class="sec-num">107</span>where the production run spends</h2>
-
-<p>three changes in one night took 15.8 million off the interpreted row and moved the objective from 77.25 to 77.27. that is the model working: the interpreted row sits on the development side and is 136% improved against its baseline, so it is deep into its satiating curve. the objective says where the money is in one line &#8212; run speed carries a satiation of 2.0, which is late, and 0.45 of the production side.</p>
-
-<p>three entries that night ended with the observation that a change wanting to move the number has to find production work, and the next change went back to the interpreter each time. this is the first look at the other side.</p>
-
-<pre>  1,840,368,355   PROGRAM TOTALS
-    392,547,176   21.33%   json/encode_onto
-    154,484,748    8.39%   json/obj_key_start
-     97,131,375    5.28%   json/parse_value
-     91,704,604    4.98%   runbench/tally
-     85,720,338    4.66%   json/array_delim
-     84,209,220    4.58%   render_ryu
-     77,645,700    4.22%   json/scan
-     65,074,779    3.54%   json/str_escape
-     61,672,983    3.35%   k_beat_iter
-     49,334,986    2.68%   k_b_at</pre>
-
-<p>and divided, which is the rule the two declines that night bought. a share is not a magnitude, and a total says nothing about what one call costs:</p>
-
-<pre>  encode_onto     2,380,860 calls    164.9 instructions a call
-  obj_key_start     784,179 calls    197.0
-  parse_value     1,100,187 calls     88.3
-  k_b_at            690,000 calls     71.5
-  k_beat_iter     2,685,021 calls     23.0</pre>
-
-<p>the encoder is the largest frame in the production workload by a factor of two and a half, and 164.9 instructions a call is a lot for a function whose job is mostly appending a few bytes.</p>
-
-<p>the obvious suspicion is wrong, and reading the output said so before anything was built. <code>encode_onto</code> is an overloaded group of eight arms, all of arity two: true, false and null, then int, float, string, list and map. a document of mostly strings and numbers looks as though it must reach its arm past the three nullary tests every call, which would make arm selection a share of the 164.9. the emitted ir settles it:</p>
-
-<pre>  %t9 = extractvalue %KValue %x1, 0
-  switch i64 %t9, label %L7 [
-    i64 2, label %arm0    i64 3, label %arm1
-    i64 0, label %arm3    i64 1, label %arm4
-    i64 6, label %arm5    i64 9, label %arm6
-    i64 10, label %arm7   i64 7, label %L8
-  ]</pre>
-
-<p>a jump table on the value&#39;s tag. eight arms cost one switch, arm order decides nothing, and the only linear step is the record case, one check for tag seven. the dispatch is not where the instructions are.</p>
-
-<p>so the 164.9 is the appending. per call the common path is one failure check on the accumulator, the switch, and an arm body: a string is two byte-appends around a whole escape pass, where an int or a float is one rendered append. that is real work rather than overhead, and it is why the frame is large.</p>
-
-<p>two changes died that night for want of this step. the loser&#39;s buffer and the frame filter were both built on a suspicion the code would have refuted, and this one was refuted for the price of reading eighty lines of ir. the lead stays open and its shape has changed: what to attack in the encoder is the appending path, and nothing here says that path is wasteful.</p>
-
 <h2 id="fixedtemps"><span class="sec-num">108</span>the object gets a name the run chooses</h2>
 
-<p>the release-tier codegen row measures a whole build, clang and <code>ld</code> included, and it had been drifting. pinning the linker plugin&#8217;s thread count took the drift from millions down to <strong>eleven</strong> instructions, and the eleven turned out to be a string: clang writes its link-time object to <code>/tmp/&lt;stem&gt;-XXXXXX.o</code> with fresh hex every run, <code>ld</code>&#8217;s plugin puts that path into a hash map, and the probe walks a different number of buckets depending on the name. twenty-two names on one binary and one corpus &#8212; twenty read <strong>5,163,341,031</strong> and two read <strong>5,163,341,042</strong>, reproducibly, the same name giving the same answer every time.</p>
+<p>a release build's codegen row counts clang and ld as well as kanso, and the linker's work depends on strings. clang writes its link-time object to a path with fresh random characters in it, the linker hashes that path, and about one name in eleven lands in a different bucket and costs eleven instructions more. so the gate builds with <code>-save-temps=obj</code>, which derives the object's name from its input and gives the same string on every run. it also pins the number of threads the linker plugin uses.</p>
 
-<p><code>-save-temps=obj</code> derives the object&#8217;s name from its input, so the string is the same on every run and the draw stops. that is the change, and it is a measurement change rather than a compiler saving: nothing a user runs gets faster.</p>
-
-<p><strong>and the container was wrong about what it costs.</strong> here the pinned name read <strong>6,811,830,244</strong> twice against <strong>6,813,182,505</strong> three times without it &#8212; a saving of about <strong>1.35 million</strong>. the runner reads the same change as a cost of <strong>9,653,055</strong>, seven times the size and in the other direction. so the pin&#8217;s effect on the row&#8217;s <em>level</em> is a property of the host; only its effect on the row&#8217;s <em>steadiness</em> reproduced on both.</p>
-
-<p>that is worth stating on its own, because the container has now been right and wrong about the same kind of projection in one fortnight. it travelled for a change that moved a count &#8212; how many allocations a program makes &#8212; and it failed for a change that moves where bytes land. a projection from this box is worth what the quantity it projects is: a count travels, a layout does not.</p>
-
-<p>the pin covers both tiers. the flag reaches the release path and not the development one, and the development row moved anyway by <strong>3,868</strong>, which read for a day as a move nobody could explain &#8212; and re-basing a row on an unexplained move is the thing the goldens exist to catch. the explanation was in the gate. it sets the variable on all three of its <code>env -i</code> lines, so the development run&#8217;s environment block grew by nineteen bytes, and a child process inherits that block on its initial stack. this row is the child tree; the compiler&#8217;s own process is excluded from it. so the block is the only thing the change alters for the processes being counted.</p>
-
-<p>three arms at that tier, one tree, each pass reproducing byte for byte:</p>
-
-<pre><code>KANSO_FIXED_TEMPS=1      595,943,218   the gate as written
-nothing                  595,947,057   without it
-KANSO_FIXED_TEMPX=1      595,943,490   nineteen bytes, read by nothing</code></pre>
-
-<p>a variable the development path never reads moves the tree 3,839, and a variable <em>nothing</em> reads moves it 3,567. the 272 between those two arms is the block&#8217;s content, one letter apart at the same length. the container&#8217;s figures are its own and an instruction delta does not travel between hosts; what travels is that the unread arm moves nearly as far as the pinned one.</p>
-
-<p>so an environment block is a term to hold still like any other. adding a variable to one tier&#8217;s command re-bases that tier&#8217;s row whether or not anything reads it, and the 2026-09-15 rule covers it: put the state into a known one rather than explain it afterwards.</p>
-
-<h2 id="feelstheblock"><span class="sec-num">109</span>a variable nothing reads, and 117 instructions</h2>
-
-<p>the interpreted row has been disagreeing with itself. two ci jobs on one commit read <strong>2,178,502,266</strong> and <strong>2,178,502,272</strong> &#8212; six instructions apart, three parts per billion, each stable across the gate&#8217;s own second reading. the standing explanation was an argument rather than a measurement: that where the allocator&#8217;s heap starts moves with the size of the file the loader mapped, so the residue is a term proportional to work rather than a constant.</p>
-
-<p>here is the half of that which can be measured on one box. two arms, one tree, the gate&#8217;s own anchor and exclusions, each read twice and byte-identical both times:</p>
-
-<pre><code>env -i PATH=... GLIBC_TUNABLES=...                      972,776,892
-env -i PATH=... GLIBC_TUNABLES=... KANSO_FIXED_TEMPX=1  972,777,009   +117</code></pre>
-
-<p>nothing in the tree reads that variable. it is one more entry in the environment block, and the row moves 117 instructions for it. the allocation counters do not move at all: traffic, bytes and peak are byte-identical across the two arms. the interpreter asked the allocator for the same things in the same order, and the row still moved.</p>
-
-<p>and the carrier is named, because the term is exactly linear in the number of variables. four arms, each read twice and byte-identical:</p>
-
-<pre><code>0 extra   972,776,892
-1 extra   972,777,009   +117
-2 extra   972,777,126   +117
-3 extra   972,777,243   +117</code></pre>
-
-<p>117 a variable, to the instruction, for variables nothing in the tree reads. layout does not do that: adding bytes to a block moves an address once and by whatever the alignment says, and it does not charge the same toll four times running. a scan does. diffing the two profiles frame by frame names it: the frames that move are <code>getenv</code>, <code>__strncmp_avx2</code>, and the allocator&#8217;s own <code>_mi_prim_getenv</code>, <code>_mi_strnicmp</code> and <code>_mi_toupper</code>. mimalloc looks its options up by name, each lookup walks the environment block comparing as it goes, and one more variable is one more comparison in every walk.</p>
-
-<p>most of that is start-up and the row excludes it. the 117 is the part inside the anchor, which means the interpreter&#8217;s own thread resolves an allocator option while it runs. so this is not a term to explain: it is the 2026-09-15 rule&#8217;s own case, where the state can be put into a known one and the reading stops depending on it.</p>
-
-<p>it is still not the cause of the six two jobs disagreed by &#8212; between two jobs on one commit the environment is identical, and six is not a multiple of 117. what it settles is that this row has a term of that shape, twenty times the size of the disagreement, with a mechanism rather than a suspicion behind it.</p>
-
-<p><strong>and the arm that looked like the candidate&#8217;s own claim was contaminated.</strong> growing the corpus file with comment lines the interpreter never runs moved the row too, 65 instructions for 62 KB and 4,484 for 124 KB. that reads as the mapped file doing exactly what the candidate said. but the bigger file costs the loader more allocations &#8212; traffic up five, bytes up 187,488, peak up 78,649 &#8212; and the anchor excludes the loader&#8217;s frames while sharing its allocator. that arm mixes whatever the file&#8217;s size does with work the loader really did, and cannot carry the claim. the environment arm can, because nothing reads the variable, the allocation counters hold, and the toll is the same 117 every time it is charged.</p>
+<p>the environment is a term of the same kind. one extra variable, read by nothing, moves a row by a fixed amount, because the c library scans the whole block. so the gates empty the environment, set the few variables they need, and run from a directory whose name has a fixed length. adding a variable to a gate's command re-bases its row whether or not anything reads it.</p>
 
 <h2 id="theframestoll"><span class="sec-num">110</span>six and a half per cent, getting in and out of functions</h2>
 
@@ -2414,88 +2302,6 @@ env -i PATH=... GLIBC_TUNABLES=... KANSO_FIXED_TEMPX=1  972,777,009   +117</code
 
 <p>the reason recorded beside that flag had been binary size, and binary size is not scored at all. now the reason is the one the objective can see.</p>
 
-<h2 id="threequartersonephase"><span class="sec-num">112</span>three quarters of the memory, in 4.9% of the work</h2>
-
-<p>the table above puts the run program&#8217;s arena peak second on the board. this is where it lives. one phase count at a time, taken to its floor, everything else left alone:</p>
-
-<pre><code>baseline                38,604,496   36 blocks
-decode = 1              38,604,496   36   unchanged
-encode = 1              38,604,496   36   unchanged
-decode = 1, encode = 1  38,604,496   36   unchanged
-deep = 1                38,604,496   36   unchanged
-escape = 1              38,604,496   36   unchanged
-pend = 1                38,604,496   36   unchanged
-index = 1,000           35,651,584   34
-digest = 1              35,458,768   33
-split = 1                9,244,368    8</code></pre>
-
-<p><strong>the split phase holds 29,360,128 of it, three quarters, and split is 4.87% of the program&#8217;s instructions.</strong> decode and encode are 69% of the work between them and hold none of the peak: taking both to a single round leaves the number unmoved to the byte.</p>
-
-<p>scored, that is <strong>+4.75</strong> welfare &#8212; 77.27 to 82.02. every compiler change merged in the two days before this section moved the objective by two hundredths together.</p>
-
-<p>a cause was written down eleven days ago in the benchmark&#8217;s own header: codegen reads a list of beat loops, that list drops every group whose file begins <code>std/</code> or <code>lib/</code> from the carry tier, and clearing the filter gives a peak of one block with the allocation count unchanged. the measurement is the header&#8217;s and stands. the mechanism it names does not: instrumenting the filter shows exactly eleven imported groups losing a carry there, and the regexp walker has none to lose: it is reported grow-only because another group tail-calls it, and the filter only ever reaches a group that got a carry in the first place. what clearing the filter actually changes is somebody else&#8217;s loop, and which one is open.</p>
-
-<p>clearing it wholesale is not the fix and was measured not to be &#8212; every library loop then begins evacuating, and the program that ran in 0.4 seconds was still running after ten minutes. the header names the real shape: the carry tier is decided by a path prefix rather than by the property that prefix stands in for, which is whether the loop threads its caller&#8217;s invariant source through itself. the machinery for deciding that already exists one function away, as the threaded-slot fixpoint the cluster analysis runs.</p>
-
-<p>so the lead is not new. its size is: the largest single move on the board by two orders of magnitude, against a fix whose shape is already written down and whose crude form is already priced.</p>
-
-<h2 id="prefixfirstcut"><span class="sec-num">113</span>the first cut at the prefix filter, declined at seven times</h2>
-
-<p>the section above says the carry tier is decided by a path prefix rather than by the property that prefix stands in for, and that the machinery for the property already exists: the cluster analysis refuses to carry a slot it finds threaded. so a carry that came out of that analysis has already been checked for the thing the filter guards against, and the filter could let it through. four lines.</p>
-
-<pre><code>arena_peak_bytes    38,604,496 -&gt;     35,458,768   -3,145,728, worth +0.41
-allocs               5,730,653 -&gt;      6,550,655     +820,002
-alloc_bytes        459,964,461 -&gt;    494,316,813  +34,352,352
-run instructions 1,840,276,313 -&gt; 13,618,672,806   7.4 times</code></pre>
-
-<p>declined. the peak gain is real and the instruction cost is not survivable, and it is the 2026-09-01 catastrophe in miniature: that removal left the program running after ten minutes against a 0.4-second baseline, and this one, over the cluster subset alone, costs seven and a half times.</p>
-
-<p>what it rules out is the useful part. the cluster analysis excludes threaded slots from a carry before it returns, so those carries had already passed the test the filter&#8217;s own comment describes &#8212; and exempting exactly them still blows up. so that fixpoint is not what the path prefix is standing in for. the next attempt has to find the difference rather than assume the two agree.</p>
-
-<p>the split phase&#8217;s 29 megabytes are untouched by this cut, which is its own evidence. the regexp walker is reported grow-only for an outside tail call, so its carry comes through the demoted-entry path and the crossing-position test, neither of which has a threaded fixpoint at all: a bare parameter is accepted there only when its inferred set is narrow enough, so one carrying ordinary heap becomes a crossing position and would be copied every iteration. giving that path the fixpoint is where this goes next.</p>
-
-<h2 id="thecarryswidth"><span class="sec-num">114</span>the width of a carry, and a test that says not yet</h2>
-
-<p>the eleven groups the prefix strips were priced one at a time. alone, every one of them reads the baseline on both columns &#8212; peak 38,604,496 and 0.26 seconds &#8212; so the cost is a pairing rather than a group, and the pairs separate:</p>
-
-<pre><code>sha256/compress + sha256/turned      35,458,768   1.01s
-sha256/blocked  + sha256/digested    35,458,768   0.26s
-the other seven                      38,604,496   0.27s
-all eleven                           35,458,768   0.95s</code></pre>
-
-<p>the whole saving sits with the cheap pair. <code>blocked</code> and <code>digested</code> give the entire 3,145,728 bytes at baseline wall time; <code>compress</code> and <code>turned</code> give the same bytes and all of the cost. counted rather than timed, the cheap pair costs 778,170 instructions, 0.0423%, against 3.1 megabytes of peak. scored: <strong>77.27 to 77.68</strong>.</p>
-
-<p>the first pair carries two positions each and the second one. so the width of a carry reads the property the path prefix was standing in for: evacuating one slot a lap is what the tier is for, and evacuating several is where a library loop starts copying its caller&#8217;s work. it is a proxy for bytes copied per iteration, which nothing in the pass can measure, and it is a proxy the loop&#8217;s own shape supplies rather than its file name.</p>
-
-<p>it does not ship yet, because a test goes red: the rule as written also admits two of the json decoder&#8217;s scanners, and a unit test keeps scanners threading records or lists on the grow-only arena while only the byte-builder encoders rewind.</p>
-
-<p>what that test pins is worth reading carefully, and the first reading of it here was wrong. it looks like a judgement about freeing memory under a live reference. the prefix it protects is a cost guard and says so in its own words: carrying a library driver&#8217;s threaded source copies an unbounded value every iteration. safety is established elsewhere and still is &#8212; the licence that lets a value cross a rewind, the map exclusion, the byte-chain rule &#8212; and a neighbouring test pins a carried list directly, where a fixed-shape rebuild carries and the evacuation handles it.</p>
-
-<p>the measurement says those two scanners contribute nothing either way, so the whole 0.41 is available without touching them. what is owed is a rule that admits the sha256 pair on a property, leaves the scanners where that test wants them, and says why the difference is real.</p>
-
-<h2 id="pathandproperty"><span class="sec-num">115</span>a folder called lib was deciding a program's memory</h2>
-
-<p>the compiler decides which library loops may hand their arena back between laps. it decides it by asking whether the declaration&#8217;s <code>file</code> begins <code>std/</code> or <code>lib/</code>. that field is the one error origins are built from, a path meant for a diagnostic, and it is deciding how much memory a program holds: the same package under a directory called <code>lib</code> compiles to one that never reclaims a block, and one directory over to one that does. a test has pinned that since it was written, as a defect, with instructions for the day it goes.</p>
-
-<p>the prefix stands in for something real. a shared library driver threads its caller&#8217;s invariant source through the loop, and evacuating that copies an unbounded value every lap. removing it outright was built and measured on 2026-08-31: the digest went quadratic, 1.3 seconds to 68 at 128 KB.</p>
-
-<p>eleven imported loops lose a carry at that point on the run program. priced one at a time, every one of them reads the baseline on both columns, peak 38,604,496 and 0.26 seconds. so the cost is a pairing:</p>
-
-<pre><code>sha256/compress + sha256/turned      peak 35,458,768   1.01s
-sha256/blocked  + sha256/digested    peak 35,458,768   0.26s
-the other seven                      peak 38,604,496   0.27s</code></pre>
-
-<p>the expensive pair carries two slots each and the cheap pair one, and the whole 3,145,728 bytes sit with the cheap pair. that made the width of a carry look like the property to read, and a rule admitting a carry of at most one slot was built and measured. it is declined here, and what declined it is worth writing down.</p>
-
-<p><strong>under that rule the ratchet program dies.</strong> it runs clean on today&#8217;s compiler and runs out of memory on the new one. the runtime says <code>out of memory</code>, the driver translates that into <code>the program ran out of stack</code>, and neither sentence is what happened. printing the request at the failure gives it:</p>
-
-<pre><code>CARRYOOM need=18446744072171062384 depth=3 carry_n=1</code></pre>
-
-<p>that is 2<sup>64</sup> less 1,538,489,232. the walk that sizes a staged carry read a length of about minus one and a half billion out of a node it was asked to copy, the sum wrapped, and <code>malloc</code> refused it. a carried value whose interior the walk cannot read is the thing the prefix was keeping out, and carry width does not see it.</p>
-
-<p>the failing group is <code>list/holds_any?</code>: it appears in every coalition that dies and in none that survives. it is the driver behind <code>any?</code>, and the backtrace at the failure has one <code>any?</code> running inside another&#8217;s predicate. excluding the three list drivers that take a predicate runs the ratchet clean and still reads 35,458,768, so a rule shaped that way would ship the whole saving.</p>
-
-<p><strong>that rule is not shipped, because there is no small program that fails without it.</strong> a nested <code>any?</code> over two 800-element lists reads the same peak either way. the coalitions are not monotone either: two loops together die where either alone survives, and a third added back survives again, which is what a failure sitting near a memory limit looks like rather than a rule being broken. a guard swept out of one program is a guard nobody can check. the next step is the small program that makes the sizing walk read a garbage length; the rule follows from that, and not before.</p>
 <h2 id="carriedvalue"><span class="sec-num">116</span>the loop carried a value it only needed at the end</h2>
 
 <p>rendering a double is 4.58% of the run program, 440.7 instructions a float over 191,070 calls, and a quarter of that is one loop taking digits off two at a time. it divides three values a trip: the two ends of the rounding interval, to decide whether another pair comes off, and the significand, because the significand is the answer.</p>
@@ -2588,30 +2394,6 @@ widebench        33,516,094 -&gt;     33,644,020      +127,926   +0.3817%</code>
 <p>a map keyed by <code>String</code> and probed by <code>&amp;str</code> compares along a path that ends in a <code>memcmp</code> call. a map keyed by the identifier type and probed by the same compares through hashbrown&#39;s <code>Equivalent</code>, and that shim did not inline: 21 instructions a probe against <code>memcmp</code>&#39;s 19.6 plus its call. the word compare is in there and never got the chance to pay. the rest is two cold sites that now build an identifier where they used to pass a string slice.</p>
 
 <p>reverted. the cost sat in the machinery the library wraps around a comparison once you change what is being compared, rather than in the comparison itself — which is what the previous two sections were about. the same code, one layer further out, stops being free.</p>
-
-<h2 id="twoterms"><span class="sec-num">123</span>two terms under every row</h2>
-
-<p>the tables from section 119 sat in the job log where nothing could read them. a log api hands back the tail of a job and caps it at five thousand lines; the job that prints them runs twenty thousand, and the tables are most of that, so two of the twenty came back. each table is packed now — gzip and base64, two hundred columns wide — which turns seventeen hundred rows into a hundred and ninety lines and puts all twenty inside the tail together. the block carries the digest of what it unpacks to, so a reader can tell a whole one from a cut one.</p>
-
-<p>the first change to arrive under that was a counter added to the c runtime: a declaration, an increment, and a line of output. the runtime is <code>include_str!</code>&#39;d into the compiler, so the compiler&#39;s own bytes move with it. six rows count instructions on this tree, and all six moved. diffing each table against the same table from a build without the counter:</p>
-
-<pre><code>table      total delta  =  constant     memcmp    memchr    rest
-compile           -246  =    -2,235    +2,023       -34      +0
-entry           +3,212  =    -2,235    +5,481       -34      +0
-library         +4,699  =    -2,235    +6,968       -34      +0
-startup         -1,488  =    -2,235      +781       -34      +0
-emit              -628  =    -2,235    +1,637       -30      +0
-interp            +361  =    -2,235    +2,626       -34      +4</code></pre>
-
-<p>three terms account for every row exactly, and none of them is in the compiler. not one named function in the kanso binary changed its self cost by a single instruction, across all six tables.</p>
-
-<p>the first term is twenty-nine frames that move by the <em>same</em> amount everywhere — the same &minus;2,235 whether the workload is thirty-seven million instructions or nine hundred and forty-seven million. work that scales with the input cannot do that; a fixed cost paid once per process can. the frames name themselves: <code>getdelim</code>, <code>sscanf</code>, <code>strtoul</code>, and the <code>_IO_*</code> family, which is what reading a text file line by line is made of, with <code>pthread_getattr_np</code> moving alongside them. that function&#39;s job is parsing <code>/proc/self/maps</code>. so the constant is the c library reading this process&#39;s own memory map once at thread set-up, and what it reads differs because the binary&#39;s layout differs.</p>
-
-<p>that is as far as a flat profile goes, and the limit is worth stating: a flat table has no caller edges, so this is the signature of that parse rather than proof of it. the raw profile&#39;s call records would settle it.</p>
-
-<p>the second term is <code>__memcmp_avx2_movbe</code>, between seven hundred and eighty-one and six thousand nine hundred and sixty-eight depending on the row. it scales with the workload, which is what a code-layout effect does, and it is the same frame the previous section handed back.</p>
-
-<p>what this is for: a row on this project has drifted by single digits between builds for weeks, on trees that cannot reach any decision the compiler makes. the answer here is two carriers, both in the c library, and one of them is already under a standing rule that external state gets normalised before it is measured. neither is a cause yet. the map parse is a property of one pair of binaries rather than a constant of the project, and &minus;2,235 is three orders of magnitude larger than the three instructions that started the search. what changed is that the next occurrence can be taken apart the same way, in one command, instead of counted and left alone.</p>
 
 <h2 id="addressblind"><span class="sec-num">124</span>a compare that does not read the address</h2>
 
@@ -2881,9 +2663,7 @@ welfare                      77.37         82.09</code></pre>
 
 <h2 id="nightlyshards"><span class="sec-num">160</span>the nightly in shards</h2>
 
-<p>The nightly ratchet applies every mutation in the table and checks that its gate goes red. It had not finished since 2026-09-04. For nine nights its baseline was red, and from 2026-09-14 the job ran out of its ninety minutes every night: the baseline took eleven and a half minutes, the rows ran for the rest, and the job was cancelled. The report is written once, after the last row, so each of those runs printed nothing about any row. The table had grown from 62 rows to 250. The nightly now runs the table in shards, one job each, every Nth row from a different start, where N is the number of jobs the workflow lists, and a spec holds that list to one through N. The ratchet also names each row on stderr as it starts, so a run that stops early says which row was running.</p>
-
-<p>The first sharded run finished in 23 to 38 minutes a shard, and it found one row blind. The welfare gate's row raised jsonbench's instruction count and expected the index to fall. The index has read only the consolidated run program since 2026-09-06, so the jsonbench figure no longer moved it, and the row had been unable to fail for three weeks. It now raises the run program's count, and the gate goes red.</p>
+<p>The nightly ratchet applies every mutation in the table and checks that its gate goes red. It runs the table in shards, one job each. A job takes every Nth row from a different start, where N is the number of jobs the workflow lists, and a spec holds that list to one through N. The ratchet names each row on stderr as it starts, so a run that stops early says which row was running.</p>
 
 <h2 id="countsinregisters"><span class="sec-num">161</span>two counts without a popcount</h2>
 

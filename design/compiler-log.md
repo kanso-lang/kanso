@@ -1760,10 +1760,15 @@ one. Two passages stated things that stopped being true: that native code
 refuses an integer past the machine word, and that the front end's instruction
 count is held per chip.
 
-Twenty-five sections told how a gate, a golden or a measurement was found wrong
-and repaired. Fifteen are gone: 24, 25, 72, 73, 77, 78, 79, 88, 92, 98, 100,
-111, 118, 119 and 121. Ten say in a few paragraphs what the thing they are about
-does: 30, 34, 37, 40, 45, 64, 69, 70, 74 and 75. The searches behind all of them
-are in this log. The declined ideas stay on the page.
+Many sections told how a gate, a golden or a measurement was found wrong and
+repaired. These are gone: 24, 25, 72, 73, 77, 78, 79, 88, 92, 98, 100, 107,
+109, 111, 112, 118, 119, 121 and 123. These say in a few paragraphs what the
+thing they are about does: 30, 34, 37, 40, 45, 64, 69, 70, 74, 75, 108 and 160.
+The searches behind all of them are in this log.
+
+Sections 33, 58, 113, 114 and 115 were five sittings with one question, which
+library loops may carry a value across a rewind. Two of them said a directory
+called `lib` changed the answer, which stopped being true on 2026-10-10. Section
+58 now gives the rule and the four alternatives that were measured and declined.
 
 No compiler source changed, so no counter moved.
