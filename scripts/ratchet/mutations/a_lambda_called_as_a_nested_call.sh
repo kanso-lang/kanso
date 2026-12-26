@@ -9,8 +9,8 @@ set -e
 f=src/eval.rs
 grep -q "fn closure_flow" src/eval/calls.rs
 arm='(None, Value::Closure(c)) => Ok(Flow::Closure(c, values, *span)),'
-[ "$(grep -cF "$arm" "$f")" -eq 2 ] || {
-  echo "the tail call's closure arms moved; this mutation needs rewriting" >&2
+[ "$(grep -cF "$arm" "$f")" -eq 1 ] || {
+  echo "the tail call's closure arm moved; this mutation needs rewriting" >&2
   exit 1
 }
 sed -i '/(None, Value::Closure(c)) => Ok(Flow::Closure(c, values, \*span)),/d' "$f"

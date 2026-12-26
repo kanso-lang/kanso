@@ -610,7 +610,6 @@ impl<'a> Refusals<'_, 'a> {
                     inner.extend(params.iter().map(|(p, _)| (p.as_str(), LOCAL)));
                     self.tail_back(body, &mut inner, inside || *piped, out);
                 }
-                Expr::Ident(..) if *piped => {}
                 Expr::Ident(name, ..) => match (name.as_str(), args.as_slice()) {
                     ("if", [_, a, b]) => {
                         self.tail_back(a, held, inside, out);

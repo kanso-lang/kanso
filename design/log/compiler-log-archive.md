@@ -120070,3 +120070,43 @@ turn the memory corpus red.
 The first try rewrote the arms before `src/flat.rs` ran, which carries a span
 as its fields by the name it is taken under, and
 `a_span_handed_on_is_never_built` built nine. The rewrite runs after it.
+
+## 2026-12-23 — the checker asks for an arm only where a value can arrive
+
+senro is about 29,000 lines, written while the language had an error channel,
+and moving it over is the first large test of the checks that replaced it.
+The compiler refused eleven things there that were right as written. Each has a
+fixture now, and a ratchet row that takes the fix out and turns the
+fixture red.
+
+- A field three records share, read off a value one of them could not be, was
+  told of the outcomes in the other two.
+- A binding named for a typeset an import declares was read as the typeset.
+- A function that only hands a none on, or asks `x != none`, was asked for an
+  arm of its own.
+- A parameter called by a name an import has was taken for the import's
+  function.
+- An arm for a typeset answered every member, where the call could be one.
+- `fn blank none` answered its value to calls no none reaches.
+- A module's own `bytes`, beside `import "std/text"`, was held to what
+  `text/bytes` takes. This one is on main too.
+- `fn joined _ _ f:closed`, picked for its third argument, was read as
+  dropping a none in its first.
+- What a call hands over when it runs was read off every arm, including the
+  ones its literal arguments rule out.
+- A step that hands a none on was read as answering one where none arrives,
+  so a finished process left unread after it looked like a choice of two.
+- A page was refused for a function it never calls: the walk took `shape`,
+  bound by a pattern in `list/fold`, for the `shape` another module declares.
+
+In the other direction, a none printed by a wrapper with no arm for one had
+been let through, and is refused.
+
+A page has no file system, so senro's browser module stopped reading its page
+from one. The page's bytes arrive inside the event, as base64, and the wasm
+counter that ran it no longer lends it a file.
+
+The row `an imported origin prefixed twice` had a test of its own that no
+longer went red when the rule was broken. The micro corpus does, on
+`a_bare_imported_unit_is_its_module_s`, so the row reads that and the test is
+gone.
