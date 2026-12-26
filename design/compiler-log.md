@@ -1890,8 +1890,8 @@ that works out a function still waiting to be read adds seven lines to each
 module that calls one: `module_lines` 4,350, `module_calls` 497 and
 `module_branches` 200, and with them `emit_instructions` 5,599,678,
 `codegen_instructions_dev` 81,339,347 and `codegen_instructions_release`
-282,209,498. The decoder's own `emitted_lines` is 13,313, two more, and
-`emitted_other_defines` 2,502. `work_encodebench` is 2,372,147,816 and
+282,209,538. The decoder's own `emitted_lines` is 13,313, two more, and
+`emitted_other_defines` 2,502. `work_encodebench` is 2,372,147,536 and
 `work_escapebench` 40,172,923, both by less than 14,000.
 
 ## 2026-12-25 — gavel: no platforms
