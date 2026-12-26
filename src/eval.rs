@@ -1040,29 +1040,19 @@ impl<'a> Interp<'a> {
                 _ => None,
             }
         };
-        if *piped && !args.is_empty() {
+        if *piped {
             // A lazy binding handed on unread arrives as its cell, and is an
             // effect only once forced, so the chain asks after forcing it.
-            let piped_value = self.force_thunk(self.eval(&args[0], env, frame)?)?;
-            if let Value::Desc(inner) = piped_value {
-                return Ok(Flow::Done(self.piped_on(inner, head, args, *span, env, frame)));
-            }
-            let callee = self.eval(head, env, frame)?;
-            let mut values = vec![piped_value];
-            for arg in &args[1..] {
-                values.push(self.eval(arg, env, frame)?);
-            }
-            return match (group_of(&callee), callee) {
-                (Some((_, group)), callee) if self.enters_library(frame, &group, args) => {
-                    let answer = self
-                        .call(callee, values, *span, frame)
-                        .map_err(|e| called_from(e, frame, *span))?;
-                    Ok(Flow::Done(answer))
-                }
-                (Some((name, group)), _) => Ok(Flow::Tail(name, group, values, *span)),
-                (None, Value::Closure(c)) => Ok(Flow::Closure(c, values, *span)),
-                (None, callee) => Ok(Flow::Done(self.call(callee, values, *span, frame)?)),
+            let line = self.force_thunk(self.eval(&args[0], env, frame)?)?;
+            let Value::Closure(below) = self.eval(head, env, frame)? else {
+                unreachable!("the lines below a line are a lambda")
             };
+            return Ok(match line {
+                Value::Desc(inner) => {
+                    Flow::Done(Value::Desc(Rc::new(Desc::Bind(inner, Value::Closure(below)))))
+                }
+                settled => Flow::Closure(below, vec![settled], *span),
+            });
         }
         let callee = self.eval(head, env, frame)?;
         if matches!(&callee, Value::FnRef(n, _) if &**n == "if") && args.len() == 3 {
@@ -1081,7 +1071,7 @@ impl<'a> Interp<'a> {
             values.push(self.eval(arg, env, frame)?);
         }
         match (group_of(&callee), callee) {
-            (Some((_, group)), callee) if self.enters_library(frame, &group, args) => {
+            (Some((_, group)), callee) if self.enters_library(frame, &group) => {
                 let answer = self
                     .call(callee, values, *span, frame)
                     .map_err(|e| called_from(e, frame, *span))?;
@@ -1096,14 +1086,9 @@ impl<'a> Interp<'a> {
     /// Whether a call's head names a group the library declares, so that a
     /// failure leaving it through a program's call names that call's line
     /// (ruled on #2099). Asked on the way out of a failed call only.
-    fn library_call(&self, head: &Expr, args: &[Expr]) -> bool {
+    fn library_call(&self, head: &Expr) -> bool {
         let Expr::Ident(name, _, _) = head else { return false };
         if crate::flat::made(name.as_str()) {
-            return false;
-        }
-        // a step a chain word runs is called by the executor, as natively,
-        // where the line that wrote it has finished by then
-        if matches!(args.first(), Some(Expr::Ident(n, _, _)) if n.as_str() == "__piped") {
             return false;
         }
         self.fns
@@ -1116,13 +1101,12 @@ impl<'a> Interp<'a> {
     /// library. Such a call is made rather than looped on, so the program's
     /// frame is still there to name its line if the library fails, as it is
     /// natively, where the same call is not a tail call either.
-    fn enters_library(&self, frame: &Frame, group: &[&'a FnDecl], args: &[Expr]) -> bool {
+    fn enters_library(&self, frame: &Frame, group: &[&'a FnDecl]) -> bool {
         frame.as_ref().is_some_and(|site| !site.library)
             && group.first().is_some_and(|d| {
                 self.frame_for(d).is_some_and(|callee| callee.library)
                     && !crate::flat::made(&d.name)
             })
-            && !matches!(args.first(), Some(Expr::Ident(n, _, _)) if n.as_str() == "__piped")
     }
 
     /// A zero divisor's answer as the program can see it; see `bare_math`.
@@ -1222,30 +1206,6 @@ impl<'a> Interp<'a> {
             }
         }
         Ok(result)
-    }
-
-    /// The effect that runs `inner` and hands what it yields to the rest of a
-    /// chain: `args[0]` was the effect, and the call takes its value there.
-    fn piped_on(
-        &self,
-        inner: Rc<Desc>,
-        head: &Expr,
-        args: &[Expr],
-        span: Span,
-        env: &Option<Rc<Env>>,
-        frame: &Frame,
-    ) -> Value {
-        let mut body_args: Vec<Expr> =
-            vec![Expr::Ident(Name::new("__piped"), span, crate::ast::Resolution::default())];
-        body_args.extend(args[1..].iter().cloned());
-        let closure = Value::Closure(Rc::new(ClosureData {
-            params: vec![Name::new("__piped")],
-            body: Expr::App { head: Box::new(head.clone()), args: body_args, span, piped: false },
-            env: env.clone(),
-            frame: frame.clone(),
-            deep: self.running.get(),
-        }));
-        Value::Desc(Rc::new(Desc::Bind(inner, closure)))
     }
 
     /// The scope after the binding at `index` of a body: a cell for one the
@@ -1503,22 +1463,13 @@ impl<'a> Interp<'a> {
                 Ok(Value::Partial(Rc::new(callee), Rc::new(supplied)))
             }
             Expr::App { head, args, span, piped } => {
-                if *piped && !args.is_empty() {
-                    let piped_value = self.force_thunk(self.eval(&args[0], env, frame)?)?;
-                    if let Value::Desc(inner) = piped_value {
-                        return Ok(self.piped_on(inner, head, args, *span, env, frame));
-                    }
-                    let callee = self.eval(head, env, frame)?;
-                    let mut values = vec![piped_value];
-                    for arg in &args[1..] {
-                        values.push(self.eval(arg, env, frame)?);
-                    }
-                    return self.call(callee, values, *span, frame).map_err(|e| {
-                        match self.library_call(head, args) {
-                            true => called_from(e, frame, *span),
-                            false => e,
-                        }
-                    });
+                if *piped {
+                    let line = self.force_thunk(self.eval(&args[0], env, frame)?)?;
+                    let below = self.eval(head, env, frame)?;
+                    return match line {
+                        Value::Desc(inner) => Ok(Value::Desc(Rc::new(Desc::Bind(inner, below)))),
+                        settled => self.call(below, vec![settled], *span, frame),
+                    };
                 }
                 let callee = self.eval(head, env, frame)?;
                 // `if` in VALUE position, the way `eval_tail` has always done it
@@ -1565,11 +1516,9 @@ impl<'a> Interp<'a> {
                         false => values.push(self.eval(arg, env, frame)?),
                     }
                 }
-                self.call(callee, values, *span, frame).map_err(|e| {
-                    match self.library_call(head, args) {
-                        true => called_from(e, frame, *span),
-                        false => e,
-                    }
+                self.call(callee, values, *span, frame).map_err(|e| match self.library_call(head) {
+                    true => called_from(e, frame, *span),
+                    false => e,
                 })
             }
             Expr::Lambda { params, body, .. } => Ok(Value::Closure(Rc::new(ClosureData {

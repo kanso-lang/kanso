@@ -1677,10 +1677,10 @@ fn handed_lengths<'p>(
     }
     fn visit<'a>(e: &'a Expr, caller: &'a crate::ast::FnDecl, w: &mut Walk<'a, '_>) {
         match e {
-            Expr::App { head, args, piped, .. } => {
+            Expr::App { head, args, .. } => {
                 if let Expr::Ident(name, _, _) = head.as_ref() {
                     if is_one_of(w.candidates, name) {
-                        if *piped || !w.arities.contains(&(name.as_str(), args.len())) {
+                        if !w.arities.contains(&(name.as_str(), args.len())) {
                             w.escapes.insert(name.as_str());
                         }
                         let recursive = caller.name == *name && caller.params.len() == args.len();
@@ -1831,7 +1831,7 @@ fn counter_floors<'p>(
     }
     fn visit<'a>(e: &'a Expr, caller: &'a crate::ast::FnDecl, w: &mut Walk<'a, '_>) {
         match e {
-            Expr::App { head, args, piped, .. } => {
+            Expr::App { head, args, .. } => {
                 if let Expr::Ident(name, _, _) = head.as_ref() {
                     if !is_one_of(w.candidates, name) {
                         for arg in args {
@@ -1839,9 +1839,9 @@ fn counter_floors<'p>(
                         }
                         return;
                     }
-                    // a piped call or one short of every arm hands the group
+                    // a call short of every arm hands the group
                     // on, and its later arguments come from out of sight
-                    if *piped || !w.arities.contains(&(name.as_str(), args.len())) {
+                    if !w.arities.contains(&(name.as_str(), args.len())) {
                         w.escapes.insert(name.as_str());
                     }
                     let recursive = caller.name == *name && caller.params.len() == args.len();
@@ -2761,55 +2761,52 @@ fn eval_call<'a>(
             &mut spill
         }
     };
-    let mut piped_bits: Set = 0;
-    if piped && !arg_sets.is_empty() && arg_sets[0] & DESC != 0 {
-        // a description piped into a continuation: the executor runs it and
-        // hands the continuation its YIELD, never the description itself.
-        // the pipe expression's own value
-        // is then a description (the bind chain the executor later runs), so
-        // DESC rides along too — dropping it once let a downstream pipe
-        // direct-apply a real description as if it were the yield.
-        piped_bits = EFFECT;
-        arg_sets[0] = (arg_sets[0] & !EFFECT) | desc_yield_of(ctx, &args[0]);
-    }
-    let piped_bits = piped_bits;
     // an applied lambda is a binding in disguise — the fusion pass emits
     // these — and skipping its body hid every call inside it from the param
     // fixpoint, which is how a list-taking callee once "proved" int-only and
     // crossed the ABI as a smuggled pointer. Step the beta: bind the
     // argument sets and walk the body.
     if let Expr::Lambda { params, body, span } = head {
-        let mut inner = env.child(params.len());
-        if let ([(only, at)], [set, ..]) = (params.as_slice(), &arg_sets[..]) {
-            if only.as_str() == "_" && piped_bits & DESC != 0 {
-                note_unread(ctx, *at, *set);
+        // A line that does IO with the lines below it: the executor runs the
+        // line and hands them what it yields, never the description itself.
+        // The whole is then a description too, the one the executor runs
+        // next, so DESC rides along with what the lines below answer.
+        let ran = piped && arg_sets[0] & DESC != 0;
+        if ran {
+            arg_sets[0] = (arg_sets[0] & !EFFECT) | desc_yield_of(ctx, &args[0]);
+            if let [(only, at)] = params.as_slice() {
+                if only.as_str() == "_" {
+                    note_unread(ctx, *at, arg_sets[0]);
+                }
             }
         }
+        let mut inner = env.child(params.len());
         for ((p, _), set) in params.iter().zip(arg_sets.iter()) {
             inner.insert(p, *set);
         }
         let answer = eval_expr(ctx, body, &mut inner);
-        if piped_bits & DESC != 0 {
-            *ctx.boxed.entry((ctx.current_index, *span)).or_insert(0) |= answer;
+        if !ran {
+            return answer;
         }
-        return answer | piped_bits;
+        *ctx.boxed.entry((ctx.current_index, *span)).or_insert(0) |= answer;
+        return answer | EFFECT;
     }
     let Expr::Ident(name, name_span, _) = head else {
         let _ = eval_expr(ctx, head, env);
-        return TOP | piped_bits;
+        return TOP;
     };
     if env.contains_key(name.as_str()) {
         // a local function value: what it does when it is run is as unknown as
         // what it answers, whatever the program calls by the same name
         ctx.boxed.insert((ctx.current_index, *name_span), TOP);
-        return TOP | piped_bits;
+        return TOP;
     }
     note_arrivals(ctx, name, *name_span, arg_sets);
     if name == "if" {
-        return arg_sets[1] | arg_sets[2] | piped_bits;
+        return arg_sets[1] | arg_sets[2];
     }
     if name == "print" {
-        return EFFECT | piped_bits;
+        return EFFECT;
     }
     if let Some(&idx) = may_be_type(&ctx.type_name_slots, name.as_str())
         .then(|| ctx.type_names.get(name.as_str()))
@@ -2829,10 +2826,10 @@ fn eval_call<'a>(
                 }
             }
         }
-        return ctx.outcomes.built(idx) | piped_bits;
+        return ctx.outcomes.built(idx);
     }
     if name == "entry" {
-        return REC | piped_bits;
+        return REC;
     }
     if let Some(&(start, end, caught_at)) = ctx.groups.get(&(name.as_str(), args.len())) {
         let (start, end, caught_at) = (start as usize, end as usize, caught_at as usize);
@@ -2941,13 +2938,13 @@ fn eval_call<'a>(
         if crate::ast::getter_field(name).is_some() {
             out = read_off_one(out, every);
         }
-        if out & (KNOWN | NAMED) != 0 && !piped {
+        if out & (KNOWN | NAMED) != 0 {
             let shipped = |k: &usize| ctx.program.fns[*k].file.starts_with("std/");
             if ctx.group_members[start..end].iter().all(shipped) {
                 out = settled(ctx, head, *name_span, args, env).unwrap_or(out);
             }
         }
-        return out | piped_bits;
+        return out;
     }
     for (pos, &set) in arg_sets.iter().enumerate().filter(|(_, s)| *s & NAMED != 0) {
         if builtin_checked(name, pos).is_some_and(|takes| takes & REC == 0) {
@@ -2956,10 +2953,10 @@ fn eval_call<'a>(
     }
     note_unfit_arguments(ctx, name, *name_span, arg_sets);
     let mut answer = builtin_answer(name, arg_sets);
-    if answer & KNOWN != 0 && !piped {
+    if answer & KNOWN != 0 {
         answer = settled(ctx, head, *name_span, args, env).unwrap_or(answer);
     }
-    answer | piped_bits
+    answer
 }
 
 /// What a call to the shipped library answers when every argument is written
@@ -3203,7 +3200,7 @@ fn desc_yield<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
         // A chain step through a lambda: the executor hands the yield to the
         // lambda, so what the whole chain yields is what the lambda's body
         // does. This is the shape `os/read_file` is written in.
-        Expr::App { head: h, piped: true, .. } if matches!(h.as_ref(), Expr::Lambda { .. }) => {
+        Expr::App { head: h, piped: true, .. } => {
             let Expr::Lambda { body, span, .. } = h.as_ref() else { unreachable!() };
             match ctx.boxed.get(&(ctx.current_index, *span)) {
                 Some(&held) if held & (DESC | REFUSED) == 0 => held,
@@ -3225,7 +3222,7 @@ fn desc_yield<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
         //
         // `REFUSED` beside an answer is the reason the system gave for not
         // doing the work, which `std/os` and `std/net` name.
-        Expr::App { head, args, piped, .. } => {
+        Expr::App { head, args, .. } => {
             if let Expr::Ident(n, span, _) = head.as_ref() {
                 // Called by a name the declaration binds, so no function of the
                 // program's and no builtin says what it hands on. In a module
@@ -3237,9 +3234,6 @@ fn desc_yield<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
                 if let Some(y) = group_yield(ctx, n.as_str(), args.len(), *span) {
                     return y;
                 }
-            }
-            if *piped {
-                return TOP;
             }
             match head.as_ref() {
                 // a file that is not there yields none, which os/read_file names

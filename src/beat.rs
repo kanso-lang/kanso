@@ -1646,11 +1646,9 @@ fn region_sites<'a>(
 
 /// Every call to a named function in `e`, with its arguments and position.
 fn descents<'e>(e: &'e Expr, out: &mut Vec<(&'e str, &'e [Expr], crate::diag::Span)>) {
-    if let Expr::App { head, args, span, piped, .. } = e {
+    if let Expr::App { head, args, span, .. } = e {
         if let Expr::Ident(n, _, _) = head.as_ref() {
-            if !piped {
-                out.push((n.as_str(), args.as_slice(), *span));
-            }
+            out.push((n.as_str(), args.as_slice(), *span));
         }
     }
     crate::for_each_child(e, |c| descents(c, out));

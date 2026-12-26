@@ -98,6 +98,9 @@ pub enum Expr {
     Partial(Name, Span),
     List(Vec<Expr>, Span),
     App {
+        /// Whether this is a line that does IO with the lines below it: the
+        /// head is a lambda of one parameter, the line's answer, and the one
+        /// argument is the line. Only `order::bound` writes one.
         piped: bool,
         head: Box<Expr>,
         args: Vec<Expr>,

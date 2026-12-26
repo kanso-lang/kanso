@@ -206,7 +206,7 @@ impl<'a> Walk<'a, '_, '_> {
                 self.value(cond);
                 self.either(|walk| walk.value(early), |walk| walk.body(rest, false));
             }
-            Expr::App { head, args, piped, .. } => self.call(head, args, *piped),
+            Expr::App { head, args, .. } => self.call(head, args),
             Expr::BinOp { op, lhs, rhs, .. } => {
                 self.value(lhs);
                 self.value(rhs);
@@ -236,7 +236,7 @@ impl<'a> Walk<'a, '_, '_> {
         self.held.truncate(one);
     }
 
-    fn call(&mut self, head: &Expr, args: &[Expr], piped: bool) {
+    fn call(&mut self, head: &Expr, args: &[Expr]) {
         let name = match head {
             Expr::Ident(name, ..) => name.as_str(),
             _ => {
@@ -248,11 +248,6 @@ impl<'a> Walk<'a, '_, '_> {
         if let ("if", [cond, yes, no]) = (name, args) {
             self.value(cond);
             self.either(|walk| walk.value(yes), |walk| walk.value(no));
-            return;
-        }
-        // the step a chain hands its answer to runs when the chain does
-        if piped {
-            args.iter().take(1).for_each(|a| self.value(a));
             return;
         }
         args.iter().for_each(|a| self.value(a));

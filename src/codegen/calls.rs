@@ -12,57 +12,21 @@ impl<'a> Backend<'a> {
         piped: bool,
         span: Span,
     ) -> Result<String, String> {
-        if piped && !args.is_empty() {
-            let piped_value = self.emit_expr(f, &args[0])?;
-            if f.set_of(&piped_value) & DESC != 0 {
-                let mut body_args: Vec<Expr> = vec![Expr::Ident(
-                    Name::new("__piped"),
-                    span,
-                    crate::ast::Resolution::default(),
-                )];
-                body_args.extend(args[1..].iter().cloned());
-                let lambda = Expr::Lambda {
-                    params: vec![("__piped".to_string(), span)],
-                    body: Box::new(Expr::App {
-                        head: Box::new(head.clone()),
-                        args: body_args,
-                        span,
-                        piped: false,
-                    }),
-                    span,
-                };
-                let closure = self.emit_made(f, &lambda)?;
-                let t = f.tmp();
-                // a value inference rules out as a cell skips the cell test
-                let bind = if self.may_hold_thunk(f, &piped_value) {
-                    "k_maybe_bind"
-                } else {
-                    "k_bind_settled"
-                };
-                f.line_fmt(format_args!(
-                    "{t} = call %KValue @{bind}(%KValue {piped_value}, %KValue {closure})"
-                ));
-                f.record(&t, TOP);
-                return Ok(t.to_string());
+        if piped {
+            let line = self.emit_expr(f, &args[0])?;
+            if f.set_of(&line) & DESC == 0 {
+                return self.emit_call_rest(f, head, args, Some(line), span);
             }
-            // no description can flow here: an ordinary call, and one of a
-            // partial is the call it finishes
-            if let Expr::App { head: inner, args: held, .. } = head {
-                if let Expr::Partial(name, nspan) = inner.as_ref() {
-                    if self.declared(name) {
-                        let n = format!("k#piped{}", f.tmp().trim_start_matches('%'));
-                        f.bind(&n, &piped_value);
-                        let mut rest = vec![Expr::Ident(
-                            Name::new(&n),
-                            span,
-                            crate::ast::Resolution::default(),
-                        )];
-                        rest.extend(args[1..].iter().cloned());
-                        return self.emit_finished_partial(f, name, *nspan, held, &rest, span);
-                    }
-                }
-            }
-            return self.emit_call_rest(f, head, args, Some(piped_value), span);
+            let below = self.emit_expr(f, head)?;
+            let t = f.tmp();
+            // a value inference rules out as a cell skips the cell test
+            let bind =
+                if self.may_hold_thunk(f, &line) { "k_maybe_bind" } else { "k_bind_settled" };
+            f.line_fmt(format_args!(
+                "{t} = call %KValue @{bind}(%KValue {line}, %KValue {below})"
+            ));
+            f.record(&t, TOP);
+            return Ok(t.to_string());
         }
         self.emit_call_rest(f, head, args, None, span)
     }
