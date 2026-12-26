@@ -33,7 +33,7 @@ fn loops_of(src: &str) -> crate::hash::Set<(String, usize)> {
 /// license and still a reason to decline.
 #[test]
 fn a_second_blocker_is_reported_not_masked() {
-    let src = "fn feed acc\n  step acc\n\nfn step acc\n  step (push acc \"x\")\n\nmain = print \"{feed []}\"\n";
+    let src = "fn feed acc\n  step acc\n\nfn step acc\n  step (push acc \"x\")\n\nplay = print \"{feed []}\"\n";
     let (program, inference) = compiled(src);
     let lines = super::report(&program, &inference, &crate::linear::in_place_pushes(&program));
     let step = lines.iter().find(|l| l.starts_with("step/1")).expect("step is reported");
@@ -57,7 +57,7 @@ fn a_second_blocker_is_reported_not_masked() {
 /// from.
 #[test]
 fn a_cluster_is_not_described_as_rewinding_every_iteration() {
-    let src = "fn filled acc 0\n  acc\n\nfn filled acc n\n  filled (push acc n) (n - 1)\n\nfn one_list _\n  base = push [] 1\n  length (filled base 8)\n\nfn many at stop tally\n  more at stop tally (at > stop)\n\nfn more _ _ tally true\n  tally\n\nfn more at stop tally false\n  many (at + 1) stop (tally + one_list at)\n\nmain = print \"{many 1 20 0}\"\n";
+    let src = "fn filled acc 0\n  acc\n\nfn filled acc n\n  filled (push acc n) (n - 1)\n\nfn one_list _\n  base = push [] 1\n  length (filled base 8)\n\nfn many at stop tally\n  more at stop tally (at > stop)\n\nfn more _ _ tally true\n  tally\n\nfn more at stop tally false\n  many (at + 1) stop (tally + one_list at)\n\nplay = print \"{many 1 20 0}\"\n";
     let (program, inference) = compiled(src);
     let lines = super::report(&program, &inference, &crate::linear::in_place_pushes(&program));
     let many = lines.iter().find(|l| l.starts_with("many/3")).expect("many is reported");
@@ -76,10 +76,10 @@ fn a_cluster_is_not_described_as_rewinding_every_iteration() {
 /// pass an example that only tested the first.
 #[test]
 fn a_list_of_scalars_may_cross_a_boundary_and_a_list_of_strings_may_not() {
-    let ints = "fn go 0 xs\n  xs\n\nfn go n xs\n  go (n - 1) (push xs 2)\n\nmain = print \"{length (go 3 [])}\"\n";
+    let ints = "fn go 0 xs\n  xs\n\nfn go n xs\n  go (n - 1) (push xs 2)\n\nplay = print \"{length (go 3 [])}\"\n";
     assert!(loops_of(ints).contains(&("go".to_string(), 2)), "a list of integers is refused");
 
-    let strs = "fn go 0 xs\n  xs\n\nfn go n xs\n  go (n - 1) (push xs \"a\")\n\nmain = print \"{length (go 3 [])}\"\n";
+    let strs = "fn go 0 xs\n  xs\n\nfn go n xs\n  go (n - 1) (push xs \"a\")\n\nplay = print \"{length (go 3 [])}\"\n";
     assert!(
         !loops_of(strs).contains(&("go".to_string(), 2)),
         "a list of strings was licensed, and its elements can dangle"
@@ -98,13 +98,13 @@ fn a_list_of_scalars_may_cross_a_boundary_and_a_list_of_strings_may_not() {
 /// the operands are what the rule reads.
 #[test]
 fn arithmetic_in_a_pushed_element_is_still_pointer_free() {
-    let sums = "fn go 0 xs\n  xs\n\nfn go n xs\n  go (n - 1) (push xs (n + 1))\n\nmain = print \"{length (go 3 [])}\"\n";
+    let sums = "fn go 0 xs\n  xs\n\nfn go n xs\n  go (n - 1) (push xs (n + 1))\n\nplay = print \"{length (go 3 [])}\"\n";
     assert!(
         loops_of(sums).contains(&("go".to_string(), 2)),
         "a pushed sum of two numbers is refused"
     );
 
-    let joins = "fn go 0 xs\n  xs\n\nfn go n xs\n  go (n - 1) (push xs (\"a\" + \"b\"))\n\nmain = print \"{length (go 3 [])}\"\n";
+    let joins = "fn go 0 xs\n  xs\n\nfn go n xs\n  go (n - 1) (push xs (\"a\" + \"b\"))\n\nplay = print \"{length (go 3 [])}\"\n";
     assert!(
         !loops_of(joins).contains(&("go".to_string(), 2)),
         "a pushed join of two strings was licensed, and a string is a pointer"
@@ -114,7 +114,7 @@ fn arithmetic_in_a_pushed_element_is_still_pointer_free() {
 #[test]
 fn scalar_and_threaded_loop_is_eligible() {
     // the jsonbench shape: a threaded string, a counter, an accumulator
-    let src = "fn crunch _ 0 acc\n  acc\n\nfn crunch cs n acc\n  crunch cs (n - 1) (acc + length \"beat {n}\")\n\nmain =\n  s = \"abc\"\n  print \"{crunch s 3 0}\"\n";
+    let src = "fn crunch _ 0 acc\n  acc\n\nfn crunch cs n acc\n  crunch cs (n - 1) (acc + length \"beat {n}\")\n\nplay =\n  s = \"abc\"\n  print \"{crunch s 3 0}\"\n";
     assert!(loops_of(src).contains(&("crunch".to_string(), 3)));
 }
 
@@ -133,7 +133,7 @@ fn scalar_and_threaded_loop_is_eligible() {
 /// pointers — which is what the second half here insists on.
 #[test]
 fn a_growing_collection_of_scalars_carries_unless_its_key_lives_in_the_arena() {
-    let ints = "fn collect 0 acc\n  length acc\n\nfn collect n acc\n  collect (n - 1) (push acc n)\n\nmain = print \"{collect 3 []}\"\n";
+    let ints = "fn collect 0 acc\n  length acc\n\nfn collect n acc\n  collect (n - 1) (push acc n)\n\nplay = print \"{collect 3 []}\"\n";
     let (program, inference) = compiled(ints);
     let beats = super::beat_loops(&program, &inference, &crate::linear::in_place_pushes(&program));
     assert!(
@@ -144,7 +144,7 @@ fn a_growing_collection_of_scalars_carries_unless_its_key_lives_in_the_arena() {
     // A growing map carries too now, under a literal key: its pairs moved
     // out of the arena the same way a list's items did, and its sorted
     // view was always malloc'd, so the rewind can reach neither.
-    let maps = "fn collect 0 acc\n  length acc\n\nfn collect n acc\n  collect (n - 1) (put acc \"k\" n)\n\nmain = print \"{collect 3 {}}\"\n";
+    let maps = "fn collect 0 acc\n  length acc\n\nfn collect n acc\n  collect (n - 1) (put acc \"k\" n)\n\nplay = print \"{collect 3 {}}\"\n";
     let (mp, mi) = compiled(maps);
     let mbeats = super::beat_loops(&mp, &mi, &crate::linear::in_place_pushes(&mp));
     assert!(
@@ -155,7 +155,7 @@ fn a_growing_collection_of_scalars_carries_unless_its_key_lives_in_the_arena() {
     // And an interpolated key is not, because that string is assembled in
     // the arena each time round and the view would hold it after the
     // rewind freed it. This is the boundary the licence stops at.
-    let keyed = "fn collect 0 acc\n  length acc\n\nfn collect n acc\n  collect (n - 1) (put acc \"k{n}\" n)\n\nmain = print \"{collect 3 {}}\"\n";
+    let keyed = "fn collect 0 acc\n  length acc\n\nfn collect n acc\n  collect (n - 1) (put acc \"k{n}\" n)\n\nplay = print \"{collect 3 {}}\"\n";
     let (kp, ki) = compiled(keyed);
     let kbeats = super::beat_loops(&kp, &ki, &crate::linear::in_place_pushes(&kp));
     assert!(
@@ -168,7 +168,7 @@ fn a_growing_collection_of_scalars_carries_unless_its_key_lives_in_the_arena() {
 fn bounded_accumulator_carries() {
     // a fixed-shape rebuild does not grow with the iteration count; the
     // carry evacuates it each rewind.
-    let src = "main = print \"{spin 10 [0 1]}\"\n\nfn spin 0 acc\n  length acc\n\nfn spin n acc\n  a = acc[1]\n  b = acc[2]\n  spin (n - 1) [b (a + b)]\n";
+    let src = "play = print \"{spin 10 [0 1]}\"\n\nfn spin 0 acc\n  length acc\n\nfn spin n acc\n  a = acc[1]\n  b = acc[2]\n  spin (n - 1) [b (a + b)]\n";
     let (program, inference) = compiled(src);
     let beats = super::beat_loops(&program, &inference, &crate::linear::in_place_pushes(&program));
 
@@ -178,7 +178,7 @@ fn bounded_accumulator_carries() {
 fn tail_entry_from_acyclic_caller_is_demoted() {
     // go tail-calls into spin's loop, but go is acyclic: the entry is
     // demoted to a plain call (one bounded frame) and spin brackets.
-    let src = "fn go n\n  spin n 0\n\nmain = print \"{go 3}\"\n\nfn spin 0 acc\n  acc\n\nfn spin n acc\n  spin (n - 1) (acc + length \"beat {n}\")\n";
+    let src = "fn go n\n  spin n 0\n\nplay = print \"{go 3}\"\n\nfn spin 0 acc\n  acc\n\nfn spin n acc\n  spin (n - 1) (acc + length \"beat {n}\")\n";
     let (program, inference) = compiled(src);
     let beats = super::beat_loops(&program, &inference, &crate::linear::in_place_pushes(&program));
 
@@ -190,7 +190,7 @@ fn tail_entry_from_acyclic_caller_is_demoted() {
 fn closure_threaded_loop_with_demoted_entry_is_a_beat() {
     // f is a closure handed through unchanged: immutable internals,
     // wholly below the entry mark, safe to carry across the rewind.
-    let src = "fn go f n\n  spin f n 0\n\nmain =\n  salt = (x -> x * 2)\n  print \"{go salt 5}\"\n\nfn spin f 0 acc\n  f acc\n\nfn spin f n acc\n  step = \"seen {n}\"\n  spin f (n - 1) (acc + length step)\n";
+    let src = "fn go f n\n  spin f n 0\n\nplay =\n  salt = (x -> x * 2)\n  print \"{go salt 5}\"\n\nfn spin f 0 acc\n  f acc\n\nfn spin f n acc\n  step = \"seen {n}\"\n  spin f (n - 1) (acc + length step)\n";
     let (program, inference) = compiled(src);
     let beats = super::beat_loops(&program, &inference, &crate::linear::in_place_pushes(&program));
 
@@ -201,7 +201,7 @@ fn closure_threaded_loop_with_demoted_entry_is_a_beat() {
 fn a_cluster_entered_by_an_acyclic_tail_call_is_a_beat() {
     // counted hands the cycle its frame and is never entered again, so
     // that one edge becomes a plain call and the cycle gets its bracket.
-    let src = "fn stepping n tally\n  more n tally (n <= 0)\n\nfn more _ tally true\n  tally\n\nfn more n tally false\n  junk = \"k{n}\"\n  stepping (n - 1) (tally + length junk)\n\nfn counted n\n  stepping n 0\n\nmain = print \"{counted 5}\"\n";
+    let src = "fn stepping n tally\n  more n tally (n <= 0)\n\nfn more _ tally true\n  tally\n\nfn more n tally false\n  junk = \"k{n}\"\n  stepping (n - 1) (tally + length junk)\n\nfn counted n\n  stepping n 0\n\nplay = print \"{counted 5}\"\n";
     let (program, inference) = compiled(src);
     let beats = super::beat_loops(&program, &inference, &crate::linear::in_place_pushes(&program));
 
@@ -215,7 +215,7 @@ fn a_cluster_growing_its_carried_list_through_a_name_stays_out() {
     // a carried slot refuses the cluster. The name hid it until
     // 2026-10-10, and once a carrying cluster could be entered by a tail
     // call the gate died in k_deep_copy.
-    let src = "fn each acc at\n  stepping acc at (at > 3)\n\nfn stepping acc _ true\n  acc\n\nfn stepping acc at false\n  grown = push acc \"x{at}\"\n  each grown (at + 1)\n\nfn start acc\n  each acc 1\n\nmain = print \"{length (start [])}\"\n";
+    let src = "fn each acc at\n  stepping acc at (at > 3)\n\nfn stepping acc _ true\n  acc\n\nfn stepping acc at false\n  grown = push acc \"x{at}\"\n  each grown (at + 1)\n\nfn start acc\n  each acc 1\n\nplay = print \"{length (start [])}\"\n";
     let (program, inference) = compiled(src);
     let beats = super::beat_loops(&program, &inference, &crate::linear::in_place_pushes(&program));
 
@@ -230,7 +230,7 @@ fn a_cluster_the_entering_caller_is_reached_from_stays_grow_only() {
     // called in tail position wherever it goes, so the cycle may reach
     // counted with no frame held, and demoting the entry could retain a
     // frame per iteration and trade the arena for the stack.
-    let src = "fn stepping n tally\n  more n tally (n <= 0)\n\nfn more _ tally true\n  tally\n\nfn more n tally false\n  junk = \"k{n}\"\n  stepping (n - 1) (tally + length junk + apply tiny n)\n\nfn apply f x\n  f x\n\nfn tiny 0\n  counted 0\n\nfn tiny _\n  0\n\nfn counted n\n  stepping n 0\n\nmain = print \"{counted 5}\"\n";
+    let src = "fn stepping n tally\n  more n tally (n <= 0)\n\nfn more _ tally true\n  tally\n\nfn more n tally false\n  junk = \"k{n}\"\n  stepping (n - 1) (tally + length junk + apply tiny n)\n\nfn apply f x\n  f x\n\nfn tiny 0\n  counted 0\n\nfn tiny _\n  0\n\nfn counted n\n  stepping n 0\n\nplay = print \"{counted 5}\"\n";
     let (program, inference) = compiled(src);
     let beats = super::beat_loops(&program, &inference, &crate::linear::in_place_pushes(&program));
 
@@ -243,7 +243,7 @@ fn a_cluster_reaching_its_caller_under_a_plain_call_is_a_beat() {
     // frame stays on the stack while counted runs. Demoting the entry
     // adds a frame to each level of that nesting and none to a lap, so
     // the cycle keeps its bracket (#1892, the bc port's loop statement).
-    let src = "fn stepping n tally\n  more n tally (n <= 0)\n\nfn more _ tally true\n  tally\n\nfn more n tally false\n  junk = \"k{n}\"\n  stepping (n - 1) (tally + length junk + tiny n)\n\nfn tiny 0\n  counted 0\n\nfn tiny _\n  0\n\nfn counted n\n  stepping n 0\n\nmain = print \"{counted 5}\"\n";
+    let src = "fn stepping n tally\n  more n tally (n <= 0)\n\nfn more _ tally true\n  tally\n\nfn more n tally false\n  junk = \"k{n}\"\n  stepping (n - 1) (tally + length junk + tiny n)\n\nfn tiny 0\n  counted 0\n\nfn tiny _\n  0\n\nfn counted n\n  stepping n 0\n\nplay = print \"{counted 5}\"\n";
     let (program, inference) = compiled(src);
     let beats = super::beat_loops(&program, &inference, &crate::linear::in_place_pushes(&program));
 
@@ -254,7 +254,7 @@ fn a_cluster_reaching_its_caller_under_a_plain_call_is_a_beat() {
 fn list_threaded_loop_is_a_beat() {
     // the list is handed onward unchanged every iteration: below the
     // mark, header never mutated, safe across the rewind.
-    let src = "fn go xs n\n  spin xs n 0\n\nmain =\n  base = [10 20 30]\n  print \"{go base 5}\"\n\nfn spin xs 0 acc\n  acc + length xs\n\nfn spin xs n acc\n  garbage = \"iteration {n}\"\n  spin xs (n - 1) (acc + length garbage)\n";
+    let src = "fn go xs n\n  spin xs n 0\n\nplay =\n  base = [10 20 30]\n  print \"{go base 5}\"\n\nfn spin xs 0 acc\n  acc + length xs\n\nfn spin xs n acc\n  garbage = \"iteration {n}\"\n  spin xs (n - 1) (acc + length garbage)\n";
     let (program, inference) = compiled(src);
     let beats = super::beat_loops(&program, &inference, &crate::linear::in_place_pushes(&program));
 
@@ -266,7 +266,7 @@ fn map_threaded_loop_is_a_beat() {
     // the map is handed onward unchanged every iteration, so it threads
     // the way a list does: its sorted view is malloc'd, so a read writes
     // no arena pointer into the below-mark header, and nothing carries.
-    let src = "fn go m n\n  spin m n 0\n\nmain =\n  prices = { \"a\":1 \"b\":2 }\n  print \"{go prices 3}\"\n\nfn spin m 0 acc\n  acc + length m\n\nfn spin m n acc\n  step = \"seen {n}\"\n  spin m (n - 1) (acc + length step)\n";
+    let src = "fn go m n\n  spin m n 0\n\nplay =\n  prices = { \"a\":1 \"b\":2 }\n  print \"{go prices 3}\"\n\nfn spin m 0 acc\n  acc + length m\n\nfn spin m n acc\n  step = \"seen {n}\"\n  spin m (n - 1) (acc + length step)\n";
     let (program, inference) = compiled(src);
     let beats = super::beat_loops(&program, &inference, &crate::linear::in_place_pushes(&program));
 
@@ -280,7 +280,7 @@ fn demoted_entry_survives_a_clone_sharing_the_callers_name() {
     // group; spin stays an eligible user loop, so go's entry must stay
     // demoted — losing the bracket while spin keeps its rewinds
     // corrupts live memory (the vse fold/fold_at miscompile).
-    let src = "fn go n\n  spin n 0\n\nmain = print \"{go 3}\"\n\nfn spin 0 acc\n  acc\n\nfn spin n acc\n  spin (n - 1) (acc + length \"beat {n}\")\n";
+    let src = "fn go n\n  spin n 0\n\nplay = print \"{go 3}\"\n\nfn spin 0 acc\n  acc\n\nfn spin n acc\n  spin (n - 1) (acc + length \"beat {n}\")\n";
     let (mut program, _) = compiled(src);
     let mut clone = program.fns.iter().find(|d| d.name == "go").unwrap().clone();
     clone.synthetic = true;
@@ -300,7 +300,7 @@ fn tail_entry_from_cyclic_caller_is_demoted() {
     // bounded. This read "stays ineligible" until 2026-10-10, which kept
     // the loop of every tree-walking interpreter grow-only: their
     // dispatcher is a tail cycle and every while loop is entered from it.
-    let src = "main = print \"{ping 3}\"\n\nfn ping n\n  pong n\n\nfn pong 0\n  spin 2 0\n\nfn pong n\n  ping (n - 1)\n\nfn spin 0 acc\n  acc\n\nfn spin n acc\n  spin (n - 1) (acc + length \"beat {n}\")\n";
+    let src = "play = print \"{ping 3}\"\n\nfn ping n\n  pong n\n\nfn pong 0\n  spin 2 0\n\nfn pong n\n  ping (n - 1)\n\nfn spin 0 acc\n  acc\n\nfn spin n acc\n  spin (n - 1) (acc + length \"beat {n}\")\n";
     let (program, inference) = compiled(src);
     let beats = super::beat_loops(&program, &inference, &crate::linear::in_place_pushes(&program));
 
@@ -314,7 +314,7 @@ fn tail_entry_the_loop_reaches_back_stays_ineligible() {
     // the entry is an edge of a tail cycle: demoting it would hold a
     // frame for every lap round that cycle. Whatever the cluster
     // analysis makes of the pair, that edge stays a tail call.
-    let src = "main = print \"{pong 3}\"\n\nfn pong 0\n  0\n\nfn pong n\n  spin n 0\n\nfn spin 0 acc\n  pong (acc - acc)\n\nfn spin n acc\n  spin (n - 1) (acc + length \"beat {n}\")\n";
+    let src = "play = print \"{pong 3}\"\n\nfn pong 0\n  0\n\nfn pong n\n  spin n 0\n\nfn spin 0 acc\n  pong (acc - acc)\n\nfn spin n acc\n  spin (n - 1) (acc + length \"beat {n}\")\n";
     let (program, inference) = compiled(src);
     let beats = super::beat_loops(&program, &inference, &crate::linear::in_place_pushes(&program));
 
@@ -323,7 +323,7 @@ fn tail_entry_the_loop_reaches_back_stays_ineligible() {
 
 #[test]
 fn non_tail_outside_call_is_fine() {
-    let src = "main = print \"{1 + spin 3 0}\"\n\nfn spin 0 acc\n  acc\n\nfn spin n acc\n  spin (n - 1) (acc + length \"beat {n}\")\n";
+    let src = "play = print \"{1 + spin 3 0}\"\n\nfn spin 0 acc\n  acc\n\nfn spin n acc\n  spin (n - 1) (acc + length \"beat {n}\")\n";
     assert!(loops_of(src).contains(&("spin".to_string(), 2)));
 }
 
@@ -549,7 +549,8 @@ fn by_search(program: &Program, name: &str, arity: usize) -> (bool, bool) {
 /// show.
 fn agrees_over(source: &str) {
     let program = crate::compile("sample.kso", source, false).expect("the sample compiles");
-    let tails = TailCalls::of(&program);
+    let inference = crate::infer::infer(&program);
+    let tails = TailCalls::of(&program, &inference);
     let mut asked = 0;
     let mut groups: Vec<(String, usize)> =
         program.fns.iter().map(|d| (d.name.clone(), d.params.len())).collect();
@@ -574,7 +575,7 @@ fn the_index_answers_what_the_walk_answered() {
     agrees_over(
         "fn count 0 acc\n  acc\n\nfn count n acc\n  count (n - 1) (acc + n)\n\n\
          fn start n\n  count n 0\n\nfn plain n\n  n + 1\n\n\
-         main = print \"{start 10} {plain 3}\"\n",
+         play = print \"{start 10} {plain 3}\"\n",
     );
 }
 
@@ -586,6 +587,6 @@ fn a_real_program_reads_the_same_both_ways() {
         "fn climbed i stop acc\n  reached i stop acc (i > stop)\n\n\
          fn reached _ _ acc true\n  acc\n\n\
          fn reached i stop acc false\n  climbed (i + 1) stop (acc + i)\n\n\
-         fn summed n\n  climbed 1 n 0\n\nmain = print \"{summed 60}\"\n",
+         fn summed n\n  climbed 1 n 0\n\nplay = print \"{summed 60}\"\n",
     );
 }

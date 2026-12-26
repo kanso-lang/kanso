@@ -13,4 +13,4 @@ fn described f:json/parse_failure
 fn described order
   "{order["dish"]} for {order["price"]}, tagged {order["tags"]}"
 
-os/read_file "order.json" .> report .> print
+print (report (os/read_file "order.json"))

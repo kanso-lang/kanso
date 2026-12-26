@@ -14,9 +14,15 @@ fn twice(name: &str, engine: &[&str]) -> [(String, String); 2] {
         std::env::temp_dir().join(format!("kanso-random-bytes-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("the directory is made");
     let file = dir.join("main.kso");
-    let program = "import \"std/io\"\nimport \"std/math\"\nimport \"std/os\"\n\n\
-                   math/random 1000000 .> (n -> io/write \"{n}\\n\")\n  \
-                   .> (_ -> os/random_bytes 16) .> (b -> io/write \"{b}\\n\")\n";
+    let program = r#"import "std/io"
+import "std/math"
+import "std/os"
+
+n = math/random 1000000
+io/write "{n}\n"
+b = os/random_bytes 16
+io/write "{b}\n"
+"#;
     std::fs::write(&file, program).expect("the fixture writes");
     let run = || {
         let out = Command::new(env!("CARGO_BIN_EXE_kanso"))

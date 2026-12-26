@@ -8,10 +8,12 @@ import "std/list"
 import "std/text"
 
 fn ran x
-  io/write "" .> (_ -> inner x)
+  io/write ""
+  inner x
 
 fn inner x
-  io/write "" .> (_ -> x)
+  io/write ""
+  x
 
 fn judged x v
   wanted x v (v == "b")
@@ -37,7 +39,8 @@ fn onward _ found true
 fn onward items found false
   more = list/to_list (list/drop items 1)
   x = present items[1]
-  ran x .> (v -> swept more (noted found (judged x v)))
+  v = ran x
+  swept more (noted found (judged x v))
 
 # `onward` reads the first item of a list it knows is not empty
 fn present none
@@ -46,7 +49,7 @@ fn present none
 fn present x
   x
 
-pub play = swept ["a" "b"] [] .> told
+pub play = told (swept ["a" "b"] [])
 
 fn told f
   io/write "{length f}: {text/join f " "}\n"

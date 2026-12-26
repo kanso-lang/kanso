@@ -50,6 +50,7 @@ fn or_ten none
 fn or_ten n
   n
 
-pub play = print (ladder (or_ten (math/round 9.8)))
-  .> (_ -> print (after_guard 1))
-  .> (_ -> print (shadowed 1))
+pub play =
+  print (ladder (or_ten (math/round 9.8)))
+  print (after_guard 1)
+  print (shadowed 1)

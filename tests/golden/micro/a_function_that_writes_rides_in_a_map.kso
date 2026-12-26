@@ -1,0 +1,14 @@
+# The same as a_function_that_writes_rides_in_a_list, one container over: a
+# map's values.
+import "std/io"
+
+fn opaque v
+  v
+
+fn d ()
+  io/write "a\n"
+  io/write "b\n"
+
+pub play =
+  m = { "k":(opaque d) }
+  m["k"] ()

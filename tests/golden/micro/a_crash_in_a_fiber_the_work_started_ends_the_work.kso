@@ -9,14 +9,15 @@ pub fn opaque v
   v
 
 fn slow n
-  time/sleep 40 .> (_ -> print "{n} woke")
+  time/sleep 40
+  print "{n} woke"
 
 fn bad n
-  time/sleep 10 .> (_ -> print "{bits/shl 1 (opaque n)}")
+  time/sleep 10
+  print "{bits/shl 1 (opaque n)}"
 
-fn both _
-  slow "inside"
-  bad 99
+fn both ()
+  fiber/together [(() -> slow "inside") (() -> bad 99)]
 
 fn told c:fiber/crashed
   print "ended: {c.why}"
@@ -24,8 +25,10 @@ fn told c:fiber/crashed
 fn told _
   print "never said"
 
-fn all _
-  slow "outside"
-  fiber/contain (_ -> both 0 .> (_ -> print "after both")) .> told
+fn worked ()
+  both ()
+  print "after both"
 
-pub play = all 0
+pub play =
+  inside = (() -> told (fiber/contain worked))
+  fiber/together [(() -> slow "outside") inside]

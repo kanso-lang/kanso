@@ -3,27 +3,23 @@ import "std/list"
 import "std/os"
 import "std/text"
 
-# A body, what it must write, and a name for it. `want` of `?` means the right
-# answer is an open question and only agreement is required: `w == w` on a
-# description answers false today, where `w < w` refuses outright, and which of
-# those is correct has not been settled.
+# A body, what it must write, and a name for it.
 type shape
   body
   label
   want
 
-# A description is the most novel thing in the language and the least probed.
 # The other sweeps ask what a value renders as, what a std function answers,
-# and what a wrong call says; none of them asks what happens when two effects
-# are sequenced, bound, joined, or nested inside one another. Those
-# combinations are written twice — the interpreter's executor and the C
-# runtime's `k_run` — and the two have no shared code, so they can drift
-# anywhere the corpus does not happen to go.
+# and what a wrong call says; none of them asks what happens when work is
+# written one line after another, handed to a function, kept in a list, run
+# side by side, or nested inside other work. Those combinations are written
+# twice, in the interpreter's executor and in the C runtime's `k_run`, and the
+# two have no shared code, so they can drift anywhere the corpus does not
+# happen to go.
 #
-# What is probed is the shape of the combination, never the wall clock: a join
-# runs its arms concurrently and interleaving is the scheduler's business, so
-# every probe here either has one arm producing output or collects the arms'
-# answers rather than their order.
+# What is probed is the shape of the combination, never the wall clock: work
+# side by side interleaves as the scheduler likes, so every probe here either
+# has one side writing or collects the sides' answers in their order.
 #
 # Both engines must agree on the bytes and on the exit code. A disagreement is
 # a finding, and so is a legal combination that never returns.
@@ -31,175 +27,180 @@ kanso = "target/release/kanso"
 
 probe = "target/effects_probe.kso"
 
-# binding at its simplest, so a difference here is not hidden inside a harder
-# case
-bind_drop = shape
-  "io/write \"a\" .> (_ -> io/write \"b\")"
-  "bind ignores its value"
-  "ab"
+# the simplest first, so a difference here is not hidden inside a
+# harder case
+two_lines = shape "io/write \"a\"\nio/write \"b\"" "two lines" "ab"
 
-bind_value = shape
-  "os/env \"PATH\" .> (v -> io/write \"\{v == none}\")"
-  "bind passes its value"
+a_name = shape
+  "v = os/env \"PATH\"\nio/write \"\{v == none}\""
+  "a line names its answer"
   "false"
 
-bind_twice = shape
-  "io/write \"a\" .> (_ -> io/write \"b\") .> (_ -> io/write \"c\")"
-  "bind chained twice"
-  "abc"
+inside = shape
+  "io/write \"\{length (os/args ()) + 4}\""
+  "work inside a value"
+  "4"
 
-re_enter = shape
-  "io/write \"\" .> (_ -> 7) .> (n -> io/write \"\{n}\")"
-  "a value re-enters"
-  "7"
+a_value = shape "n = 7\nio/write \"\{n + 1}\"" "a plain value on a line" "8"
 
-computed = shape
-  "io/write \"\" .> (_ -> 7) .> (n -> io/write \"\{n + 1}\")"
-  "a value computed on"
-  "8"
+left_to_right = shape
+  "pair = [(io/write \"a\") (io/write \"b\")]\nio/write \"\{length pair}\""
+  "arguments run left to right"
+  "ab2"
 
-# nesting: a description built inside a bind, and a bind inside a bind
-nested_bind = shape
-  "io/write \"a\" .> (_ -> io/write \"b\" .> (_ -> io/write \"c\"))"
-  "bind returns a bind"
-  "abc"
+# work built inside work
+a_body = shape
+  "io/write \"a\"\nn =\n  io/write \"b\"\n  7\nio/write \"\{n}\""
+  "a body of lines"
+  "ab7"
 
-# a parallel group: adjacent statements in a block
-two_lines = shape "io/write \"a\"\n  io/write \"b\"" "two lines" "ab"
-
-three_lines = shape
-  "io/write \"a\"\n  io/write \"b\"\n  io/write \"c\""
-  "three lines"
-  "abc"
-
-bind_beside = shape
-  "io/write \"a\"\n  io/write \"b\" .> (_ -> io/write \"c\")"
-  "a bind beside a write"
-  "abc"
-
-# Written as two pieces because `.>` is a character wider than the plain dot
-# it replaced, and the two binds no longer fit one line of the grammar's eighty.
-first_env_bind = "os/env \"A\" .> (_ -> io/write \"a\")"
-
-second_env_bind = "os/env \"B\" .> (_ -> io/write \"b\")"
-
-group_of_binds = shape
-  "{first_env_bind}\n  {second_env_bind}"
-  "a group of binds"
+an_if = shape
+  "io/write \"a\"\nif (1 < 2)\n  io/write \"b\"\nelse\n  io/write \"c\""
+  "the branch taken and no other"
   "ab"
 
-# the effects that read the world, pinned so they answer the same anywhere
+no_else = shape
+  "io/write \"a\"\nif (1 > 2)\n  io/write \"b\""
+  "a branch not taken"
+  "a"
+
+held = shape
+  "later = (() -> io/write \"a\")\nio/write \"b\"\nlater ()\nio/write \"b\""
+  "held work waits to be asked"
+  "bab"
+
+held_twice = shape
+  "w = (() -> io/write \"a\")\nw ()\nw ()"
+  "held work runs each time"
+  "aa"
+
+from_a_list = shape from_a_list_lines "work kept in a list" "ab"
+
+from_a_list_lines = """
+  ws = [(() -> io/write "a") (() -> io/write "b")]
+  list/each ws (w -> w ())
+"""
+
+each_item = shape
+  "list/each [1 2 3] (n -> io/write \"\{n}\")"
+  "every item in order"
+  "123"
+
+each_answer = shape
+  "ns = list/each [1 2] (n -> n * 2)\nio/write \"\{ns}\""
+  "what each item gave"
+  "[2 4]"
+
+# work side by side, answered in the order written
+together = shape
+  "both = fiber/together [(() -> 1) (() -> 2)]\nio/write \"\{both}\""
+  "the answers of two at once"
+  "[1 2]"
+
+together_beside = shape
+  "fiber/together [(() -> os/env \"A\") (() -> io/write \"a\")]"
+  "one side writes"
+  "a"
+
+nested_pairs = shape nested_pairs_lines "two at once inside two" "[[1 2] 3]"
+
+nested_pairs_lines = """
+  inner = (() -> fiber/together [(() -> 1) (() -> 2)])
+  io/write "\{fiber/together [inner (() -> 3)]}"
+"""
+
+after_together = shape
+  "fiber/together [(() -> 1) (() -> io/write \"a\")]\nio/write \"b\""
+  "a line after two at once"
+  "ab"
+
+# what reads the world, pinned so it answers the same anywhere
 unset = shape
-  "os/env \"KANSO_NO_SUCH_VAR\" .> (v -> io/write \"\{v}\")"
+  "io/write \"\{os/env \"KANSO_NO_SUCH_VAR\"}\""
   "an unset variable"
   "<none>"
 
 absent = shape
-  "os/exists \"/no/such/path\" .> (v -> io/write \"\{v}\")"
+  "io/write \"\{os/exists \"/no/such/path\"}\""
   "a path that is not there"
   "false"
 
-no_args = shape
-  "os/args .> (a -> io/write \"\{length a}\")"
-  "the args of no args"
-  "0"
+no_args = shape "io/write \"\{length (os/args ())}\"" "the args of no args" "0"
 
 no_dir = shape
-  "os/list_dir \"/no/such/dir\" .> (v -> io/write \"\{v}\")"
+  "io/write \"\{os/list_dir \"/no/such/dir\"}\""
   "a directory that is not there"
   "/no/such/dir is not there"
 
-# an exit inside a combination: it takes the chain with it, and the two
-# engines have to agree on where it stops and what reaches the executor
-exit_in_bind = shape
-  "io/write \"a\" .> (_ -> os/exit 3)"
-  "exit inside a bind"
-  "a"
+# an exit takes everything after it, and the two engines have to agree on
+# where it stops and what reaches the executor
+exit_after = shape "io/write \"a\"\nos/exit 3" "exit after a write" "a"
 
 exit_before = shape
-  "io/write \"a\" .> (_ -> os/exit 3) .> (_ -> io/write \"b\")"
+  "io/write \"a\"\nos/exit 3\nio/write \"b\""
   "exit before a write"
   "a"
 
-exit_in_group = shape
-  "io/write \"a\"\n  os/exit 3"
-  "exit in a parallel group"
+exit_in_a_function = shape
+  "stop = (() -> os/exit 3)\nio/write \"a\"\nstop ()\nio/write \"b\""
+  "exit inside held work"
+  "a"
+
+exit_in_each = shape
+  "list/each [1 2 3] (n -> if (n < 3) (io/write \"\{n}\") (os/exit 3))"
+  "exit partway through a list"
+  "12"
+
+exit_together = shape
+  "io/write \"a\"\nfiber/together [(() -> 1) (() -> os/exit 3)]\nio/write \"b\""
+  "exit in one of two at once"
   "a"
 
 read_fails = shape
-  "os/list_dir \"/no/such/dir\" .> os/or_exit .> (_ -> io/write \"read\")"
+  "io/write \"a\"\nos/or_exit (os/list_dir \"/no/such/dir\")\nio/write \"read\""
   "a read that fails"
-  ""
-
-read_bound_twice = shape
-  "os/list_dir \"/no/d\" .> os/or_exit .> (_ -> 1) .> (_ -> io/write \"b\")"
-  "a failed read, bound twice"
-  ""
-
-read_beside = shape
-  "os/list_dir \"/no/d\" .> (v -> io/write_err \"\{v}\")\n  io/write \"b\""
-  "a failed read beside a write"
-  "b"
-
-# a description held in a local, and one used twice
-in_a_local = shape
-  "w = io/write \"a\"\n  w .> (_ -> io/write \"b\")"
-  "a description in a local"
-  "ab"
-
-twice_over = shape
-  "w = io/write \"a\"\n  w .> (_ -> w)"
-  "the same description twice"
-  "aa"
-
-from_a_list = shape
-  "ws = [(io/write \"a\") (io/write \"b\")]\n  ws[1] .> (_ -> ws[2])"
-  "a description from a list"
-  "ab"
-
-to_stderr = shape
-  "io/write \"a\" .> (_ -> io/write_err \"e\")"
-  "a description built by a fn"
   "a"
 
-# descriptions and the ordinary value world
-compares = shape
-  "w = io/write \"a\"\n  io/write \"\{w == w}\" .> (_ -> w)"
-  "a description compares"
-  "?"
+read_beside = shape
+  "v = os/list_dir \"/no/d\"\nio/write_err \"\{v}\"\nio/write \"b\""
+  "a failed read and a line after it"
+  "b"
 
-renders = shape
-  "w = io/write \"a\"\n  io/write \"\{w}\" .> (_ -> w)"
-  "a description renders"
-  "<io>a"
+to_stderr = shape
+  "io/write \"a\"\nio/write_err \"e\""
+  "a write to the other stream"
+  "a"
 
 all_probes = [
-  bind_drop
-  bind_value
-  bind_twice
-  re_enter
-  computed
-  nested_bind
   two_lines
-  three_lines
-  bind_beside
-  group_of_binds
+  a_name
+  inside
+  a_value
+  left_to_right
+  a_body
+  an_if
+  no_else
+  held
+  held_twice
+  from_a_list
+  each_item
+  each_answer
+  together
+  together_beside
+  nested_pairs
+  after_together
   unset
   absent
   no_args
   no_dir
-  exit_in_bind
+  exit_after
   exit_before
-  exit_in_group
+  exit_in_a_function
+  exit_in_each
+  exit_together
   read_fails
-  read_bound_twice
   read_beside
-  in_a_local
-  twice_over
-  from_a_list
   to_stderr
-  compares
-  renders
 ]
 
 # A probe is a whole program, so it carries exactly the imports it uses and no
@@ -207,35 +208,22 @@ all_probes = [
 # engines, which would read as agreement. Two modules can be reached from a
 # probe since the library took Go's split, so the header is read off the body
 # rather than fixed.
-io_import = "import \"std/io\"\n"
-
-os_import = "import \"std/os\"\n"
+modules = ["fiber" "io" "list" "os"]
 
 fn reaches? body module
   length (text/split body "{module}/") > 1
 
 fn imports_for body
-  needed body (reaches? body "io") (reaches? body "os")
+  list/fold modules "" (above m -> "{above}{imported m (reaches? body m)}")
 
-fn needed _ false false
+fn imported m true
+  "import \"std/{m}\"\n"
+
+fn imported _ false
   ""
 
-fn needed _ true false
-  "{io_import}\n"
-
-fn needed _ false true
-  "{os_import}\n"
-
-fn needed _ true true
-  "{io_import}{os_import}\n"
-
-# The probe is a play file: its statements sit at the top level, where
-# adjacent ones are a parallel group exactly as they were inside a block.
-# A probe body is written as a block's lines, so the indent that made them
-# one comes off.
 fn shaped body
-  lines = text/split body "\n  "
-  "{imports_for body}{text/join lines "\n"}\n"
+  "{imports_for body}\n{text/trim body}\n"
 
 # A legal probe that never returns is a finding, and a louder one than a
 # wording difference — so every run is under `timeout`, which answers 124 when
@@ -244,7 +232,7 @@ fn shaped body
 limit = "20"
 
 fn asked argv
-  os/run "timeout" (list/concat [limit kanso] argv) .> os/or_exit
+  os/or_exit (os/run "timeout" (list/concat [limit kanso] argv))
 
 fn hung? 124
   true
@@ -253,12 +241,15 @@ fn hung? _
   false
 
 fn ran source
-  os/write_file probe source .> os/or_exit .> (_ -> both)
+  os/or_exit (os/write_file probe source)
+  both ()
 
-both = asked ["play" probe] .> against
+fn both ()
+  against (asked ["play" probe])
 
 fn against native
-  asked ["play" probe "--interp"] .> (interp -> answer native interp)
+  interp = asked ["play" probe "--interp"]
+  answer native interp
 
 fn answer n i
   stalled n i (hung? n.status or hung? i.status)
@@ -293,7 +284,7 @@ fn judged s "disagree"
   "  {s.label}: the engines disagree\n"
 
 fn judged s wrote
-  wanted s wrote (wrote == s.want or s.want == "?")
+  wanted s wrote (wrote == s.want)
 
 fn wanted _ _ true
   ""
@@ -301,27 +292,26 @@ fn wanted _ _ true
 fn wanted s wrote false
   "  {s.label}: wrote {wrote}, the semantics say {s.want}\n"
 
-# A report is written where it is found rather than collected, so the value it
-# names is still the one the bind just produced. Accumulating the reports into
-# a list instead ran the interpreter out of stack, and the reduction is an open
-# thread rather than a diagnosis.
+# A report is written where it is found rather than collected.
 fn told ""
-  io/write "" .> (_ -> 0)
+  0
 
 fn told line
-  io/write line .> (_ -> 1)
+  io/write line
+  1
 
 fn swept exprs count
   onward exprs count (length exprs == 0)
 
 fn onward _ count true
-  io/write "" .> (_ -> count)
+  count
 
 fn onward exprs count false
   s = present exprs[1]
   more = list/to_list (list/drop exprs 1)
-  ran (shaped s.body)
-    .> (v -> told (judged s v) .> (n -> swept more (count + n)))
+  v = ran (shaped s.body)
+  n = told (judged s v)
+  swept more (count + n)
 
 # The shape of one probe is checked before any of them run. A probe that lost
 # its interpolation is a program both engines agree about for the wrong reason,
@@ -336,21 +326,24 @@ sample = """
 """
 
 fn begun false
-  io/write_err complaint .> (_ -> os/exit 2)
+  io/write_err complaint
+  os/exit 2
 
 fn begun true
-  counted 0 .> reported
+  reported (counted 0)
 
 banner = "{length all_probes} combinations\n"
 
 fn counted _
-  io/write banner .> (_ -> swept all_probes 0)
+  io/write banner
+  swept all_probes 0
 
 fn reported 0
   io/write "0 wrong\n"
 
 fn reported n
-  io/write "{n} wrong\n" .> (_ -> os/exit 1)
+  io/write "{n} wrong\n"
+  os/exit 1
 
 pub play = begun (shaped "io/write \"\{1}\"" == sample)
 

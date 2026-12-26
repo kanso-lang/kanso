@@ -76,9 +76,9 @@ extra_css: /book/book.css
 <span class="k">derive</span> registry/commands
 
 <span class="f">print</span> usage
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">registry/run</span> commands[<span class="s">"greet"</span>] [<span class="s">"Ada"</span> <span class="s">"Lovelace"</span>]))
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">registry/run</span> commands[<span class="s">"count"</span>] [<span class="s">"one"</span> <span class="s">"two"</span> <span class="s">"three"</span>]))
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">registry/run</span> commands[<span class="s">"grete"</span>] []))</code></pre>
+<span class="f">print</span> (<span class="f">registry/run</span> commands[<span class="s">"greet"</span>] [<span class="s">"Ada"</span> <span class="s">"Lovelace"</span>])
+<span class="f">print</span> (<span class="f">registry/run</span> commands[<span class="s">"count"</span>] [<span class="s">"one"</span> <span class="s">"two"</span> <span class="s">"three"</span>])
+<span class="f">print</span> (<span class="f">registry/run</span> commands[<span class="s">"grete"</span>] [])</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run commands</div>
     <pre><code>commands: count, greet

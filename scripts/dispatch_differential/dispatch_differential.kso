@@ -298,7 +298,7 @@ fn source_for a
   shaped a (length (text/split a.shown "\n") == 1)
 
 fn asked argv
-  os/run "timeout" (list/concat [limit kanso] argv) .> os/or_exit
+  os/or_exit (os/run "timeout" (list/concat [limit kanso] argv))
 
 fn hung? 124
   true
@@ -307,12 +307,15 @@ fn hung? _
   false
 
 fn ran source
-  os/write_file probe source .> os/or_exit .> (_ -> both)
+  os/or_exit (os/write_file probe source)
+  both ()
 
-both = asked ["play" probe] .> against
+fn both ()
+  against (asked ["play" probe])
 
 fn against native
-  asked ["play" probe "--interp"] .> (interp -> answer native interp)
+  interp = asked ["play" probe "--interp"]
+  answer native interp
 
 fn answer n i
   stalled n i (hung? n.status or hung? i.status)
@@ -357,24 +360,27 @@ fn verdict a line false
   "  {a.label}: took {line}, the rules say {a.wants}\n"
 
 fn told ""
-  io/write "" .> (_ -> 0)
+  0
 
 fn told line
-  io/write line .> (_ -> 1)
+  io/write line
+  1
 
 fn swept arms count
   onward arms count (length arms == 0)
 
 fn onward _ count true
-  io/write "" .> (_ -> count)
+  count
 
 fn onward arms count false
   rest = list/to_list (list/drop arms 1)
   a = present arms[1]
-  ran (source_for a) .> (v -> reported a rest count v)
+  v = ran (source_for a)
+  reported a rest count v
 
 fn reported a rest count v
-  told (judged a v) .> (n -> swept rest (count + n))
+  n = told (judged a v)
+  swept rest (count + n)
 
 # A probe that lost its interpolation prints a plain string, which both engines
 # render identically — so the sweep agrees with itself about nothing.
@@ -405,34 +411,37 @@ fn works? n i
   sound? n and sound? i
 
 fn ready native
-  asked ["play" probe "--interp"] .> (interp -> live native interp)
+  interp = asked ["play" probe "--interp"]
+  live native interp
 
 fn live n i
   running (works? n i)
 
 fn running true
-  counted 0 .> finished
+  finished (counted 0)
 
 fn running false
-  io/write_err mute .> (_ -> os/exit 2)
+  io/write_err mute
+  os/exit 2
 
 fn begun false
-  io/write_err complaint .> (_ -> os/exit 2)
+  io/write_err complaint
+  os/exit 2
 
 fn begun true
-  os/write_file probe sound_src
-    .> os/or_exit
-    .> (_ -> asked ["play" probe])
-    .> ready
+  os/or_exit (os/write_file probe sound_src)
+  ready (asked ["play" probe])
 
 fn counted _
-  io/write banner .> (_ -> swept cases 0)
+  io/write banner
+  swept cases 0
 
 fn finished 0
   io/write "0 wrong\n"
 
 fn finished n
-  io/write "{n} wrong\n" .> (_ -> os/exit 1)
+  io/write "{n} wrong\n"
+  os/exit 1
 
 pub play = begun (source_for check == sample)
 

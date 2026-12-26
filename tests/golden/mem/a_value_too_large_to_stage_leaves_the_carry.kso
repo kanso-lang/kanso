@@ -1,0 +1,45 @@
+import "std/io"
+
+# Three maps of maps, each built a line at a time until it is too large for the
+# chain to copy at every stage, and all three read afterwards. What a stage had
+# left in the carry pair moves back into the arena when the chain stops staging,
+# so the next chain to use the pair does not write over it. The fourth is large
+# enough that every step rebuilds more than a stage copies, and it is not
+# measured at every step.
+fn or_map none
+  {}
+
+fn or_map m
+  m
+
+fn spread m _ _ 0
+  m
+
+fn spread m i by left
+  io/write ""
+  inner = or_map m[i % 5]
+  spread (put m (i % 5) (put inner i (i * by))) (i + 1) by (left - 1)
+
+fn at m i
+  held = or_map m[i % 5]
+  or_zero held[i]
+
+fn or_zero none
+  0
+
+fn or_zero n
+  n
+
+fn total _ 0 acc
+  acc
+
+fn total m i acc
+  total m (i - 1) (acc + at m i)
+
+pub play =
+  a = spread {} 1 1 30000
+  b = spread {} 1 2 30000
+  c = spread {} 1 3 30000
+  print "{total a 30000 0} {total b 30000 0} {total c 30000 0}"
+  d = spread {} 1 1 60000
+  print "{total d 60000 0}"

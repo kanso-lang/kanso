@@ -4,6 +4,7 @@ import "std/os"
 # `os/exit` is an effect that ends the program with the status it is given.
 # The write before it has reached its reader, the line after it never runs,
 # and nothing is reported.
-pub play = io/write "reached the exit"
-  .> (_ -> os/exit 0)
-  .> (_ -> io/write " and past it")
+pub play =
+  io/write "reached the exit"
+  os/exit 0
+  io/write " and past it"

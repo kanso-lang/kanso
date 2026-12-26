@@ -410,7 +410,7 @@ impl<'p> Facts<'p> {
             out.push(' ');
             out.push_str(&param_text(pat, &self.wants[i][p]));
         }
-        let answer = self.inference.returns[i];
+        let answer = self.inference.answer(i);
         if answer != 0 {
             out.push_str(" → ");
             out.push_str(&type_text(&Want::of(answer)));
@@ -452,6 +452,15 @@ impl<'p> Facts<'p> {
                 (Some(&(i, p)), None) => self.inference.param(i, p),
                 (None, None) => self.call_answer(n, &[]),
             },
+            // a line that does IO, with the lines below it as its function
+            Expr::App { piped: true, head, .. } => match head.as_ref() {
+                Expr::Lambda { body, .. } => self.answer(body, params, locals),
+                _ => 0,
+            },
+            Expr::Block(stmts, _) => match stmts.last() {
+                Some(Stmt::Expr(e)) => self.answer(e, params, locals),
+                _ => 0,
+            },
             Expr::App { piped: false, head, args, .. } => match head.as_ref() {
                 Expr::Ident(n, _, _)
                     if !params.contains_key(n.as_str()) && !locals.contains_key(n.as_str()) =>
@@ -468,7 +477,7 @@ impl<'p> Facts<'p> {
     }
 
     fn call_answer(&self, name: &str, args: &[Expr]) -> Set {
-        self.reached(name, args).iter().fold(0, |acc, &i| acc | self.inference.returns[i])
+        self.reached(name, args).iter().fold(0, |acc, &i| acc | self.inference.answer(i))
     }
 }
 
@@ -487,6 +496,7 @@ fn param_text(pat: &Pattern, want: &Want) -> String {
         Pattern::Wildcard(_) => "_".to_string(),
         Pattern::IntLit(n, _) => n.to_string(),
         Pattern::StrLit(s, _) => format!("{s:?}"),
+        Pattern::Nullary(n, _) if n == "done" => "()".to_string(),
         Pattern::Nullary(n, _) => n.to_string(),
         Pattern::Ctor { ty, fields, whole } => {
             let mut out = String::new();
@@ -556,11 +566,8 @@ fn type_text(want: &Want) -> String {
     if set & FN != 0 {
         words.push("fn".to_string());
     }
-    if set & DESC != 0 {
-        words.push("effect".to_string());
-    }
     if set & DONE != 0 {
-        words.push("done".to_string());
+        words.push("()".to_string());
     }
     if set & NONE != 0 {
         words.push("none".to_string());
@@ -614,25 +621,37 @@ fn spots(program: &Program, file: &str, source: &str) -> Vec<Spot> {
         let mut locals: HashMap<&str, Set> = HashMap::default();
         let mut local_at: HashMap<&str, Span> = HashMap::default();
         for stmt in &d.body {
-            let expr = match stmt {
-                Stmt::Bind { pattern, expr } => {
-                    if let (Pattern::Var(n, span), set) =
-                        (pattern, facts.answer(expr, &params, &locals))
-                    {
-                        locals.insert(n.as_str(), set);
-                        local_at.insert(n.as_str(), *span);
-                        if set != 0 {
-                            put(
-                                *span,
-                                format!("{n}: {}", type_text(&Want::of(set))),
-                                vec![place(d, *span)],
-                            );
-                        }
+            let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = stmt;
+            // A line that does IO hands its answer to a function of the lines
+            // below it, whose parameter is the name the line bound.
+            let mut bound: Vec<(&str, Span, &Expr)> = Vec::new();
+            fn binds(s: &Stmt) -> Option<(&str, Span, &Expr)> {
+                match s {
+                    Stmt::Bind { pattern: Pattern::Var(n, at), expr } => {
+                        Some((n.as_str(), *at, expr))
                     }
-                    expr
+                    _ => None,
                 }
-                Stmt::Expr(expr) => expr,
-            };
+            }
+            bound.extend(binds(stmt));
+            names_in(expr, &mut |e| match e {
+                Expr::App { piped: true, head, args, .. } => {
+                    if let (Expr::Lambda { params, .. }, [subject]) = (head.as_ref(), &args[..]) {
+                        bound.extend(params.first().map(|(n, at)| (n.as_str(), *at, subject)));
+                    }
+                }
+                Expr::Block(stmts, _) => bound.extend(stmts.iter().filter_map(binds)),
+                _ => {}
+            });
+            for (n, at, expr) in bound {
+                let set = facts.answer(expr, &params, &locals);
+                locals.insert(n, set);
+                local_at.insert(n, at);
+                if set != 0 && !n.starts_with(crate::order::RAN) {
+                    let said = format!("{n}: {}", type_text(&Want::of(set)));
+                    put(at, said, vec![place(d, at)]);
+                }
+            }
             names_in(expr, &mut |e| match e {
                 Expr::App { piped: false, head, args, .. } => {
                     if let Expr::Ident(n, span, _) = head.as_ref() {
@@ -641,7 +660,7 @@ fn spots(program: &Program, file: &str, source: &str) -> Vec<Spot> {
                         }
                     }
                 }
-                Expr::Ident(n, span, _) => {
+                Expr::Ident(n, span, _) if !n.starts_with(crate::order::RAN) => {
                     if let Some(&(i, p)) = params.get(n.as_str()) {
                         let at = pattern_span(&program.fns[i].params[p]).unwrap_or(*span);
                         put(*span, facts.param_hover(i, p), vec![place(d, at)]);

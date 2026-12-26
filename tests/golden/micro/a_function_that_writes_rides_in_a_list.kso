@@ -1,0 +1,16 @@
+# A function that does IO, put in a list, comes back out able to run. `opaque`
+# is what stops the compiler from seeing it go in: the parameter has no
+# annotation, so the list literal is handed something the emitter knows
+# nothing about, which is the shape a program actually writes.
+import "std/io"
+
+fn opaque v
+  v
+
+fn d ()
+  io/write "a\n"
+  io/write "b\n"
+
+pub play =
+  xs = [(opaque d)]
+  xs[1] ()

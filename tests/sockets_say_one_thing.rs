@@ -27,10 +27,18 @@ use std::process::Command;
 /// whose type it cannot narrow.
 fn program(call: &str, import: &str) -> String {
     format!(
-        "import \"std/{import}\"\n\n\
-         pub type stand_in\n  handle\n\n\
-         pub fn opaque x\n  x\n\n\
-         pub play = {call} .> (r -> print \"{{r}}\")\n"
+        r#"import "std/{import}"
+
+pub type stand_in
+  handle
+
+pub fn opaque x
+  x
+
+pub play =
+  r = {call}
+  print "{{r}}"
+"#
     )
 }
 

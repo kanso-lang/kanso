@@ -115,7 +115,7 @@ fn shaped module expr
   """
 
 fn asked argv
-  os/run "timeout" (list/concat [limit kanso] argv) .> os/or_exit
+  os/or_exit (os/run "timeout" (list/concat [limit kanso] argv))
 
 fn hung? 124
   true
@@ -126,12 +126,15 @@ fn hung? _
 # The probe is written once and read by both engines, so a difference is the
 # engines and never two different files.
 fn ran source
-  os/write_file probe source .> os/or_exit .> (_ -> both)
+  os/or_exit (os/write_file probe source)
+  both ()
 
-both = asked ["play" probe] .> against
+fn both ()
+  against (asked ["play" probe])
 
 fn against native
-  asked ["play" probe "--interp"] .> (interp -> answer native interp)
+  interp = asked ["play" probe "--interp"]
+  answer native interp
 
 fn answer n i
   stalled n i (hung? n.status or hung? i.status)
@@ -151,10 +154,11 @@ fn agreed n i false
   "{native}    interp: {i.status} {i.stdout}{i.stderr}\n"
 
 fn told ""
-  io/write "" .> (_ -> 0)
+  0
 
 fn told line
-  io/write line .> (_ -> 1)
+  io/write line
+  1
 
 fn named _ ""
   ""
@@ -168,15 +172,17 @@ fn swept module exprs count
   onward module exprs count (length exprs == 0)
 
 fn onward _ _ count true
-  io/write "" .> (_ -> count)
+  count
 
 fn onward module exprs count false
   rest = list/to_list (list/drop exprs 1)
   expr = present exprs[1]
-  ran (shaped module expr) .> (v -> reported module rest count expr v)
+  v = ran (shaped module expr)
+  reported module rest count expr v
 
 fn reported module rest count expr v
-  told (named expr v) .> (n -> swept module rest (count + n))
+  n = told (named expr v)
+  swept module rest (count + n)
 
 # A probe that lost its interpolation prints a plain string, which both engines
 # render identically — so the sweep agrees with itself about nothing and
@@ -206,37 +212,41 @@ fn works? n i
   sound? n and sound? i
 
 fn ready native
-  asked ["play" probe "--interp"] .> (interp -> live native interp)
+  interp = asked ["play" probe "--interp"]
+  live native interp
 
 fn live n i
   running (works? n i)
 
 fn running true
-  counted 0 .> answered
+  answered (counted 0)
 
 fn running false
-  io/write_err mute .> (_ -> os/exit 2)
+  io/write_err mute
+  os/exit 2
 
 fn begun false
-  io/write_err complaint .> (_ -> os/exit 2)
+  io/write_err complaint
+  os/exit 2
 
 fn begun true
-  os/write_file probe sample
-    .> os/or_exit
-    .> (_ -> asked ["play" probe])
-    .> ready
+  os/or_exit (os/write_file probe sample)
+  ready (asked ["play" probe])
 
 fn counted _
-  io/write banner .> (_ -> swept "text" text_probes 0)
+  io/write banner
+  swept "text" text_probes 0
 
 fn answered n
-  swept "list" list_probes n .> (m -> swept "math" math_probes m .> finished)
+  m = swept "list" list_probes n
+  finished (swept "math" math_probes m)
 
 fn finished 0
   io/write "0 disagree\n"
 
 fn finished n
-  io/write "{n} disagree\n" .> (_ -> os/exit 1)
+  io/write "{n} disagree\n"
+  os/exit 1
 
 pub play = begun (shaped "text" "text/trim \" 1 \"" == sample)
 

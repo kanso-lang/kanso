@@ -31,7 +31,7 @@ use num_traits::Zero;
 /// cost the tab's compiler and the interpreter more than the scan it
 /// replaced. `AMBIENT` and `BUILTIN_ARITY` come off it sorted, as they were
 /// written.
-pub const BUILTIN_TABLE: [(&str, Option<usize>, u8); 96] = [
+pub const BUILTIN_TABLE: [(&str, Option<usize>, u8); 94] = [
     ("built_text", Some(1), BUILTIN),
     ("append", Some(2), BUILTIN),
     ("args", Some(0), BUILTIN),
@@ -60,8 +60,6 @@ pub const BUILTIN_TABLE: [(&str, Option<usize>, u8); 96] = [
     ("list_dir", Some(1), BUILTIN),
     ("now", Some(0), BUILTIN),
     ("if", None, BUILTIN | BARE),
-    ("is_desc", Some(1), BUILTIN),
-    ("effect", Some(1), BUILTIN | BARE),
     ("join", Some(2), BUILTIN),
     ("length", Some(1), BUILTIN | BARE),
     ("print", Some(1), BUILTIN | BARE),
@@ -90,7 +88,6 @@ pub const BUILTIN_TABLE: [(&str, Option<usize>, u8); 96] = [
     ("bit_xor", Some(2), BUILTIN),
     ("bit_not", Some(1), BUILTIN),
     ("bit_shl", Some(2), BUILTIN),
-    ("bind", Some(2), BUILTIN | BARE),
     ("bit_shr", Some(2), BUILTIN),
     ("env", Some(1), BUILTIN),
     ("exists", Some(1), BUILTIN),
@@ -118,6 +115,7 @@ pub const BUILTIN_TABLE: [(&str, Option<usize>, u8); 96] = [
     ("pool_make", Some(1), BUILTIN),
     ("pool_take", Some(1), BUILTIN),
     ("pool_give", Some(2), BUILTIN),
+    ("beside", Some(2), BUILTIN),
     ("contain", Some(1), BUILTIN),
     ("tie", Some(3), BUILTIN),
     ("tie_ref", Some(3), BUILTIN),
@@ -160,6 +158,7 @@ const fn names<const N: usize>(flag: u8) -> [&'static str; N] {
         }
         i += 1;
     }
+    assert!(j == N, "the list holds a name for each row it has room for");
     out
 }
 
@@ -191,6 +190,7 @@ const fn counts<const N: usize>() -> [(&'static str, usize); N] {
         }
         i += 1;
     }
+    assert!(j == N, "the list holds a count for each row it has room for");
     let mut i = 1;
     while i < N {
         let mut j = i;
@@ -205,14 +205,14 @@ const fn counts<const N: usize>() -> [(&'static str, usize); N] {
     out
 }
 
-pub const BUILTINS: [&str; 90] = names(BUILTIN);
+pub const BUILTINS: [&str; 88] = names(BUILTIN);
 
 /// The bare-name subset: what resolves without an import. Everything else
 /// in BUILTINS is internal, reached only through std wrapper modules.
-pub const AMBIENT: [&str; 12] = sorted_names(BARE);
+pub const AMBIENT: [&str; 10] = sorted_names(BARE);
 
 /// What each builtin takes, read off the table and sorted by name.
-pub const BUILTIN_ARITY: [(&str, usize); 95] = counts();
+pub const BUILTIN_ARITY: [(&str, usize); 93] = counts();
 
 /// What a builtin takes, under either spelling. A std wrapper module reaches
 /// a native through the `builtin_` prefix, and that call is a call.
@@ -254,16 +254,6 @@ pub fn check(program: &mut Program, require_entry: bool) -> Vec<Diagnostic> {
     diags
 }
 
-/// An effect is a description, and a description that nobody forces never
-/// happens. The language already refuses the neighbouring mistake — a body
-/// that does io must hand the io back, or it "would abandon the effects above
-/// it" — but that reads a function's own body, so an effect abandoned inside
-/// somebody else's parameter walked straight past it.
-///
-/// Only the unambiguous case is refused: every arm of the group discards the
-/// position, so there is no reading of the program where the effect happens.
-/// A group where one arm reads the parameter and another does not is a real
-/// question and a different one.
 /// `flag == true` asks a question that already has its answer in `flag`, and
 /// `flag == false` is `not flag` written the long way. Neither can be anything
 /// but noise, and kanso has no linter layer for noise to live in, so what a
@@ -1256,7 +1246,8 @@ fn check_predicates(
     // The file travels with the span: in a module the groups come from every
     // file, and a span alone does not say which one it is in.
     type At<'a> = (crate::infer::Set, crate::diag::Span, &'a std::sync::Arc<str>);
-    let mut groups: crate::hash::Map<&str, At> = crate::hash::Map::default();
+    // a copy made for the arguments that do IO is the group it copies
+    let mut groups: crate::hash::Map<std::borrow::Cow<'_, str>, At> = crate::hash::Map::default();
     for (i, decl) in program.fns.iter().enumerate() {
         // test functions are assertions the test verb consumes — their own
         // convention, not questions
@@ -1274,15 +1265,19 @@ fn check_predicates(
         {
             continue;
         }
-        let entry = groups.entry(decl.name.as_str()).or_insert((0, decl.span, &decl.file));
+        let name = crate::ast::spoken(&decl.name);
+        let entry = groups.entry(name).or_insert((0, decl.span, &decl.file));
         entry.0 |= inference.returns[i];
     }
     // a HashMap hands these back in a different order every run, which makes
     // a multi-diagnostic file's output unstable; report in source order
     let mut groups: Vec<_> = groups.into_iter().collect();
-    groups.sort_by_key(|(name, (_, span, _))| (span.line, span.col, *name));
-    for (name, (set, span, file)) in groups {
-        let short = crate::ast::split_qual(name).map(|(_, s)| s).unwrap_or(name);
+    groups.sort_by(|(a, (_, at, _)), (b, (_, bt, _))| {
+        (at.line, at.col, a).cmp(&(bt.line, bt.col, b))
+    });
+    for (name, (set, span, file)) in &groups {
+        let (set, span) = (*set, *span);
+        let short = crate::ast::bare_name(name);
         let is_question = short.ends_with('?');
         // none is not an answer a question may give — when the
         // static absence checker lands, a none-bearing `?` set becomes a
@@ -1750,24 +1745,10 @@ fn check_whole<'a>(
     diags.extend(named_diags);
     check_binding_patterns(program, &mut diags);
     check_overlapping_arms(program, &mut diags);
-    // The three questions inference makes answerable are asked on ONE descent,
-    // and their answers are spliced in where each check used to push: the
-    // effect answers here, the exhaustiveness and box answers after
-    // the rotation.
-    let mut effect_diags = Vec::new();
-    let mut box_diags = Vec::new();
+    // What inference makes answerable is asked on one descent, and its answers
+    // are spliced in after the rotation, where each check used to push.
     let mut none_diags = Vec::new();
-    check_after_infer(
-        program,
-        &inference,
-        &returns,
-        &builtins,
-        &mut effect_diags,
-        &mut box_diags,
-        &mut none_diags,
-    );
-    diags.append(&mut effect_diags);
-    check_discarded_value(program, &returns, &mut diags);
+    check_after_infer(program, &inference, &returns, &builtins, &mut none_diags);
     // This route hands its diagnostics back in push order — only the gated
     // return above sorts — so where a check pushes is what a reader sees.
     // The walk ran first and its two non-gating questions belong where the
@@ -1776,7 +1757,6 @@ fn check_whole<'a>(
     // there and leaves both halves in their own order.
     diags.rotate_left(walked);
     diags.append(&mut none_diags);
-    diags.append(&mut box_diags);
     if require_entry {
         check_entry(program, &mut diags);
     }
@@ -2112,10 +2092,15 @@ fn bound_in_expr<'a>(e: &'a Expr, out: &mut HashSet<&'a str>) {
     // the statements after a `return .. if` bind names too: until this walk
     // read them, a name bound behind a guard was taken for the declaration
     // sharing its spelling, and `start = text/split ..` read as the effect
-    if let Expr::Guard { rest, .. } = e {
-        for stmt in rest.iter() {
-            bound_in_stmt(stmt, out);
-        }
+    // and so do the lines of a block, which is what a body becomes once the
+    // binds its IO needs are written
+    let lines: &[Stmt] = match e {
+        Expr::Guard { rest, .. } => rest,
+        Expr::Block(stmts, _) => stmts,
+        _ => &[],
+    };
+    for stmt in lines {
+        bound_in_stmt(stmt, out);
     }
     crate::for_each_child(e, |child| bound_in_expr(child, out));
 }
@@ -2501,6 +2486,14 @@ fn moved_name(name: &str) -> String {
     if !not_text.is_empty() {
         return not_text;
     }
+    if name == "effect" {
+        return " — a value is an answer already, so write it without the word".to_string();
+    }
+    if name == "bind" {
+        return " — name the first answer on a line of its own, `x = first ()`, and use it on the \
+                next"
+            .to_string();
+    }
     if name == "text/concat" {
         return " — two lists join with `list/concat`, and two strings by interpolation, `\"{a}{b}\"`".to_string();
     }
@@ -2529,89 +2522,6 @@ fn moved_name(name: &str) -> String {
             format!(" — it moved to `os/{rest}`, and `std/io` keeps the reading and writing")
         }
         _ => String::new(),
-    }
-}
-
-/// A non-final statement that is a call answering no effect computes something nobody reads.
-///
-/// The parser catches the same thing for a literal, where shape alone decides.
-/// A call needs the fixpoint: `print x` and `double 21` are the same shape, and
-/// only inference separates them. Left to the runtime it dies inside the
-/// group's join naming `&`, an operator the author never wrote.
-fn check_discarded_value(
-    program: &Program,
-    returns: &HashMap<(&str, usize), crate::infer::Set>,
-    diags: &mut Vec<Diagnostic>,
-) {
-    use crate::infer::DESC;
-
-    // A construction answers its own type and nothing else, so it is refused
-    // wherever a call that can only answer a value is. A typeset is a
-    // vocabulary rather than a constructor, and takes no arguments.
-    let ctors: HashSet<(&str, usize)> = program
-        .types
-        .iter()
-        .filter(|t| t.members.is_empty())
-        .map(|t| match t.parent {
-            Some(_) => (t.name.as_str(), 1),
-            None => (t.name.as_str(), t.fields.len()),
-        })
-        .collect();
-
-    let refused = |e: &Expr| -> bool {
-        let Expr::App { head, args, piped: false, .. } = e else { return false };
-        let Expr::Ident(name, _, _) = head.as_ref() else { return false };
-        match returns.get(&(name.as_str(), args.len())) {
-            Some(set) => set & DESC == 0,
-            None => ctors.contains(&(name.as_str(), args.len())),
-        }
-    };
-
-    // One vector for every statement: a fresh one per statement was an
-    // allocation for each of lib/json's 718 expression lines.
-    let mut leaves = Vec::new();
-    for decl in &program.fns {
-        if decl.synthetic {
-            continue;
-        }
-        let Some(end) = decl.body.len().checked_sub(1) else { continue };
-        for (at, stmt) in decl.body.iter().enumerate() {
-            let Stmt::Expr(expr) = stmt else { continue };
-            // Adjacent lines are one joined expression by now, so the members
-            // of a group are leaves of its join spine rather than statements.
-            leaves.clear();
-            flatten_join(expr, &mut leaves);
-            // The body's result is the last leaf of the last statement; every
-            // other leaf is a line whose value nothing reads.
-            let keep = match at == end {
-                true => leaves.len().saturating_sub(1),
-                false => leaves.len(),
-            };
-            for leaf in &leaves[..keep] {
-                if refused(leaf) {
-                    diags.push(
-                        Diagnostic::new(
-                            "unused",
-                            "this value is never used: a non-final line binds a name, or \
-                         is an effect joining the group"
-                                .to_string(),
-                            leaf.span(),
-                        )
-                        .about(&decl.file),
-                    );
-                }
-            }
-        }
-    }
-}
-
-fn flatten_join<'a>(e: &'a Expr, out: &mut Vec<&'a Expr>) {
-    match e {
-        Expr::Join { lhs, rhs, .. } => {
-            flatten_join(lhs, out);
-            flatten_join(rhs, out);
-        }
-        _ => out.push(e),
     }
 }
 

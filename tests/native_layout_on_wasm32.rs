@@ -44,7 +44,7 @@
 //!   tried on every object, so this harness keeps the standard ABI and the
 //!   threshold release already uses.
 //! - An 8 MB stack placed first. wasm-ld's default is 64 KB growing down into
-//!   the data segment, and a twenty-step `.>` chain overran it and wrote over
+//!   the data segment, and twenty lines of IO in one function overran it and wrote over
 //!   libc's `stdout`; native runs with 8 MB.
 //!
 //! Programs that need a process or a filesystem are left out, as

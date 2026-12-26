@@ -71,11 +71,20 @@ fn peak_for_chain(links: u64) -> u64 {
         "chain",
         links,
         format!(
-            "import \"std/io\"\n\n\
-             step 1\n\n\
-             fn step n\n  going n (n > {links})\n\n\
-             fn going _ true\n  io/write \"done\\n\"\n\n\
-             fn going n false\n  io/write \"\" .> (_ -> step (n + 1))\n"
+            r#"import "std/io"
+
+step 1
+
+fn step n
+  going n (n > {links})
+
+fn going _ true
+  io/write "done\n"
+
+fn going n false
+  io/write ""
+  step (n + 1)
+"#
         ),
     );
     let peak = peak_for_program(&dir);

@@ -647,14 +647,7 @@ impl<'a> Analysis<'a> {
         for k in params {
             let (name, arity, j) = &k;
             let stays = self.group(name, *arity).all(|d| match &d.params[*j] {
-                Pattern::Var(p, _) => d.body.iter().enumerate().all(|(n, stmt)| {
-                    let tail = n + 1 == d.body.len();
-                    match stmt {
-                        Stmt::Bind { expr, .. } => self.elems_stay(p, expr, d, Kept::Held),
-                        Stmt::Expr(e) if tail => self.elems_stay(p, e, d, Kept::Answer),
-                        Stmt::Expr(e) => self.elems_stay(p, e, d, Kept::Held),
-                    }
-                }),
+                Pattern::Var(p, _) => self.elems_stay_below(p, &d.body, d, Kept::Answer),
                 _ => true,
             }) && self.elems_handed_over(name, *arity, *j);
             if !stays {
@@ -744,6 +737,10 @@ impl<'a> Analysis<'a> {
     /// answered whole, and an element is read only to be compared, read
     /// further or interpolated, or taken out to go back in at its key.
     fn elems_stay(&self, p: &str, e: &Expr, ctx: &FnDecl, kept: Kept) -> bool {
+        if let Some((what, below)) = crate::order::line(e) {
+            return self.elems_stay(p, what, ctx, Kept::Held)
+                && self.elems_stay(p, below, ctx, kept);
+        }
         let named = |x: &Expr| matches!(x, Expr::Ident(n, _, _) if n == p);
         match e {
             Expr::Ident(n, _, _) if n == p => kept == Kept::Answer,
@@ -792,16 +789,19 @@ impl<'a> Analysis<'a> {
             Expr::Guard { cond, early, rest, .. } => {
                 self.elems_stay(p, cond, ctx, Kept::Read)
                     && self.elems_stay(p, early, ctx, Kept::Answer)
-                    && rest.iter().enumerate().all(|(n, stmt)| match stmt {
-                        Stmt::Expr(t) if n + 1 == rest.len() => self.elems_stay(p, t, ctx, kept),
-                        Stmt::Bind { expr, .. } | Stmt::Expr(expr) => {
-                            self.elems_stay(p, expr, ctx, Kept::Held)
-                        }
-                    })
+                    && self.elems_stay_below(p, rest, ctx, kept)
             }
+            Expr::Block(stmts, _) => self.elems_stay_below(p, stmts, ctx, kept),
             Expr::Lambda { .. } => mentions(p, e) == 0,
             _ => child_exprs(e).all(|c| self.elems_stay(p, c, ctx, Kept::Held)),
         }
+    }
+
+    fn elems_stay_below(&self, p: &str, stmts: &[Stmt], ctx: &FnDecl, kept: Kept) -> bool {
+        stmts.iter().enumerate().all(|(n, stmt)| match stmt {
+            Stmt::Expr(t) if n + 1 == stmts.len() => self.elems_stay(p, t, ctx, kept),
+            Stmt::Bind { expr, .. } | Stmt::Expr(expr) => self.elems_stay(p, expr, ctx, Kept::Held),
+        })
     }
 
     /// A read `p[k]` that takes the element away: `p` is a map parameter
@@ -1497,8 +1497,8 @@ fn bound_in<'a>(body: &'a [Stmt], var: &str) -> Option<&'a Expr> {
     for stmt in body {
         match stmt {
             Stmt::Bind { pattern: Pattern::Var(n, _), expr } if n == var => return Some(expr),
-            Stmt::Expr(Expr::Guard { rest, .. }) => {
-                if let Some(e) = bound_in(rest, var) {
+            Stmt::Expr(e) => {
+                if let Some(e) = below(e).and_then(|rest| bound_in(rest, var)) {
                     return Some(e);
                 }
             }
@@ -1506,6 +1506,21 @@ fn bound_in<'a>(body: &'a [Stmt], var: &str) -> Option<&'a Expr> {
         }
     }
     None
+}
+
+/// The lines under a guard, or under a line that does IO: more of the body
+/// `e` is the last statement of.
+fn below(e: &Expr) -> Option<&[Stmt]> {
+    if let Some((_, rest)) = crate::order::line(e) {
+        return match rest {
+            Expr::Block(stmts, _) => Some(stmts),
+            _ => below(rest),
+        };
+    }
+    match e {
+        Expr::Guard { rest, .. } => Some(rest),
+        _ => None,
+    }
 }
 
 /// The parameters each group hands back or replaces with a fresh literal,
@@ -1571,8 +1586,7 @@ fn takes_from(p: &str, body: &[Stmt]) -> bool {
     }
     body.iter().any(|stmt| match stmt {
         Stmt::Bind { expr, .. } => reads(p, expr),
-        Stmt::Expr(Expr::Guard { rest, .. }) => takes_from(p, rest),
-        Stmt::Expr(_) => false,
+        Stmt::Expr(e) => below(e).is_some_and(|rest| takes_from(p, rest)),
     })
 }
 
@@ -1586,8 +1600,8 @@ fn take_of<'b>(p: &str, read: &Expr, body: &'b [Stmt]) -> Option<&'b str> {
     let Expr::Ident(k, _, _) = index.as_ref() else { return None };
     for (i, stmt) in body.iter().enumerate() {
         match stmt {
-            Stmt::Expr(Expr::Guard { rest, .. }) => {
-                if let Some(v) = take_of(p, read, rest) {
+            Stmt::Expr(e) => {
+                if let Some(v) = below(e).and_then(|rest| take_of(p, read, rest)) {
                     return Some(v);
                 }
             }
@@ -1931,7 +1945,13 @@ fn field_reads_in(var: &str, e: &Expr) -> usize {
     here + child_exprs(e).map(|c| field_reads_in(var, c)).sum::<usize>()
 }
 
+/// A line that does IO and the lines below it are two children, in the order
+/// they run: the lines below stand in a function the program did not write,
+/// which runs once.
 fn child_exprs(e: &Expr) -> Kids<'_> {
+    if let Some((what, below)) = crate::order::line(e) {
+        return Kids::Two(Some(what), Some(below));
+    }
     match e {
         Expr::Field { base: x, .. }
         | Expr::Upcast { expr: x, .. }
@@ -2166,7 +2186,7 @@ mod one_analysis_answers_what_three_answered {
             "fn grow xs n\n  grow (push xs \"x\") (n - 1)\n\n",
             "fn spell acc 0\n  acc\n\n",
             "fn spell acc n\n  spell \"{acc}{n}\" (n - 1)\n\n",
-            "main = print \"{length (grow [] 3)} {spell \"\" 3}\"\n"
+            "play = print \"{length (grow [] 3)} {spell \"\" 3}\"\n"
         );
         let program = crate::compile("test.kso", src, false).expect("the sample compiles");
         // Two of the three must actually answer, or this is three empty
@@ -2202,7 +2222,7 @@ mod tests {
     fn aliased_list_not_flagged() {
         // xs is pushed twice, so neither push uniquely owns it — mutating in
         // place would corrupt the other reference. Must stay allocating.
-        let src = "fn dup xs\n  a = push xs 1\n  b = push xs 2\n  push a b\n\nmain = print \"{length (dup [1 2 3])}\"\n";
+        let src = "fn dup xs\n  a = push xs 1\n  b = push xs 2\n  push a b\n\nplay = print \"{length (dup [1 2 3])}\"\n";
         let program = crate::compile("test.kso", src, false).unwrap();
         assert!(in_place_pushes(&program).is_empty(), "aliased pushes must not be marked in-place");
     }
@@ -2335,7 +2355,7 @@ mod the_group_index_answers_what_the_scan_answered {
             "fn f x\n  x\n\n",
             "fn f x y\n  x + y\n\n",
             "fn g x\n  x\n\n",
-            "main = print \"{f 1} {f 1 2} {g 3}\"\n"
+            "play = print \"{f 1} {f 1 2} {g 3}\"\n"
         );
         let program = crate::compile("test.kso", src, false).expect("the fixture compiles");
         agrees_over(&program);

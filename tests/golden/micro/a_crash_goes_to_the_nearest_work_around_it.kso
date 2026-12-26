@@ -7,7 +7,7 @@ pub fn opaque v
   v
 
 fn shifted n
-  effect (bits/shl 1 (opaque n))
+  bits/shl 1 (opaque n)
 
 fn told name _:fiber/crashed
   print "{name} crashed"
@@ -16,10 +16,11 @@ fn told name v
   print "{name} answered {v}"
 
 fn inner _
-  fiber/contain (_ -> shifted 70) .> (&told "inner") .> (_ -> shifted 80)
+  told "inner" (fiber/contain (() -> shifted 70))
+  shifted 80
 
 fn beside _
-  fiber/contain inner .> (&told "outer")
-  fiber/contain (_ -> shifted 4) .> (&told "beside")
+  told "outer" (fiber/contain inner)
+  told "beside" (fiber/contain (() -> shifted 4))
 
 pub play = beside 0

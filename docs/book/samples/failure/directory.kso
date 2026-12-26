@@ -13,4 +13,5 @@ fn major none text
 fn major n _
   "major version {n}"
 
-os/read_file "." .> (r -> print (announce r))
+r = os/read_file "."
+print (announce r)

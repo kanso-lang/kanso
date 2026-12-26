@@ -10,4 +10,6 @@ fn shown z
   some = list/to_list (list/take (list/cycle [7 8]) 5)
   "{none_left} {some}"
 
-pub play = os/args .> (a -> print (shown (length a)))
+pub play =
+  a = os/args ()
+  print (shown (length a))

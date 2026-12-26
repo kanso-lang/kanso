@@ -53,6 +53,6 @@ pub play =
   far = stowed (stowed (crate [] 9) "tea") "cup"
   small = small_crate (crate [1 2 3] 0)
   print "{told (find 2) 100} {told (find 4) 0}"
-    .> (_ -> print "{seen? (find 1)} {seen? (find 9)}")
-    .> (_ -> print "{kept (find 3)} {kept (find 5)}")
-    .> (_ -> print "{packed far} {packed small} {far.held}")
+  print "{seen? (find 1)} {seen? (find 9)}"
+  print "{kept (find 3)} {kept (find 5)}"
+  print "{packed far} {packed small} {far.held}"

@@ -11,37 +11,44 @@ fn doubled n
   n * 2
 
 fn shown 0 _
-  effect 0
+  0
 
 fn shown n twice
   print "pass {n} read {twice + 0}"
 
 fn handled n
   twice = doubled n
-  time/sleep 2 .> (_ -> shown n twice)
+  time/sleep 2
+  shown n twice
 
 fn served 0
-  effect 0
+  0
 
 fn served n
   handled n
-  time/sleep 0 .> (_ -> served (n - 1))
+  time/sleep 0
+  served (n - 1)
 
 fn later 0 _
-  effect 0
+  0
 
 fn later n twice
-  time/sleep 2 .> (_ -> print "pass {n} read {twice + 0} later")
+  time/sleep 2
+  print "pass {n} read {twice + 0} later"
 
 fn handed n
   twice = doubled n
-  later n twice .> (_ -> effect 0)
+  later n twice
+  0
 
 fn passed 0
-  effect 0
+  0
 
 fn passed n
   handed n
-  time/sleep 0 .> (_ -> passed (n - 1))
+  time/sleep 0
+  passed (n - 1)
 
-pub play = served 3 .> (_ -> passed 3)
+pub play =
+  served 3
+  passed 3

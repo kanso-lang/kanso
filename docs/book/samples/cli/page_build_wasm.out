@@ -1,4 +1,4 @@
 error[target]: `os/read_file` needs files, which a browser does not have, and the program reaches it by `store/shelf` → `os/read_file`
-  --> store.kso:6:13
-   6 | pub shelf = os/read_file "shelf.txt" .> os/or_exit
-                   ^
+  --> store.kso:7:15
+   7 |   os/or_exit (os/read_file "shelf.txt")
+                     ^

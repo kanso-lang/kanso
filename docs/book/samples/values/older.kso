@@ -4,4 +4,5 @@ type user
 
 clay = user 47 "clay"
 older = merge clay { "age":48 }
-print "{older}" .> (_ -> print "{clay}")
+print "{older}"
+print "{clay}"

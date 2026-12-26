@@ -1,0 +1,4 @@
+error[syntax]: an `if` that names its answer needs an `else` for when it is false
+  --> an_if_that_names_its_answer_needs_an_else.kso:2:3
+   2 |   word = if (n > 9)
+         ^

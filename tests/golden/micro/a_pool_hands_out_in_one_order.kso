@@ -1,3 +1,5 @@
+import "std/fiber"
+import "std/list"
 import "std/pool"
 import "std/time"
 
@@ -5,18 +7,20 @@ import "std/time"
 # decided by the scheduler's own order, so the transcript is the same on every
 # run and every engine.
 fn used tag c
-  print "{tag} has {c}" .> (_ -> time/sleep 5) .> (_ -> print "{tag} done")
+  print "{tag} has {c}"
+  time/sleep 5
+  print "{tag} done"
 
 fn served p tag
   pool/with p (c -> used tag c)
 
 fn four p
-  served p "w1"
-  served p "w2"
-  served p "w3"
-  served p "w4"
+  tags = ["w1" "w2" "w3" "w4"]
+  fiber/together (list/map tags (tag -> (() -> served p tag)))
 
 fn filled p
-  pool/give p "x" .> (_ -> pool/give p "y") .> (_ -> four p)
+  pool/give p "x"
+  pool/give p "y"
+  four p
 
-pub play = pool/make 2 .> filled
+pub play = filled (pool/make 2)

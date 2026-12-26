@@ -56,11 +56,10 @@ pub fn written args
   count = count_of (text/to_int (arg args 1))
   out = arg args 2
   d = "{out}.work"
-  os/run "mkdir" ["-p" d]
-    .> os/or_exit
-    .> (_ -> keys_made d 1 [])
-    .> (ks -> cases_made d ks count [] [])
-    .> (m -> saved out m)
+  os/or_exit (os/run "mkdir" ["-p" d])
+  ks = keys_made d 1 []
+  m = cases_made d ks count [] []
+  saved out m
 
 fn arg xs at
   return "" if at < 1 or at > length xs
@@ -73,28 +72,27 @@ fn count_of n
   n
 
 fn keys_made d at acc
-  return effect acc if at > 16
+  return acc if at > 16
   pem = "{d}/k{at}.pem"
   public_file = "{d}/k{at}.der"
   generated = ["ecparam" "-name" "prime256v1" "-genkey" "-noout" "-out" pem]
   public = ["ec" "-in" pem "-pubout" "-outform" "DER" "-out" public_file]
-  os/run "openssl" generated
-    .> os/or_exit
-    .> (_ -> os/run "openssl" public)
-    .> os/or_exit
-    .> (_ -> needed/bytes public_file)
-    .> (b -> keys_made d (at + 1) (push acc (key_of pem (list/to_list b))))
+  os/or_exit (os/run "openssl" generated)
+  os/or_exit (os/run "openssl" public)
+  b = needed/bytes public_file
+  keys_made d (at + 1) (push acc (key_of pem (list/to_list b)))
 
 fn key_of pem b
   key pem (taken b 28 32) (taken b 60 32)
 
 fn cases_made _ _ 0 lines wants
-  effect (made lines wants)
+  made lines wants
 
 fn cases_made d ks count lines wants
-  os/random_bytes 16
-    .> (r -> one d ks (list/to_list r))
-    .> (c -> judged d c .> (v -> next d ks count lines wants c v))
+  r = os/random_bytes 16
+  c = one d ks (list/to_list r)
+  v = judged d c
+  next d ks count lines wants c v
 
 fn next d ks count lines wants c v
   fields = [c.x c.y c.message c.signature]
@@ -102,18 +100,17 @@ fn next d ks count lines wants c v
   cases_made d ks (count - 1) (push lines line) (push wants "{v}")
 
 fn saved out m
-  os/write_file "{out}.cases" "{text/join m.lines "\n"}\n"
-    .> os/or_exit
-    .> (_ -> os/write_file "{out}.want" "{text/join m.wants "\n"}\n")
+  os/or_exit (os/write_file "{out}.cases" "{text/join m.lines "\n"}\n")
+  os/write_file "{out}.want" "{text/join m.wants "\n"}\n"
 
 # One case: a key, a message of one of the lengths, its signature, and the
 # change the case's kind makes. `r` is sixteen random bytes that choose.
 fn one d ks r
   k = pick ks (byte r 1)
   size = pick lengths (byte r 2)
-  os/random_bytes size
-    .> (m -> signed d k (list/to_list m))
-    .> (c -> changed ks r c)
+  m = os/random_bytes size
+  c = signed d k (list/to_list m)
+  changed ks r c
 
 # The numbers a case holds were all read as bytes, so the none arm is never
 # taken.
@@ -129,17 +126,15 @@ fn held bs
 fn signed d k message
   file = "{d}/message"
   sig = "{d}/signature"
-  os/write_file file (octets message)
-    .> os/or_exit
-    .> (_ -> os/run "openssl" ["dgst" "-sha256" "-sign" k.pem "-out" sig file])
-    .> os/or_exit
-    .> (_ -> needed/bytes sig)
-    .> (s -> effect (case k.x k.y message (list/to_list s)))
+  os/or_exit (os/write_file file (octets message))
+  os/or_exit (os/run "openssl" ["dgst" "-sha256" "-sign" k.pem "-out" sig file])
+  s = needed/bytes sig
+  case k.x k.y message (list/to_list s)
 
 fn changed ks r c
   kind = byte r 3 % 20
-  return effect c if kind < 7
-  effect (made_wrong kind ks r c)
+  return c if kind < 7
+  made_wrong kind ks r c
 
 fn made_wrong 7 _ r c
   longer = push c.message 33
@@ -191,7 +186,7 @@ fn made_wrong _ _ r c
 # OpenSSL's verdict, 1 or 0, after refusing a coordinate that is not
 # thirty-two bytes below p.
 fn judged d c
-  return effect 0 if not below_p? c.x or not below_p? c.y
+  return 0 if not below_p? c.x or not below_p? c.y
   key_file = "{d}/public.der"
   sig_file = "{d}/checked"
   file = "{d}/message"
@@ -212,15 +207,11 @@ fn judged d c
     sig_file
   ]
   point = list/to_list (list/concat spki_head (list/concat c.x c.y))
-  os/write_file key_file (octets point)
-    .> os/or_exit
-    .> (_ -> os/write_file sig_file (octets c.signature))
-    .> os/or_exit
-    .> (_ -> os/write_file file (octets c.message))
-    .> os/or_exit
-    .> (_ -> os/run "openssl" asked)
-    .> os/or_exit
-    .> (p -> effect (if (p.status == 0) 1 0))
+  os/or_exit (os/write_file key_file (octets point))
+  os/or_exit (os/write_file sig_file (octets c.signature))
+  os/or_exit (os/write_file file (octets c.message))
+  p = os/or_exit (os/run "openssl" asked)
+  if (p.status == 0) 1 0
 
 fn below_p? v
   length v == 32 and compared v prime < 0

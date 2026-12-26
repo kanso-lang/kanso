@@ -119901,3 +119901,84 @@ line here because the trend gate asks for one.
 The ratchet loses the mutations that broke only the channel. The rest that
 named its lines break the lines that do the work now, some of them under new
 names, and `a_traveling_arm_ties_with_the_modules_own` is new.
+
+## 2026-12-23 — an outcome beside a value from a map is asked about
+
+A function that looks a dish up in a map and names the miss answers a price
+or an `unlisted`. The checker let that answer into arithmetic, and the
+program stopped at run time (#2597).
+
+The issue blamed the outcomes' bits, on the reading that an unknown value
+holds all of them. It holds none. What an unknown value holds is the bit for
+an effect, and an outcome beside that bit is passed over, because an effect's
+set carries what the effect will hand over and that has not arrived. So every
+outcome joined with a value from a map, a list or a function value read as
+one still inside an effect.
+
+A known effect has a bit of its own now, set where one is made: `print`, a
+`.>`, a join, `effect`, and the builtins that answer one. `MISS` sits beside
+`NONE` the same way, and for the same reason. An outcome is passed over
+beside that bit and refused without it.
+
+No program in the repository, nor kq or vse, held the mistake. The code the
+compiler writes for nine benchmarks is the same to the byte, and `kanso check`
+of the compile corpus reads 26,108,172 instructions here where it read
+26,110,828.
+
+## 2026-12-23 — an outcome a function hands back is its caller's
+
+`fn held r` over `r` answers what it was given. A missing file handed to it
+came back with nothing said about it, and `text/chars` stopped at run time on
+the value (#2595). The checker holds an outcome against what a body does with
+its parameter and leaves it out of the body's own set, because that set joins
+every caller. So the answer never held it.
+
+`outcomes::Returned` says for each parameter which outcomes come back: every
+one a bare name takes, less what the arms above took. It reads the tail of a
+body, through `if`, a guard, a block and `effect`, and follows a parameter
+handed on to another function there. The outcomes are added at the call, from
+what that call was handed. An argument written out as a literal picks among
+the arms, and the walk stops there, which refuses less.
+
+The first build refused `os/run .. .> os/or_exit .> (_ -> ..)` in three
+scripts. `os/or_exit` ends in `effect r`, and its set holds what every caller
+hands it, so a finished process read as one kind of answer among several, and
+an answer of several kinds may not be dropped. An arm that is one of its own
+parameters and nothing else now answers what the call was handed there and
+no more, which is the way #2595 asked for.
+
+No program in the repository, kq or vse had the mistake. The code written for
+nine benchmarks is the same to the byte. `kanso check` of `lib/json` reads
+16,830,702 instructions here where it read 16,627,309, and of the compile
+corpus 26,471,649 where it read 26,115,415.
+
+## 2026-12-23 — a refusal says what the reader can do about it
+
+Three things about arms and the types they name (#2598, #2599, #2592).
+
+A call refused for an outcome ended "or give `regexp/split` a
+`_:regexp/bad_pattern` arm (in main.kso)". `regexp/split` is the library's, so
+nobody can, and `main.kso` was the file of the call. The second way out is
+offered only for a function of the program now. It names the file that
+function is in and spells the type as that file would.
+
+`f:torn` over a type `shape` exports was told no type is called `torn`. An
+import brings its functions and its constructors under their bare names, and
+an annotation was the one place its types did not answer to theirs. The
+committee read that as a gap and not a rule: nothing in the log or the archive
+asks for the qualifier, and a test file, which calls its library's functions
+bare, had no way to write the arm at all when the library's directory is
+called `kanso-json`. So `f:torn`, `f:[]torn` and a wrapper over `torn` take the
+imported type. A module's own `torn` wins over an import's, as it does for a
+construction, and a name two imports bring is refused with both spellings, as
+a bare call is. `(torn at)` with two owners took one of them in silence and is
+refused the same way. An import whose only use is a type in a pattern counts
+as used.
+
+The same walk had two more holes. An annotation with a module in it was
+checked by nobody: a comment left it to the import resolver, which never
+asked. `_:os/file_not_fuond` checked clean and was an arm that never ran, and
+the file that was not there went on to the arm below. It is refused in the
+words a bare unknown name is. And `_:held/held` over a type `held` keeps
+private was let through where a call of a private function is refused. No
+program in the repository, kq or vse held either.

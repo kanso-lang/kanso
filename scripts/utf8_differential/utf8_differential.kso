@@ -63,8 +63,9 @@ header = """
 """
 
 fn body_of src sig
-  text/split src sig .> (parts -> "{sig}{parts[2]}")
-    .> (start -> or_empty (text/slice start 1 (closing_brace start 0 1)))
+  parts = text/split src sig
+  start = "{sig}{parts[2]}"
+  or_empty (text/slice start 1 (closing_brace start 0 1))
 
 # The function ends at the brace that closes the one its signature opens.
 fn closing_brace src depth i
@@ -110,7 +111,7 @@ fn flags_for _
 fn built flags
   head = list/concat ["-O2"] flags
   tail = ["-o" binary_path "scripts/utf8/harness.c" "-Itarget"]
-  os/run "clang" (list/concat head tail) .> os/or_exit
+  os/or_exit (os/run "clang" (list/concat head tail))
 
 fn trimmed ""
   ""
@@ -133,35 +134,35 @@ fn or_empty piece
   piece
 
 fn written source
-  os/write_file extracted_path source
-    .> os/or_exit
-    .> (_ -> os/run "uname" ["-m"])
-    .> os/or_exit
-    .> (u -> compiled (trimmed u.stdout))
+  os/or_exit (os/write_file extracted_path source)
+  u = os/or_exit (os/run "uname" ["-m"])
+  compiled (trimmed u.stdout)
 
 fn compiled arch
-  built (flags_for arch) .> checked
+  checked (built (flags_for arch))
 
 fn checked b
   ran (b.status == 0) b.stderr
 
 fn ran false trouble
-  io/write_err trouble .> (_ -> os/exit 1)
+  io/write_err trouble
+  os/exit 1
 
 fn ran true _
-  os/run binary_path [] .> os/or_exit .> reported
+  reported (os/or_exit (os/run binary_path []))
 
 fn reported r
-  io/write "{trimmed r.stdout}\n" .> (_ -> verdict r.status)
+  io/write "{trimmed r.stdout}\n"
+  verdict r.status
 
 fn verdict 0
   io/write "PASS  both agree with their references everywhere checked\n"
 
 fn verdict _
   io/write_err "FAIL  a function and its reference disagree\n"
-    .> (_ -> os/exit 1)
+  os/exit 1
 
-pub play = needed/text "src/runtime/text.c" .> written_from
+pub play = written_from (needed/text "src/runtime/text.c")
 
 fn written_from src
   harness = as_harness src

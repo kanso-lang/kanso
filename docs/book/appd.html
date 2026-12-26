@@ -140,7 +140,7 @@ print "{file}: stem {path/stem file}, extension {path/extension file}"</code></p
 
 <h3>read a file line by line</h3>
 
-<p>read the whole file, split it on newlines, and drop the empty line the final newline leaves. the read is an effect, so <code>.&gt;</code> hands its text to the pure function that does the work (chapter 05).</p>
+<p>read the whole file, split it on newlines, and drop the empty line the final newline leaves. <code>report</code> has an arm for a file that is not there, and an arm that does the work.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">menu.txt</div>
@@ -166,7 +166,7 @@ mochi 250</code></pre>
   lines <span class="o">=</span> <span class="f">list/reject</span> (<span class="f">text/split</span> body <span class="s">"\n"</span>) (l <span class="o">-&gt;</span> l <span class="o">==</span> <span class="s">""</span>)
   <span class="f">text/join</span> (<span class="f">list/to_list</span> (<span class="f">list/map</span> lines priced)) <span class="s">"\n"</span>
 
-<span class="f">os/read_file</span> <span class="s">"menu.txt"</span> <span class="o">.&gt;</span> <span class="f">report</span> <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
+<span class="f">print</span> (<span class="f">report</span> (<span class="f">os/read_file</span> <span class="s">"menu.txt"</span>))</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play lines.kso</div>
     <pre><code>dango costs 350
@@ -201,7 +201,7 @@ mochi costs 250</code></pre>
 <span class="k">fn</span> <span class="f">described</span> order
   <span class="s">"<span class="i">{order[</span>"</span>dish<span class="s">"]} for <span class="i">{order[</span>"</span>price<span class="s">"]}, tagged <span class="i">{order[</span>"</span>tags<span class="s">"]}"</span>
 
-<span class="f">os/read_file</span> <span class="s">"order.json"</span> <span class="o">.&gt;</span> <span class="f">report</span> <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
+<span class="f">print</span> (<span class="f">report</span> (<span class="f">os/read_file</span> <span class="s">"order.json"</span>))</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play order.kso</div>
     <pre><code>ramen for 1200, tagged ["hot" "noodles"]</code></pre>
@@ -232,7 +232,7 @@ mochi costs 250</code></pre>
 <span class="k">fn</span> <span class="f">described</span> order
   <span class="s">"<span class="i">{order[</span>"</span>dish<span class="s">"]} for <span class="i">{order[</span>"</span>price<span class="s">"]}, tagged <span class="i">{order[</span>"</span>tags<span class="s">"]}"</span>
 
-<span class="f">os/read_file</span> <span class="s">"broken.json"</span> <span class="o">.&gt;</span> <span class="f">report</span> <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
+<span class="f">print</span> (<span class="f">report</span> (<span class="f">os/read_file</span> <span class="s">"broken.json"</span>))</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play broken_json.kso</div>
     <pre><code>not json at byte 10: unexpected character `r`</code></pre>
@@ -243,13 +243,14 @@ mochi costs 250</code></pre>
 
 <h3>read the command-line arguments</h3>
 
-<p><code>os/args</code> is an effect that answers the arguments as a list of strings. everything after <code>--</code> on the command line is the program's. chapter 09 builds a full command-line tool around this.</p>
+<p><code>os/args ()</code> answers the arguments as a list of strings. everything after <code>--</code> on the command line is the program's. chapter 09 builds a full command-line tool around this.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">args.kso</div>
-  <pre><code>import "std/os"
+  <pre><code><span class="k">import</span> <span class="s">"std/os"</span>
 
-os/args .&gt; (a -&gt; print "given: {a}")</code></pre>
+a <span class="o">=</span> <span class="f">os/args</span> ()
+<span class="f">print</span> <span class="s">"given: <span class="i">{a}</span>"</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play args.kso -- one two</div>
     <pre><code>given: ["one" "two"]</code></pre>
@@ -262,15 +263,15 @@ os/args .&gt; (a -&gt; print "given: {a}")</code></pre>
 
 <div class="code-panel">
   <div class="code-panel-title">env.kso</div>
-  <pre><code>import "std/os"
+  <pre><code><span class="k">import</span> <span class="s">"std/os"</span>
 
-fn greeting none
-  "hello, stranger"
+<span class="k">fn</span> <span class="f">greeting</span> none
+  <span class="s">"hello, stranger"</span>
 
-fn greeting name
-  "hello, {name}"
+<span class="k">fn</span> <span class="f">greeting</span> name
+  <span class="s">"hello, <span class="i">{name}</span>"</span>
 
-os/env "TEA" .&gt; greeting .&gt; print</code></pre>
+<span class="f">print</span> (<span class="f">greeting</span> (<span class="f">os/env</span> <span class="s">"TEA"</span>))</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play env.kso</div>
     <pre><code>hello, stranger</code></pre>
@@ -292,7 +293,7 @@ os/env "TEA" .&gt; greeting .&gt; print</code></pre>
 <span class="k">fn</span> <span class="f">said</span> r
   <span class="s">"status <span class="i">{r.status}</span>, said <span class="i">{text/trim r.stdout}</span>"</span>
 
-<span class="f">os/run</span> <span class="s">"echo"</span> [<span class="s">"steeped"</span>] <span class="o">.&gt;</span> <span class="f">said</span> <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
+<span class="f">print</span> (<span class="f">said</span> (<span class="f">os/run</span> <span class="s">"echo"</span> [<span class="s">"steeped"</span>]))</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play run.kso</div>
     <pre><code>status 0, said steeped</code></pre>
@@ -301,18 +302,19 @@ os/env "TEA" .&gt; greeting .&gt; print</code></pre>
 
 <h3>report an error and exit with a status</h3>
 
-<p>write the message to standard error, so it stays out of anything the output is piped into, then exit. the exit is built inside the bind's callback, so it runs after the write has finished.</p>
+<p>write the message to standard error, so it stays out of anything the output is piped into, then exit. the exit is on the line below the write, so it runs after the write has finished.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">give_up.kso</div>
-  <pre><code>import "std/io"
-import "std/os"
+  <pre><code><span class="k">import</span> <span class="s">"std/io"</span>
+<span class="k">import</span> <span class="s">"std/os"</span>
 
-io/write_err "wordfreq: no such file: notes.txt\n" .&gt; (_ -&gt; os/exit 2)</code></pre>
+<span class="f">io/write_err</span> <span class="s">"wordfreq: no such file: notes.txt\n"</span>
+<span class="f">os/exit</span> <span class="n">2</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play give_up.kso</div>
     <pre><code>wordfreq: no such file: notes.txt</code></pre>
   </div>
 </div>
 
-<p>the shell sees status 2. for testing these programs, see chapter 07; for running several effects at once, chapter 06.</p>
+<p>the shell sees status 2. for testing these programs, see chapter 07; for running several things at once, chapter 06.</p>

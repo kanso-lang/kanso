@@ -40,4 +40,6 @@ fn show z
   e = build (id 7) (20000 + z)
   "{kind a} {a} {b} {c} {d} {length e}"
 
-pub play = os/args .> (args -> print (show (length args)))
+pub play =
+  args = os/args ()
+  print (show (length args))

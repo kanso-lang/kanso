@@ -50,7 +50,7 @@ fn over_a_name_declared_at_two_arities() {
         "fn f x\n  x\n\n",
         "fn f x y\n  x + y\n\n",
         "fn g x\n  x\n\n",
-        "main = print \"{f 1} {f 1 2} {g 3}\"\n"
+        "play = print \"{f 1} {f 1 2} {g 3}\"\n"
     );
     let program = crate::compile("test.kso", src, false).expect("the fixture compiles");
     agrees_over(&program);

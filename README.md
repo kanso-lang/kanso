@@ -26,7 +26,8 @@ fn safe_ratio a b
 
 good = safe_ratio 10 2
 bad = safe_ratio 10 0
-print (describe good) .> (_ -> print (describe bad))
+print (describe good)
+print (describe bad)
 ```
 
 ```
@@ -35,7 +36,7 @@ result: 5
 no divisor: division by zero
 ```
 
-Nothing is thrown. `10 / 0` answers a `divide_by_zero` value, and the arms of `describe` dispatch on it like any other type. A program that hands one to something with no arm for it does not compile. Nothing is printed while the program is evaluated either: the last line builds a description of two prints, and the runtime performs it.
+Nothing is thrown. `10 / 0` answers a `divide_by_zero` value, and the arms of `describe` dispatch on it like any other type. A program that hands one to something with no arm for it does not compile.
 
 ## quickstart
 
@@ -44,7 +45,6 @@ git clone https://github.com/kanso-lang/kanso
 cd kanso
 cargo build --release
 ./target/release/kanso run examples/hello.kso
-./target/release/kanso run examples/effects.kso --plan   # show the effects instead of performing them
 ./target/release/kanso play examples/errors.kso
 ./target/release/kanso check examples/hello.kso
 ```
@@ -55,7 +55,7 @@ cargo build --release
 
 Three engines run kanso: a tree-walking interpreter, which is the semantics oracle, a native compiler through LLVM, and a browser engine compiled to wasm. Differential goldens hold them byte-identical. The language they run:
 
-- purity, with effects as descriptions: `print`, sequencing with `.> (_ -> ...)`, and `--plan` to read the description without performing it
+- i/o in the order the lines are written, with the compiler working out which functions do it, and `fiber/together` to run work side by side
 - failure as a value: a lookup that finds nothing answers `none`, a division by zero answers `divide_by_zero`, a file that is not there answers `os/file_not_found`, and one that reaches a function with no arm for it is a compile error
 - overload dispatch on literals, types and generics, most specific first
 - single-constructor record types, with fields in the order you declare them, positional construction, positional destructuring and keyed reads

@@ -146,7 +146,7 @@ fn typed expr
 limit = "20"
 
 fn asked argv
-  os/run "timeout" (list/concat [limit kanso] argv) .> os/or_exit
+  os/or_exit (os/run "timeout" (list/concat [limit kanso] argv))
 
 fn hung? 124
   true
@@ -157,12 +157,15 @@ fn hung? _
 # The probe is written once and read by both engines, so a difference is the
 # engines and never two different files.
 fn ran source
-  os/write_file probe source .> os/or_exit .> (_ -> both)
+  os/or_exit (os/write_file probe source)
+  both ()
 
-both = asked ["play" probe] .> matched
+fn both ()
+  matched (asked ["play" probe])
 
 fn matched native
-  asked ["play" probe "--interp"] .> (interp -> answer native interp)
+  interp = asked ["play" probe "--interp"]
+  answer native interp
 
 fn answer n i
   stalled n i (hung? n.status or hung? i.status)
@@ -192,7 +195,8 @@ fn onward _ _ found true
 fn onward shape exprs found false
   rest = list/to_list (list/drop exprs 1)
   expr = present exprs[1]
-  ran (shape expr) .> (verdict -> swept shape rest (noted found expr verdict))
+  verdict = ran (shape expr)
+  swept shape rest (noted found expr verdict)
 
 fn noted found _ ""
   found
@@ -222,33 +226,36 @@ fn works? n i
   sound? n and sound? i
 
 fn ready native
-  asked ["play" probe "--interp"] .> (interp -> live native interp)
+  interp = asked ["play" probe "--interp"]
+  live native interp
 
 fn live n i
   running (works? n i)
 
 fn running true
-  swept plain samples [] .> (a -> swept typed shaped a .> reported)
+  a = swept plain samples []
+  reported (swept typed shaped a)
 
 fn running false
-  io/write_err mute .> (_ -> os/exit 2)
+  io/write_err mute
+  os/exit 2
 
 fn begun false
-  io/write_err complaint .> (_ -> os/exit 2)
+  io/write_err complaint
+  os/exit 2
 
 fn begun true
-  os/write_file probe sample
-    .> os/or_exit
-    .> (_ -> asked ["play" probe])
-    .> ready
+  os/or_exit (os/write_file probe sample)
+  ready (asked ["play" probe])
 
 fn reported found
-  said found .> (_ -> os/exit (sound (length found)))
+  said found
+  os/exit (sound (length found))
 
 fn said found
   count = length samples + length shaped
   io/write "{count} values rendered, {length found} disagree\n"
-    .> (_ -> io/write (text/join found ""))
+  io/write (text/join found "")
 
 fn sound 0
   0

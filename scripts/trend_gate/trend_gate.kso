@@ -304,7 +304,7 @@ marker = "\{\"floor\":"
 advice = "movement is fine; silence is not. say why in design/compiler-log.md."
 
 fn asked argv
-  os/run "git" argv .> os/or_exit
+  os/or_exit (os/run "git" argv)
 
 fn field? f
   length (text/split f "=") == 2
@@ -485,7 +485,8 @@ fn or_empty piece
   piece
 
 fn from_git base path
-  asked ["show" "{base}:{path}"] .> (r -> answered r.status r.stdout)
+  r = asked ["show" "{base}:{path}"]
+  answered r.status r.stdout
 
 fn answered 0 text
   text
@@ -503,8 +504,9 @@ fn recorded text
   length (text/split text marker) - 1
 
 fn attributed? base
-  from_git base floor_file
-    .> (theirs -> needed/text floor_file .> (ours -> grew? theirs ours))
+  theirs = from_git base floor_file
+  ours = needed/text floor_file
+  grew? theirs ours
 
 fn grew? theirs ours
   recorded ours > recorded theirs
@@ -618,7 +620,8 @@ fn shifted? pins key
 
 fn log_delta base
   argv = ["diff" base "--" "design/compiler-log.md"]
-  asked argv .> (r -> plus_lines r.stdout)
+  r = asked argv
+  plus_lines r.stdout
 
 fn plus_lines out
   kept = list/select (text/split out "\n") added?
@@ -628,13 +631,13 @@ fn plus_lines out
 # A fixture this branch adds has nothing to be compared against, and counting
 # its counters as movement would read every new pin as a regression.
 fn against _ "" found _
-  io/write "" .> (_ -> found)
+  found
 
 fn against golden base_text found pins
-  return io/write "" .> (_ -> found) if length golden < 2
+  return found if length golden < 2
   prefix = golden[2]
-  needed/text golden[1]
-    .> (ours -> weighed golden prefix base_text ours found pins)
+  ours = needed/text golden[1]
+  weighed golden prefix base_text ours found pins
 
 # The sums run over the samples BOTH sides have.
 #
@@ -658,10 +661,10 @@ fn weighed golden prefix base_text ours found pins
   mine = counted (without ours joiners) prefix
   theirs = counted base_text prefix
   named_new golden joiners (length joiners == 0)
-    .> (_ -> scored golden mine theirs found pins)
+  scored golden mine theirs found pins
 
 fn named_new _ _ true
-  io/write ""
+  ()
 
 fn named_new golden joiners false
   listing = text/join joiners ", "
@@ -825,16 +828,16 @@ fn walked base goldens found pins
   onward base goldens found pins (length goldens == 0)
 
 fn onward _ _ found _ true
-  io/write "" .> (_ -> found)
+  found
 
 fn onward base goldens found pins false
   return onward base goldens found pins true if length goldens < 1
   rest = list/to_list (list/drop goldens 1)
   g = goldens[1]
   return onward base goldens found pins true if length g < 1
-  from_git base g[1]
-    .> (base_text -> against g base_text found pins)
-    .> (grown -> walked base rest grown pins)
+  base_text = from_git base g[1]
+  grown = against g base_text found pins
+  walked base rest grown pins
 
 fn base_of args
   given args (length args == 0)
@@ -846,25 +849,30 @@ fn given args false
   present args[1]
 
 fn started base
-  from_git base floor_file
-    .> (theirs -> needed/text floor_file .> (ours -> both base theirs ours))
+  theirs = from_git base floor_file
+  ours = needed/text floor_file
+  both base theirs ours
 
 fn both base theirs ours
-  needed/text sources_file
-    .> (src -> reading base (linkage (baselines theirs) (baselines ours) src))
+  src = needed/text sources_file
+  reading base (linkage (baselines theirs) (baselines ours) src)
 
 fn reading base pins
-  os/list_dir "bench" .> os/or_exit .> (bench -> with_mem base bench pins)
+  bench = os/or_exit (os/list_dir "bench")
+  with_mem base bench pins
 
 fn with_mem base bench pins
-  os/list_dir mem_dir .> os/or_exit .> (mem -> gathered base bench mem pins)
+  mem = os/or_exit (os/list_dir mem_dir)
+  gathered base bench mem pins
 
 fn gathered base bench mem pins
-  walked base (every_golden bench mem) [] pins .> (ms -> priced base ms pins)
+  ms = walked base (every_golden bench mem) [] pins
+  priced base ms pins
 
 fn priced base ms pins
-  log_delta base
-    .> (added -> attributed? base .> (att -> verdict ms added att pins))
+  added = log_delta base
+  att = attributed? base
+  verdict ms added att pins
 
 fn unclaimed_of pins shifted
   return [] if length pins < 3
@@ -882,7 +890,8 @@ fn verdict moves added att pins
   orphans = unclaimed_of pins shifted
   reb = [shifted orphans]
   seen = [worse better adrift]
-  said moves .> (_ -> weighed_up moves seen new_ones reb added att)
+  said moves
+  weighed_up moves seen new_ones reb added att
 
 # A baseline value that moved and no golden row claimed. See `baselines`: the
 # runtime counters are renamed on the way into the objective, so this is where
@@ -907,11 +916,12 @@ fn weighed_up moves seen new_ones reb added att
   quiet = list/to_list (list/select owed (m -> silent? added m))
   mute = list/to_list (list/reject orphans (k -> named_in? added k))
   unclassified adrift
-    .> (_ -> newly new_ones)
-    .> (_ -> rebasing shifted orphans)
-    .> (_ -> unstated mute)
-    .> (_ -> unpriced quiet)
-    .> (_ -> summary moves quiet .> (_ -> ruling worse better att))
+  newly new_ones
+  rebasing shifted orphans
+  unstated mute
+  unpriced quiet
+  summary moves quiet
+  ruling worse better att
 
 fn named_in? added k
   length (text/split added k) > 1
@@ -924,14 +934,14 @@ fn named_in? added k
 # is exactly what the write-up of a re-basing states.
 fn rebasing shifted orphans
   re_based shifted (length shifted == 0)
-    .> (_ -> unattributed orphans (length orphans == 0))
+  unattributed orphans (length orphans == 0)
 
 fn re_based _ true
-  io/write ""
+  ()
 
 fn re_based shifted false
   io/write "\n{re_basing}"
-    .> (_ -> io/write (text/join (list/to_list (list/map shifted key_line)) ""))
+  io/write (text/join (list/to_list (list/map shifted key_line)) "")
 
 re_basing = """
   RE-BASED — welfare's baseline for these moved in the same
@@ -941,10 +951,11 @@ re_basing = """
 """
 
 fn unattributed _ true
-  io/write ""
+  ()
 
 fn unattributed orphans false
-  io/write "\n{unclaimed}" .> (_ -> io/write (each_line orphans name_line))
+  io/write "\n{unclaimed}"
+  io/write (each_line orphans name_line)
 
 unclaimed = """
   RE-BASED, unclaimed — these welfare baselines moved and not
@@ -962,13 +973,13 @@ fn unstated mute
   silenced mute (length mute == 0)
 
 fn silenced _ true
-  io/write ""
+  ()
 
 fn silenced mute false
   io/write "\n{unstated_text}"
-    .> (_ -> io/write (text/join (list/to_list (list/map mute name_line)) ""))
-    .> (_ -> io/write "{advice}\n")
-    .> (_ -> os/exit 1)
+  io/write (text/join (list/to_list (list/map mute name_line)) "")
+  io/write "{advice}\n"
+  os/exit 1
 
 unstated_text = """
   UNSTATED — welfare's baseline moved for these and this
@@ -981,23 +992,23 @@ fn newly new_ones
   minting new_ones (length new_ones == 0)
 
 fn minting _ true
-  io/write ""
+  ()
 
 fn minting new_ones false
   io/write "\nMINTED — the baseline carries no reading for these at all, so\n"
-    .> (_ -> io/write "the first one is a measurement rather than a move:\n")
-    .> (_ -> io/write (each_line new_ones key_line))
+  io/write "the first one is a measurement rather than a move:\n"
+  io/write (each_line new_ones key_line)
 
 fn unclassified adrift
   drifting adrift (length adrift == 0)
 
 fn drifting _ true
-  io/write ""
+  ()
 
 fn drifting adrift false
   io/write "\nUNCLASSIFIED — no direction table names these, so they count\n"
-    .> (_ -> io/write "toward neither side of the pure-regression rule:\n")
-    .> (_ -> io/write (text/join (list/to_list (list/map adrift key_line)) ""))
+  io/write "toward neither side of the pure-regression rule:\n"
+  io/write (text/join (list/to_list (list/map adrift key_line)) "")
 
 # The summary only speaks when nothing went unpriced; a listing already said
 # more than it would.
@@ -1005,7 +1016,7 @@ fn summary moves quiet
   spoken moves (length quiet == 0)
 
 fn spoken _ false
-  io/write ""
+  ()
 
 fn spoken moves true
   summarised moves
@@ -1036,33 +1047,35 @@ fn say_of m
 fn silent? added m
   key_absent = not_named? added m.key
   value_absent = not_named? added (commas m.after)
-  key_absent .> (k -> value_absent .> (v -> either? k v))
+  k = key_absent
+  v = value_absent
+  either? k v
 
 fn not_named? haystack needle
   length (text/split haystack needle) == 1
 
 fn unpriced quiet
-  listed quiet (length quiet == 0)
+  told_unpriced quiet (length quiet == 0)
 
-fn listed _ true
-  io/write ""
+fn told_unpriced _ true
+  ()
 
 fn summarised moves
   any_moved (length moves > 0)
 
 fn any_moved false
-  io/write ""
+  ()
 
 fn any_moved true
   io/write "every changed counter is priced, improved or re-based.\n"
 
-fn listed quiet false
+fn told_unpriced quiet false
   io/write "\nUNPRICED — these worsened or were re-based with no sentence\n"
-    .> (_ -> io/write "naming them, and the value they landed on, in the\n")
-    .> (_ -> io/write "compiler-log delta of this branch:\n")
-    .> (_ -> io/write (text/join (list/to_list (list/map quiet key_line)) ""))
-    .> (_ -> io/write "{advice}\n")
-    .> (_ -> os/exit 1)
+  io/write "naming them, and the value they landed on, in the\n"
+  io/write "compiler-log delta of this branch:\n"
+  io/write (text/join (list/to_list (list/map quiet key_line)) "")
+  io/write "{advice}\n"
+  os/exit 1
 
 fn key_line m
   "  {m.key}\n"
@@ -1074,10 +1087,11 @@ fn settled true true
   banked 0
 
 fn settled true false
-  refused 0 .> (_ -> os/exit 1)
+  refused 0
+  os/exit 1
 
 fn settled false _
-  io/write ""
+  ()
 
 fn banked _
   io/write "\n{attributed}"
@@ -1098,7 +1112,9 @@ pure_regression = """
   the score says so in bench/welfare_floor.json's history.
 """
 
-pub play = os/args .> (a -> started (base_of a))
+pub play =
+  a = os/args ()
+  started (base_of a)
 
 # A read the code around it has bounded, so the none arm is never
 # taken.

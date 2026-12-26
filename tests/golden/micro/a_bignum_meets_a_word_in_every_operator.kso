@@ -17,15 +17,16 @@ fn told f:divide_by_zero
 fn told n
   "a number: {n}"
 
-pub play = print "{big + 1} {1 + big} {big - 1} {1 - big} {big * 3} {3 * big}"
-  .> (_ -> print "{big + neg} {big - big} {big * 0} {0 * big}")
-  .> (_ -> print "{big / 7} {big % 7} {neg / 7} {neg % 7}")
-  .> (_ -> print "{big / (0 - 7)} {big % (0 - 7)} {neg / (0 - 7)}")
-  .> (_ -> print "{neg % (0 - 7)} {7 / big} {7 % big} {(0 - 7) % big}")
-  .> (_ -> print "{big / big} {big % big} {big * big / big}")
-  .> (_ -> print "{big * big % (big + 1)} {(big * big + 12345) % big}")
-  .> (_ -> print "{a / 18446744073709551616} {b / 18446744073709551615}")
-  .> (_ -> print "{b % 18446744073709551617} {b / 4294967295}")
-  .> (_ -> print "{big + 0.5} {big * 2.0} {big / 4.0} {1.5 - big}")
-  .> (_ -> print (told (big / (big - big))))
-  .> (_ -> print (told (big % (big - big))))
+pub play =
+  print "{big + 1} {1 + big} {big - 1} {1 - big} {big * 3} {3 * big}"
+  print "{big + neg} {big - big} {big * 0} {0 * big}"
+  print "{big / 7} {big % 7} {neg / 7} {neg % 7}"
+  print "{big / (0 - 7)} {big % (0 - 7)} {neg / (0 - 7)}"
+  print "{neg % (0 - 7)} {7 / big} {7 % big} {(0 - 7) % big}"
+  print "{big / big} {big % big} {big * big / big}"
+  print "{big * big % (big + 1)} {(big * big + 12345) % big}"
+  print "{a / 18446744073709551616} {b / 18446744073709551615}"
+  print "{b % 18446744073709551617} {b / 4294967295}"
+  print "{big + 0.5} {big * 2.0} {big / 4.0} {1.5 - big}"
+  print (told (big / (big - big)))
+  print (told (big % (big - big)))

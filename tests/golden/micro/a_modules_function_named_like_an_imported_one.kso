@@ -1,0 +1,11 @@
+import "std/io"
+import "std/list"
+
+# A function the module declares, named like one of `()` that an import brings.
+# std/io exports `read_line`; this module's own `read_line` is handed to
+# `list/fold` as a value. The import's took the name in the module's shared
+# bare space, so a page was refused for wanting standard input.
+fn read_line acc x
+  acc + x
+
+pub play = io/write "{list/fold [1 2 3] 0 read_line}\n"

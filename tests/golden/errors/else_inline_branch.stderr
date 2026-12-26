@@ -1,4 +1,4 @@
-error[formatting]: a branch that binds names needs the block form: put `else` at the `if`'s indent and a block beneath each
-  --> else_inline_branch.kso:3:5
-   3 |     up = "up"
-           ^
+error[formatting]: `else` stands alone at the `if`'s indent, with its branch on the lines beneath
+  --> else_inline_branch.kso:5:3
+   5 |   else "down"
+         ^

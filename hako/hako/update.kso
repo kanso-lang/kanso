@@ -7,7 +7,8 @@ import "std/os"
 # which is the dev-sha discipline made structural. `only` names the one pin to
 # walk, and "" walks them all.
 pub fn updating dir only
-  os/read_file "{dir}/hako.lock" .> (text -> locked dir only text)
+  text = os/read_file "{dir}/hako.lock"
+  locked dir only text
 
 fn locked _ _ _:os/file_not_found
   refused unlocked
@@ -22,10 +23,12 @@ fn opened _ _ b:bad_row
   refused (unreadable_row b)
 
 fn opened dir only pins
-  nothing_pinned = refused "hako.lock pins nothing — run `kanso install` first"
-  if (length pins == 0) nothing_pinned (asked dir only pins)
+  if (length pins == 0)
+    refused "hako.lock pins nothing — run `kanso install` first"
+  else
+    asked_for dir only pins
 
-fn asked dir only pins
+fn asked_for dir only pins
   named = list/find pins (p -> p.name == only)
   if (only == "") (settings dir only pins) (checked dir only pins named)
 
@@ -33,8 +36,10 @@ fn checked _ only _ none
   refused "`{only}` is not in hako.lock"
 
 fn checked dir only pins named
-  stuck = refused (held_reason only named.tag)
-  if (release? named.tag) (settings dir only pins) stuck
+  if (release? named.tag)
+    settings dir only pins
+  else
+    refused (held_reason only named.tag)
 
 fn held_reason only tag
   advice = "re-pin it with `kanso install --from {only}@<branch>`"
@@ -43,26 +48,23 @@ fn held_reason only tag
   "`{only}` is pinned to `{tag}`, {walks} — {advice}, {drop}"
 
 fn settings dir only pins
-  cache_root .> (root -> remoted dir only pins root)
+  root = cache_root ()
+  remoted dir only pins root
 
 fn remoted _ _ _ none
   refused homeless
 
 fn remoted dir only pins root
-  start = (set -> walked dir only pins root (base set) "" "" "")
-  os/env "KANSO_HAKO_REMOTE" .> start
+  origin = base (os/env "KANSO_HAKO_REMOTE")
+  walked dir only pins root origin "" "" ""
 
 fn walked dir only pins root origin lines moved held
-  finished = written dir lines moved held
-  more = stepped dir only pins root origin lines moved held
-  if (length pins == 0) finished more
-
-fn stepped dir only pins root origin lines moved held
   return written dir lines moved held if length pins < 1
   p = pins[1]
   rest = list/to_list (list/drop pins 1)
-  onward = (got -> advanced dir only rest root origin lines moved held got)
-  speakable p .> (_ -> resolved p only root origin .> onward)
+  speakable p
+  got = resolved p only root origin
+  advanced dir only rest root origin lines moved held got
 
 fn advanced dir only rest root origin lines moved held got
   return walked dir only rest root origin lines moved held if length got < 3
@@ -74,8 +76,8 @@ fn advanced dir only rest root origin lines moved held got
 # A protocol is a protocol rather than a host, and this toolchain speaks one.
 fn speakable p
   cannot = "which this toolchain cannot speak"
-  bad = refused "`{p.name}` is locked to the `{p.protocol}` protocol, {cannot}"
-  if (p.protocol == "git") (io/write "") bad
+  if (p.protocol != "git")
+    refused "`{p.name}` is locked to the `{p.protocol}` protocol, {cannot}"
 
 fn resolved p only root origin
   mine = only == "" or only == p.name
@@ -86,10 +88,11 @@ fn resolved p only root origin
 fn kept p interim
   row = "{p.name} {p.tag} {p.sha} {p.protocol}\n"
   note = if interim "  {p.name} {p.tag} (interim pin)\n" ""
-  io/write "" .> (_ -> [row "" note])
+  [row "" note]
 
 fn forward p root origin
-  newest origin p.name .> (found -> taken p root origin found)
+  found = newest origin p.name
+  taken p root origin found
 
 fn taken p _ _ none
   kept p false
@@ -98,20 +101,18 @@ fn taken p root origin found
   return kept p false if length found < 2
   row = "{p.name} {found[1]} {found[2]} {p.protocol}\n"
   note = if (found[1] == p.tag) "" "  {p.name} {p.tag} -> {found[1]}\n"
-  got = [row note ""]
-  pulled = fetched root p.name found[1] found[2] (url origin p.name)
-  pulled .> (_ -> answered got)
-
-fn answered x
-  io/write "" .> (_ -> x)
+  fetched root p.name found[1] found[2] (url origin p.name)
+  [row note ""]
 
 fn written dir lines moved held
   left = if (held == "") "" "left where they are:\n{held}"
   still = "every hako is already at its highest release\n{left}"
   report = if (moved == "") still "updated:\n{moved}{left}"
-  os/write_file "{dir}/hako.lock" lines .> os/or_exit .> (_ -> io/write report)
+  os/or_exit (os/write_file "{dir}/hako.lock" lines)
+  io/write report
 
 unlocked = "there is no hako.lock here — run `kanso install`"
 
 fn refused why
-  io/write_err "error: {why}\n" .> (_ -> os/exit 2)
+  io/write_err "error: {why}\n"
+  os/exit 2

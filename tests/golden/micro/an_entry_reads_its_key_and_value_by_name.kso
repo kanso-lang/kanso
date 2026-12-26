@@ -8,6 +8,7 @@ type pair
 
 m = { "a":1 "b":2 }
 
-pub play = print "{list/to_list (list/map (entries m) (e -> e.key))}"
-  .> (_ -> print "{list/to_list (list/map (entries m) (e -> e.value))}")
-  .> (_ -> print "{(pair 5 6).key}")
+pub play =
+  print "{list/to_list (list/map (entries m) (e -> e.key))}"
+  print "{list/to_list (list/map (entries m) (e -> e.value))}"
+  print "{(pair 5 6).key}"

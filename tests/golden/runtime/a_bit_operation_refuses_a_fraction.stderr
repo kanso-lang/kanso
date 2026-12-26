@@ -1,0 +1,2 @@
+error[runtime]: and takes whole numbers, got 1.5
+  failed in a_bit_operation_refuses_a_fraction/play at a_bit_operation_refuses_a_fraction.kso:4

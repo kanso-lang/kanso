@@ -1,9 +1,12 @@
-# two effects with no order between them -- parallel is the default, so
-# plain lines say it. `prepare` is the group, and the `.>` after it serves
-# only once both have settled.
-# failures accumulate: if both sides err you get both reasons.
-fn prepare tea
-  print "steeping the {tea}"
-  print "warming the cups"
+import "std/fiber"
 
-prepare "sencha" .> (_ -> print "serving")
+# two pieces of work at the same time. each is a function of `()`, and the
+# line after them runs once both have finished.
+fn prepare tea
+  fiber/together [
+    (() -> print "steeping the {tea}")
+    (() -> print "warming the cups")
+  ]
+
+prepare "sencha"
+print "serving"

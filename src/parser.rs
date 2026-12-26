@@ -606,7 +606,10 @@ fn parse_fn(header: &Line, body: &[Line]) -> Result<FnDecl, Diagnostic> {
     if params.is_empty() {
         return Err(Diagnostic::new(
             "formatting",
-            format!("a value with no parameters is a constant: `{name} = ...`"),
+            format!(
+                "a value with no parameters is a constant, `{name} = ...`; a function with \
+                 nothing to take says so, `fn {name} ()`"
+            ),
             span,
         ));
     }
@@ -820,89 +823,117 @@ fn parse_field(line: &Line) -> Result<(String, Vec<String>, Span), Diagnostic> {
     Ok((name, tys, span))
 }
 
-/// Parse a body's lines into statements, desugaring the concurrency surface:
-/// bare description lines form one unordered group (joined with the internal
-/// `&` node, failures accumulating). Bindings keep their places; the group
-/// becomes the body's final expression. A body with no bare lines passes
-/// through untouched.
-/// The guard section: leading bindings and `return X if C` lines. A return
-/// folds everything after it into the untaken branch of a compiler-built
-/// conditional — the body below a fired guard is unreachable, not skipped.
+/// A piece of a body: a statement, or a `return` that decides whether the
+/// pieces after it are reached.
+enum Piece {
+    Stmt(Stmt),
+    Return { cond: Expr, early: Expr, span: Span },
+}
+
+/// Parse a body's lines into statements, in the order they are written. A
+/// `return X if C` folds everything after it into the untaken branch of a
+/// compiler-built conditional: the body below a fired guard is unreachable,
+/// not skipped.
 fn parse_body(body: &[Line]) -> Result<Vec<Stmt>, Diagnostic> {
-    let is_return = |line: &Line| matches!(line.tokens.first(), Some((Tok::KwReturn, _, _)));
-    // a construct owns the deeper lines beneath it, so the leading run is
-    // walked at the top indent and skips past a block's body
-    // each unit is a leading line plus whatever it owns beneath it, so a
-    // an `if` header travels with its body rather than alone
-    let mut units: Vec<std::ops::Range<usize>> = Vec::new();
-    let lead_end = {
-        let mut i = 0;
-        loop {
-            if i >= body.len() {
-                break i;
-            }
-            let leads =
-                is_return(&body[i]) || matches!(parse_stmt(&body[i]), Ok(Stmt::Bind { .. }));
-            if !leads {
-                break i;
-            }
-            let start = i;
-            let base = body[i].indent;
-            i += 1;
-            while i < body.len() && body[i].indent > base {
-                i += 1;
-            }
-            // an `else` at the header's own indent belongs to the block above
-            let is_else_line =
-                |l: &Line| matches!(l.tokens.as_slice(), [(Tok::Ident(w), _, _)] if w == "else");
-            if body.get(i).is_some_and(|l| l.indent == base && is_else_line(l)) {
-                i += 1;
-                while i < body.len() && body[i].indent > base {
-                    i += 1;
-                }
-            }
-            units.push(start..i);
+    let is_word = |line: &Line, word: &str| matches!(line.tokens.as_slice(), [(Tok::Ident(w), _, _)] if w == word);
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut idx = 0;
+    while idx < body.len() {
+        let line = &body[idx];
+        let base = line.indent;
+        // a statement may own the deeper lines under it (an if/else block
+        // construct); every other line is a statement of its own
+        let mut j = idx + 1;
+        while j < body.len() && body[j].indent > base {
+            j += 1;
         }
-    };
-    if let Some(stray) = body[lead_end..].iter().find(|l| is_return(l)) {
-        return Err(Diagnostic::new(
-            "formatting",
-            "a `return` sits with the bindings, before the effect chain".to_string(),
-            stray.tokens[0].1,
-        ));
-    }
-    if !body[..lead_end].iter().any(is_return) {
-        return parse_effect_body(&body[lead_end..], &body[..lead_end]);
-    }
-    let mut cont = parse_effect_body(&body[lead_end..], &[])?;
-    for unit in units.iter().rev() {
-        let lines = &body[unit.clone()];
-        let line = &lines[0];
-        if !is_return(line) {
-            let stmts = parse_lead_stmts(lines)?;
-            cont.splice(0..0, stmts);
-            continue;
-        }
-        let (cond, early, span) = parse_return(line)?;
-        if cont.is_empty() {
+        if is_word(line, "else") {
             return Err(Diagnostic::new(
                 "syntax",
-                "nothing follows this `return` — the body needs a result for \
-                 when the condition does not fire"
-                    .to_string(),
-                span,
+                "`else` needs an `if` block directly above it".to_string(),
+                head_span(line),
             ));
         }
-        let rest = std::mem::take(&mut cont);
-        let guard = Expr::Guard {
-            cond: Box::new(cond),
-            early: Box::new(early),
-            rest: crate::ast::Rest::new(rest),
-            span,
-        };
-        cont = vec![Stmt::Expr(guard)];
+        if matches!(line.tokens.first(), Some((Tok::KwReturn, _, _))) {
+            let (cond, early, span) = parse_return(line)?;
+            pieces.push(Piece::Return { cond, early, span });
+            idx += 1;
+            continue;
+        }
+        if j == idx + 1 {
+            pieces.push(Piece::Stmt(parse_stmt(line)?));
+            idx = j;
+            continue;
+        }
+        let children = &body[idx + 1..j];
+        // chain-led deeper lines under a non-block head are stray
+        // continuations, diagnosed elsewhere — keep them flat units so the
+        // real diagnostic stands alone
+        let opens = |w: &Name| w == "if" || w == "build";
+        let head_is_block = matches!(line.tokens.as_slice(), [(Tok::Ident(w), _, _), ..] if opens(w))
+            || matches!(
+                line.tokens.as_slice(),
+                [(Tok::Ident(_), _, _), (Tok::Bind, _, _), (Tok::Ident(w), _, _), ..] if opens(w)
+            );
+        if !head_is_block
+            && children.iter().all(|c| matches!(c.tokens.first(), Some((Tok::Pipe, _, _))))
+        {
+            pieces.push(Piece::Stmt(parse_stmt(line)?));
+            idx += 1;
+            continue;
+        }
+        let (else_children, end) =
+            match j < body.len() && body[j].indent == base && is_word(&body[j], "else") {
+                true => {
+                    let mut k = j + 1;
+                    while k < body.len() && body[k].indent > base {
+                        k += 1;
+                    }
+                    if k == j + 1 {
+                        return Err(Diagnostic::new(
+                            "syntax",
+                            "`else` opens a branch: indent its statements beneath it".to_string(),
+                            head_span(&body[j]),
+                        ));
+                    }
+                    (Some(&body[j + 1..k]), k)
+                }
+                false => (None, j),
+            };
+        pieces.push(Piece::Stmt(parse_block_construct(line, children, else_children)?));
+        idx = end;
     }
-    Ok(cont)
+    let mut rest: Vec<Stmt> = Vec::new();
+    for piece in pieces.into_iter().rev() {
+        match piece {
+            Piece::Stmt(Stmt::Expr(e)) if !rest.is_empty() => {
+                reject_never_read(&e)?;
+                rest.push(Stmt::Expr(e));
+            }
+            Piece::Stmt(s) => rest.push(s),
+            Piece::Return { span, .. } if rest.is_empty() => {
+                return Err(Diagnostic::new(
+                    "syntax",
+                    "nothing follows this `return` — the body needs a result for \
+                     when the condition does not fire"
+                        .to_string(),
+                    span,
+                ));
+            }
+            Piece::Return { cond, early, span } => {
+                rest.reverse();
+                let guard = Expr::Guard {
+                    cond: Box::new(cond),
+                    early: Box::new(early),
+                    rest: crate::ast::Rest::new(std::mem::take(&mut rest)),
+                    span,
+                };
+                rest.push(Stmt::Expr(guard));
+            }
+        }
+    }
+    rest.reverse();
+    Ok(rest)
 }
 
 /// `return X if C`: X and C split at the line's single top-level `if`.
@@ -936,173 +967,6 @@ fn parse_return(line: &Line) -> Result<(Expr, Expr, Span), Diagnostic> {
     Ok((cond, early, span))
 }
 
-fn parse_effect_body(body: &[Line], lead_binds: &[Line]) -> Result<Vec<Stmt>, Diagnostic> {
-    let mut stmts: Vec<Stmt> = parse_lead_stmts(lead_binds)?;
-    let tail = parse_effect_tail(body)?;
-    stmts.extend(tail);
-    Ok(stmts)
-}
-
-/// The leading bindings, where an `if` header owns the indented
-/// lines beneath it exactly as it does in the effect tail — including the
-/// `else` at its own indent and the stray-continuation fallback.
-fn parse_lead_stmts(body: &[Line]) -> Result<Vec<Stmt>, Diagnostic> {
-    let is_else =
-        |line: &Line| matches!(line.tokens.as_slice(), [(Tok::Ident(w), _, _)] if w == "else");
-    let mut out = Vec::new();
-    let mut idx = 0;
-    while idx < body.len() {
-        let base = body[idx].indent;
-        let mut j = idx + 1;
-        while j < body.len() && body[j].indent > base {
-            j += 1;
-        }
-        if j == idx + 1 {
-            out.push(parse_stmt(&body[idx])?);
-            idx = j;
-            continue;
-        }
-        let children = &body[idx + 1..j];
-        let head_is_block = matches!(body[idx].tokens.as_slice(), [(Tok::Ident(w), _, _), ..] if w == "if" || w == "build")
-            || matches!(
-                body[idx].tokens.as_slice(),
-                [(Tok::Ident(_), _, _), (Tok::Bind, _, _), (Tok::Ident(w), _, _), ..] if w == "if" || w == "build"
-            );
-        if !head_is_block
-            && children
-                .iter()
-                .all(|c| matches!(c.tokens.first(), Some((Tok::Pipe | Tok::Chain, _, _))))
-        {
-            out.push(parse_stmt(&body[idx])?);
-            idx += 1;
-            continue;
-        }
-        let (else_children, end) =
-            match j < body.len() && body[j].indent == base && is_else(&body[j]) {
-                true => {
-                    let mut k = j + 1;
-                    while k < body.len() && body[k].indent > base {
-                        k += 1;
-                    }
-                    (Some(&body[j + 1..k]), k)
-                }
-                false => (None, j),
-            };
-        out.push(parse_block_construct(&body[idx], children, else_children)?);
-        idx = end;
-    }
-    Ok(out)
-}
-
-fn parse_effect_tail(body: &[Line]) -> Result<Vec<Stmt>, Diagnostic> {
-    let is_else =
-        |line: &Line| matches!(line.tokens.as_slice(), [(Tok::Ident(w), _, _)] if w == "else");
-    // a statement may own the deeper lines under it (an if/else block
-    // construct); every other line is a statement of its own
-    let mut units: Vec<Stmt> = Vec::new();
-    let mut idx = 0;
-    while idx < body.len() {
-        let line = &body[idx];
-        let base = line.indent;
-        let mut j = idx + 1;
-        while j < body.len() && body[j].indent > base {
-            j += 1;
-        }
-        if is_else(line) {
-            return Err(Diagnostic::new(
-                "syntax",
-                "`else` needs an `if` block directly above it".to_string(),
-                head_span(line),
-            ));
-        }
-        if j == idx + 1 {
-            units.push(parse_stmt(line)?);
-            idx = j;
-            continue;
-        }
-        let children = &body[idx + 1..j];
-        // chain-led deeper lines under a non-`if` head are stray
-        // continuations, diagnosed elsewhere — keep them flat units so the
-        // real diagnostic stands alone
-        let head_is_if = matches!(body[idx].tokens.as_slice(), [(Tok::Ident(w), _, _), ..] if w == "if")
-            || matches!(
-                body[idx].tokens.as_slice(),
-                [(Tok::Ident(_), _, _), (Tok::Bind, _, _), (Tok::Ident(w), _, _), ..] if w == "if"
-            );
-        if !head_is_if
-            && children
-                .iter()
-                .all(|c| matches!(c.tokens.first(), Some((Tok::Pipe | Tok::Chain, _, _))))
-        {
-            units.push(parse_stmt(line)?);
-            idx += 1;
-            continue;
-        }
-        let (else_children, end) =
-            match j < body.len() && body[j].indent == base && is_else(&body[j]) {
-                true => {
-                    let mut k = j + 1;
-                    while k < body.len() && body[k].indent > base {
-                        k += 1;
-                    }
-                    if k == j + 1 {
-                        return Err(Diagnostic::new(
-                            "syntax",
-                            "`else` opens a branch: indent its statements beneath it".to_string(),
-                            head_span(&body[j]),
-                        ));
-                    }
-                    (Some(&body[j + 1..k]), k)
-                }
-                false => (None, j),
-            };
-        units.push(parse_block_construct(line, children, else_children)?);
-        idx = end;
-    }
-    let has_surface = units.iter().enumerate().any(|(i, u)| match u {
-        Stmt::Expr(_) => i + 1 < units.len(),
-        _ => false,
-    });
-    if !has_surface {
-        return Ok(units);
-    }
-    // bindings first, then the effect lines, which run as one group
-    let mut binds: Vec<Stmt> = Vec::new();
-    let mut effects: Vec<Expr> = Vec::new();
-    let count = units.len();
-    for (i, stmt) in units.into_iter().enumerate() {
-        let is_final = i + 1 == count;
-        match stmt {
-            Stmt::Bind { pattern, expr } => {
-                // every binding runs before every bare effect line, wherever
-                // it appears — so the surface may not show it interleaved
-                if !effects.is_empty() {
-                    return Err(Diagnostic::new(
-                        "formatting",
-                        "bindings precede the effects in a body: every binding runs \
-                         before every bare effect line, so move it above them"
-                            .to_string(),
-                        expr_span(&expr),
-                    ));
-                }
-                binds.push(Stmt::Bind { pattern, expr });
-            }
-            Stmt::Expr(e) => {
-                reject_never_effect(&e, is_final)?;
-                effects.push(e);
-            }
-        }
-    }
-    let mut it = effects.into_iter();
-    let first = it.next().expect("a surface holds an effect");
-    let group = it.fold(first, |acc, e| {
-        let span = expr_span(&e);
-        Expr::Join { lhs: Box::new(acc), rhs: Box::new(e), span }
-    });
-    binds.push(Stmt::Expr(group));
-    Ok(binds)
-}
-
 /// An `if` (or `x = if`) whose branch lines sit indented beneath it. With an
 /// `else`, the branches are blocks — fn-body statements, deferred; without
 /// one, each child line is one more argument, exactly as any indented call.
@@ -1124,9 +988,8 @@ fn parse_block_construct(
     if head_is_build {
         return parse_build(head);
     }
-    // `rolls =` above indented effect lines names a group, as the same lines
-    // do under a library constant: the body is parsed as a constant's is, and
-    // its effects join (#2205).
+    // `rolled =` above indented lines is a body of its own, and the name takes
+    // what its last line answers.
     if let [(Tok::Ident(name), span, _), (Tok::Bind, _, _)] = head.tokens.as_slice() {
         if else_children.is_none() && children.len() > 1 {
             let body = parse_body(children)?;
@@ -1166,61 +1029,44 @@ fn parse_block_construct(
         a.extend(args);
         Ok(Expr::App { head: h, args: a, span, piped })
     };
-    let branch_args = match else_children {
-        None => {
-            let mut args = Vec::new();
-            for child in children {
-                if child.tokens.iter().any(|(t, _, _)| matches!(t, Tok::Bind)) {
-                    return Err(Diagnostic::new(
-                        "formatting",
-                        "a branch that binds names needs the block form: put \
-                         `else` at the `if`'s indent and a block beneath each"
-                            .to_string(),
-                        head_span(child),
-                    ));
-                }
-                let mut p = P::new(&child.tokens, child.number);
-                let expr = p.parse_expr()?;
-                p.expect_done()?;
-                args.push(expr);
-            }
-            args
+    let mut then_stmts = parse_body(children)?;
+    let tspan = head_span(children.first().expect("a block has a line"));
+    let (else_stmts, espan) = match else_children {
+        Some(lines) => (parse_body(lines)?, head_span(lines.first().expect("a block has a line"))),
+        // With no `else` there is nothing to answer when the condition is
+        // false, so the block is there for what it does and answers `()`.
+        None if matches!(stmt, Stmt::Bind { .. }) => {
+            return Err(Diagnostic::new(
+                "syntax",
+                "an `if` that names its answer needs an `else` for when it is false".to_string(),
+                head_span(head),
+            ));
         }
-        Some(else_lines) => {
-            let then_stmts = parse_body(children)?;
-            let else_stmts = parse_body(else_lines)?;
-            for (stmts, lines) in [(&then_stmts, children), (&else_stmts, else_lines)] {
-                let Some(last) = lines.last() else {
-                    return Err(Diagnostic::new(
-                        "syntax",
-                        "a branch needs a body: the expression it answers with".to_string(),
-                        head_span(head),
-                    ));
-                };
-                if !matches!(stmts.last(), Some(Stmt::Expr(_))) {
-                    return Err(Diagnostic::new(
-                        "syntax",
-                        "a branch ends with its result expression, not a binding".to_string(),
-                        head_span(last),
-                    ));
-                }
-            }
-            let plain =
-                |stmts: &[Stmt]| stmts.len() == 1 && matches!(stmts.first(), Some(Stmt::Expr(_)));
-            if plain(&then_stmts) && plain(&else_stmts) {
-                return Err(Diagnostic::new(
-                    "formatting",
-                    "branches without bindings use the expression form: \
-                     `if cond a b`, or indented arguments"
-                        .to_string(),
-                    head_span(head),
-                ));
-            }
-            let tspan = head_span(children.first().expect("non-empty"));
-            let espan = head_span(else_lines.first().expect("non-empty"));
-            vec![Expr::Block(then_stmts, tspan), Expr::Block(else_stmts, espan)]
+        None => {
+            let nothing =
+                |at| Stmt::Expr(Expr::Ident(Name::new("done"), at, Resolution::default()));
+            then_stmts.push(nothing(tspan));
+            (vec![nothing(tspan)], tspan)
         }
     };
+    for (stmts, lines) in [(&then_stmts, Some(children)), (&else_stmts, else_children)] {
+        if !matches!(stmts.last(), Some(Stmt::Expr(_))) {
+            let last = lines.and_then(|l| l.last()).unwrap_or(head);
+            return Err(Diagnostic::new(
+                "syntax",
+                "a branch ends with its result expression, not a binding".to_string(),
+                head_span(last),
+            ));
+        }
+    }
+    let branch = |mut stmts: Vec<Stmt>, at: Span| match stmts.as_slice() {
+        [Stmt::Expr(_)] => match stmts.pop() {
+            Some(Stmt::Expr(e)) => e,
+            _ => unreachable!(),
+        },
+        _ => Expr::Block(stmts, at),
+    };
+    let branch_args = vec![branch(then_stmts, tspan), branch(else_stmts, espan)];
     match stmt {
         Stmt::Expr(expr) => Ok(Stmt::Expr(extend(expr, branch_args)?)),
         Stmt::Bind { pattern, expr } => {
@@ -1247,10 +1093,9 @@ fn parse_build(head: &Line) -> Result<Stmt, Diagnostic> {
     ))
 }
 
-/// A bare line in an effect group must at least plausibly be a description.
-/// Literals, arithmetic, comparisons, and lambdas never are — those keep the
-/// classic unused-expression error instead of dying inside the runtime join.
-fn reject_never_effect(e: &Expr, is_final: bool) -> Result<(), Diagnostic> {
+/// A line above the last one is there for what it does, and a literal, an
+/// operator or a lambda does nothing.
+fn reject_never_read(e: &Expr) -> Result<(), Diagnostic> {
     let never = matches!(
         e,
         Expr::Int(..)
@@ -1261,22 +1106,10 @@ fn reject_never_effect(e: &Expr, is_final: bool) -> Result<(), Diagnostic> {
             | Expr::Lambda { .. }
             | Expr::BinOp { .. }
     );
-    if never {
-        let message = match is_final {
-            true => {
-                "a function that does io must return the io — this \
-                 trailing value would abandon the effects above it. an io's \
-                 yield flows onward through `.`; a plain value result belongs \
-                 in a pure function"
-            }
-            false => {
-                "this value is never used: a non-final line binds a name, or is \
-                 an effect joining the group"
-            }
-        };
-        return Err(Diagnostic::new("unused", message.to_string(), expr_span(e)));
+    match never {
+        true => Err(crate::order::never_read(expr_span(e))),
+        false => Ok(()),
     }
-    Ok(())
 }
 
 /// `a && b` is `if a b false`; `a || b` is `if a true b` — the operators
@@ -1313,6 +1146,16 @@ fn expr_span(e: &Expr) -> Span {
 }
 
 fn parse_stmt(line: &Line) -> Result<Stmt, Diagnostic> {
+    if let [(Tok::Ident(word), span, _), _, ..] = line.tokens.as_slice() {
+        if word == "else" {
+            return Err(Diagnostic::new(
+                "formatting",
+                "`else` stands alone at the `if`'s indent, with its branch on the lines beneath"
+                    .to_string(),
+                *span,
+            ));
+        }
+    }
     let mut depth = 0usize;
     let mut bind_at = None;
     for (i, (tok, _, _)) in line.tokens.iter().enumerate() {
@@ -1402,9 +1245,6 @@ fn tolerated_before(tok: Option<&Tok>) -> u8 {
     match tok {
         Some(Tok::Op(op)) => level(op) + 1,
         Some(tok) if ends_an_atom(tok) => ATOM,
-        // A chain step takes one atom, so `.> (&f x)` is the only way to
-        // hand it a partial with held arguments (#1364).
-        Some(Tok::Chain) => ATOM,
         Some(Tok::Pipe) => OR,
         // A container element and a map's value are each exactly one atom —
         // `[one 1]` is two elements and `{ "k":one 1 }` does not parse — so
@@ -1604,25 +1444,6 @@ impl<'a> P<'a> {
     already produce, so nothing downstream learns a new shape: `[]int`
     becomes `int[]`, and `map[string int]` keeps its brackets. */
     fn parse_type_expr(&mut self) -> Result<Name, Diagnostic> {
-        // The effect type names its yield in front: `<int>effect`. The
-        // parameter is any type expression, so `<[]int>effect` and
-        // `<<int>effect>effect` read without a second rule.
-        if matches!(self.peek(), Some(Tok::Op("<"))) {
-            self.pos += 1;
-            let inner = self.parse_type_expr()?;
-            match self.peek() {
-                Some(Tok::Op(">")) => self.pos += 1,
-                _ => return Err(self.err("expected `>` — an effect is `<T>effect`".to_string())),
-            }
-            let (head, _) = self.expect_ident("a type")?;
-            if head != "effect" {
-                return Err(self.err(format!(
-                    "`<{inner}>` says what an effect yields, and only `effect` takes a \
-                     yield — `<{inner}>effect`"
-                )));
-            }
-            return Ok(Name::new(&format!("<{inner}>effect")));
-        }
         if matches!(self.peek(), Some(Tok::LBracket)) {
             self.pos += 1;
             match self.peek() {
@@ -1634,7 +1455,7 @@ impl<'a> P<'a> {
         }
         let (mut ty, _) = self.expect_ident("a type")?;
         if ty == "effect" {
-            return Err(self.err("an effect names what it yields: `<int>effect`".to_string()));
+            return Err(self.err(crate::lexer::NO_EFFECT_TYPE.to_string()));
         }
         if ty == "map" && matches!(self.peek(), Some(Tok::LBracket)) {
             self.pos += 1;
@@ -1747,6 +1568,11 @@ impl<'a> P<'a> {
                     false => Ok(Pattern::Var(name, span)),
                 }
             }
+            Some(Tok::LParen) if self.nothing_at(self.pos) => {
+                let span = self.span_here();
+                self.pos += 2;
+                Ok(Pattern::Nullary(Name::new("done"), span))
+            }
             Some(Tok::LParen) => {
                 self.pos += 1;
                 let (name, name_span) = self.expect_ident("a name or type")?;
@@ -1838,6 +1664,12 @@ impl<'a> P<'a> {
         if matches!(self.peek(), Some(Tok::LBrace)) {
             return self.parse_keyed();
         }
+        // `_ = f x` does the work and says its answer is not read
+        if matches!(self.peek(), Some(Tok::Underscore)) {
+            let span = self.span_here();
+            self.pos += 1;
+            return Ok(Pattern::Wildcard(span));
+        }
         let (first, span) = self.expect_ident("a binding name or type")?;
         match self.done() {
             true => Ok(Pattern::Var(Name::new(&first), span)),
@@ -1893,25 +1725,8 @@ impl<'a> P<'a> {
                     // its parentheses: without them it is `f (g x)`
                     self.consumed(LOOSEST);
                     let target = self.parse_app()?;
-                    // in chain position a combinator has one spelling, the
-                    // fused one; the word stays a prefix function elsewhere
-                    let head = match &target {
-                        Expr::App { head, .. } => head.as_ref(),
-                        atom => atom,
-                    };
-                    if let Expr::Ident(name, _, _) = head {
-                        if name == "bind" {
-                            return Err(Diagnostic::new(
-                                "syntax",
-                                "in a chain `bind` is spelled `.>`: write `.> f`".to_string(),
-                                span,
-                            ));
-                        }
-                    }
                     // `x . f a` is `f x a`, an ordinary application: the dot
-                    // supplies the first argument and opens nothing. A box
-                    // handed through it stays a box; `.>` is the step that
-                    // binds one.
+                    // supplies the first argument.
                     expr = match target {
                         Expr::App { head, mut args, .. } => {
                             args.insert(0, expr);
@@ -1921,28 +1736,6 @@ impl<'a> P<'a> {
                             Expr::App { head: Box::new(atom), args: vec![expr], span, piped: false }
                         }
                     };
-                }
-                Some(Tok::Chain) => {
-                    let span = self.span_here();
-                    self.pos += 1;
-                    self.consumed(LOOSEST);
-                    // the right-hand side is one function — a lambda, a name
-                    // or a group — so the common case needs no wrapper lambda
-                    let callee = self.parse_atom()?;
-                    if self.starts_atom() {
-                        return Err(self.err(
-                            "`.>` takes one function: a lambda, a name or a group; held \
-                             arguments are a partial, `&f x`"
-                                .to_string(),
-                        ));
-                    }
-                    // `.>` is the piped step: the shape every pass already
-                    // reads as a chain step over a description — the beat
-                    // keys on a piped lambda, and desugaring to a call of the
-                    // word instead lost it (decode's arena peak 2 MB -> 251 MB,
-                    // beat_iters 151 -> 1).
-                    expr =
-                        Expr::App { head: Box::new(callee), args: vec![expr], span, piped: true };
                 }
                 _ => return Ok(expr),
             }
@@ -2191,19 +1984,6 @@ impl<'a> P<'a> {
                 expr = Expr::Field { base: Box::new(expr), name: name.to_string(), span };
                 continue;
             }
-            // `foo()` runs a value waiting to be called — the complement of
-            // `&`, which supplies without running. It hugs its value the way
-            // an index does, and it is empty by construction: a parenthesis
-            // with something in it is the C-shaped call the lexer refuses.
-            let runs = matches!(self.peek(), Some(Tok::LParen))
-                && self.span_here().col as usize == self.last_end()
-                && matches!(self.toks.get(self.pos + 1).map(|(t, _, _)| t), Some(Tok::RParen));
-            if runs {
-                let span = self.span_here();
-                self.pos += 2;
-                expr = Expr::App { head: Box::new(expr), args: Vec::new(), piped: false, span };
-                continue;
-            }
             let tight = matches!(self.peek(), Some(Tok::LBracket))
                 && self.span_here().col as usize == self.last_end();
             if !tight {
@@ -2347,6 +2127,12 @@ impl<'a> P<'a> {
                 self.pos += 1;
                 Ok(Expr::List(items, span))
             }
+            // `()` is what an effect with nothing to say answers, and what a
+            // function with nothing to take is called with.
+            Some(Tok::LParen) if self.nothing_at(self.pos) && !self.arrow_at(self.pos + 2) => {
+                self.pos += 2;
+                Ok(Expr::Ident(Name::new("done"), span, crate::ast::Resolution::default()))
+            }
             Some(Tok::LParen | Tok::LGroup) => {
                 let written = matches!(self.peek(), Some(Tok::LParen));
                 let opened = self.pos;
@@ -2354,6 +2140,11 @@ impl<'a> P<'a> {
                 if let Some(arrow_end) = self.lambda_lookahead() {
                     let mut params = Vec::new();
                     while self.pos < arrow_end {
+                        if self.nothing_at(self.pos) {
+                            params.push(("_".to_string(), self.span_here()));
+                            self.pos += 2;
+                            continue;
+                        }
                         if let Some((Tok::Underscore, uspan, _)) = self.toks.get(self.pos) {
                             params.push(("_".to_string(), *uspan));
                             self.pos += 1;
@@ -2493,18 +2284,27 @@ impl<'a> P<'a> {
         Ok(())
     }
 
+    /// Whether `()` stands at `i`.
+    fn nothing_at(&self, i: usize) -> bool {
+        self.tok_at(i) == Some(&Tok::LParen) && self.tok_at(i + 1) == Some(&Tok::RParen)
+    }
+
+    fn arrow_at(&self, i: usize) -> bool {
+        self.tok_at(i) == Some(&Tok::Arrow)
+    }
+
     fn lambda_lookahead(&self) -> Option<usize> {
         let mut i = self.pos;
-        while matches!(
-            self.toks.get(i).map(|(t, _, _)| t),
-            Some(Tok::Ident(_)) | Some(Tok::Underscore)
-        ) {
-            i += 1;
-            if let Some(Tok::Arrow) = self.toks.get(i).map(|(t, _, _)| t) {
+        loop {
+            match self.tok_at(i) {
+                Some(Tok::Ident(_) | Tok::Underscore) => i += 1,
+                _ if self.nothing_at(i) => i += 2,
+                _ => return None,
+            }
+            if self.arrow_at(i) {
                 return Some(i);
             }
         }
-        None
     }
 }
 

@@ -25,5 +25,5 @@ pub play =
   sub = (a b -> a - b)
   print "{three 5 7} {two 40}"
   print "{grown 7}"
-  print "{both()} {three}"
+  print "{both ()} {three}"
   print "{(&sub 10) 3}"

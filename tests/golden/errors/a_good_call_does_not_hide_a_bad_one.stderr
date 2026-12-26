@@ -1,28 +1,28 @@
 error[type]: `text/pad_start` hands this to `-`, which takes numbers, and this is a string (module a_good_call_does_not_hide_a_bad_one)
-  --> a_good_call_does_not_hide_a_bad_one.kso:33:39
-  33 |   .> (_ -> print "{text/pad_start "a" "4" " "}")
-                                             ^
-error[type]: `left` hands this to `-`, which takes numbers, and this is a string (module a_good_call_does_not_hide_a_bad_one)
-  --> a_good_call_does_not_hide_a_bad_one.kso:34:25
-  34 |   .> (_ -> print "{left "a"} {further "a"} {either_way "a" true}")
-                               ^
-error[type]: `further` hands this to `-`, which takes numbers, and this is a string (module a_good_call_does_not_hide_a_bad_one)
-  --> a_good_call_does_not_hide_a_bad_one.kso:34:39
-  34 |   .> (_ -> print "{left "a"} {further "a"} {either_way "a" true}")
-                                             ^
-error[type]: `either_way` hands this to `+`, which takes numbers, and this is a string (module a_good_call_does_not_hide_a_bad_one)
-  --> a_good_call_does_not_hide_a_bad_one.kso:34:56
-  34 |   .> (_ -> print "{left "a"} {further "a"} {either_way "a" true}")
-                                                              ^
-error[type]: `before?` hands this to `<`, which takes two numbers or two strings, and these are an int and a string (module a_good_call_does_not_hide_a_bad_one)
-  --> a_good_call_does_not_hide_a_bad_one.kso:35:30
-  35 |   .> (_ -> print "{before? 1 "b"} {small? "a"} {higher "b" 1}")
+  --> a_good_call_does_not_hide_a_bad_one.kso:34:30
+  34 |   print "{text/pad_start "a" "4" " "}"
                                     ^
+error[type]: `left` hands this to `-`, which takes numbers, and this is a string (module a_good_call_does_not_hide_a_bad_one)
+  --> a_good_call_does_not_hide_a_bad_one.kso:35:16
+  35 |   print "{left "a"} {further "a"} {either_way "a" true}"
+                      ^
+error[type]: `further` hands this to `-`, which takes numbers, and this is a string (module a_good_call_does_not_hide_a_bad_one)
+  --> a_good_call_does_not_hide_a_bad_one.kso:35:30
+  35 |   print "{left "a"} {further "a"} {either_way "a" true}"
+                                    ^
+error[type]: `either_way` hands this to `+`, which takes numbers, and this is a string (module a_good_call_does_not_hide_a_bad_one)
+  --> a_good_call_does_not_hide_a_bad_one.kso:35:47
+  35 |   print "{left "a"} {further "a"} {either_way "a" true}"
+                                                     ^
+error[type]: `before?` hands this to `<`, which takes two numbers or two strings, and these are an int and a string (module a_good_call_does_not_hide_a_bad_one)
+  --> a_good_call_does_not_hide_a_bad_one.kso:36:21
+  36 |   print "{before? 1 "b"} {small? "a"} {higher "b" 1}"
+                           ^
 error[type]: `small?` hands this to `<`, which takes two numbers or two strings, and this is a string beside a number (module a_good_call_does_not_hide_a_bad_one)
-  --> a_good_call_does_not_hide_a_bad_one.kso:35:43
-  35 |   .> (_ -> print "{before? 1 "b"} {small? "a"} {higher "b" 1}")
-                                                 ^
+  --> a_good_call_does_not_hide_a_bad_one.kso:36:34
+  36 |   print "{before? 1 "b"} {small? "a"} {higher "b" 1}"
+                                        ^
 error[type]: `higher` hands this to `<`, which takes two numbers or two strings, and these are a string and an int (module a_good_call_does_not_hide_a_bad_one)
-  --> a_good_call_does_not_hide_a_bad_one.kso:35:60
-  35 |   .> (_ -> print "{before? 1 "b"} {small? "a"} {higher "b" 1}")
-                                                                  ^
+  --> a_good_call_does_not_hide_a_bad_one.kso:36:51
+  36 |   print "{before? 1 "b"} {small? "a"} {higher "b" 1}"
+                                                         ^

@@ -12,12 +12,13 @@ g = 10000000000000000000.0
 
 h = 1000000000000000000000000000000.0
 
-pub play = print "{big > max} {max < big} {big == max + 1} {big != max}"
-  .> (_ -> print "{big >= big} {big <= max} {0 - big < 0 - max}")
-  .> (_ -> print "{0 - big - 1 < 0 - big} {big * big > big}")
-  .> (_ -> print "{big == f} {big > 9223372036854775807.0} {big < g}")
-  .> (_ -> print "{max == 9223372036854775807.0} {max < f} {max == f}")
-  .> (_ -> print "{big + 1 > f} {big + 1 == f} {f < big + 1}")
-  .> (_ -> print "{h > big} {0.0 - h < 0 - big} {big == 3}")
-  .> (_ -> print "{[big 1] == [big 1]} {[big] == [(max + 1)]} {[big] == [max]}")
-  .> (_ -> print "{0 - big == 0 - f} {0 - big - 1 < 0 - f}")
+pub play =
+  print "{big > max} {max < big} {big == max + 1} {big != max}"
+  print "{big >= big} {big <= max} {0 - big < 0 - max}"
+  print "{0 - big - 1 < 0 - big} {big * big > big}"
+  print "{big == f} {big > 9223372036854775807.0} {big < g}"
+  print "{max == 9223372036854775807.0} {max < f} {max == f}"
+  print "{big + 1 > f} {big + 1 == f} {f < big + 1}"
+  print "{h > big} {0.0 - h < 0 - big} {big == 3}"
+  print "{[big 1] == [big 1]} {[big] == [(max + 1)]} {[big] == [max]}"
+  print "{0 - big == 0 - f} {0 - big - 1 < 0 - f}"

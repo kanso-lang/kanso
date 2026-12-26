@@ -1,7 +1,7 @@
 import "./posts"
+import "std/os"
 
 front = posts/show 1
-
-told = print front
-
-told
+given = os/args ()
+told = "{front}, {length given} words given"
+print told

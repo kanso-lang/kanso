@@ -5,4 +5,4 @@ import "std/list"
 
 pub play =
   held = [(list/map [1 2] (n -> n))]
-  list/fold held (effect "") (_ seq -> print "{push seq 9}")
+  list/fold held "" (_ seq -> print "{push seq 9}")

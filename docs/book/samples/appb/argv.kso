@@ -9,4 +9,4 @@ fn told none
 fn told arg
   print arg
 
-os/args .> first .> told
+told (first (os/args ()))

@@ -1,3 +1,5 @@
+import "std/fiber"
+import "std/list"
 import "std/pool"
 import "std/time"
 
@@ -9,34 +11,38 @@ fn built n
   "parked {n} {n * 29}"
 
 fn sized 0 _
-  effect 0
+  0
 
 fn sized seat words
-  effect (seat + length words)
+  seat + length words
 
 fn waiter p n
   words = built n
-  pool/take p .> (seat -> sized seat words) .> (k -> said p n k)
+  seat = pool/take p
+  k = sized seat words
+  said p n k
 
 fn said p n k
-  print "waiter {n} read {k}" .> (_ -> pool/give p 1)
+  print "waiter {n} read {k}"
+  pool/give p 1
 
 fn junk n
-  effect "junk {n} {n * 5} {n * 9} {n * 31}"
+  "junk {n} {n * 5} {n * 9} {n * 31}"
 
 fn churned 0
-  effect 0
+  0
 
 fn churned n
-  time/sleep 0 .> (_ -> junk n) .> (_ -> churned (n - 1))
+  time/sleep 0
+  pool/give (pool/make 1) (junk n)
+  churned (n - 1)
 
 fn giver p
-  churned 8000 .> (_ -> pool/give p 1)
+  churned 8000
+  pool/give p 1
 
 fn all p
-  waiter p 1
-  waiter p 2
-  waiter p 3
-  giver p
+  waiters = list/map [1 2 3] (n -> (() -> waiter p n))
+  fiber/together (list/concat (list/to_list waiters) [(() -> giver p)])
 
-pub play = pool/make 1 .> all
+pub play = all (pool/make 1)

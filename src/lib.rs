@@ -27,6 +27,7 @@ pub mod library;
 pub mod linear;
 pub mod lsp;
 pub mod name;
+pub mod order;
 pub mod outcomes;
 pub mod owed;
 pub mod parser;
@@ -81,7 +82,8 @@ pub fn compile(file: &str, source: &str, require_entry: bool) -> Result<ast::Pro
         .map_err(|d| diag::render(&d, file, source))?;
     phase::watched("finish_program", || finish_program(&mut program));
     stamp_file(&mut program, file);
-    let diags = check::check(&mut program, require_entry);
+    let mut diags = order::put_in_order(&mut program);
+    diags.extend(check::check(&mut program, require_entry));
     versions::part(&mut program);
     desugar_field_reads(&mut program);
     measured_slices_are_slices(&mut program);
@@ -258,11 +260,13 @@ fn compile_parsed_entry(
     // them. The check runs first and the rewrite second over a program
     // neither changes in between, so asking twice was asking the same
     // question of the same program.
+    let unread = phase::watched("put_in_order", || order::put_in_order(&mut merged));
     let counts = inline::group_sizes(&merged);
     let builtins = inline::aliases_from(&merged, &counts);
     let wrappers = inline::wrapper_table(&builtins, &counts);
     let mut merged_diags =
         check::check_merged_after_aliases_with(&merged, true, true, &rewritten, builtins);
+    merged_diags.extend(unread);
     inline::apply_wrappers(&mut merged, &wrappers);
     match merged_diags.is_empty() {
         true => {
@@ -380,17 +384,13 @@ pub mod phase {
     }
 }
 
-/// `kanso play`: the playground's convention at the terminal. The file is a
-/// library defining `pub play`; the synthesized entry runs it.
-/// A `play` file: one source with its imports, and a `pub play` to run.
-/// The repl's session: the same thing without an entry point, so a prompt can
-/// import a module and reach it. An unused binding at a prompt is exploration
-/// rather than a mistake, so those are dropped here and nowhere else.
-pub fn compile_repl(file: &str, source: &str) -> Result<ast::Program, String> {
-    compile_one(file, source, true)
-}
-
-fn compile_one(file: &str, source: &str, drop_unused: bool) -> Result<ast::Program, String> {
+/// The repl's session: one source with its imports and no entry point, so a
+/// prompt can import a module and reach it. An unused binding at a prompt is
+/// exploration rather than a mistake, so those are dropped here and nowhere
+/// else. `asked` names the constant that holds the line just typed: that line
+/// runs once, as an entry's last line does, so it may do IO.
+pub fn compile_repl(file: &str, source: &str, asked: &str) -> Result<ast::Program, String> {
+    let drop_unused = true;
     let lexed = lexer::lex(source).map_err(|d| diag::render(&d, file, source))?;
     let mut program = parser::parse(&lexed).map_err(|d| diag::render(&d, file, source))?;
     finish_program(&mut program);
@@ -435,7 +435,10 @@ fn compile_one(file: &str, source: &str, drop_unused: bool) -> Result<ast::Progr
     // quotes `m/one` where the source says `one` -- the spelling kanso#1120
     // settled. `Rewrites` is how the check gets told.
     let rewritten = canonicalize_bare_aliases(&mut program);
+    let mut unread = order::put_in_order(&mut program);
+    unread.retain(|d| d.kind != "io" || !d.message.starts_with(&format!("`{asked}` ")));
     let mut merged_diags = check::check_merged_after_aliases(&program, false, true, &rewritten);
+    merged_diags.extend(unread);
     if !merged_diags.is_empty() {
         in_the_files_words(&mut merged_diags, &program.imports, file);
         return Err(render_merged(&merged_diags, file, source));
@@ -601,10 +604,12 @@ fn compile_library_beside(
     let base = std::path::Path::new(file).parent().map(|p| p.to_path_buf()).unwrap_or_default();
     // The entry's bindings are names of the program it is the entry of, so
     // a test beside it reads them (#2463): each `name = value` among the
-    // entry's statements is a constant here. A binding performs nothing,
-    // even when its value is an effect, and the entry's bare statements are
-    // left where they are. A pattern on the left lends no names.
+    // entry's statements is a constant here, and the entry's bare statements
+    // are left where they are. A pattern on the left lends no names. Only
+    // what the test file reaches is lent, since a binding that does IO is
+    // none of its business until it reads the name.
     let mut twice = Vec::new();
+    let own = program.fns.len();
     for decl in around.iter().flat_map(|entry| &entry.program.fns) {
         if decl.name != ast::ENTRY {
             continue;
@@ -638,6 +643,8 @@ fn compile_library_beside(
     if !twice.is_empty() {
         return Err(diag::render(&twice, file, source));
     }
+    order::keep_reached(&mut program, own);
+    let borrowed: Vec<String> = program.fns[own..].iter().map(|d| d.name.to_string()).collect();
     // What the file wrote itself is what can read as an import left unused.
     // The entry beside a test file lends it the rest: each import the test
     // did not write, under the name the entry gave it.
@@ -732,7 +739,18 @@ fn compile_library_beside(
     // quotes `m/one` where the source says `one` -- the spelling kanso#1120
     // settled. `Rewrites` is how the check gets told.
     let rewritten = canonicalize_bare_aliases(&mut program);
+    let mut unread = order::put_in_order(&mut program);
+    for d in unread.iter_mut().filter(|d| d.kind == "io") {
+        let named = |n: &&String| d.message.starts_with(&format!("`{n}` does IO"));
+        if let Some(name) = borrowed.iter().find(named) {
+            d.message = format!(
+                "the entry works `{name}` out by doing IO when it runs, so a test beside it \
+                 cannot read `{name}`: test the function that does the work"
+            );
+        }
+    }
     let mut merged_diags = check::check_merged_after_aliases(&program, false, root, &rewritten);
+    merged_diags.extend(unread);
     if !merged_diags.is_empty() {
         in_the_files_words(&mut merged_diags, &program.imports, file);
         return Err(render_merged(&merged_diags, file, source));
@@ -1897,12 +1915,17 @@ fn qualify(
         .map(|f| f.file.clone())
         .collect();
     let is_twin = |f: &ast::FnDecl| f.synthetic && !own_files.contains(&f.file);
-    // A constant an import enrols gives way to a name the module declares,
-    // as it does in a play file (`resolve` in eval.rs). A constant has no
-    // arity to dispatch on, so in the shared bare space it answered any
-    // mention of the name read as a value: kv's `fn read_line acc x`, handed
-    // to `list/fold` beside std/io's `read_line`, was std/io's description on
-    // every engine.
+    // A constant an import enrols, or a function of `()`, gives way to a name
+    // the module declares, as it does in a play file (`resolve` in eval.rs).
+    // Neither takes anything to dispatch on, so in the shared bare space it
+    // answered any mention of the name read as a value: kv's
+    // `fn read_line acc x`, handed to `list/fold` beside std/io's
+    // `read_line`, was std/io's on every engine.
+    let dispatches = |f: &ast::FnDecl| match f.params.as_slice() {
+        [] => false,
+        [ast::Pattern::Nullary(what, _)] => what.as_str() != "done",
+        _ => true,
+    };
     let shadowed: Vec<String> = {
         let declared_here: crate::hash::Set<&str> = dep
             .fns
@@ -1912,14 +1935,12 @@ fn qualify(
             .collect();
         dep.fns
             .iter()
-            .filter(|f| {
-                is_twin(f) && f.params.is_empty() && declared_here.contains(f.name.as_str())
-            })
+            .filter(|f| is_twin(f) && !dispatches(f) && declared_here.contains(f.name.as_str()))
             .map(|f| f.name.to_string())
             .collect()
     };
     if !shadowed.is_empty() {
-        dep.fns.retain(|f| !(is_twin(f) && f.params.is_empty() && shadowed.contains(&f.name)));
+        dep.fns.retain(|f| !(is_twin(f) && !dispatches(f) && shadowed.contains(&f.name)));
     }
     let mut own_bare: crate::hash::Set<&str> = crate::hash::Set::default();
     let mut twin_bare: crate::hash::Set<&str> = crate::hash::Set::default();

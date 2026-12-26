@@ -1,2 +1,0 @@
-# `bind` in a chain is spelled `.>`, and the message says what to write.
-print ([1 2] . bind length)

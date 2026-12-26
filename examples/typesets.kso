@@ -30,4 +30,4 @@ b = task pending null
 task s1 t1 = a
 task s2 t2 = b
 print "{label s1}: {title_line t1}"
-  .> (_ -> print "{label s2}: {title_line t2}")
+print "{label s2}: {title_line t2}"

@@ -20,11 +20,13 @@ fn sep _
 
 fn stream_elems xs i
   return io/write "\n]\n" if i < 1 or length xs < i
-  io/write (elem_chunk xs[i] (sep i)) .> (_ -> stream_elems xs (i + 1))
+  io/write (elem_chunk xs[i] (sep i))
+  stream_elems xs (i + 1)
 
 # A document that did not decode has nothing to print, so the run says why.
 pub fn stream_list f:parse_failure
   print "{f}"
 
 pub fn stream_list xs
-  io/write "[\n" .> (_ -> stream_elems xs 1)
+  io/write "[\n"
+  stream_elems xs 1

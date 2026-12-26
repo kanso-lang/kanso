@@ -1,0 +1,4 @@
+error[syntax]: there is no `.>`: a line that does IO runs where it stands, so name its answer and use it on the next line, `text = os/read_file path`
+  --> the_chain_is_gone.kso:5:25
+   5 | os/read_file "menu.txt" .> print
+                               ^

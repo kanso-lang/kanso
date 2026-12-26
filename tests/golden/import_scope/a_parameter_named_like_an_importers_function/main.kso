@@ -1,3 +1,3 @@
 import "./app"
 
-app/shown .> print
+print app/shown

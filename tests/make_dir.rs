@@ -29,12 +29,15 @@ fn a_directory_is_made_with_its_parents() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("a directory to run in");
 
-    let program = "import \"std/os\"\n\n\
-                   fn said yes\n  print \"{yes}\"\n\n\
-                   told = os/is_dir \"deep/nested\" .> said\n\
-                   wrote = os/write_file \"deep/nested/f.txt\" \"hello\" .> os/or_exit .> (_ -> told)\n\
-                   made = os/make_dir \"deep/nested\" .> os/or_exit .> (_ -> wrote)\n\n\
-                   made\n";
+    let program = r#"import "std/os"
+
+fn said yes
+  print "{yes}"
+
+os/or_exit (os/make_dir "deep/nested")
+os/or_exit (os/write_file "deep/nested/f.txt" "hello")
+said (os/is_dir "deep/nested")
+"#;
     let (out, err) = ran(program, &dir);
     let content = std::fs::read_to_string(dir.join("deep/nested/f.txt")).unwrap_or_default();
     let _ = std::fs::remove_dir_all(&dir);
@@ -51,10 +54,12 @@ fn making_a_directory_that_exists_is_not_an_error() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("a directory to run in");
 
-    let program = "import \"std/os\"\n\n\
-                   twice = os/make_dir \"here\" .> os/or_exit .> (_ -> print \"ok\")\n\
-                   once = os/make_dir \"here\" .> os/or_exit .> (_ -> twice)\n\n\
-                   once\n";
+    let program = r#"import "std/os"
+
+os/or_exit (os/make_dir "here")
+os/or_exit (os/make_dir "here")
+print "ok"
+"#;
     let (out, err) = ran(program, &dir);
     let _ = std::fs::remove_dir_all(&dir);
 

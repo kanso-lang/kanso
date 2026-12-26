@@ -1,5 +1,0 @@
-# What an effect yields is handed on by `.>` to a lambda's name, and a yield
-# that can be a none is refused where that name meets an operator (#2580).
-import "std/os"
-
-pub play = os/env "PORT" .> (port -> print (port + 1))

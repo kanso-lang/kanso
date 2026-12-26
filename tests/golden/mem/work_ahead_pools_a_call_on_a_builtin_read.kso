@@ -11,7 +11,7 @@ fn spin n acc
 
 fn report xs
   sleep 1
-    .> (_ -> print "made")
-    .> (_ -> print "report: {spin (1000 * length xs) 0}")
+  print "made"
+  print "report: {spin (1000 * length xs) 0}"
 
 report [1 2 3]

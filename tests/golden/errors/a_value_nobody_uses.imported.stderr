@@ -1,0 +1,4 @@
+error[unused]: this value is never used: a line above the last one binds a name or does IO (module a_value_nobody_uses)
+  --> a_value_nobody_uses.kso:7:3
+   7 |   doubled 3
+         ^

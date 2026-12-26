@@ -19,9 +19,8 @@ use std::process::Command;
 // program inside `os/run` until the signal has landed.
 const KILLS_ITSELF: &str = r#"import "std/os"
 
-os/run "sh" ["-c" "kill -TERM $PPID; sleep 5"]
-  .> os/or_exit
-  .> (_ -> print "survived")
+os/or_exit (os/run "sh" ["-c" "kill -TERM $PPID; sleep 5"])
+print "survived"
 "#;
 
 #[test]

@@ -11,8 +11,8 @@ type refusal
 type withdraw
   amount
 
-fn drive store actions i sub out
-  step store actions i sub out actions[i]
+fn drive store actions i sub
+  step store actions i sub actions[i]
 
 fn notify logger (deposit n) balance
   print "[logger] +{n} yen in -> the till holds {balance}"
@@ -20,18 +20,19 @@ fn notify logger (deposit n) balance
 fn notify logger (withdraw n) balance
   print "[logger] -{n} yen out -> the till holds {balance}"
 
-fn step _ _ _ _ out none
-  out .> (_ -> print "the till closes")
+fn step _ _ _ _ none
+  print "the till closes"
 
-fn step store actions i sub out action
-  advance (update store action) actions i sub out action
+fn step store actions i sub action
+  advance (update store action) actions i sub action
 
-fn advance (refusal reason) _ _ _ out _
-  out .> (_ -> print "the till refuses: {reason}")
+fn advance (refusal reason) _ _ _ _
+  print "the till refuses: {reason}"
 
-fn advance next actions i sub out action
-  paced = out .> (_ -> notify sub action next) .> (_ -> time/sleep 350)
-  drive next actions (i + 1) sub paced
+fn advance next actions i sub action
+  notify sub action next
+  time/sleep 350
+  drive next actions (i + 1) sub
 
 fn update balance (deposit n)
   balance + n
@@ -40,4 +41,5 @@ fn update balance (withdraw n)
   if (balance < n) (refusal "overdrawn: {n} against {balance}") (balance - n)
 
 moves = [(deposit 100) (withdraw 30) (withdraw 60) (deposit 5)]
-drive 0 moves 1 logger (print "the till opens at 0 yen")
+print "the till opens at 0 yen"
+drive 0 moves 1 logger

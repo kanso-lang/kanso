@@ -148,8 +148,6 @@ fn type_admits(ty: &str, kind: LitKind, types: &HashMap<&str, &TypeDecl>) -> boo
         return kind == LitKind::Map;
     }
     match ty {
-        // a box is never written down as a literal
-        t if crate::ast::is_effect_type(t) => false,
         "int" => kind == LitKind::Int,
         // dispatch does not widen: an int literal reaches no float64 arm,
         // whatever arithmetic does with the two together

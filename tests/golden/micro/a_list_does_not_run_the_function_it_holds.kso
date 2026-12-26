@@ -1,0 +1,15 @@
+# Putting a function in a list must not call it. `built` prints first on every
+# engine, and the writes follow when `play` calls the one it takes back out.
+import "std/io"
+
+fn opaque v
+  v
+
+fn twice ()
+  io/write "first\n"
+  io/write "second\n"
+
+pub play =
+  xs = [(opaque twice)]
+  print "built"
+  xs[1] ()

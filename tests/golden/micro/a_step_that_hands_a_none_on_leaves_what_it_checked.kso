@@ -8,9 +8,12 @@ fn sure none
   none
 
 fn sure f:os/failure
-  io/write_err "{f}\n" .> (_ -> os/exit 1)
+  io/write_err "{f}\n"
+  os/exit 1
 
 fn sure answer
   answer
 
-pub play = os/run "true" [] .> sure .> (_ -> print "ran")
+pub play =
+  sure (os/run "true" [])
+  print "ran"

@@ -1,1 +1,3 @@
-print "brewing" .> (_ -> print "steeping") .> (_ -> print "pouring")
+print "brewing"
+print "steeping"
+print "pouring"

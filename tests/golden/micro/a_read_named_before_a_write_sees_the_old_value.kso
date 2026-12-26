@@ -23,9 +23,9 @@ fn twice m
 pub play =
   m = { "a":1 }
   print "{(bump m)["a"]} {m["a"]}"
-    .> (_ -> print (after m))
-    .> (_ -> print "{(kept m)["b"]} {m["a"]}")
-    .> (_ -> print "{(twice m)["a"]} {m["a"]}")
+  print (after m)
+  print "{(kept m)["b"]} {m["a"]}"
+  print "{(twice m)["a"]} {m["a"]}"
 
 fn tally none
   0

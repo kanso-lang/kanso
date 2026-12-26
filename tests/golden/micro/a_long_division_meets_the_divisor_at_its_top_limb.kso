@@ -15,12 +15,13 @@ fn split u v
 
 fn edges v
   split ((v - 1) * pow 2 64 + 12345) v
-    .> (_ -> split ((v - 1) * pow 2 128 + pow 2 64 - 1) v)
-    .> (_ -> split (v * (pow 2 64 - 1) - 1) v)
-    .> (_ -> split (v * (pow 2 64 - 1) + 1) v)
-    .> (_ -> split (0 - (v * pow 2 70 + 3)) v)
+  split ((v - 1) * pow 2 128 + pow 2 64 - 1) v
+  split (v * (pow 2 64 - 1) - 1) v
+  split (v * (pow 2 64 - 1) + 1) v
+  split (0 - (v * pow 2 70 + 3)) v
 
-pub play = edges (pow 2 127 + 1)
-  .> (_ -> edges (pow 2 128 - 1))
-  .> (_ -> edges (pow 2 191 + pow 2 64 - 1))
-  .> (_ -> edges (pow 2 192 - pow 2 100))
+pub play =
+  edges (pow 2 127 + 1)
+  edges (pow 2 128 - 1)
+  edges (pow 2 191 + pow 2 64 - 1)
+  edges (pow 2 192 - pow 2 100)

@@ -1,0 +1,6 @@
+fn announced work
+  print "before"
+  work ()
+  print "after"
+
+announced (() -> print "kon kon")

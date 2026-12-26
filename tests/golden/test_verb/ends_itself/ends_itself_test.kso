@@ -1,5 +1,7 @@
 import "std/os"
 
-test_exits = os/exit 0 .> (_ -> true)
+test_exits =
+  os/exit 0
+  true
 
 test_the_next_still_runs = 1 + 1 == 2

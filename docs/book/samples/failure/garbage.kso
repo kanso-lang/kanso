@@ -13,4 +13,5 @@ fn major none text
 fn major n _
   "major version {n}"
 
-os/read_file "garbage.txt" .> (r -> print (announce r))
+r = os/read_file "garbage.txt"
+print (announce r)

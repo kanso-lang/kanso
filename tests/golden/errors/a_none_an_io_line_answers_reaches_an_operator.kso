@@ -1,0 +1,7 @@
+# An answer that can be a none is refused where the name it was given meets an
+# operator (#2580).
+import "std/os"
+
+pub play =
+  port = os/env "PORT"
+  print (port + 1)

@@ -28,6 +28,7 @@ fn named q:quota_torn
 fn named answer
   "ok: {answer}"
 
-pub play = print (named (fetch 1))
-  .> (_ -> print (named (fetch 2)))
-  .> (_ -> print (named (fetch 3)))
+pub play =
+  print (named (fetch 1))
+  print (named (fetch 2))
+  print (named (fetch 3))

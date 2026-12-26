@@ -1,0 +1,17 @@
+# One name of two counts, held in a list and called at both with a function
+# that does IO. At one count it never calls what it is handed, and at the
+# other it does.
+fn told _
+  "asked nobody"
+
+fn told say n
+  say "{n}"
+  say "{n + 1}"
+
+held = [told]
+
+pick = held[1]
+
+pub play =
+  print (pick print)
+  pick print 2

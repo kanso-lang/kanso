@@ -3,7 +3,9 @@ import "std/os"
 pub fn opaque x
   answered (y -> y) x
 
-pub play = os/kill (opaque "x") .> (ended -> print "{ended}")
+pub play =
+  ended = os/kill (opaque "x")
+  print "{ended}"
 
 fn answered f x
   f x

@@ -1,0 +1,4 @@
+error[io]: `list/map` runs an item when somebody reads it, so IO in it would happen at a moment nobody wrote — `list/each` runs every item now, in order, and answers what each one gave
+  --> lazy_check.kso:4:20
+   4 |   list/map flavors (f -> print f)
+                          ^

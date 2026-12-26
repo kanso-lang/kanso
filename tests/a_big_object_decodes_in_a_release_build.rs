@@ -45,7 +45,11 @@ fn an_object_of_300_000_keys_decodes() {
     .expect("the library writes");
     std::fs::write(
         dir.join("main.kso"),
-        "import \"./doc\"\nimport \"std/os\"\n\nos/read_file \"big.json\" .> doc/counted\n",
+        r#"import "./doc"
+import "std/os"
+
+doc/counted (os/read_file "big.json")
+"#,
     )
     .expect("the program writes");
     let build = Command::new(env!("CARGO_BIN_EXE_kanso"))
@@ -78,14 +82,25 @@ fn a_cycle_through_a_twelve_word_arm_runs_in_one_frame() {
     std::fs::create_dir_all(dir.join("defs")).expect("a scratch directory");
     std::fs::write(
         dir.join("defs/defs.kso"),
-        "import \"std/os\"\n\n\
-         fn narrow 0 acc _ _\n  acc\n\n\
-         fn narrow n acc s t\n  wide n acc s t \"x\" [n] { \"k\":n }\n\n\
-         fn wide n acc s t u xs m\n  \
-         k = length s + length t + length u + length xs + length m\n  \
-         narrow (n - 1) (acc + k) s t\n\n\
-         fn shown z\n  \"{narrow (z + 3000000) 0 \"ab\" \"c\"}\"\n\n\
-         pub play = os/args .> (a -> print (shown (length a)))\n",
+        r#"import "std/os"
+
+fn narrow 0 acc _ _
+  acc
+
+fn narrow n acc s t
+  wide n acc s t "x" [n] { "k":n }
+
+fn wide n acc s t u xs m
+  k = length s + length t + length u + length xs + length m
+  narrow (n - 1) (acc + k) s t
+
+fn shown z
+  "{narrow (z + 3000000) 0 "ab" "c"}"
+
+pub play =
+  a = os/args ()
+  print (shown (length a))
+"#,
     )
     .expect("the module writes");
     std::fs::write(dir.join("main.kso"), "import \"./defs\"\n\ndefs/play\n")

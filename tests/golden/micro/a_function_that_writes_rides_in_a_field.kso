@@ -1,0 +1,16 @@
+# A function that does IO held in a record's field, read back out and called.
+import "std/io"
+
+type cell
+  n
+
+fn opaque v
+  v
+
+fn d ()
+  io/write "a\n"
+  io/write "b\n"
+
+pub play =
+  c = cell (opaque d)
+  c.n ()

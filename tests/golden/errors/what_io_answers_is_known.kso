@@ -1,0 +1,21 @@
+import "std/os"
+
+pub play =
+  print (answer (os/exists "somewhere"))
+  print (named? (known (os/env "SOME_VAR")))
+  print (listed? (os/list_dir "."))
+
+fn answer b
+  b
+
+fn known none
+  ""
+
+fn known v
+  v
+
+fn named? v
+  v
+
+fn listed? v
+  v

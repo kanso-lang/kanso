@@ -1,0 +1,4 @@
+error[exhaustive]: this can be a none and `+` does not take one — resolve it here (module a_none_an_io_line_answers_reaches_an_operator)
+  --> a_none_an_io_line_answers_reaches_an_operator.kso:7:10
+   7 |   print (port + 1)
+                ^

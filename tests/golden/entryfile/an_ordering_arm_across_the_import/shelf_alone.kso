@@ -16,4 +16,4 @@ short = book 100
 long = book 300
 
 print "own: {short < long} {short > long}"
-  .> (_ -> print "ints: {1 < 2} {2 < 1}")
+print "ints: {1 < 2} {2 < 1}"

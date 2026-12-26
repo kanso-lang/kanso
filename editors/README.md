@@ -47,4 +47,4 @@ vim.lsp.enable('kanso')
 
 ## what highlights
 
-Declarations (`fn`/`type` plus their names), fields, the names in scope without an import (`print`, `put`, `push`, ...), primitive types, `true`/`false`/`none`, `_`, `if`, `else` and `return`, integers, strings with `{interpolation}` highlighted as embedded kanso, comments, and the operators, including `and`, `or` and `not`, ` . ` pipes, and the `.>` chain word. `tests/editor_grammar.rs` holds the word lists to what the compiler reads.
+Declarations (`fn`/`type` plus their names), fields, the names in scope without an import (`print`, `put`, `push`, ...), primitive types, `true`/`false`/`none`, `_`, `if`, `else` and `return`, integers, strings with `{interpolation}` highlighted as embedded kanso, comments, and the operators, among them `and`, `or` and `not` and ` . ` pipes. `tests/editor_grammar.rs` holds the word lists to what the compiler reads.

@@ -1,0 +1,4 @@
+error[io]: `knock` does IO, and a constant is worked out once: a function does it each time it is called, `fn knock ()`
+  --> once_check.kso:1:1
+   1 | knock = print "kon kon"
+       ^

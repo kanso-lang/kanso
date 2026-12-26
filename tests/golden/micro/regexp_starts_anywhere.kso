@@ -1,10 +1,11 @@
 import "std/regexp"
 
-pub play = print "negated:  {regexp/find (regexp/to_pattern "[^a]+") "aaabc"}"
-  .> (_ -> print "optional: {regexp/find (regexp/to_pattern "x?y") "zzy"}")
-  .> (_ -> print "star:     {regexp/find (regexp/to_pattern "a*b") "zzb"}")
-  .> (_ -> print "anchor:   {regexp/match? (regexp/to_pattern "^ab") "ab"}")
-  .> (_ -> print "alt any:  {regexp/find (regexp/to_pattern "(a|.)b") "zb"}")
-  .> (_ -> print "blind:    {blind}")
+pub play =
+  print "negated:  {regexp/find (regexp/to_pattern "[^a]+") "aaabc"}"
+  print "optional: {regexp/find (regexp/to_pattern "x?y") "zzy"}"
+  print "star:     {regexp/find (regexp/to_pattern "a*b") "zzb"}"
+  print "anchor:   {regexp/match? (regexp/to_pattern "^ab") "ab"}"
+  print "alt any:  {regexp/find (regexp/to_pattern "(a|.)b") "zb"}"
+  print "blind:    {blind}"
 
 blind = regexp/find (regexp/to_pattern "(?i)cat") "a CAT"

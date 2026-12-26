@@ -30,8 +30,9 @@ fn told a b c
 fn beside_the_name i once0 once1
   told "{i}!" "{i}!" (put {} once0 once1)
 
-pub play = print "{once_bound 0} {once_bound 3} {once_bound 5} {once_bound 6}"
-  .> (_ -> print "{two_down 0} {two_down 1} {two_down 2}")
-  .> (_ -> print "{two_down 3} {two_down 4}")
-  .> (_ -> print (in_a_loop 0 4 {}))
-  .> (_ -> print (beside_the_name 1 "mine" "yours"))
+pub play =
+  print "{once_bound 0} {once_bound 3} {once_bound 5} {once_bound 6}"
+  print "{two_down 0} {two_down 1} {two_down 2}"
+  print "{two_down 3} {two_down 4}"
+  print (in_a_loop 0 4 {})
+  print (beside_the_name 1 "mine" "yours")

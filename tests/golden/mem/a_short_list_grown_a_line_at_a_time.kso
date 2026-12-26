@@ -1,0 +1,20 @@
+import "std/io"
+
+# A short list grown below a line that does IO, many times over. The calls that
+# grow it take no beat of their own, since each returns before its next step
+# runs, and the storage it moves to is sized for a short list.
+fn row _ 0 acc
+  acc
+
+fn row k d acc
+  io/write ""
+  row k (d - 1) (push acc (k * d))
+
+fn rows 0 total
+  print "{total}"
+
+fn rows k total
+  r = row k 8 []
+  rows (k - 1) (total + length r)
+
+pub play = rows 1000 0

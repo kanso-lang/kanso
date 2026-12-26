@@ -1,0 +1,10 @@
+# An answer that can be a none is refused where the next line hands it to a
+# function with no arm for one (#2580).
+import "std/os"
+
+fn told port
+  print "port {port}"
+
+pub play =
+  port = os/env "PORT"
+  told port

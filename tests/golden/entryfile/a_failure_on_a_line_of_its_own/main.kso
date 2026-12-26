@@ -2,5 +2,5 @@ import "std/os"
 
 os/write_file "/nope/first" "one"
 print "saved"
-os/write_file "/nope/second" "two" .> os/or_exit
+os/or_exit (os/write_file "/nope/second" "two")
 os/write_file "/nope/last" "three"

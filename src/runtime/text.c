@@ -926,10 +926,6 @@ KValue k_b_replace(KValue sv, KValue fromv, KValue tov) {
     KValue out; out.tag = K_STR; out.payload = k_ptr(o); return out;
 }
 
-KValue k_b_is_desc(KValue v) {
-    return k_bool(v.tag == K_DESC);
-}
-
 KValue k_wide_cache[256];
 uint32_t k_wide_key[256];
 unsigned char k_wide_ready[256];
@@ -1240,7 +1236,9 @@ static KValue k_b_push_grow(KValue lv, KList* l, KValue item, int mutate) {
        16,384 slots and now holds 8,192, and the run program's permanent
        peak halved for +37,769 instructions of extra regrows. */
     if (cap > 16 && !perm) cap <<= 1;
-    if (perm && cap < 256) cap = 256;
+    /* A short accumulator takes thirty-two slots, a block malloc hands back
+       from its cache, and a longer one goes straight to 256. */
+    if (perm && cap < 256) cap = cap <= 32 ? 32 : 256;
     /* A buffer already out of the arena is grown where it is. The field it
        sits in was registered when it first left, and `l->items` is the same
        field after the realloc, so the registration still names it. */

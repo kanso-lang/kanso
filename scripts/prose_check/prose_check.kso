@@ -97,16 +97,17 @@ t4 = to_pattern "(?i)<p>\\s*of course,\\b"
 throat = [t1 t2 t3 t4]
 
 fn with_book top
-  os/list_dir "docs/book" .> os/or_exit .> (inner -> with_senro top inner)
+  inner = os/or_exit (os/list_dir "docs/book")
+  with_senro top inner
 
 # senro's pages, and its guides a directory below them.
 fn with_senro top inner
-  os/list_dir "docs/senro" .> os/or_exit .> (s -> with_guides top inner s)
+  s = os/or_exit (os/list_dir "docs/senro")
+  with_guides top inner s
 
 fn with_guides top inner senro
-  os/list_dir "docs/senro/guides"
-    .> os/or_exit
-    .> (guides -> over_pages top inner senro guides)
+  guides = os/or_exit (os/list_dir "docs/senro/guides")
+  over_pages top inner senro guides
 
 fn over_pages top inner senro guides
   both = list/concat (under "docs" top) (under "docs/book" inner)
@@ -130,14 +131,19 @@ fn reading _ _ acc after true
 
 fn reading pages at acc after false
   page = present pages[at]
-  needed/text page .> (raw -> scanned_page pages at acc after page raw)
+  raw = needed/text page
+  scanned_page pages at acc after page raw
 
 fn scanned_page pages at acc after page raw
   text = prose raw
   prose_hits = in_page page text
   divs = unbalanced page raw
-  marked = divs .> (d -> edge_bound page raw .> (e -> list/concat d e))
-  both = prose_hits .> (s -> marked .> (m -> list/to_list (list/concat s m)))
+  d = divs
+  e = edge_bound page raw
+  marked = list/concat d e
+  s = prose_hits
+  m = marked
+  both = list/to_list (list/concat s m)
   onward pages at acc after both
 
 fn onward pages at acc after here
@@ -178,7 +184,8 @@ fn off_centre page raw m
 
 fn unbalanced page raw
   tags = hits (to_pattern "</?div\\b") raw
-  tags .> (ts -> paired page raw ts 1 0 [])
+  ts = tags
+  paired page raw ts 1 0 []
 
 fn paired page text ts at depth acc
   return left_open page text depth acc if at > length ts
@@ -212,8 +219,10 @@ fn walking _ _ _ _ _ acc true
 fn walking page text family patterns at acc false
   return acc if at < 1 or length patterns < at
   found = hits patterns[at] text
-  here = found .> (ms -> told_all page text family ms)
-  grown = here .> (h -> list/to_list (list/concat acc h))
+  ms = found
+  here = told_all page text family ms
+  h = here
+  grown = list/to_list (list/concat acc h)
   from_family page text family patterns (at + 1) grown
 
 fn told_all page text family found
@@ -221,7 +230,7 @@ fn told_all page text family found
 
 fn told page text family m
   whole = present (text/slice text m.from (m.to - 1))
-  quote = regexp/replace_all (to_pattern "\\s+") whole " " .> text/trim
+  quote = text/trim (regexp/replace_all (to_pattern "\\s+") whole " ")
   finding page (line_of text m.from) family quote
 
 fn line_of text at
@@ -230,7 +239,8 @@ fn line_of text at
 
 fn reported pages found
   head = "{length pages} pages read, {counted (length found)}\n"
-  io/write "{head}{spelled found 1 ""}" .> (_ -> closed found)
+  io/write "{head}{spelled found 1 ""}"
+  closed found
 
 fn counted 1
   "1 finding"
@@ -257,7 +267,8 @@ fn closed found
   kept = list/select found (f -> f.family != "unbalanced markup")
   worded = list/to_list kept
   urged = advice (length worded == 0)
-  io/write urged .> (_ -> ending (length found == 0))
+  io/write urged
+  ending (length found == 0)
 
 fn advice true
   ""
@@ -268,12 +279,14 @@ fn advice false
   "{one}{two}want a read.\n"
 
 fn ending true
-  io/write ""
+  ()
 
 fn ending false
   os/exit 1
 
-pub play = os/list_dir "docs" .> os/or_exit .> (top -> with_book top)
+pub play =
+  top = os/or_exit (os/list_dir "docs")
+  with_book top
 
 # A read the code around it has bounded, so the none arm is never
 # taken.

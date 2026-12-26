@@ -232,7 +232,8 @@ fn describe (odd n)
 fn describe n
   "half is {n}"
 
-print (describe (half 42)) .> (_ -> print (describe (half 7)))
+print (describe (half 42))
+print (describe (half 7))
 `,
   pipes: `import "std/list"
 
@@ -245,12 +246,11 @@ fn cheapest all
   first (sort all)
 
 prices = [520 380 450 610 290]
-# these two share nothing: the compiler is free to run them in parallel
-
+# these two only compute, and neither reads the other, so each runs when its
+# answer is needed
 low = cheapest prices
 
 total = sum prices
-# report consumes both, so it waits for both -- the barrier is the data
 report low total
 
 fn report none _
@@ -347,8 +347,8 @@ fn spin n acc
 
 knot = ping_pong "ping"
 print "one hop: {hop knot}"
-  .> (_ -> print "back home: {round_trip knot}")
-  .> (_ -> print "two thousand more, all discarded: {spin 2000 0}")
+print "back home: {round_trip knot}"
+print "two thousand more, all discarded: {spin 2000 0}"
 `,
   currying: `# & holds a function's first arguments and waits for the rest.
 # tax is a two-argument function; &tax 8 fixes the rate and hands back
@@ -364,8 +364,8 @@ local = &tax 8
 
 luxury = &tax 20
 print "one rate:  {quote local 250}"
-  .> (_ -> print "the other: {quote luxury 250}")
-  .> (_ -> print "and the same partial again: {local 100}")
+print "the other: {quote luxury 250}"
+print "and the same partial again: {local 100}"
 `,
   running: `# & supplies arguments; it never runs anything. supply every argument an
 # arm takes and you still have a value -- one that is waiting to be called.
@@ -378,40 +378,50 @@ local = &tax 8
 
 on_250 = &tax 8 250
 print "still waiting: {on_250}"
-  .> (_ -> print "supplied one, called with the other: {local 250}")
-  .> (_ -> print "supplied both, then called: {on_250()}")
+print "supplied one, called with the other: {local 250}"
+print "supplied both, then called: {on_250 ()}"
 `,
-  join: `# two effects with no order between them -- parallel is the default, so
-# plain lines say it. prepare is the group, and the .> after it serves
-# only once both have settled.
-fn prepare tea
-  print "steeping the {tea}"
-  print "warming the cups"
+  join: `import "std/fiber"
 
-prepare "sencha" .> (_ -> print "serving")
+# two pieces of work at the same time. each is a function of (), and the
+# line after them runs once both have finished.
+fn prepare tea
+  fiber/together [
+    (() -> print "steeping the {tea}")
+    (() -> print "warming the cups")
+  ]
+
+prepare "sencha"
+print "serving"
 `,
-  concurrency: `# in go, two things at once + waiting for both is a goroutine, a
-# channel or WaitGroup, and a select. in kanso bare lines already run as
-# cooperative green threads: the scheduler overlaps them, and .> chains
-# steps within a thread. brew blocks on a slow steep while rolls chains
-# the dice beside it, so every roll lands during the steep. (in the browser
-# sleep is instant, but the interleaved ORDER matches a live run.)
+  concurrency: `import "std/fiber"
 import "std/math"
 import "std/time"
 
-fn roll i
-  math/random 6 .> (n -> print "roll {i}: a {n + 1}")
+# in go, doing two things at once and waiting for both takes a goroutine each,
+# a WaitGroup to know when they are done and a channel to bring the results
+# back. fiber/together runs a list of work at the same time, waits for all
+# of it and answers what each piece answered. brew blocks on a slow steep
+# while rolls throws the dice beside it, so every roll lands *during* the
+# steep.
+# (in the browser a sleep is instant, and the order matches a live run.)
+fn brew ()
+  print "brew: steeping"
+  time/sleep 60
+  print "brew: poured"
 
-brew = print "brew: steeping"
-  .> (_ -> time/sleep 60)
-  .> (_ -> print "brew: poured")
-rolls = roll 1
-  .> (_ -> roll 2)
-  .> (_ -> roll 3)
-  .> (_ -> roll 4)
-  .> (_ -> roll 5)
-brew
-rolls
+fn roll i
+  n = math/random 6
+  print "roll {i}: a {n + 1}"
+
+fn rolls ()
+  roll 1
+  roll 2
+  roll 3
+  roll 4
+  roll 5
+
+fiber/together [(() -> brew ()) (() -> rolls ())]
 `,
   redux: `import "std/time"
 
@@ -426,8 +436,8 @@ type refusal
 type withdraw
   amount
 
-fn drive store actions i sub out
-  step store actions i sub out actions[i]
+fn drive store actions i sub
+  step store actions i sub actions[i]
 
 fn notify logger (deposit n) balance
   print "[logger] +{n} yen in -> the till holds {balance}"
@@ -435,27 +445,29 @@ fn notify logger (deposit n) balance
 fn notify logger (withdraw n) balance
   print "[logger] -{n} yen out -> the till holds {balance}"
 
-moves = [(deposit 100) (withdraw 30) (withdraw 60) (deposit 5)]
-drive 0 moves 1 logger (print "the till opens at 0 yen")
+fn step _ _ _ _ none
+  print "the till closes"
 
-fn step _ _ _ _ out none
-  out .> (_ -> print "the till closes")
+fn step store actions i sub action
+  advance (update store action) actions i sub action
 
-fn step store actions i sub out action
-  advance (update store action) actions i sub out action
+fn advance (refusal reason) _ _ _ _
+  print "the till refuses: {reason}"
 
-fn advance (refusal reason) _ _ _ out _
-  out .> (_ -> print "the till refuses: {reason}")
-
-fn advance next actions i sub out action
-  told = out .> (_ -> notify sub action next) .> (_ -> time/sleep 350)
-  drive next actions (i + 1) sub told
+fn advance next actions i sub action
+  notify sub action next
+  time/sleep 350
+  drive next actions (i + 1) sub
 
 fn update balance (deposit n)
   balance + n
 
 fn update balance (withdraw n)
   if (balance < n) (refusal "overdrawn: {n} against {balance}") (balance - n)
+
+moves = [(deposit 100) (withdraw 30) (withdraw 60) (deposit 5)]
+print "the till opens at 0 yen"
+drive 0 moves 1 logger
 `,
 };
 

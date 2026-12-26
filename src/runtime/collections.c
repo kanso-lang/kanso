@@ -388,7 +388,11 @@ KValue k_call1(KValue f, KValue a) {
     if (f.tag == K_CLOSURE) {
         KClosure* c = (KClosure*)(intptr_t)f.payload;
         if (c->arity < 0) return k_partial_apply(c, 1, &a);
-        if (c->arity != 1) k_die_arity(c->arity, 1);
+        if (c->arity != 1) {
+            /* `held ()`: every argument was supplied already */
+            if (c->arity == 0 && a.tag == K_DONE) return k_call0(f);
+            k_die_arity(c->arity, 1);
+        }
         return c->fn(c->env, a);
     }
     if (f.tag == K_FNREF) {
@@ -511,6 +515,7 @@ KValue k_partial4(KValue f, KValue a, KValue b, KValue c, KValue d) {
    arities_of does, so `&m` over `m = &k 2` runs when one more arrives rather
    than growing. A value that is not callable answers none. */
 static long long k_callee_arity(KValue callee) {
+    callee = k_force(callee);
     if (callee.tag == K_CLOSURE) {
         KClosure* c = (KClosure*)(intptr_t)callee.payload;
         if (c->arity >= 0 || c->fn) return c->arity;
@@ -562,7 +567,7 @@ static KValue k_dispatch_n(KValue callee, long long n, KValue* args) {
 
 static KValue k_partial_apply(KClosure* p, long long n, KValue* fresh) {
     KValue* env = (KValue*)p->env;
-    KValue callee = env[0];
+    KValue callee = k_force(env[0]);
     long long held = p->ncaps - 1;
     long long total = held + n;
     KValue* all = k_alloc(sizeof(KValue) * (total ? total : 1));
@@ -570,6 +575,10 @@ static KValue k_partial_apply(KClosure* p, long long n, KValue* fresh) {
     for (long long i = 0; i < n; i++) all[held + i] = fresh[i];
     long long arity = k_callee_arity(callee);
     if (arity >= 0 && total == arity) return k_dispatch_n(callee, total, all);
+    /* `held ()` where `held` has every argument already: nothing is left to
+       take, so `()` runs it. */
+    if (n == 1 && arity == held && fresh[0].tag == K_DONE)
+        return k_dispatch_n(callee, held, all);
     if (arity >= 0 && total > arity) {
         char t[24], a[24], said[128];
         k_itoa(t, total);
@@ -587,7 +596,7 @@ static KValue k_partial_run(KClosure* p) {
     KValue* env = (KValue*)p->env;
     long long held = p->ncaps - 1;
     long long arity = k_callee_arity(env[0]);
-    if (arity >= 0 && held == arity) return k_dispatch_n(env[0], held, env + 1);
+    if (arity >= 0 && held == arity) return k_dispatch_n(k_force(env[0]), held, env + 1);
     k_die_arity(arity > held ? arity - held : 0, 0);
     return k_none();
 }

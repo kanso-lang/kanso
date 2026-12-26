@@ -1,3 +1,4 @@
 import "std/os"
 
-os/args .> (a -> print "given: {a}")
+a = os/args ()
+print "given: {a}"

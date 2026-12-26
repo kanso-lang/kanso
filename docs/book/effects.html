@@ -1,24 +1,17 @@
 ---
 layout: book
-description: "print that doesn't print, sequencing with a bind that ignores its value, pipes that bind, real i/o with read_file and args, and testing effects with transcripts instead of mocks."
+description: "print runs where you wrote it, functions that read a file or draw a number, why a constant may not, handing work to somebody else to run, what the outside world answers, and testing without mocks."
 extra_css: /book/book.css
 ---
-<h1>effects are io</h1>
+<h1>effects</h1>
 
-<p>every kanso function is pure, so evaluating <code>print "hi"</code> performs no i/o. it answers an <code>io</code>, a value like any other, that describes the printing. a whole program evaluates to one such value describing everything it means to do, and the runtime receives that value and performs it. evaluating decides what will happen; the runtime makes it happen.</p>
-
-<p>you can see the seam directly, because an <code>io</code> is data, and data can be rendered instead of executed. a bind whose callback ignores its argument, <code>.&gt; (_ -&gt; next)</code>, glues io values into bigger ones, "this, then that", and the <code>--plan</code> flag from chapter 01 shows the glued-up value without running it:</p>
+<p>most of a kanso program works out values. the rest of it reads and changes the world outside: it prints, reads a file, asks the time, draws a random number. this book calls that part i/o, and an i/o call is an <em>effect</em>. effects run in the order you wrote them, one line after another:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">brew.kso</div>
-  <pre><code><span class="f">print</span> <span class="s">"brewing"</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"steeping"</span>) <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"pouring"</span>)</code></pre>
-  <div class="code-output">
-    <div class="code-panel-title">kanso run brew.kso --plan</div>
-    <pre><code>plan:
-  print "brewing"    # from line 1
-  print "steeping"    # from line 1
-  print "pouring"    # from line 1</code></pre>
-  </div>
+  <pre><code>print "brewing"
+print "steeping"
+print "pouring"</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run brew.kso</div>
     <pre><code>brewing
@@ -27,113 +20,53 @@ pouring</code></pre>
   </div>
 </div>
 
-<p><code>--plan</code> needs no machinery of its own. the plan already exists as a value, and the flag prints it instead of handing it to the executor. each step carries the source span it came from, which is where the <code># from line</code> comments come from. the rest of this chapter follows from the same fact: an effect is a value.</p>
+<p>a line that only computes is different. <code>total = list/sum prices</code> gives the same answer whenever it runs, so the compiler may work it out late, or work out two of them at once, and nobody can tell. two prints in the wrong order anybody can tell. so the rule is short: the lines that do i/o run in the order they are written, and the compiler places the rest where it likes.</p>
 
-<h2>an io is a value</h2>
+<h2>a function that does i/o</h2>
 
-<p>take that fact one consequence at a time. first, a program whose value is a plain number is legal. it computes the number, tells no one, and exits cleanly, because there is no io to perform:</p>
+<p>a function does i/o when something in its body does. there is nothing to declare and no keyword to put in front of a call. the compiler works it out by following the calls, the way it works out types, and the error messages later in this chapter come from what it found.</p>
 
-<div class="code-panel">
-  <div class="code-panel-title">quiet.kso</div>
-  <pre><code><span class="n">6</span> <span class="o">*</span> <span class="n">7</span></code></pre>
-  <div class="code-output">
-    <div class="code-panel-title">kanso run quiet.kso --plan</div>
-    <pre><code>error: main is not an io; there is no plan to show</code></pre>
-  </div>
-</div>
-
-<p><code>kanso run quiet.kso</code> prints nothing and exits zero. the answer 42 was computed and discarded, because a print is itself a value, and this program never built one. ask for the plan and the toolchain says so in as many words.</p>
-
-<p>second: a value can be bound to a name, and a name can be used more than once. an io doesn't remember having run, because it hasn't—splice it in three times and the program means three prints:</p>
+<p>some effects need no arguments. knocking on a door takes nothing from the caller, so <code>knock</code> takes <code>()</code>, which is the value that says there is nothing to say:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">knock.kso</div>
-  <pre><code>knock <span class="o">=</span> <span class="f">print</span> <span class="s">"kon kon"</span>
+  <pre><code>fn knock ()
+  print "kon kon"
 
-<span class="f">knock</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> knock) <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> knock)</code></pre>
+knock ()
+knock ()
+knock ()</code></pre>
   <div class="code-output">
-    <div class="code-panel-title">kanso run knock.kso --plan</div>
-    <pre><code>plan:
-  print "kon kon"    # from line 1
-  print "kon kon"    # from line 1
-  print "kon kon"    # from line 1</code></pre>
-  </div>
-  <div class="code-output">
-    <div class="code-panel-title">kanso run knock.kso</div>
+    <div class="code-panel-title">kanso play knock.kso</div>
     <pre><code>kon kon
 kon kon
 kon kon</code></pre>
   </div>
 </div>
 
-<p>in a language where <code>print</code> fires on evaluation, <code>knock</code> would print once, at definition, and the reuse would be a mystery. here the constant is an io, the three uses are three copies in the final value, and the plan shows all three—each pointing back at the one line that built it.</p>
-
-<p>third: interpolate an io into a string and you get its face, not its result. there is no result yet; nothing has run:</p>
+<p><code>knock ()</code> is an ordinary call with an ordinary argument. the parentheses matter because a name without them is a constant, and a constant is worked out once however many times it is read. written as a constant, <code>knock</code> could print once or three times, and neither would be obvious from the page. the compiler refuses it and says what to write:</p>
 
 <div class="code-panel">
-  <div class="code-panel-title">render.kso</div>
-  <pre><code>step <span class="o">=</span> <span class="f">print</span> <span class="s">"steep"</span>
+  <div class="code-panel-title">once_check.kso</div>
+  <pre><code>knock = print "kon kon"
 
-<span class="f">print</span> <span class="s">"an io renders as <span class="i">{step}</span>"</span></code></pre>
+pub play =
+  knock
+  knock</code></pre>
   <div class="code-output">
-    <div class="code-panel-title">kanso run render.kso</div>
-    <pre><code>an io renders as &lt;io&gt;</code></pre>
+    <div class="code-panel-title">kanso check once_check.kso</div>
+    <pre><code>error[io]: `knock` does IO, and a constant is worked out once: a function does it each time it is called, `fn knock ()`
+  --&gt; once_check.kso:1:1
+   1 | knock = print "kon kon"
+       ^</code></pre>
   </div>
 </div>
 
-<p>and fourth: because intent is a value, dropping intent on the floor is visible—and refused. bind an io and never use it, and the program has written down a thing it will never do. kanso treats that as a bug at compile time, as it does any binding nobody reads:</p>
+<p>the library follows the same rule. <code>os/args ()</code> reads the command line and <code>io/stdin ()</code> reads the input, so both are functions of <code>()</code>.</p>
 
-<div class="code-panel">
-  <div class="code-panel-title">dropped_check.kso</div>
-  <pre><code>goodbye <span class="o">=</span> <span class="f">print</span> <span class="s">"sayonara"</span>
-<span class="f">print</span> <span class="s">"the goodbye never ran"</span></code></pre>
-  <div class="code-output">
-    <div class="code-panel-title">kanso check dropped_check.kso</div>
-    <pre><code><span class="k">error[unused]</span>: unused binding `goodbye`
-<span class="c">  --&gt; dropped_check.kso:1:1</span>
-   1 | goodbye = print "sayonara"
-       <span class="k">^</span></code></pre>
-  </div>
-</div>
+<h2>an effect answers a value</h2>
 
-<p>those four programs show that nothing about <code>print</code> is special. it obeys binding, reuse, interpolation and the unused-binding check like every other value in chapter 02, because it is one.</p>
-
-<h2>pipes, and pipes into effects</h2>
-
-<p>the other operator you've been glimpsing is <code>.</code>—the dot. <code>x . f</code> is <code>f x</code>, read left to right, so data flows the way your eye does:</p>
-
-<div class="code-panel">
-  <div class="code-panel-title">pipes.kso</div>
-  <pre><code><span class="k">fn</span> <span class="f">greet</span> name
-  <span class="s">"hello, <span class="i">{name}</span>"</span>
-
-<span class="s">"kanso"</span> <span class="o">.</span> <span class="f">greet</span> <span class="o">.</span> <span class="f">print</span></code></pre>
-  <div class="code-output">
-    <div class="code-panel-title">output</div>
-    <pre><code>hello, kanso</code></pre>
-  </div>
-</div>
-
-<p>the dot does not stop at one argument. whatever follows the function is written after the piped value, which arrives first — so a function meant to be piped into takes its subject first and its settings after:</p>
-
-<div class="code-panel">
-  <div class="code-panel-title">pipe_args.kso</div>
-  <pre><code><span class="k">fn</span> <span class="f">clamp</span> n lo hi
-  <span class="f">return</span> lo if n <span class="o">&lt;</span> lo
-  <span class="f">return</span> hi if hi <span class="o">&lt;</span> n
-  <span class="f">n</span>
-
-<span class="f">print</span> <span class="s">"<span class="i">{12 . clamp 0 10}</span>"</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"<span class="i">{4 . clamp 0 10}</span>"</span>)</code></pre>
-  <div class="code-output">
-    <div class="code-panel-title">output</div>
-    <pre><code>10
-4</code></pre>
-  </div>
-</div>
-
-<p><code>12 . clamp 0 10</code> is <code>clamp 12 0 10</code>. read the arguments after the name as the ones you were always going to write, with the subject lifted out in front of them.</p>
-
-<p>now pipe out of an <em>io</em>. <code>read_file path</code> doesn't return a string—it returns an <code>io</code> describing the read, and the file's contents don't exist until the runtime performs it. so an io is piped with <code>.&gt;</code>, the bind dot, and kanso wires the function to receive the value <em>once it exists</em>. piping into an io is bind, and the spelling says so:</p>
+<p>reading a file gives you its text, so a call that reads one goes wherever a string would:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">flavors.txt</div>
@@ -144,100 +77,123 @@ hojicha</code></pre>
 
 <div class="code-panel">
   <div class="code-panel-title">count.kso</div>
-  <pre><code><span class="k">import</span> <span class="s">"std/list"</span>
-<span class="k">import</span> <span class="s">"std/os"</span>
-<span class="k">import</span> <span class="s">"std/text"</span>
+  <pre><code>import "std/list"
+import "std/os"
+import "std/text"
 
-<span class="k">fn</span> <span class="f">count_lines</span> f:os/failure
-  <span class="s">"<span class="i">{f}</span>"</span>
+fn count_lines f:os/failure
+  "{f}"
 
-<span class="k">fn</span> <span class="f">count_lines</span> text
-  newlines <span class="o">=</span> <span class="f">list/count</span> (<span class="f">text/chars</span> text) (c <span class="o">-&gt;</span> c <span class="o">==</span> <span class="s">"\n"</span>)
-  <span class="s">"flavors.txt has <span class="i">{newlines}</span> lines"</span>
+fn count_lines text
+  newlines = list/count (text/chars text) (c -&gt; c == "\n")
+  "flavors.txt has {newlines} lines"
 
-<span class="k">pub</span> <span class="f">play</span> <span class="o">=</span> <span class="f">os/read_file</span> <span class="s">"flavors.txt"</span> <span class="o">.&gt;</span> <span class="f">count_lines</span> <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
+print (count_lines (os/read_file "flavors.txt"))</code></pre>
   <div class="code-output">
-    <div class="code-panel-title">kanso run count.kso</div>
-    <pre><code>flavors.txt has 3 lines</code></pre>
-  </div>
-  <div class="code-output">
-    <div class="code-panel-title">kanso run count.kso --plan</div>
-    <pre><code>plan:
-  read_file "flavors.txt"
-  . &lt;continuation&gt;
-  . &lt;continuation&gt;
-  . &lt;continuation&gt;</code></pre>
-  </div>
-</div>
-
-<p>look at that plan. the runtime can name the first step, but the rest is <code>&lt;continuation&gt;</code>—honest notation for "what happens next depends on a value i don't have yet." compare the plan for <code>brew.kso</code>, which listed every step. each of its callbacks was <code>_ -&gt; next</code>, which ignores what it is handed, so the plan could call it without a value. <code>count_lines</code> reads the file's contents, so its step cannot be shown until the read has happened. <code>.&gt;</code> is the only way to say "before" in kanso. everywhere else the runtime chooses the order, which is chapter 06's subject.</p>
-
-<p>note what <code>count_lines</code> is: an ordinary pure function that takes a string. it doesn't know files exist, and nothing in its signature says "i get used near i/o." its first arm takes the other thing a read can answer, a value that says why there is no text, and the last part of this chapter comes back to those. there's no <code>async</code> keyword to sprinkle through every caller—effectfulness travels in the value itself. a function that returns an io is effectful; a function that returns a string is not; and the same function can be piped from a file today and called on a literal in a test tomorrow.</p>
-
-<p>effects still have types. an effect has the type <code>&lt;t&gt;effect</code>, and the compiler infers it from the io values you use, the way it infers every other type. so the compiler knows which of your expressions is a box, and refuses one wherever the thing inside is what is wanted:</p>
-
-<div class="code-panel">
-  <div class="code-panel-title">boxed.kso</div>
-  <pre><code><span class="k">import</span> <span class="s">"std/os"</span>
-
-<span class="f">print</span> (<span class="f">length</span> os/args)</code></pre>
-  <div class="code-output">
-    <div class="code-panel-title">kanso check boxed.kso</div>
-    <pre><code><span class="k">error[effect]</span>: this is an effect — a box the words open — and `length` takes a value; open it with `.&gt;`
-<span class="c">  --&gt; boxed.kso:3:15</span>
-   3 | print (length os/args)
-                     <span class="k">^</span></code></pre>
-  </div>
-</div>
-
-<p><code>os/args</code> is an io, so <code>length</code> is being handed the box rather than the list inside it, and the compiler says so before the program runs. the same refusal covers <code>+</code>, <code>if</code>, an index, <code>==</code>, and any function of your own that wants a value. the fix is the operator you already know: <code>os/args .&gt; (a -&gt; print (length a))</code> opens the box and lets <code>length</code> see the list. a box is opened only by <code>.&gt;</code> and its relatives, never by accident.</p>
-
-<h2>a box has a type</h2>
-
-<p>an io is a value, and a value can be handed around before anyone opens it. a function that wants the box itself, rather than what comes out of it, says so in its signature: <code>&lt;string&gt;effect</code> is the type of an io that will yield a string. the box arrives unopened, and the function opens it with <code>.&gt;</code> the way <code>count.kso</code> did above:</p>
-
-<div class="code-panel">
-  <div class="code-panel-title">counted.kso</div>
-  <pre><code><span class="k">import</span> <span class="s">"std/list"</span>
-<span class="k">import</span> <span class="s">"std/os"</span>
-<span class="k">import</span> <span class="s">"std/text"</span>
-
-<span class="k">fn</span> <span class="f">count_lines</span> f:os/failure
-  <span class="s">"<span class="i">{f}</span>"</span>
-
-<span class="k">fn</span> <span class="f">count_lines</span> text
-  newlines <span class="o">=</span> <span class="f">list/count</span> (<span class="f">text/chars</span> text) (c <span class="o">-&gt;</span> c <span class="o">==</span> <span class="s">"\n"</span>)
-  <span class="s">"flavors.txt has <span class="i">{newlines}</span> lines"</span>
-
-<span class="k">fn</span> <span class="f">counted</span> e:<span class="o">&lt;</span>string<span class="o">&gt;</span>effect
-  <span class="f">e</span> <span class="o">.&gt;</span> <span class="f">count_lines</span>
-
-<span class="f">counted</span> (<span class="f">os/read_file</span> <span class="s">"flavors.txt"</span>) <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
-  <div class="code-output">
-    <div class="code-panel-title">kanso play counted.kso</div>
+    <div class="code-panel-title">kanso play count.kso</div>
     <pre><code>flavors.txt has 3 lines</code></pre>
   </div>
 </div>
 
-<p><code>counted</code> holds the read and hands it on with a step attached. nothing has been read when it returns. its answer is another io, the same box with <code>count_lines</code> wired behind it, and the runtime performs the whole chain when the program's last line reaches the executor. the annotation does one job: it names the parameter as a box, so an arm can dispatch on "an io that yields a string" the way another arm dispatches on <code>n:int</code>.</p>
+<p>read the last line from the inside out: the file is read, <code>count_lines</code> counts, <code>print</code> writes. arguments that do i/o run left to right before the call they belong to, so the read has finished when <code>count_lines</code> starts.</p>
 
-<p>the other direction is refused. <code>length</code> reads a string; hand it the io and <code>kanso check</code> stops before anything runs:</p>
+<p><code>count_lines</code> takes a string. it does not know that files exist, and nothing about it says it will be used near one. its first arm takes the other thing a read can answer, a value that says why there is no text, and the end of this chapter comes back to those. there is no <code>async</code> keyword to add to every caller. a function that calls <code>count_lines</code> on a literal does no i/o, and one that calls it on a file does.</p>
+
+<p>an effect with nothing to report answers <code>()</code>. <code>print</code> does, and so does a write that worked. usually nobody reads it, and a line that is only an effect needs no name.</p>
+
+<h2>the compiler watches the order</h2>
+
+<p>chapter 09 is about sequences, and <code>list/map</code> is the first of them you will meet. it is lazy: it runs an item when somebody reads that item, which might be later or never. that is harmless when the function computes. it is a trap when the function prints, because the print would happen at a moment nobody wrote. so the compiler refuses it:</p>
 
 <div class="code-panel">
-  <div class="code-panel-title">unopened_check.kso</div>
-  <pre><code><span class="k">import</span> <span class="s">"std/os"</span>
+  <div class="code-panel-title">lazy_check.kso</div>
+  <pre><code>import "std/list"
 
-<span class="k">pub</span> <span class="f">play</span> <span class="o">=</span> <span class="f">print</span> (<span class="f">length</span> (<span class="f">os/read_file</span> <span class="s">"flavors.txt"</span>))</code></pre>
+fn shown flavors
+  list/map flavors (f -&gt; print f)
+
+print "{shown ["matcha" "ube"]}"</code></pre>
   <div class="code-output">
-    <div class="code-panel-title">kanso check unopened_check.kso</div>
-    <pre><code><span class="k">error[effect]</span>: this is an effect — a box the words open — and `length` takes a value; open it with `.&gt;`
-<span class="c">  --&gt; unopened_check.kso:3:27</span>
-   3 | pub play = print (length (os/read_file "flavors.txt"))
-                                 <span class="k">^</span></code></pre>
+    <div class="code-panel-title">kanso check lazy_check.kso</div>
+    <pre><code>error[io]: `list/map` runs an item when somebody reads it, so IO in it would happen at a moment nobody wrote — `list/each` runs every item now, in order, and answers what each one gave
+  --&gt; lazy_check.kso:4:20
+   4 |   list/map flavors (f -&gt; print f)
+                          ^</code></pre>
   </div>
 </div>
 
-<p>the message names the fix. a box travels wherever a value travels—into a parameter, a list, an interpolation—but where something reads the value inside, the box has to be opened first, and <code>.&gt;</code> is how. the compiler refuses only what it can prove is a box: an io from the standard library, or a function of your own whose every arm ends in one.</p>
+<p><code>list/each</code> is the one that runs now. it calls the function on every item in order, waits for each, and answers a list of what they gave:</p>
+
+<div class="code-panel">
+  <div class="code-panel-title">each.kso</div>
+  <pre><code>import "std/list"
+
+list/each ["matcha" "ube" "hojicha"] print</code></pre>
+  <div class="code-output">
+    <div class="code-panel-title">kanso run each.kso</div>
+    <pre><code>matcha
+ube
+hojicha</code></pre>
+  </div>
+</div>
+
+<h2>work for somebody else to run</h2>
+
+<p>sometimes you want to write the work down here and have it run over there. a function does that already, and <code>(() -> ...)</code> is a function of nothing. it prints when it is called, and only then:</p>
+
+<div class="code-panel">
+  <div class="code-panel-title">held.kso</div>
+  <pre><code>fn announced work
+  print "before"
+  work ()
+  print "after"
+
+announced (() -&gt; print "kon kon")</code></pre>
+  <div class="code-output">
+    <div class="code-panel-title">kanso play held.kso</div>
+    <pre><code>before
+kon kon
+after</code></pre>
+  </div>
+</div>
+
+<p><code>announced</code> decides when the work runs, or whether it does, or how many times. a retry is a function that calls its argument again. a timer is one that reads the clock on either side. chapter 06 hands two of these to the runtime and asks for both at once.</p>
+
+<h2>pipes</h2>
+
+<p>the dot is a second way to write a call. <code>x . f</code> is <code>f x</code>, read left to right, so data flows the way your eye does:</p>
+
+<div class="code-panel">
+  <div class="code-panel-title">pipes.kso</div>
+  <pre><code>fn greet name
+  "hello, {name}"
+
+"kanso" . greet . print</code></pre>
+  <div class="code-output">
+    <div class="code-panel-title">output</div>
+    <pre><code>hello, kanso</code></pre>
+  </div>
+</div>
+
+<p>the dot does not stop at one argument. whatever follows the function is written after the piped value, which arrives first. a function meant to be piped into takes its subject first and its settings after:</p>
+
+<div class="code-panel">
+  <div class="code-panel-title">pipe_args.kso</div>
+  <pre><code>fn clamp n lo hi
+  return lo if n &lt; lo
+  return hi if hi &lt; n
+  n
+
+print "{12 . clamp 0 10}"
+print "{4 . clamp 0 10}"</code></pre>
+  <div class="code-output">
+    <div class="code-panel-title">output</div>
+    <pre><code>10
+4</code></pre>
+  </div>
+</div>
+
+<p><code>12 . clamp 0 10</code> is <code>clamp 12 0 10</code>. read the arguments after the name as the ones you were always going to write, with the subject lifted out in front of them.</p>
 
 <h2>holding an argument back</h2>
 
@@ -252,7 +208,8 @@ hojicha</code></pre>
   <span class="s">"<span class="i">{amount}</span> becomes <span class="i">{pricer amount}</span>"</span>
 
 local <span class="o">=</span> &amp;tax <span class="n">8</span>
-<span class="f">print</span> <span class="s">"<span class="i">{quote local 250}</span>"</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"and again: <span class="i">{local 100}</span>"</span>)</code></pre>
+<span class="f">print</span> <span class="s">"<span class="i">{quote local 250}</span>"</span>
+<span class="f">print</span> <span class="s">"and again: <span class="i">{local 100}</span>"</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play currying.kso</div>
     <pre><code>250 becomes 270
@@ -268,96 +225,54 @@ and again: 108</code></pre>
 
 <div class="code-panel">
   <div class="code-panel-title">running.kso</div>
-  <pre><code><span class="k">fn</span> <span class="f">tax</span> rate price
-  price <span class="o">+</span> price <span class="o">*</span> rate <span class="o">/</span> <span class="n">100</span>
+  <pre><code>fn tax rate price
+  price + price * rate / 100
 
-on_250 <span class="o">=</span> &amp;tax <span class="n">8</span> <span class="n">250</span>
-<span class="f">print</span> <span class="s">"still waiting: <span class="i">{on_250}</span>"</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"called: <span class="i">{on_250()}</span>"</span>)</code></pre>
-</div>
-
-<div class="code-panel">
-  <div class="code-panel-title">kanso play running.kso</div>
-  <pre><code>still waiting: &lt;fn&gt;
+on_250 = &amp;tax 8 250
+print "still waiting: {on_250}"
+print "called: {on_250 ()}"</code></pre>
+  <div class="code-output">
+    <div class="code-panel-title">kanso play running.kso</div>
+    <pre><code>still waiting: &lt;fn&gt;
 called: 270</code></pre>
+  </div>
 </div>
 
-<p><code>&amp;</code> supplies arguments without running anything, and <code>()</code> runs without supplying anything. a value that still wants arguments cannot be run with <code>()</code>, because <code>()</code> brings none and an arm that wants one does not match.</p>
+<p>a value that still wants arguments cannot be run with <code>()</code>, because <code>()</code> is none of the arguments it is waiting for and no arm matches.</p>
 
 <h2>the rest of the i/o vocabulary</h2>
 
-<p>writing is an io too. <code>write_file path content</code> describes putting a string at a path, and it composes with everything you've seen. here a write comes before a read of the same file, and what the read finds goes to <code>print</code>:</p>
+<p><code>os/write_file path content</code> puts a string at a path. here a write comes before a read of the same file, and what the read finds goes to <code>print</code>:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">save.kso</div>
-  <pre><code><span class="k">import</span> <span class="s">"std/os"</span>
+  <pre><code>import "std/os"
 
-order <span class="o">=</span> <span class="s">"one taiyaki, extra custard"</span>
-<span class="f">os/write_file</span> <span class="s">"order.txt"</span> order
-  <span class="o">.&gt;</span> <span class="f">os/or_exit</span>
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">os/read_file</span> <span class="s">"order.txt"</span>)
-  <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
-  <div class="code-output">
-    <div class="code-panel-title">kanso run save.kso --plan</div>
-    <pre><code>plan:
-  write_file "order.txt"
-  . &lt;continuation&gt;
-  . &lt;continuation&gt;
-  read_file "order.txt"
-  . &lt;continuation&gt;
-  . &lt;continuation&gt;</code></pre>
-  </div>
+order = "one taiyaki, extra custard"
+os/or_exit (os/write_file "order.txt" order)
+print (os/read_file "order.txt")</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run save.kso</div>
     <pre><code>one taiyaki, extra custard</code></pre>
   </div>
 </div>
 
-<p>the round trip proves the sequencing: the read found the file because a bind put the write before it. <code>os/or_exit</code> stands between the two because a write can fail. if it did, the program ends there and says why; if not, the chain goes on.</p>
+<p>the read finds the file because the write is on the line above it. <code>os/or_exit</code> is there because a write can fail. if it did, the program ends there and says why. if it did not, the next line runs.</p>
 
-<p>every effect that succeeds yields a value, including the ones with nothing to report. a write yields <code>done</code>, the fourth nullary alongside <code>true</code>, <code>false</code> and <code>none</code>. the <code>_</code> in <code>save.kso</code> throws that yield away. give the callback a parameter it reads and you can look at it:</p>
-
-<div class="code-panel">
-  <div class="code-panel-title">yielded.kso</div>
-  <pre><code><span class="k">import</span> <span class="s">"std/os"</span>
-
-<span class="k">fn</span> <span class="f">name</span> done
-  <span class="s">"done"</span>
-
-<span class="k">fn</span> <span class="f">name</span> none
-  <span class="s">"none"</span>
-
-<span class="k">fn</span> <span class="f">report</span> f:os/failure
-  <span class="f">print</span> <span class="s">"<span class="i">{f}</span>"</span>
-
-<span class="k">fn</span> <span class="f">report</span> yield
-  <span class="f">print</span> <span class="s">"the write yielded <span class="i">{yield}</span>"</span>
-    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"an arm named <span class="i">{name yield}</span> caught it"</span>)
-    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"yield == none is <span class="i">{yield == none}</span>"</span>)
-
-<span class="f">os/write_file</span> <span class="s">"receipt.txt"</span> <span class="s">"one taiyaki"</span> <span class="o">.&gt;</span> <span class="f">report</span></code></pre>
-  <div class="code-output">
-    <div class="code-panel-title">kanso play yielded.kso</div>
-    <pre><code>the write yielded &lt;done&gt;
-an arm named done caught it
-yield == none is false</code></pre>
-  </div>
-</div>
-
-<p>it renders in brackets because it is not data, the same convention that prints <code>&lt;none&gt;</code> and <code>&lt;io&gt;</code>. otherwise it is an ordinary value: an arm can name it, a typeset can hold it, and it equals itself and nothing else. <code>done</code> exists to keep two things apart. <code>none</code> means something is absent—a key that was not in the map, an environment variable nobody set. a finished write is not an absence. while both yielded <code>none</code>, a chain that bound the result could not tell the two apart.</p>
-
-<p><code>args</code> is the argument list (everything after <code>--</code> on the command line), and <code>stdin</code> is standard input. both are io values—the argument list and the input stream belong to the outside world, so touching them is an effect like any other, and they pipe like everything else:</p>
+<p><code>os/args ()</code> is the argument list, everything after <code>--</code> on the command line, and <code>io/stdin ()</code> is standard input:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">welcome.kso</div>
-  <pre><code><span class="k">import</span> <span class="s">"std/os"</span>
+  <pre><code>import "std/os"
 
-<span class="k">fn</span> <span class="f">greet</span> none
-  <span class="s">"irasshaimase"</span>
+fn greet none
+  "irasshaimase"
 
-<span class="k">fn</span> <span class="f">greet</span> name
-  <span class="s">"irasshaimase, <span class="i">{name}</span>"</span>
+fn greet name
+  "irasshaimase, {name}"
 
-<span class="f">os/args</span> <span class="o">.&gt;</span> (given <span class="o">-&gt;</span> <span class="f">greet</span> given[<span class="n">1</span>]) <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
+given = os/args ()
+print (greet given[1])</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play welcome.kso -- clay</div>
     <pre><code>irasshaimase, clay</code></pre>
@@ -366,48 +281,36 @@ yield == none is false</code></pre>
 
 <div class="code-panel">
   <div class="code-panel-title">shout.kso</div>
-  <pre><code><span class="k">import</span> <span class="s">"std/io"</span>
+  <pre><code>import "std/io"
 
-<span class="f">io/stdin</span> <span class="o">.&gt;</span> <span class="f">shout</span> <span class="o">.&gt;</span> <span class="f">print</span>
+fn shout text
+  "{text}!!"
 
-<span class="k">fn</span> <span class="f">shout</span> text
-  <span class="s">"<span class="i">{text}</span>!!"</span></code></pre>
+print (shout (io/stdin ()))</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play shout.kso &lt; pipe.txt</div>
     <pre><code>hello from a pipe!!</code></pre>
   </div>
 </div>
 
-<p>so the i/o of part i is <code>print</code>, which needs no import, and <code>os/read_file</code>, <code>os/write_file</code>, <code>os/args</code> and <code>io/stdin</code> behind two imports, all combined with the operators you already know. the two modules split the way go splits them: <code>std/os</code> is the machine the program runs on, its files, environment, arguments and processes, and <code>std/io</code> is what it reads and writes through.</p>
+<p>so the i/o of part i is <code>print</code>, which needs no import, and <code>os/read_file</code>, <code>os/write_file</code>, <code>os/args</code> and <code>io/stdin</code> behind two imports. the two modules split the way go splits them: <code>std/os</code> is the machine the program runs on, its files, environment, arguments and processes, and <code>std/io</code> is what it reads and writes through.</p>
 
 <h2>failure at the edge</h2>
 
 <p>run <code>welcome.kso</code> with no argument and there is no first one to read. the list exists only once the program is running, so the compiler cannot know how long it is, and it wants the arm for <code>none</code> written:</p>
 
 <div class="code-panel">
-  <div class="code-panel-title">welcome.kso, run bare</div>
-  <pre><code><span class="k">import</span> <span class="s">"std/os"</span>
-
-<span class="k">fn</span> <span class="f">greet</span> none
-  <span class="s">"irasshaimase"</span>
-
-<span class="k">fn</span> <span class="f">greet</span> name
-  <span class="s">"irasshaimase, <span class="i">{name}</span>"</span>
-
-<span class="f">os/args</span> <span class="o">.&gt;</span> (given <span class="o">-&gt;</span> <span class="f">greet</span> given[<span class="n">1</span>]) <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
-  <div class="code-output">
-    <div class="code-panel-title">kanso play welcome.kso</div>
-    <pre><code>irasshaimase</code></pre>
-  </div>
+  <div class="code-panel-title">kanso play welcome.kso</div>
+  <pre><code>irasshaimase</code></pre>
 </div>
 
 <p>the outside world can also refuse. a directory may not be there, a disk may be full, a file may belong to somebody else. each of these reaches the program the way <code>none</code> just did, as a value. <code>os/list_dir</code> hands on the names in the directory, or a value that says why it has none to give:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">missing.kso</div>
-  <pre><code><span class="k">import</span> <span class="s">"std/os"</span>
+  <pre><code>import "std/os"
 
-<span class="f">os/list_dir</span> <span class="s">"yesterday"</span> <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
+print (os/list_dir "yesterday")</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run missing.kso</div>
     <pre><code>yesterday is not there</code></pre>
@@ -418,18 +321,18 @@ yield == none is false</code></pre>
 
 <div class="code-panel">
   <div class="code-panel-title">fallback.kso</div>
-  <pre><code><span class="k">import</span> <span class="s">"std/os"</span>
+  <pre><code>import "std/os"
 
-<span class="k">fn</span> <span class="f">orders</span> _:os/file_not_found
-  <span class="s">"no orders yet"</span>
+fn orders _:os/file_not_found
+  "no orders yet"
 
-<span class="k">fn</span> <span class="f">orders</span> f:os/unreadable
-  <span class="s">"<span class="i">{f}</span>"</span>
+fn orders f:os/unreadable
+  "{f}"
 
-<span class="k">fn</span> <span class="f">orders</span> text
-  <span class="s">"yesterday: <span class="i">{text}</span>"</span>
+fn orders text
+  "yesterday: {text}"
 
-<span class="f">os/read_file</span> <span class="s">"yesterday.txt"</span> <span class="o">.&gt;</span> <span class="f">orders</span> <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
+print (orders (os/read_file "yesterday.txt"))</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play fallback.kso</div>
     <pre><code>no orders yet</code></pre>
@@ -438,22 +341,40 @@ yield == none is false</code></pre>
 
 <p>on the first day there is no file for yesterday, and the program knows what that means, so its arm says so. a file that is there and cannot be read is another matter, and the second arm passes the reason on. when one answer will do for every failure, the arm is <code>f:os/failure</code>, as in <code>count.kso</code>. <code>os/failure</code> is a typeset that holds all four.</p>
 
-<p>leave an arm out and <code>kanso check</code> says which failure has nowhere to go. it also refuses a failure nobody looks at. this program would say <code>saved</code> whether or not anything was:</p>
+<p>leave an arm out and <code>kanso check</code> says which failure has nowhere to go. <code>length</code> has no arm for any of them:</p>
+
+<div class="code-panel">
+  <div class="code-panel-title">unread_check.kso</div>
+  <pre><code>import "std/os"
+
+print (length (os/read_file "flavors.txt"))</code></pre>
+  <div class="code-output">
+    <div class="code-panel-title">kanso check unread_check.kso</div>
+    <pre><code>error[exhaustive]: this can be a `os/file_not_found` or `os/unreadable` and `length` does not take one — resolve it here
+  --&gt; unread_check.kso:3:16
+   3 | print (length (os/read_file "flavors.txt"))
+                      ^</code></pre>
+  </div>
+</div>
+
+<p>it also refuses a failure nobody looks at. this program would say <code>saved</code> whether or not anything was:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">unsaved_check.kso</div>
-  <pre><code><span class="k">import</span> <span class="s">"std/os"</span>
+  <pre><code>import "std/os"
 
-<span class="f">os/write_file</span> <span class="s">"order.txt"</span> <span class="s">"one taiyaki"</span>
-<span class="f">print</span> <span class="s">"saved"</span></code></pre>
+os/write_file "order.txt" "one taiyaki"
+print "saved"</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso check unsaved_check.kso</div>
-    <pre><code><span class="k">error[exhaustive]</span>: this can answer a `os/unwritable`, and nothing reads a line's answer — hand it on with `.&gt;` to a function with an arm for it
-<span class="c">  --&gt; unsaved_check.kso:3:1</span>
+    <pre><code>error[exhaustive]: this can answer a `os/unwritable`, and nothing reads a line's answer — hand it to a function with an arm for it
+  --&gt; unsaved_check.kso:3:1
    3 | os/write_file "order.txt" "one taiyaki"
-       <span class="k">^</span></code></pre>
+       ^</code></pre>
   </div>
 </div>
+
+<p>if you do mean to ignore the answer, say so: <code>_ = os/write_file "order.txt" "one taiyaki"</code> runs the write and tells the next reader that nobody checks it.</p>
 
 <p>often there is nothing left to do without the file. <code>os/or_exit</code> is the step for that. it hands on any answer that is not a failure. a failure it writes to standard error, and the program ends there with status 1. <code>save.kso</code> uses it because an order that was never written cannot be read back. network connections work the same way: <code>std/net</code> has a <code>net/failure</code> of its own and a <code>net/or_exit</code>.</p>
 
@@ -467,7 +388,7 @@ yield == none is false</code></pre>
 
 <h2>the executor at the edge</h2>
 
-<p>so who actually performs? at the very edge of the toolchain sits the executor—the one component allowed to touch the world. in the interpreter it is a rust trait with one method per effect, and the shape of that trait is the shape of everything kanso can do to your machine:</p>
+<p>one component of the toolchain is allowed to touch the world, and it is called the executor. in the interpreter it is a rust trait with one method per effect, so the trait is a list of everything kanso can do to your machine:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">src/eval/executor.rs</div>
@@ -491,25 +412,23 @@ yield == none is false</code></pre>
 }</code></pre>
 </div>
 
-<p>this is the split sometimes called functional core, imperative shell, and here the language enforces it. your program—every function you write, every module you'll build in chapter 07—lives in the pure core. the shell is a short loop that walks the io and calls these trait methods. chapter 01 promised "two engines, one meaning," and this seam is why the promise is cheap to keep: <code>kanso run</code> compiles your program to a native binary while <code>--plan</code> and <code>kanso test</code> stay on the interpreter, and they can't disagree about what your program <em>means</em>, because the meaning is a value fixed before any executor gets involved.</p>
+<p>this is the split sometimes called functional core, imperative shell. everything that computes is in the core, and the shell is a short loop that calls these methods. it is also why two engines can agree. <code>kanso run</code> compiles your program to a native binary and <code>kanso run --interp</code> walks it, and what each has to get right about the outside world is this one list of calls, in the order the program makes them.</p>
 
 <h2>testing without mocks</h2>
 
-<p>in most languages, testing effectful code means interception: patch the i/o call, record what would have happened, and hope the patch behaves like the real thing. in kanso there is nothing to intercept, because evaluation never does i/o. testing happens on two levels, and neither needs a mock.</p>
-
-<p>the ground floor you already have. the logic in an effectful pipeline lives in pure functions—<code>count_lines</code>, <code>shout</code>, <code>greet</code>—and pure functions are tested by calling them, with the <code>test_</code> constants from chapter 01:</p>
+<p>in most languages, testing code that does i/o means interception: patch the call, record what would have happened, and hope the patch behaves like the real thing. kanso programs rarely need that, because the part worth testing is usually a function that does no i/o. <code>count_lines</code>, <code>shout</code> and <code>greet</code> are tested by calling them, with the <code>test_</code> constants from chapter 01:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">core_test.kso</div>
-  <pre><code><span class="k">import</span> <span class="s">"std/list"</span>
-<span class="k">import</span> <span class="s">"std/text"</span>
+  <pre><code>import "std/list"
+import "std/text"
 
-<span class="k">fn</span> <span class="f">count_lines</span> text
-  <span class="f">list/count</span> (<span class="f">text/chars</span> text) (c <span class="o">-&gt;</span> c <span class="o">==</span> <span class="s">"\n"</span>)
+fn count_lines text
+  list/count (text/chars text) (c -&gt; c == "\n")
 
-test_counts_lines <span class="o">=</span> <span class="f">count_lines</span> <span class="s">"matcha\nube\nhojicha\n"</span> <span class="o">==</span> <span class="n">3</span>
+test_counts_lines = count_lines "matcha\nube\nhojicha\n" == 3
 
-test_empty_text_has_no_lines <span class="o">=</span> <span class="f">count_lines</span> <span class="s">""</span> <span class="o">==</span> <span class="n">0</span></code></pre>
+test_empty_text_has_no_lines = count_lines "" == 0</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso test core_test.kso</div>
     <pre><code>test_counts_lines ... ok
@@ -518,9 +437,32 @@ test_empty_text_has_no_lines ... ok
   </div>
 </div>
 
-<p>no file was faked, because no file was involved. the function under test takes a string, and where the program gets that string is not its concern. the file stays at the edge of the program, and the test never goes there.</p>
+<p>no file was faked, because no file was involved. the function under test takes a string, and where the program gets that string is not its concern.</p>
 
-<p>the second level is the effects themselves, and it is how the toolchain tests itself. evaluating a program is pure, fast and free of side effects, and it gives the program's <em>entire intent</em> as a value. the interpreter makes this concrete: <code>Executor</code> is a trait, so alongside the real executor there is a scripted one that performs nothing and appends each effect to a transcript, feeding the program canned args, canned stdin, and an in-memory map of files:</p>
+<p>some tests need the world itself: a query against a real database, a file that has to be on the disk. a test may do i/o. its lines run in order like any others, and the last one is judged as any test's value is:</p>
+
+<div class="code-panel">
+  <div class="code-panel-title">menu_test.kso</div>
+  <pre><code>import "std/list"
+import "std/os"
+import "std/text"
+
+fn count_lines text
+  list/count (text/chars text) (c -&gt; c == "\n")
+
+test_three_flavors =
+  menu = os/or_exit (os/read_file "flavors.txt")
+  count_lines menu == 3</code></pre>
+  <div class="code-output">
+    <div class="code-panel-title">kanso test menu_test.kso</div>
+    <pre><code>test_three_flavors ... ok
+1 passed, 0 failed</code></pre>
+  </div>
+</div>
+
+<p>tests run one at a time in the order the file declares them, so a test that writes something should leave the world as the next one expects to find it.</p>
+
+<p>the toolchain tests its own effects a third way. <code>Executor</code> is a trait, so alongside the real executor there is a scripted one that performs nothing and appends each call to a transcript, feeding the program canned args, canned stdin, and an in-memory map of files:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">src/eval/executor.rs</div>
@@ -544,7 +486,7 @@ test_empty_text_has_no_lines ... ok
 }</code></pre>
 </div>
 
-<p>a rust test hands the program's io to the scripted executor and asserts on the transcript with plain data equality—<code>assert_eq!(executor.transcript, ["print \"a\"", "print \"b\""])</code>. no stubbing framework, no argument matchers, no "verify this was called once." the program <em>said</em> what it would do, and the test reads the saying:</p>
+<p>a rust test runs a program against the scripted executor and compares the transcript with plain equality: <code>assert_eq!(executor.transcript, ["print \"a\"", "print \"b\""])</code>.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">cargo test scripted_executor</div>
@@ -554,23 +496,22 @@ test eval::tests::scripted_executor_records_the_transcript ... ok</code></pre>
 
 <p>this book is tested the same way. every output panel is a golden file that a harness re-runs against the real toolchain, and the goldens hold because a kanso program's output is a function of its source, even, as chapter 06 shows, when the program is concurrent and rolls dice under a fixed seed.</p>
 
-<p>some tests need the world itself: a query against a real database, a file that has to be on the disk. a test may be an effect. <code>kanso test</code> performs a test whose value is an effect and judges what it yields as it judges any test's value, so <code>test_three_lines = os/read_file "menu.txt" .&gt; os/or_exit .&gt; (t -&gt; effect (count_lines t == 3))</code> passes when the file holds three lines. an effect that yields anything but <code>true</code> fails its test, and the report shows what it yielded. tests run one at a time in the order the file declares them, so a test that writes something should leave the world as the next one expects to find it.</p>
-
 <div class="tip">
 <svg class="sprite" viewBox="0 0 64 62" role="img" aria-label="mugi the tanuki" shape-rendering="crispEdges"><title>mugi the tanuki - runs the interpreter; pays for everything in boba pearls</title><rect x="20" y="0" width="2" height="1" fill="#b07a4a"/><rect x="42" y="0" width="2" height="1" fill="#b07a4a"/><rect x="20" y="1" width="3" height="1" fill="#b07a4a"/><rect x="41" y="1" width="3" height="1" fill="#b07a4a"/><rect x="19" y="2" width="5" height="1" fill="#b07a4a"/><rect x="40" y="2" width="5" height="1" fill="#b07a4a"/><rect x="19" y="3" width="2" height="1" fill="#b07a4a"/><rect x="21" y="3" width="2" height="1" fill="#2b2320"/><rect x="23" y="3" width="2" height="1" fill="#b07a4a"/><rect x="39" y="3" width="2" height="1" fill="#b07a4a"/><rect x="41" y="3" width="2" height="1" fill="#2b2320"/><rect x="43" y="3" width="2" height="1" fill="#b07a4a"/><rect x="18" y="4" width="2" height="1" fill="#b07a4a"/><rect x="20" y="4" width="4" height="1" fill="#2b2320"/><rect x="24" y="4" width="2" height="1" fill="#b07a4a"/><rect x="38" y="4" width="2" height="1" fill="#b07a4a"/><rect x="40" y="4" width="4" height="1" fill="#2b2320"/><rect x="44" y="4" width="2" height="1" fill="#b07a4a"/><rect x="17" y="5" width="3" height="1" fill="#b07a4a"/><rect x="20" y="5" width="5" height="1" fill="#2b2320"/><rect x="25" y="5" width="14" height="1" fill="#b07a4a"/><rect x="39" y="5" width="5" height="1" fill="#2b2320"/><rect x="44" y="5" width="3" height="1" fill="#b07a4a"/><rect x="17" y="6" width="2" height="1" fill="#b07a4a"/><rect x="19" y="6" width="5" height="1" fill="#2b2320"/><rect x="24" y="6" width="16" height="1" fill="#b07a4a"/><rect x="40" y="6" width="5" height="1" fill="#2b2320"/><rect x="45" y="6" width="2" height="1" fill="#b07a4a"/><rect x="16" y="7" width="2" height="1" fill="#b07a4a"/><rect x="18" y="7" width="4" height="1" fill="#2b2320"/><rect x="22" y="7" width="20" height="1" fill="#b07a4a"/><rect x="42" y="7" width="4" height="1" fill="#2b2320"/><rect x="46" y="7" width="2" height="1" fill="#b07a4a"/><rect x="16" y="8" width="32" height="1" fill="#b07a4a"/><rect x="15" y="9" width="3" height="1" fill="#b07a4a"/><rect x="20" y="9" width="24" height="1" fill="#b07a4a"/><rect x="45" y="9" width="4" height="1" fill="#b07a4a"/><rect x="19" y="10" width="26" height="1" fill="#b07a4a"/><rect x="19" y="11" width="26" height="1" fill="#b07a4a"/><rect x="18" y="12" width="4" height="1" fill="#b07a4a"/><rect x="22" y="12" width="6" height="1" fill="#8f5f36"/><rect x="28" y="12" width="8" height="1" fill="#b07a4a"/><rect x="36" y="12" width="6" height="1" fill="#8f5f36"/><rect x="42" y="12" width="4" height="1" fill="#b07a4a"/><rect x="18" y="13" width="2" height="1" fill="#b07a4a"/><rect x="20" y="13" width="10" height="1" fill="#8f5f36"/><rect x="30" y="13" width="4" height="1" fill="#b07a4a"/><rect x="34" y="13" width="10" height="1" fill="#8f5f36"/><rect x="44" y="13" width="2" height="1" fill="#b07a4a"/><rect x="17" y="14" width="2" height="1" fill="#b07a4a"/><rect x="19" y="14" width="12" height="1" fill="#8f5f36"/><rect x="31" y="14" width="2" height="1" fill="#b07a4a"/><rect x="33" y="14" width="12" height="1" fill="#8f5f36"/><rect x="45" y="14" width="2" height="1" fill="#b07a4a"/><rect x="17" y="15" width="2" height="1" fill="#b07a4a"/><rect x="19" y="15" width="4" height="1" fill="#8f5f36"/><rect x="23" y="15" width="3" height="1" fill="#2b2320"/><rect x="26" y="15" width="1" height="1" fill="#faf3e3"/><rect x="27" y="15" width="4" height="1" fill="#8f5f36"/><rect x="31" y="15" width="2" height="1" fill="#b07a4a"/><rect x="33" y="15" width="4" height="1" fill="#8f5f36"/><rect x="37" y="15" width="3" height="1" fill="#2b2320"/><rect x="40" y="15" width="1" height="1" fill="#faf3e3"/><rect x="41" y="15" width="4" height="1" fill="#8f5f36"/><rect x="45" y="15" width="2" height="1" fill="#b07a4a"/><rect x="17" y="16" width="2" height="1" fill="#b07a4a"/><rect x="19" y="16" width="4" height="1" fill="#8f5f36"/><rect x="23" y="16" width="4" height="1" fill="#2b2320"/><rect x="27" y="16" width="4" height="1" fill="#8f5f36"/><rect x="31" y="16" width="2" height="1" fill="#b07a4a"/><rect x="33" y="16" width="4" height="1" fill="#8f5f36"/><rect x="37" y="16" width="4" height="1" fill="#2b2320"/><rect x="41" y="16" width="4" height="1" fill="#8f5f36"/><rect x="45" y="16" width="2" height="1" fill="#b07a4a"/><rect x="17" y="17" width="2" height="1" fill="#b07a4a"/><rect x="19" y="17" width="4" height="1" fill="#8f5f36"/><rect x="23" y="17" width="4" height="1" fill="#2b2320"/><rect x="27" y="17" width="4" height="1" fill="#8f5f36"/><rect x="31" y="17" width="2" height="1" fill="#b07a4a"/><rect x="33" y="17" width="4" height="1" fill="#8f5f36"/><rect x="37" y="17" width="4" height="1" fill="#2b2320"/><rect x="41" y="17" width="4" height="1" fill="#8f5f36"/><rect x="45" y="17" width="2" height="1" fill="#b07a4a"/><rect x="17" y="18" width="2" height="1" fill="#b07a4a"/><rect x="19" y="18" width="4" height="1" fill="#8f5f36"/><rect x="23" y="18" width="4" height="1" fill="#2b2320"/><rect x="27" y="18" width="4" height="1" fill="#8f5f36"/><rect x="31" y="18" width="2" height="1" fill="#b07a4a"/><rect x="33" y="18" width="4" height="1" fill="#8f5f36"/><rect x="37" y="18" width="4" height="1" fill="#2b2320"/><rect x="41" y="18" width="4" height="1" fill="#8f5f36"/><rect x="45" y="18" width="2" height="1" fill="#b07a4a"/><rect x="17" y="19" width="3" height="1" fill="#b07a4a"/><rect x="20" y="19" width="10" height="1" fill="#8f5f36"/><rect x="30" y="19" width="4" height="1" fill="#f2e3c8"/><rect x="34" y="19" width="10" height="1" fill="#8f5f36"/><rect x="44" y="19" width="3" height="1" fill="#b07a4a"/><rect x="18" y="20" width="4" height="1" fill="#b07a4a"/><rect x="22" y="20" width="5" height="1" fill="#8f5f36"/><rect x="27" y="20" width="10" height="1" fill="#f2e3c8"/><rect x="37" y="20" width="5" height="1" fill="#8f5f36"/><rect x="42" y="20" width="4" height="1" fill="#b07a4a"/><rect x="18" y="21" width="8" height="1" fill="#b07a4a"/><rect x="26" y="21" width="4" height="1" fill="#f2e3c8"/><rect x="30" y="21" width="4" height="1" fill="#2b2320"/><rect x="34" y="21" width="4" height="1" fill="#f2e3c8"/><rect x="38" y="21" width="8" height="1" fill="#b07a4a"/><rect x="19" y="22" width="7" height="1" fill="#b07a4a"/><rect x="26" y="22" width="4" height="1" fill="#f2e3c8"/><rect x="30" y="22" width="4" height="1" fill="#2b2320"/><rect x="34" y="22" width="4" height="1" fill="#f2e3c8"/><rect x="38" y="22" width="7" height="1" fill="#b07a4a"/><rect x="19" y="23" width="6" height="1" fill="#b07a4a"/><rect x="25" y="23" width="14" height="1" fill="#f2e3c8"/><rect x="39" y="23" width="6" height="1" fill="#b07a4a"/><rect x="20" y="24" width="6" height="1" fill="#b07a4a"/><rect x="26" y="24" width="12" height="1" fill="#f2e3c8"/><rect x="38" y="24" width="6" height="1" fill="#b07a4a"/><rect x="56" y="24" width="2" height="1" fill="#f03a00"/><rect x="21" y="25" width="5" height="1" fill="#b07a4a"/><rect x="26" y="25" width="12" height="1" fill="#f2e3c8"/><rect x="38" y="25" width="5" height="1" fill="#b07a4a"/><rect x="56" y="25" width="2" height="1" fill="#f03a00"/><rect x="22" y="26" width="12" height="1" fill="#b07a4a"/><rect x="34" y="26" width="3" height="1" fill="#f2e3c8"/><rect x="37" y="26" width="5" height="1" fill="#b07a4a"/><rect x="56" y="26" width="2" height="1" fill="#f03a00"/><rect x="23" y="27" width="17" height="1" fill="#b07a4a"/><rect x="56" y="27" width="2" height="1" fill="#f03a00"/><rect x="21" y="28" width="18" height="1" fill="#b07a4a"/><rect x="56" y="28" width="2" height="1" fill="#f03a00"/><rect x="19" y="29" width="22" height="1" fill="#b07a4a"/><rect x="56" y="29" width="2" height="1" fill="#f03a00"/><rect x="18" y="30" width="24" height="1" fill="#b07a4a"/><rect x="56" y="30" width="2" height="1" fill="#f03a00"/><rect x="17" y="31" width="26" height="1" fill="#b07a4a"/><rect x="56" y="31" width="2" height="1" fill="#f03a00"/><rect x="16" y="32" width="28" height="1" fill="#b07a4a"/><rect x="56" y="32" width="2" height="1" fill="#f03a00"/><rect x="16" y="33" width="28" height="1" fill="#b07a4a"/><rect x="56" y="33" width="2" height="1" fill="#f03a00"/><rect x="15" y="34" width="11" height="1" fill="#b07a4a"/><rect x="26" y="34" width="8" height="1" fill="#f2e3c8"/><rect x="34" y="34" width="11" height="1" fill="#b07a4a"/><rect x="48" y="34" width="13" height="1" fill="#faf3e3"/><rect x="14" y="35" width="10" height="1" fill="#b07a4a"/><rect x="24" y="35" width="12" height="1" fill="#f2e3c8"/><rect x="36" y="35" width="10" height="1" fill="#b07a4a"/><rect x="48" y="35" width="13" height="1" fill="#faf3e3"/><rect x="10" y="36" width="13" height="1" fill="#b07a4a"/><rect x="23" y="36" width="14" height="1" fill="#f2e3c8"/><rect x="37" y="36" width="9" height="1" fill="#b07a4a"/><rect x="48" y="36" width="13" height="1" fill="#faf3e3"/><rect x="9" y="37" width="13" height="1" fill="#b07a4a"/><rect x="22" y="37" width="16" height="1" fill="#f2e3c8"/><rect x="38" y="37" width="8" height="1" fill="#b07a4a"/><rect x="48" y="37" width="13" height="1" fill="#faf3e3"/><rect x="8" y="38" width="13" height="1" fill="#b07a4a"/><rect x="21" y="38" width="18" height="1" fill="#f2e3c8"/><rect x="39" y="38" width="8" height="1" fill="#b07a4a"/><rect x="48" y="38" width="13" height="1" fill="#dfc9a2"/><rect x="7" y="39" width="13" height="1" fill="#b07a4a"/><rect x="20" y="39" width="20" height="1" fill="#f2e3c8"/><rect x="40" y="39" width="7" height="1" fill="#b07a4a"/><rect x="48" y="39" width="13" height="1" fill="#dfc9a2"/><rect x="7" y="40" width="13" height="1" fill="#b07a4a"/><rect x="20" y="40" width="20" height="1" fill="#f2e3c8"/><rect x="40" y="40" width="7" height="1" fill="#b07a4a"/><rect x="48" y="40" width="5" height="1" fill="#dfc9a2"/><rect x="53" y="40" width="2" height="1" fill="#3d2a1a"/><rect x="55" y="40" width="6" height="1" fill="#dfc9a2"/><rect x="6" y="41" width="14" height="1" fill="#b07a4a"/><rect x="20" y="41" width="20" height="1" fill="#f2e3c8"/><rect x="40" y="41" width="7" height="1" fill="#b07a4a"/><rect x="48" y="41" width="4" height="1" fill="#dfc9a2"/><rect x="52" y="41" width="4" height="1" fill="#3d2a1a"/><rect x="56" y="41" width="5" height="1" fill="#dfc9a2"/><rect x="6" y="42" width="13" height="1" fill="#b07a4a"/><rect x="19" y="42" width="22" height="1" fill="#f2e3c8"/><rect x="41" y="42" width="6" height="1" fill="#b07a4a"/><rect x="48" y="42" width="4" height="1" fill="#dfc9a2"/><rect x="52" y="42" width="4" height="1" fill="#3d2a1a"/><rect x="56" y="42" width="5" height="1" fill="#dfc9a2"/><rect x="6" y="43" width="13" height="1" fill="#b07a4a"/><rect x="19" y="43" width="22" height="1" fill="#f2e3c8"/><rect x="41" y="43" width="6" height="1" fill="#b07a4a"/><rect x="48" y="43" width="5" height="1" fill="#dfc9a2"/><rect x="53" y="43" width="2" height="1" fill="#3d2a1a"/><rect x="55" y="43" width="6" height="1" fill="#dfc9a2"/><rect x="6" y="44" width="13" height="1" fill="#b07a4a"/><rect x="19" y="44" width="22" height="1" fill="#f2e3c8"/><rect x="41" y="44" width="6" height="1" fill="#b07a4a"/><rect x="48" y="44" width="8" height="1" fill="#dfc9a2"/><rect x="56" y="44" width="2" height="1" fill="#3d2a1a"/><rect x="58" y="44" width="3" height="1" fill="#dfc9a2"/><rect x="6" y="45" width="13" height="1" fill="#b07a4a"/><rect x="19" y="45" width="22" height="1" fill="#f2e3c8"/><rect x="41" y="45" width="6" height="1" fill="#b07a4a"/><rect x="48" y="45" width="3" height="1" fill="#dfc9a2"/><rect x="51" y="45" width="2" height="1" fill="#3d2a1a"/><rect x="53" y="45" width="2" height="1" fill="#dfc9a2"/><rect x="55" y="45" width="4" height="1" fill="#3d2a1a"/><rect x="59" y="45" width="2" height="1" fill="#dfc9a2"/><rect x="6" y="46" width="13" height="1" fill="#b07a4a"/><rect x="19" y="46" width="22" height="1" fill="#f2e3c8"/><rect x="41" y="46" width="5" height="1" fill="#b07a4a"/><rect x="48" y="46" width="2" height="1" fill="#dfc9a2"/><rect x="50" y="46" width="4" height="1" fill="#3d2a1a"/><rect x="54" y="46" width="1" height="1" fill="#dfc9a2"/><rect x="55" y="46" width="4" height="1" fill="#3d2a1a"/><rect x="59" y="46" width="2" height="1" fill="#dfc9a2"/><rect x="6" y="47" width="4" height="1" fill="#b07a4a"/><rect x="10" y="47" width="4" height="1" fill="#8f5f36"/><rect x="14" y="47" width="5" height="1" fill="#b07a4a"/><rect x="19" y="47" width="22" height="1" fill="#f2e3c8"/><rect x="41" y="47" width="5" height="1" fill="#b07a4a"/><rect x="48" y="47" width="2" height="1" fill="#dfc9a2"/><rect x="50" y="47" width="4" height="1" fill="#3d2a1a"/><rect x="54" y="47" width="2" height="1" fill="#dfc9a2"/><rect x="56" y="47" width="2" height="1" fill="#3d2a1a"/><rect x="58" y="47" width="3" height="1" fill="#dfc9a2"/><rect x="6" y="48" width="2" height="1" fill="#b07a4a"/><rect x="8" y="48" width="8" height="1" fill="#8f5f36"/><rect x="16" y="48" width="4" height="1" fill="#b07a4a"/><rect x="20" y="48" width="20" height="1" fill="#f2e3c8"/><rect x="40" y="48" width="6" height="1" fill="#b07a4a"/><rect x="48" y="48" width="3" height="1" fill="#dfc9a2"/><rect x="51" y="48" width="2" height="1" fill="#3d2a1a"/><rect x="53" y="48" width="8" height="1" fill="#dfc9a2"/><rect x="6" y="49" width="1" height="1" fill="#b07a4a"/><rect x="7" y="49" width="10" height="1" fill="#8f5f36"/><rect x="17" y="49" width="3" height="1" fill="#b07a4a"/><rect x="20" y="49" width="20" height="1" fill="#f2e3c8"/><rect x="40" y="49" width="5" height="1" fill="#b07a4a"/><rect x="48" y="49" width="6" height="1" fill="#dfc9a2"/><rect x="54" y="49" width="2" height="1" fill="#3d2a1a"/><rect x="56" y="49" width="5" height="1" fill="#dfc9a2"/><rect x="6" y="50" width="1" height="1" fill="#b07a4a"/><rect x="7" y="50" width="10" height="1" fill="#8f5f36"/><rect x="17" y="50" width="3" height="1" fill="#b07a4a"/><rect x="20" y="50" width="20" height="1" fill="#f2e3c8"/><rect x="40" y="50" width="4" height="1" fill="#b07a4a"/><rect x="48" y="50" width="2" height="1" fill="#dfc9a2"/><rect x="50" y="50" width="2" height="1" fill="#3d2a1a"/><rect x="52" y="50" width="1" height="1" fill="#dfc9a2"/><rect x="53" y="50" width="4" height="1" fill="#3d2a1a"/><rect x="57" y="50" width="4" height="1" fill="#dfc9a2"/><rect x="7" y="51" width="10" height="1" fill="#8f5f36"/><rect x="17" y="51" width="4" height="1" fill="#b07a4a"/><rect x="21" y="51" width="18" height="1" fill="#f2e3c8"/><rect x="39" y="51" width="5" height="1" fill="#b07a4a"/><rect x="48" y="51" width="1" height="1" fill="#dfc9a2"/><rect x="49" y="51" width="10" height="1" fill="#3d2a1a"/><rect x="59" y="51" width="2" height="1" fill="#dfc9a2"/><rect x="7" y="52" width="10" height="1" fill="#8f5f36"/><rect x="17" y="52" width="5" height="1" fill="#b07a4a"/><rect x="22" y="52" width="16" height="1" fill="#f2e3c8"/><rect x="38" y="52" width="5" height="1" fill="#b07a4a"/><rect x="48" y="52" width="1" height="1" fill="#dfc9a2"/><rect x="49" y="52" width="4" height="1" fill="#3d2a1a"/><rect x="53" y="52" width="1" height="1" fill="#dfc9a2"/><rect x="54" y="52" width="6" height="1" fill="#3d2a1a"/><rect x="60" y="52" width="1" height="1" fill="#dfc9a2"/><rect x="7" y="53" width="10" height="1" fill="#8f5f36"/><rect x="18" y="53" width="5" height="1" fill="#b07a4a"/><rect x="23" y="53" width="14" height="1" fill="#f2e3c8"/><rect x="37" y="53" width="5" height="1" fill="#b07a4a"/><rect x="48" y="53" width="2" height="1" fill="#dfc9a2"/><rect x="50" y="53" width="2" height="1" fill="#3d2a1a"/><rect x="52" y="53" width="4" height="1" fill="#dfc9a2"/><rect x="56" y="53" width="4" height="1" fill="#3d2a1a"/><rect x="60" y="53" width="1" height="1" fill="#dfc9a2"/><rect x="7" y="54" width="10" height="1" fill="#8f5f36"/><rect x="19" y="54" width="5" height="1" fill="#b07a4a"/><rect x="24" y="54" width="12" height="1" fill="#f2e3c8"/><rect x="36" y="54" width="5" height="1" fill="#b07a4a"/><rect x="48" y="54" width="9" height="1" fill="#dfc9a2"/><rect x="57" y="54" width="2" height="1" fill="#3d2a1a"/><rect x="59" y="54" width="2" height="1" fill="#dfc9a2"/><rect x="8" y="55" width="8" height="1" fill="#8f5f36"/><rect x="21" y="55" width="5" height="1" fill="#b07a4a"/><rect x="26" y="55" width="8" height="1" fill="#f2e3c8"/><rect x="34" y="55" width="5" height="1" fill="#b07a4a"/><rect x="48" y="55" width="13" height="1" fill="#dfc9a2"/><rect x="10" y="56" width="4" height="1" fill="#8f5f36"/><rect x="18" y="56" width="8" height="1" fill="#8f5f36"/><rect x="26" y="56" width="8" height="1" fill="#b07a4a"/><rect x="34" y="56" width="8" height="1" fill="#8f5f36"/><rect x="17" y="57" width="10" height="1" fill="#8f5f36"/><rect x="27" y="57" width="6" height="1" fill="#b07a4a"/><rect x="33" y="57" width="10" height="1" fill="#8f5f36"/><rect x="16" y="58" width="12" height="1" fill="#8f5f36"/><rect x="32" y="58" width="12" height="1" fill="#8f5f36"/><rect x="17" y="59" width="10" height="1" fill="#8f5f36"/><rect x="33" y="59" width="10" height="1" fill="#8f5f36"/><rect x="18" y="60" width="8" height="1" fill="#8f5f36"/><rect x="34" y="60" width="8" height="1" fill="#8f5f36"/></svg>
 <div class="tip-bubble">
 <span class="tip-who">mugi</span>
-<p>when a program surprises you, reach for <code>--plan</code> before you reach for a debugger. the plan is what your program <em>is</em>; running it is merely what it does. most bugs are visible in the intent.</p>
+<p>when a program does something you did not expect, find the line that did it. effects run in the order they are written, so the line is where the output says it is: after everything above it, before everything below.</p>
 </div>
 </div>
 
-<p>you can now split a program into the part that decides and the part that touches the world: io values on one side, one executor on the other. you can read <code>.&gt; (_ -&gt; ...)</code> as pure sequence and a bind into a named parameter as a value crossing into the future, and predict a <code>--plan</code> from the source before you run it. you can say what an effect answers when the outside world refuses, and write the arm that takes it. and you can test the logic of an effectful program without faking a single i/o call. chapter 06 is about two io values that need no order between them, which is where kanso's concurrency comes from.</p>
+<p>you can now split a program into the part that decides and the part that touches the world. you can say which of its lines run in order and why the others need not, write a function that does i/o and one that is handed work to run, and say what the compiler refuses about each. you can say what an effect answers when the outside world refuses, and write the arm that takes it. chapter 06 is about running two pieces of work at once.</p>
 
 <h2>exercises</h2>
 
 <ol>
-  <li>write a program that binds one <code>print</code> io to a name and uses it twice in the program, separated by a different print. predict the full <code>--plan</code> output on paper, then run it and compare.</li>
-  <li>write a file copier: read <code>flavors.txt</code> and write what it held to <code>copy.txt</code>, with <code>os/or_exit</code> after each step. run it with <code>--plan</code> first and explain why the write doesn't appear in the plan, then run it for real and confirm the copy exists.</li>
+  <li>in <code>brew.kso</code>, put <code>cups = 3</code> between the first two prints and use <code>cups</code> in the last one. say what runs in order and what does not, and why nobody can tell when <code>cups</code> was worked out.</li>
+  <li>write a file copier: read <code>flavors.txt</code> and write what it held to <code>copy.txt</code>, with <code>os/or_exit</code> around each step. take one <code>os/or_exit</code> off and read what <code>kanso check</code> says.</li>
   <li>take the <code>os/unreadable</code> arm out of <code>fallback.kso</code> and read what <code>kanso check</code> says. put it back, read <code>"."</code> in place of <code>"yesterday.txt"</code>, and say before you run it which arm answers.</li>
+  <li>write <code>twice work</code>, which runs the work it is handed two times and answers what the second run gave. test it with work that does no i/o.</li>
   <li>extract the pure function from <code>shout.kso</code> into a file of its own with two <code>test_</code> constants—one for ordinary text, one for the empty string. decide what the empty-string result <em>should</em> be before you run <code>kanso test</code>, and reconcile if the toolchain disagrees.</li>
 </ol>

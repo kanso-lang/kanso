@@ -3,7 +3,8 @@
 import "std/io"
 
 fn lines acc
-  io/read_line .> (line -> more acc line)
+  line = io/read_line ()
+  more acc line
 
 fn more acc done
   print "{acc} then done"

@@ -29,21 +29,6 @@ impl<'a> Interp<'a> {
         if name == "if" {
             return self.builtin_if(args, span);
         }
-        // An effect becomes a chain node; a value already in hand goes
-        // straight to the function, so `bind` means the same thing called by
-        // name outside a chain.
-        if name == "bind" {
-            let [subject, callback] = arity(args, name, span)?;
-            if let Value::Desc(inner) = subject {
-                return Ok(Value::Desc(Rc::new(Desc::Bind(inner, callback))));
-            }
-            return self.bound(subject, &callback, span);
-        }
-        // the box built by hand
-        if name == "effect" {
-            let [v] = arity(args, name, span)?;
-            return Ok(Value::Desc(Rc::new(Desc::Settled(v))));
-        }
         match name.as_bytes() {
             b"kill" => {
                 let [handle] = arity(args, name, span)?;
@@ -309,7 +294,7 @@ impl<'a> Interp<'a> {
                     });
                 }
                 // The first link of the chain, so the call itself is inside.
-                let begun = Rc::new(Desc::Settled(Value::NoneV));
+                let begun = Rc::new(Desc::Settled(Value::Done));
                 Ok(Value::Desc(Rc::new(Desc::Contain(Rc::new(Desc::Bind(begun, work))))))
             }
             b"accept" => {
@@ -1504,13 +1489,6 @@ impl<'a> Interp<'a> {
                 Ok(match text.parse::<f64>() {
                     Ok(x) => Value::Float(x),
                     Err(_) => Value::NoneV,
-                })
-            }
-            b"is_desc" => {
-                let [v] = arity(args, name, span)?;
-                Ok(match v {
-                    Value::Desc(..) => Value::True,
-                    _ => Value::False,
                 })
             }
             b"render_value" => {

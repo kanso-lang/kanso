@@ -12,4 +12,6 @@ type pt
 fn + (pt a s) (pt b t)
   pt (a + b) "{s}{t}"
 
-pub play = os/args .> (_ -> print "{pt 1 "a" + pt 3 "b"}")
+pub play =
+  os/args ()
+  print "{pt 1 "a" + pt 3 "b"}"

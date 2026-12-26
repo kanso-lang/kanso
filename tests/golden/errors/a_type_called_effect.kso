@@ -1,0 +1,4 @@
+fn held e:effect
+  "{e}"
+
+pub play = print (held 1)

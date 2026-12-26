@@ -1,7 +1,5 @@
 import "std/os"
 
 order = "one taiyaki, extra custard"
-os/write_file "order.txt" order
-  .> os/or_exit
-  .> (_ -> os/read_file "order.txt")
-  .> print
+os/or_exit (os/write_file "order.txt" order)
+print (os/read_file "order.txt")

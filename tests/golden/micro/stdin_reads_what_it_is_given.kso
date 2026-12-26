@@ -1,7 +1,7 @@
 import "std/io"
 import "std/os"
 
-pub play = io/stdin .> announce
+pub play = announce (io/stdin ())
 
 pub fn announce f:os/unreadable
   print "{f}"

@@ -5,4 +5,4 @@ fn share n
   "{n * 2} halves each"
 
 print (share (10 / length ["ada" "bo"]))
-  .> (_ -> print (share (10 / length [])))
+print (share (10 / length []))

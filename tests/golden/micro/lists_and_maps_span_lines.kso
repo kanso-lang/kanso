@@ -36,7 +36,8 @@ fn total k
     600000000000
   ]
 
-pub play = print "{length words} {words}"
-  .> (_ -> print "{ages}")
-  .> (_ -> print "{grid}")
-  .> (_ -> print "{total 2}")
+pub play =
+  print "{length words} {words}"
+  print "{ages}"
+  print "{grid}"
+  print "{total 2}"

@@ -18,6 +18,7 @@ fn solo 18446744073709551616
 fn solo n
   "not it: {n}"
 
-pub play = print "{which 100000000000000000000} {which 7} {which 8}"
-  .> (_ -> print "{which (10000000000 * 10000000000)} {which 2.5}")
-  .> (_ -> print "{solo (4294967296 * 4294967296)} {solo 3}")
+pub play =
+  print "{which 100000000000000000000} {which 7} {which 8}"
+  print "{which (10000000000 * 10000000000)} {which 2.5}"
+  print "{solo (4294967296 * 4294967296)} {solo 3}"

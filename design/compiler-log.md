@@ -20,87 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — an outcome beside a value from a map is asked about
-
-A function that looks a dish up in a map and names the miss answers a price
-or an `unlisted`. The checker let that answer into arithmetic, and the
-program stopped at run time (#2597).
-
-The issue blamed the outcomes' bits, on the reading that an unknown value
-holds all of them. It holds none. What an unknown value holds is the bit for
-an effect, and an outcome beside that bit is passed over, because an effect's
-set carries what the effect will hand over and that has not arrived. So every
-outcome joined with a value from a map, a list or a function value read as
-one still inside an effect.
-
-A known effect has a bit of its own now, set where one is made: `print`, a
-`.>`, a join, `effect`, and the builtins that answer one. `MISS` sits beside
-`NONE` the same way, and for the same reason. An outcome is passed over
-beside that bit and refused without it.
-
-No program in the repository, nor kq or vse, held the mistake. The code the
-compiler writes for nine benchmarks is the same to the byte, and `kanso check`
-of the compile corpus reads 26,108,172 instructions here where it read
-26,110,828.
-
-## 2026-12-23 — an outcome a function hands back is its caller's
-
-`fn held r` over `r` answers what it was given. A missing file handed to it
-came back with nothing said about it, and `text/chars` stopped at run time on
-the value (#2595). The checker holds an outcome against what a body does with
-its parameter and leaves it out of the body's own set, because that set joins
-every caller. So the answer never held it.
-
-`outcomes::Returned` says for each parameter which outcomes come back: every
-one a bare name takes, less what the arms above took. It reads the tail of a
-body, through `if`, a guard, a block and `effect`, and follows a parameter
-handed on to another function there. The outcomes are added at the call, from
-what that call was handed. An argument written out as a literal picks among
-the arms, and the walk stops there, which refuses less.
-
-The first build refused `os/run .. .> os/or_exit .> (_ -> ..)` in three
-scripts. `os/or_exit` ends in `effect r`, and its set holds what every caller
-hands it, so a finished process read as one kind of answer among several, and
-an answer of several kinds may not be dropped. An arm that is one of its own
-parameters and nothing else now answers what the call was handed there and
-no more, which is the way #2595 asked for.
-
-No program in the repository, kq or vse had the mistake. The code written for
-nine benchmarks is the same to the byte. `kanso check` of `lib/json` reads
-16,830,702 instructions here where it read 16,627,309, and of the compile
-corpus 26,471,649 where it read 26,115,415.
-
-## 2026-12-23 — a refusal says what the reader can do about it
-
-Three things about arms and the types they name (#2598, #2599, #2592).
-
-A call refused for an outcome ended "or give `regexp/split` a
-`_:regexp/bad_pattern` arm (in main.kso)". `regexp/split` is the library's, so
-nobody can, and `main.kso` was the file of the call. The second way out is
-offered only for a function of the program now. It names the file that
-function is in and spells the type as that file would.
-
-`f:torn` over a type `shape` exports was told no type is called `torn`. An
-import brings its functions and its constructors under their bare names, and
-an annotation was the one place its types did not answer to theirs. The
-committee read that as a gap and not a rule: nothing in the log or the archive
-asks for the qualifier, and a test file, which calls its library's functions
-bare, had no way to write the arm at all when the library's directory is
-called `kanso-json`. So `f:torn`, `f:[]torn` and a wrapper over `torn` take the
-imported type. A module's own `torn` wins over an import's, as it does for a
-construction, and a name two imports bring is refused with both spellings, as
-a bare call is. `(torn at)` with two owners took one of them in silence and is
-refused the same way. An import whose only use is a type in a pattern counts
-as used.
-
-The same walk had two more holes. An annotation with a module in it was
-checked by nobody: a comment left it to the import resolver, which never
-asked. `_:os/file_not_fuond` checked clean and was an arm that never ran, and
-the file that was not there went on to the arm below. It is refused in the
-words a bare unknown name is. And `_:held/held` over a type `held` keeps
-private was let through where a call of a private function is refused. No
-program in the repository, kq or vse held either.
-
 ## 2026-12-23 — a page is refused what a page does not have
 
 Clay ruled on #2573 that a target declares what its host can do and that a
@@ -1520,3 +1439,414 @@ parameters, so it could not have found this. It does now.
 Holding the handle for every builtin call cost `interp_instructions` 1,824,228.
 A shared cell has a path of its own now, and the row reads 715,361,183, down
 51,622. `entry_instructions` reads 142,622,520, down 193.
+
+## 2026-12-25 — gavel: a line that does i/o runs where it stands
+
+Clay asked whether the language needs `.>` and the box if it is not built on
+monads. The answer in the sitting was no, and he ruled: "if you say you do it
+then do it" (#2574). `<int>effect`, `effect x`, `bind`, `.>`, `--plan` and
+bare lines running side by side are gone. Each old spelling is refused with
+the new one.
+
+- **Lines that do i/o run in the order written.** A line that only computes
+  stays lazy and has no order. Nothing is annotated: a function does i/o when
+  something it calls does, or when it is handed work that does. Arguments
+  that do i/o run left to right.
+- **`()` is a value.** It is what a call with nothing to say answers. `fn now ()`
+  takes it and `now ()` passes it, so a function of nothing is a function. It
+  still renders as `<done>`, and retiring that name is a change of its own.
+- **Two places have no moment, and i/o in them is refused**, kind `io`. A
+  constant is worked out once, when something first reads it, and the message
+  gives the function to write. `list/map` and its kin run an item when
+  somebody reads it, and the message names `list/each`, which walks the whole
+  list at once and answers what each call gave. The entry's own names, `play`
+  and a `test_` constant are run by something, so they may do i/o.
+- **Side by side is a call.** `fiber/together` takes functions of `()`, runs
+  each on a fiber and answers their answers in the order of the list. Bare
+  lines threw those answers away. `fiber/beside work rest` is for a loop that
+  never ends, where a list of answers would grow for as long as a server ran.
+- **`_ = f x`** runs `f x` and says that nobody reads its answer. Of
+  something that only computes it is refused, and so is any line above the
+  last that computes a value and drops it.
+- **Lines under `if` are a body**, and `else` stands alone at the `if`'s
+  indent. An `if` with no `else` does its work and answers `()`, so it cannot
+  name a value.
+- **A test beside an entry is lent the names it reads and no others.** One
+  that reads a name the entry does i/o for is told to test the function.
+- **At the prompt a line that does i/o runs once** and is not kept as `it1`,
+  which would do it again at every line after.
+
+One pass, `src/order.rs`, does all of it before the check. It learns which
+calls do i/o by a fixpoint over the call graph, then writes each such line
+into the bind the back ends already ran, so the three engines did not change.
+A function handed work that does i/o is compiled as a copy for the calls that
+hand it, and a pure `list/fold` costs what it cost. The pass learns and writes
+in two walks which have to agree on what every call was handed, and an
+assertion in the second walk fails when they do not.
+
+Eight mistakes in it were found by programs and not by reading. Work handed to
+a function that had itself been handed back was dropped in silence. A group
+taking two different counts, held as one value, got a copy for one of them. A
+test beside an entry was refused for a name it never read. The prompt refused
+every line of i/o as a constant. A derived table with the name of the function
+that derives it was read as both at once, and a job in it never ran. A library
+that runs a table of functions its caller passes in was refused the line that
+runs them, since on its own it cannot know that they do i/o. A line above the
+last is now let off when it may run something handed to its function, however
+many calls away, and `length table` is refused as before. A constant that holds
+a function, `pick = held[1]`, was looked up as a function of no arguments when
+it was called with some, so in a library the line `pick print 2` lost whatever
+came before its last print.
+
+That last one was silent on every engine, because all of them run what the pass
+wrote and none of them disagrees. `tests/work_handed_by_every_route_runs.rs`
+looks for the whole family: it writes 3,012 programs that each hand a function
+its work by a different route (a local, a constant, a list, a map, a record, an
+arm, a partial, a fold, and every pair of them) and checks the lines they print.
+230 are refused, since a list or a map may hold nothing at the place asked; the
+others print what they should. Three routes deep, which `KANSO_ROUTES=3` runs, it
+is 14,952 programs and the same answer.
+
+It found a second bug, which main has too. A binding whose value a function
+hands back without reading was still waiting to be worked out when its answer
+was called, and both engines stopped with "`<fn>` is not callable". They work it
+out there now, in the arm a call takes when the value is no closure of the right
+count.
+
+The eighth came from programs written at random.
+`tests/random_programs_print_in_order.rs` writes functions that call each other
+with loops, branches, returns, lambdas and functions kept in records, lists and
+tables, and works out what each program prints with an evaluator of its own.
+`_ = f n` in a function whose caller handed it something that does no i/o was
+refused by both engines when it ran, as a pattern a binding cannot have. Such a
+line is now a name nobody asks for, so it is checked and never worked out. A
+line whose argument does i/o, `add (say 1) "x"`, had a gap beside it: the call
+around the i/o was dropped before the checker saw it. It is kept for the checker
+now, and `_ =` in front of it is accepted as the bare line is. With both fixed,
+30,000 programs on the interpreter and 1,500 on the native engine print what the
+evaluator says. CI runs 1,000 and 120 of them.
+
+A ratchet row caught what no golden had. "An inner map put back at another key"
+stayed green on this branch, because the map it breaks was no longer written in
+place. The lines below one that does i/o are compiled as a function the program
+did not write, and the analysis that decides which writes may go in place stops
+at a function. A helper that grows a list in a record allocates 1 MB for 20,000
+steps, and it allocated 9 GB when a `print` stood above the call. `order::line`
+now says which functions are only the lines below another, and the analysis
+reads through those: they run once, where they stand.
+
+Two rows went with `.>`. One broke a partial that a pipe feeds and the other a
+sleep that is built and never run, and no program can write either: the steps
+of a body are the only thing left that waits for an answer, and a line runs
+where it stands. The second's fixture, `work_ahead_leaves_a_chain_never_run`,
+went with it. A third row stayed green because its fixture had lost the line of
+i/o that made it one, and has it back.
+
+A loop that does i/o on every step and grows a list had a second copy to lose,
+and had it when the same loop was written with `.>`. The chain that runs such a
+loop staged its state for every quarter megabyte of garbage, whatever the last
+stage had copied, and a list copied to fit makes more than that when it next
+grows. It now waits for four times what the last stage copied. A loop of 20,000
+such steps goes from 7.1 GB to 26 MB.
+
+The cost goldens then showed deepbench at 245,531,872 instructions, where main
+has it near 188 million: it grows short lists a line at a time. Two things made
+the rise. A loop that calls itself below a line had been given a beat, because
+the walk that looks for self-calls reads through the line, and the call returns
+before the next step runs, so the beat was a push and a pop round nothing. And
+the first buffer such a list takes from malloc held 256 slots, 4 KB for a list
+of eight. A self-call below a line no longer makes a loop, and a short list
+takes 32 slots. deepbench allocates 108 MB where it allocated 292 MB.
+
+Longer lists in the same shape were still quadratic, and no counter said so.
+The chain measures what it carries before it stages it, and it counted a list's
+or a map's malloc'd storage as bytes to copy, which the stage leaves where they
+are for a list. Past 256 KB the chain took the value for too large to stage,
+moved its mark up, and measured again at the next step. The map is now left
+where it stands as the list was, neither is counted, and a value that is
+rebuilt large at every step is measured once for every four times its size that
+goes by. `survive_slots` counts these walks now. These are instructions, and the
+column before has the first two repairs in it.
+
+| steps | before | after |
+|---|---|---|
+| a list of 20,000 | 1,133,676,455 | 9,651,676 |
+| a map of 20,000 | 5,325,778,268 | 26,572,010 |
+| five maps in a map, 100,000 | 16,709,689,631 | 262,672,638 |
+
+The last of those hid a memory bug. A chain that moved its mark up left what it
+had staged in the carry pair, which is below no mark, and the next chain at that
+depth freed the pair and then read it. The mark now moves by the pop that a
+chain ends with, which brings the value back into the arena.
+`tests/golden/mem/a_value_too_large_to_stage_leaves_the_carry.kso` read freed
+storage before it, and crashed once the beat above was gone. The stress runtime moves the mark up at 1 KB
+rather than 256, so small programs reach it, and 474 random programs on it agree
+with the interpreter.
+
+Writing in place below a line rests on the lines running once. `play` is a
+constant, a constant is worked out once and kept, and what `play` answers is
+the work itself, so an entry that ran it twice found the first run's list
+already grown the second time. A constant that answers work is now worked out
+again each time it is read (`tests/work_run_twice_starts_over.rs`).
+
+Four thousand random programs that build lists, maps, records and strings in
+such loops were run on the stress runtime, which rewinds at every lap and
+overwrites what it frees. Five printed something else. The cause is on main as
+well and is fixed there (#2643). With both fixes, 4,031 more agree with the
+interpreter. `tests/a_write_in_place_is_a_copy_nobody_sees.rs` now writes
+functions that print between and inside their writes and runs each file's
+`play` twice, and 40,000 functions agree with the interpreter that copies.
+
+`tests/a_line_above_costs_only_itself.rs` runs every program of the memory
+corpus with a `print` above it and asks that it take two blocks more, and six
+programs are named with what they take instead. With the analysis stopping at
+functions again, fifteen fail.
+`tests/golden/mem/a_value_grown_below_a_line_grows_in_place.kso` pins the
+loops, and
+`tests/golden/micro/a_value_held_across_a_line_keeps_what_it_held.kso` pins the
+values something else still holds.
+
+The effects differential runs 29 combinations of i/o in arguments, branches,
+lambdas and loops on both engines, and none differs.
+
+What `play` answers was copied into permanent storage when it was first read.
+It is not kept now and so is not copied, and nearly every program of the
+allocation vein evacuates a little less. Eight of the vein's programs were
+rewritten: a line that used to hold a pipe is now several lines, or a function
+handed to `fiber/together`, which allocates a fiber and a list for the answers.
+The run program makes 55,000 fewer allocations than it did before the analysis
+read through a line, because as many pushes now grow a list where it stands.
+Its bytes rose with that, since a list that grows doubles what it holds, and
+fell below main's when a short list's first buffer shrank. A list older
+than the lap it grows in takes its storage from malloc, which is where the
+`perm` and `bytes_malloc` rows come from. The counts that rose:
+
+- `basket_alloc_bytes` 6,175,857,
+  `basket_allocs` 27,251,
+  `basket_bytes_malloc` 34;
+- `escape_alloc_bytes` 41,926,832,
+  `escape_allocs` 68,
+  `escape_bytes_malloc` 60;
+- `pend_allocs` 806,571,
+  `pend_beat_iters` 100,
+  `pend_buf_reuse` 504,
+  `pend_bytes_malloc` 2,
+  `pend_evac_allocs` 3,603,
+  `pend_perm_live_bytes` 4,112,
+  `pend_perm_peak_bytes` 4,112,
+  `pend_survive_slots` 98,012;
+- `run_bytes_malloc` 18,752,
+  `run_perm_live_bytes` 49,329,
+  `run_perm_peak_bytes` 1,888,593,
+  `run_push_mut_slow` 1,708,537,
+  `run_survive_slots` 6,265;
+- `a_callback_lets_go_of_the_lazy_binding_it_read_evac_allocs` 99,
+  `a_callback_lets_go_of_the_lazy_binding_it_read_evac_bytes` 3,888,
+  `a_callback_lets_go_of_the_lazy_binding_it_read_held_peak_bytes` 73,968,
+  `a_callback_lets_go_of_the_lazy_binding_it_read_sh_buf` 576;
+- `a_carried_list_frees_its_buffer_alloc_bytes` 52,496,
+  `a_carried_list_frees_its_buffer_allocs` 26,
+  `a_carried_list_frees_its_buffer_bytes_malloc` 12;
+- `a_carried_value_written_into_an_older_node_bytes_malloc` 3,
+  `a_carried_value_written_into_an_older_node_perm_live_bytes` 8,208,
+  `a_carried_value_written_into_an_older_node_perm_peak_bytes` 8,208,
+  `a_carried_value_written_into_an_older_node_survive_slots` 4,226,
+  `a_carried_value_written_into_an_older_node_ten_frees` 0;
+- `a_decoded_key_is_not_sized_by_a_walk_chain_finds` 6,567;
+- `a_digest_hashed_again_round_a_loop_alloc_bytes` 3,184,016,
+  `a_digest_hashed_again_round_a_loop_allocs` 36,662,
+  `a_digest_hashed_again_round_a_loop_bytes_malloc` 2;
+- `a_list_held_in_a_record_grows_where_it_stands_alloc_bytes` 1,258,912,
+  `a_list_held_in_a_record_grows_where_it_stands_allocs` 72,
+  `a_list_held_in_a_record_grows_where_it_stands_bytes_malloc` 19;
+- `a_list_in_a_record_grows_from_an_if_arm_alloc_bytes` 1,045,472,
+  `a_list_in_a_record_grows_from_an_if_arm_allocs` 14,
+  `a_list_in_a_record_grows_from_an_if_arm_bytes_malloc` 9;
+- `a_list_in_a_record_grows_under_a_guard_alloc_bytes` 1,045,472,
+  `a_list_in_a_record_grows_under_a_guard_allocs` 14,
+  `a_list_in_a_record_grows_under_a_guard_bytes_malloc` 9;
+- `a_list_written_in_place_is_not_copied_alloc_bytes` 127,872,
+  `a_list_written_in_place_is_not_copied_allocs` 11,
+  `a_list_written_in_place_is_not_copied_bytes_malloc` 6;
+- `a_long_chain_answers_survival_from_its_index_chain_finds` 95,588;
+- `a_long_chain_in_a_fiber_reclaims_as_it_goes_alloc_bytes` 3,205,332,
+  `a_long_chain_in_a_fiber_reclaims_as_it_goes_allocs` 80,136,
+  `a_long_chain_in_a_fiber_reclaims_as_it_goes_bytes_freed` 0,
+  `a_long_chain_in_a_fiber_reclaims_as_it_goes_evac_bytes` 2,992,
+  `a_long_chain_in_a_fiber_reclaims_as_it_goes_sh_buf` 1,024,
+  `a_long_chain_in_a_fiber_reclaims_as_it_goes_sh_rec` 224,
+  `a_long_chain_in_a_fiber_reclaims_as_it_goes_survive_slots` 66;
+- `a_long_list_renders_in_one_pass_alloc_bytes` 248,800,
+  `a_long_list_renders_in_one_pass_allocs` 2,019,
+  `a_long_list_renders_in_one_pass_bytes_malloc` 6;
+- `a_loop_near_a_blocks_end_stages_by_what_it_wrote_chain_finds` 0;
+- `a_loop_that_only_grows_its_list_takes_no_rewind_alloc_bytes` 8,375,504,
+  `a_loop_that_only_grows_its_list_takes_no_rewind_allocs` 46,
+  `a_loop_that_only_grows_its_list_takes_no_rewind_bytes_malloc` 40;
+- `a_password_stretched_three_hundred_times_alloc_bytes` 1,527,504,
+  `a_password_stretched_three_hundred_times_allocs` 33,962,
+  `a_password_stretched_three_hundred_times_bytes_malloc` 2;
+- `a_pushed_call_keeps_the_sweep_alloc_bytes` 7,785,680,
+  `a_pushed_call_keeps_the_sweep_allocs` 2,402,
+  `a_pushed_call_keeps_the_sweep_bytes_malloc` 1,800;
+- `a_reader_waits_on_its_socket_alloc_bytes` 5,200,
+  `a_reader_waits_on_its_socket_allocs` 129,
+  `a_reader_waits_on_its_socket_sh_buf` 496,
+  `a_reader_waits_on_its_socket_sh_rec` 368;
+- `a_repaired_node_below_the_mark_holds_tenure_allocs` 34,829,
+  `a_repaired_node_below_the_mark_holds_tenure_bytes_malloc` 3,
+  `a_repaired_node_below_the_mark_holds_tenure_evac_allocs` 4,041,
+  `a_repaired_node_below_the_mark_holds_tenure_evac_bytes` 174,656,
+  `a_repaired_node_below_the_mark_holds_tenure_perm_live_bytes` 8,208,
+  `a_repaired_node_below_the_mark_holds_tenure_perm_peak_bytes` 8,208,
+  `a_repaired_node_below_the_mark_holds_tenure_survive_slots` 3,920;
+- `a_server_loop_holds_what_one_request_holds_evac_allocs` 598,
+  `a_server_loop_holds_what_one_request_holds_evac_bytes` 21,344,
+  `a_server_loop_holds_what_one_request_holds_sh_buf` 1,026,944;
+- `a_set_in_a_record_admits_without_copying_alloc_bytes` 371,168,
+  `a_set_in_a_record_admits_without_copying_allocs` 34,
+  `a_set_in_a_record_admits_without_copying_bytes_malloc` 14;
+- `a_settled_node_is_walked_once_by_a_loop_carry_dedup` 0,
+  `a_settled_node_is_walked_once_by_a_loop_survive_slots` 1,959;
+- `an_accumulator_regrows_where_it_is_alloc_bytes` 587,632,
+  `an_accumulator_regrows_where_it_is_allocs` 103,
+  `an_accumulator_regrows_where_it_is_bytes_malloc` 80;
+- `an_inner_beat_opens_its_tenure_in_the_block_outside_carry_dedup` 305,
+  `an_inner_beat_opens_its_tenure_in_the_block_outside_survive_slots` 35,600,
+  `an_inner_beat_opens_its_tenure_in_the_block_outside_ten_frees` 1,
+  `an_inner_beat_opens_its_tenure_in_the_block_outside_ten_handups` 2;
+- `contained_crashes_leave_nothing_behind_alloc_bytes` 4,593,648,
+  `contained_crashes_leave_nothing_behind_allocs` 64,751,
+  `contained_crashes_leave_nothing_behind_bytes_malloc` 800;
+- `early_exit_alloc_bytes` 62,752,
+  `early_exit_allocs` 18,
+  `early_exit_bytes_malloc` 5;
+- `effect_push_shape_push_mut_slow` 9;
+- `fold_push_shape_alloc_bytes` 215,520,
+  `fold_push_shape_allocs` 18,
+  `fold_push_shape_bytes_malloc` 6;
+- `fused_map_shape_alloc_bytes` 215,520,
+  `fused_map_shape_allocs` 18,
+  `fused_map_shape_bytes_malloc` 6;
+- `fused_reducer_alloc_bytes` 29,488,
+  `fused_reducer_allocs` 8,
+  `fused_reducer_bytes_malloc` 4;
+- `fused_select_shape_alloc_bytes` 215,552,
+  `fused_select_shape_allocs` 19,
+  `fused_select_shape_bytes_malloc` 6;
+- `fused_tally_alloc_bytes` 44,928,
+  `fused_tally_allocs` 70,
+  `fused_tally_bytes_malloc` 3;
+- `piped_reducer_alloc_bytes` 29,488,
+  `piped_reducer_allocs` 8,
+  `piped_reducer_bytes_malloc` 4;
+- `skip_shape_alloc_bytes` 128,160,
+  `skip_shape_allocs` 14,
+  `skip_shape_bytes_malloc` 6;
+- `sort_shape_alloc_bytes` 207,008,
+  `sort_shape_allocs` 1,639,
+  `sort_shape_bytes_malloc` 3;
+- `take_shape_alloc_bytes` 215,680,
+  `take_shape_allocs` 21,
+  `take_shape_bytes_malloc` 6;
+- `tally_shape_alloc_bytes` 139,984,
+  `tally_shape_allocs` 22,
+  `tally_shape_bytes_malloc` 6;
+- `three_storage_regimes_share_one_append_alloc_bytes` 114,322,
+  `three_storage_regimes_share_one_append_allocs` 1,042;
+- `tie_cycle_carry_dedup` 0;
+- `work_ahead_forces_inside_a_group_alloc_bytes` 3,680,
+  `work_ahead_forces_inside_a_group_allocs` 91,
+  `work_ahead_forces_inside_a_group_beat_iters` 1,000,
+  `work_ahead_forces_inside_a_group_sh_buf` 528,
+  `work_ahead_forces_inside_a_group_sh_rec` 224;
+- `work_ahead_leaves_an_extending_builtin_alloc_bytes` 960,
+  `work_ahead_leaves_an_extending_builtin_bytes_malloc` 1,
+  `work_ahead_leaves_an_extending_builtin_perm_live_bytes` 528,
+  `work_ahead_leaves_an_extending_builtin_perm_peak_bytes` 528,
+  `work_ahead_leaves_an_extending_builtin_push_mut_slow` 1;
+- `work_ahead_lifts_a_parking_lambda_alloc_bytes` 608,
+  `work_ahead_lifts_a_parking_lambda_allocs` 17,
+  `work_ahead_lifts_a_parking_lambda_spare_peak_bytes` 1,048,576.
+
+`a_callback_lets_go_of_the_lazy_binding_it_read_allocs` fell to 64,009 from
+68,011 and `a_server_loop_holds_what_one_request_holds_allocs` to 320,083 from
+336,089.
+
+A copy that reads the same as the function it was taken from is folded back
+into it. senro's notebook writes 2,611 copies and keeps 119. Before the
+folding its check took 17.7 seconds in this container and it now takes about
+6.5, against 5.5 on main, so an app that keeps functions in maps beside
+strings pays for the pass. `handed` in `bench/compile_golden_modules.txt`
+counts the folding: 77 visits, and 116 with it taken out.
+
+A library is put in order to be checked and handed on as it was written,
+because whether its calls do i/o depends on the program it goes into. The
+first version checked a copy of the whole program. The pass now sets aside
+the declarations it rewrites and puts them back, and it rewrites only those
+that do i/o or call a copy, so what the front end holds on the compile corpus
+is a little under what it held before the change.
+
+Naming answers line after line made the emitter write exponentially much.
+What follows a step is written as the function that runs when the step's i/o
+is over, and in line for a value that is there already, and both writings met
+the next step, so a chain of n steps wrote its last one 2 to the n times.
+senro's `migrated` spec names twelve answers in a row and became a gigabyte
+of ir. Each function is now written once, and a step that always does i/o has
+no in-line copy at all. `stepped` in the same golden counts it: 42 functions,
+and 2,068 with the memory of what was written taken out. The same steps piped
+on main, up to eleven deep, come out linear.
+
+The stress sweep also found a loop's answer left in the carry, which main had
+too and which has its own entry above (#2646). A chain of i/o lines ends the
+same way, and the sweep had never reached one, because a stress build kept the
+ordinary quarter megabyte before a chain stops staging. It is a kilobyte there
+now.
+
+What it costs and what it saves, as CI counts it. The front end does less than
+before, for all that it has one more pass: `compile_instructions` fell to
+26,443,971 from 26,757,327, `entry_instructions` to 141,993,043 from
+142,622,520, `library_instructions` to 73,589,640 from 75,613,743,
+`compile_allocs` to 13,680 from 14,349 and `compile_peak_bytes` to 636,205
+from 644,305. The corpora and the library were
+rewritten in the same change, so none of that is the pass alone.
+
+`work_runbench` fell to 1,014,793,759 from 1,026,050,239, and its allocations
+by 247,739. `work_widebench` fell to 26,976,783 from 27,964,622, the browser's
+`browser_run_instructions` to 90,112,961 from 95,729,766, and `text`, the
+fourteen binaries added up, to 5,668,356 from 5,676,547.
+
+These rose. `work_deepbench` landed on 199,631,173 from 187,590,297. It builds
+lists of eight a line at a time, and each now grows in one buffer from malloc
+where it was copied at every push; the copies were cheap at eight and are not
+at a thousand. `work_pendbench` landed on 147,627,635 from 140,189,041, because
+clang no longer copies `render/to_string` into the lambda that calls it 800,000
+times. The function reads the same as on main and only the caller around it
+changed, so that is the inliner's choice. `interp_instructions` landed on
+719,521,083 and `interp_allocs` on 1,099,745, and the browser on
+`browser_compile_instructions` 433,740,064, `browser_compile_peak_bytes`
+897,016 and `browser_run_peak_bytes` 1,638,400, two wasm pages more. The arm
+that works out a function still waiting to be read adds seven lines to each
+module that calls one: `module_lines` 4,350, `module_calls` 497 and
+`module_branches` 200, and with them `emit_instructions` 5,599,678,
+`codegen_instructions_dev` 81,326,709 and `codegen_instructions_release`
+282,167,642. The decoder's own `emitted_lines` is 13,313, two more, and
+`emitted_other_defines` 2,502. `work_encodebench` is 2,372,146,163 and
+`work_escapebench` 40,172,933, both by less than 14,000.
+
+## 2026-12-25 — gavel: no platforms
+
+Roc splits a program from the platform it runs on, and a platform is what lets
+a kanso script run inside a host program. Clay: "oh yeah the platforms thing
+seems incredibly stupid." Kanso has one runtime, and it is not proposed again.
+
+## 2026-12-25 — gavel: a foreign key that breaks the convention says legacy
+
+Clay, on senro's associations (#2497): a relationship may be called something
+other than its table, and a column that breaks the naming convention may be
+named too, but "the option to specify that should have the word legacy ...
+legacy_foreign_key or something painful like that". senro 0.14.0 has both, in
+a model's `associations`. `models/through "taggings"` reads posts by tag
+through a joining table. `models/legacy_foreign_key name column parent` names
+the row such a column holds, and a build stops when a column breaks the
+convention and nothing says so.

@@ -4,12 +4,13 @@
 import "std/io"
 
 fn asked _
-  io/write "> " .> (_ -> io/read_line) .> answered
+  io/write "> "
+  answered (io/read_line ())
 
 fn answered done
   print "bye"
 
 fn answered line
-  print "echo: {line}" .> asked
+  asked (print "echo: {line}")
 
 pub play = asked 0

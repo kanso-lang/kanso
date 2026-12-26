@@ -47,12 +47,26 @@ fn both(name: &str, statements: &str, code: i32, stdout: &str, stderr: &str) {
 
 #[test]
 fn a_bound_exit_carries_its_code_out() {
-    both("bound", "io/write \"before\" .> (_ -> os/exit 3)", 3, "before", "");
+    both(
+        "bound",
+        r#"io/write "before"
+os/exit 3"#,
+        3,
+        "before",
+        "",
+    );
 }
 
 #[test]
 fn nothing_bound_after_an_exit_runs() {
-    both("after", "os/exit 3 .> (_ -> io/write \"after\")", 3, "", "");
+    both(
+        "after",
+        r#"os/exit 3
+io/write "after""#,
+        3,
+        "",
+        "",
+    );
 }
 
 #[test]
@@ -66,10 +80,11 @@ fn a_write_beside_an_exit_has_happened() {
 fn a_status_no_shell_can_carry_is_refused() {
     both(
         "past",
-        "io/write \"before\" .> (_ -> os/exit 256)",
+        r#"io/write "before"
+os/exit 256"#,
         1,
         "before",
         "error[runtime]: exit takes a status from 0 to 255, got 256\n  \
-         failed in the entry at main.kso:4\n",
+         failed in the entry at main.kso:5\n",
     );
 }

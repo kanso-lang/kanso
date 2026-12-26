@@ -18,4 +18,6 @@ fn shown z
   p = pt z label
   "{p}"
 
-pub play = os/args .> (a -> print (shown (length a)))
+pub play =
+  a = os/args ()
+  print (shown (length a))

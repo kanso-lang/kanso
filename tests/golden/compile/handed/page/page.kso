@@ -1,0 +1,19 @@
+pub fn drawn card
+  headed card["title"]
+  told card["said"]
+
+fn headed none
+  print "no title"
+
+fn headed title
+  tagged "h1" title
+
+fn told none
+  print "nothing said"
+
+fn told said
+  tagged "p" said
+
+fn tagged name body
+  print "<{name}>"
+  print "{body}</{name}>"

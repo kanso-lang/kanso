@@ -1,0 +1,26 @@
+# A list may hold functions that do IO, and folding it hands each to a function
+# the fold cannot name. The fold runs none of them, so a constant that folds
+# numbers with the same `list/to_list` is still pure.
+import "std/list"
+
+squares = list/to_list (list/map [1 2 3] (n -> n * n))
+
+fn greet name
+  (() -> print "hello {name}")
+
+fn greetings ()
+  list/fold ["bo" "al"] [] (acc name -> push acc (greet name))
+
+fn run work
+  work ()
+
+fn first_of waiting
+  list/first (list/to_list waiting)
+
+pub play =
+  waiting = greetings ()
+  print "{length waiting} waiting, and {squares}"
+  list/each waiting run
+  first = first_of waiting
+  first ()
+  print "done"

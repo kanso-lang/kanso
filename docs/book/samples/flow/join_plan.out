@@ -1,6 +1,0 @@
-plan:
-  join {
-  print "steeping the sencha"    # from line 4
-  print "warming the cups"    # from line 5
-  } # unordered; both run
-  print "serving"    # from line 1

@@ -7,14 +7,17 @@ import "std/time"
 
 fn handled n
   page = text/join ["<p>" "request {n}" "</p>"] ""
-  time/sleep 0 .> (_ -> effect (length page))
+  time/sleep 0
+  length page
 
 fn served 0
-  effect 0
+  0
 
 fn served n
   handled n
-  time/sleep 0 .> (_ -> served (n - 1))
+  time/sleep 0
+  served (n - 1)
 
 pub fn total n
-  served n .> (_ -> effect n)
+  served n
+  n

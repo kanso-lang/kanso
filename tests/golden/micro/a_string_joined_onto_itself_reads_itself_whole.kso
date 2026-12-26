@@ -20,6 +20,7 @@ fn grown s 0
 fn grown s i
   grown "{s}{i}," (i - 1)
 
-pub play = print (doubled "abcdefghijklmnop" 2)
-  .> (_ -> print (tagged "abcdefghijklmnop" 3))
-  .> (_ -> print (grown "abcdefghijklmnop" 3))
+pub play =
+  print (doubled "abcdefghijklmnop" 2)
+  print (tagged "abcdefghijklmnop" 3)
+  print (grown "abcdefghijklmnop" 3)

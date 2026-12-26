@@ -1,0 +1,3 @@
+# `effect v` made a value look like the answer of some IO. A value is an answer
+# already.
+print (effect 3)

@@ -18,7 +18,8 @@ extra_css: /book/book.css
 xs <span class="o">=</span> [<span class="n">1</span> <span class="n">2</span> <span class="n">3</span>]
 recipe <span class="o">=</span> <span class="f">list/map</span> xs (n <span class="o">-&gt;</span> n <span class="o">*</span> <span class="n">10</span>)
 
-<span class="f">print</span> <span class="s">"the recipe: <span class="i">{recipe}</span>"</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"the result: <span class="i">{list/to_list recipe}</span>"</span>)</code></pre>
+<span class="f">print</span> <span class="s">"the recipe: <span class="i">{recipe}</span>"</span>
+<span class="f">print</span> <span class="s">"the result: <span class="i">{list/to_list recipe}</span>"</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play recipe.kso</div>
     <pre><code>the recipe: list/mapped &lt;fn&gt; list/cursor 1 [1 2 3]
@@ -26,7 +27,7 @@ the result: [10 20 30]</code></pre>
   </div>
 </div>
 
-<p>the first print shows a small record—an arm holding your function and a cursor over the source—that <em>describes</em> the mapping without performing it. no multiplication has happened yet. chapter 05's io values describe an effect the executor performs later, and an adapter describes a traversal a consumer performs later. <code>list/to_list</code> is the consumer that realizes the recipe into an ordinary list, and it is the usual last step before printing.</p>
+<p>the first print shows a small record—an arm holding your function and a cursor over the source—that <em>describes</em> the mapping without performing it. no multiplication has happened yet. <code>list/to_list</code> is the consumer that realizes the recipe into an ordinary list, and it is the usual last step before printing.</p>
 
 <p>the shapes the recipe is made of—the cursor, the arms—belong to <code>std/list</code>'s own machinery. you will see them in rendered output and can otherwise leave them alone.</p>
 
@@ -40,7 +41,8 @@ the result: [10 20 30]</code></pre>
 
 firsts <span class="o">=</span> <span class="f">list/to_list</span> (<span class="f">list/take</span> list/naturals <span class="n">5</span>)
 squares <span class="o">=</span> <span class="f">list/map</span> list/naturals (n <span class="o">-&gt;</span> n <span class="o">*</span> n)
-<span class="f">print</span> <span class="s">"<span class="i">{firsts}</span>"</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"<span class="i">{list/to_list (list/take squares 4)}</span>"</span>)</code></pre>
+<span class="f">print</span> <span class="s">"<span class="i">{firsts}</span>"</span>
+<span class="f">print</span> <span class="s">"<span class="i">{list/to_list (list/take squares 4)}</span>"</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run bounded.kso</div>
     <pre><code>[1 2 3 4 5]
@@ -88,7 +90,7 @@ any_big <span class="o">=</span> <span class="f">list/any?</span> list/naturals 
 orders <span class="o">=</span> [<span class="s">"oat"</span> <span class="s">"soy"</span> <span class="s">"oat"</span> <span class="s">"whole"</span> <span class="s">"oat"</span>]
 
 <span class="f">print</span> <span class="s">"tally <span class="i">{list/tally orders}</span>"</span>
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"letters <span class="i">{list/group_by orders (s -&gt; s[1])}</span>"</span>)</code></pre>
+<span class="f">print</span> <span class="s">"letters <span class="i">{list/group_by orders (s -&gt; s[1])}</span>"</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run buckets.kso</div>
     <pre><code>tally { "oat":3 "soy":1 "whole":1 }
@@ -118,16 +120,16 @@ big <span class="o">=</span> <span class="f">list/select</span> tripled (n <span
 <span class="f">print</span> <span class="s">"kept <span class="i">{list/sum big}</span>"</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">KANSO_COUNTERS=1 kanso play fused.kso</div>
-    <pre><code>allocs=7
-alloc_bytes=28960
+    <pre><code>allocs=8
+alloc_bytes=29488
 arena_blocks=1
 arena_peak_bytes=1048576
 cohort_frees=0
 cohort_kept=0
-perm_allocs=2
+perm_allocs=1
 beat_iters=0
-evac_allocs=3
-evac_bytes=80
+evac_allocs=0
+evac_bytes=0
 survive_slots=0
 put_mut_fast=0
 put_mut_grow=0
@@ -150,8 +152,8 @@ append_grow=0
 append_rendered=0
 utf8_zerocopy=0
 carry_dedup=0
-bytes_malloc=3
-bytes_freed=2
+bytes_malloc=4
+bytes_freed=3
 perm_live_bytes=16400
 perm_peak_bytes=16400
 str_scans=0
@@ -176,7 +178,7 @@ kept 1497675</code></pre>
   </div>
 </div>
 
-<p>seven allocations, and the building of the thousand-element source accounts for them. the map, the select, and the sum together added <em>zero</em>—the compiler fused the chain into one flat loop whose body multiplies, tests, and adds, with no recipe records and no per-element machinery at all. the pipe spelling of the same chain fuses identically. laziness is the semantics; fusion is the compiler noticing that a chain consumed on the spot never needs the recipe to exist.</p>
+<p>eight allocations, and the building of the thousand-element source accounts for them. the map, the select, and the sum together added <em>zero</em>—the compiler fused the chain into one flat loop whose body multiplies, tests, and adds, with no recipe records and no per-element machinery at all. the pipe spelling of the same chain fuses identically. laziness is the semantics; fusion is the compiler noticing that a chain consumed on the spot never needs the recipe to exist.</p>
 
 <div class="tip">
 <svg class="sprite" viewBox="0 0 56 58" role="img" aria-label="tsuru" shape-rendering="crispEdges"><title>tsuru - folds your program until it is small enough to fly</title><rect x="39" y="3" width="1" height="1" fill="#dfc9a2"/><rect x="39" y="4" width="1" height="1" fill="#dfc9a2"/><rect x="38" y="5" width="3" height="1" fill="#dfc9a2"/><rect x="38" y="6" width="3" height="1" fill="#dfc9a2"/><rect x="6" y="7" width="1" height="1" fill="#f03a00"/><rect x="37" y="7" width="4" height="1" fill="#dfc9a2"/><rect x="5" y="8" width="3" height="1" fill="#f03a00"/><rect x="37" y="8" width="4" height="1" fill="#dfc9a2"/><rect x="5" y="9" width="5" height="1" fill="#f03a00"/><rect x="36" y="9" width="5" height="1" fill="#dfc9a2"/><rect x="3" y="10" width="2" height="1" fill="#f2e3c8"/><rect x="5" y="10" width="4" height="1" fill="#f03a00"/><rect x="36" y="10" width="6" height="1" fill="#dfc9a2"/><rect x="2" y="11" width="2" height="1" fill="#f2e3c8"/><rect x="4" y="11" width="2" height="1" fill="#f03a00"/><rect x="6" y="11" width="4" height="1" fill="#f2e3c8"/><rect x="35" y="11" width="7" height="1" fill="#dfc9a2"/><rect x="2" y="12" width="1" height="1" fill="#2b2320"/><rect x="3" y="12" width="10" height="1" fill="#f2e3c8"/><rect x="35" y="12" width="7" height="1" fill="#dfc9a2"/><rect x="2" y="13" width="1" height="1" fill="#2b2320"/><rect x="3" y="13" width="9" height="1" fill="#f2e3c8"/><rect x="34" y="13" width="8" height="1" fill="#dfc9a2"/><rect x="1" y="14" width="2" height="1" fill="#2b2320"/><rect x="3" y="14" width="9" height="1" fill="#f2e3c8"/><rect x="34" y="14" width="8" height="1" fill="#dfc9a2"/><rect x="1" y="15" width="3" height="1" fill="#2b2320"/><rect x="4" y="15" width="8" height="1" fill="#f2e3c8"/><rect x="33" y="15" width="10" height="1" fill="#dfc9a2"/><rect x="0" y="16" width="4" height="1" fill="#2b2320"/><rect x="4" y="16" width="9" height="1" fill="#f2e3c8"/><rect x="33" y="16" width="10" height="1" fill="#dfc9a2"/><rect x="2" y="17" width="2" height="1" fill="#2b2320"/><rect x="4" y="17" width="9" height="1" fill="#f2e3c8"/><rect x="32" y="17" width="11" height="1" fill="#dfc9a2"/><rect x="7" y="18" width="6" height="1" fill="#f2e3c8"/><rect x="32" y="18" width="11" height="1" fill="#dfc9a2"/><rect x="7" y="19" width="7" height="1" fill="#f2e3c8"/><rect x="31" y="19" width="12" height="1" fill="#dfc9a2"/><rect x="7" y="20" width="7" height="1" fill="#f2e3c8"/><rect x="31" y="20" width="13" height="1" fill="#dfc9a2"/><rect x="7" y="21" width="7" height="1" fill="#f2e3c8"/><rect x="30" y="21" width="14" height="1" fill="#dfc9a2"/><rect x="8" y="22" width="7" height="1" fill="#f2e3c8"/><rect x="30" y="22" width="14" height="1" fill="#dfc9a2"/><rect x="8" y="23" width="7" height="1" fill="#f2e3c8"/><rect x="29" y="23" width="15" height="1" fill="#dfc9a2"/><rect x="8" y="24" width="7" height="1" fill="#f2e3c8"/><rect x="29" y="24" width="15" height="1" fill="#dfc9a2"/><rect x="8" y="25" width="8" height="1" fill="#f2e3c8"/><rect x="28" y="25" width="17" height="1" fill="#dfc9a2"/><rect x="9" y="26" width="7" height="1" fill="#f2e3c8"/><rect x="28" y="26" width="17" height="1" fill="#dfc9a2"/><rect x="9" y="27" width="7" height="1" fill="#f2e3c8"/><rect x="27" y="27" width="18" height="1" fill="#dfc9a2"/><rect x="9" y="28" width="8" height="1" fill="#f2e3c8"/><rect x="27" y="28" width="18" height="1" fill="#dfc9a2"/><rect x="9" y="29" width="8" height="1" fill="#f2e3c8"/><rect x="25" y="29" width="1" height="1" fill="#f2e3c8"/><rect x="26" y="29" width="19" height="1" fill="#dfc9a2"/><rect x="10" y="30" width="7" height="1" fill="#f2e3c8"/><rect x="24" y="30" width="7" height="1" fill="#f2e3c8"/><rect x="31" y="30" width="15" height="1" fill="#dfc9a2"/><rect x="10" y="31" width="8" height="1" fill="#f2e3c8"/><rect x="23" y="31" width="18" height="1" fill="#f2e3c8"/><rect x="41" y="31" width="5" height="1" fill="#dfc9a2"/><rect x="10" y="32" width="8" height="1" fill="#f2e3c8"/><rect x="22" y="32" width="25" height="1" fill="#f2e3c8"/><rect x="10" y="33" width="8" height="1" fill="#f2e3c8"/><rect x="20" y="33" width="27" height="1" fill="#f2e3c8"/><rect x="11" y="34" width="37" height="1" fill="#f2e3c8"/><rect x="11" y="35" width="37" height="1" fill="#f2e3c8"/><rect x="11" y="36" width="38" height="1" fill="#f2e3c8"/><rect x="11" y="37" width="38" height="1" fill="#f2e3c8"/><rect x="12" y="38" width="37" height="1" fill="#f2e3c8"/><rect x="12" y="39" width="38" height="1" fill="#f2e3c8"/><rect x="12" y="40" width="38" height="1" fill="#f2e3c8"/><rect x="12" y="41" width="1" height="1" fill="#dfc9a2"/><rect x="13" y="41" width="38" height="1" fill="#f2e3c8"/><rect x="11" y="42" width="2" height="1" fill="#dfc9a2"/><rect x="14" y="42" width="37" height="1" fill="#f2e3c8"/><rect x="10" y="43" width="4" height="1" fill="#dfc9a2"/><rect x="15" y="43" width="37" height="1" fill="#f2e3c8"/><rect x="9" y="44" width="5" height="1" fill="#dfc9a2"/><rect x="16" y="44" width="33" height="1" fill="#f2e3c8"/><rect x="8" y="45" width="6" height="1" fill="#dfc9a2"/><rect x="17" y="45" width="27" height="1" fill="#f2e3c8"/><rect x="7" y="46" width="8" height="1" fill="#dfc9a2"/><rect x="18" y="46" width="19" height="1" fill="#f2e3c8"/><rect x="37" y="46" width="2" height="1" fill="#2b2320"/><rect x="6" y="47" width="9" height="1" fill="#dfc9a2"/><rect x="19" y="47" width="8" height="1" fill="#f2e3c8"/><rect x="27" y="47" width="2" height="1" fill="#2b2320"/><rect x="29" y="47" width="5" height="1" fill="#f2e3c8"/><rect x="37" y="47" width="2" height="1" fill="#2b2320"/><rect x="5" y="48" width="10" height="1" fill="#dfc9a2"/><rect x="20" y="48" width="7" height="1" fill="#f2e3c8"/><rect x="27" y="48" width="2" height="1" fill="#2b2320"/><rect x="37" y="48" width="2" height="1" fill="#2b2320"/><rect x="4" y="49" width="12" height="1" fill="#dfc9a2"/><rect x="21" y="49" width="3" height="1" fill="#f2e3c8"/><rect x="27" y="49" width="2" height="1" fill="#2b2320"/><rect x="37" y="49" width="2" height="1" fill="#2b2320"/><rect x="3" y="50" width="10" height="1" fill="#dfc9a2"/><rect x="27" y="50" width="2" height="1" fill="#2b2320"/><rect x="37" y="50" width="2" height="1" fill="#2b2320"/><rect x="2" y="51" width="6" height="1" fill="#dfc9a2"/><rect x="27" y="51" width="2" height="1" fill="#2b2320"/><rect x="37" y="51" width="2" height="1" fill="#2b2320"/><rect x="1" y="52" width="2" height="1" fill="#dfc9a2"/><rect x="27" y="52" width="2" height="1" fill="#2b2320"/><rect x="37" y="52" width="2" height="1" fill="#2b2320"/><rect x="27" y="53" width="2" height="1" fill="#2b2320"/><rect x="37" y="53" width="2" height="1" fill="#2b2320"/><rect x="27" y="54" width="2" height="1" fill="#2b2320"/><rect x="37" y="54" width="2" height="1" fill="#2b2320"/><rect x="27" y="55" width="2" height="1" fill="#2b2320"/><rect x="27" y="56" width="2" height="1" fill="#2b2320"/></svg>

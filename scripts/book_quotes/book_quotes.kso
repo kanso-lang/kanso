@@ -178,17 +178,18 @@ literals = ["true" "false" "none"]
 
 fn reachable bodies
   code = code_only (joined bodies)
-  idents_in code .> (names -> list/to_list (list/concat literals names))
+  names = idents_in code
+  list/to_list (list/concat literals names)
 
 fn shown panel
-  heads_in panel decl_head
-    .> (heads -> list/to_list (list/map heads (n -> exported n)))
+  heads = heads_in panel decl_head
+  list/to_list (list/map heads (n -> exported n))
 
 fn named_in panel
   code = code_only panel
-  idents_in code
-    .> (names -> list/map names (n -> exported n))
-    .> (wanted -> list/to_list (list/select wanted (n -> length n > 0)))
+  names = idents_in code
+  wanted = list/map names (n -> exported n)
+  list/to_list (list/select wanted (n -> length n > 0))
 
 fn dir_of path
   parts = text/split path "/"
@@ -218,8 +219,8 @@ fn reading _ _ acc after true
 
 fn reading wanted at acc after false
   return after acc if at < 1 or length wanted < at
-  on = (body -> read_next wanted at acc after body)
-  needed/text wanted[at] .> on
+  body = needed/text wanted[at]
+  read_next wanted at acc after body
 
 fn read_next wanted at acc after body
   read_each wanted (at + 1) (push acc body) after
@@ -249,9 +250,9 @@ fn found_for q file bodies
   named = as_findings q lead "names" loose []
   blocks = blocks_of panel
   edited = list/to_list (list/reject blocks (b -> verbatim? bodies b))
-  named
-    .> (acc -> as_findings q lead "declares" gone acc)
-    .> (acc -> as_findings q lead "edits" (lines_heading edited) acc)
+  acc = named
+  acc2 = as_findings q lead "declares" gone acc
+  as_findings q lead "edits" (lines_heading edited) acc2
 
 # An excerpt is whole declarations, chosen and not changed: every block of
 # the panel, as blank lines divide it, is text one of the files holds. The
@@ -335,14 +336,14 @@ fn checking _ _ found after true
 # shape for `vse`).
 fn checking qs at found after false
   q = present qs[at]
-  on = (there -> as_file qs at found after q there)
-  os/exists q.title .> on
+  there = os/exists q.title
+  as_file qs at found after q there
 
 # A path this repository holds: the panel excerpts one file, and the package
 # beside it is what that file may name.
 fn as_file qs at found after q true
-  on = (names -> beside qs at found after q names)
-  os/list_dir (dir_of q.title) .> os/or_exit .> on
+  names = os/or_exit (os/list_dir (dir_of q.title))
+  beside qs at found after q names
 
 fn beside qs at found after q names
   wanted = paths_in (dir_of q.title) names
@@ -353,8 +354,8 @@ fn beside qs at found after q names
 # excerpt. Every .kso under it is both what the panel may declare and what it
 # may name.
 fn as_file qs at found after q false
-  on = (owned -> not_a_sample qs at found after q owned)
-  os/exists "{q.samples}/{q.title}" .> on
+  owned = os/exists "{q.samples}/{q.title}"
+  not_a_sample qs at found after q owned
 
 # A title that resolves to a FILE beside its chapter is book_panels' panel: that
 # harness regenerates the body from the sample and this must not second- guess
@@ -396,16 +397,16 @@ fn rooting qs at found after _ _ _ true
 
 fn rooting qs at found after q roots n false
   return checked qs (at + 1) found after if n < 1 or length roots < n
-  on = (there -> rooted qs at found after q roots n there)
-  os/exists roots[n] .> on
+  there = os/exists roots[n]
+  rooted qs at found after q roots n there
 
 fn rooted qs at found after q roots n false
   try_roots qs at found after q roots (n + 1)
 
 fn rooted qs at found after q roots n true
   path = present roots[n]
-  on = (names -> beside_root qs at found after q path names)
-  os/list_dir (dir_of path) .> os/or_exit .> on
+  names = os/or_exit (os/list_dir (dir_of path))
+  beside_root qs at found after q path names
 
 fn beside_root qs at found after q path names
   wanted = paths_in (dir_of path) names
@@ -420,8 +421,8 @@ fn with_package qs at found after q mine wanted
 
 fn with_bodies qs at found after q mine wanted bodies
   declared = joined_of mine wanted bodies
-  on = (more -> checked qs (at + 1) (concat found more) after)
-  found_for q declared bodies .> on
+  more = found_for q declared bodies
+  checked qs (at + 1) (concat found more) after
 
 # What the panel may DECLARE: one file when the title named one, the whole
 # module when it named a directory.
@@ -445,7 +446,9 @@ fn chapter? n
 fn only_chapters names
   list/sort (list/to_list (list/select names (n -> chapter? n)))
 
-over_chapters = os/list_dir chapters .> os/or_exit .> (names -> from_root names)
+fn over_chapters ()
+  names = os/or_exit (os/list_dir chapters)
+  from_root names
 
 fn from_root names
   chapter_loop (only_chapters names) 1 []
@@ -459,8 +462,8 @@ fn walking _ _ found true
 fn walking names at found false
   return reported found if at < 1 or length names < at
   name = names[at]
-  on = (raw -> one_chapter names at found name raw)
-  needed/text "{chapters}/{name}" .> on
+  raw = needed/text "{chapters}/{name}"
+  one_chapter names at found name raw
 
 fn one_chapter names at found name raw
   after = (more -> chapter_loop names (at + 1) more)
@@ -474,29 +477,33 @@ fn telling _ true
   io/write "book quotes: every quoting panel matches the file it names\n"
 
 fn telling found false
-  say_each found 1 .> (_ -> os/exit 1)
+  say_each found 1
+  os/exit 1
 
 fn say_each found at
-  told = io/write "the panels above quote a file that has moved on\n"
-  return told if at < 1 or at > length found
+  told = "the panels above quote a file that has moved on\n"
+  return io/write told if at < 1 or at > length found
   f = found[at]
   where = "{f.chapter}, the panel for {f.title} at {f.lead}"
   line = "{where}: {f.kind} `{f.name}`\n"
-  io/write line .> (_ -> say_each found (at + 1))
+  io/write line
+  say_each found (at + 1)
 
-pub play = over_chapters
+pub play = over_chapters ()
 
 # Every .kso under a directory, which a module title needs and a file title
 # does not. Borrowed in shape from scripts/book_panels, which walks the same
 # tree for the panels it does own.
 fn walk_all path after
-  os/is_dir path .> (there -> walk_there path there after)
+  there = os/is_dir path
+  walk_there path there after
 
 fn walk_there _ false after
   after []
 
 fn walk_there path true after
-  os/list_dir path .> os/or_exit .> (names -> walk_names path names 1 [] after)
+  names = os/or_exit (os/list_dir path)
+  walk_names path names 1 [] after
 
 fn walk_names path names at acc after
   walking_names path names at acc after (at > length names)
@@ -506,7 +513,8 @@ fn walking_names _ _ _ acc after true
 
 fn walking_names path names at acc after false
   kid = "{path}/{names[at]}"
-  os/is_dir kid .> (d -> walk_kid path names at acc after kid d)
+  d = os/is_dir kid
+  walk_kid path names at acc after kid d
 
 fn walk_kid path names at acc after kid true
   on = (deep -> walk_names path names (at + 1) (merged acc deep) after)

@@ -1611,10 +1611,10 @@ impl<'a> Interp<'a> {
                     },
                 }
             }
-            Expr::Join { lhs, rhs, span } => {
+            Expr::Join { lhs, rhs, .. } => {
                 let left = self.force_thunk(self.eval(lhs, env, frame)?)?;
                 let right = self.force_thunk(self.eval(rhs, env, frame)?)?;
-                join_values(left, right, *span)
+                Ok(join_values(left, right))
             }
         }
     }
@@ -2320,6 +2320,13 @@ impl<'a> Interp<'a> {
                 span: Span::at(0, 0),
             });
         }
+        // `play` and its like answer work to be run. The lines in it write in
+        // place what they alone hold, and they hold it for one run, so the
+        // work is made again for the next.
+        if matches!(value, Value::Desc(_)) {
+            self.knots.borrow_mut().remove(name);
+            return Ok(value);
+        }
         *cell.borrow_mut() = ThunkState::Forced(value.clone());
         Ok(value)
     }
@@ -2340,32 +2347,6 @@ impl<'a> Interp<'a> {
     /// Force a cell from outside the evaluator.
     pub fn demand(&self, value: &Value) -> EvalResult {
         self.force_thunk(value.clone())
-    }
-
-    /// The description a bind's callback builds when it ignores what it is
-    /// handed, for the plan. Only `_ -> step` qualifies: any other callback
-    /// reads its argument, and the plan has no value to give it.
-    pub fn ignoring_step(&self, callee: &Value) -> Option<Rc<Desc>> {
-        let Value::Closure(c) = callee else { return None };
-        // `a .> (_ -> step)` arrives as a closure over `__piped` whose body
-        // applies the written lambda to it, so the lambda is one level in.
-        let ignores = |params: &[(String, Span)]| params.len() == 1 && params[0].0 == "_";
-        let ignored = match &c.body {
-            Expr::App { head, args, .. } if args.len() == 1 => {
-                matches!(head.as_ref(), Expr::Lambda { params, .. } if ignores(params))
-            }
-            _ => false,
-        };
-        if !ignored {
-            return None;
-        }
-        match self
-            .call(callee.clone(), vec![Value::Done], Span::at(0, 0), &None)
-            .and_then(|v| self.demand(&v))
-        {
-            Ok(Value::Desc(d)) => Some(d),
-            _ => None,
-        }
     }
 
     /// Most values are not cells, and asking was a call of its own: 10.6
@@ -2642,9 +2623,6 @@ fn type_match_depth(ty: &str, arg: &Value) -> Option<u8> {
         }
         return type_match_depth(ty, inner).map(|d| d.saturating_add(1));
     }
-    if crate::ast::is_effect_type(ty) {
-        return matches!(arg, Value::Desc(_)).then_some(0);
-    }
     if ty.ends_with("[]") {
         return matches!(arg, Value::List(_)).then_some(0);
     }
@@ -2677,7 +2655,7 @@ include!("eval/run.rs");
 mod tests {
     use super::*;
 
-    /// The value of the constant `main` in this source. It is an ordinary name
+    /// The value of the constant `play` in this source. It is an ordinary name
     /// here, chosen because these fixtures read as programs; the entry a real
     /// program runs is the compiler's and cannot be written.
     fn run_main(source: &str) -> Value {
@@ -2687,8 +2665,8 @@ mod tests {
         assert!(diags.is_empty(), "unexpected diagnostics: {diags:?}");
         let interp = Interp::new(&program);
         interp
-            .run_named("main")
-            .expect("a constant named main")
+            .run_named("play")
+            .expect("a constant named play")
             .map_err(|e| e.message)
             .expect("runs")
     }
@@ -2755,12 +2733,14 @@ mod tests {
 
     #[test]
     fn scripted_executor_records_the_transcript() {
-        let value = run_main("main = print \"a\" .> (_ -> print \"b\")\n");
-
-        let Value::Desc(desc) = value else { panic!("main yields a description") };
-        let lexed = crate::lexer::lex("main = print \"a\" .> (_ -> print \"b\")\n").expect("lexes");
-        let program = crate::parser::parse(&lexed).expect("parses");
+        let source = "play =\n  print \"a\"\n  print \"b\"\n";
+        let lexed = crate::lexer::lex(source).expect("lexes");
+        let mut program = crate::parser::parse(&lexed).expect("parses");
+        assert!(crate::order::put_in_order(&mut program).is_empty());
         let interp = Interp::new(&program);
+        let value = interp.run_named("play").expect("play").map_err(|e| e.message).expect("runs");
+
+        let Value::Desc(desc) = value else { panic!("play answers what is left to do") };
         let mut executor = ScriptedExecutor::default();
         interp.execute(&desc, &mut executor).map_err(|e| e.message).expect("executes");
 
@@ -2769,7 +2749,7 @@ mod tests {
 
     #[test]
     fn a_pure_main_yields_a_plain_value() {
-        let value = run_main("main = 1 + 2\n");
+        let value = run_main("play = 1 + 2\n");
 
         assert!(matches!(value, Value::Int(ref n) if *n == num_bigint::BigInt::from(3)));
     }

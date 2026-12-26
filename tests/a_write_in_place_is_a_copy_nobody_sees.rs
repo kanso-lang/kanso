@@ -39,6 +39,28 @@ fn grow_s s 0
 fn grow_s s i
   grow_s \"{s}{i}\" (i - 1)
 
+fn said_l xs i
+  print \"l {i}\"
+  push xs i
+
+fn said_m m i
+  print \"m {i}\"
+  put m i 7
+
+fn told_l xs 0
+  xs
+
+fn told_l xs i
+  print \"at {i}\"
+  told_l (push xs i) (i - 1)
+
+fn told_m m 0
+  m
+
+fn told_m m i
+  print \"at {i}\"
+  told_m (put m i i) (i - 1)
+
 fn twice f
   a = f 1
   b = f 2
@@ -145,7 +167,11 @@ impl Written {
         }
         match (kind, which < 12) {
             ('l' | 'm', true) => {
-                format!("{}_{kind} {} {n}", ["add", "grow"][self.below(2)], arg(&onto))
+                format!(
+                    "{}_{kind} {} {n}",
+                    ["add", "grow", "said", "told"][self.below(4)],
+                    arg(&onto)
+                )
             }
             ('l', false) => format!("push {} {n}", arg(&onto)),
             ('m', false) => format!("put {} {n} {}", arg(&onto), self.number(scope)),
@@ -181,6 +207,9 @@ impl Written {
         let mut text = format!("fn {name} {}\n", params.join(" "));
         let mut read = String::new();
         for _ in 0..2 + self.below(3) {
+            if self.below(4) == 0 {
+                text += "  print \"line\"\n";
+            }
             let kind = self.kind();
             let called = self.below(5) < 2;
             let made = match called {
@@ -251,7 +280,7 @@ fn a_write_in_place_is_a_copy_nobody_sees() {
     let dir = std::env::temp_dir().join(format!("kanso-copied-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("a directory");
     let entry = dir.join("run.kso");
-    std::fs::write(&entry, "import \"./made\"\n\nmade/play\n").expect("writes");
+    std::fs::write(&entry, "import \"./made\"\n\nmade/play\nmade/play\n").expect("writes");
     let mut wrong = Vec::new();
     for seed in 1..=files {
         let text = program(seed);

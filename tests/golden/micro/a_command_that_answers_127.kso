@@ -10,4 +10,4 @@ fn report a
 fn told a
   print (report a)
 
-pub play = os/run "sh" ["-c" "printf gone; exit 127"] .> os/or_exit .> told
+pub play = told (os/or_exit (os/run "sh" ["-c" "printf gone; exit 127"]))

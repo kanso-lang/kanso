@@ -5,7 +5,9 @@ import "std/os"
 fn same x
   answered (y -> y) x
 
-pub play = os/modified (same 1) .> (t -> print "{t}")
+pub play =
+  t = os/modified (same 1)
+  print "{t}"
 
 fn answered f x
   f x

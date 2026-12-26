@@ -1,4 +1,5 @@
 import "std/io"
 import "std/os"
 
-io/write_err "wordfreq: no such file: notes.txt\n" .> (_ -> os/exit 2)
+io/write_err "wordfreq: no such file: notes.txt\n"
+os/exit 2

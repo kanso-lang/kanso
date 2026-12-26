@@ -1,4 +1,5 @@
 # Runs the job it is handed and says it ran. What the job answers is the
 # job's, and nothing is known of it here.
 pub fn run job n
-  job n .> (_ -> print "ran {n}")
+  job n
+  print "ran {n}"

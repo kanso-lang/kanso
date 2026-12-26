@@ -10,5 +10,5 @@ fn check a b c
 pub play =
   one = check true false true
   print one
-    .> (_ -> print (check false true false))
-    .> (_ -> print (check true true false))
+  print (check false true false)
+  print (check true true false)

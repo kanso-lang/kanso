@@ -4,7 +4,9 @@ import "std/os"
 pub fn opaque v
   answered (y -> y) v
 
-pub play = os/random_bytes (opaque "x") .> (b -> print "{b}")
+pub play =
+  b = os/random_bytes (opaque "x")
+  print "{b}"
 
 fn answered f x
   f x

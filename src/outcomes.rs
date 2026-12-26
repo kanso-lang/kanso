@@ -261,7 +261,6 @@ impl Look<'_, '_> {
                         self.tails(a, above, out);
                         self.tails(b, above, out);
                     }
-                    ("effect", [held]) => self.tails(held, above, out),
                     (name, _) => self.called(name, args.len(), out),
                 },
                 _ => out.push(Tail::Other),
@@ -488,31 +487,20 @@ fn named_row(held: &[(&str, u32)], e: &Expr) -> Option<u32> {
 pub struct Returned {
     /// By parameter, in the flat rows: handed back as the answer.
     pub answered: Vec<Set>,
-    /// Handed back as what an effect hands over, by `effect r`.
+    /// Handed back by the lines that run after an IO one.
     pub yielded: Vec<Set>,
-    /// By declaration, the parameter that is the whole of its body: `r`, or
-    /// `effect r` where the second word is true.
-    pub whole: Vec<Option<(u32, bool)>>,
+    /// By declaration, the parameter that is the whole of its body.
+    pub whole: Vec<Option<u32>>,
 }
 
 /// The parameter a body is, when it is nothing else.
-fn whole(d: &FnDecl) -> Option<(u32, bool)> {
-    let [Stmt::Expr(e)] = d.body.as_slice() else { return None };
-    let (name, inside) = match e {
-        Expr::Ident(name, ..) => (name, false),
-        Expr::App { head, args, piped: false, .. } => match (head.as_ref(), args.as_slice()) {
-            (Expr::Ident(f, ..), [Expr::Ident(name, ..)]) if f == "effect" => (name, true),
-            _ => return None,
-        },
-        _ => return None,
-    };
+fn whole(d: &FnDecl) -> Option<u32> {
+    let [Stmt::Expr(Expr::Ident(name, ..))] = d.body.as_slice() else { return None };
     let at = d.params.iter().position(|p| match p {
-        Pattern::Var(n, _) => n == name,
-        // an effect around one is left to the effect's own yield
-        Pattern::Annotated { name: n, .. } => n == name && !inside,
+        Pattern::Var(n, _) | Pattern::Annotated { name: n, .. } => n == name,
         _ => false,
     })?;
-    Some((at as u32, inside))
+    Some(at as u32)
 }
 
 /// A parameter in a tail: itself, or handed to a group's position there.
@@ -628,7 +616,6 @@ impl<'a> Refusals<'_, 'a> {
                         self.tail_back(a, held, inside, out);
                         self.tail_back(b, held, inside, out);
                     }
-                    ("effect" | "builtin_effect", [of]) => self.tail_back(of, held, true, out),
                     // an argument written out picks among the arms, and what
                     // the others hand back is not this call's
                     _ if args.iter().any(|a| matches!(a, Expr::Int(..) | Expr::Str(..))) => {}

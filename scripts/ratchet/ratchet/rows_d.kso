@@ -817,14 +817,6 @@ chain_never_pooled = row
   (breaking "a_function_chain_never_pooled")
   no_setup
 
-cell_handed_over_when_built = row
-  "a pooled cell handed over when its sleep is built"
-  true
-  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
-  "specs (unit, golden, differential)"
-  (breaking "a_pooled_cell_handed_over_when_built")
-  no_setup
-
 cell_forced_outside_the_try = row
   "a pooled cell forced outside the try"
   true
@@ -865,7 +857,7 @@ pushed_list_pooled = row
   (breaking "an_extending_builtin_pooled")
   no_setup
 
-pool_cells = [chain_never_pooled cell_handed_over_when_built]
+pool_cells = [chain_never_pooled]
 
 pool_counts = [cell_counted_as_a_thunk]
 
@@ -2336,18 +2328,7 @@ uncaught_fiber = row
   (breaking "a_group_steps_without_its_catch")
   release
 
-# A partial a pipe feeds waits for the answer.
-eager_partial = row
-  "a piped partial handed the effect itself"
-  true
-  "cargo test --release --test golden micro_corpus_agrees_across_engines"
-  "specs (unit, golden, differential)"
-  (breaking "a_partial_handed_the_effect_itself")
-  release
-
 rows_dq88 = list/concat rows_dq87 [kept_cells unfinished uncaught_fiber]
-
-rows_dq89 = list/concat rows_dq88 [eager_partial]
 
 # A value no arm takes is refused, and one the checker cannot name is not.
 unlisted = row
@@ -2366,7 +2347,7 @@ unnamed = row
   (breaking "an_unknown_value_asked_for_an_arm")
   release
 
-rows_dq90 = list/concat rows_dq89 [unlisted unnamed]
+rows_dq90 = list/concat rows_dq88 [unlisted unnamed]
 
 # `debug/see` is refused by a release build, looked past by the checks and
 # written where it stands, and a file's names are its importer's.
@@ -2462,9 +2443,151 @@ cell_shared = row
 
 lazy_rows = [lazy_reused lazy_outer join_writes cell_shared]
 
-late_rows = list/concat [shipped_see checked_see early_see met_files] moved_rows
+# A test beside an entry is lent the names it reads and no others.
+lent_names = row
+  "a test beside an entry lent every name it binds"
+  true
+  "cargo test --release --test test_verb"
+  "specs (unit, golden, differential)"
+  (breaking "a_test_lent_every_name")
+  release
 
-rows_dq91 = list/concat rows_dq90 late_rows
+# A function handed work is copied, and copies that read the same are one.
+like_copies = row
+  "copies that read the same kept"
+  true
+  "cargo test --release --test compile_cost"
+  "specs (unit, golden, differential)"
+  (breaking "copies_that_read_the_same_kept")
+  release
+
+# What follows a step is one function, however many steps are above it.
+one_step = row
+  "a step written again by each step above it"
+  true
+  "cargo test --release --test compile_cost"
+  "specs (unit, golden, differential)"
+  (breaking "each_step_written_twice")
+  release
+
+# A constant beside a function of its name, a line that runs what it was handed,
+# and a constant that holds a function: all three are what src/order.rs makes of
+# a name it was given.
+namesake = row
+  "a constant read as the function of its name"
+  true
+  "cargo test --release --test derivations"
+  "specs (unit, golden, differential)"
+  (breaking "a_constant_read_as_its_namesake")
+  release
+
+handed_line = row
+  "a library's line refused for running what it was handed"
+  true
+  "cargo test --release --test golden {error_golden}"
+  "specs (unit, golden, differential)"
+  (breaking "a_handed_line_refused")
+  release
+
+held_constant = row
+  "a constant that holds a function called as if it ran nothing"
+  true
+  "cargo test --release --test work_handed_by_every_route_runs"
+  "specs (unit, golden, differential)"
+  (breaking "a_held_constant_takes_nothing")
+  release
+
+idle_line = row
+  "a line that did no i/o left as a pattern no binding has"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_line_that_did_nothing_after_all")
+  release
+
+lines_below = row
+  "the lines below one that does i/o read as somebody else's function"
+  true
+  "cargo test --release --test a_line_above_costs_only_itself"
+  "specs (unit, golden, differential)"
+  (breaking "a_step_no_analysis_reads_through")
+  release
+
+grown_chain = row
+  "a list a chain grows copied again at every growth"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_growing_list_staged_every_step")
+  release
+
+kept_work = row
+  "work a constant answers kept for its second run"
+  true
+  "cargo test --release --test work_run_twice_starts_over"
+  "specs (unit, golden, differential)"
+  (breaking "work_kept_after_its_run")
+  release
+
+lined_beat = row
+  "a loop that steps line by line given a beat"
+  true
+  "cargo test --release --test golden mem_corpus"
+  "specs (unit, golden, differential)"
+  (breaking "a_beat_round_a_loop_of_lines")
+  release
+
+short_storage = row
+  "a short list's storage sized for a long one"
+  true
+  "cargo test --release --test golden mem_corpus"
+  "specs (unit, golden, differential)"
+  (breaking "a_long_list_s_storage_for_a_short_one")
+  release
+
+floored_carry = row
+  "a value left in the carry when its chain stops staging"
+  true
+  "cargo test --release --test golden mem_corpus"
+  "specs (unit, golden, differential)"
+  (breaking "a_floor_over_the_carry")
+  release
+
+map_measured = row
+  "a map's own storage measured as if it were copied"
+  true
+  "cargo test --release --test golden mem_corpus"
+  "specs (unit, golden, differential)"
+  (breaking "a_map_s_own_storage_measured")
+  release
+
+floor_steps = row
+  "a large value measured at every step that rebuilds it"
+  true
+  "cargo test --release --test golden mem_corpus"
+  "specs (unit, golden, differential)"
+  (breaking "a_floor_measured_at_every_step")
+  release
+
+floor_rows = [floored_carry map_measured floor_steps]
+
+swept_rows = list/concat [lined_beat short_storage] floor_rows
+
+grown_rows = [lines_below grown_chain kept_work]
+
+handed_firsts = [namesake handed_line held_constant idle_line]
+
+held_rows = list/concat (list/concat grown_rows moved_rows) swept_rows
+
+handed_rows = list/concat handed_firsts held_rows
+
+seen_checks = [shipped_see checked_see early_see]
+
+seen_firsts = list/concat seen_checks handed_rows
+
+seen_rows = list/concat seen_firsts [met_files lent_names like_copies one_step]
+
+rows_dq91 = list/concat rows_dq90 seen_rows
 
 rows_dq92 = list/concat rows_dq91 lazy_rows
 

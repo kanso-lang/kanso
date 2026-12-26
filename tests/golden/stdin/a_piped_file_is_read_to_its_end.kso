@@ -13,4 +13,4 @@ fn told text
   last = lines[length lines - 1]
   print "{length text} characters in {length lines - 1} lines, last [{last}]"
 
-pub play = os/read_file "/dev/stdin" .> told
+pub play = told (os/read_file "/dev/stdin")

@@ -60,7 +60,9 @@ fn told n
   won = latest n
   "{by_parent won} {by_set (same won)} {bounded won} {same n + 1}"
 
-pub play = os/args .> (a -> print (all (length a)))
+pub play =
+  a = os/args ()
+  print (all (length a))
 
 fn all none_given
   text = list/to_list (list/map [0 1 2 3] (n -> told (n + none_given)))

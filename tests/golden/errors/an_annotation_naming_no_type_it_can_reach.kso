@@ -12,4 +12,6 @@ fn told _:os/file_not_fuond
 fn told text
   text
 
-pub play = os/read_file "a" .> (r -> print "{told r}{net/failure "x"}")
+pub play =
+  r = os/read_file "a"
+  print "{told r}{net/failure "x"}"

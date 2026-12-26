@@ -68,6 +68,7 @@ fn spun 0 pad st
 fn spun n pad st
   drift = length (wide 6000)
   next = n + 6000 - drift - 1
-  io/write "" .> (_ -> spun next (wide (length pad + 1)) (stepped n st))
+  io/write ""
+  spun next (wide (length pad + 1)) (stepped n st)
 
 pub play = spun 30 (wide 12) (held_by [] [] [])

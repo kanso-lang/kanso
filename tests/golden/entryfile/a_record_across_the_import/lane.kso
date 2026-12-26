@@ -5,6 +5,4 @@
 type slow_lane
   minutes
 
-pub play = told
-
-told = print "trouble: {[(slow_lane 7)]} {slow_lane 7}"
+pub play = print "trouble: {[(slow_lane 7)]} {slow_lane 7}"

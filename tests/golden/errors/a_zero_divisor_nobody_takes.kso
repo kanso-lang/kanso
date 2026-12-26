@@ -23,9 +23,9 @@ fn whole a b
 fn shown a b
   each = a / b
   print "{doubled (share a b)}"
-    .> (_ -> print "{share a b + 1} {left a b} {each < 3}")
-    .> (_ -> print (told each))
-    .> (_ -> print "{doubled (whole a b).size}")
-    .> (_ -> print "{(a / b).size}")
+  print "{share a b + 1} {left a b} {each < 3}"
+  print (told each)
+  print "{doubled (whole a b).size}"
+  print "{(a / b).size}"
 
 pub play = shown 100 0

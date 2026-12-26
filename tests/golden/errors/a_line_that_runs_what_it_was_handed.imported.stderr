@@ -1,0 +1,8 @@
+error[unused]: this value is never used: a line above the last one binds a name or does IO (module a_line_that_runs_what_it_was_handed)
+  --> a_line_that_runs_what_it_was_handed.kso:34:3
+  34 |   length table
+         ^
+error[unused]: this value is never used: a line above the last one binds a name or does IO (module a_line_that_runs_what_it_was_handed)
+  --> a_line_that_runs_what_it_was_handed.kso:38:3
+  38 |   _ = again table
+         ^

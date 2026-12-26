@@ -1,0 +1,16 @@
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}
+{"jsonrpc":"2.0","method":"initialized","params":{}}
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file://{{ROOT}}/does_io.kso","languageId":"kanso","version":1,"text":{{TEXT:does_io.kso}}}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://{{ROOT}}/does_io.kso"},"position":{"line":6,"character":3}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://{{ROOT}}/does_io.kso"},"position":{"line":7,"character":2}}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://{{ROOT}}/does_io.kso"},"position":{"line":8,"character":11}}}
+{"jsonrpc":"2.0","id":5,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://{{ROOT}}/does_io.kso"},"position":{"line":16,"character":3}}}
+{"jsonrpc":"2.0","id":6,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://{{ROOT}}/does_io.kso"},"position":{"line":17,"character":9}}}
+{"jsonrpc":"2.0","id":7,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://{{ROOT}}/does_io.kso"},"position":{"line":19,"character":3}}}
+{"jsonrpc":"2.0","id":8,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://{{ROOT}}/does_io.kso"},"position":{"line":20,"character":2}}}
+{"jsonrpc":"2.0","id":9,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://{{ROOT}}/does_io.kso"},"position":{"line":20,"character":12}}}
+{"jsonrpc":"2.0","id":10,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://{{ROOT}}/does_io.kso"},"position":{"line":22,"character":0}}}
+{"jsonrpc":"2.0","id":11,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://{{ROOT}}/does_io.kso"},"position":{"line":23,"character":0}}}
+{"jsonrpc":"2.0","id":12,"method":"textDocument/hover","params":{"textDocument":{"uri":"file://{{ROOT}}/does_io.kso"},"position":{"line":24,"character":15}}}
+{"jsonrpc":"2.0","id":13,"method":"shutdown"}
+{"jsonrpc":"2.0","method":"exit"}

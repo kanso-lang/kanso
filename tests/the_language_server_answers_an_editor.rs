@@ -128,3 +128,11 @@ fn an_exit_without_shutdown_is_a_failure() {
     assert_eq!(done.stdout, b"");
     assert_eq!(done.status.code(), Some(1));
 }
+
+/// A function that does IO is hovered as what it answers, whose line it is
+/// notwithstanding, and none of the names the compiler makes to put lines in
+/// order reaches the editor.
+#[test]
+fn a_function_that_does_io_reads_as_what_it_answers() {
+    transcript("does_io");
+}

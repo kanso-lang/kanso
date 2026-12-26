@@ -1,11 +1,12 @@
 import "std/regexp"
 
-pub play = print "whole:   {regexp/find chapter "see ch12.html now"}"
-  .> (_ -> print "one:     {regexp/groups chapter "see ch12.html"}")
-  .> (_ -> print "several: {several}")
-  .> (_ -> print "nested:  {nested}")
-  .> (_ -> print "none:    {regexp/groups (regexp/to_pattern "[a-z]+") "abc"}")
-  .> (_ -> print "miss:    {regexp/groups (regexp/to_pattern "(zz)") "abc"}")
+pub play =
+  print "whole:   {regexp/find chapter "see ch12.html now"}"
+  print "one:     {regexp/groups chapter "see ch12.html"}"
+  print "several: {several}"
+  print "nested:  {nested}"
+  print "none:    {regexp/groups (regexp/to_pattern "[a-z]+") "abc"}"
+  print "miss:    {regexp/groups (regexp/to_pattern "(zz)") "abc"}"
 
 chapter = regexp/to_pattern "(ch[0-9]+)\\.html"
 

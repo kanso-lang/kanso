@@ -9,4 +9,4 @@ fn told f:os/failure
 fn told bytes
   print "{length bytes} bytes, last {bytes[length bytes]}"
 
-pub play = os/read_bytes "/dev/stdin" .> told
+pub play = told (os/read_bytes "/dev/stdin")

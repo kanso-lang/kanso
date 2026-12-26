@@ -8,10 +8,9 @@
 pub type pool
   handle
 
-# An empty pool that holds up to `n` values. It is an effect because what it
-# answers is state the fibers that hold it share.
+# An empty pool that holds up to `n` values.
 pub fn make n
-  builtin_pool_make n .> made
+  made (builtin_pool_make n)
 
 fn made h
   pool h
@@ -26,7 +25,7 @@ pub fn give p v
 # answered, whatever it answered, so work that ran into trouble part way
 # through cannot lose it.
 pub fn with p work
-  take p .> (v -> lent p v work)
-
-fn lent p v work
-  work v .> (r -> give p v .> (_ -> effect r))
+  v = take p
+  r = work v
+  give p v
+  r

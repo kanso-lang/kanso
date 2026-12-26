@@ -1,0 +1,8 @@
+error[exhaustive]: this can be a none and `double` has no arm for it — resolve it here, or give `double` a `none` arm (in two_refusals_in_the_order_written.kso) (module two_refusals_in_the_order_written)
+  --> two_refusals_in_the_order_written.kso:11:19
+  11 |   print (double xs[n])
+                         ^
+error[exhaustive]: this can be a `os/file_not_found` or `os/unreadable` and `length` does not take one — resolve it here (module two_refusals_in_the_order_written)
+  --> two_refusals_in_the_order_written.kso:15:18
+  15 |   print (length (os/read_file "a.txt"))
+                        ^

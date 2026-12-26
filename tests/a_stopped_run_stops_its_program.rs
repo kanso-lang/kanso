@@ -16,14 +16,13 @@ const SIGTERM: i32 = 15;
 
 /// Marks that it has started, then writes `finished` three seconds later,
 /// which it does only if nothing stopped it.
-const PROGRAM: &str = concat!(
-    "import \"std/os\"\nimport \"std/time\"\n\n",
-    "os/write_file \"started\" \"yes\"\n",
-    "  .> os/or_exit\n",
-    "  .> (_ -> time/sleep 3000)\n",
-    "  .> (_ -> os/write_file \"finished\" \"still running\")\n",
-    "  .> os/or_exit\n",
-);
+const PROGRAM: &str = r#"import "std/os"
+import "std/time"
+
+os/or_exit (os/write_file "started" "yes")
+time/sleep 3000
+os/or_exit (os/write_file "finished" "still running")
+"#;
 
 fn appears(path: &Path, within: Duration) -> bool {
     let start = Instant::now();

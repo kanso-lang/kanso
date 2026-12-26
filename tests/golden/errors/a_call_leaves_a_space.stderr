@@ -1,0 +1,4 @@
+error[formatting]: application is a space: `time/now ()`
+  --> a_call_leaves_a_space.kso:3:16
+   3 | print (time/now())
+                      ^

@@ -6,14 +6,15 @@
 # "abXcd" does not hold, and the first line would find nothing.
 import "std/regexp"
 
-pub play = print "across:   {across}"
-  .> (_ -> print "longest:  {longest}")
-  .> (_ -> print "grouped:  {grouped}")
-  .> (_ -> print "at end:   {at_end}")
-  .> (_ -> print "absent:   {absent}")
-  .> (_ -> print "twice:    {twice}")
-  .> (_ -> print "blind:    {blind}")
-  .> (_ -> print "split:    {regexp/split (regexp/to_pattern "--") "a--b--c"}")
+pub play =
+  print "across:   {across}"
+  print "longest:  {longest}"
+  print "grouped:  {grouped}"
+  print "at end:   {at_end}"
+  print "absent:   {absent}"
+  print "twice:    {twice}"
+  print "blind:    {blind}"
+  print "split:    {regexp/split (regexp/to_pattern "--") "a--b--c"}"
 
 across = regexp/find (regexp/to_pattern "ab.cd") "xx abXcd"
 

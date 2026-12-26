@@ -35,7 +35,8 @@ fn with_args given
   usage (length given != 1) given
 
 fn usage true _
-  io/write_err "usage: fingerprint.kso <site-dir>\n" .> (_ -> os/exit 2)
+  io/write_err "usage: fingerprint.kso <site-dir>\n"
+  os/exit 2
 
 fn usage false given
   return usage true given if length given < 1
@@ -50,10 +51,12 @@ fn walking site _ names true
 fn walking site at names false
   asset = present assets[at]
   source = path/join site asset
-  os/exists source .> (there -> one_asset site at names asset source there)
+  there = os/exists source
+  one_asset site at names asset source there
 
 fn one_asset _ _ _ asset _ false
-  io/write_err "missing asset: {asset}\n" .> (_ -> os/exit 1)
+  io/write_err "missing asset: {asset}\n"
+  os/exit 1
 
 fn one_asset site at names asset source true
   reading site at names asset source (path/extension asset == "wasm")
@@ -61,23 +64,25 @@ fn one_asset site at names asset source true
 # The wasm module is bytes and names no asset, so it is read as bytes and
 # digested as it is; a text asset is read as text and may be rewritten first.
 fn reading site at names asset source true
-  needed/bytes source .> (raw -> digested site at names asset raw)
+  raw = needed/bytes source
+  digested site at names asset raw
 
 fn reading site at names asset source false
-  needed/text source .> (raw -> rewritten site at names asset source raw)
+  raw = needed/text source
+  rewritten site at names asset source raw
 
 # A javascript asset names the ones digested before it, so its own text is
 # rewritten and written back before the digest is taken.
 fn rewritten site at names asset source raw
   fixed = self_references raw names 1
-  on = (_ -> digested site at names asset fixed)
-  saved source fixed (raw == fixed) .> on
+  saved source fixed (raw == fixed)
+  digested site at names asset fixed
 
 fn saved _ _ true
-  io/write ""
+  ()
 
 fn saved source fixed false
-  os/write_file source fixed .> os/or_exit
+  os/or_exit (os/write_file source fixed)
 
 fn self_references raw names at
   return raw if at < 1 or at > length names
@@ -89,14 +94,15 @@ fn digested site at names asset raw
   short = text/slice (sha256/hex (as_bytes raw)) 1 16
   stem = path/stem asset
   name = "{stem}-{short}.{path/extension asset}"
-  on = (_ -> over_assets site (at + 1) (push names (named asset name)))
-  os/write_file (path/join site name) raw .> os/or_exit .> on
+  os/or_exit (os/write_file (path/join site name) raw)
+  over_assets site (at + 1) (push names (named asset name))
 
 # Every page and every script, however deep, with each asset's name rewritten
 # to its digested one. The tags carry a build-time query today, which the
 # digest replaces.
 fn over_pages site names
-  under site .> (pages -> page_loop pages 1 names site)
+  pages = under site
+  page_loop pages 1 names site
 
 fn page_loop pages at names site
   paging pages at names site (at > length pages)
@@ -106,15 +112,16 @@ fn paging _ _ names _ true
 
 fn paging pages at names site false
   page = present pages[at]
-  on = (raw -> one_page pages at names site page raw)
-  needed/text page .> on
+  raw = needed/text page
+  one_page pages at names site page raw
 
 fn one_page pages at names site page raw
   fixed = references raw names 1
-  written page raw fixed .> (_ -> page_loop pages (at + 1) names site)
+  written page raw fixed
+  page_loop pages (at + 1) names site
 
 fn written page _ fixed
-  os/write_file page fixed .> os/or_exit
+  os/or_exit (os/write_file page fixed)
 
 fn references raw names at
   return raw if at < 1 or at > length names
@@ -166,7 +173,8 @@ fn guarded c false
   "\\{c}"
 
 fn under dir
-  os/list_dir dir .> os/or_exit .> (names -> walk_names dir names 1 [])
+  names = os/or_exit (os/list_dir dir)
+  walk_names dir names 1 []
 
 fn walk_names dir names at acc
   walking_names dir names at acc (at > length names)
@@ -177,11 +185,12 @@ fn walking_names _ _ _ acc true
 fn walking_names dir names at acc false
   return acc if at < 1 or length names < at
   kid = path/join dir names[at]
-  os/is_dir kid .> (d -> walk_kid dir names at acc kid d)
+  d = os/is_dir kid
+  walk_kid dir names at acc kid d
 
 fn walk_kid dir names at acc kid true
-  on = (deep -> walk_names dir names (at + 1) (joined acc deep))
-  under kid .> on
+  deep = under kid
+  walk_names dir names (at + 1) (joined acc deep)
 
 fn walk_kid dir names at acc kid false
   walk_names dir names (at + 1) (kept acc kid (rewritable? kid))
@@ -202,10 +211,10 @@ fn joined a b
   list/to_list (list/concat a b)
 
 fn reported names at
-  return io/write "" if at < 1 or at > length names
+  return () if at < 1 or at > length names
   one = names[at]
   io/write "{padded one.asset} -> {one.digested}\n"
-    .> (_ -> reported names (at + 1))
+  reported names (at + 1)
 
 fn padded s
   padding s (length s > 19)
@@ -216,7 +225,9 @@ fn padding s true
 fn padding s false
   padded "{s} "
 
-pub play = os/args .> (given -> with_args given)
+pub play =
+  given = os/args ()
+  with_args given
 
 fn as_bytes raw:string
   text/bytes raw

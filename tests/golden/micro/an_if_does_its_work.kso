@@ -1,0 +1,25 @@
+fn asked n
+  print "asked {n}"
+  n > 1
+
+fn shown n
+  if (asked n)
+    print "{n} is big"
+    print "and it said so"
+  print "done with {n}"
+
+fn sized n
+  size = if (asked n)
+    print "sizing"
+    "big"
+  else
+    "small"
+  "{n}: {size}"
+
+pub play =
+  shown 1
+  shown 2
+  print (sized 1)
+  print (sized 2)
+  _ = sized 3
+  print (shown 1 == ())

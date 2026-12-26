@@ -321,7 +321,6 @@ long long k_aside_int(long long type_id, long long back, KValue v) {
 
 /* pattern checks: nonzero on match */
 long long k_check_tag(KValue v, long long tag) { return v.tag == tag; }
-long long k_check_box(KValue v) { return v.tag == K_DESC; }
 /* `int` is two tags, a word and a bignum, and an annotation accepts either. */
 long long k_check_int_type(KValue v) { return K_IS_INT(v); }
 /* A pattern's literal past a word: only a bignum can equal it, and the digits

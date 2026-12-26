@@ -7,10 +7,13 @@ fn brochure name price blurb
 fn judge n
   if (n < 10)
     "small enough for the first branch of the indented expression form"
+  else
     "large enough for the second branch of the indented expression form"
 
 card = brochure
   "the long-name matcha parfait of the west garden annex"
   1200
   "a dessert whose description would never have fit inline"
-print card .> (_ -> print (judge 4)) .> (_ -> print (judge 40))
+print card
+print (judge 4)
+print (judge 40)

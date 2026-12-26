@@ -18,17 +18,28 @@ use std::process::Command;
 
 const BYTES: [u8; 3] = [b'a', 0xFF, b'b'];
 
-const AS_TEXT: &str =
-    "import \"std/io\"\nimport \"std/os\"\n\nos/read_file \"three.bin\" .> os/or_exit .> io/write\n";
+const AS_TEXT: &str = r#"import "std/io"
+import "std/os"
+
+io/write (os/or_exit (os/read_file "three.bin"))
+"#;
 
 /// The bytes go out through `write_file`, which the ruling says takes bytes;
 /// the copy is what the spec reads back.
-const AS_BYTES: &str =
-    "import \"./copy\"\nimport \"std/os\"\n\nos/read_bytes \"three.bin\" .> copy/saved\n";
+const AS_BYTES: &str = r#"import "./copy"
+import "std/os"
 
-const COPY: &str = "import \"std/os\"\n\n\
-    pub fn saved f:os/failure\n  print \"{f}\"\n\n\
-    pub fn saved held\n  os/write_file \"copy.bin\" held .> os/or_exit\n";
+copy/saved (os/read_bytes "three.bin")
+"#;
+
+const COPY: &str = r#"import "std/os"
+
+pub fn saved f:os/failure
+  print "{f}"
+
+pub fn saved held
+  os/or_exit (os/write_file "copy.bin" held)
+"#;
 
 /// One directory per test. They share nothing but the bytes: each writes
 /// `run.kso` and cargo runs them at the same time, so a shared directory let

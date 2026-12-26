@@ -37,7 +37,7 @@ ratio <span class="o">=</span> <span class="f">text/to_int</span> <span class="s
   <span class="s">"doubled: <span class="i">{n * 2}</span>"</span>
 
 <span class="f">print</span> (<span class="f">doubled</span> (<span class="f">text/to_int</span> <span class="s">"21"</span>))
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">doubled</span> (<span class="f">text/to_int</span> <span class="s">"many"</span>)))</code></pre>
+<span class="f">print</span> (<span class="f">doubled</span> (<span class="f">text/to_int</span> <span class="s">"many"</span>))</code></pre>
   <div class="code-output">
     <div class="code-panel-title">output</div>
     <pre><code>doubled: 42
@@ -62,7 +62,8 @@ not a number</code></pre>
 flavors <span class="o">=</span> [<span class="s">"matcha"</span> <span class="s">"ube"</span> <span class="s">"hojicha"</span>]
 first <span class="o">=</span> flavors[<span class="n">1</span>]
 fourth <span class="o">=</span> flavors[<span class="n">4</span>]
-<span class="f">print</span> <span class="s">"first: <span class="i">{first}</span>"</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">describe</span> fourth))</code></pre>
+<span class="f">print</span> <span class="s">"first: <span class="i">{first}</span>"</span>
+<span class="f">print</span> (<span class="f">describe</span> fourth)</code></pre>
   <div class="code-output">
     <div class="code-panel-title">output</div>
     <pre><code>first: matcha
@@ -156,7 +157,8 @@ third <span class="o">=</span> flavors[<span class="n">3</span>]
 <span class="k">fn</span> <span class="f">label</span> cents
   <span class="s">"<span class="i">{cents + cents / 10}</span> cents with tax"</span>
 
-<span class="f">print</span> (<span class="f">label</span> (<span class="f">price</span> <span class="s">"soup"</span>)) <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">label</span> (<span class="f">price</span> <span class="s">"flan"</span>)))</code></pre>
+<span class="f">print</span> (<span class="f">label</span> (<span class="f">price</span> <span class="s">"soup"</span>))
+<span class="f">print</span> (<span class="f">label</span> (<span class="f">price</span> <span class="s">"flan"</span>))</code></pre>
   <div class="code-output">
     <div class="code-panel-title">output</div>
     <pre><code>495 cents with tax
@@ -188,7 +190,7 @@ flan is not on the board</code></pre>
   <span class="f">malformed</span>
 
 <span class="f">print</span> (<span class="f">describe</span> (<span class="f">parse_flag</span> <span class="s">"on"</span>))
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">describe</span> (<span class="f">parse_flag</span> <span class="s">"banana"</span>)))</code></pre>
+<span class="f">print</span> (<span class="f">describe</span> (<span class="f">parse_flag</span> <span class="s">"banana"</span>))</code></pre>
   <div class="code-output">
     <div class="code-panel-title">output</div>
     <pre><code>flag: true
@@ -234,8 +236,8 @@ not a flag</code></pre>
   <span class="s">"volume <span class="i">{n}</span>"</span>
 
 <span class="f">print</span> (<span class="f">show</span> (<span class="f">volume</span> <span class="s">"7"</span>))
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">show</span> (<span class="f">volume</span> <span class="s">"loud"</span>)))
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">show</span> (<span class="f">volume</span> <span class="s">"40"</span>)))</code></pre>
+<span class="f">print</span> (<span class="f">show</span> (<span class="f">volume</span> <span class="s">"loud"</span>))
+<span class="f">print</span> (<span class="f">show</span> (<span class="f">volume</span> <span class="s">"40"</span>))</code></pre>
   <div class="code-output">
     <div class="code-panel-title">output</div>
     <pre><code>volume 7
@@ -273,7 +275,7 @@ a volume is a number from 0 to 11</code></pre>
   <span class="s">"each pays <span class="i">{cents}</span>"</span>
 
 <span class="f">print</span> (<span class="f">receipt</span> (<span class="f">with_tip</span> (<span class="f">share_of</span> <span class="n">1200</span> <span class="n">4</span>)))
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">receipt</span> (<span class="f">with_tip</span> (<span class="f">share_of</span> <span class="n">1200</span> <span class="n">0</span>))))</code></pre>
+<span class="f">print</span> (<span class="f">receipt</span> (<span class="f">with_tip</span> (<span class="f">share_of</span> <span class="n">1200</span> <span class="n">0</span>)))</code></pre>
   <div class="code-output">
     <div class="code-panel-title">output</div>
     <pre><code>each pays 330
@@ -287,7 +289,7 @@ no one to share the bill with</code></pre>
 
 <h2>when the outside world refuses</h2>
 
-<p>a file may be missing, or unreadable, or be a directory. the next programs read one, which makes them a small preview of chapter 05. <code>read_file</code> hands the executor a description of the read, and <code>.&gt;</code> feeds the result to a function. that description is a value with a type of its own, <code>&lt;string&gt;effect</code>, which chapter 05 explains. for two pages, take it as given.</p>
+<p>a file may be missing, or unreadable, or be a directory. the next programs read one, which makes them a small preview of chapter 05. <code>read_file</code> reads the file at the line that calls it and answers its text, or one of the two failures.</p>
 
 <p>when a read has no text to give, it answers a value that says why. <code>os/failure</code> is the typeset of those values, and <code>announce</code> has an arm for it. a file named <code>version.txt</code> is there, and holds the text <code>7</code>:</p>
 
@@ -308,7 +310,8 @@ no one to share the bill with</code></pre>
 <span class="k">fn</span> <span class="f">major</span> n _
   <span class="s">"major version <span class="i">{n}</span>"</span>
 
-<span class="f">os/read_file</span> <span class="s">"version.txt"</span> <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">announce</span> r))</code></pre>
+r <span class="o">=</span> <span class="f">os/read_file</span> <span class="s">"version.txt"</span>
+<span class="f">print</span> (<span class="f">announce</span> r)</code></pre>
   <div class="code-output">
     <div class="code-panel-title">output</div>
     <pre><code>major version 7</code></pre>
@@ -334,7 +337,8 @@ no one to share the bill with</code></pre>
 <span class="k">fn</span> <span class="f">major</span> n _
   <span class="s">"major version <span class="i">{n}</span>"</span>
 
-<span class="f">os/read_file</span> <span class="s">"garbage.txt"</span> <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">announce</span> r))</code></pre>
+r <span class="o">=</span> <span class="f">os/read_file</span> <span class="s">"garbage.txt"</span>
+<span class="f">print</span> (<span class="f">announce</span> r)</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play garbage.kso</div>
     <pre><code>seven point four is not a whole number</code></pre>
@@ -360,7 +364,8 @@ no one to share the bill with</code></pre>
 <span class="k">fn</span> <span class="f">major</span> n _
   <span class="s">"major version <span class="i">{n}</span>"</span>
 
-<span class="f">os/read_file</span> <span class="s">"."</span> <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> <span class="f">print</span> (<span class="f">announce</span> r))</code></pre>
+r <span class="o">=</span> <span class="f">os/read_file</span> <span class="s">"."</span>
+<span class="f">print</span> (<span class="f">announce</span> r)</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play directory.kso</div>
     <pre><code>cannot read .: it is a directory</code></pre>
@@ -382,12 +387,14 @@ no one to share the bill with</code></pre>
 <span class="k">import</span> <span class="s">"std/text"</span>
 
 <span class="k">fn</span> <span class="f">announce</span> none
-  <span class="f">io/write_err</span> <span class="s">"nope.txt holds no whole number\n"</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">os/exit</span> <span class="n">1</span>)
+  <span class="f">io/write_err</span> <span class="s">"nope.txt holds no whole number\n"</span>
+  <span class="f">os/exit</span> <span class="n">1</span>
 
 <span class="k">fn</span> <span class="f">announce</span> n
   <span class="f">print</span> <span class="s">"major version <span class="i">{n}</span>"</span>
 
-<span class="f">os/read_file</span> <span class="s">"nope.txt"</span> <span class="o">.&gt;</span> <span class="f">os/or_exit</span> <span class="o">.&gt;</span> (text <span class="o">-&gt;</span> <span class="f">announce</span> (<span class="f">text/to_int</span> text))</code></pre>
+text <span class="o">=</span> <span class="f">os/or_exit</span> (<span class="f">os/read_file</span> <span class="s">"nope.txt"</span>)
+<span class="f">announce</span> (<span class="f">text/to_int</span> text)</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play strict.kso</div>
     <pre><code>nope.txt is not there</code></pre>
@@ -411,7 +418,8 @@ no one to share the bill with</code></pre>
   n <span class="o">*</span> <span class="n">2</span>
 
 sizes <span class="o">=</span> [<span class="n">21</span> <span class="s">"many"</span>]
-<span class="f">print</span> <span class="s">"<span class="i">{doubled sizes[1]}</span>"</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">print</span> <span class="s">"<span class="i">{doubled sizes[2]}</span>"</span>)</code></pre>
+<span class="f">print</span> <span class="s">"<span class="i">{doubled sizes[1]}</span>"</span>
+<span class="f">print</span> <span class="s">"<span class="i">{doubled sizes[2]}</span>"</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play bug.kso</div>
     <pre><code>42
@@ -443,10 +451,12 @@ sizes <span class="o">=</span> [<span class="n">21</span> <span class="s">"many"
   <span class="f">print</span> <span class="s">"<span class="i">{n}</span>"</span>
 
 <span class="k">fn</span> <span class="f">page</span> size
-  <span class="f">fiber/contain</span> (_ <span class="o">-&gt;</span> <span class="f">effect</span> (<span class="f">doubled</span> size)) <span class="o">.&gt;</span> <span class="f">told</span>
+  <span class="f">told</span> (<span class="f">fiber/contain</span> (() <span class="o">-&gt;</span> <span class="f">doubled</span> size))
 
 sizes <span class="o">=</span> [<span class="n">21</span> <span class="s">"many"</span> <span class="n">4</span>]
-<span class="f">page</span> sizes[<span class="n">1</span>] <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">page</span> sizes[<span class="n">2</span>]) <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">page</span> sizes[<span class="n">3</span>])</code></pre>
+<span class="f">page</span> sizes[<span class="n">1</span>]
+<span class="f">page</span> sizes[<span class="n">2</span>]
+<span class="f">page</span> sizes[<span class="n">3</span>]</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play contained.kso</div>
     <pre><code>42
@@ -462,46 +472,52 @@ sorry: `*` is not defined for these values
 
 <h2>what the compiler cannot order</h2>
 
-<p>one kind of trouble leaves no value behind. plain consecutive statements have no order between them, and a bind, <code>.&gt;</code>, is what puts one step after another; chapter 06 is about that rule. these two statements are adjacent, so they are a group, and they run together:</p>
+<p>one kind of trouble leaves no value behind. lines run in the order they are written, and <code>fiber/together</code> is how a program asks for two things at the same time; chapter 06 is about it. the two pieces of work here run together, and one of them needs what the other makes:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">grouped.kso</div>
-  <pre><code><span class="k">import</span> <span class="s">"std/os"</span>
+  <pre><code><span class="k">import</span> <span class="s">"std/fiber"</span>
+<span class="k">import</span> <span class="s">"std/os"</span>
+
+<span class="k">fn</span> <span class="f">ran</span> cmd args
+  <span class="f">os/or_exit</span> (<span class="f">os/run</span> cmd args)
 
 <span class="k">fn</span> <span class="f">show</span> p
   <span class="f">print</span> <span class="s">"read: [<span class="i">{p.stdout}</span>]"</span>
 
-<span class="f">os/run</span> <span class="s">"sh"</span> [<span class="s">"-c"</span> <span class="s">"sleep 1; printf written &gt; slow.txt"</span>] <span class="o">.&gt;</span> <span class="f">os/or_exit</span>
-<span class="f">os/run</span> <span class="s">"cat"</span> [<span class="s">"slow.txt"</span>] <span class="o">.&gt;</span> <span class="f">os/or_exit</span> <span class="o">.&gt;</span> <span class="f">show</span></code></pre>
+<span class="f">fiber/together</span> [
+  (() <span class="o">-&gt;</span> <span class="f">ran</span> <span class="s">"sh"</span> [<span class="s">"-c"</span> <span class="s">"sleep 1; printf written &gt; slow.txt"</span>])
+  (() <span class="o">-&gt;</span> <span class="f">show</span> (<span class="f">ran</span> <span class="s">"cat"</span> [<span class="s">"slow.txt"</span>]))
+]</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play grouped.kso</div>
     <pre><code>read: []</code></pre>
   </div>
 </div>
 
-<p>the write takes a second. the read does not wait for it, because nothing tells it to: no value passes from the first statement to the second. the dependency between them runs through the filesystem, which is outside the program, and no analysis can follow it there. the read finishes first and finds nothing.</p>
+<p>the write takes a second, and the read does not wait for it. the dependency between them runs through the filesystem, which is outside the program, so the compiler has no way to see it. the read finishes first and finds nothing.</p>
 
-<p>a bind says what the compiler could not work out:</p>
+<p>the read depends on the write, so the two belong on lines of their own:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">ordered.kso</div>
   <pre><code><span class="k">import</span> <span class="s">"std/os"</span>
 
+<span class="k">fn</span> <span class="f">ran</span> cmd args
+  <span class="f">os/or_exit</span> (<span class="f">os/run</span> cmd args)
+
 <span class="k">fn</span> <span class="f">show</span> p
   <span class="f">print</span> <span class="s">"read: [<span class="i">{p.stdout}</span>]"</span>
 
-<span class="f">os/run</span> <span class="s">"sh"</span> [<span class="s">"-c"</span> <span class="s">"sleep 1; printf written &gt; slow.txt"</span>]
-  <span class="o">.&gt;</span> <span class="f">os/or_exit</span>
-  <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">os/run</span> <span class="s">"cat"</span> [<span class="s">"slow.txt"</span>])
-  <span class="o">.&gt;</span> <span class="f">os/or_exit</span>
-  <span class="o">.&gt;</span> <span class="f">show</span></code></pre>
+<span class="f">ran</span> <span class="s">"sh"</span> [<span class="s">"-c"</span> <span class="s">"sleep 1; printf written &gt; slow.txt"</span>]
+<span class="f">show</span> (<span class="f">ran</span> <span class="s">"cat"</span> [<span class="s">"slow.txt"</span>])</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play ordered.kso</div>
     <pre><code>read: [written]</code></pre>
   </div>
 </div>
 
-<p>the compiler orders what it can prove is ordered, and the rest is yours to say. when two statements touch the same file, the same socket, the same directory, you are the only one who knows.</p>
+<p>when two pieces of work touch the same file, the same socket or the same directory, you are the only one who knows, so keep them on lines of their own.</p>
 
 <div class="tip">
 <svg class="sprite" viewBox="0 0 44 38" role="img" aria-label="daruma" shape-rendering="crispEdges"><title>daruma - falls over, gets up</title><rect x="18" y="3" width="8" height="1" fill="#f03a00"/><rect x="15" y="4" width="14" height="1" fill="#f03a00"/><rect x="13" y="5" width="18" height="1" fill="#f03a00"/><rect x="12" y="6" width="20" height="1" fill="#f03a00"/><rect x="11" y="7" width="3" height="1" fill="#f03a00"/><rect x="14" y="7" width="2" height="1" fill="#ff7a52"/><rect x="16" y="7" width="17" height="1" fill="#f03a00"/><rect x="10" y="8" width="4" height="1" fill="#f03a00"/><rect x="14" y="8" width="2" height="1" fill="#ff7a52"/><rect x="16" y="8" width="18" height="1" fill="#f03a00"/><rect x="9" y="9" width="2" height="1" fill="#f03a00"/><rect x="11" y="9" width="2" height="1" fill="#ff7a52"/><rect x="13" y="9" width="1" height="1" fill="#f03a00"/><rect x="14" y="9" width="2" height="1" fill="#ff7a52"/><rect x="16" y="9" width="19" height="1" fill="#f03a00"/><rect x="9" y="10" width="1" height="1" fill="#f03a00"/><rect x="10" y="10" width="6" height="1" fill="#ff7a52"/><rect x="16" y="10" width="19" height="1" fill="#f03a00"/><rect x="8" y="11" width="2" height="1" fill="#f03a00"/><rect x="10" y="11" width="4" height="1" fill="#ff7a52"/><rect x="14" y="11" width="22" height="1" fill="#f03a00"/><rect x="8" y="12" width="2" height="1" fill="#f03a00"/><rect x="10" y="12" width="4" height="1" fill="#ff7a52"/><rect x="14" y="12" width="22" height="1" fill="#f03a00"/><rect x="7" y="13" width="3" height="1" fill="#f03a00"/><rect x="10" y="13" width="4" height="1" fill="#ff7a52"/><rect x="14" y="13" width="23" height="1" fill="#f03a00"/><rect x="7" y="14" width="4" height="1" fill="#f03a00"/><rect x="11" y="14" width="2" height="1" fill="#ff7a52"/><rect x="13" y="14" width="24" height="1" fill="#f03a00"/><rect x="6" y="15" width="32" height="1" fill="#f03a00"/><rect x="6" y="16" width="32" height="1" fill="#f03a00"/><rect x="5" y="17" width="9" height="1" fill="#f03a00"/><rect x="14" y="17" width="4" height="1" fill="#2b2320"/><rect x="18" y="17" width="9" height="1" fill="#f03a00"/><rect x="27" y="17" width="4" height="1" fill="#2b2320"/><rect x="31" y="17" width="8" height="1" fill="#f03a00"/><rect x="5" y="18" width="9" height="1" fill="#f03a00"/><rect x="14" y="18" width="3" height="1" fill="#2b2320"/><rect x="17" y="18" width="1" height="1" fill="#faf3e3"/><rect x="18" y="18" width="9" height="1" fill="#f03a00"/><rect x="27" y="18" width="3" height="1" fill="#2b2320"/><rect x="30" y="18" width="1" height="1" fill="#faf3e3"/><rect x="31" y="18" width="8" height="1" fill="#f03a00"/><rect x="5" y="19" width="9" height="1" fill="#f03a00"/><rect x="14" y="19" width="4" height="1" fill="#2b2320"/><rect x="18" y="19" width="9" height="1" fill="#f03a00"/><rect x="27" y="19" width="4" height="1" fill="#2b2320"/><rect x="31" y="19" width="8" height="1" fill="#f03a00"/><rect x="5" y="20" width="9" height="1" fill="#f03a00"/><rect x="14" y="20" width="4" height="1" fill="#2b2320"/><rect x="18" y="20" width="9" height="1" fill="#f03a00"/><rect x="27" y="20" width="4" height="1" fill="#2b2320"/><rect x="31" y="20" width="8" height="1" fill="#f03a00"/><rect x="5" y="21" width="9" height="1" fill="#f03a00"/><rect x="14" y="21" width="4" height="1" fill="#2b2320"/><rect x="18" y="21" width="9" height="1" fill="#f03a00"/><rect x="27" y="21" width="4" height="1" fill="#2b2320"/><rect x="31" y="21" width="8" height="1" fill="#f03a00"/><rect x="5" y="22" width="9" height="1" fill="#f03a00"/><rect x="14" y="22" width="4" height="1" fill="#2b2320"/><rect x="18" y="22" width="9" height="1" fill="#f03a00"/><rect x="27" y="22" width="4" height="1" fill="#2b2320"/><rect x="31" y="22" width="8" height="1" fill="#f03a00"/><rect x="5" y="23" width="9" height="1" fill="#f03a00"/><rect x="14" y="23" width="4" height="1" fill="#2b2320"/><rect x="18" y="23" width="9" height="1" fill="#f03a00"/><rect x="27" y="23" width="4" height="1" fill="#2b2320"/><rect x="31" y="23" width="8" height="1" fill="#f03a00"/><rect x="5" y="24" width="34" height="1" fill="#f03a00"/><rect x="6" y="25" width="32" height="1" fill="#f03a00"/><rect x="6" y="26" width="32" height="1" fill="#f03a00"/><rect x="7" y="27" width="12" height="1" fill="#f03a00"/><rect x="19" y="27" width="7" height="1" fill="#2b2320"/><rect x="26" y="27" width="11" height="1" fill="#f03a00"/><rect x="7" y="28" width="13" height="1" fill="#f03a00"/><rect x="20" y="28" width="5" height="1" fill="#2b2320"/><rect x="25" y="28" width="12" height="1" fill="#f03a00"/><rect x="8" y="29" width="28" height="1" fill="#f03a00"/><rect x="9" y="30" width="26" height="1" fill="#f03a00"/><rect x="10" y="31" width="24" height="1" fill="#f03a00"/><rect x="11" y="32" width="22" height="1" fill="#f03a00"/><rect x="10" y="33" width="23" height="1" fill="#f03a00"/><rect x="9" y="34" width="25" height="1" fill="#f03a00"/><rect x="9" y="35" width="6" height="1" fill="#f03a00"/><rect x="18" y="35" width="8" height="1" fill="#f03a00"/><rect x="28" y="35" width="6" height="1" fill="#f03a00"/><rect x="10" y="36" width="4" height="1" fill="#f03a00"/><rect x="29" y="36" width="4" height="1" fill="#f03a00"/></svg>
@@ -511,7 +527,7 @@ sorry: `*` is not defined for these values
 </div>
 </div>
 
-<p>a function that can go wrong answers <code>none</code>, or a value of a type you named for it, and the caller takes it with an arm. where an arm is missing the compiler says which function needs one. a failure goes from function to function as any value does, until one of them does something about it or <code>os/exit</code> ends the program. a mistake the compiler could not see stops the program at the line it happened on, or the work around it if that is contained. chapter 05 turns to the world outside the program, where reading a file is a value too.</p>
+<p>a function that can go wrong answers <code>none</code>, or a value of a type you named for it, and the caller takes it with an arm. where an arm is missing the compiler says which function needs one. a failure goes from function to function as any value does, until one of them does something about it or <code>os/exit</code> ends the program. a mistake the compiler could not see stops the program at the line it happened on, or the work around it if that is contained. chapter 05 turns to the world outside the program, where the answers come from files, clocks and dice.</p>
 
 <h2>exercises</h2>
 

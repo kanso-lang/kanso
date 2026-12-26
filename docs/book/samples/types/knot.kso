@@ -15,7 +15,7 @@ fn walked none
 
 fn walked p
   print "{p.name} and {p.partner.name}"
-    .> (_ -> print "back where we started: {p.partner.partner.name}")
+  print "back where we started: {p.partner.partner.name}"
 
 people = list/tie ["ada" "bob"] met
 walked people["ada"]

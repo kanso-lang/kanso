@@ -1,11 +1,16 @@
+import "std/fiber"
 import "std/time"
 
-fn group _
-  time/sleep 50 .> (_ -> print "slow member")
-  print "quick member"
+fn slow ()
+  time/sleep 50
+  print "slow member"
 
-fn outer _
-  group 0 .> (_ -> print "after the group")
-  time/sleep 20 .> (_ -> print "sibling")
+fn grouped ()
+  fiber/together [(() -> slow ()) (() -> print "quick member")]
+  print "after the group"
 
-outer 0
+fn sibling ()
+  time/sleep 20
+  print "sibling"
+
+fiber/together [(() -> grouped ()) (() -> sibling ())]

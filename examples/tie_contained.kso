@@ -34,5 +34,5 @@ fn spin n acc
 
 knot = ping_pong "ping"
 print "one hop: {hop knot}"
-  .> (_ -> print "back home: {round_trip knot}")
-  .> (_ -> print "two thousand more, all discarded: {spin 2000 0}")
+print "back home: {round_trip knot}"
+print "two thousand more, all discarded: {spin 2000 0}"

@@ -43,11 +43,21 @@
 #ifdef KANSO_STRESS
 #define K_DRIFT_MIN ((size_t)1)
 #define K_DRIFT_WAIT(kc) K_DRIFT_MIN
+#define K_CHAIN_WAIT(kc) K_DRIFT_MIN
+#define K_FLOOR_MIN ((size_t)1 << 10)
+#define K_FLOOR_WAIT(read) K_DRIFT_MIN
 #define K_COHORT_MIN 1LL
 #define K_SCRUB(at, n) do { if (n) memset((at), 0xA5, (size_t)(n)); } while (0)
 #else
 #define K_DRIFT_MIN ((size_t)1 << 18)
 #define K_DRIFT_WAIT(kc) (2 * (kc)->last_copy > K_DRIFT_MIN ? 2 * (kc)->last_copy : K_DRIFT_MIN)
+/* A list copied to fit takes up to four times its bytes when it next grows,
+   and a chain that waited for less would copy it again for that growth alone. */
+#define K_CHAIN_WAIT(kc) (4 * (kc)->last_copy > K_DRIFT_MIN ? 4 * (kc)->last_copy : K_DRIFT_MIN)
+/* A chain step whose value would copy more than this leaves it in the arena
+   and takes its next mark above it. */
+#define K_FLOOR_MIN ((size_t)1 << 18)
+#define K_FLOOR_WAIT(read) (4 * (read) > K_DRIFT_MIN ? 4 * (read) : K_DRIFT_MIN)
 #define K_COHORT_MIN (1LL << 19)
 #define K_SCRUB(at, n) ((void)0)
 #endif
@@ -1821,7 +1831,8 @@ typedef struct { char* data; size_t cap; size_t used; } KCarryBuf;
    they were one pair of globals shared by every depth until 2026-09-07, and
    an inner chain read the outer chain's last stage as its own.
 
-   last_copy is what the last stage at this depth copied, kept across loops:
+   last_copy is what the last stage at this depth copied, with the slots of the
+   lists and maps it read through where they stand, kept across loops:
    k_beat_lap_carry sizes its wait by it. */
 typedef struct {
     KCarryBuf from; KCarryBuf to; int used_flag;

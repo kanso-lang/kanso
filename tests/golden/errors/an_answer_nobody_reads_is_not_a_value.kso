@@ -1,0 +1,5 @@
+# `_ = f x` runs `f x` and says out loud that nobody reads its answer. With
+# nothing to run there is nothing to say.
+pub play =
+  _ = 1 + 2
+  print "done"

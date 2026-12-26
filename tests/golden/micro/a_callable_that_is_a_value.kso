@@ -61,12 +61,13 @@ one_drop = apply1 drop1 3
 
 two_drop = apply2 drop2 3 4
 
-pub play = print "one lam: {one_lam}"
-  .> (_ -> print "one ref: {one_ref}")
-  .> (_ -> print "one kept: {one_kept}")
-  .> (_ -> print "one closed: {one_closed}")
-  .> (_ -> print "two lam: {two_lam}")
-  .> (_ -> print "two ref: {two_ref}")
-  .> (_ -> print "two closed: {two_closed}")
-  .> (_ -> print "one drop: {one_drop}")
-  .> (_ -> print "two drop: {two_drop}")
+pub play =
+  print "one lam: {one_lam}"
+  print "one ref: {one_ref}"
+  print "one kept: {one_kept}"
+  print "one closed: {one_closed}"
+  print "two lam: {two_lam}"
+  print "two ref: {two_ref}"
+  print "two closed: {two_closed}"
+  print "one drop: {one_drop}"
+  print "two drop: {two_drop}"

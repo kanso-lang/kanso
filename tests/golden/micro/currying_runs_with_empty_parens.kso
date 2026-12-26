@@ -4,4 +4,4 @@ fn brewable? temp
 pub play =
   cold = &brewable? 30
   warm = &brewable? 70
-  print "{cold()} {warm()}"
+  print "{cold ()} {warm ()}"

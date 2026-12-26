@@ -25,7 +25,6 @@ pub enum Tok {
     Arrow,
     Pipe,
     /// `.>`: run the effect on the left, then hand its answer on.
-    Chain,
     Op(&'static str),
     Underscore,
     /// The as-pattern's sigil: `r@(rect w h)` binds the whole while its
@@ -236,14 +235,14 @@ pub fn lex(source: &str) -> Result<Lexed, Vec<Diagnostic>> {
             lines.push(Line { number, indent, tokens });
             continue;
         }
-        // A continuation line starts with a chain operator (`.` or `.>`) at the parent statement's indent plus two; its
+        // A continuation line starts with a chain operator (`.`) at the parent statement's indent plus two; its
         // tokens splice into the parent so the parser sees one wrapped
         // statement. Spans keep the source line, so diagnostics still point
         // home. Wrapping never changes how many statements there are — width
         // only breaks a statement's line.
         let cont_indent_ok = lines.last().is_some_and(|p: &Line| indent == p.indent + 2)
             && blank_lines.last() != Some(&(number - 1));
-        // A retired `.!` or `.?` leads one too, so that the line is lexed and
+        // A retired `.>`, `.!` or `.?` leads one too, so that the line is lexed and
         // refused by name.
         let dot_cont = [". ", ".> ", ".! ", ".? "].iter().any(|op| content.starts_with(op));
         if dot_cont {
@@ -1021,18 +1020,24 @@ fn kanso_form_for(head: &str) -> Option<&'static str> {
     }
 }
 
-/// `.?` caught a failure and `.!` said more about one. Failures were a second
-/// way out of a function, and there are none now (#2570).
+/// The annotation an IO box took, `<int>effect`, before lines ran in the order
+/// they are written (#2574).
+pub const NO_EFFECT_TYPE: &str = "there is no effect type: a function that does IO answers what \
+                                  its last line answers, so write that one's type";
+
+/// `.>` ran an effect and handed its answer on, and lines do that now, in the
+/// order they are written (#2574). `.?` caught a failure and `.!` said more
+/// about one, when a failure was a second way out of a function (#2570).
 #[cold]
 fn retired_chain(mark: char, span: Span) -> Diagnostic {
-    Diagnostic::new(
-        "syntax",
-        format!(
-            "there is no `.{mark}`: what went wrong is a value, so hand the answer on with \
-             `.>` and give the function an arm for it"
-        ),
-        span,
-    )
+    let instead = match mark {
+        '>' => {
+            "a line that does IO runs where it stands, so name its answer and use it on the \
+             next line, `text = os/read_file path`"
+        }
+        _ => "what went wrong is a value, so give the function it is handed to an arm for it",
+    };
+    Diagnostic::new("syntax", format!("there is no `.{mark}`: {instead}"), span)
 }
 
 struct Scanner<'a> {
@@ -1214,15 +1219,12 @@ fn lex_line(content: &str, line: usize, col_offset: usize) -> Result<LexedLine, 
             ));
         }
         if c == '.' {
-            match s.peek(1) {
-                Some('>') => {
-                    s.pos += 2;
-                    tokens.push((Tok::Chain, span, s.span().col));
-                    continue;
-                }
-                Some(retired @ ('!' | '?')) => return Err(retired_chain(retired, span)),
-                _ => {}
+            if let Some(retired @ ('>' | '!' | '?')) = s.peek(1) {
+                return Err(retired_chain(retired, span));
             }
+        }
+        if c == ':' && s.peek(1) == Some('<') {
+            return Err(Diagnostic::new("syntax", NO_EFFECT_TYPE.to_string(), s.span()));
         }
         let tok = match c {
             '(' => Some(Tok::LParen),
@@ -1256,15 +1258,10 @@ fn lex_line(content: &str, line: usize, col_offset: usize) -> Result<LexedLine, 
             tokens.push((Tok::Arrow, span, s.span().col));
             continue;
         }
-        // The wall is gone (ruled 2026-09-26): `a >> b` and
-        // `a .> (_ -> b)` were the same program, and the language keeps one
-        // spelling of it.
         if c == '>' && s.peek(1) == Some('>') {
             return Err(Diagnostic::new(
                 "syntax",
-                "kanso has no `>>`: a step that ignores what came before is written \
-                 `.> (_ -> step)`"
-                    .to_string(),
+                "kanso has no `>>`: write the next step on a line of its own".to_string(),
                 span,
             ));
         }
@@ -1713,75 +1710,11 @@ fn required_gap(prev: &Tok, next: &Tok) -> usize {
     }
 }
 
-/// Which token pairs sit inside an effect type's spelling, `<int>effect`:
-/// the yield's brackets hug what they hold, and the head hugs the closing
-/// bracket. `<` is otherwise the comparison, which takes a space on each
-/// side, so the run is read from the colon an annotation starts with,
-/// walking over a slice prefix — `:[]<int>effect` — on the way. The marks
-/// are on the second token of each pair, the one the diagnostic points at.
-// Empty when the line holds no effect type, which is nearly every line: the
-// vector was a zeroed allocation per line lexed, 799 of them on lib/json, to
-// answer `false` at every position.
-fn effect_type_runs(tokens: &[(Tok, Span, u32)]) -> Vec<bool> {
-    let n = tokens.len();
-    let mut tight = Vec::new();
-    let tok = |k: usize| tokens.get(k).map(|(t, _, _)| t);
-    for start in 0..n {
-        if !matches!(tok(start), Some(Tok::Colon)) {
-            continue;
-        }
-        let mut open = start + 1;
-        while matches!(tok(open), Some(Tok::LBracket))
-            && matches!(tok(open + 1), Some(Tok::RBracket))
-        {
-            open += 2;
-        }
-        if !matches!(tok(open), Some(Tok::Op("<"))) {
-            continue;
-        }
-        if tight.is_empty() {
-            tight = vec![false; n];
-        }
-        tight[open] = true;
-        let mut depth = 0i32;
-        let mut k = open;
-        while k < n {
-            match tok(k) {
-                Some(Tok::Op("<")) => depth += 1,
-                Some(Tok::Op(">")) => depth -= 1,
-                _ => {}
-            }
-            if k > open {
-                tight[k] = true;
-            }
-            if depth == 0 {
-                if k + 1 < n {
-                    tight[k + 1] = true;
-                }
-                break;
-            }
-            k += 1;
-        }
-    }
-    tight
-}
-
 fn validate_spacing(lexed_line: &LexedLine, line: usize, diags: &mut Vec<Diagnostic>) {
-    let effect_tight = effect_type_runs(&lexed_line.tokens);
     for (at, pair) in lexed_line.tokens.windows(2).enumerate() {
         let (prev, _, prev_end) = &pair[0];
         let (next, next_span, _) = &pair[1];
         let gap = (next_span.col as usize).saturating_sub(*prev_end as usize);
-        if effect_tight.get(at + 1) == Some(&true) {
-            if gap != 0 {
-                diags.push(Diagnostic::new(
-                    "formatting",
-                    "canonical form requires no space here".to_string(),
-                    Span::at(line, next_span.col as usize),
-                ));
-            }
-            continue;
-        }
         if matches!(prev, Tok::Colon) {
             if gap > 1 {
                 diags.push(Diagnostic::new(
@@ -1810,19 +1743,17 @@ fn validate_spacing(lexed_line: &LexedLine, line: usize, diags: &mut Vec<Diagnos
         // answers it by talking about spaces. Application is a space.
         if let (Tok::Ident(name), Tok::LParen) = (prev, next) {
             if gap == 0 {
-                // `foo()` runs a value that is waiting to be called, which is
-                // what `&` leaves when it has supplied every argument. Only a
-                // parenthesis holding something is the C-shaped call.
-                if matches!(lexed_line.tokens.get(at + 2), Some((Tok::RParen, _, _))) {
-                    continue;
-                }
+                let empty = matches!(lexed_line.tokens.get(at + 2), Some((Tok::RParen, _, _)));
                 diags.push(Diagnostic::new(
                     "formatting",
-                    format!(
-                        "application is a space, so `{name} x` calls `{name}` — \
-                         `{name}(x)` reads as `{name}` applied to nothing, then a \
-                         parenthesised `x`"
-                    ),
+                    match empty {
+                        true => format!("application is a space: `{name} ()`"),
+                        false => format!(
+                            "application is a space, so `{name} x` calls `{name}` — \
+                             `{name}(x)` reads as `{name}` applied to nothing, then a \
+                             parenthesised `x`"
+                        ),
+                    },
                     Span::at(line, next_span.col as usize),
                 ));
                 continue;

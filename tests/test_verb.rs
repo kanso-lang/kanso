@@ -336,6 +336,22 @@ fn a_test_file_beside_an_entry_reads_the_names_it_binds() {
     assert_eq!(output.status.code(), Some(0));
 }
 
+/// The entry works some of its names out by doing IO, and a constant may not,
+/// so a test that reads one is told to test the function instead. The entry
+/// beside this test also binds a name with IO that no test reads, `quiet`, and
+/// nothing is said of it. Watched red with every name lent: a refusal for
+/// `quiet` came with the other two.
+#[test]
+fn a_test_file_cannot_read_what_the_entry_does_io_for() {
+    let output = in_fixtures(&["test", "reads_what_the_entry_does"]);
+    let expected = std::fs::read_to_string(fixture_dir().join("reads_what_the_entry_does.stderr"))
+        .expect("golden");
+
+    assert_eq!(String::from_utf8_lossy(&output.stderr), expected);
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "");
+    assert_eq!(output.status.code(), Some(2));
+}
+
 /// A test file that declares a name the entry binds is refused at its own
 /// declaration, and told where the entry binds it. Watched red with the
 /// bindings left behind: the test file's `front` stood alone and passed.

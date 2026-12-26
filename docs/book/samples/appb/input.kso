@@ -1,6 +1,6 @@
 import "std/io"
 
-io/stdin .> shout .> print
+print (shout (io/stdin ()))
 
 fn shout text
   "{text}!!"

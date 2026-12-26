@@ -31,7 +31,7 @@ impl<'a> Backend<'a> {
                     }),
                     span,
                 };
-                let closure = self.emit_expr(f, &lambda)?;
+                let closure = self.emit_made(f, &lambda)?;
                 let t = f.tmp();
                 // a value inference rules out as a cell skips the cell test
                 let bind = if self.may_hold_thunk(f, &piped_value) {

@@ -1,4 +1,0 @@
-error[unused]: unused binding `goodbye`
-  --> dropped_check.kso:1:1
-   1 | goodbye = print "sayonara"
-       ^

@@ -4,4 +4,5 @@ type tea
 
 t = tea "sencha" 60
 tea name seconds = t
-print "{name}, {seconds} seconds" .> (_ -> print "or just {t.name}")
+print "{name}, {seconds} seconds"
+print "or just {t.name}"

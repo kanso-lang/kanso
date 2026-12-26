@@ -1,12 +1,13 @@
 import "std/regexp"
 
-pub play = print "class:     {class}"
-  .> (_ -> print "bounded:   {bounded}")
-  .> (_ -> print "exact:     {exact}")
-  .> (_ -> print "at least:  {at_least}")
-  .> (_ -> print "noncap:    {noncap}")
-  .> (_ -> print "ahead yes: {ahead_yes}")
-  .> (_ -> print "ahead no:  {ahead_no}")
+pub play =
+  print "class:     {class}"
+  print "bounded:   {bounded}"
+  print "exact:     {exact}"
+  print "at least:  {at_least}"
+  print "noncap:    {noncap}"
+  print "ahead yes: {ahead_yes}"
+  print "ahead no:  {ahead_no}"
 
 class = regexp/find (regexp/to_pattern "[a-z]+") "xabcde 12"
 

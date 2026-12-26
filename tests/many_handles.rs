@@ -13,7 +13,8 @@
 
 use std::process::Command;
 
-const A_SERVER_THAT_KEEPS_ANSWERING: &str = r#"import "std/io"
+const A_SERVER_THAT_KEEPS_ANSWERING: &str = r#"import "std/fiber"
+import "std/io"
 import "std/net/http"
 import "std/os"
 
@@ -35,10 +36,14 @@ fn more _ true
 fn more at false
   where = "http://127.0.0.1:PORT/"
   wanted = ["-s" "-o" "/dev/null" "--retry-connrefused" where]
-  os/run "curl" wanted .> os/or_exit .> (_ -> asked (at + 1))
+  os/or_exit (os/run "curl" wanted)
+  asked (at + 1)
 
-http/serve_until PORT handled 1 .> (n -> print "answered {n}")
-asked 1
+fn served ()
+  n = http/serve_until PORT handled 1
+  print "answered {n}"
+
+fiber/together [&served (() -> asked 1)]
 "#;
 
 fn free_port() -> u16 {

@@ -24,4 +24,6 @@ fn take (step p _)
 fn go n
   take (read n)
 
-pub play = print "{go 3}" .> (_ -> print (go 0))
+pub play =
+  print "{go 3}"
+  print (go 0)

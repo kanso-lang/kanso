@@ -36,15 +36,31 @@ fn staged(tag: &str, literal: &str) -> PathBuf {
     std::fs::write(
         stage.join("defs/defs.kso"),
         format!(
-            "import \"std/math\"\nimport \"std/os\"\nimport \"std/text\"\n\n\
-             fn shown z\n  p = inside (text/slice \"x\" 1 z)\n  \
-             f = number (text/to_float (text/join [\"{literal}\" p] \"\"))\n  \
-             \"{{math/round f}}\"\n\n\
-             fn number none\n  0.0\n\n\
-             fn number x\n  x\n\n\
-             fn inside none\n  \"\"\n\n\
-             fn inside s\n  s\n\n\
-             pub play = os/args .> (a -> print (shown (length a)))\n"
+            r#"import "std/math"
+import "std/os"
+import "std/text"
+
+fn shown z
+  p = inside (text/slice "x" 1 z)
+  f = number (text/to_float (text/join ["{literal}" p] ""))
+  "{{math/round f}}"
+
+fn number none
+  0.0
+
+fn number x
+  x
+
+fn inside none
+  ""
+
+fn inside s
+  s
+
+pub play =
+  a = os/args ()
+  print (shown (length a))
+"#
         ),
     )
     .expect("the module writes");

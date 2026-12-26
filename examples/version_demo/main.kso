@@ -1,4 +1,4 @@
 import "./version"
 import "std/os"
 
-os/args .> version/announce
+version/announce (os/args ())

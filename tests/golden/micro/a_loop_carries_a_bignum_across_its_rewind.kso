@@ -23,6 +23,7 @@ fn count k n
   tag = "c{n % 7}"
   count (k + n * n * n * n * n + length tag - 2) (n - 1)
 
-pub play = print "{fib 0 1 5000 % 1000000007}"
-  .> (_ -> print "{grow 1 3000 % 1000000007}")
-  .> (_ -> print "{count 0 200000}")
+pub play =
+  print "{fib 0 1 5000 % 1000000007}"
+  print "{grow 1 3000 % 1000000007}"
+  print "{count 0 200000}"

@@ -21,10 +21,11 @@ fn first_row rows
   rows[1][1]
 
 fn letter path
-  os/read_file path .> (t -> effect t[1])
+  t = os/read_file path
+  t[1]
 
 fn settled path
-  os/read_file path .> (t -> effect (lettered t))
+  lettered (os/read_file path)
 
 fn lettered _:os/file_not_found
   ""
@@ -36,7 +37,7 @@ fn initial t
   t[1]
 
 fn handed path
-  os/read_file path .> (t -> effect (initial t))
+  initial (os/read_file path)
 
 fn shared n by
   (n / by)[1]
@@ -44,8 +45,7 @@ fn shared n by
 fn keyed k
   menu[menu[k]]
 
-pub play = letter "a"
-  .> (_ -> settled "a")
-  .> (_ -> handed "a")
-  .> (_ -> print "{dish "soup"} {known "tea"} {first_row []} {shared 1 0}")
-  .> (_ -> print "{keyed "soup"} {json/encode menu}")
+pub play =
+  print "{letter "a"} {settled "a"} {handed "a"}"
+  print "{dish "soup"} {known "tea"} {first_row []} {shared 1 0}"
+  print "{keyed "soup"} {json/encode menu}"

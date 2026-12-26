@@ -46,7 +46,11 @@ fn the_example_reports_what_the_host_counts() {
         return;
     }
     let work = work("count-module");
-    let entry = "import \"std/os\"\n\nos/env \"HEARD\" .> (h -> print \"heard {h}\")\n";
+    let entry = r#"import "std/os"
+
+h = os/env "HEARD"
+print "heard {h}"
+"#;
     std::fs::write(work.join("page.kso"), entry).expect("the entry writes");
     std::fs::write(work.join("said.txt"), "two\nlines").expect("the value writes");
     let printed = "heard two\nlines\n";

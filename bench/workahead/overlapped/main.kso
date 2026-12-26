@@ -2,6 +2,8 @@ import "../rig"
 import "std/os"
 import "std/time"
 
-crunch = os/args .> (_ -> print "report: {grind 150000000}")
-sleep 2000 .> (_ -> print "delivery: made")
+os/args ()
+crunch = print "report: {grind 150000000}"
+sleep 2000
+print "delivery: made"
 crunch

@@ -11,16 +11,18 @@ pub fn first_arg a
   a[1]
 
 pub fn read missing:os/failure
-  io/write_err "cannot read the cases: {missing}\n" .> (_ -> os/exit 1)
+  io/write_err "cannot read the cases: {missing}\n"
+  os/exit 1
 
 pub fn read text
   judged (text/split text "\n") 1
 
 fn judged lines at
-  return effect "" if at < 1 or at > length lines
+  return "" if at < 1 or at > length lines
   line = lines[at]
   return judged lines (at + 1) if line == ""
-  io/write "{answer (text/split line " ")}\n" .> (_ -> judged lines (at + 1))
+  io/write "{answer (text/split line " ")}\n"
+  judged lines (at + 1)
 
 fn answer f
   return "a case has four fields" if length f != 4

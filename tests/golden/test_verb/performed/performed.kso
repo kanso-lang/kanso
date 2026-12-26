@@ -1,11 +1,12 @@
 import "std/os"
 import "std/text"
 
-# What a test of an effect needs: functions that read the world and answer
-# a description. `shouted` reads an environment variable and answers it in
+# What a test that does IO needs: a function that reads the world and answers
+# what it found. `shouted` reads an environment variable and answers it in
 # capitals, or a word of its own when the variable is unset.
 pub fn shouted name
-  os/env name .> (v -> effect (loud v))
+  v = os/env name
+  loud v
 
 fn loud none
   "NOTHING"

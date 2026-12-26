@@ -11,5 +11,6 @@ fn told name true
 fn told name false
   "{name} is not there"
 
-pub play = print (known (list/first [7]) "one")
-  .> (_ -> print (known (list/first (list/to_list (list/drop [7] 1))) "two"))
+pub play =
+  print (known (list/first [7]) "one")
+  print (known (list/first (list/to_list (list/drop [7] 1))) "two")

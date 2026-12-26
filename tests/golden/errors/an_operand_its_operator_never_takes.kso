@@ -9,6 +9,7 @@ type doc
 fn titled n
   doc n
 
-pub play = print "{titled "a" < 2} {titled "a" + 2} {true + 2}"
-  .> (_ -> print "{"a" < 2} {[1] < [2]} {"{titled 3}" + 2}")
-  .> (_ -> print "{1.5 & 2} {(x -> x) * 2} {2 % "{titled 3}"} {2 - {"a":1}}")
+pub play =
+  print "{titled "a" < 2} {titled "a" + 2} {true + 2}"
+  print "{"a" < 2} {[1] < [2]} {"{titled 3}" + 2}"
+  print "{1.5 & 2} {(x -> x) * 2} {2 % "{titled 3}"} {2 - {"a":1}}"

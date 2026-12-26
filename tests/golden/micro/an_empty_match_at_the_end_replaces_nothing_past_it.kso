@@ -4,6 +4,7 @@
 # no character to copy, and the replaced text must not grow a stray word.
 import "std/regexp"
 
-pub play = print (regexp/replace_all (regexp/to_pattern "x*") "ab" "-")
-  .> (_ -> print (regexp/replace_all (regexp/to_pattern "b*") "ab" "<{"$"}>"))
-  .> (_ -> print (regexp/replace_all (regexp/to_pattern "") "" "!"))
+pub play =
+  print (regexp/replace_all (regexp/to_pattern "x*") "ab" "-")
+  print (regexp/replace_all (regexp/to_pattern "b*") "ab" "<{"$"}>")
+  print (regexp/replace_all (regexp/to_pattern "") "" "!")

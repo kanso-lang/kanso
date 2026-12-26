@@ -1,0 +1,6 @@
+# An annotation names the type of the answer. `<int>effect` named the box an
+# answer came in, and there is no box.
+fn held e:<int>effect
+  "{e}"
+
+pub play = print (held 1)

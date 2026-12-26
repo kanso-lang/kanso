@@ -64,6 +64,7 @@ fn spun n pad st seen
   drift = length (wide 6000)
   next = n + 6000 - drift - 1
   more = seen + peeked n st
-  io/write "" .> (_ -> spun next (wide (length pad + 1)) (stepped n st) more)
+  io/write ""
+  spun next (wide (length pad + 1)) (stepped n st) more
 
 pub play = spun 30 (wide 12) (held_by [] [] []) 0

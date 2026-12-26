@@ -89,15 +89,13 @@ fn div_float(a: f64, b: f64) -> EvalResult {
     }
 }
 
-/// `a & b`: join two descriptions to run with no order between them.
-pub fn join_values(left: Value, right: Value, span: Span) -> EvalResult {
-    match (&left, &right) {
-        (Value::Desc(a), Value::Desc(b)) => {
-            Ok(Value::Desc(Rc::new(Desc::Join(a.clone(), b.clone()))))
-        }
-        _ => {
-            Err(RuntimeError { at: None, message: "a group joins descriptions".to_string(), span })
-        }
+/// `a & b`: two effects run with no order between them. A side that answered a
+/// plain value has nothing left to run.
+pub fn join_values(left: Value, right: Value) -> Value {
+    match (left, right) {
+        (Value::Desc(a), Value::Desc(b)) => Value::Desc(Rc::new(Desc::Join(a, b))),
+        (Value::Desc(a), _) => Value::Desc(a),
+        (_, b) => b,
     }
 }
 
@@ -144,10 +142,8 @@ pub fn eval_binop(
 ) -> EvalResult {
     if op == "==" || op == "!=" {
         // Asking whether two functions are the same function is asking which
-        // one you were handed, and that is what dispatch answers. The same
-        // goes for an effect: if the answer would change what you do next,
-        // an arm names it. So the question is refused rather than answered
-        // falsely — the way `<` already refuses it on the same values.
+        // one you were handed, and that is what dispatch answers. So
+        // the question is refused rather than answered falsely — the way `<` already refuses it on the same values.
         if opaque_to_equality(&left) || opaque_to_equality(&right) {
             return Err(RuntimeError { at: None, message: EQUALITY_REFUSED.to_string(), span });
         }
@@ -261,7 +257,7 @@ fn thunk_identity(v: &Value) -> Option<usize> {
 /// The refusal `==` gives a function or an effect, wherever in its operands
 /// the walk meets one.
 const EQUALITY_REFUSED: &str =
-    "equality is not defined on a function or an effect — write an arm for the case you mean";
+    "equality is not defined on a function — write an arm for the case you mean";
 
 /// A partial is a function as much as a lambda is. Until 2026-09-29 it was
 /// not listed, and `(&f 1) == 3` answered false on the interpreter where

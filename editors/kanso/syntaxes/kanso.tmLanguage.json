@@ -200,7 +200,7 @@
       "name": "support.function.qualified.kanso"
     },
     "builtin": {
-      "match": "\\b(bind|delete|effect|entries|keys|length|merge|print|push|put|values)\\b",
+      "match": "\\b(delete|entries|keys|length|merge|print|push|put|values)\\b",
       "name": "support.function.builtin.kanso"
     },
     "primitive-type": {

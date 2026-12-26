@@ -2,10 +2,9 @@ import "../../../../scripts/needed"
 import "./diff"
 import "std/os"
 
-os/write_file "crash_x.txt" "a\nb\nc\nd\ne\nf\ng\n"
-  .> os/or_exit
-  .> (_ -> os/write_file "crash_y.txt" "a\nB\nc\nd\ne\nf\nG\nh\n")
-  .> os/or_exit
-  .> (_ -> needed/text "crash_x.txt")
-  .> (x -> needed/text "crash_y.txt" .> (y -> diff/both false x y))
-  .> (s -> print "status {s}")
+os/or_exit (os/write_file "crash_x.txt" "a\nb\nc\nd\ne\nf\ng\n")
+os/or_exit (os/write_file "crash_y.txt" "a\nB\nc\nd\ne\nf\nG\nh\n")
+x = needed/text "crash_x.txt"
+y = needed/text "crash_y.txt"
+s = diff/both x y
+print "status {s}"

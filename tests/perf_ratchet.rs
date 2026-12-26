@@ -16,7 +16,7 @@ const RECURSIVE: &str = "fn build 0 acc
 fn build n acc
   build (n - 1) (push acc n)
 
-main = print \"{length (build 5 [])}\"
+play = print \"{length (build 5 [])}\"
 ";
 
 /// An `if` on a value that may not be a boolean asks `k_truthy`, which the
@@ -25,7 +25,7 @@ main = print \"{length (build 5 [])}\"
 const PREDICATES: &str = "fn pick b
   if b 1 2
 
-main = print \"{pick (length [1] == 1)} {pick 3}\"
+play = print \"{pick (length [1] == 1)} {pick 3}\"
 ";
 
 #[test]
@@ -102,7 +102,7 @@ fn linear_list_accumulator_pushes_in_place() {
     );
 }
 
-const GUARD: &str = "main = print (pick 3)
+const GUARD: &str = "play = print (pick 3)
 
 fn pick n
   return \"low\" if n < 10
@@ -178,7 +178,7 @@ fn a_release_build_reuses_the_cached_runtime() {
 const ANDED: &str = "fn pick a b
   if (a < b and b < 10) \"y\" \"n\"
 
-main = print \"{pick 1 2}\"
+play = print \"{pick 1 2}\"
 ";
 
 /// `a and b` parses to `if a b false`, so a condition is very often another
@@ -211,7 +211,7 @@ const GUARDED_OR: &str = "fn pick a b
   return \"y\" if a < b or b < 10
   \"n\"
 
-main = print \"{pick 1 2}\"
+play = print \"{pick 1 2}\"
 ";
 
 /// A guard is a tail `if` whose else is the rest of the body, and its
@@ -250,7 +250,7 @@ fn an_or_under_a_guard_is_asked_in_pieces() {
 const PROVEN_READ: &str = "fn at xs n
   xs[n]
 
-main = print \"{at [4 5 6] 2}\"
+play = print \"{at [4 5 6] 2}\"
 ";
 
 const UNPROVEN_READ: &str = "word = \"abc\"
@@ -258,7 +258,7 @@ const UNPROVEN_READ: &str = "word = \"abc\"
 fn at xs n
   xs[n]
 
-main = print \"{at [4 5 6] 2} {at word 2}\"
+play = print \"{at [4 5 6] 2} {at word 2}\"
 ";
 
 #[test]

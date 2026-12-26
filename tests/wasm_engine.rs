@@ -754,8 +754,13 @@ fn a_program_that_runs_out_of_stack_leaves_the_engine_usable() {
 #[test]
 fn a_deliberate_exit_carries_its_code_out_of_the_page() {
     let Some(mut toolchain) = page() else { return };
-    let source = "import \"std/io\"\nimport \"std/os\"\n\n\
-                  pub play = io/write \"before\" .> (_ -> os/exit 3)\n";
+    let source = r#"import "std/io"
+import "std/os"
+
+pub play =
+  io/write "before"
+  os/exit 3
+"#;
 
     let answer = toolchain.run("a_deliberate_exit.kso", source);
 
@@ -868,6 +873,7 @@ fn shape(e: &kanso::ast::Expr) -> &'static str {
         Index { .. } => "Index",
         Lambda { .. } => "Lambda",
         BinOp { .. } => "BinOp",
+        // written by the pass that puts IO in order, never by the parser
         Join { .. } => "Join",
         Block(..) => "Block",
         Upcast { .. } => "Upcast",
@@ -1020,7 +1026,6 @@ fn every_construct_is_carried_by_a_program_the_page_runs() {
         "Index",
         "Lambda",
         "BinOp",
-        "Join",
         "Block",
         "Upcast",
         "Guard",

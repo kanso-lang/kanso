@@ -144,11 +144,6 @@ this module is named `runtime`, and its runtime is written as
 #                           and exit 2 for `kanso build runtime.kso --wasm`
 #                           (a_module_named_runtime_is_refused_its_runtime)
 #
-# `main is not an io; there is no plan to show` sat here beside it until the
-# scan learned to read the book's samples. docs/book/samples/effects/quiet_plan.out
-# is that whole sentence and nothing else, executed and diffed by the
-# book-samples job, so the entry is gone rather than reworded.
-#
 # FOUR FIRE ON AN IO ERROR FROM THE HOST, not on anything a program says. A
 # fixture cannot portably cause one: the container runs as root, so an
 # unwritable directory is not unwritable — measured on 2026-08-27, root writes

@@ -4,18 +4,23 @@
 # its last member's outcome to its parent, and the scheduler hands that member
 # to the parent and lets the group go (#2263). Before that, both engines held
 # every pass's group until the loop ended: 13 arena blocks here, natively.
+import "std/fiber"
 import "std/text"
 import "std/time"
 
 fn handled n
   page = text/join ["<p>" "request {n}" "</p>"] ""
-  time/sleep 0 .> (_ -> effect (length page))
+  time/sleep 0
+  length page
 
 fn served 0
   print "served them all"
 
 fn served n
-  handled n
-  time/sleep 0 .> (_ -> served (n - 1))
+  fiber/beside (() -> handled n) (() -> after n)
+
+fn after n
+  time/sleep 0
+  served (n - 1)
 
 pub play = served 16000

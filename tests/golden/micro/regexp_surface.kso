@@ -1,18 +1,19 @@
 import "std/regexp"
 
-pub play = print "literal:     {literal?}"
-  .> (_ -> print "miss:        {miss?}")
-  .> (_ -> print "dot star:    {dot_star}")
-  .> (_ -> print "class:       {class}")
-  .> (_ -> print "negated:     {negated}")
-  .> (_ -> print "alternation: {alternation}")
-  .> (_ -> print "anchor:      {anchor?}")
-  .> (_ -> print "boundary:    {boundary}")
-  .> (_ -> print "lazy:        {lazy}")
-  .> (_ -> print "greedy:      {greedy}")
-  .> (_ -> print "all:         {all}")
-  .> (_ -> print "replace:     {replace}")
-  .> (_ -> print "split:       {split}")
+pub play =
+  print "literal:     {literal?}"
+  print "miss:        {miss?}"
+  print "dot star:    {dot_star}"
+  print "class:       {class}"
+  print "negated:     {negated}"
+  print "alternation: {alternation}"
+  print "anchor:      {anchor?}"
+  print "boundary:    {boundary}"
+  print "lazy:        {lazy}"
+  print "greedy:      {greedy}"
+  print "all:         {all}"
+  print "replace:     {replace}"
+  print "split:       {split}"
 
 literal? = regexp/match? (regexp/to_pattern "cat") "a cat sat"
 

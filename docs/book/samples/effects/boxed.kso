@@ -1,3 +1,0 @@
-import "std/os"
-
-print (length os/args)

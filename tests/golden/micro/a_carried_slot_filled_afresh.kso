@@ -22,7 +22,8 @@ fn extended p i n
   return "{p}!" if i == n
   extended "{p}{i}," (i + 1) n
 
-pub play = print (dotted "ab" 0 4)
-  .> (_ -> print (listed [] 0 4))
-  .> (_ -> print (mapped {} 0 4))
-  .> (_ -> print (extended "" 0 30))
+pub play =
+  print (dotted "ab" 0 4)
+  print (listed [] 0 4)
+  print (mapped {} 0 4)
+  print (extended "" 0 30)

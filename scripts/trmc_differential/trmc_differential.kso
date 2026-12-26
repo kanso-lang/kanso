@@ -137,16 +137,16 @@ source =
   """
 
 fn asked argv
-  os/run kanso argv .> os/or_exit
+  os/or_exit (os/run kanso argv)
 
 fn ran src
-  os/write_file probe src
-    .> os/or_exit
-    .> (_ -> asked ["play" probe])
-    .> (n -> against n)
+  os/or_exit (os/write_file probe src)
+  n = asked ["play" probe]
+  against n
 
 fn against n
-  asked ["play" probe "--interp"] .> (i -> verdict n i)
+  i = asked ["play" probe "--interp"]
+  verdict n i
 
 # A line is either two answers that must match or the deep sum's own line.
 fn wrong? l
@@ -199,10 +199,10 @@ fn told _ _ _ _ true
 
 fn told n i bad live false
   io/write_err "trmc differential: the rewrite changed an answer\n"
-    .> (_ -> reported bad (length bad == 0))
-    .> (_ -> engines n i (n.stdout == i.stdout))
-    .> (_ -> liveness live (alive? live))
-    .> (_ -> os/exit 1)
+  reported bad (length bad == 0)
+  engines n i (n.stdout == i.stdout)
+  liveness live (alive? live)
+  os/exit 1
 
 fn reported _ true
   io/write_err ""
@@ -210,15 +210,15 @@ fn reported _ true
 fn reported bad false
   shown = list/to_list (list/map bad (l -> "    {l}\n"))
   io/write_err "  lines where the rewritten and plain forms differ:\n"
-    .> (_ -> io/write_err (text/join shown ""))
+  io/write_err (text/join shown "")
 
 fn engines _ _ true
   io/write_err ""
 
 fn engines n i false
   io/write_err "  the engines disagree:\n"
-    .> (_ -> io/write_err "    native: {n.stdout}{n.stderr}\n")
-    .> (_ -> io/write_err "    interp: {i.stdout}{i.stderr}\n")
+  io/write_err "    native: {n.stdout}{n.stderr}\n"
+  io/write_err "    interp: {i.stdout}{i.stderr}\n"
 
 fn liveness _ true
   io/write_err ""

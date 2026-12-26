@@ -4,6 +4,6 @@ import "./commands"
 derive registry/commands
 
 print usage
-  .> (_ -> print (registry/run commands["greet"] ["Ada" "Lovelace"]))
-  .> (_ -> print (registry/run commands["count"] ["one" "two" "three"]))
-  .> (_ -> print (registry/run commands["grete"] []))
+print (registry/run commands["greet"] ["Ada" "Lovelace"])
+print (registry/run commands["count"] ["one" "two" "three"])
+print (registry/run commands["grete"] [])

@@ -136,6 +136,7 @@ fn str_low cs p acc high low
   scalar = 65536 + (high - 55296) * 1024 + (low - 56320)
   if (56319 < low and low < 57344)
     str_joined cs p acc (text/from_code scalar)
+  else
     fail p "a high surrogate needs a low surrogate beside it"
 
 fn str_joined _ p _ none
@@ -149,6 +150,7 @@ fn str_joined cs p acc c
 fn str_pair cs p acc high
   if (cs[p + 6] == '\\' and cs[p + 7] == 'u')
     str_low cs p acc high (str_hex4 cs (p + 8))
+  else
     fail p "a high surrogate needs a low surrogate beside it"
 
 # a surrogate is half a character: the high half joins the `\u` low half
@@ -156,6 +158,7 @@ fn str_pair cs p acc high
 fn str_surrogate cs p acc high
   if (56319 < high)
     fail p "a low surrogate arrived without its high half"
+  else
     str_pair cs p acc high
 
 fn str_unicode cs p acc

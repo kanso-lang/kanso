@@ -6,7 +6,6 @@
 #   name_test.out       kanso test name.kso
 #   name_build.out      kanso build name.kso   (run from a temp dir)
 #   name_build_wasm.out kanso build name.kso --wasm
-#   name_plan.out       kanso run name.kso --plan
 #   name_counters.out   KANSO_COUNTERS=1 kanso run name.kso
 #   name@slug.out       kanso run name.kso, given the words in name@slug.args
 #   name_install.out    kanso install name   (and _list, _update the same way)
@@ -100,7 +99,6 @@ for out in docs/book/samples/*/*.out; do
       if [ ! -e "$base.kso" ] && [ ! -e "$base" ]; then
         mode=${base##*_}; stripped="${base%_*}"
       fi ;;
-    *_plan)     mode=run; extra="--plan"; stripped="${base%_plan}" ;;
     *_counters) mode=run; env_prefix="KANSO_COUNTERS=1"; stripped="${base%_counters}" ;;
   esac
   src=""
@@ -188,11 +186,8 @@ rm -rf "$costs"
 # under `play` while their panels said `kanso run`, and a reader typing the
 # title got "is a library — nothing to run". A `play` export has no command at
 # all; the samples named here keep one until the toolchain can run them
-# another way (#2204: `play --plan`; #2205: named groups, constants and
-# siblings in play files).
-waiting=" appb/timing.kso effects/count.kso flow/concurrency.kso "
-waiting="$waiting flow/dice.kso "
-waiting="$waiting flow/join.kso modules/shop.kso json/escapes.kso "
+# another way (#2205: siblings in play files).
+waiting=" modules/shop.kso json/escapes.kso "
 titles=$(for page in docs/book/*.html; do
   ch=$(basename "$page" .html)
   grep -oE 'code-panel-title">(KANSO_COUNTERS=1 )?kanso (run|play) [a-z_0-9/]+\.kso' "$page" \

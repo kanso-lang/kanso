@@ -1,0 +1,12 @@
+error[naming]: `answer` answers only true or false: name it `answer?` (module what_io_answers_is_known)
+  --> what_io_answers_is_known.kso:8:4
+   8 | fn answer b
+          ^
+error[naming]: `named?` asks a question: a `?` function answers true or false (module what_io_answers_is_known)
+  --> what_io_answers_is_known.kso:17:4
+  17 | fn named? v
+          ^
+error[naming]: `listed?` asks a question: a `?` function answers true or false (module what_io_answers_is_known)
+  --> what_io_answers_is_known.kso:20:4
+  20 | fn listed? v
+          ^

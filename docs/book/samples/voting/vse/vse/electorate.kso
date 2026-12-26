@@ -5,7 +5,8 @@ fn cloud 0 _ acc
   acc
 
 fn cloud n d acc
-  point d [] .> (p -> cloud (n - 1) d (push acc p))
+  p = point d []
+  cloud (n - 1) d (push acc p)
 
 dims = 2
 
@@ -20,7 +21,8 @@ fn point 0 acc
   acc
 
 fn point d acc
-  math/random 1000 .> (c -> point (d - 1) (push acc c))
+  c = math/random 1000
+  point (d - 1) (push acc c)
 
 fn sq x
   x * x

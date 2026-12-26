@@ -1,0 +1,16 @@
+error[unused]: this value is never used: an `if` with no `else` answers `()`, so the lines under it do IO, and an `if` that answers a value has an `else` (module a_line_nobody_reads_under_an_if)
+  --> a_line_nobody_reads_under_an_if.kso:7:5
+   7 |     called "big"
+           ^
+error[unused]: this value is never used: an `if` with no `else` answers `()`, so the lines under it do IO, and an `if` that answers a value has an `else` (module a_line_nobody_reads_under_an_if)
+  --> a_line_nobody_reads_under_an_if.kso:8:5
+   8 |     called "small"
+           ^
+error[unused]: this value is never used: a line above the last one binds a name or does IO (module a_line_nobody_reads_under_an_if)
+  --> a_line_nobody_reads_under_an_if.kso:15:5
+  15 |     called "first"
+           ^
+error[unused]: this value is never used: a line above the last one binds a name or does IO (module a_line_nobody_reads_under_an_if)
+  --> a_line_nobody_reads_under_an_if.kso:22:3
+  22 |   _ = called "nobody"
+         ^

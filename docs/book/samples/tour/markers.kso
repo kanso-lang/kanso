@@ -15,4 +15,5 @@ fn serve hot
 fn serve warm
   "as it comes"
 
-print (serve hot) .> (_ -> print (serve cold))
+print (serve hot)
+print (serve cold)

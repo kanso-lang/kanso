@@ -1,3 +1,0 @@
-import "std/math"
-
-print "{math/random 6 + 1}"

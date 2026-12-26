@@ -4,10 +4,11 @@ import "std/pool"
 # nothing can move, so the program stops and says so rather than waiting
 # forever.
 fn waiter p name
-  pool/take p .> (v -> print "{name} got {v}")
+  v = pool/take p
+  print "{name} got {v}"
 
 fn both p
   waiter p "first"
   waiter p "second"
 
-pub play = pool/make 1 .> both
+pub play = both (pool/make 1)

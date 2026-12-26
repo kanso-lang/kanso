@@ -11,7 +11,7 @@ use std::process::Command;
 /// 2026-12-23 every arm of a group was compiled with what the whole group is
 /// handed, a string or that record here, and the decode was not licensed
 /// (#2585). `evac_bytes` tells the two apart: without the decode's cohort it
-/// reads 608, and the decode's copies the decoded string twice, into the side
+/// reads a few hundred, and the decode's copies the decoded string twice, into the side
 /// buffer and back.
 ///
 /// The input is written here rather than committed, because what this needs
@@ -41,30 +41,8 @@ fn a_bound_branch_chosen_pipe_still_fires_the_cohort() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(stdout, "held 400000\n", "stdout mismatch: {stderr}");
     assert!(stderr.contains("cohort_frees=2"), "a cohort never fired: {stderr}");
-    assert!(stderr.contains("evac_bytes=800672"), "the decode's cohort kept its region: {stderr}");
+    assert!(stderr.contains("evac_bytes=800432"), "the decode's cohort kept its region: {stderr}");
     assert!(output.status.success());
-}
-
-/// `effect x` hands on what `x` is, so a chain with one on a branch still
-/// proves the decode's text. Until 2026-12-23 it could have been anything, and
-/// `cohort_frees` read 0 here (#2585).
-#[test]
-fn a_box_made_by_hand_keeps_its_cohort() {
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/cohort");
-    let input = std::env::temp_dir().join(format!("kanso-boxed-{}.json", std::process::id()));
-    std::fs::write(&input, format!("\"{}\"", "\\u0041".repeat(400_000))).expect("it writes");
-    let output = Command::new(env!("CARGO_BIN_EXE_kanso"))
-        .args(["play", "cohort_boxed.kso"])
-        .env("KANSO_COUNTERS", "1")
-        .current_dir(dir)
-        .stdin(std::fs::File::open(&input).expect("the input reads"))
-        .output()
-        .expect("kanso binary runs");
-    let _ = std::fs::remove_file(&input);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert_eq!(String::from_utf8_lossy(&output.stdout), "held 400000\n", "{stderr}");
-    assert!(stderr.contains("cohort_frees=1"), "the decode kept its garbage: {stderr}");
-    assert!(stderr.contains("evac_bytes=800384"), "another cohort fired: {stderr}");
 }
 
 /// The survivor-ratio guard's pin: decoding one long string trips the block

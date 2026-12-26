@@ -4,11 +4,12 @@
 import "std/os"
 
 fn list_dir n
-  effect (n + 1)
+  n + 1
 
-pub play = list_dir 1
-  .> (n -> print (n + 1))
-  .> (_ -> os/list_dir "/no/such/dir" .> os_said)
+pub play =
+  n = list_dir 1
+  print (n + 1)
+  os_said (os/list_dir "/no/such/dir")
 
 fn os_said f:os/failure
   print "{f}"

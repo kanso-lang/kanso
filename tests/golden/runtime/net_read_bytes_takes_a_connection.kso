@@ -6,4 +6,6 @@ pub type stand_in
 pub fn opaque x
   x
 
-pub play = net/read_bytes (opaque (stand_in "x")) .> (r -> print "{r}")
+pub play =
+  r = net/read_bytes (opaque (stand_in "x"))
+  print "{r}"

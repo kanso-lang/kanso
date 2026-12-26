@@ -1,10 +1,11 @@
 import "std/regexp"
 
-pub play = print "after colon:  {after_colon}"
-  .> (_ -> print "not after:    {not_after}")
-  .> (_ -> print "at the front: {at_the_front}")
-  .> (_ -> print "class back:   {class_back}")
-  .> (_ -> print "with ahead:   {regexp/find both_sides "x:abc! y:de"}")
+pub play =
+  print "after colon:  {after_colon}"
+  print "not after:    {not_after}"
+  print "at the front: {at_the_front}"
+  print "class back:   {class_back}"
+  print "with ahead:   {regexp/find both_sides "x:abc! y:de"}"
 
 both_sides = regexp/to_pattern "(?<=:)[a-z]+(?=!)"
 

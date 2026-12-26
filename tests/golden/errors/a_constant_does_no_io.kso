@@ -1,0 +1,13 @@
+# A constant is worked out once, whenever somebody first reads it, so IO in one
+# would happen at a moment nobody wrote.
+import "std/os"
+
+menu = os/read_file "menu.txt"
+
+fn shown _:os/failure
+  "no menu"
+
+fn shown text
+  text
+
+pub play = print (shown menu)

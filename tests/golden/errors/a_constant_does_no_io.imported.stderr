@@ -1,0 +1,4 @@
+error[io]: `menu` does IO, and a constant is worked out once: a function does it each time it is called, `fn menu ()` (module a_constant_does_no_io)
+  --> a_constant_does_no_io.kso:5:1
+   5 | menu = os/read_file "menu.txt"
+       ^

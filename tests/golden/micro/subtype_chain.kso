@@ -17,4 +17,6 @@ fn speak x:animal
 pub play =
   d = dog (animal "rex")
   a = animal "generic"
-  print (speak d) .> (_ -> print (speak a)) .> (_ -> print (label d))
+  print (speak d)
+  print (speak a)
+  print (label d)

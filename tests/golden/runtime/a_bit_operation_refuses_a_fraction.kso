@@ -1,0 +1,13 @@
+# `&` wants whole numbers. The check refuses a fraction it can see, so this
+# one travels through a list, where nothing can prove what it is, and each
+# engine refuses it when it arrives.
+pub play = print "{opaque 1.5 & opaque 3}"
+
+pub fn opaque v
+  there (push [] v)[1]
+
+fn there none
+  0
+
+fn there v
+  v

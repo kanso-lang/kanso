@@ -37,7 +37,8 @@ fn counted 0 seen
 fn counted n seen
   counted (n - 1) seen
 
-pub play = print (answered (found 0) 1)
-  .> (_ -> print (answered (found 4) 2))
-  .> (_ -> print (halved (12 / length "")))
-  .> (_ -> print (counted 3 (12 / length "")))
+pub play =
+  print (answered (found 0) 1)
+  print (answered (found 4) 2)
+  print (halved (12 / length ""))
+  print (counted 3 (12 / length ""))

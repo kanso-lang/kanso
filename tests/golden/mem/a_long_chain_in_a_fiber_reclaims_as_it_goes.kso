@@ -4,11 +4,15 @@
 # now stops when its region has drifted as far as a stage allows, the stage
 # reclaims, and the same fiber goes on at once. arena_peak_bytes stays at one
 # block however long the chain is.
+import "std/fiber"
+import "std/io"
+
 fn counted tag n
-  if (n == 0) (print "{tag} done") (effect n .> (_ -> counted tag (n - 1)))
+  io/write ""
+  if (n == 0) (print "{tag} done") (counted tag (n - 1))
 
 fn both n
-  counted "long" n
-  counted "short" 3
+  long = (() -> counted "long" n)
+  fiber/together [long (() -> counted "short" 3)]
 
 pub play = both 20000

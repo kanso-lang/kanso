@@ -1,0 +1,4 @@
+error[io]: `opened` does IO, and a constant is worked out once: a function does it each time it is called, `fn opened ()`
+  --> constant_io_check.kso:1:1
+   1 | opened = print "shop open"
+       ^

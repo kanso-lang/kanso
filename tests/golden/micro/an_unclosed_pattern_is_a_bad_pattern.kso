@@ -11,12 +11,13 @@ fn told bad:regexp/bad_pattern
 fn told p
   regexp/find p "x(ab)c\\"
 
-pub play = print "closed:      {said "\\(ab\\)"}"
-  .> (_ -> print "open group:  {said "(ab"}")
-  .> (_ -> print "stray close: {said "ab)"}")
-  .> (_ -> print "open class:  {said "[ab"}")
-  .> (_ -> print "open count:  {said open_count}")
-  .> (_ -> print "lone escape: {said "c\\"}")
-  .> (_ -> print "open ahead:  {said "(?=ab"}")
-  .> (_ -> print "open flags:  {said "(?i"}")
-  .> (_ -> print "two widths:  {said "(?<=ab|c)x"}")
+pub play =
+  print "closed:      {said "\\(ab\\)"}"
+  print "open group:  {said "(ab"}"
+  print "stray close: {said "ab)"}"
+  print "open class:  {said "[ab"}"
+  print "open count:  {said open_count}"
+  print "lone escape: {said "c\\"}"
+  print "open ahead:  {said "(?=ab"}"
+  print "open flags:  {said "(?i"}"
+  print "two widths:  {said "(?<=ab|c)x"}"

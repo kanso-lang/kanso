@@ -67,14 +67,12 @@ fn ties(program: &Program) -> bool {
     program.fns.iter().filter(|d| !d.name.starts_with("list/")).any(|d| d.body.iter().any(stmt))
 }
 
-pub(crate) const BUILTIN_CALLS: [&str; 85] = [
-    "effect",
+pub(crate) const BUILTIN_CALLS: [&str; 82] = [
     "built_text",
     "net_port",
     "start",
     "kill",
     "at",
-    "is_desc",
     "append",
     "find2",
     "find2_below",
@@ -92,7 +90,6 @@ pub(crate) const BUILTIN_CALLS: [&str; 85] = [
     "base64_spell",
     "base64_read",
     "replace",
-    "bind",
     "read_file",
     "read_bytes",
     "random_bytes",
@@ -830,6 +827,9 @@ fn emit_with(
         body: String::new(),
         sealed: Vec::new(),
         lift_counter: 0,
+        twice: 0,
+        steps: HashMap::default(),
+        made: 0,
         fn_value_wrappers: Vec::new(),
         builtin_value_wrappers: Vec::new(),
         defers_self_reference: !knotted.is_empty() || ties(program),
@@ -928,6 +928,16 @@ struct Backend<'a> {
     body: String,
     sealed: Vec<String>,
     lift_counter: usize,
+    /// How many tail pipes the emitter stands inside whose rest is written
+    /// both as a step and in line, and the function each lambda under the
+    /// outermost was lifted to, by where the lambda stands in the program.
+    /// Each pipe under another is met by both writings of the one around it,
+    /// so without this a chain of twenty writes its last step a million times.
+    twice: u32,
+    steps: HashMap<*const Expr, (String, Vec<String>)>,
+    /// How many expressions the emitter made itself it stands inside. Those
+    /// are gone once written, and where one stood another may stand.
+    made: u32,
     fn_value_wrappers: Vec<(String, usize)>,
     /// (builtin, arity) pairs a program hands out as values, each needing a
     /// wrapper a dynamic call can reach.
@@ -2336,7 +2346,7 @@ impl<'a> Backend<'a> {
                 wsym(name, arity),
                 params.join(", ")
             );
-            let (label, _) = self.intern(&format!("{name}\0"));
+            let (label, _) = self.intern(&format!("{}\0", crate::ast::spoken(name)));
             // The same group's next count, which a call with other than this
             // many arguments walks to. `wrappers` is sorted, so it follows.
             let next = match wrappers.iter().find(|(n, a)| n == name && *a > arity) {
@@ -2778,6 +2788,40 @@ include!("codegen/operators.rs");
 include!("codegen/calls.rs");
 
 impl<'a> Backend<'a> {
+    /// The function a lambda is lifted to, and whether it was written now.
+    fn lifted_once(
+        &mut self,
+        f: &FnEmit,
+        params: &[String],
+        captures: &[String],
+        body: &Expr,
+    ) -> Result<(String, bool), String> {
+        let at: *const Expr = body;
+        let kept = self.twice > 0 && self.made == 0;
+        if kept {
+            if let Some((lifted, held)) = self.steps.get(&at) {
+                if held == captures {
+                    return Ok((lifted.clone(), false));
+                }
+            }
+        }
+        let lifted = format!("klam{}", self.lift_counter);
+        self.lift_counter += 1;
+        self.emit_lifted(&lifted, params, captures, body, f)?;
+        if kept {
+            self.steps.insert(at, (lifted.clone(), captures.to_vec()));
+        }
+        Ok((lifted, true))
+    }
+
+    /// An expression the emitter made for the purpose.
+    fn emit_made(&mut self, f: &mut FnEmit, made: &Expr) -> Result<String, String> {
+        self.made += 1;
+        let written = self.emit_expr(f, made);
+        self.made -= 1;
+        written
+    }
+
     fn emit_lifted(
         &mut self,
         lifted: &str,
@@ -2833,7 +2877,8 @@ impl<'a> Backend<'a> {
 
 fn collect_idents(expr: &Expr, out: &mut Vec<String>) {
     match expr {
-        Expr::Int(..) | Expr::Float(..) | Expr::Bytes(..) | Expr::Partial(..) => {}
+        Expr::Int(..) | Expr::Float(..) | Expr::Bytes(..) => {}
+        Expr::Partial(name, _) => out.push(name.as_str().to_string()),
         Expr::Block(stmts, _) => {
             for stmt in stmts {
                 match stmt {

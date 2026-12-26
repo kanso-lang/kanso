@@ -119,6 +119,9 @@ fn of_body(var: &str, body: &[Stmt], reads: Reads) -> Uses {
 /// The uses in `e`. Its conditions' reads are placed when `e` is where a body
 /// ends, and a caller that puts `e` anywhere else says so with `unplaced`.
 fn of(var: &str, e: &Expr, reads: Reads) -> Uses {
+    if let Some((what, below)) = crate::order::line(e) {
+        return of(var, what, reads).unplaced().then(of(var, below, reads));
+    }
     match e {
         Expr::Ident(n, _, _) => Uses { held: (n == var) as usize, ..Uses::default() },
         // `return early if cond`: the guard fires or the rest runs

@@ -37,4 +37,7 @@ fn both make
 fn shown make
   print (both make)
 
-pub play = shown listed .> (_ -> shown named) .> (_ -> shown passed)
+pub play =
+  shown listed
+  shown named
+  shown passed

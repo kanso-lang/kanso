@@ -3,7 +3,8 @@ import "std/regexp"
 fn report found
   one = span found[1]
   two = span found[2]
-  print "{length found} matches" .> (_ -> print "first {one} second {two}")
+  print "{length found} matches"
+  print "first {one} second {two}"
 
 fn span none
   "nowhere"

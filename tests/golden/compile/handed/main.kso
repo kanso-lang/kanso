@@ -1,0 +1,7 @@
+import "./page"
+
+# A map holding a function beside strings hands on strings that may be a
+# function doing IO, so every function doing IO that one of them reaches is
+# copied as though it were handed one. None of them calls what it is handed,
+# and the copies fold back into the functions as they are written.
+page/drawn { "heard":print "said":"two cups" "title":"tea" }

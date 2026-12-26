@@ -4,4 +4,5 @@ import "std/text"
 
 pub play =
   n = 3
-  print "{n!=4}" .> (_ -> text/to_int! "7" .> print)
+  print "{n!=4}"
+  print (text/to_int! "7")

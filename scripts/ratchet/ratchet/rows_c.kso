@@ -6,7 +6,7 @@ rows_c1a = list/concat rows_c1 [perf_row trend_runtime trend_joined]
 
 rows_c1t = list/concat rows_c1a [trend_adrift trend_rebased trend_read]
 
-rows_c1p = list/concat rows_c1t [book_modules book_plans book_titles]
+rows_c1p = list/concat rows_c1t [book_modules book_titles]
 
 rows_c1s = list/concat rows_c1p [book_verbatim site_examples]
 
@@ -132,7 +132,7 @@ rows_c1m2 = list/concat rows_c1m1 [carried_none crossed_apart]
 
 rows_c1n = list/concat rows_c1m2 [force_chain]
 
-rows_c1o = list/concat rows_c1n [hand_box]
+rows_c1o = list/concat rows_c1n [io_order]
 
 rows_c1w = list/concat rows_c1o [guard_bound literal_bound]
 
@@ -1402,17 +1402,16 @@ int_widens = row
 
 rows_c1zzzzzzzn = list/concat rows_c1zzzzzzzo [int_widens]
 
-# A box handed to a parameter is a box inside the body, and the refusal fires
-# at the call there that takes a value.
-held_box = row
-  "a box handed to a parameter forgotten inside the body"
+# A line above the last one that only computes has an answer nobody reads.
+unread_line = row
+  "a line whose value nobody reads"
   true
-  "cargo test --release --test golden {box_error_golden}"
+  "cargo test --release --test golden {error_golden}"
   "specs (unit, golden, differential)"
-  (breaking "a_box_lost_at_the_parameter")
+  (breaking "a_line_nobody_reads")
   release
 
-rows_c1zzzzzzzm = list/concat rows_c1zzzzzzzn [held_box]
+rows_c1zzzzzzzm = list/concat rows_c1zzzzzzzn [unread_line]
 
 # The interpreter's tables are indexed by numbers the program decides
 # (kanso#2444). Letting an address decide whether the callee table is asked
@@ -1429,17 +1428,17 @@ slice_slot = row
 
 rows_c1zzzzzzzk = list/concat rows_c1zzzzzzzm [slice_slot]
 
-# `print` answers a box the same as `effect`, and the check counts it before
-# the short circuit that skips a program where no group answers one.
-printed_box = row
-  "print forgotten as a box"
+# A function handed work that does IO does it too: the pass compiles a copy of
+# the function for those calls, and without it the work never runs.
+handed_io = row
+  "work that does io forgotten where it is handed on"
   true
-  "cargo test --release --test golden {box_error_golden}"
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
   "specs (unit, golden, differential)"
-  (breaking "print_answers_no_box")
+  (breaking "io_forgotten_where_it_is_handed_on")
   release
 
-rows_c1zzzzzzzj = list/concat rows_c1zzzzzzzk [printed_box]
+rows_c1zzzzzzzj = list/concat rows_c1zzzzzzzk [handed_io]
 
 # Spacing decides a minus sign: a `-` touching a digit with a space before it
 # is part of the number, so a negative literal is an argument or an element.
@@ -1455,7 +1454,7 @@ spaced_minus = row
 number_heads_minus = row
   "a number applied to a negative number let through"
   true
-  "cargo test --release --test golden {box_error_golden}"
+  "cargo test --release --test golden {error_golden}"
   "specs (unit, golden, differential)"
   (breaking "a_number_applied_to_a_negative_number_passes")
   release
@@ -1468,7 +1467,7 @@ rows_c1zzzzzzzi = list/concat rows_c1zzzzzzzj [spaced_minus number_heads_minus]
 short_record = row
   "an import's record built by its short name"
   true
-  "cargo test --release --test golden {box_error_golden}"
+  "cargo test --release --test golden {error_golden}"
   "specs (unit, golden, differential)"
   (breaking "a_record_built_by_its_short_name_passes")
   release

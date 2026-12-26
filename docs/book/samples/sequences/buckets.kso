@@ -3,4 +3,4 @@ import "std/list"
 orders = ["oat" "soy" "oat" "whole" "oat"]
 
 print "tally {list/tally orders}"
-  .> (_ -> print "letters {list/group_by orders (s -> s[1])}")
+print "letters {list/group_by orders (s -> s[1])}"

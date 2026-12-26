@@ -1,20 +1,20 @@
 error[exhaustive]: no arm of `+` takes a float here (arms take money) (module a_number_an_operators_arms_leave_out)
-  --> a_number_an_operators_arms_leave_out.kso:26:30
-  26 |   .> (_ -> print "{money 3 + 0.5} {4 + money 3} {money 3 * 2}")
-                                    ^
+  --> a_number_an_operators_arms_leave_out.kso:26:21
+  26 |   print "{money 3 + 0.5} {4 + money 3} {money 3 * 2}"
+                           ^
 error[exhaustive]: no arm of `+` takes an int here (arms take money) (module a_number_an_operators_arms_leave_out)
-  --> a_number_an_operators_arms_leave_out.kso:26:36
-  26 |   .> (_ -> print "{money 3 + 0.5} {4 + money 3} {money 3 * 2}")
-                                          ^
+  --> a_number_an_operators_arms_leave_out.kso:26:27
+  26 |   print "{money 3 + 0.5} {4 + money 3} {money 3 * 2}"
+                                 ^
 error[exhaustive]: no arm of `*` takes a float here (arms take int) (module a_number_an_operators_arms_leave_out)
-  --> a_number_an_operators_arms_leave_out.kso:27:30
-  27 |   .> (_ -> print "{money 3 * half 3} {money 3 < 2}")
-                                    ^
+  --> a_number_an_operators_arms_leave_out.kso:27:21
+  27 |   print "{money 3 * half 3} {money 3 < 2}"
+                           ^
 error[exhaustive]: no arm of `<` takes an int here (arms take money) (module a_number_an_operators_arms_leave_out)
-  --> a_number_an_operators_arms_leave_out.kso:27:49
-  27 |   .> (_ -> print "{money 3 * half 3} {money 3 < 2}")
-                                                       ^
+  --> a_number_an_operators_arms_leave_out.kso:27:40
+  27 |   print "{money 3 * half 3} {money 3 < 2}"
+                                              ^
 error[exhaustive]: this can be a float, which no arm of `*` takes here (arms take int) — resolve it here (module a_number_an_operators_arms_leave_out)
-  --> a_number_an_operators_arms_leave_out.kso:28:30
-  28 |   .> (_ -> print "{money 3 * pick (length "abc" > 2)} {money 1 == 0.5}")
-                                    ^
+  --> a_number_an_operators_arms_leave_out.kso:28:21
+  28 |   print "{money 3 * pick (length "abc" > 2)} {money 1 == 0.5}"
+                           ^

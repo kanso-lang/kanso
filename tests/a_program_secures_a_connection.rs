@@ -28,15 +28,17 @@ fn fixture(name: &str) -> std::path::PathBuf {
 
 fn program(port: u16, host: &str) -> String {
     format!(
-        "import \"std/net\"\n\n\
-         fn spoken c\n  \
-         net/write c \"hello\"\n    \
-         .> net/or_exit\n    \
-         .> (_ -> net/read c)\n    \
-         .> net/or_exit\n    \
-         .> (t -> print \"heard {{t}}\")\n    \
-         .> (_ -> net/close_conn c)\n\n\
-         net/dial \"localhost\" {port}\n  .> net/or_exit\n  .> (c -> net/secured c \"{host}\")\n  .> net/or_exit\n  .> spoken\n"
+        r#"import "std/net"
+
+fn spoken c
+  net/or_exit (net/write c "hello")
+  t = net/or_exit (net/read c)
+  print "heard {{t}}"
+  net/close_conn c
+
+c = net/or_exit (net/dial "localhost" {port})
+spoken (net/or_exit (net/secured c "{host}"))
+"#
     )
 }
 
@@ -157,17 +159,18 @@ fn a_close_without_goodbye_reads_as_the_end_on_both_engines() {
     for (tag, interp) in [("abrupt-native", false), ("abrupt-interp", true)] {
         let (port, served) = serve_once(false);
         let source = format!(
-            "import \"std/net\"\n\n\
-             fn spoken c\n  \
-             net/write c \"hello\"\n    \
-         .> net/or_exit\n    \
-             .> (_ -> net/read c)\n    \
-         .> net/or_exit\n    \
-             .> (t -> print \"heard {{t}}\")\n    \
-             .> (_ -> net/read c)\n    \
-         .> net/or_exit\n    \
-             .> (t -> print \"then {{length t}} bytes\")\n\n\
-             net/dial \"localhost\" {port}\n  .> net/or_exit\n  .> (c -> net/secured c \"localhost\")\n  .> net/or_exit\n  .> spoken\n"
+            r#"import "std/net"
+
+fn spoken c
+  net/or_exit (net/write c "hello")
+  t = net/or_exit (net/read c)
+  print "heard {{t}}"
+  t2 = net/or_exit (net/read c)
+  print "then {{length t2}} bytes"
+
+c = net/or_exit (net/dial "localhost" {port})
+spoken (net/or_exit (net/secured c "localhost"))
+"#
         );
         let (out, err) = ran(tag, &source, interp, &fixture("ca.pem"));
         let _ = served.join();

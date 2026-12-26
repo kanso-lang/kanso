@@ -3,4 +3,5 @@ pub fn shown (parse_failure p reason)
   print "not JSON at byte {p}: {reason}"
 
 pub fn shown v
-  print "decoded: {v}" .> (_ -> print "recoded: {encode v}")
+  print "decoded: {v}"
+  print "recoded: {encode v}"

@@ -42,4 +42,4 @@ fn told day
   won = latest day
   "{won.amount} {doubled won} {shown won} {hour won}"
 
-pub play = os/args .> (a -> print (told (length a)))
+pub play = print (told (length (os/args ())))

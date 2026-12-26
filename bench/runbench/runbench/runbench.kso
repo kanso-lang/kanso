@@ -587,21 +587,30 @@ fn tally raw doc a b
   ported25 = ported24 + taken/total taken_passes
   ported26 = ported25 + replaced/total replaced_rows
   rest = digested raw digest_bytes
-  on = (k -> scanned .> (s -> k + shapes + s + ported + ported26 + rest))
-  bulk .> on
+  on = (k ->
+    s = scanned
+    k + shapes + s + ported + ported26 + rest
+  )
+  on bulk
 
 fn shaped raw doc a
-  pend/total pend_cards .> (b -> insisted raw doc a b)
+  b = pend/total pend_cards
+  insisted raw doc a b
 
 fn insisted raw doc a b
   io/write "runbench {tally raw doc a (b + insist/total insist_laps)}\n"
 
 pub fn run raw
-  on = (doc -> deep/total deep_trials .> (a -> forked_then raw doc a))
+  on = (doc ->
+    a = deep/total deep_trials
+    forked_then raw doc a
+  )
   on (json/decode raw)
 
 fn forked_then raw doc a
-  forked/total forked_passes .> (_ -> deferred_then raw doc a)
+  forked/total forked_passes
+  deferred_then raw doc a
 
 fn deferred_then raw doc a
-  deferred/total deferred_passes .> (_ -> shaped raw doc a)
+  deferred/total deferred_passes
+  shaped raw doc a

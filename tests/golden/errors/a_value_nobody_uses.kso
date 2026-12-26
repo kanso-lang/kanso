@@ -1,0 +1,8 @@
+# A line above the last one binds a name or does IO. A call of a function that
+# does neither worked something out for nobody.
+fn doubled n
+  n * 2
+
+pub play =
+  doubled 3
+  print "done"

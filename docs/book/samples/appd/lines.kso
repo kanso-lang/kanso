@@ -13,4 +13,4 @@ fn report body
   lines = list/reject (text/split body "\n") (l -> l == "")
   text/join (list/to_list (list/map lines priced)) "\n"
 
-os/read_file "menu.txt" .> report .> print
+print (report (os/read_file "menu.txt"))

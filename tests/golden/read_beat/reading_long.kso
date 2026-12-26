@@ -8,7 +8,7 @@
 import "std/os"
 import "std/text"
 
-os/read_file "reading_long.kso" .> fed
+fed (os/read_file "reading_long.kso")
 
 fn fed f:os/failure
   print "{f}"

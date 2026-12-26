@@ -12,12 +12,10 @@ helper='            d.file = Some(std::sync::Arc::clone(file));'
 [ "$(grep -cxF '                .about(file),' src/check.rs)" -eq 2 ]
 [ "$(grep -cxF '                        .about(&b.file),' src/check/arms.rs)" -eq 1 ]
 [ "$(grep -cxF '                    .about(&decl.file),' src/check.rs)" -eq 1 ]
-[ "$(grep -cxF '                        .about(&decl.file),' src/check.rs)" -eq 1 ]
 sed -i.bak \
   -e 's#^            d.file = Some(std::sync::Arc::clone(file));$#            let _ = (\&d, file);#' \
   -e '/^                \.about(file),$/d' \
   -e '/^                    \.about(&decl\.file),$/d' \
-  -e '/^                        \.about(&decl\.file),$/d' \
   src/check.rs
 rm -f src/check.rs.bak
 sed -i.bak -e '/^                        \.about(&b\.file),$/d' src/check/arms.rs

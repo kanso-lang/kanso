@@ -8,4 +8,6 @@ import "std/io"
 fn said line
   print "read {line}"
 
-pub play = io/read_line .> said .> (_ -> io/read_line .> said)
+pub play =
+  said (io/read_line ())
+  said (io/read_line ())

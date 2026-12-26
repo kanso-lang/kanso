@@ -4,12 +4,16 @@ import "std/pool"
 # order every engine keeps is the value given last, so a program takes the
 # same values in the same order on each of them.
 fn filled p
-  pool/give p "a" .> (_ -> pool/give p "b") .> (_ -> pool/give p "c")
+  pool/give p "a"
+  pool/give p "b"
+  pool/give p "c"
 
 fn emptied p
-  pool/take p
-    .> print
-    .> (_ -> pool/take p .> print)
-    .> (_ -> pool/take p .> print)
+  print (pool/take p)
+  print (pool/take p)
+  print (pool/take p)
 
-pub play = pool/make 3 .> (p -> filled p .> (_ -> emptied p))
+pub play =
+  p = pool/make 3
+  filled p
+  emptied p

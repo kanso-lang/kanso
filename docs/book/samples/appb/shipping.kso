@@ -5,4 +5,5 @@ type order
 
 placed = order "tea" 2 "placed"
 shipped = merge placed { "qty":3 "status":"shipped" }
-print "{shipped}" .> (_ -> print "{placed}")
+print "{shipped}"
+print "{placed}"

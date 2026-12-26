@@ -5,6 +5,7 @@ import "std/text"
 fn both s
   "{text/split s ""} {text/split s "" == text/chars s}"
 
-pub play = print "{both "añb"}"
-  .> (_ -> print "{both "a"}")
-  .> (_ -> print "{both ""} {length (text/split "" "")}")
+pub play =
+  print "{both "añb"}"
+  print "{both "a"}"
+  print "{both ""} {length (text/split "" "")}"

@@ -455,9 +455,8 @@ static long long k_eq(KValue a, KValue b) {
 }
 
 /* Asking whether two functions are the same function is asking which one you
-   were handed, and dispatch answers that. The same goes for an effect: if the
-   answer would change what happens next, an arm names it. So the question is
-   refused rather than answered falsely, the way `<` already refuses it. */
+   were handed, and dispatch answers that. So the question is refused
+   rather than answered falsely, the way `<` already refuses it. */
 static int k_opaque_to_equality(KValue v) {
     if (v.tag == K_SUB) v = k_sub_base(v);
     return v.tag == K_CLOSURE || v.tag == K_FNREF || v.tag == K_DESC;
@@ -506,7 +505,7 @@ static int k_order_intv_float(KValue i, double d) {
 
 static long long k_eq_rec(KValue a, KValue b) {
     if (k_opaque_to_equality(a) || k_opaque_to_equality(b))
-        k_die("equality is not defined on a function or an effect — write an arm "
+        k_die("equality is not defined on a function — write an arm "
               "for the case you mean");
     if (a.tag == K_SUB) a = k_sub_base(a);
     if (b.tag == K_SUB) b = k_sub_base(b);

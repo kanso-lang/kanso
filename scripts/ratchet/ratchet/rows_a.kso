@@ -102,16 +102,14 @@ force_chain = row
   (breaking "a_deferred_answer_is_forced_one_level")
   release
 
-# `effect v` is the box built by hand, ruled 2026-09-15. The interpreter is
-# the oracle for what it settles to, and native is compared with it on the
-# fixture that starts every chain shape from one. The mutation makes the
-# interpreter hand the value over unboxed.
-hand_box = row
-  "the box built by hand answering its value bare on one engine"
+# Lines that do IO run in the order written. One pass writes the chain that both
+# engines run, so only the recorded output knows the order.
+io_order = row
+  "two lines that do io run in the other order"
   true
   "cargo test --release --test golden micro_corpus_agrees_across_engines"
   "specs (unit, golden, differential)"
-  (breaking "the_hand_built_box_answers_its_value_bare")
+  (breaking "lines_that_do_io_swapped")
   release
 
 # The plain read is the element or a none, and the bound written where the
@@ -612,16 +610,16 @@ compile_ir = row
 # mutation stops the vein being read at all; this one leaves the vein alone
 # and asks whether it can still see one pass doing work it can prove is
 # pointless. The two answer different questions about the same number.
-box_check_hoist = row
-  "a whole-program check that asks a question the program already answered"
+pure_groups = row
+  "a group that does no io read as though it might"
   false
   "sh scripts/gates/compile_instructions.sh"
   "cost goldens (deterministic ratchet, no clocks)"
-  (breaking "the_box_check_asks_when_nothing_answers_a_box")
+  (breaking "a_pure_group_read_for_io")
   release
 
 # A third row on the same gate, for the qualified-name join. compile_ir's
-# mutation stops the vein being read; box_check_hoist asks whether it can see
+# mutation stops the vein being read; pure_groups asks whether it can see
 # a pass doing provably pointless work; this one asks whether it can see the
 # cost of a shape -- the same strings, built the expensive way. All three
 # answer different questions about the same number.
@@ -1204,18 +1202,6 @@ book_outputs = row
   "sh scripts/book_check.sh"
   "book samples (every panel executed, outputs verified)"
   (breaking "drifted_book_output")
-  release
-
-# A panel titled with --plan quotes the plan, and the harness once matched it
-# against the plain run's recording instead: --write then filled nine plan
-# panels with what the program prints, under prose describing join braces and
-# <continuation> steps that were no longer on the page.
-book_plans = row
-  "a plan panel showing what the program prints instead of its plan"
-  true
-  "./target/release/kanso run scripts/book_panels"
-  "book samples (every panel executed, outputs verified)"
-  (breaking "a_plan_panel_shows_the_run")
   release
 
 # The same harness, for a title naming a directory module rather than a file.

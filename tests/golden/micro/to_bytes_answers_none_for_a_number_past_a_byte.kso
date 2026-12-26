@@ -9,8 +9,9 @@ fn shown none
 fn shown bs
   "{length bs} bytes: {bs}"
 
-pub play = print "in range: {shown (text/to_bytes [0 104 255])}"
-  .> (_ -> print "too large: {shown (text/to_bytes [104 300])}")
-  .> (_ -> print "negative: {shown (text/to_bytes [104 (0 - 1)])}")
-  .> (_ -> print "a string: {shown (text/to_bytes [104 "a"])}")
-  .> (_ -> print "no numbers: {shown (text/to_bytes [])}")
+pub play =
+  print "in range: {shown (text/to_bytes [0 104 255])}"
+  print "too large: {shown (text/to_bytes [104 300])}"
+  print "negative: {shown (text/to_bytes [104 (0 - 1)])}"
+  print "a string: {shown (text/to_bytes [104 "a"])}"
+  print "no numbers: {shown (text/to_bytes [])}"

@@ -7,7 +7,7 @@ extra_css: /book/book.css
 
 <p>this chapter builds a complete program from an empty directory. <code>wordfreq</code> reads some text and prints the words it uses most, with how many times each appears. it takes a file name or reads standard input, accepts a <code>--top</code> option, prints a usage message to standard error when it is called wrongly, and exits with a status a shell script can test. at the end it is a native binary of about 700 KB that runs on a machine with no kanso installed.</p>
 
-<p>nothing here is new language. the program uses records and dispatch (chapter 03), failure as a value (chapter 04), effects (chapter 05), and an entry with a module (chapter 07). the new material is how those pieces fit into a program you would ship.</p>
+<p>nothing here is new language. the program uses records and dispatch (chapter 03), failure as a value (chapter 04), i/o (chapter 05), and an entry with a module (chapter 07). the new material is how those pieces fit into a program you would ship.</p>
 
 <h2>the layout</h2>
 
@@ -137,16 +137,20 @@ usage <span class="o">=</span> <span class="s">"usage: wordfreq [--top N] [file]
   <span class="f">start</span> (<span class="f">options_of</span> args)
 
 <span class="k">fn</span> <span class="f">start</span> (<span class="f">bad_usage</span> reason)
-  <span class="f">io/write_err</span> <span class="s">"wordfreq: <span class="i">{reason}</span>\n<span class="i">{usage}</span>\n"</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">os/exit</span> <span class="n">2</span>)
+  <span class="f">io/write_err</span> <span class="s">"wordfreq: <span class="i">{reason}</span>\n<span class="i">{usage}</span>\n"</span>
+  <span class="f">os/exit</span> <span class="n">2</span>
 
 <span class="k">fn</span> <span class="f">start</span> (<span class="f">options</span> none n)
-  <span class="f">io/stdin</span> <span class="o">.&gt;</span> (got <span class="o">-&gt;</span> <span class="f">opened</span> n got)
+  got <span class="o">=</span> <span class="f">io/stdin</span> ()
+  <span class="f">opened</span> n got
 
 <span class="k">fn</span> <span class="f">start</span> (<span class="f">options</span> path n)
-  <span class="f">os/read_file</span> path <span class="o">.&gt;</span> (got <span class="o">-&gt;</span> <span class="f">opened</span> n got)
+  got <span class="o">=</span> <span class="f">os/read_file</span> path
+  <span class="f">opened</span> n got
 
 <span class="k">fn</span> <span class="f">opened</span> _ f:os/failure
-  <span class="f">io/write_err</span> <span class="s">"wordfreq: <span class="i">{f}</span>\n"</span> <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> <span class="f">os/exit</span> <span class="n">1</span>)
+  <span class="f">io/write_err</span> <span class="s">"wordfreq: <span class="i">{f}</span>\n"</span>
+  <span class="f">os/exit</span> <span class="n">1</span>
 
 <span class="k">fn</span> <span class="f">opened</span> n text
   <span class="f">report</span> n text
@@ -157,16 +161,16 @@ usage <span class="o">=</span> <span class="s">"usage: wordfreq [--top N] [file]
 
 <p>each arm of <code>start</code> is one way the program can begin. <code>bad_usage</code> writes the reason and the usage line to standard error and exits with status 2, the convention for being called wrongly. an <code>options</code> with no path reads standard input. an <code>options</code> with a path reads the file. a read that fails answers an <code>os/failure</code>, whether the file is missing or its bytes are not text (chapter 05), so both reads go to <code>opened</code>, which takes one in an arm, writes it to standard error and exits with status 1.</p>
 
-<p><code>os/exit</code> is an effect that ends the program with a status, from 0 to 255. nothing bound after it runs. the bind in <code>io/write_err "…" .&gt; (_ -&gt; os/exit 2)</code> says the order: the message is written, and then the program stops.</p>
+<p><code>os/exit</code> ends the program with a status, from 0 to 255, and nothing after it runs. in the first arm of <code>start</code> the message is written on one line and the program stops on the next.</p>
 
-<p>the entry is a single line. it opens the argument list and hands it to <code>freq/main</code>:</p>
+<p>the entry is a single line. it reads the argument list and hands it to <code>freq/main</code>:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">wordfreq/main.kso</div>
   <pre><code><span class="k">import</span> <span class="s">"./freq"</span>
 <span class="k">import</span> <span class="s">"std/os"</span>
 
-<span class="f">os/args</span> <span class="o">.&gt;</span> <span class="f">freq/main</span></code></pre>
+<span class="f">freq/main</span> (<span class="f">os/args</span> ())</code></pre>
 </div>
 
 <h2>running it</h2>
@@ -241,7 +245,7 @@ test_top_two <span class="o">=</span> <span class="f">expect</span> (<span class
   <span class="o">.</span> <span class="f">to</span> (<span class="f">equal</span> <span class="s">"   3  the\n   2  and"</span>)</code></pre>
 </div>
 
-<p><code>words</code> answers an effect, so each test opens it with <code>.&gt;</code> and answers the boolean from inside. the runner opens a test's effect the way the program's own executor would. <code>test_top_two</code> compares the rendered text, which is what a user sees. a test cannot build a <code>ranked</code> to compare against, because only the module that declares a type may construct one (<code>error[opacity]</code>), and the rendered text is the better thing to pin in any case.</p>
+<p><code>test_top_two</code> compares the rendered text, which is what a user sees. a test cannot build a <code>ranked</code> to compare against, because only the module that declares a type may construct one (<code>error[opacity]</code>), and the rendered text is the better thing to pin in any case.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">wordfreq/freq/options_test.kso</div>
@@ -272,7 +276,7 @@ test_top_needs_a_number ... ok
 5 passed, 0 failed</code></pre>
 </div>
 
-<p>none of the five tests touches a file, standard input or an exit status. the logic that could be wrong is in <code>count.kso</code> and <code>options.kso</code>, where it is plain functions. <code>cli.kso</code> is a switchboard from outcomes to effects, short enough to check by reading. the runs above cover it, and every one of them is re-run against the program each time this book is built.</p>
+<p>none of the five tests touches a file, standard input or an exit status. the logic that could be wrong is in <code>count.kso</code> and <code>options.kso</code>, where it is plain functions. <code>cli.kso</code> is a switchboard from outcomes to i/o, short enough to check by reading. the runs above cover it, and every one of them is re-run against the program each time this book is built.</p>
 
 <h2>looking at a value</h2>
 
@@ -296,7 +300,7 @@ looking.kso:5  820
   </div>
 </div>
 
-<p>the function computes what it computed before, and the program compiles with a <code>debug/see</code> wherever it compiled without one. a line is written when its value is worked out, so a binding that nothing reads writes nothing, which is sometimes the answer you were after. <code>print</code> would not have worked here. it answers a description, and a fold has no use for one.</p>
+<p>the function computes what it computed before, and the program compiles with a <code>debug/see</code> wherever it compiled without one. a line is written when its value is worked out, so a binding that nothing reads writes nothing, which is sometimes the answer you were after. <code>print</code> would not have worked here. it does i/o, so <code>report</code> and everything that calls it would do i/o too, and it answers nothing for the fold to go on with.</p>
 
 <p>take them out before you ship. <code>kanso build --release</code> refuses a program that reaches a <code>debug/see</code>, and names the calls that lead to it.</p>
 
@@ -328,7 +332,8 @@ built ./wordfreq (llvm ir at wordfreq.ll)
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">label</span> title
   <span class="s">"[<span class="i">{title}</span>]"</span>
 
-<span class="k">pub</span> <span class="f">shelf</span> <span class="o">=</span> <span class="f">os/read_file</span> <span class="s">"shelf.txt"</span> <span class="o">.&gt;</span> <span class="f">os/or_exit</span></code></pre>
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">shelf</span> ()
+  <span class="f">os/or_exit</span> (<span class="f">os/read_file</span> <span class="s">"shelf.txt"</span>)</code></pre>
 </div>
 
 <div class="code-panel">
@@ -336,15 +341,15 @@ built ./wordfreq (llvm ir at wordfreq.ll)
   <pre><code><span class="k">import</span> <span class="s">"./store"</span>
 
 <span class="f">print</span> (<span class="f">store/label</span> <span class="s">"tea"</span>)
-<span class="f">store/shelf</span> <span class="o">.&gt;</span> <span class="f">print</span></code></pre>
+<span class="f">print</span> (<span class="f">store/shelf</span> ())</code></pre>
 </div>
 
 <div class="code-panel">
   <div class="code-panel-title">kanso build page.kso --wasm</div>
   <pre><code><span class="k">error[target]</span>: `os/read_file` needs files, which a browser does not have, and the program reaches it by `store/shelf` → `os/read_file`
-<span class="c">  --&gt; store.kso:6:13</span>
-   6 | pub shelf = os/read_file "shelf.txt" .&gt; os/or_exit
-                   <span class="k">^</span></code></pre>
+<span class="c">  --&gt; store.kso:7:15</span>
+   7 |   os/or_exit (os/read_file "shelf.txt")
+                     <span class="k">^</span></code></pre>
 </div>
 
 <p>only what the page calls is asked about. without its last line this page builds, though <code>store.kso</code> still reads a file, so one module can serve both the server and the page.</p>

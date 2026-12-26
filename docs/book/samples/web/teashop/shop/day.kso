@@ -6,17 +6,13 @@ import "std/os"
 # sends its requests with curl, and the last one closes the door. What the
 # server answers is the till at closing.
 pub fn day l
-  net/port l
-    .> net/or_exit
-    .> (port -> os/start "sh" ["customer.sh" "{port}"])
-    .> os/or_exit
-    .> (_ -> http/serving l handle opening)
-    .> net/or_exit
-    .> (t -> print "closed after {summary t}")
+  port = net/or_exit (net/port l)
+  os/or_exit (os/start "sh" ["customer.sh" "{port}"])
+  t = net/or_exit (http/serving l handle opening)
+  print "closed after {summary t}"
 
 # The shop for real: on a fixed port, until a request closes it.
 pub fn open port
   print "serving on http://localhost:{port}"
-    .> (_ -> http/serve_until port handle opening)
-    .> net/or_exit
-    .> (t -> print "closed after {summary t}")
+  t = net/or_exit (http/serve_until port handle opening)
+  print "closed after {summary t}"

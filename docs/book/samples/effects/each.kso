@@ -1,0 +1,3 @@
+import "std/list"
+
+list/each ["matcha" "ube" "hojicha"] print

@@ -1,0 +1,72 @@
+# The lines below one that does IO write a value in place when they alone
+# hold it. Here something else holds it each time: a name read again below, a
+# list the loop carries, a second key of the map, a function kept for later,
+# and the other arm of an `if`. Each prints what its own history wrote.
+type bag
+  items
+  n
+
+fn or_map none
+  {}
+
+fn or_map m
+  m
+
+fn read_again xs 0
+  print "{xs}"
+
+fn read_again xs i
+  print "{i}"
+  grown = push xs i
+  print "{xs} {grown}"
+  read_again grown (i - 1)
+
+fn kept xs seen 0
+  print "{xs} {seen}"
+
+fn kept xs seen i
+  print "{i}"
+  kept (push xs i) (push seen xs) (i - 1)
+
+fn moved m 0
+  print "{m}"
+
+fn moved m i
+  print "{i}"
+  inner = or_map m[i % 2]
+  moved (put m ((i + 1) % 2) (put inner i i)) (i - 1)
+
+fn told b 0
+  print "{b.items} {b.n}"
+
+fn told b i
+  print "{i}"
+  older = b.items
+  told (bag (push b.items i) (length older)) (i - 1)
+
+fn later s f 0
+  print "{s} {f ()}"
+
+fn later s f i
+  print "{f ()}"
+  later "{s}{i}" (() -> s) (i - 1)
+
+fn either m 0
+  print "{m}"
+
+fn either m i
+  print "{i}"
+  next = if (i % 2 == 0) (put m i m[1]) m
+  print "{length m} {length next}"
+  either next (i - 1)
+
+pub play =
+  base = push [] 0
+  print "start"
+  read_again base 2
+  kept base [] 3
+  moved {} 4
+  told (bag base 0) 3
+  later "s" (() -> "none") 3
+  either { 1:1 } 4
+  print "{base}"
