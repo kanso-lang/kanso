@@ -1,11 +1,11 @@
+# ECDSA signatures on the NIST curve P-256 with SHA-256, which WebAuthn
+# calls ES256: whether a public key signed a message. Verifying is all a
+# server does with a passkey, so nothing here signs or makes keys.
+
 import "std/bits"
 import "std/sha256"
 import "std/text"
 
-# ECDSA signatures on the NIST curve P-256 with SHA-256, which WebAuthn
-# calls ES256: whether a public key signed a message. Verifying is all a
-# server does with a passkey, so nothing here signs or makes keys.
-#
 # A number is ten limbs of twenty-six bits, least significant first, so a
 # limb's product with another and a sum of those stay inside the sixty-four
 # bits a kanso integer holds, which does not wrap. Arithmetic modulo the

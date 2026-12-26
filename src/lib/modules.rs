@@ -6,36 +6,11 @@
 // file, so CI's format job checks the files under src/'s subdirectories
 // itself.
 
-/// A module is a directory: every .kso file in it shares one namespace.
-/// Canonical ordering holds per file; an overload group lives in one file.
-/// Every module the loader serves from the copy embedded in this binary.
-/// `tests/every_shipped_module_checks_clean.rs` holds this list to the
-/// loader's table and compiles each with its merged check asked.
-pub const SHIPPED_MODULES: [&str; 23] = [
-    "std/render",
-    "std/list",
-    "std/time",
-    "std/io",
-    "std/os",
-    "std/text",
-    "std/math",
-    "std/bits",
-    "std/expect",
-    "std/spec",
-    "std/net",
-    "std/net/http",
-    "std/path",
-    "std/pool",
-    "std/fiber",
-    "std/sha256",
-    "std/p256",
-    "std/decimal",
-    "std/debug",
-    "std/base64",
-    "std/derive",
-    "std/regexp",
-    "std/json",
-];
+/// Every module the loader serves from the copy embedded in this binary, by
+/// the path an import writes. `build.rs` writes the list from lib/, and
+/// `tests/every_shipped_module_checks_clean.rs` compiles each with its merged
+/// check asked.
+pub const SHIPPED_MODULES: &[&str] = &include!(concat!(env!("OUT_DIR"), "/shipped.rs"));
 
 /// Compiles one shipped module the way an import loads it, with the merged
 /// check asked rather than skipped. An import skips it because the answer is

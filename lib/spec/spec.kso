@@ -1,7 +1,3 @@
-import "std/io"
-import "std/list"
-import "std/text"
-
 # Specs that nest, as RSpec's and Ginkgo's do. A test is still a constant:
 # `describe` runs the examples under it, prints them as an outline, and
 # answers true when every one passed.
@@ -46,6 +42,11 @@ import "std/text"
 #
 # Givens run in the order the file declares them, each for every example in
 # its scope, so one reads only the givens declared above it.
+
+import "std/io"
+import "std/list"
+import "std/text"
+
 type group
   name
   items
@@ -75,6 +76,8 @@ type failure
   name
   got
 
+# Runs the examples under it, prints them as an outline, and answers true
+# when every one passed or a `failed`.
 pub fn describe name items
   start = tally 0 []
   io/write "{name}\n"
@@ -85,15 +88,20 @@ pub fn describe name items
 pub fn context name items
   group name items
 
+# An example. `body` is handed the value the hooks built, and passes when it
+# answers true.
 pub fn it name body
   example name body
 
+# A hook handed the value so far and the rest of the example as a function.
+# With a name, what the hook hands on becomes a given.
 pub fn around wrap
   hook "" wrap
 
 pub fn around name wrap
   hook name (v rest -> wrap v (x -> rest (with (givens_of v) name x)))
 
+# A named value the examples below it can read.
 pub fn given name supply
   hook name (v rest -> supplied (givens_of v) name supply rest)
 
@@ -112,6 +120,7 @@ fn with g name x
 fn reader g
   (name -> g.values[name])
 
+# A hook that answers the next value from the value so far.
 pub fn before step
   hook "" (v rest -> rest (step v))
 

@@ -1,6 +1,8 @@
-# Looking at a value while a program runs. `debug/see x` writes the file, the
-# line and what `"{x}"` would show to standard error, and answers `x`, so it
-# goes around any expression and comes out again without another edit (#2622).
+# Looking at a value while a program runs.
+
+# Writes the file, the line and what `"{x}"` would show to standard error,
+# and answers its argument, so `debug/see x` goes around any expression and
+# comes out again without another edit.
 #
 # It writes when its value is worked out, so a binding nobody reads writes
 # nothing. `kanso build --release` refuses a program that reaches it.

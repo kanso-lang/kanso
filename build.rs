@@ -52,8 +52,68 @@ fn main() {
     if target.contains("linux") {
         println!("cargo:rustc-link-arg-bin=kanso=-Wl,-z,norelro");
     }
+    library(Path::new(&out));
     dev_runtime(Path::new(&out), &target);
     wasm_runtime(Path::new(&out), &target);
+}
+
+/// Writes the shipped library as the `match` that `embedded_module` reads:
+/// one arm a module, `std/` and its directory under lib/, with every file of
+/// it but its tests. The paths alone go in a list beside it.
+///
+/// A comment line goes in as its `#` alone. The compiler reads this text on
+/// every compile that imports a module, and four bytes in ten are comments.
+/// The `#` keeps every line at its own number, which is what a diagnostic
+/// names.
+fn library(out: &Path) {
+    println!("cargo:rerun-if-changed=lib");
+    let mut found = Vec::new();
+    modules(Path::new("lib"), "std", &mut found);
+    found.sort();
+    let (paths, arms): (Vec<String>, Vec<String>) = found.into_iter().unzip();
+    std::fs::write(out.join("shipped.rs"), format!("{paths:?}")).expect("the list writes");
+    let table = format!("match path {{\n{}    _ => None,\n}}\n", arms.concat());
+    std::fs::write(out.join("library.rs"), table).expect("the library's table writes");
+}
+
+fn modules(dir: &Path, path: &str, found: &mut Vec<(String, String)>) {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(dir).expect("lib/ reads") {
+        let at = entry.expect("lib/ reads").path();
+        let name =
+            at.file_name().and_then(|n| n.to_str()).expect("a library file is named in utf-8");
+        if at.is_dir() {
+            modules(&at, &format!("{path}/{name}"), found);
+        } else if name.ends_with(".kso") && !name.ends_with("_test.kso") {
+            let text = std::fs::read_to_string(&at).expect("a library file reads");
+            files.push((name.to_string(), uncommented(&text)));
+        }
+    }
+    if files.is_empty() {
+        return;
+    }
+    files.sort();
+    let module = path.rsplit('/').next().unwrap_or(path);
+    let listed: String =
+        files.iter().map(|(name, text)| format!("({name:?}, {text:?}), ")).collect();
+    let arm = format!("    {path:?} => Some(({module:?}, &[{listed}] as &[_])),\n");
+    found.push((path.to_string(), arm));
+}
+
+/// `text` with each line that is a comment cut to its indent and its `#`.
+fn uncommented(text: &str) -> String {
+    let mut kept = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        let code = line.trim_start();
+        match code.starts_with('#') {
+            true => {
+                kept.push_str(&line[..line.len() - code.len()]);
+                kept.push_str("#\n");
+            }
+            false => kept.push_str(line),
+        }
+    }
+    kept
 }
 
 /// The runtime built for wasm32, embedded so `kanso build --wasm` can write

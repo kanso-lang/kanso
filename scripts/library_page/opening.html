@@ -1,0 +1,24 @@
+---
+layout: default
+title: "the standard library—kanso"
+description: "every module kanso ships, and every public name in each, with what it does. made from the library's own source."
+---
+<style>
+.library-index { display: flex; flex-wrap: wrap; gap: 0.35rem 0.9rem; margin: 2rem 0; }
+.library-index a { text-decoration: none; }
+.library-index code { font-size: 0.86rem; }
+article dl { margin: 1.4rem 0 3rem; }
+article dt { border-left: 2px solid var(--accent); margin-top: 1.5rem; padding-left: 0.9rem; }
+article pre { overflow-x: auto; }
+article dt code { display: inline-block; white-space: pre-wrap; }
+article dd { margin: 0.4rem 0 0; }
+article dd p { margin: 0.4rem 0; }
+</style>
+<article class="spec-doc prose essay">
+
+<span class="eyebrow">reference</span>
+<h1>the standard library</h1>
+
+<p>every module kanso ships, and every public name in each. this page is made from the comments in <a href="https://github.com/kanso-lang/kanso/tree/main/lib">the library's source</a> each time the site is built. a name is written with its module in front, so <code>map</code> in <code>std/list</code> is <code>list/map</code> once a file says <code>import "std/list"</code>. <a href="/book/appb.html">the book's appendix b</a> has the everyday ones with worked examples, and the names that need no import.</p>
+
+<p>an entry shows how the function is called: its name, then its parameters. one written <code>n:int</code> takes that type and nothing else.</p>

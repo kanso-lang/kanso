@@ -29,7 +29,7 @@ write=0
 [ "$1" = "--write" ] && write=1
 
 # A page gate is a program under scripts/ that reads the published HTML. These
-# three do. Six other programs hold a literal docs path and are NOT page
+# three do. Seven other programs hold a literal docs path and are NOT page
 # gates, and tests/every_page_gate_is_in_the_sweep.rs walks the tree for that
 # literal and requires every one of them to appear in one list or the other --
 # so a page gate added later cannot go unswept the way golden_prose did.
@@ -52,6 +52,7 @@ book_quotes:scripts/book_check.sh
 browser_differential_run:serves the wasm blob and the samples to a browser
 diagnostic_coverage:reads docs/book/samples as kanso source, not as pages
 site_smoke:loads a built site in headless chrome
+library_page:writes the page rather than reading it, in pages.yml and the asset digests job of ci.yml
 senro_quotes:the site job in .github/workflows/ci.yml, which clones senro at the commit docs/senro/senro-version names"
 
 cargo build --release >/dev/null 2>&1

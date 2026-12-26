@@ -20,30 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — a carried slot is asked what it holds
-
-A loop that built each lap's string from the last one's could print bytes
-nothing had written, and exit 0 (#2606). `return "{p}!" if i == n` starts a
-template with `p` and mentions it nowhere else on that path, so the compiler
-names the slot as a string being extended in place. A slot so named crosses the
-loop's rewind by identity, because a copy would strip the room its string grows
-into. The lap below the exit is free to pass something else: a string built by
-a fold, a list, a map. Those are in the arena the rewind hands back.
-
-`k_carry_stage_kept` asks the value now. A string that owns room keeps its
-storage outside the arena, and it alone crosses by identity. Everything else is
-copied out as an ordinary slot is.
-
-`micro/a_carried_slot_filled_afresh` holds a string, a list and a map filled
-afresh, and beside them a string the loop does extend. The first two print
-garbage without the change. The new row `roomless` lets any string cross again.
-
-Random programs found this one too, once they were given helpers with guards,
-lists of records and lists of lists.
-
-`linear::handed_over_pushes` went in the same change. It answered for the
-older browser engine, which was dropped, and nothing has called it since.
-
 ## 2026-12-23 — a read is finished only if it ran first
 
 A write goes into the map it is handed when nothing reads that map afterwards.
@@ -1770,3 +1746,28 @@ function that answers a binding nobody read, which hands back an unforced cell.
 Of 10,001 generated programs the compiler refused 233, and the engines agreed on
 the other 9,768. Main's compiler disagrees with the interpreter on 11 of an
 earlier 301.
+
+## 2026-12-26 — the library has a reference page, written from its own comments
+
+The book's appendix B teaches the everyday names with worked examples, and
+nothing on the site listed the rest: 23 modules, 251 public names, about 130 of
+them with no comment in the source either (#2658).
+
+`scripts/library_page` reads `lib/` and writes `docs/library.html`: each module
+with the comment its file opens with, and each public name with its parameters
+or fields and the comment above it. The site's build runs it, so the page is
+not committed and there is no second copy to correct. A public name with no
+comment, or a module with no opening one, is reported by name and the build
+stops. Every name has one now. Comments that spoke to whoever maintains a
+function moved down to the part they explain, and what stands above the
+function says what a caller needs.
+
+The compiler embeds the library's text and lexes a module on every compile that
+imports it, so a longer comment is a cost to every build. `build.rs` now writes
+the embedded copy with each comment line cut to its `#`. Checking a two-line
+program that imports `std/list` takes 7,813,531 instructions that way and
+7,892,871 with the comments left in, and the binary is 61,440 bytes smaller.
+The `#` keeps every line at the number a diagnostic names. It also writes the
+table the loader reads and the list of shipped modules, from the directories
+under `lib/`. Both were kept by hand, with a test to hold them level, and that
+test is gone.

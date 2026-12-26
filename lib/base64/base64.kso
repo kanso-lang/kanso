@@ -1,12 +1,13 @@
 # Base64, RFC 4648: three bytes become four characters from a sixty-four
 # letter alphabet, and `=` fills out a final group of one or two bytes. The
-# runtime does the spelling and the reading. `encode` takes bytes or a list
-# of byte values.
+# runtime does the spelling and the reading.
+
+# The base64 text of `bs`, which is bytes or a list of byte values.
 pub fn encode bs
   builtin_base64_spell bs
 
-# Text comes in groups of four characters. The first two of a group are
-# letters of the alphabet, and the last two are letters or `=`. `decode`
-# answers the bytes, or none for anything else.
+# The bytes a base64 text spells, or none for text that is not base64. Text
+# comes in groups of four characters. The first two of a group are letters
+# of the alphabet, and the last two are letters or `=`.
 pub fn decode s
   builtin_base64_read s

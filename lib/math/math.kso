@@ -1,12 +1,15 @@
+# Arithmetic past the operators.
+
+# A random int from 0 to `n - 1`. `KANSO_SEED` in the environment makes a
+# run's numbers repeat. For a key or a token use `os/random_bytes`.
 pub fn random n
   builtin_random n
 
-# A float rounds to the nearest integer, half away from zero. NaN and the
-# infinities have no integer to round to, and ordinary arithmetic makes them,
-# so `round` answers `none` for them; an int is already whole and answers
-# itself (ruled 2026-09-29).
+# The nearest int, with a half rounded away from zero. An int answers
+# itself. NaN and the infinities have no nearest int and answer none.
 pub fn round x
   builtin_round x
 
+# The square root, as a float. A negative number answers NaN.
 pub fn sqrt x
   builtin_sqrt x

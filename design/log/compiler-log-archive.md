@@ -120238,3 +120238,27 @@ No function in `lib`, kq or shirabe binds a parameter's name again. senro has
 three that do, and none of them loops.
 
 The page has a section for this and for the three entries before it.
+
+## 2026-12-23 — a carried slot is asked what it holds
+
+A loop that built each lap's string from the last one's could print bytes
+nothing had written, and exit 0 (#2606). `return "{p}!" if i == n` starts a
+template with `p` and mentions it nowhere else on that path, so the compiler
+names the slot as a string being extended in place. A slot so named crosses the
+loop's rewind by identity, because a copy would strip the room its string grows
+into. The lap below the exit is free to pass something else: a string built by
+a fold, a list, a map. Those are in the arena the rewind hands back.
+
+`k_carry_stage_kept` asks the value now. A string that owns room keeps its
+storage outside the arena, and it alone crosses by identity. Everything else is
+copied out as an ordinary slot is.
+
+`micro/a_carried_slot_filled_afresh` holds a string, a list and a map filled
+afresh, and beside them a string the loop does extend. The first two print
+garbage without the change. The new row `roomless` lets any string cross again.
+
+Random programs found this one too, once they were given helpers with guards,
+lists of records and lists of lists.
+
+`linear::handed_over_pushes` went in the same change. It answered for the
+older browser engine, which was dropped, and nothing has called it since.

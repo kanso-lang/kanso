@@ -1,0 +1,228 @@
+import "./opening.html"
+import "std/io"
+import "std/list"
+import "std/os"
+import "std/text"
+
+# Writes docs/library.html, the reference for the shipped library, from lib/
+# itself: each module with the comment its file opens with, and each public
+# name with the comment written above it. The site's build runs this, so the
+# page is never committed and cannot fall behind the source.
+#
+# A public name with no comment, or a module with no opening one, is reported
+# by file and name and the status is 1.
+type listing
+  name
+  shown
+  comment
+
+type module
+  path
+  comment
+  names
+
+# How far the walk of a file or a comment has got: the lines held for what
+# comes next, what has been made, and whether a type's fields may follow.
+type reading
+  held
+  found
+  open
+
+type undocumented
+  file
+  name
+
+root = "lib"
+
+pub play =
+  modules = under root "std" (os/or_exit (os/list_dir root)) []
+  missing = list/fold modules [] (acc m -> list/concat acc (blanks m))
+  reported missing modules
+
+fn reported missing modules
+  return wrote modules if length missing == 0
+  list/each missing (u -> io/write_err "{u.file}: {u.name} has no comment\n")
+  os/exit 1
+
+fn wrote modules
+  os/or_exit (os/write_file "docs/library.html" (page modules))
+  names = list/sum (list/map modules (m -> length m.names))
+  io/write "library_page: {length modules} modules, {names} names\n"
+
+fn blanks m
+  opening = if (length m.comment == 0) [(undocumented m.path "the module")] []
+  bare = list/select m.names (e -> length e.comment == 0)
+  own = list/to_list (list/map bare (e -> undocumented m.path e.name))
+  list/concat opening own
+
+# Every directory under lib/ that holds a source file is a module, and its
+# files are read together, as the compiler reads them.
+fn under dir path names found
+  sources = list/to_list (list/select names source?)
+  read = list/each sources (n -> lines_of "{dir}/{n}")
+  here = if (length sources == 0) found (push found (module_of path read))
+  list/fold names here (acc n -> beneath "{dir}/{n}" "{path}/{n}" acc)
+
+fn beneath dir path found
+  return found if not os/is_dir dir
+  under dir path (os/or_exit (os/list_dir dir)) found
+
+fn source? n
+  text/ends_with? n ".kso" and not text/ends_with? n "_test.kso"
+
+fn lines_of path
+  text/split (os/or_exit (os/read_file path)) "\n"
+
+fn module_of path files
+  own = list/find (list/map files header) (c -> length c > 0)
+  all = list/sort_by (list/fold files [] entries_in) (e -> e.name)
+  types = list/select all type?
+  rest = list/to_list (list/reject all type?)
+  module path (or_empty own) (list/concat rest (list/to_list types))
+
+fn type? e
+  text/starts_with? e.shown "type "
+
+fn or_empty none
+  []
+
+fn or_empty xs
+  xs
+
+# The comment a file opens with, where a blank line divides it from the code.
+fn header lines
+  top = comment_from lines 1 []
+  if (or_blank lines[length top + 1] == "") top []
+
+fn comment_from lines i found
+  line = or_blank lines[i]
+  return found if not text/starts_with? line "#"
+  comment_from lines (i + 1) (push found (uncommented line))
+
+fn or_blank none
+  ""
+
+fn or_blank s
+  s
+
+fn uncommented line
+  or_blank (text/slice line 3 (length line))
+
+# The walk keeps the comment lines it has just read, and a declaration takes
+# them. A name declared by several arms is one entry: the comment is the first
+# arm's, and what is shown is the last arm that names each parameter plainly.
+fn entries_in found lines
+  each = list/fold lines (reading [] found false) read_line
+  each.found
+
+fn read_line r line
+  return holding r line if comment? line
+  return reading [] (fielded r.found line) true if r.open and line != ""
+  return reading [] r.found false if not text/starts_with? line "pub "
+  bare = or_blank (text/slice line 5 (length line))
+  found = declared r.found r.held bare
+  reading [] found (text/starts_with? bare "type ")
+
+fn holding r line
+  reading (push r.held (uncommented line)) r.found false
+
+# A type is shown with its fields under it, as the source has them.
+fn fielded found field
+  last = list/last found
+  before = list/to_list (list/take found (length found - 1))
+  push before (with_field last field)
+
+fn with_field none _
+  none
+
+fn with_field e:listing field
+  listing e.name "{e.shown}\n{field}" e.comment
+
+fn comment? line
+  text/starts_with? line "#"
+
+fn declared found held line
+  words = text/split line " "
+  kind = or_blank words[1]
+  return typed found held line (or_blank words[2]) if kind == "type"
+  return armed found held line (or_blank words[2]) if kind == "fn"
+  push found (listing kind kind held)
+
+fn typed found held line name
+  push found (listing name line held)
+
+fn armed found held line name
+  shown = shown_as name (or_blank (text/slice line 4 (length line)))
+  seen = list/any? found (e -> e.name == name)
+  return push found (listing name shown held) if not seen
+  list/to_list (list/map found (e -> rearmed e name shown))
+
+fn rearmed e name shown
+  return e if e.name != name or shown == name
+  listing e.name shown e.comment
+
+# An operator stands between its operands, and an arm that takes something
+# apart has no plain names to show, so it is the name alone.
+fn shown_as name line
+  operators = ["*" "+" "-" "/" "%" "<" "<=" "==" ">" ">="]
+  return "a {name} b" if list/any? operators (o -> o == name)
+  return line if plain? line or text/ends_with? line " ()"
+  name
+
+fn plain? line
+  marks = ["(" "\"" "none" ":[]" " _"]
+  not list/any? marks (m -> length (text/split line m) > 1)
+
+fn page modules
+  index = text/join (list/to_list (list/map modules index_of)) "\n"
+  body = text/join (list/to_list (list/map modules section)) "\n\n"
+  nav = "<nav class=\"library-index\">\n{index}\n</nav>"
+  "{opening/text}\n{nav}\n\n{body}\n\n</article>\n"
+
+fn index_of m
+  "<a href=\"#{m.path}\"><code>{m.path}</code></a>"
+
+fn section m
+  title = "<h2 id=\"{m.path}\"><code>{m.path}</code></h2>"
+  each = list/map m.names (e -> entry_of m e)
+  names = text/join (list/to_list each) "\n"
+  "{title}\n{prose m.comment}\n<dl>\n{names}\n</dl>"
+
+fn entry_of m e
+  at = "{m.path}/{escaped e.name}"
+  shown = "<dt id=\"{at}\"><code>{escaped e.shown}</code></dt>"
+  "{shown}\n<dd>{prose e.comment}</dd>"
+
+# A comment as paragraphs. An empty line ends one, and lines set four spaces
+# in are a sample, kept as they are written.
+fn prose lines
+  parts = list/fold (push lines "") (reading [] [] false) paragraph
+  text/join parts.found "\n"
+
+fn paragraph r line
+  return reading (push r.held line) r.found false if line != ""
+  return r if length r.held == 0
+  reading [] (push r.found (set r.held)) false
+
+fn set lines
+  return "<p>{marked (text/join lines " ")}</p>" if not sample? lines
+  bare = list/map lines (l -> or_blank (text/slice l 5 (length l)))
+  "<pre><code>{escaped (text/join (list/to_list bare) "\n")}</code></pre>"
+
+fn sample? lines
+  list/all? lines (l -> text/starts_with? l "    ")
+
+# What stands between backticks is code: every second piece of the split.
+fn marked s
+  pieces = text/split (escaped s) "`"
+  spell = (acc piece -> push acc (spelled piece (length acc % 2 == 1)))
+  text/join (list/fold pieces [] spell) ""
+
+fn spelled piece true
+  "<code>{piece}</code>"
+
+fn spelled piece _
+  piece
+
+fn escaped s
+  text/replace (text/replace (text/replace s "&" "&amp;") "<" "&lt;") ">" "&gt;"

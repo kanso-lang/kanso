@@ -1,3 +1,7 @@
+# How a value becomes text.
+
+# The text `"{x}"` and `print` show for a value. A module gives this an arm
+# for a type of its own.
 pub fn to_string none
   "<none>"
 

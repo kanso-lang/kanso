@@ -1,5 +1,8 @@
+# File paths as text. Nothing here looks at the disk. A separator is `/`.
+
 import { join:joined } "std/text"
 
+# The part after the last separator: `basename "a/b.txt"` is "b.txt".
 pub fn basename p
   whole (text/slice p (past_separator p (length p)) (length p))
 
@@ -11,13 +14,21 @@ fn whole none
 fn whole name
   name
 
+# The part before the last separator: `dirname "a/b.txt"` is "a". A path
+# with no separator answers ".".
 pub fn dirname p
   cut_at p (past_separator p (length p))
 
-# A name that begins with a dot is a name, not an extension: `.gitignore` is
-# the file, and reporting `gitignore` would be a lie about both.
+# The part of the name after its last dot, or "" when it has none. The dot
+# that begins a name like `.gitignore` starts no extension.
 pub fn extension p
   after_dot (basename p)
+
+# The two with exactly one separator between them. An empty side adds
+# nothing, and a separator that begins `right` is dropped, so `join base
+# name` stays below `base`.
+pub fn join "" ""
+  ""
 
 # Exactly one separator between the two, and a side that is empty
 # contributes nothing. A leading separator on the right is redundant here
@@ -27,9 +38,6 @@ pub fn extension p
 # does not, and neither does this.
 # Both empty matches the two arms below equally, so the pair needs the arm
 # that is most specific in both positions or a call could take either.
-pub fn join "" ""
-  ""
-
 pub fn join "" right
   right
 
@@ -39,6 +47,7 @@ pub fn join left ""
 pub fn join left right
   "{without_trailing_slash left}/{without_leading_slash right}"
 
+# The name without its extension: `stem "a/b.tar.gz"` is "b.tar".
 pub fn stem p
   before_dot (basename p)
 

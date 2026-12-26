@@ -1,15 +1,17 @@
+# Work that runs beside other work, and work that may crash without ending
+# the program.
+
 import "std/list"
 import "std/pool"
 
-# Work that may crash without ending the program. A crash is a run the
-# language has no answer for: a call no arm takes, a function called with the
-# wrong count, a shift by a thousand places. Left alone it ends the whole
-# program, and every fiber in it, which is right for a command and wrong for a
-# server answering a hundred people. `contain` ends the work that crashed and
-# nothing else (#2581).
+# What `contain` answers for work that could not go on. `why` says what the
+# program would have said on its way out: the message, and under it the
+# place in the code.
 #
-# `why` says what the program would have said on its way out: the message, and
-# under it the place in the code.
+# A crash is a run the language has no answer for: a call no arm takes, a
+# function called with the wrong count, a shift by a thousand places. Left
+# alone it ends the whole program and every fiber in it, which is right for
+# a command and wrong for a server answering a hundred people.
 pub type crashed
   why
 
