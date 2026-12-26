@@ -1575,53 +1575,35 @@ error[name]: `builtin_probe/hello` is internal to the standard library
 
 <p>the compile side is re-based by an exact divisor. each time the corpus behind the compile counters changed, a factor per counter was recorded against the commit that changed it, and an older row is divided by the factors recorded since.</p>
 
-<h2 id="notprogram"><span class="sec-num">65</span>what the run program pays that the program did not ask for</h2>
+<h2 id="notprogram"><span class="sec-num">65</span>what a program pays that it did not ask for</h2>
 
-<p>by the middle of september the queue had spent a fortnight on the library: shapes in lib/json and lib/text, the scans, the folds, the appends. the profile that came back off the consolidated run program had almost none of it left at the top. what was there instead was work no line of kanso asks for. one instruction in ten is a register save or restore at a call boundary. every inlined fast path the emitter writes begins by loading a counter switch and branching on it. neither is the program. both are what the program costs to run.</p>
+<p>part of what the run program executes is no line of kanso. about one instruction in ten saves or restores a register at a call boundary, which is a calling convention meeting a hot recursive descent. the lever on it is how eagerly llvm inlines.</p>
 
-<p>the register saves are the compiler&#39;s calling convention meeting a hot recursive descent, and the lever on them is how eagerly llvm inlines. the obvious next move was a rule: find the functions whose bodies are small and whose call sites are hot, and mark those. that was built and it does not work, and the reason is worth keeping. an inline decision&#39;s value belongs to the whole optimisation state after the decision — what constants propagate through, which branches fold, whether the caller&#39;s frame still needs to spill. eighteen functions were marked one at a time and measured one at a time; the sum of the individual wins and the win from marking all eighteen disagreed by more than either. no rule written over functions can see a quantity that lives over programs.</p>
+<p>that lever is one number for the whole program: the release link passes <code>-inline-threshold=2500</code>, where clang's default is 225. a finer rule, which would find the functions with small bodies and hot call sites and mark those, was built and declined. eighteen functions were marked one at a time and measured one at a time, and the sum of the wins disagreed with the win from marking all eighteen by more than either. what an inline decision is worth depends on the state of the whole program after it: which constants propagate, which branches fold, whether the caller still has to spill.</p>
 
-<p>so the lever stayed the global one. the release link&#39;s inline threshold went from llvm&#39;s default to 500 and then to 2000, and the second step took a further 1.2281% off the run program on ci. this container projected 2.08% for that step, which is 59% more than landed. the container orders the rungs of a ladder like this and it does not size them; the number that goes in the log is the one ci measured.</p>
+<p>the counters are kept out of ordinary builds. a cost golden counts allocations, appends and string scans, and an emitted fast path can only count them if it asks whether counting is on. <code>kanso build --counters</code> emits that question and a plain build leaves it out, which is worth 1.83% of the run program. the benchmarks the cost goldens read are built both ways.</p>
 
-<p>the counter gates are a different shape and a larger number. the cost goldens count allocations, appends, string scans and two dozen other events, and they can only count them if the emitted fast path checks whether counting is on before it takes the shortcut past the runtime call that would have counted. that check is three instructions at each of eight emitted sites and twenty-seven runtime ones, 303 sites in the linked binary, and it asks a question whose answer was fixed before main. folding it away by hand and relinking with the shipped recipe reads 1.8286% of the run program and 4,992 bytes of machine code, the emitted and runtime halves exactly additive in both.</p>
+<p>two cheaper ways to keep the question were measured and declined. marking the load invariant ran 0.09% slower, because holding the value live cost more than reloading it. having the fast path count for itself needs three memory updates where the question costs two instructions.</p>
 
-<p><code>kanso build --counters</code> now keeps the gates and a plain build strips them, so the twelve benchmarks the cost goldens read are built twice and everything else is built once. two cheaper escapes were tried first and both are worse. marking the loads invariant is arguably sound — the switch is written once, before any emitted code runs — and it does common-subexpression them; it measures 0.0877% slower with 288 bytes more machine code, because keeping the value live costs more than the reload saved. and the gate cannot simply be deleted with the fast path counting for itself: the emitted path takes its header from the arena, where the slow path reaches the allocator and increments two counters the goldens pin, so dropping the gate blinds them and keeping them exact costs three unconditional read-modify-writes against the gate&#39;s two instructions.</p>
+<h2 id="askedagain"><span class="sec-num">66</span>a fixpoint that asks again only where an answer grew</h2>
 
-<h2 id="askedagain"><span class="sec-num">66</span>a fixpoint that asked everything, over and over</h2>
+<p>the advisory pass works out which failures and records a function can hand back, so a reader of a signature knows what it is taking on. a function's answer includes the answers of everything it calls, and a call can run in either direction down a file, so the pass runs to a fixpoint.</p>
 
-<p>the advisory pass tells you which failure a function can hand back, so a reader of a signature knows what it is taking on. it works out the answer by fixpoint, because a function&#39;s failures include the failures of everything it calls, and a call can run in either direction down a file. the way it ran the fixpoint was the simplest one there is: ask every declaration, in source order, and keep asking until a whole pass changes nothing.</p>
+<p>a body asks about a fixed set of names, because neither the body nor the dispatch groups change while the pass runs. the first visit to each declaration records which answers it read. after that a declaration is visited again only when one of those answers has grown. the order of the queue does not matter: answers only ever grow, and the loop ends when nothing does.</p>
 
-<p>on the corpus the compile gates check, that is 315 declarations over six passes, 1,890 visits. 142 of those visits learned something. the other 1,748 walked a body, collected the same answer as last time, and returned it.</p>
+<p>four rows watch what this and the rest of the front end cost: <strong data-golden="compile.compile_allocs">13,669</strong> allocations and <strong data-golden="compile.compile_instructions">26,485,657</strong> instructions to check a module, <strong data-golden="compile.entry_instructions">142,325,040</strong> to check an entry file and <strong data-golden="compile.library_instructions">73,565,154</strong> to check a library.</p>
 
-<p>the fix is the standard one and the only question was whether this pass could take it. it can, because a body asks about a fixed set of names: the body does not change during the fixpoint, and neither do the dispatch groups or the type names it reads, so the declaration indices a visit consults are the same indices on every visit. the first pass records them as it takes them and builds the reverse map. after that a declaration is re-asked only when an answer it read has actually grown.</p>
+<h2 id="digitpairs"><span class="sec-num">68</span>taking digits off a double, two at a time</h2>
 
-<p>the compile term came down 1,032,618 instructions on that change, the entry path 2,517,319 and the library path 2,519,532. allocations fell 424, because each visit builds a set and there are fewer visits, less what the worklist keeps for itself: a reverse read map and a queue; that count reads <strong data-golden="compile.compile_allocs">13,669</strong> today, after the lexer stopped allocating per word and per number and nine front-end passes stopped building containers they fill once and drop. the three instruction rows have: they read <strong data-golden="compile.compile_instructions">26,485,657</strong>, <strong data-golden="compile.entry_instructions">142,325,040</strong> and <strong data-golden="compile.library_instructions">73,565,154</strong> today. the allocator change at the end of &#167;08 took nine per cent off all three, and later changes have moved them since, including the address-blind memcmp and memcpy every counted run preloads from 2026-09-23, which added under one per cent.</p>
+<p>a double carries about seventeen significant decimal digits, and a float a person wrote down has three to seven. printing one means finding the shortest decimal that reads back as the same double. most floats take the short path in §128, and the rest go to ryu, which takes digits off the end until taking one more would make the number ambiguous.</p>
 
-<p>this change was measured twice, against two bases, because another change landed in the same function in between. the three instruction rows fell less the second time &#8212; 6,069,469 summed where the first sitting read 6,434,951 &#8212; and the allocation row fell by exactly the same 424 both times. that is the difference between a counter that counts operations and one that counts a share of them. the earlier change made a visit cheaper, so the visits this one stops taking are worth less; it removed no set, so the sets this one stops building are worth what they were.</p>
+<p>the loop takes two digits a trip and carries only the two ends of the rounding interval, since those decide whether another pair comes off. it counts the pairs, and the significand is taken down once, after the loop. that last step divides by a table entry, which is a real division where every other one is a multiply. the entries are a hundred apart, so dividing by the smaller one first leaves both remaining steps with a constant divisor:</p>
 
-<p>the answers are the same, and that was checked rather than argued: both binaries over 1,074 files and 45 module directories, nothing diverging. a fixpoint&#39;s result does not depend on the order its queue drains — the union is monotone and the loop runs until nothing grows — but the differential costs a minute and the argument is not the evidence.</p>
+<pre><code>uint64_t q = vr / RYU_POW100[pairs - 1];
+round_up = (uint32_t)(q % 100) &gt;= 50;
+vr = q / 100;</code></pre>
 
-<h2 id="alreadyright"><span class="sec-num">67</span>two encode leads that turned out to already be right</h2>
-
-<p>both of these are declines, and they are here so the ideas stay declined. the section before this one is a change that landed; these two are the same amount of work, spent finding out that the code was already doing the thing.</p>
-
-<p>the first was a standing note that the encode path pays for a 32-byte arena conversion on every append, worth about 0.61%. re-attributing it on merged main refuted the note outright: every append the emitter writes already mutates in place, so there is no conversion to remove. the 80.5/19.5 split the note rested on was a reading of the wrong two rows.</p>
-
-<p>the second was ryū&#39;s pair loop, which extracts two decimal digits at a time out of a table. the loop looked like it carried a division that a multiply-high could replace. it does not: the division is already compiled to a multiply-high, and that is visible in the disassembly rather than inferred. two reformulations were written and both measured <em>faster</em> on a first reading — and both had introduced a real divide that the original did not have, which the second reading caught. a reformulation only measures anything if it is still computing the same thing, and that has to be checked in the disassembly rather than assumed from the source.</p>
-
-<p>both cost a day the queue could have spent elsewhere, and both are written down here so nobody re-opens them. the standing note claimed 0.61% and carried no measurement, which is how it survived long enough to be worth a day.</p>
-
-<h2 id="digitpairs"><span class="sec-num">68</span>seventeen digits in, four digits out, one at a time</h2>
-
-<p>a double carries about seventeen significant decimal digits. a float a program writes down &#8212; a price, a coordinate, a measurement someone typed &#8212; carries three or four. printing one means working out which of the seventeen the shortest representation actually needs, and that is done by taking digits off the end until taking one more would make the number ambiguous.</p>
-
-<p>so the loop that takes them off runs about thirteen times per float, and it was taking one digit a trip. sixteen instructions each: three multiply-highs and three shifts, which is what dividing three 64-bit numbers by ten costs, plus a counter, a compare and a branch. measured on the encode corpus it ran <strong>9.41</strong> times a call and carried a third of the whole renderer.</p>
-
-<p>a step that takes two digits at once was already sitting beside that loop, and it fired once. the loop that replaces both takes twenty-one instructions a trip and runs 5.35 times a float, against sixteen instructions run about thirteen times. seven of the twenty-one are register moves carrying the three bounds around the back edge, which is what the fused shape costs and what the next change on this function would go after.</p>
-
-<p>the digits are the same digits, and that was checked rather than argued: all four binaries run, two programs, byte-identical output. the loop decides how fast the digits arrive and nothing else about them.</p>
-
-<p>the renderer costs <strong>468.5</strong> instructions a float, and it cost that in both benchmarks that call it &#8212; 191,070 calls in the run program and 849,200 in the encode benchmark, agreeing to one decimal place. two corpora with nothing in common except that the numbers in them are numbers people wrote.</p>
+<p>working out how many digits come off before starting the loop was measured and declined. the width of the interval gives a safe lower bound, and over 190,890 floats that bound was only ever one or two digits. the step costs sixteen comparisons and three divisions to do the work of one trip.</p>
 
 <h2 id="nocallsite"><span class="sec-num">69</span>a function handed over has callers nobody can see</h2>
 
@@ -1658,614 +1640,81 @@ second = (list/fold [10] seed put_step)["k"]
 
 <p>each term divides a baseline by a current reading, so both have to come from the same kind of host. every baseline is a number ci measured.</p>
 
-<h2 id="askedperName"><span class="sec-num">76</span>one question, asked once per name, five times over</h2>
+<h2 id="askedperName"><span class="sec-num">76</span>an index built once, read once per name</h2>
 
-<p>a compiler pass that wants to know something about a name — is this call in tail position, does this binding escape, which arms share this group — can find out by walking the whole program and looking. that is correct, and for one name it is cheap. the passes here were doing it inside a loop over every name, so the walk ran once per name over a program that never changed between walks, and the cost grew as the square of the program.</p>
+<p>a pass that wants to know something about a name (is this call in tail position, does this binding escape, which arms share this group) can walk the whole program and look. inside a loop over every name that costs the square of the program, so the passes build a map before the loop and read it inside. the emitter's whole-body questions, the beat's, and the group scans in the emitter and the linearity fixpoint all work this way.</p>
 
-<p>five passes had the shape, found one at a time by profiling a build rather than by reading for it. the emitter asked two whole-body questions per name, and indexing them took 69.90% off <code>kanso build</code> on the run benchmark. the beat's two questions took a further 31.38% of what was left. the linearity fixpoint's group scan took 9.61%, and the emitter's own group scan 8.94% after that. each one is the same edit: build a map once before the loop, read it inside.</p>
+<p>the emitter's passes run only when something is built, so <code>kanso check</code> and the rows that measure it cannot see them. <code>emit_instructions</code> is the row that does.</p>
 
-<p>what makes this a campaign rather than four coincidences is that none of the four was visible in the rows the objective watches. all four are reached from the emitter, and every compile counter the objective weighs runs <code>kanso check</code>, which stops before codegen. so the passes could grow without moving a number anybody was reading, and the profile is what found them. the rows did move while this work was going on, by amounts of the same order — those are the linker placing a bigger binary differently, and they are not the work.</p>
+<h2 id="constdigest"><span class="sec-num">80</span>the runtime's digest is a constant</h2>
 
-<p>the emitted ir is byte-identical across all four, which is the check the shape asks for: an index that answers what the walk answered changes what the compiler spends and nothing about what it writes.</p>
-<h2 id="constdigest"><span class="sec-num">80</span>a quarter of start-up was hashing a constant</h2>
+<p>two caches depend on the text of the c runtime: the compiled runtime object, and the binary <code>kanso play</code> and <code>kanso run</code> keep. both keys have to change when the runtime does. the runtime is part of the compiler, so its digest is computed when the compiler is built, and a run folds sixteen bytes into each key and reads none of the runtime's text. hashing the text on every start costs a one-line program about a quarter of its start-up.</p>
 
-<p>the interpreted engine's start-up became a weighted term on the 2026-09-16 gavel, so <code>kanso play</code> on a program holding one <code>print</code> was profiled. it retired 4,837,246 instructions, and callgrind put <strong>25.35%</strong> of them in one function: the hasher.</p>
+<p>the digest is two FNV-1a accumulators with different primes and offsets, 128 bits together. a collision would reuse a runtime object against code compiled for a different one, so the second accumulator is there as insurance, and the build pays for it once.</p>
 
-<p>two cache keys ask for it. one decides whether a staged runtime object may be reused, the other whether a linked binary may be; both must change when <code>src/runtime.c</code> changes, and both got that by handing the whole file to a hasher. <code>runtime.c</code> is 450,100 bytes, it is hashed twice, and 900,200 bytes at about 1.36 instructions a byte is the entire frame. the one-line program's own work is rounding beside it.</p>
+<h2 id="emitterleads"><span class="sec-num">84</span>an unreachable after every failure</h2>
 
-<p>a constant's digest is a constant. the compiler that builds this one computes it, and the running compiler folds in eight bytes:</p>
+<p>about 1.8% of the lines the emitter writes are <code>unreachable</code>, and they cannot go. an llvm block must end in a terminator, and a call that reports a failure and stops the program never returns, so the block after it has nothing else to end with. fewer of them would mean fewer checks, and each check is one a running program can reach: an arity mismatch, an overload with no match, a destructure of the wrong shape.</p>
 
-<pre><code>main          5,081,099
-the digest    3,955,899     -1,125,200   -22.14%</code></pre>
+<h2 id="askedeverytime"><span class="sec-num">87</span>the interpreter settles a name once</h2>
 
-<p>the profile above was taken before seven whole-program scans landed underneath it, which raised the row to 5,081,099; the table is ci&#39;s sitting against that base. the saving is the same 1,125,200 either way, because it is the hashing that stops happening and it does not depend on what else the start-up does.</p>
+<p>what a global name stands for is fixed once a program is parsed. finding out takes a walk: the function table, the built-in descriptors, the type table, the builtins. the interpreter does it on the first mention and stamps the answer on the node, so every later run of that node reads one slot. a name bound by a scope is stamped with the frame and the slot it was found in (§199).</p>
 
-<p>the digest is two FNV-1a accumulators with different primes and offsets, folded together so the key holds 128 bits rather than 64. a collision here would not be a slow build &#8212; it would be a runtime object reused against ir compiled for a different one, so the second accumulator is cheap insurance paid once at build time. the loop steps eight bytes at a time because <code>const</code> evaluation is interpreted and rustc refuses a long-running one by default.</p>
+<p>a call is settled the same way, and so is the name a report prints for a body, which is made once per declaration.</p>
 
-<p>the shape is worth naming because it is not about hashing. a cache key has to change when its input changes, and the cheapest way to write that is to hash the input &#8212; which is correct, and which quietly moves the cost from build time to every single run. what the input is fixed at compile time is the question worth asking before reaching for a hasher.</p>
+<p>the answers live in a table with one row per name, and the size of a row matters. every arm of the enum behind it is a name or a pointer. holding a whole descriptor or a whole value there would size every row by the largest of them.</p>
 
-<h2 id="encodeframe"><span class="sec-num">81</span>what the encoder&#39;s frame is for</h2>
+<h2 id="interpasks"><span class="sec-num">89</span>the interpreter writes in place where the analysis says it may</h2>
 
-<p>the run program&#39;s top frame is the json encoder&#39;s dispatch: <strong>392,547,176</strong> instructions over <strong>2,380,860</strong> calls, 21.5% of everything the program does and 164.9 instructions a call. eighteen of those run on every call before the dispatch has decided anything &#8212; six callee-saved pushes, an 88-byte stack frame, the failure test, and the jump table.</p>
+<p>adding to a list means making a copy with one more item. when nothing will read the old list again, the item can go into the list that is already there, and nobody can tell. the compiled engine finds those places with the linearity analysis, and the interpreter asks the same analysis.</p>
 
-<p>the dispatch has eight arms and only two of them loop. counted off the per-address costs, every call is accounted for:</p>
+<p>a reference count cannot answer this alone. a list held by a name is held by the environment too, and often by the caller's, so the count is two or more at nearly every append even when none of the other holders will look again. on the interpreted corpus 97% of appends would copy if the count were the only evidence.</p>
 
-<pre><code>string      942,750   39.6%
-int/float   379,530   15.9%
-map         248,490   10.4%
-list        247,590   10.4%
-true        189,990    8.0%
-false       187,920    7.9%
-json_null   184,590    7.8%</code></pre>
+<p>the sites are keyed by file, line and column, and each frame gathers its own file's once. where the analysis cannot prove a site from its callers, the count is the second half of a weaker proof: the write moves the only name that holds the value, and the count says nobody else has it.</p>
 
-<p>so 79.2% of calls take an arm that appends something and returns, and pays for a frame the looping arms need. the runtime already has this shape solved in one place: <code>k_beat_pop</code> splits from <code>k_beat_pop_slow</code> so the pop with nothing to do returns without the six pushes the migrates need. the reading was that the encoder wants the same split, worth about 1.45%.</p>
+<p>with <code>KANSO_COPY_WRITES</code> set the interpreter copies at every write, and a test compares the two answers. a second test pins the number of allocations a round, so an optimisation that quietly stops firing turns it red.</p>
 
-<p>it was built and it is worse. marking the two looping arms <code>noinline</code> in the emitted ir, linking both copies against the same runtime object with the same flags, output byte-identical:</p>
+<h2 id="bytebeside"><span class="sec-num">90</span>five ways to compare names faster, declined</h2>
 
-<pre><code>control    1,823,406,531   text=318,482
-noinline   1,835,914,985   text=319,042
-           +12,508,454     +0.686%   +560 bytes</code></pre>
+<p>looking up a local walks the environment from the innermost frame out and compares names. the walk is short. over the interpreted corpus a lookup visits 1.09 frames and makes 2.52 comparisons, and the names are about two characters long. a name of up to twenty-two bytes sits inside the node, and two of those compare as two overlapping word loads with no call.</p>
 
-<p>the release build set <code>-inline-threshold=2000</code>, eight times clang&#39;s default, and that number was found by measuring rather than reasoning &#8212; it is worth 2.09%. (it has been 2500 since 2026-12-23, when the code got smaller and the ladder was read again.) it is right here too: inlining the loop arms saves more than the six pushes cost, because outlining adds a call and a return per list and per map element on top of the argument shuffling.</p>
+<p>every scheme below is correct, was built, and made the run slower. each pays something on every lookup or every frame to save part of a comparison, and two and a half comparisons are too few to earn it back.</p>
 
-<p>the more useful half is that the premise was wrong. outlining shrank the frame from 88 bytes to 56 and <strong>left all six pushes</strong>. they belong to the arms that make calls, which is nearly all of them &#8212; the string arm calls the escaper, the number arms call the renderer, and each needs its values preserved across that call. only <code>true</code>, <code>false</code> and <code>null</code> are literal appends, and those are 23.6% of calls rather than 79.2%. the ceiling was about 0.43%, for a change more invasive than the one that just measured 0.686% against it.</p>
+<p><strong>a byte of the name kept beside it.</strong> the node is exactly 64 bytes, so one byte more costs eight, on every binding. up 10,409,061 instructions.</p>
 
-<p>the shape is worth keeping even though the change is not. a frame is sized for the worst arm, and a dispatch whose arms differ a lot in what they need is a place to look &#8212; but which arms need what is a question for the disassembler, not for the source.</p>
+<p><strong>a padded key compared at a fixed width.</strong> building the key costs more than two comparisons do. up 34,540,503.</p>
 
-<h2 id="widthbound"><span class="sec-num">82</span>a width bound cannot see past the first step</h2>
+<p><strong>a table of the shapes that were ever bound</strong>, to answer a miss without walking. up 24,320,374.</p>
 
-<p>rendering a double is 4.58% of the run program &#8212; 84,209,220 instructions over 191,070 calls, 440.7 each &#8212; and a quarter of that is one loop walking digits off the significand two at a time. it takes 5.35 trips a float on the encode corpus, because the significand starts with seventeen digits and the shortest form needs six or seven.</p>
+<p><strong>a filter in each frame</strong>, for the same reason. up 10,816,144.</p>
 
-<p>so compute the count instead of searching for it. the two ends of the rounding interval agree above the first place where their difference has a digit, which makes <code>declen(vp - vm) - 1</code> a lower bound on how many digits can come off, and one division by a power of ten takes them all at once. written guarded by the same test the loop uses, the step can never take a digit the loop would have left.</p>
+<p><strong>a cache at each site of how deep its name was found</strong>, kept beside the program. up 31,209,169. the version that pays keeps the place on the node itself, which is §199.</p>
 
-<p>it costs <strong>38.3 instructions a float</strong>. the function goes to 91,522,440 and the whole run program rises 7,313,220, 0.397%, with every instruction of the rise inside that one function.</p>
+<p>the maps that hold globals stay keyed by plain strings. keying them by the inline name type puts hashbrown's own comparison shim in the path, at 21 instructions a probe against the 19.6 it replaces, and the row rose 4,315,544.</p>
 
-<p>a counter says why. over 190,890 calls the step fired every time and the count it computed was <strong>1 on 58,680 of them and 2 on the other 132,210</strong>. never more. the bound reads the interval at full width, and the interval renormalises after every removal: dividing both ends by ten narrows the absolute gap but leaves the loop&#39;s test true for many more steps than the starting width predicts. the step pays sixteen comparisons and three divisions to take 1.69 digits where one trip of the loop takes two for twenty-one instructions.</p>
+<h2 id="oneframe"><span class="sec-num">94</span>one frame for a call's parameters</h2>
 
-<p>declined. the reason belongs to the quantity rather than to the code, which is why no amount of tightening the step would rescue it.</p>
+<p>a scope in the interpreter is a chain of frames, and a frame has one of two shapes. a name bound on its own (a lazy value, a pattern variable, a step in a <code>build</code>) is a frame holding one name. a call's parameters go into one frame together, so the depth of a scope is the number of calls and bindings around it and has nothing to do with how many arguments they took. a call that binds nothing makes no frame.</p>
 
-<p>the same probe priced the idea that would have come next. of the 191,070 doubles this corpus renders, 152,460 need seven significant digits and 32,940 need six &#8212; and <strong>none of them is a whole number</strong>. a fast path for small integral doubles, the standard trick in every float renderer, would fire zero times here. measuring the corpus cost one afternoon and saved writing it.</p>
-<h2 id="aliasround"><span class="sec-num">83</span>a fixpoint round that rewrote nothing</h2>
+<p>a frame of parameters is scanned from the last slot back. three names bound one at a time leave the last one outermost, and a frame holding all three has to answer in the same order for shadowing to come out the same.</p>
 
-<p>the alias canonicaliser runs to a fixpoint: rewrite the bare names that stand for a qualified original, then go round again in case a rewrite exposed another. it went round a second time over a program the first round had left alone, and a round that rewrites nothing still walks everything.</p>
+<p>the vector the parameters sit in is the one arm selection filled. when the body returns, the dispatcher takes the frame back and uses it for the next call. over the interpreted corpus one frame in 173,922 outlives its body, held by a lazy value that still needs the scope it was written in, and a frame like that is left alone.</p>
 
-<pre><code>compile_allocs            27,397 -&gt;        27,313        -84   -0.307%
-compile_instructions  35,869,355 -&gt;    35,441,049   -428,306   -1.194%
-entry_instructions   127,872,255 -&gt;   126,348,616 -1,523,639   -1.192%
-library_instructions 128,010,052 -&gt;   126,804,150 -1,205,902   -0.942%</code></pre>
+<h2 id="identframe"><span class="sec-num">95</span>the common path carries no other path's frame</h2>
 
-<p>all three <code>kanso check</code> routes fall by about the same proportion, and that is the tell for a pass whose cost is proportional to the program rather than to anything the program contains. the entry route gives back four times the instructions of the module route at the same 1.19%, because it is four times the program. the run-side rows, the machine-code row and both codegen rows are byte-identical; two rows rose and both are layout, the larger being a hundredth of a per cent on 2.18 billion.</p>
+<p>a name bound by a scope is answered by the walk and returns. a name no scope binds needs a borrow, a map probe and, the first time, a full resolution. the second path is a function of its own, marked never to be inlined, so the first does not set up and tear down a frame it never uses. that is worth 1.9% of the interpreted run.</p>
 
-<p>the useful part is the shape rather than the number. eight of these have landed now &#8212; a pass that answers a question about names by walking every declaration once per name, or by walking the whole program once per round when once per program would do &#8212; and every one of them was found by profiling rather than by reading. the compiler does not get slower in a way anybody notices; it gets slower one habit at a time.</p>
+<p>splitting <code>eval</code> the same way was measured and declined, at 0.33% dearer. the arms moved out were the map literal, the field read and the index read, and a program working through a decoded document takes those all the time. a split pays when the path moved out is rare in what the program does.</p>
 
-<h2 id="emitterleads"><span class="sec-num">84</span>two leads in the emitter, priced and closed</h2>
+<h2 id="fivebuilds"><span class="sec-num">96</span>choosing an arm</h2>
 
-<p>both of these were written down as open, with a number beside them, and both numbers were wrong in the same direction &#8212; larger than the thing they described. that is the failure mode worth naming: a lead is worth what it measures, and a lead that reads twice its size sends somebody after twice the prize.</p>
+<p>a call to a group tries each arm of the right arity against the arguments and keeps the best match. over the interpreted corpus that is 2.61 arms a call, so there is little for a filter in front of the loop to skip.</p>
 
-<p>the first was substring search. the profile said <strong>7,929,096 instructions inclusive, 9.32%</strong>, all of it reached from <code>Backend::emit</code>. that sums two frames that do different things. <code>next_match</code> is a <code>CharSearcher</code>, so most of its 5,806,878 is <code>.contains(char)</code> and <code>.find(char)</code> &#8212; single-character scans, already the cheap idiom, with nothing to give. the substring cost proper is <code>&lt;&amp;str as Pattern&gt;::is_contained_in</code>: <strong>3,260,397 inclusive, 3.82%</strong>, over 25,374 calls.</p>
+<p>two pairs of buffers serve the whole list. the candidate being tried fills one while the other holds the best so far, and a candidate that takes the lead swaps them. room for the arguments is asked for once a call, where the buffers are made. asking inside the loop pays for it once a candidate and costs 1.19% where asking outside saves 2.14%. the losing buffer goes back to a small stack for the next call. a tail call to another group goes round the same loop, so it reuses all of this and grows no stack.</p>
 
-<p>the sites did not converge either. two candidates instrumented on a real build account for 2,520 of those 25,374 calls; the rest is inlined into <code>Backend::emit</code> from somewhere a source grep does not reach, and the four whole-body questions beside it are hash-set lookups rather than searches. a release build with <code>RUSTFLAGS=-g</code> still annotates as <code>???:</code>, because the hot code in these benchmarks is clang&#39;s, from runtime.c and the emitted IR, so a rustc flag was never going to give line information there. declined at 3.82% with the sites unfound.</p>
+<p>a group with one arm of plain names has nothing to choose, and its arguments are moved straight in.</p>
 
-<p>the second was the <code>unreachable</code> blocks. a build of the run benchmark emits 649 of them across 599 defines, written down as &#8220;roughly 3.6% of emitted lines, paid by clang and ld on every build&#8221;. 649 lines of 36,085 is <strong>1.798%</strong>. the 3.6% is the pair: each <code>unreachable</code> together with the <code>call void @k_die(...)</code> above it, which is 1,298 lines and 3.597%.</p>
-
-<p>and that pair is the reason there is nothing to take. an LLVM basic block must end in a terminator. all four die entry points are declared <code>noreturn</code> in the emitted preamble and carry <code>__attribute__((noreturn, noinline))</code> in the runtime, so the block after one of those calls has no fall-through and <code>unreachable</code> is the terminator it is required to have. <strong>621 of the 649 are mandatory</strong> and the other 28 are ordinary block tails after a label or a <code>ret</code>.</p>
-
-<p>emitting fewer means emitting fewer die sites, and each one is a check a running program can reach: an arity mismatch, an overload with no match, a destructure of the wrong shape, integer overflow. what clang and ld pay for those lines is real, and it is the price of the checks.</p>
-
-<h2 id="whoholds"><span class="sec-num">86</span>a refcount histogram is not a price</h2>
-
-<p>the interpreted run became a weighted term on the 2026-09-16 gavel, so it was profiled for the first time with a counter on it. the largest single thing in it is not interpretation: <code>memcpy</code> carries <strong>18.49%</strong>, and 7.76% of the whole run is <code>Vec&lt;u8&gt;::clone</code> called 43,572 times from one function &#8212; about four thousand instructions a call. the byte builder copies its entire accumulator before extending it, 180,081,360 bytes over the corpus, accumulators up to 9,906 bytes rebuilt one append at a time.</p>
-
-<p>the obvious repair is to extend in place when the buffer is unique. it was built at both sites and both were declined, and the refcounts are why. at the smaller site every one of the 6,606 calls found three holders &#8212; <strong>the fast branch never fires</strong>, and the 298,420 instructions the change appeared to save were the call to <code>clone</code> rather than the copy inside it, with <code>memcpy</code> coming back unmoved. at the larger site:</p>
-
-<pre><code>strong=1    1,326    3.6%
-strong=2   11,880   32.1%
-strong=3   13,206   35.7%
-strong=5    9,228   25.0%
-strong=6    1,326    3.6%</code></pre>
-
-<p>3.6% of the appends could extend in place and 96.4% could not: six and a half megabytes of the hundred and eighty. <strong>that share was measured and the fix was not</strong>, and the two turn out to be different numbers. run, on <code>push</code>, <code>put</code> and <code>append</code> together, it is <strong>14,194,625 instructions</strong> &#8212; 0.64% of the interpreted row, with <code>memcpy</code> falling 12,529,663. the histogram answers for the calls it sampled at the instant it sampled them; what a fix is worth is a question only a run answers.</p>
-
-<p>the histogram was right about the shape it saw, and that shape is most of them. an accumulator threaded through a name the caller still holds &#8212; <code>stack (push xs n) (n - 1)</code> &#8212; is pointed at by that frame too, and two fixtures of that shape read identical allocation counts with the fix and without it. an accumulator that arrives as another call's answer &#8212; <code>push (push xs n) n</code> &#8212; is pointed at by nothing else, and reads 22,362 allocations copying against 21,162 extending in place. <code>lib/list</code>'s own <code>put acc k (push (bucket acc[k]) x)</code> is the second shape, which is why the corpus moved.</p>
-
-<p>so the copy is a symptom and the holders are the thing. a buffer partway through a fold is held by the argument vector, by the wrapper's environment, by the caller's, and by the fold's own state, and the interpreter cannot know that all but one are about to go away. the compiled engine can: the linearity analysis proves the accumulator unique and the append extends the builder in place. that proof is the difference between the two engines here, and no amount of reference counting at run time substitutes for it.</p>
-
-<h2 id="askedeverytime"><span class="sec-num">87</span>the interpreter worked the same answers out again every time</h2>
-
-<p>the interpreted run became a weighted term in september, and the first profile of it found <code>memcpy</code> at the top with interpretation nowhere near it. the second profile, taken after that copy was fixed, found something plainer: the interpreter was deriving facts about the program over and over that the program had settled at parse time.</p>
-
-<p>a name is the clearest case. <code>eval_ident</code> answered &#8220;what does this name stand for&#8221; by walking a ladder &#8212; the environment, then the function table, then three descriptor names, then the type table, then the function and type tables a <em>second</em> time, a sixty-name array of builtins, and an allocation to build the reference it returns. counters on each rung, over the corpus: <strong>1,056,329</strong> calls, <strong>724,304</strong> of them locals that stop at the environment walk, <strong>332,024</strong> reaching the type probe, <strong>325,412</strong> returning a reference. so a third of all resolutions walked the whole ladder to reach an answer that cannot change during a run, because the tables are fixed once the program is parsed. remembering it took <strong>171,322,972</strong> instructions off the row, 7.90%, and 6.12% of every allocation the run makes.</p>
-
-<p>the call sites asked the same question differently: <code>call_named</code> had a ladder of its own, and the tail-call loop spent two table probes deciding one bit about every callee. a second memory took another <strong>33,279,216</strong>, 1.67%.</p>
-
-<p>then the frame. the interpreter was building the name a report prints on <em>every entry into every body</em>. the corpus enters about half a million bodies. remembering that one per declaration, with three vectors opened at sizes the code already held, took <strong>407,935,771</strong> instructions off the row in one change: 20.77%, and 930,784 allocations, 19.35%.</p>
-
-<p>four changes, and the row went <strong>2,186,500,133</strong> to <strong>1,555,890,579</strong>. <strong>28.84%</strong>, none of it from making the interpreter cleverer.</p>
-
-<p>one thing about the work is worth more than the numbers.</p>
-
-<p><strong>the size of a table row decided part of one win.</strong> the remembered answers live in an enum, and its first shape had an arm holding a descriptor and an arm holding a value &#8212; 80 bytes and 32 bytes, so every row of a table with a few hundred entries was sized at 88. spelling the three descriptors and four literals as arms of their own took a row to 24 bytes and the run down a further <strong>15,567,153</strong>. nothing about the work changed; the table stopped spilling out of cache.</p>
-
-<p><strong>a vector opened empty beside a length the code already holds is worth reading for.</strong> four of them, in the dispatcher's parameter match and the two argument lists, paid <strong>47,438,686</strong> between them without a line of logic changing. and the last one is the one to remember: <code>Vec::clone</code> allocates capacity exactly equal to length, so the interpreter's copy-when-shared handed back a full vector and the push immediately after it reallocated and copied the whole buffer a second time. every shared push and every shared append was paying for its contents twice. sizing that clone for the growth that follows takes a further <strong>6.82%</strong> off the row, and it takes <strong>7.92%</strong> off the peak as well, because the reallocation it removes was a doubling.</p>
-
-<p>and one measurement about measurement, which got sharper the day after it was written. each change here was read twice: once on a container with a different rust and a different libc, and once on the runner whose numbers the goldens keep. for the first four, the instruction deltas came within a fraction of a per cent of each other &#8212; 0.18%, 0.12%, 0.63% &#8212; and it was tempting to write that down as a rule.</p>
-
-<p>the fifth broke it. the container projected the clone-sizing change at 94,998,647 instructions and the runner read 295,627,669: three times as much, on the same source. and on that same pair of runs the two machines agreed <em>to the byte</em> on what the change does &#8212; 36,066 fewer allocations and 76,113 fewer peak bytes, the same integers on both. so the disagreement is not noise and it is not the change being misunderstood. what a copy of a thousand elements costs in instructions is a property of the compiler that built the interpreter; how many copies happen is a property of the program, and only the second of those crosses a machine boundary intact.</p>
-
-<p>the practical rule is the one the goldens already enforce and the first four readings nearly talked us out of: a counter of operations can be compared across machines and a counter of instructions cannot, not even as a difference. the four close agreements were four changes whose copying happened to compile similarly on both hosts. a fifth showed what the rule is actually worth.</p>
-
-<h2 id="interpasks"><span class="sec-num">89</span>the compiler already knew, and the interpreter never asked</h2>
-
-<p>the interpreter grows a container by taking it by value and calling <code>Rc::try_unwrap</code>, which hands back the contents when nothing else holds them and copies when something does. counters over the corpus: <strong>44,006</strong> calls into <code>push</code>, <code>put</code> and <code>append</code>, and <strong>42,680</strong> of them &#8212; <strong>96.99%</strong> &#8212; copy.</p>
-
-<p>the second holder is not a surprise, and it is not removable. a bound name lives in an environment node, the environment is a persistent singly-linked chain, and unlinking the node to drop its reference costs more than copying the container does. so the refcount is honestly two, the copy is honestly required, and no amount of care at the call site changes either.</p>
-
-<p>what changes it is a fact the compiler settled long before the interpreter ran. the linearity analysis exists to tell the code generator which reads of a container are its <em>last</em> &#8212; the ones after which the binding is dead &#8212; and it marks <strong>54</strong> such sites across the library. the compiled engine has used that answer for months. the interpreted engine had never been shown it.</p>
-
-<p>it asks now, keyed by file, line and column so the answer survives a re-parse, and where the analysis says the binding is dead it takes the value out of the <code>Rc</code> in place. the runner's sitting:</p>
-
-<pre><code>interp_instructions   1,138,001,430 -&gt; 1,075,174,600   -62,826,830   -5.52%
-interp_allocs             2,539,998 -&gt;     2,486,376       -53,622   -2.11%
-interp_peak_bytes           884,985 -&gt;       833,130       -51,855   -5.86%</code></pre>
-
-<p>this container had projected 53,327,307 and said in advance to expect more, for a reason the previous page section spells out: the change removes memcpys, so it moves <em>bytes</em>, and what a copy costs in instructions is a property of the compiler that built the interpreter rather than of the program. the runner read 17.8% above the projection, in the predicted direction. the allocation count, which is a decision the program makes, travelled <em>exactly</em>: −53,622 on both machines, to the unit.</p>
-
-<p>four compile-side rows also rise — 715,346 instructions between <code>compile</code>, <code>entry</code>, <code>library</code> and <code>emit</code>. none of them can be paying for this change: <code>kanso check</code> stops before the interpreter runs, and the analysis sits behind a cell only the interpreter opens. they move because <code>src/eval.rs</code> <em>is</em> the compiler — it grew, and the layout moved under it. three of the four move by the same 0.19% on three different routes through the same front end, which is what that looks like.</p>
-
-<p><strong>the gate is the whole of it, and an ungated version proves that rather than asserting it.</strong> the take is a <code>mem::take</code> through a raw pointer derived from a live <code>Rc</code> &#8212; sound only because the analysis proved the other holder dead, and catastrophic otherwise. so the take was built first without the gate, and the suite was run: <strong>five</strong> specs went red, three of them written for exactly this defect. with the gate consulted, all five are green and both engines print the same answer. the difference between those two runs is what the analysis is worth, stated as a measurement instead of an argument.</p>
-
-<p>one more thing came out of it, and it is about the corpus rather than the change. of the 16 distinct sites the interpreter actually reaches at runtime, every one is inside the 54 the analysis marks. so over this program the marking is complete as well as sound. that holds for this corpus; a program reaching a seventeenth site would say whether it holds more widely.</p>
-
-<p>and a pin was missing. five specs catch the optimisation firing where it should <em>not</em>, and every one of them stays green if the gate silently stops matching &#8212; if a key changes, if a span moves, if the analysis is handed a different program. a per-round allocation count now fails when the optimisation quietly stops happening, which nothing in the tree could previously do.</p>
-<h2 id="bytebeside"><span class="sec-num">90</span>a byte beside the name, and why it cost eight</h2>
-
-<p>the interpreted run spends <strong>4.14%</strong> of itself inside libc&#8217;s <code>memcmp</code>, and the largest caller is the walk up the environment chain that resolves a local name &#8212; <strong>724,304</strong> calls, the same figure section 87 publishes for locals that stop at that walk.</p>
-
-<p>the walk compares one string against another. rust&#8217;s string equality checks the length first and then calls <code>memcmp</code>, so length is already free, and what reaches libc is every binding in the chain that happens to be <em>the same length</em> as the one being looked for. a single byte of the name, compared before the string, rejects most of those without a call. that is a standard trick and it works: the <code>memcmp</code> fell by <strong>2,465,720</strong>.</p>
-
-<p>the run rose by <strong>10,409,061</strong>.</p>
-
-<p><strong>the node is why, and it was measured rather than reasoned about.</strong> <code>size_of</code> on the environment node reads <strong>64</strong> bytes without the byte and <strong>72</strong> with it. there is no padding to hide it in: the name is 24 bytes, the value is 32, the parent pointer is 8, and that is exactly 64. the compiler already orders the fields to pack them. so one byte of payload costs eight bytes of node, and the interpreted run allocates about two and a half million of them &#8212; twenty megabytes of extra traffic to save two and a half million instructions of comparison.</p>
-
-<p>where to look next follows from that. a discriminator that fits in space the node already owns would keep the saving and drop the cost, and there is nowhere to put one: the name&#8217;s own 24 bytes are full, holding twenty-two bytes of text plus a length and a tag. what remains is changing how a name or a value is represented, which is a larger question than this lead was, and <strong>2,465,720</strong> is the ceiling on what answering it could be worth here.</p>
-
-<p>declined on arithmetic. the idea is sound and the node is the wrong size for it.</p>
-
-<p><strong>so the other version was built too, and it loses by more.</strong> the name&#8217;s inline buffer is zero-filled before the text is copied, so two inline names hold identical twenty-two-byte buffers exactly when they hold the same text &#8212; the padding makes the length implicit, and an identifier cannot contain a NUL to blur it. the walk can therefore build a padded key <em>once per lookup</em> and compare a fixed-width block per frame, which the compiler inlines. nothing grows; the key lives on the stack for one lookup.</p>
-
-<pre><code>base   row 1,115,996,775   memcmp 48,165,663
-key    row 1,150,537,278   memcmp 35,577,082</code></pre>
-
-<p>it takes <strong>12,588,581</strong> instructions off <code>memcmp</code>, twenty-six per cent of the whole figure, and the run rises <strong>34,540,503</strong>. three times worse than the byte, with no node cost at all. the interpreted corpus prints byte-identical output before and after, which is what makes the two counts comparable &#8212; that is two builds on one engine, not the differential check across both, which a declined change did not earn.</p>
-
-<p>two sound schemes losing in different ways is worth more than either result. the byte lost to the node&#8217;s size; this one has no node cost and loses by more, so what is left to blame is the shape of the trade: the setup is paid per <em>lookup</em> and the saving arrives per <em>frame</em>. that only pays when the chain is long, and here it is not.</p>
-
-<p>which reframes the lead. the 48 million is real, and it belongs to the walk rather than to how the walk compares. anything that keeps the walk and makes the compare cheaper is buying a per-frame saving with a per-lookup cost.</p>
-
-<p><strong>and that ratio is measurable, so it was measured rather than left as a reason.</strong> a counter in the walk, over the same corpus:</p>
-
-<pre><code>lookups          1,056,329
-frames visited   2,662,536      2.52 per lookup
-misses             332,025      31.4%, and a miss walks the whole chain</code></pre>
-
-<p>the instrument lands on two numbers this page already carries. <strong>1,056,329</strong> is the resolution count in section 87; take the misses away and <strong>724,304</strong> remains, which is section 87&#8217;s count of locals that stop at the walk and also the caller count read off the profile. three routes to the same pair.</p>
-
-<p><strong>2.52 is the whole explanation.</strong> a scheme paying setup per lookup and saving per frame has two and a half frames to amortise it over. the padded key cost about forty-seven instructions a lookup against a saving of the eighteen-odd a small <code>memcmp</code> costs, times 2.52 &#8212; so it lost, and would have lost at any setup above about forty-five. the byte had no setup and lost to the node instead.</p>
-
-<p>it also prices the change that would work. eighteen instructions a visit across 2,662,536 visits is the 48 million; resolving a local to an index at parse time removes the <em>visit</em>, and an index costs two or three instead of eighteen. the ceiling is around forty million, near 3.6% of the interpreted row &#8212; a number rather than a hope, and larger than anything tried here, because slots have to survive closures, which capture an environment rather than a frame. <strong>and section 91 retires it.</strong> the forty million divides a counter by a count; measured by removal, the walk&#8217;s comparisons are worth about two and a quarter million, and its real expense is the value it copies out of the frame at the end.</p>
-
-<p><strong>then the distribution was measured too, and it names a cheaper change first.</strong> an average hides a shape, so here is the shape &#8212; hits by depth:</p>
-
-<pre><code>1   267,899   37.0%        hit frames    1,590,733   2.20 deep
-2   199,016   27.5%        miss frames   1,071,803   3.23 deep
-3   130,524   18.0%        total         2,662,536
-4   101,095   14.0%
-5    25,770    3.6%
-6+        0</code></pre>
-
-<p>the chain never exceeds five, so nothing here waits on a pathological case. and the split by outcome looked like the point: <strong>misses are 31.4% of lookups and 40.3% of every frame visited</strong>. a miss walks the whole chain and finds nothing, because the name was never a local &#8212; it is a function, a descriptor, a type or a builtin, and the resolution ladder carries on afterwards. multiplying those visits by the eighteen above put the waste at about <strong>19.3 million</strong>.</p>
-
-<p><strong>that multiplication was wrong, and section 91 measures by how much.</strong> the visits were counted; the eighteen is an average over every visit, and the two halves differ by thirty-three times. a miss visit costs <strong>0.89</strong> instructions of <code>memcmp</code> and a hit visit costs <strong>29.68</strong>. so the 19.3 million is really <strong>956,485</strong>, and the forty million below is sized from the same average and moves the other way. read both figures in section 91.</p>
-
-<h2 id="wrongaverage"><span class="sec-num">91</span>an average applied to the half it does not describe</h2>
-
-<p>section 90 ends by sizing a lead. misses never find anything, they are 40.3% of every frame the interpreter visits, and at the eighteen instructions a visit the section derives that is <strong>19.3 million</strong> instructions of walking that cannot succeed. it reads like the cheapest thing on the page. so it was built.</p>
-
-<p>the filter is small and exactly safe. one function makes every environment frame, so it records the shape of each name it binds &#8212; the first byte and the length &#8212; into a 256-entry table, and the lookup answers <em>not here</em> without walking when the shape is absent. the table only ever gains bits, and a set bit admits the walk, so a collision costs a walk that would have happened anyway and can never change an answer. over this corpus, 35 distinct names are ever bound as locals and the 332,025 lookups that reach no frame are spread over 73 others; one of the 73 collides, so the filter skips <strong>326,733</strong> of the 332,025.</p>
-
-<p>the run rose by <strong>24,320,374</strong>, 2.18%. four binaries, built in one worktree and staged into the same box in turn, say where every instruction of that went:</p>
-
-<pre><code>base                                       1,115,996,775
-the reference threaded, never read         1,132,586,649   +16,589,874
-the shape recorded, never tested           1,140,109,198    +7,522,549
-recorded and tested, walks skipped         1,140,317,149      +207,951</code></pre>
-
-<p><strong>the last row is the whole of what the idea is worth, and it is a rise.</strong> <code>memcmp</code> makes it plainer still: 48,165,663 in the first three binaries and 47,209,178 in the fourth. removing every one of the 1,071,803 miss visits takes <strong>956,485</strong> off the figure &#8212; <strong>1.99%</strong> of it, from <strong>40.3%</strong> of the visits.</p>
-
-<p>so a miss visit costs <strong>0.89</strong> instructions of <code>memcmp</code> and a hit visit costs <strong>29.68</strong>. thirty-three times apart, and the eighteen is the average of the two. the mechanism is visible in the names themselves: string equality checks the length before it calls libc, every local this corpus binds is seven bytes or shorter, and the names that miss are <code>builtin_append</code>, <code>json/parsed</code>, <code>text/utf8</code>. a miss walk is rejected on length at every frame and never reaches libc at all. the misses were cheap for the same reason they were misses.</p>
-
-<p><strong>and threading the reference cost more than the idea was worth.</strong> 16.6 million of the rise is a fourth argument to the binding function that nothing reads &#8212; 534,994 bindings, all from one dispatcher, 31 instructions each. recording into it adds 7.5 million more. moving the table to a thread-local would remove the first half, and the second half alone still exceeds the 956,485 ceiling, so no arrangement of this wins. declined on arithmetic, with both halves isolated rather than guessed at.</p>
-
-<p>the lesson is about the sizing rather than the change. a count multiplied by an average is a measurement only where the average describes the thing counted, and here it described a population thirty-three times more expensive than the one it was multiplied by. the check costs one build: remove the visits and read the counter that was supposed to fall.</p>
-
-<p><strong>and the lead it was competing with dies of the same error, one level up.</strong> the first draft of this section said the 47.2 million left over must be in the hit visits, which is the whole counter attributed to one caller again. so that was built too: a per-site inline cache keyed by the address of the name in each node, holding the depth the site&#8217;s local was found at last time. it jumps to the remembered depth, checks the name it lands on, and falls back on a mismatch, so a stale entry costs one comparison and can never answer wrongly.</p>
-
-<p>it is correct, and it costs <strong>31,209,169</strong>. which counters moved is the answer:</p>
-
-<pre><code>eval_ident   115,147,991 -> 152,742,778   +37,594,787
-dispatch     130,726,726 -> 130,726,726    byte-identical
-match_one     68,846,453 ->  68,846,453    byte-identical
-memcmp        48,165,663 ->  46,830,275    -1,335,388</code></pre>
-
-<p><strong>so the walk&#8217;s comparisons are worth about two and a quarter million</strong> &#8212; 956,485 for the misses and 1,335,388 for the redundant compares on a hit, against a counter of 48,165,663. that figure was doubted for half an hour on a misread caller tree and then confirmed by a third route, which is the part worth keeping.</p>
-
-<p><strong>the annotated source settles it and needs no interpreting.</strong> a profile carrying line numbers gives a cost per line and per call site, and inside the walk it reads:</p>
-
-<pre><code>   909,375   if frame.name.as_str() == name {
- 2,897,216       return Some(frame.value.clone());
-31,514,002   => &lt;Value as Clone&gt;::clone   (724,304x)</code></pre>
-
-<p><strong>every comparison the walk makes, over all 2,662,536 frame visits, costs 909,375.</strong> the clone at the end of it costs <strong>31,514,002</strong> &#8212; forty-three instructions on each of 724,304 hits. thirty-five to one.</p>
-
-<p>which explains every scheme on this page at once. the byte, the padded key, the shape filter, the per-site cache: all four aimed at the comparing, and the comparing was never the expense. a slot index would remove the visiting and the comparing together and leave the clone exactly where it is.</p>
-
-<p>what would touch it is the walk answering a <em>reference</em> into the frame instead of a copy of the value, so a caller that only reads pays nothing. that is a change to what <code>eval_ident</code> returns rather than a trick inside it, and no number is offered for it here: 31,514,002 is what the clone costs, not what removing it would save, and the distance between those two is what this page keeps learning.</p>
-
-<p>five figures for this counter were withdrawn getting here &#8212; 19.3 million, forty million, 47.2 million, 0.205%, and a withdrawal of the last one that was itself wrong. four came from dividing a measured total by a measured count. the fifth came from reading a caller list as belonging to the entry above it rather than below. the readings that survived were a differential and an annotated line, and those are the two instruments worth using.</p>
-
-<p><strong>so the day ends on a number nobody had looked for.</strong> the walk&#8217;s expense is <code>Value::clone</code>, and what that clone does depends entirely on which variant it copies. of the interpreter&#8217;s value kinds, maps, errors, lists, bytes, records, subtypes, function references, closures, partials, descriptors and thunks all sit behind a reference count, so copying one is a bump; floats and the five nullary values copy nothing. <strong>two variants allocate</strong>: a string, and an integer, which keeps its magnitude on the heap.</p>
-
-<p>counted by hand over the corpus, with a <code>Clone</code> written in place of the derived one:</p>
-
-<pre><code>value clones     1,555,866
-  integers         610,763   39.3%   allocates
-  strings          137,732    8.9%   allocates, 4.1 bytes each
-  everything else  807,371   51.9%   a bump, or nothing</code></pre>
-
-<p><strong>half of every copy this interpreter makes goes to the allocator, and the integers are four and a half times the strings.</strong> every one of the 610,763 fits in a machine word &#8212; not one of them needs the wide representation it pays for. the strings average four bytes, so what their copy costs is the allocator rather than the copying.</p>
-
-<p>the walk&#8217;s own hits have the same shape: 41.0% integers, 9.5% strings, 45.8% a bump, 3.7% nothing. which settles an ordering. an inline machine integer with the wide form on overflow reaches 41% of the walk&#8217;s copies and the same 39% of every other copy in the run, because it changes the value rather than a path. answering a reference into the frame instead of a copy reaches the 46% that are already only a bump, where the saving per copy is smallest, and costs a signature change through every caller that needs an owned value. integers first.</p>
-
-<p>so the cheaper change is not a faster walk but no walk. whether a name can be a local at a given site is decidable where that site is compiled, and skipping the walk for the ones that cannot needs no slots, no upvalue analysis and no change to how a closure captures &#8212; the three things that make the larger change large. it is worth about half as much for a small fraction of the work.</p>
-
-<p>that does not retire the index: the 1,590,733 hit-frames stay, and only an index removes those. it orders them. skip first, measure what is left, and let the remainder make its own case.</p>
-
-<h2 id="dispatchcopies"><span class="sec-num">93</span>two copies the dispatcher was making for nothing</h2>
-
-<p>section 91 left the environment walk sized and the schemes aimed at it declined. the next profile of the interpreted run put a different frame on top: the dispatcher, at 130,726,726 instructions of its own, 11.70% of everything the run does. two of its callee counts had answers, and both were things being built and immediately thrown away.</p>
-
-<p>the first showed itself by arithmetic. <code>&lt;str as Display&gt;::fmt</code> was called 119,535 times from inside the dispatcher, for 23,936,233 instructions. the dispatcher's tail-hop line ran 119,542 times. two numbers derived from different places, agreeing to within seven.</p>
-
-<p>the dispatcher is a trampoline: a tail call to a named group re-enters arm selection rather than growing the rust stack. it held the name of the group as an owned <code>String</code>, and each hop wrote <code>name = next.to_string()</code>. but <code>next</code> is already an <code>Rc&lt;str&gt;</code> — the tail carries it that way — and <code>to_string</code> reaches <code>Display</code>, which reaches the formatting machinery. two hundred instructions and an allocation, a hop, to copy a name one pointer away. holding the name as an <code>Rc&lt;str&gt;</code> makes the hop a move. every use of the name inside the loop already read it as a <code>&amp;str</code>.</p>
-
-<p>the second was in arm selection. <code>match_params</code> built two vectors sized to the parameter list on every candidate it tried, and gave up the moment a pattern refused — so a candidate that failed on its first parameter had already paid for both. selection tries every overload in the group and keeps one, so most candidates fail. one pair of buffers now serves the whole list, and the candidate that wins hands its vectors to the next one rather than leaving it to grow from nothing.</p>
-
-<p>measured together, against a tree that already had the value-position <code>if</code>:</p>
-
-<pre>  interpreted run   1,070,343,718 -&gt; 1,038,405,822   -31,937,896   -2.98%
-  allocator work       34,485,525 -&gt;     25,548,225                -25.9%
-  allocation calls, dispatcher      1,471,992 -&gt; 502,377</pre>
-
-<p>the corpus prints the same answer on both binaries.</p>
-
-<p>one figure on the way there was wrong and is worth saying so. the allocations were first sized at 65,283,877, which is what <code>__rust_alloc</code> costs <em>inclusive</em> when called from the dispatcher — everything underneath it. the function's own cost across the whole program is 36,857,970. reading the first as a budget for the second is the arithmetic this page has withdrawn figures for before. what the change was worth is the differential, and the differential is smaller than either.</p>
-
-<h2 id="oneframe"><span class="sec-num">94</span>a scope that was as deep as the argument list</h2>
-
-<p>section 93 took two copies out of the dispatcher and left the environment walk where section 91 had found it: 2,662,536 frame visits to serve 724,304 hits, 3.7 nodes a lookup. that ratio counts nodes, so what moves it is how many exist.</p>
-
-<p>binding a name built one heap node holding that name, its value, and a pointer to the rest. so a call with four parameters pushed four nodes, and every name the body mentioned walked past all four before it reached the caller's scope. the depth of a scope was the length of an argument list.</p>
-
-<p>a scope is two shapes now. one node for a name bound on its own — a deferred value, a pattern variable, a step inside a build. one node for a whole call's parameters together. the second scans its slots backwards, which is what keeps shadowing exactly as it was: binding three names as three nodes leaves the last one outermost, so a single node holding all three has to answer the last one first.</p>
-
-<pre>  isolation, two binaries on one container
-  interpreted run   1,038,405,822 -&gt; 1,022,961,605   -15,444,217   -1.49%
-  allocator work       25,548,225 -&gt;     20,621,100                -19.3%
-
-  the gates, measured on ci
-  interpreted run     995,837,536 -&gt;   975,944,763   -19,892,773   -2.00%
-  allocations           1,740,991 -&gt;     1,412,516      -328,475   -18.87%
-  peak bytes              833,333 -&gt;       834,117          +784   +0.09%</pre>
-
-<p>the two hosts agree on the direction and disagree on the size, and the disagreement is the usual one: how many allocations a change removes is a count the program decides, and what the removed work cost in instructions is the rustc that built the binary. the peak moving the other way is recorded and not explained. a peak is a high-water mark where the count is a total, so the shape of what is live at the run's widest moment can grow while the number of allocations falls; which shape that is would take a build per hypothesis, and none has been run.</p>
-
-<p>most of why it is cheap is that it composes with the change underneath it. arm selection already fills one vector of bindings and hands the winner's on; the frame takes that same vector. the allocation selection had already paid for becomes the scope, instead of being freed and replaced by one node per parameter. a call that binds nothing pushes no node at all.</p>
-
-<p>the reason it is a small change at all is that the scope type was sealed: one function built a node, one function read a chain, and nothing else in the interpreter named the type. three functions and one call site.</p>
-
-<p>section 91 declined four schemes aimed at this walk — a head byte beside the name, a padded key, a shape filter, a per-site cache — and every one of them cost more than it saved. all four aimed at the comparing and left the structure alone. this one aims at how many nodes exist, which is the allocation count and the walk depth at the same time. that is a reason to try it, not a reason to expect it to win; the four that failed looked sound too. what settles it is the two binaries above.</p>
-
-<h2 id="identframe"><span class="sec-num">95</span>a frame built for the path that is not taken</h2>
-
-<p>section 94 made scopes shallower and the profile re-ranked. the name lookup came second at 115,147,991 instructions of its own, 10.61% of the interpreted run. the two obvious guesses were both wrong and both cost nothing to check, because the answers were in the same file: the name table uses a seedless fx hash, so hashing is not where the time is, and the thing cloned out of that table is an enum of reference counts, so cloning it is an increment.</p>
-
-<p>the annotated build says where it goes, and it is not in the body:</p>
-
-<pre>  16,901,264 (1.58%)  fn eval_ident(&amp;self, name: &amp;str, span: Span, ...
-   7,122,532 (0.67%)      if let Some(value) = lookup(env, name) {
-   1,448,608 (0.14%)          return Ok(value);
-     996,075 (0.09%)      match named {
-   8,450,632 (0.79%)  }</pre>
-
-<p>25,351,896 instructions, 2.37% of the whole run, on the opening line and the closing brace. a release build annotates every line as <code>???</code> unless it is built with debug info, which is why reading this took a second build.</p>
-
-<p>a name that a scope binds is answered by the walk and returns. a name that no scope binds takes a borrow, a map probe, a match, and on its first visit the whole resolve ladder. both lived in one function, so the frame the second path needs was built and torn down for the first one as well. moving the second into a function of its own, marked never to be inlined back, leaves the first as a match over the walk&#39;s answer.</p>
-
-<pre>  isolation, two binaries on one container
-  base    1,022,880,858
-  split   1,007,027,010   -15,853,848   -1.5499%
-
-  the gate, measured on ci
-  interpreted run   975,944,763 -&gt; 957,583,234   -18,361,529   -1.8814%</pre>
-
-<p>every other vein in that job is byte-identical &#8212; the three compile rows, what emitting costs, start-up, and both interpreter memory counters. this is the second change in a day confined to the runtime path that left every layout row alone, and the prior that editing the compiler&#39;s own rust usually moves the compile row has now missed twice running.</p>
-
-<p>the base was read at two different paths of the same length and printed 1,022,880,858 both times. this row moves with the length of the path it is given, and the first pass ran the two arms in directories that differed by one character. the effect is four orders of magnitude larger than that could be; re-running was cheaper than arguing about it.</p>
-
-<p>the same shape failed earlier the same day. an inline hint on the walk itself left the row identical to the instruction across two binaries that genuinely differed. the entry cost a profile puts on a function is not automatically call overhead waiting to be removed; there it was the function&#39;s own work and no hint could reach it. what is different here is a frame sized for a path that is usually not taken, and splitting removes that. neither outcome followed from the attribution, which is the argument for building both.</p>
-
-<p>the same argument one function up was built and declined. <code>eval</code> is the caller, 92,306,061 instructions of its own with 16,623,552 on its signature line, and a match of fifteen arms where several build maps, lists and records while <code>Ident</code> and <code>Int</code> return in a few instructions. four of those arms &#8212; the widening cast, the map literal, the field read and the index read &#8212; were moved out of line the same way. same corpus, same harness, and the same base binary at 1,022,880,858, so the two readings compare directly.</p>
-
-<pre>  base   1,022,880,858
-  split  1,026,292,184   +3,411,326   +0.3335%</pre>
-
-<p>declined. what separates the two is which arms are rare in the corpus rather than which look expensive in the source. a name that no scope binds is genuinely uncommon when a program is decoding a document, so the lookup&#39;s second path really is the one not taken. reading a field and reading an index are how a decoded document is used, so moving them out adds a call to a hot path and saves a frame the application arm goes on requiring anyway.</p>
-
-<p>three builds on one hypothesis now: an inline hint on the walk changed the row by zero, the lookup split bought 15,853,848, and this cost 3,411,326. that a profile puts instructions on a function&#39;s entry line is a reason to build the experiment, and one time in three it was also a reason to expect it to work.</p>
-
-<h2 id="fivebuilds"><span class="sec-num">96</span>five builds at one line, and the one that worked</h2>
-
-<p>&#167;95 shipped one change out of a family of five. the other four are here with their numbers, because an idea nobody writes down as declined gets built again.</p>
-
-<p>they all aim at one push. the annotated profile puts <code>match_one</code>&#39;s variable arm at 723,255 value copies for 29,241,307 instructions &#8212; 46.5% of every copy the run makes, off a single line. the call counts come out of the profile file rather than being inferred from instruction ratios: 1,555,866 copies, 1,100,726 pattern matches, 1,056,329 scope lookups, 332,024 of those missing, 55,711 dispatches, and 34,332 matches that recurse into a record. the lookups that hit come to 724,305, which lands on the 724,304 &#167;91 counted from the other end.</p>
-
-<p><strong>score without binding.</strong> selection walks every candidate to compute a score, and a score needs the patterns matched rather than the values bound. so the walk bound nothing, and the winner was walked a second time to bind.</p>
-
-<pre>  base    1,007,027,010
-  split   1,059,328,533   +52,301,523   +5.19%</pre>
-
-<p>declined, by nearly twice what the copying costs in total. the second walk is not only the copies: matching carries 44,851,891 of its own beside the 29,241,307, so walking the winning arm twice swamps what every losing arm&#39;s copying saved.</p>
-
-<p><strong>move the winner&#39;s arguments out.</strong> no second walk. matching recorded a position for a parameter at the top of the list and a value only for a name bound inside a record; the winner&#39;s positions became bindings by taking the values out of the argument vector, which the dispatcher owns and clears a line later.</p>
-
-<pre>  base    1,007,027,010
-  moved   1,017,171,110   +10,144,100   +1.01%</pre>
-
-<p>declined. what a position costs is a tag beside the value it replaces, so the record pushed on the hot path got bigger rather than smaller, and the winner&#39;s positions are walked into a second vector that did not exist before. which of those two dominates was not measured.</p>
-
-<p>so the line resists both routes. copying a parameter is thirty-two bytes and, for every kind of value but a big integer and a string, a reference count. deferring that costs more than doing it; indexing it costs more than doing it.</p>
-
-<pre>  inline hint on the scope walk                 0
-  lookup frame split                  -15,853,848   shipped
-  eval arm split                       +3,411,326   declined
-  score without binding               +52,301,523   declined
-  winner&#39;s arguments moved out        +10,144,100   declined</pre>
-
-<p>five builds, one win, and the win was the smallest change of the five. each is two binaries on one container, one corpus, directory paths of the same length, identical output.</p>
-
-<p><strong>the draft of this section said the split flattened the profile, and it did not.</strong> the figure reached for was 11.70%, which was the top frame of a profile taken three changes earlier. measured on both sides of the split instead: the top frame goes 6.44% to 7.70%, the top five 23.34% to 24.86%, the top twenty 49.76% to 48.95%. twenty functions to reach half the run either way. the profile was already flat, and the split <em>raised</em> the top frame&#39;s share by taking work out of the function below it. the flattening belongs to &#167;93 and &#167;94.</p>
-
-<p>the comparing has not moved all day either: 47,672,229, then 47,631,349, then 47,602,341, across three changes to how scopes are built and walked. &#167;91 declined four schemes aimed at it. with the four here, the two largest named things in this profile have nine declined builds between them, and picking the top frame off a list has a record of one in five.</p>
-
-<h2 id="reserved"><span class="sec-num">97</span>the same two lines, one function apart</h2>
-
-<p>&#167;96 ended by saying the next attempt should come off a different axis than the profile&#39;s self-cost list, which had gone one for five. so this one asked which callers reach the allocator, rather than which functions carry instructions.</p>
-
-<pre>  456,133  __rust_alloc  &lt;- RawVecInner::finish_grow
-  471,517  finish_grow   &lt;- RawVec&lt;T,A&gt;::grow_one
-  237,980  grow_one      &lt;- kanso::eval::match_one
-  225,431  grow_one      &lt;- kanso::eval::Interp::dispatch_loop</pre>
-
-<p>463,411 of the run&#39;s 471,517 reallocations come from two call sites, and both are the same pair of buffers. dispatch declares a score buffer and a bindings buffer at the top of each call, and the candidate loop already recycles them &#8212; a winner hands its vectors back as the working pair instead of leaving the next candidate to allocate from nothing. what they do not survive is the dispatch: the winner&#39;s bindings become the environment frame and its score is kept beside the winner, so the next call starts at capacity zero and climbs 1, 2, 4 from nothing. 225,431 growths against 55,711 dispatches is four reallocations a call.</p>
-
-<p>so ask for the arity up front. two lines, placed after the two clears at the top of the per-candidate matcher:</p>
-
-<pre>  base      1,007,027,010
-  reserve   1,019,044,912   +12,017,902   +1.19%</pre>
-
-<p>that is where the day&#39;s fifth decline would have been written down. the matcher runs once per candidate, and arm selection tries every arity match, so the reserve was paid several times per dispatch to fix an allocation that happens once. the clears it sat behind are housekeeping on buffers the loop already owns; they are not where the buffers come from. <em>(this said &#8220;around twenty times per dispatch&#8221; until 2026-09-19; the figure behind it was matcher CALLS a dispatch, which bounds candidates from above rather than counting them. &#167;106 has the measurement.)</em></p>
-
-<p>the same request, moved one function up to where the pair is created:</p>
-
-<pre>  base      1,007,027,010
-  hoisted     985,444,659   -21,582,351   -2.14%</pre>
-
-<p>33,600,253 instructions between two placements of one idea, and the winning placement is the largest gain of the day &#8212; larger than the frame split in &#167;95, which took 15,853,848.</p>
-
-<p><strong>and the saving is not fewer allocations.</strong> tallying the allocator edges on both arms of the same pair:</p>
-
-<pre>                    base        hoisted      delta
-  __rust_alloc    1,361,559    1,362,891     +1,332
-  __rust_dealloc  1,349,431    1,350,763     +1,332
-  __rust_realloc     35,956       32,638     -3,318
-  grow_one          464,507      112,013   -352,494
-  finish_grow       489,542      137,048   -352,494</pre>
-
-<p>the allocation count goes up. what the reserve removes is the growth path: 352,494 fewer grow-and-copy pairs, and with them the capacity arithmetic, the doubling branch and the element copy each regrow makes. 21,582,351 over 352,494 is 61.2 instructions a growth, which is a plausible price for that work and not a plausible price for an allocation. the first draft of this section said the reserve allocates less, which would send the next reader after allocation counts that are flat to a tenth of a per cent.</p>
-
-<p>this retracts none of the five declines in &#167;96. each was a different change and each was measured. what it retracts is the inference that was forming around them: that the dispatch path had been read out, and that a correctly-measured quantity failing to become a saving was the shape of this code rather than the shape of five particular attempts. one of the five sat a function away from the one that works.</p>
-
-<p>the base row reads 1,007,027,010 for the fourth time, from two binaries with different content hashes built from trees carrying the same interpreter at different paths. on a row known to move with path length, that is the clearest statement so far that the differential reads the code.</p>
-
-<p>the tally has three entries nobody has been after yet: dropping from the dispatcher 229,625 times, allocating for a string copy 149,093, and the 8,106 reallocations that are neither of the two call sites above.</p>
-<h2 id="keptscore"><span class="sec-num">99</span>the buffer nobody kept</h2>
-
-<p>&#167;97 gave the two dispatch buffers their arity up front. the question left over is why either is allocated per dispatch at all.</p>
-
-<p>the bindings buffer has an answer: it is moved out and becomes the environment frame, so its allocation is still doing work after the dispatch ends. the score buffer has none. it exists to compare candidates, it is held beside the winner while one is winning, and then it is dropped. so it was declared above the tail-call loop instead, and the winner&#39;s buffer is handed back to the working variable rather than falling out of scope.</p>
-
-<pre>  base    985,444,659
-  kept    980,371,488   -5,073,171   -0.51%</pre>
-
-<p>the allocator edges say it is the change and nothing else:</p>
-
-<pre>                   base        kept        delta
-  __rust_alloc    1,362,891   1,243,349   -119,542
-  __rust_dealloc  1,350,763   1,231,221   -119,542
-  grow_one          112,013     112,013          0
-  finish_grow       137,048     155,543    +18,495</pre>
-
-<p>119,542 allocate-and-free pairs at 42.4 instructions each. the growth path is untouched, which is the point: &#167;97 took the growths and this takes the allocations, and the two costs came apart cleanly. the 18,495 added to the growth count is the retained buffer growing when a later dispatch brings more parameters than the one that sized it, and that price is inside the measured total.</p>
-
-<p>119,542 is not the dispatch count, and it is not the iteration count either. there are 55,711 dispatches, so this is 2.15 pairs each, and the reason it exceeds one is the loop the buffer now lives above: a tail call goes round again without leaving the dispatcher, and every one of those was allocating and freeing a score buffer too. the frame builder runs once an iteration and is called 175,246 times, so iterations are about three per dispatch.</p>
-
-<p>which leaves 119,542 removed against roughly 175,246 that could have been. a draft of this paragraph said one per tail hop and had not looked at the second number. about two thirds of iterations were allocating, and what accounts for the other third is not established here. the obvious candidate is arity zero, since asking for a capacity of nothing allocates nothing, and it stays a candidate: nothing in this profile counts dispatches by arity.</p>
-
-<p><strong>what the runner read.</strong> this container projected 5,073,171 and ci reads 6,858,880 &#8212; the same direction, larger, on different silicon. the allocation counter beside it falls 1,410,530 to 1,309,483, and the peak 833,466 to 833,463. every compile vein is byte-identical, which makes this the fourth runtime-only change in a row that moved no layout.</p>
-
-<p>one claim about those counters was published and then half withdrawn, which is worth the space because the half that survived is useful. the allocation counter reproduces across hosts: the container printed 1,309,483 for this tree and the runner read 1,309,483, and on a second tree both read 1,410,530. the peak does not. on that second tree the container reads 833,458 against the runner&#39;s 833,466, eight bytes apart. so it is the traffic count that is host-independent rather than the memory rows as a family, which is why one of those gates carries no allowance for the machine and the instruction gates refuse to compare at all on this box.</p>
-
-<p>a fourth change leaves the comparing alone. memcmp reads 46,087,562 then 46,118,166 across the &#167;97 pair, +0.066%. a draft of this paragraph had it falling 1,484,175, which was a debug-info profile read against a release one &#8212; two build configurations rather than two trees. compared inside its own sitting it has not moved, and the three changes in &#167;96 become four.</p>
-
-<h2 id="framedback"><span class="sec-num">101</span>the frame handed back</h2>
-
-<p>&#167;99 kept the score buffer because nothing consumes it. the bindings buffer is the other half and cannot be kept the same way: it is moved into the environment frame, and the body needs it. what can be taken back is the frame itself, once the body has finished with it.</p>
-
-<p>whether that is ever possible was worth measuring before building. an instrumented binary took a weak reference to the frame before the body ran and tried to upgrade it afterwards:</p>
-
-<pre>  frames made   173,922
-  frames dead   173,921</pre>
-
-<p>one frame in the whole run outlives the body it was given to, and it is a lazy binding holding the environment it was defined in. a weak reference rather than a second strong one, on purpose: a strong clone would make every uniqueness check inside the body fail and change the thing being measured.</p>
-
-<p>so the dispatcher keeps a handle beside the one the body gets, and afterwards asks for the frame back. the vector inside goes into a pool above the tail-call loop and the next dispatch takes it instead of allocating.</p>
-
-<pre>  base    980,371,488
-  frame   977,583,095   -2,788,393   -0.28%
-
-                   base        frame       delta
-  __rust_alloc    1,243,349   1,123,808   -119,541
-  __rust_dealloc  1,231,221   1,111,680   -119,541
-  grow_one          112,013      94,847    -17,166
-  drop_slow         262,323     160,154   -102,169</pre>
-
-<p>the projection off the frame count was seven to ten and a half million and the build paid 2.79. that gap is the useful part. the projection priced 173,922 pairs at the 42.4 and 61.2 instructions &#167;99 and &#167;97 measured; what arrived is 119,541 pairs at 23.3 each. fewer pairs than frames, because a pooled vector that already has capacity does not allocate when it is reserved again. and a cheaper pair than either earlier measurement, because this one buys its saving: a reference count up, a reference count down and an unwrap check on every dispatch, against an allocate-and-free it no longer makes.</p>
-
-<p>the 102,169 fall in the reference-count teardown is the frame being unwrapped instead of dropped through it, and is the clearest single sign the change does what it says.</p>
-
-<p>the node around the vector is still allocated. every dispatch that binds anything still calls for one, and reclaiming what is inside does nothing about it. that is the other half of the projection, untouched.</p>
-
-<p>a spec caught this one too, the same spec, the third change running: an exact per-round allocation count that fell by two a round again. this is the change most likely to disturb what it measures, since it holds a second handle to a frame whose values are the containers the builders check for uniqueness. it does not, because the frame was already alive for the whole body &#8212; the extra handle moves when the frame dies, from inside the body to just after it, and uniqueness is decided while the body runs. the builders still answer what they answered before, and the number moved down.</p>
-
-<h2 id="pooledframe"><span class="sec-num">102</span>the node around the vector</h2>
-
-<p>&#167;100 took the vector out of a dead frame and let the node around it go. that was the tool&#39;s doing rather than a choice: <code>Rc::try_unwrap</code> reaches the value by consuming the handle, so the only route to the vector ran through freeing the box, and the next dispatch called <code>Rc::new</code> for a fresh one. <code>Rc::get_mut</code> reaches the same vector through a handle that stays alive.</p>
-
-<p>so the pool stops being a vector and becomes the frame itself. it lends its bindings to the candidate list at the top of the loop and takes them back once the body has finished.</p>
-
-<pre>  base    977,646,574
-  node    972,776,892   -4,869,682   -0.50%
-
-                        base         node       delta
-  interp_allocs       1,183,336    1,063,795   -119,541
-  interp_alloc_bytes 84,810,613   75,247,333  -9,563,280
-  interp_peak_bytes     834,079      834,079           0</pre>
-
-<p>the allocation count is the same 119,541 &#167;100 reclaimed vectors for. not a number near it &#8212; the same one, which says the two changes take the same set of frames from two sides, and that set is now fully accounted. the bytes divide exactly: 9,563,280 over 119,541 is 80.0, the size of the box around an environment.</p>
-
-<p>the price per pair is the undiscounted one. 4,869,682 over 119,541 is 40.7 instructions, against the 42.4 &#167;99 measured for a small allocate-and-free pair. &#167;101 got 23.3 for the same count because it bought its saving with a reference count up, a reference count down and an unwrap check on every dispatch. this change swaps one call for another at the same point in the same code and adds no traffic, so what arrives is close to the full price. together the two take 119,541 frames from two allocations each to none.</p>
-
-<p>the peak does not move, where &#167;100&#39;s rose 616 for the vector it kept. a retained 80-byte node is not resident at the high-water mark, because the node it replaces was resident there in the base arm too.</p>
-
-<p>one thing in the per-symbol table needs saying rather than publishing: the allocator&#39;s own frames fall by about 5.5 million and the reference-count teardown rises by about 3.06 million. that is attribution moving. the bindings a frame holds used to be dropped through a bare vector, where the compiler inlined the work into the dispatch loop, and they are now dropped out of a vector living inside the frame, where it lands in <code>drop_slow</code>&#39;s symbol. the same value drops happen either way, and nothing here isolates the shift, so it is recorded as a place the profiler filed work differently and not as a second effect. the three counters above are what the claim rests on, each read twice.</p>
-
-<p>the uniqueness test got stricter and that is safe here. <code>try_unwrap</code> reads the strong count alone; <code>get_mut</code> reads the weak count too, so a frame with a live weak handle would be reclaimed by the first and refused by the second. nothing in the compiler takes a weak handle to an environment &#8212; an instrumented build that did was reverted &#8212; so the two agree today, and the difference is written into the source, because the day something takes one this becomes a quiet loss of reuse.</p>
-
-<p>the spec caught it again, the fourth change running: the per-round allocation count fell by two a round once more, 4,203 to 3,603, with the builders still answering what they answered before. four changes to one loop, the same two a round each time. the file declines to say which iterations those two belong to, and that restraint is the point &#8212; a decomposition guessed there is what the next reader would check their change against.</p>
-
-<p>what is left is the loser&#39;s buffer. the candidate loop swaps the working vector with the outgoing best&#39;s, so when the winner&#39;s goes into the frame the other falls out of scope at the end of the iteration. the same trick a third time, bounded by one pair per dispatch that had more than one arity-matching candidate, and that count is not in hand.</p>
-
-<p><strong>what the runner read.</strong> 929,300,332 to 923,151,727, a fall of 6,148,605 (-0.66%), read twice in the same job with the same answer. the allocation counter falls 1,183,336 to 1,063,795 and the peak does not move. every other vein reported success &#8212; the twelve cost veins, all eight compile-side rows, both codegen tiers, emitting and start-up &#8212; which makes this the fifth runtime-only change in a row to move no layout.</p>
-
-<p>this container projected 4,869,682 and the runner read 6,148,605. same direction, larger, different silicon, and the third time this family has landed that way: the ratios are 1.26, 1.35 and 1.35. three is enough to say the container under-reads this row&#39;s improvements rather than that one reading was unlucky, and not enough to say by how much.</p>
-
-<p>the allocation count reproduced on both arms. the container read 1,183,336 for the base and 1,063,795 for this tree, and the runner read the same two numbers &#8212; a two-arm confirmation of the property this vein has and the instruction vein does not.</p>
-
-<p>the interpreted row has now fallen from 1,075,174,600 to 923,151,727 over ten builds and five wins, 14.1%. the objective moved by a hundredth of a point for it, for the third entry running: that term is more than 136% improved against its baseline and sits under a satiating curve, so the next six million buys almost nothing. a change wanting to move the number has to find production work or an unsatiated term.</p>
-
-<h2 id="losersbuffer"><span class="sec-num">103</span>the third pooling, which does not pay</h2>
-
-<p>&#167;102 left the third of these. the candidate loop swaps the working vector with the outgoing best&#39;s, so when the winner&#39;s goes into the frame the other falls out of scope at the end of the iteration. pooling it is the same trick a third time. it costs.</p>
-
-<pre>  base     972,776,892
-  spare    976,125,124   +3,348,232   +0.34%
-
-                        base         spare       delta
-  interp_allocs       1,063,795    1,041,355    -22,440
-  interp_alloc_bytes 75,247,333   69,333,733  -5,913,600
-  interp_peak_bytes     834,079      834,303       +224</pre>
-
-<p>three readings of each arm, interleaved, each arm repeating its own figure exactly. and it does save the allocations it set out to save, which is what makes the result worth keeping: 22,440 pairs gone, and the row still up by 3.35 million. at the 40.7 instructions a pair &#167;102 measured those pairs are worth about 914,000, so the bookkeeping cost something over four million.</p>
-
-<p>the asymmetry is the whole answer. the spare has to be taken out and put back on every dispatch &#8212; 175,254 of them &#8212; to serve a reuse that fires on 22,440. about 24 instructions a dispatch, against a saving on one dispatch in eight. the two poolings that worked pay their bookkeeping on the same frames they save, one for one.</p>
-
-<p>the ceiling was measured before the build and was still too kind. an instrumented binary counted 38,294 dispatches leaving the working buffer with capacity, which projected about 1.56 million; the real saving was 22,440 pairs, because some of those buffers had capacity they recycled within the dispatch rather than allocated. so the count was 70% high before the overhead was counted at all.</p>
-
-<p>a ceiling computed from a count bounds the saving and says nothing about what collecting it costs. the two changes before this one happened to have negligible collection cost, and that is a fact about them rather than about the technique.</p>
-
-<p>three poolings attempted, two kept. the score buffer, the frame&#39;s vector and the frame&#39;s node took the interpreted row from 1,075,174,600 to 923,151,727. the loser&#39;s buffer is the one that does not pay, and this section is here so it is not tried a fourth time.</p>
-
-<h2 id="whatalookupwalks"><span class="sec-num">104</span>what a name lookup walks</h2>
-
-<p>the dispatch-loop pooling is finished &#8212; three attempted, two kept &#8212; and the next frames in the interpreted profile are <code>match_one</code> at 68,147,655, <code>lookup</code> at 67,319,929 and <code>Value::clone</code> at 54,332,739. this measures the second before anything is built on it.</p>
-
-<pre>  look_calls        1,056,329
-  look_probes       2,662,536     2.52 name comparisons a call
-  look_depth        1,155,900     1.09 frames walked a call
-  look_bytes        5,291,628     1.99 bytes a comparison
-  look_miss           332,025     31.4% of calls answer nothing
-  look_miss_probes  1,071,803     40.3% of all probes
-  look_sameptr              0</pre>
-
-<p>the chain is shallow and the scan is not. 1.09 frames a call means a lookup almost always answers in the frame it starts in, or fails in it, so the cost is the linear scan of one frame&#39;s slots rather than a walk up a long parent chain. anything aimed at chain depth is aimed at nine per cent of the calls.</p>
-
-<p>the names are tiny: 1.99 bytes a comparison, two-character names compared with a length check and a memcmp call whose overhead dwarfs the two bytes it reads. <code>__memcmp_avx2_movbe</code> is 34,234,622 in the same profile, and 34,234,622 over 2,662,536 is 12.86 &#8212; the right size for these comparisons, and not evidence that they are these comparisons. nothing here isolates memcmp&#39;s callers, so that share stays open. the probe count is measured; the attribution is not.</p>
-
-<p>two fifths of the comparisons are made by lookups that find nothing: 1,071,803 of 2,662,536. a miss averages 3.23 probes against a hit&#39;s 2.20, because a hit can stop early and a miss cannot stop at all &#8212; it scans every slot of every frame before falling through to the global table. a name the compiler could tell was global would skip the walk entirely.</p>
-
-<p>the last counter measures the representation rather than an opportunity, and it was nearly published as a finding. a name is not a pointer: it is held inline, one length byte and twenty-two of payload, in the ast node itself. so each name is its own buffer, two names reading the same text can never share an address, and <code>look_sameptr</code> could only ever have been zero whatever the program did.</p>
-
-<p>interning is also already ruled on, and that module&#39;s own header says so in its third sentence: it was measured and declined at 365 conversion sites for one field of twenty-nine, and the 2026-08-29 ruling took the other road &#8212; the one that needs no table, no lifetime and no id. the inline representation is that road. a first draft of this section proposed interning as the larger of two leads, against a ruling recorded a fortnight earlier, because the file that says so was one file away and was not read.</p>
-
-<p>the 1.99 bytes a comparison is that same header&#39;s measurement from the other side: 89.8% of identifier occurrences are seven bytes or fewer. a comparison already that short is not where the instructions are.</p>
-
-<p>nothing built. the lead is the misses, and it is the only one these numbers support: their saving is bounded below by work that is provably wasted.</p>
-
-<h2 id="frameletssayno"><span class="sec-num">105</span>a filter on the frame, and a premise already refuted</h2>
-
-<p>the misses were the lead, and the cheapest way to skip one is to let the frame say no: a one-word membership filter over the binding names, tested before the scan.</p>
-
-<pre>  base      972,776,892
-  filter    983,593,036   +10,816,144   +1.11%</pre>
-
-<p>two readings of each arm, identical both times, allocations byte-identical. worse than the third pooling, and for a related reason.</p>
-
-<p>a membership filter is an optimisation for a long scan: it earns its keep when rejecting costs much less than walking. the measurement that suggested the lead had already said the scan is 2.52 comparisons over 1.09 frames. that is not a long scan, and there was never much for a filter to skip.</p>
-
-<p>the two fifths is a share, and it was read as though it were a magnitude. 1,071,803 wasted comparisons is most of the name-comparison work and still a small number of instructions, against a filter computed once per lookup on all 1,056,329 calls and rebuilt on every frame that binds &#8212; both paid whether or not anything is skipped.</p>
-
-<p>that is the second decline in a night, after the loser&#39;s buffer, and both come from one habit: pricing a saving from a count while leaving the unit cost unmeasured and the overhead out of the model. so the rule earns a sharper form: before building on a count, divide it. 1,071,803 probes over a run is a share; 2.52 probes over a call is a scan length, and the second is what decides whether skipping the scan can pay. both numbers were in hand both times.</p>
-
-<p>what remains true is that the misses are 31.4% of lookups and walk frames they will never match in. what is now also known is that each walk is short, so anything that helps has to remove the call rather than shorten the scan. that is the global-name skip, and it needs a per-ident answer with no hashing in it: the whole-program side table the demand analysis uses is asked once per statement where this would be asked a million times, and the ident node has nowhere to keep a bit &#8212; giving it one is 278 match sites across sixteen files. that is the size of the thing, measured rather than guessed.</p>
-
-<h2 id="twentywastwo"><span class="sec-num">106</span>twenty candidates a dispatch was two point six</h2>
-
-<p>the dispatch loop&#39;s own comment, the entry about the misplaced reserve and this page all said arm selection tries around twenty candidates a dispatch. measured on the interpreted corpus:</p>
-
-<pre>  dispatches      175,254
-  candidates      456,967    2.61 a dispatch
-  match_one     1,135,058    6.48 a dispatch, 2.48 a candidate
-  of which bind   817,017    72% of matcher calls push a binding</pre>
-
-<p>the useful part is where the twenty came from. the entry shows its working: 1,100,726 calls to the matcher against 55,711 dispatches. that is 19.75, and it is matcher CALLS a dispatch. the matcher runs once per parameter of each candidate tried, so calls a dispatch bounds the candidates from above and equals them only if every arm took exactly one argument. the denominator was right and the numerator counted something else.</p>
-
-<p>the old figure&#39;s own arithmetic agreed with the smaller number. the misplaced reserve cost 12,017,902 instructions; over 175,254 dispatches that is 68.6 a dispatch, which is 26.3 per reserve at 2.61 candidates and 3.4 at twenty. no reserve costs 3.4. the contradiction sat in the same paragraph for a fortnight.</p>
-
-<p>that is the third count today used with the wrong denominator, after the loser&#39;s buffer and the frame filter. those two divided a run total by nothing and read a share as a magnitude; this one divided by dispatches and labelled the answer candidates. a count is worth what its denominator says, and the denominator has to be the thing being counted.</p>
-
-<p>what stands is the conclusion: the reserve belongs once per dispatch, and moving it was worth 21,582,351. what changes is the size of the explanation &#8212; it was misplaced by a factor of 2.61, and its twelve million came from a reserve call that is not cheap rather than from being paid twenty times.</p>
-
-<p>and it retires a lead. a loop trying twenty arms to find one looks like an obvious place for a pre-filter on the first argument&#39;s type. at 2.61 tried and 202,987 of 456,967 matching, the loop already tries barely more arms than it accepts, so there is little to filter. closed by the measurement rather than by an attempt.</p>
+<p>scoring every arm without binding anything, then walking the winner again to bind it, was measured and declined at 5.19% dearer. matching costs more than the copies it would have saved.</p>
 
 <h2 id="fixedtemps"><span class="sec-num">108</span>the object gets a name the run chooses</h2>
 
@@ -2273,163 +1722,49 @@ memcmp        48,165,663 ->  46,830,275    -1,335,388</code></pre>
 
 <p>the environment is a term of the same kind. one extra variable, read by nothing, moves a row by a fixed amount, because the c library scans the whole block. so the gates empty the environment, set the few variables they need, and run from a directory whose name has a fixed length. adding a variable to a gate's command re-bases its row whether or not anything reads it.</p>
 
-<h2 id="theframestoll"><span class="sec-num">110</span>six and a half per cent, getting in and out of functions</h2>
+<h2 id="theframestoll"><span class="sec-num">110</span>what a function pays to be entered</h2>
 
-<p>the production run spends <strong>120,988,262</strong> instructions on frames &#8212; the callee-saved registers a function pushes on entry and pops on the way out, and the stack it reserves. that is <strong>6.57%</strong> of the whole program: 3.52% going in, 3.05% coming out, and it is a floor rather than a total, because the stack pointer&#8217;s own restore is not counted. more than rendering every float (4.58%), more than the entire arena beat machinery (5.09%), and until now it had no name.</p>
+<p>getting in and out of functions is 6.57% of the run program: the registers a function saves on the way in and restores on the way out, and the stack it reserves. the json encoder's dispatcher is the largest single payer. it has eight arms, two calls in five take an arm that needs no frame, and every call pays for one.</p>
 
-<pre><code>30,952,350  json/encode_onto    2,380,950 calls, 7 prologue instructions
-14,303,721  json/parse_value    1,100,286
-10,760,607  json/obj_key_start    827,739</code></pre>
+<p>three ways round that were measured, and none of them ships.</p>
 
-<p><code>encode_onto</code> is 21.33% of the run on its own, 164.9 instructions a call, twelve in and eight out. reading its jump table and counting the entries at each target says who pays that. the number arms take 379,530 calls and are four register moves and one call. <code>true</code>, <code>false</code> and <code>null</code> take 562,500 between them and are five instructions each into a shared append. strings take 942,750, maps and lists the rest. so two calls in five into that dispatcher pay a frame sized by the arms they do not take.</p>
+<p><strong>sinking the saves into the arms that need them</strong> is llvm's shrink-wrapping. it is on by default and does nothing here: with a jump table to eight arms, the entry block is the only place that comes before all of them.</p>
 
-<p>the obvious fix is the compiler&#8217;s own: sink the pushes into the paths that need them. llvm calls that shrink-wrapping and it is on by default, and it never fires here &#8212; compiling with it switched off gives a byte-identical prologue. with a jump table to eight arms and register uses in several of them, the entry block is the only place that dominates them all.</p>
+<p><strong>keeping the heavy arms out of line</strong> shrinks the stack and leaves all six saves. the dispatcher holds two arguments of two words each across the calls it makes, so four of the registers are its own. outlining the two arms that loop cost 0.69%.</p>
 
-<p>the other obvious fix is to split the dispatcher: emit the cheap arms so they need no frame, and tail-call the heavy ones. that rests on the frame being sized by the arm bodies inlined into it, and linking the ir by hand says it is not. marking the string arm&#8217;s callee <code>noinline</code> &#8212; the heaviest thing in there &#8212; takes the stack reserve from 0x58 to 0x38 and leaves all six pushes. marking <em>every</em> call site inside the dispatcher <code>noinline</code>, so no arm body is inlined at all, leaves all six pushes and 0x38 again.</p>
+<p><strong>inlining harder</strong> does remove frames, at about 28 instructions a call. the release link already runs at more than ten times clang's threshold. going to 4000 bought 0.92% of the run for 3.64% more work in the release build, which scores just below where it started.</p>
 
-<p>the registers are the dispatcher&#8217;s own, then. it holds both of its arguments live across the calls it makes, and a value here is two words, so the arguments alone are four registers that have to survive a call. there is nothing for an arm split to take away.</p>
+<h2 id="beattop"><span class="sec-num">120</span>what a beat costs a lap</h2>
 
-<p>what does move the number is inlining, because an inlined call has no frame at all. the threshold handed to the linker is already the lever, and pushing it further was measured on a program whose emitted ir is byte-identical across every arm:</p>
+<p>a beat loop gives its arena memory back between laps, and <code>k_beat_iter</code> is what it calls to do that. the run program calls it 2.7 million times, so its common path is a load, a test and a handful of stores.</p>
 
-<pre><code>225    1,938,999,983   343,128 bytes   22,317,482 calls
-2000   1,840,276,313   424,088         18,812,341
-4000   1,823,291,354   510,152
-8000   1,821,134,592   567,496</code></pre>
+<p>the runtime keeps a pointer to the innermost mark beside the depth of the stack of marks. the address cannot change while the loop runs, but the c compiler cannot know that, because the body calls functions that might push a mark of their own. working it out from the depth would take nine instructions a lap. the flags a rewind has to look at are fields of the mark, so reading them needs no address arithmetic either.</p>
 
-<p>225 to 2000 &#8212; the step this compiler already takes &#8212; removes 3,505,141 calls and 98,723,670 instructions. that is 28.2 a call, which is a frame plus the call and the return, and it prices the mechanism.</p>
+<p>a stale pointer would rewind to an outer loop's mark and free memory the inner loop is still reading, and the program would print a wrong answer somewhere else. so the counting build checks at every lap that the pointer is the one the depth names, and stops the program when it is not. an ordinary build leaves the check out.</p>
 
-<p><strong>and the next rung is declined.</strong> 4000 buys another 0.923% of the run and costs the release build 3.64% more work: 6,827,333,184 instructions against 7,075,918,942, two passes, each arm byte-identical. the development tier does not move at all, because it compiles at <code>-O0</code> and never sees the flag. scored against the goldens, the run gain alone is 77.27 to 77.33 and the pair together is <strong>77.26</strong>, one hundredth under the floor. the break-even was written down before the second arm finished &#8212; a release build 3.2% dearer &#8212; and the measurement came in at 3.64%.</p>
+<h2 id="addressblind"><span class="sec-num">124</span>string functions that do not read the address</h2>
 
-<p>the reason recorded beside that flag had been binary size, and binary size is not scored at all. now the reason is the one the objective can see.</p>
+<p>glibc's <code>memcmp</code> takes a longer branch when either operand sits near the end of a page, and its <code>memcpy</code> picks a path partly by the distance between the two buffers. so an edit that only moves strings around inside the compiler can change an instruction count with every call the same.</p>
 
-<h2 id="carriedvalue"><span class="sec-num">116</span>the loop carried a value it only needed at the end</h2>
+<p>the counted runs of the compiler therefore preload their own <code>memcmp</code>, <code>bcmp</code>, <code>memcpy</code>, <code>memmove</code> and <code>strlen</code>, whose branches depend on the length and the bytes and never on where the bytes sit. they take glibc's shape, an overlapping head and tail for short inputs and 32-byte steps for long ones, so they cost about what glibc's do.</p>
 
-<p>rendering a double is 4.58% of the run program, 440.7 instructions a float over 191,070 calls, and a quarter of that is one loop taking digits off two at a time. it divides three values a trip: the two ends of the rounding interval, to decide whether another pair comes off, and the significand, because the significand is the answer.</p>
+<p>the gate that builds them first runs them against glibc on 80,000 random cases and on every length to 300 at every distance from &minus;140 to 140, since a wrong <code>memmove</code> would corrupt the compiler being measured. then it compares, copies and measures the same bytes at two placements each, and refuses unless each pair costs the same.</p>
 
-<p>only the first two decide anything. the third is carried through the loop and read once at the end, so it comes out: count the pairs with two divisions a trip, then take it down in one step.</p>
+<p>the runtime benchmarks do not need this. the runtime works on values in its own arena, and those addresses do not follow the binary's layout.</p>
 
-<p>that was worth <strong>924,584</strong> instructions, 4.8 a float &#8212; and the number did not fit. disassembled, the loop went from 21 instructions with three multiply-highs and seven register moves to 15 with two and five. six a trip, and at 5.35 trips that is 32.1 a float. the tail was giving twenty-seven of it back.</p>
+<h2 id="scanrewinds"><span class="sec-num">125</span>a regexp scan holds one block</h2>
 
-<p>the tail divided twice by a table entry, and a divisor the compiler cannot see is a real division rather than a multiply-high. but the two entries are a hundred apart, so dividing by the smaller one first leaves both remaining steps with a <em>constant</em> divisor:</p>
+<p><code>find_all</code> tries a match at every start position of its subject, in three functions that call one another in tail position. the group rewinds the arena at each position, so a scan holds one block however long the subject is. the scan benchmark peaks at 1,048,576 bytes.</p>
 
-<pre><code>uint64_t q = vr / RYU_POW100[pairs - 1];
-round_up = (uint32_t)(q % 100) &gt;= 50;
-vr = q / 100;</code></pre>
+<p>that depends on what crosses from one position to the next: the compiled pattern, the subject and an integer. the walk's answer is a local, so no record crosses. the position enters the loop as <code>at | 0</code>, which types it as a whole number. a field read has no known type, and the analysis will not let a slot that might hold a byte builder cross a rewind.</p>
 
-<p>one variable division instead of two, and the fall triples:</p>
+<p>reading a character by position in text that is not all ascii resumes from one remembered place, and a rewind forgets that place only when the string lies in the memory being handed back. the subject of a scan was made before the loop and stays. forgetting it at every position would walk the page from the front each time. a counter, <code>seek_resumes</code>, counts the walks that resumed, because nothing else a program shows would change.</p>
 
-<pre><code>runbench    1,840,368,292 -&gt; 1,837,534,164   -2,834,128   -0.1540%
-render_ryu     84,209,220 -&gt;     81,375,750   -2,833,470   -3.365%
-a float             440.7 -&gt;          425.9        -14.8
-.text             319,346 -&gt;        317,954       -1,392</code></pre>
-
-<p>the lesson is about where a saving goes rather than about ryu. taking work out of a loop that runs five times only pays if what replaces it costs less than five times what was removed, and the first shape of this change failed that test while looking like a win. the disassembly is what said so; the instruction count alone would have been read as a small success and left there.</p>
-
-<h2 id="copiedtwice"><span class="sec-num">117</span>the same name, allocated twice</h2>
-
-<p>&#167;87 left the interpreted row at 1,555,890,579 and a lead open: the profile still had the allocator near the top. two more changes took it to <strong>1,138,001,430</strong>. the first sized a clone for the growth that followed it. the second is smaller than either and is the one worth reading, because the cost it removes was never anybody&#39;s decision &#8212; it was two pieces of code each doing the right thing on its own.</p>
-
-<p>calling a function binds its parameters. the matcher walks the pattern against the argument and pushes what it matched into a vector of name-and-value pairs, allocating a fresh string for each name. the caller then drains that vector into the environment, and the environment&#39;s constructor took a borrowed name and allocated its own copy of it. so each binding allocated the same bytes twice, and freed the first copy a line later. half a million body entries, six bindings each.</p>
-
-<p>the fix is two steps, and taking them one at a time is what says where the cost was. giving the constructor the name by value removes the second copy for the bindings that came through a match: the corpus loses four allocations a round. storing the name as the front end&#39;s own identifier type removes the first copy for every binding whatever route it came by, and that is six a round. the type is twenty-four bytes, which is exactly what a heap string costs, and it keeps a name of twenty-two bytes or fewer inside the value. across the shipped library 99.77% of identifiers are that short and 89.8% are seven bytes or fewer, so for almost every binding the remaining copy is twenty-four bytes of stack and no allocator at all. no structure grew.</p>
-
-<p>the row fell <strong>122,261,480</strong>, 9.70%. allocations fell <strong>1,303,589</strong>, 33.92%, which is the largest single move that vein has recorded. the campaign that &#167;87 opens now reads 2,168,428,538 to 1,138,001,430 &#8212; <strong>47.52%</strong> of the interpreted run, and 52.17% of its allocations, none of it from making the interpreter cleverer.</p>
-
-<p>storing a shorter name has one consequence worth a spec: the boxed path, for names past twenty-two bytes, is now load-bearing and nothing in the corpus exercised it. the fixture binds a forty-five-byte parameter, a thirty-nine-byte local, and two parameters whose first twenty-two bytes are identical. the last pair is the one that matters. a store keeping only the inline prefix would give both the same key, and a single long name would still match a lookup truncated the same way, so one long name alone proves nothing. it was watched red before it was green, with the constructor truncating deliberately: the interpreter stops with an unknown name and the compiled engine prints the right answer, because compiled code binds nothing through an environment. what catches it is the corpus running both engines rather than the corpus running at all.</p>
-
-<p>and a sixth reading of the measurement question &#167;87 ends on. that section says a counter of instructions cannot be compared across machines, not even as a difference, and explains the four earlier agreements as four changes whose copying happened to compile similarly on both hosts. this change was projected on the container at 127,890,665 and read on the runner at 122,261,480: <strong>4.40%</strong> apart, on a change that moves no copying at all.</p>
-
-<p>the rule survives and the explanation does not. an instruction delta is still not something to rely on across a machine boundary, which is why the golden is the runner&#39;s reading and this box&#39;s number never goes in it. but the earlier agreements were not luck. this change removes allocations, and an allocation is a count the program decides, so the two machines differ only in what one call to the allocator costs. the clone-sizing change moved bytes per copy, and what a copy of N bytes costs is the compiler that built the interpreter. a projection travels when what it projects is a count of operations and does not when it is a price per byte. two readings support that and it is a prediction rather than a law: the next change that moves bytes should be expected to break the box&#39;s projection again.</p>
-
-<p><strong>three days later that failure would not happen again.</strong> the rule was rebuilt from the same commit — one file, <code>src/beat.rs</code>, is all that separates it from today&#8217;s compiler — and the arena peak confirms it is doing its work: 38,604,496 bytes over 36 blocks becomes 35,458,768 over 33, which is the figure this section quotes above. with that control passing, the ratchet exits cleanly three times from <code>kanso run</code>, three times from a dev build, three times from a release build, and once more under a sanitizer that would have caught the bad read. memory pressure does not explain it either: the rule&#8217;s ratchet peaks at 28,220 KB against the old compiler&#8217;s 28,176 KB, and the whole program fits in 28 MB.</p>
-
-<p>so the reason written here is withdrawn. the rule is still not shipped, because the other objection stands untouched: it admits the two json openers, and the test that keeps scanners out of the rewind tier had to be edited to let them in. what has gone is the crash, and with it the case that the matter was settled — a measured 0.41 of the objective is a live question again rather than a closed one.</p>
-
-<h2 id="beattop"><span class="sec-num">120</span>nine instructions to find a pointer that never moved</h2>
-
-<p>a beat loop is one the compiler proved gives its arena back between laps, and <code>k_beat_iter</code> is what it calls to do that. the run program calls it <strong>2,692,766</strong> times for <strong>61,672,983</strong> instructions &#8212; 3.35% of everything it does, and 22.9 instructions a call against a fast path that is six stores and three tests.</p>
-
-<p>disassembled, the path was 23 instructions. nine of them turned <code>k_beat_depth</code> into <code>&amp;k_beat_stack[depth - 1]</code>: a load, a decrement, a range test, a zero-extend, a shift and two <code>lea</code>s. that address cannot change for the life of the loop. the c compiler cannot know it, because the loop body calls other functions and any of them might push a beat.</p>
-
-<p>two changes. the registry summary was a parallel array indexed by depth, so the rewind &#8212; holding the mark pointer already &#8212; had to turn it back into a depth to read the flag; it is a field of the mark now, read at a displacement, and the shelf flag beside it folds into the same branch. then the innermost mark is cached beside the depth, and the eight remaining address instructions become a load and a test.</p>
-
-<pre><code>k_beat_iter   61,672,983 -&gt; 40,204,728   -21,468,255   -34.81%
-k_beat_pop    14,517,216 -&gt; 18,521,968    +4,004,752
-k_beat_push   15,017,844 -&gt; 15,518,439      +500,595
-runbench   1,840,367,648 -&gt; 1,823,406,517  -16,961,131   -0.9216%</code></pre>
-
-<p>fourteen benchmarks carry a row in that vein, and the spread across them is the finding. a row falls in proportion to how much its program beat-loops:</p>
-
-<pre><code>escapebench      84,780,592 -&gt;     75,228,606    -9,551,986  -11.2667%
-basket           33,678,746 -&gt;     32,776,834      -901,912   -2.6780%
-runbench      1,821,933,936 -&gt;  1,804,998,570   -16,935,366   -0.9295%
-livebench     2,825,430,323 -&gt;  2,805,024,580   -20,405,743   -0.7222%
-encodebench   3,497,149,260 -&gt;  3,476,743,520   -20,405,740   -0.5835%
-deepbench       347,289,236 -&gt;    347,635,275      +346,039   +0.0996%
-widebench        33,516,094 -&gt;     33,644,020      +127,926   +0.3817%</code></pre>
-
-<p>escapebench is the extreme because escaping a string is a tight beat loop with almost nothing else in it, so the fifteen instructions are most of what a lap costs. the two that rise are paying the layout term without beat loops to spend it on &#8212; every binary here grew between 368 and 560 bytes, since the mark carries a field more and there is a new global beside it. the objective weighs the run program alone, so the score moves on one of these rows; the other thirteen are watched rather than scored, which is why the vein is diffed whole.</p>
-
-<p>the three frames are a container&#39;s, because that is where a profile can name them. the row the project pins is ci&#39;s, on its own machine and its own baseline: <strong>1,804,998,570</strong> against 1,821,933,936, a fall of <strong>16,935,366</strong> &#8212; <strong>0.9295%</strong>. two different boxes, two different baselines, and the two deltas are 25,765 apart, which is 0.0014% of the number. that is as close as this vein gets between machines, and it is why the attribution above can be trusted even though the absolute figures beside it cannot be compared with ci&#39;s.</p>
-
-<p>the change costs something too, and one row carries all of it. <code>src/runtime.c</code> is <code>include_str!</code>&#39;d into the compiler, so seven compile-side rows move by four thousandths of a per cent or less &#8212; they carry the file&#39;s bytes without compiling them. the eighth compiles them: the release-tier codegen row rises <strong>11,227,515</strong>, 0.1645%, which is clang at <code>-O3 -flto</code> over a mark that grew a field and a global beside it. paid once per release build against 16.9 million given back on every run of the program, and the objective &#8212; which weighs run speed at 0.45 and the release build at 0.15 &#8212; takes the trade: 76.65 to 76.71.</p>
-
-<p>the cache is maintained at seven sites and two of them are hot, which is the part worth reading. a push writes the mark it just built, so its range test is dead code and the site costs one store. a pop may land at depth zero or past the top of the stack, so its cmov stays and the site costs eight. the loop iterates five times for every pop it does, and that ratio is the whole trade: five instructions off the iteration buy eight onto the pop.</p>
-
-<p>a cached pointer is an invariant, and this one fails quietly. a stale <code>k_beat_top</code> rewinds to an outer loop&#39;s mark, which frees memory the inner loop is still reading, and what a reader sees is a wrong answer somewhere else. so the counting build asks at every iteration whether the cached pointer is the one the depth names, and dies by name when it is not. the shipped binary compiles the question out.</p>
-
-<p>the spec for that took two tries and both failures say something about the language. the first program accumulated strings, which compiles to a <em>carry</em> beat &#8212; that one computes its own mark, never reads the cache, and the spec passed with the maintenance torn out. the second carried a scalar and allocated nothing, and a loop with nothing to reclaim emits no beat at all. what it takes is both at once: laps that allocate, and a carried value small enough to cross one. each lap builds a padded string and keeps its length.</p>
-
-<h2 id="keyedmaps"><span class="sec-num">122</span>the same trick, one layer out, declined</h2>
-
-<p>two changes had just taken a fifth of the interpreted run&#39;s <code>memcmp</code> traffic away by comparing short identifiers as machine words instead of calling out to the C library. the next two callers on that list are hash-map probes: an environment of globals and a table of resolved callees, both keyed by <code>String</code> and looked up with a <code>&amp;str</code>, which hashes the bytes and then compares the key by calling <code>memcmp</code>. key them by the identifier type instead and the comparison should be the same two word loads, for free, since the callers already hold one.</p>
-
-<p>it removes exactly the calls it was supposed to — 497,907 of them, which is the two lookup counts to within sixty-eight — and the row goes <em>up</em> by 4,315,544.</p>
-
-<pre><code>+10,456,358  &lt;Q as hashbrown::Equivalent&lt;K&gt;&gt;::equivalent   2,984 -&gt; 10,459,342
- -9,776,759  __memcmp_avx2_movbe
- +3,485,161  Interp::call
- +2,149,368  __memcpy_avx_unaligned_erms</code></pre>
-
-<p>a map keyed by <code>String</code> and probed by <code>&amp;str</code> compares along a path that ends in a <code>memcmp</code> call. a map keyed by the identifier type and probed by the same compares through hashbrown&#39;s <code>Equivalent</code>, and that shim did not inline: 21 instructions a probe against <code>memcmp</code>&#39;s 19.6 plus its call. the word compare is in there and never got the chance to pay. the rest is two cold sites that now build an identifier where they used to pass a string slice.</p>
-
-<p>reverted. the cost sat in the machinery the library wraps around a comparison once you change what is being compared, rather than in the comparison itself — which is what the previous two sections were about. the same code, one layer further out, stops being free.</p>
-
-<h2 id="addressblind"><span class="sec-num">124</span>a compare that does not read the address</h2>
-
-<p>section 123 left its second term open: <code>__memcmp_avx2_movbe</code> cost a different number of instructions on two trees whose compiler did the same work. the line-level profile says why. for a comparison shorter than thirty-two bytes, glibc first asks whether either operand lies within thirty-two bytes of a page end, by or-ing the two addresses and masking the low twelve bits, and takes a longer branch when one does. forty lines of runtime text, which the compiler embeds, moved strings in <code>.rodata</code> across page offsets, and 478 comparisons on the compile corpus changed branch with every call count the same.</p>
-
-<p>the counted runs now preload their own <code>memcmp</code>, <code>bcmp</code>, <code>memcpy</code> and <code>memmove</code>, whose branches depend on the length and the bytes and never on where the bytes sit. on one container, with the compare replaced, the trees before and after that runtime change read the same compile row to the instruction. <code>memcpy</code> joined after a prediction failed on ci: with only the compare replaced, three rows still moved when the runtime change was merged underneath, and all of the move was in glibc&#39;s copy, which chooses part of its large-copy path by the distance between destination and source.</p>
-
-<p>the replacements are checked for correctness first, because a wrong <code>memmove</code> would corrupt the compiler under measurement and the row would count whatever the corrupted compiler did. the gate that builds them runs all four against libc on 175,083 cases, including every length to 300 at every overlap distance from &minus;140 to 140, and refuses on the first disagreement. it was watched failing with <code>memmove</code> forced to copy forward. two probes then compare the same bytes at two page offsets and copy the same bytes at two distances, and the gate refuses unless each pair costs the same.</p>
-
-<p>they also have to cost about what libc costs, or the rows weigh the wrong work. the first compare stepped eight bytes at a time and cost three times libc&#39;s per call on the interpreter&#39;s name comparisons. the version that shipped takes libc&#39;s shape: an overlapping head and tail for short inputs and 32-byte vector steps for long ones. five of the six rows it touches read 0.24 to 0.61 per cent above libc and the sixth 0.60 below, and the welfare baselines for those rows were scaled by the same ratios, so the objective does not score the change of instrument as the compiler getting slower.</p>
-
-<p>the runtime benchmarks were checked for the same exposure and do not have it. <code>runbench</code> built with its data section grown by one, three and four kilobytes counts 1,820,479,435 instructions each time. the runtime compares values in its own arena, and those addresses do not follow the binary&#39;s layout.</p>
-
-<h2 id="scanrewinds"><span class="sec-num">125</span>the scan gives its memory back</h2>
-
-<p>sections 112 to 115 put three quarters of the run program&#8217;s arena peak in one phase, the split phase, and priced reclaiming it at +4.75 welfare. they went after it through the carry tier, the machinery that copies a loop&#8217;s live values out before each rewind, and found that tier closed to library loops by a path prefix. none of that turned out to be needed. the loop that holds the memory needs to carry nothing.</p>
-
-<p><code>find_all</code> tries a match at every start position of its subject. the loop that does it is three functions calling one another in tail position, and the cluster analysis refused it a rewind for two reasons, both in the library&#8217;s spelling. the walk&#8217;s answer, a match or <code>none</code>, went to the next function as an argument, so a record crossed from one position to the next. and the position itself came out of a hit&#8217;s field at every entry. a field read is not typed, so the position&#8217;s set was everything, byte builders included, and the analysis will not let a slot that might hold a byte builder cross a rewind. the walk&#8217;s answer is a local now, and the loop is entered once with <code>at | 0</code>, which is typed as a whole number. what crosses a position is the compiled pattern, the subject and an integer, and the cluster rewinds at each one.</p>
-
-<pre><code>                       before          after
-scan benchmark peak    161,480,704     1,048,576   154 blocks to 1
-run program arena       38,604,496     9,244,368    36 blocks to 8
-welfare                      77.37         82.09</code></pre>
-
-<p>the welfare figure is ci&#8217;s, with the instruction rows it read. the rewind&#8217;s test for the seek cursor, below, costs the run program 0.41% of its instructions, and the peak pays for that many times over.</p>
-
-<p>the first build of it made <code>prose_check</code> run past five minutes where it had taken twenty-eight seconds. reading a character by position in text that is not all ascii resumes a walk from one remembered place, and the runtime forgot that place on every rewind, because the arena hands back the addresses above the mark and the next string there is a different one. the subject a scan walks arrived from outside the loop and sits below the mark, where nothing is handed back, so forgetting it was never needed. with a rewind at every position it was ruinous: every position walked the page from the front. the rewind now forgets the place only when the string lies in the range it hands back, and <code>prose_check</code> takes fifteen seconds. a new counter, <code>seek_resumes</code>, counts the walks that resumed, since forgetting the place moves no output and no allocation and nothing else could show it.</p>
 <h2 id="phasecohort"><span class="sec-num">126</span>a phase gives its garbage back</h2>
 
-<p>a construction cohort is a bracket the compiler puts around a call whose arguments cannot be grown by the callee: mark the arena, make the call, and rewind to the mark afterwards, copying the answer out first when it lives in the heap. the license asked whether the callee&#39;s module name extended the caller&#39;s by one segment. that was how nesting was spelled before a module&#39;s identity became its canonical path, and after that change the test matched only calls from the root module. an archive entry from 2026-08-18 recorded that it had stopped matching and said what it should ask instead. nothing rebuilt it.</p>
+<p>when a function calls into another file with arguments the callee cannot grow, the compiler brackets the call: it marks the arena, makes the call, and rewinds to the mark afterwards, copying the answer out first when it lives in the heap. a program built of phases, each making its own strings and answering a number, holds one phase's garbage at a time.</p>
 
-<p>the run program pays for it in its phases. <code>runbench/tally</code> calls <code>index/total</code>, <code>escape/total</code> and <code>split/total</code>, and each one builds its own strings and answers a number. none of those calls was bracketed, so each phase&#39;s strings stayed live under everything that ran after it. the license now asks whether the callee is declared in a different file from the caller. a direct call by name can only reach another file through an import, so that is the relation the archive entry asked for.</p>
-
-<p>admitting every such call cost 13.1 per cent of the run program&#39;s instructions, all of it in json. its recursive descent calls its own modules millions of times, and every call paid a push and a pop. so a caller that a cycle can reach gets no bracket. the compiler finds every cycle in what the function bodies mention, then everything those cycles reach, and a caller outside that set runs a number of times fixed by straight-line code, which is where a phase starts and ends. excluding only the members of cycles was not enough: <code>json/number_done</code> is in none, <code>scan</code> calls it once per number, and jsonbench rose 5.3 per cent until reachability was added.</p>
-
-<p>with the regexp scan and the digest changes on main, the run program&#39;s peak is the index phase, and it falls from 6,098,640 bytes to 5,050,064, with four cohort frees where there was one, for 0.11 per cent more instructions. oneshot pays 11.3 per cent for one pop around <code>json/decode</code> that sizes a survivor nearly as large as what the call grew and then keeps the region. oneshot had that pop when the license was first generalized, and its peak does not move.</p>
+<p>a caller that a cycle of calls can reach gets no bracket. json's recursive descent calls its own modules millions of times, and a push and a pop on every one cost 13% of the run program. the compiler finds every cycle in what the function bodies mention and everything those cycles reach. a caller outside that set runs a fixed number of times, and that is where a phase starts and ends. leaving out only the members of the cycles is not enough: <code>json/number_done</code> is in none, and <code>scan</code> calls it once per number.</p>
 
 <h2 id="releaselink"><span class="sec-num">127</span>the release build stops recompiling the runtime</h2>
 
