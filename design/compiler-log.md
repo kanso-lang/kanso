@@ -20,46 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — what a function answers beside its record stays off the heap
-
-#2576 asked for `token | ended` and `int | divide_by_zero` to come back in
-registers, now that a failure is an ordinary value beside an answer. The
-parser's `parsed | parse_failure` already did, since the error channel went.
-Two things kept other programs from it.
-
-**The spelling of the arm.** A scanner whose caller wrote `(token value pos)`
-built nothing. One whose caller wrote `t:token` and read `t.pos` built every
-token, because the analysis takes a record that reaches a name for one that
-escapes. An arm that names a record and only reads its fields is the arm that
-takes them apart, so the compiler rewrites one into the other after the checks
-have run. A loop of a thousand tokens goes from `sh_rec=64,048` to 48, which
-is the one record that says where the text ended. A type that has another type
-under it keeps its name, since the two patterns answer differently for the
-values of the one below.
-
-**Two records in one answer.** With both arms taken apart, `token` and `ended`
-each qualified, and the analysis gave the registers to neither where one group
-could answer both. One of them keeps the registers now and the other is what
-the words are marked for: the type more groups answer, then the one with more
-fields, then the first declared. The choice moves cost and no answer.
-
-**A zero divisor.** Its answer was three allocations, the text, the
-`math_failure` over it and the `divide_by_zero` over that, and it is the same
-value every time. Both of them are built once before main. A loop that meets
-142 zero divisors goes from 428 allocations to 2.
-
-No benchmark's counters move, and no memory golden but the two new ones:
-`a_token_read_by_its_fields_stays_in_registers` and
-`a_zero_divisor_answers_without_building`. The benchmarks' decoders were
-already written the way that paid.
-`micro/an_arm_names_a_record_and_reads_its_fields` walks the shapes where the
-two spellings could have parted. Three ratchet rows take each part out and
-turn the memory corpus red.
-
-The first try rewrote the arms before `src/flat.rs` ran, which carries a span
-as its fields by the name it is taken under, and
-`a_span_handed_on_is_never_built` built nine. The rewrite runs after it.
-
 ## 2026-12-23 — the checker asks for an arm only where a value can arrive
 
 senro is about 29,000 lines, written while the language had an error channel,
@@ -1356,6 +1316,37 @@ that may stop has to ask. So three rows rose: `pend_survive_slots` 78,012,
 counts a fall in shared nodes met twice as worse, and a shorter walk meets
 fewer: `a_carried_value_written_into_an_older_node_carry_dedup` 589 and
 `a_node_repaired_by_an_inner_pop_outlives_the_outer_stage_carry_dedup` 0.
+
+Together with the lazy answers in the entry above, CI counts the change as a
+saving. `work_pendbench` fell to 140,189,041 from 144,341,836, which more than
+returns what #2648 added, and `work_runbench` to 1,026,050,239 from
+1,032,321,854. `browser_run_instructions` fell to 95,729,766 and
+`browser_run_peak_bytes` to 1,507,328, one wasm page. Every binary carries the
+count of laps, so `text` rose to 5,676,547 and `codegen_instructions_release`
+to 281,296,226. `work_widebench` landed on 27,964,622 and `work_escapebench` on
+40,160,472, the first up by 12,376 and the second by 11.
+
+## 2026-12-26 — a cell two names hold is not one holder
+
+`kanso run --interp` answered `["a2" "b2" "x2" "x1"]` where the native build and
+a run with `KANSO_COPY_WRITES=1` answer `["a2" "b2" "x1"]` (#2651). A loop
+handed one late value to two of its parameters, and pushed onto one of them.
+Before a write the interpreter counts who holds the list. Both names held the
+same lazy cell, and the cell held the list, so the count saw the cell and the
+argument and took the write in place. The other name read the push through the
+cell.
+
+A builtin's first argument that came out of a cell with another holder now keeps
+a second handle until the builtin is done, which makes the count say so.
+`tests/golden/micro/a_lazy_answer_two_names_hold.kso` pushes onto a list, puts
+into a map and appends to bytes this way, and `cell_shared` in the ratchet takes
+the handle out.
+
+The fuzzer that found it nests loops over lazy strings, lists, maps and records.
+One program in 657 went wrong before the fix. The same 657 and 653 more agree
+after it. `tests/a_write_in_place_is_a_copy_nobody_sees.rs` compares random
+programs with a run that copies every write, and never handed one value to two
+parameters, so it could not have found this. It does now.
 
 ## 2026-12-25 — gavel: a line that does i/o runs where it stands
 

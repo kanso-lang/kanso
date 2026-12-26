@@ -120030,3 +120030,43 @@ kind of value, whose run-time refusal the page no longer reaches.
 module whose file reading it never calls. The ratchet's
 `a_page_is_not_asked_what_it_reads` takes the check out and turns the first
 red.
+
+## 2026-12-23 — what a function answers beside its record stays off the heap
+
+#2576 asked for `token | ended` and `int | divide_by_zero` to come back in
+registers, now that a failure is an ordinary value beside an answer. The
+parser's `parsed | parse_failure` already did, since the error channel went.
+Two things kept other programs from it.
+
+**The spelling of the arm.** A scanner whose caller wrote `(token value pos)`
+built nothing. One whose caller wrote `t:token` and read `t.pos` built every
+token, because the analysis takes a record that reaches a name for one that
+escapes. An arm that names a record and only reads its fields is the arm that
+takes them apart, so the compiler rewrites one into the other after the checks
+have run. A loop of a thousand tokens goes from `sh_rec=64,048` to 48, which
+is the one record that says where the text ended. A type that has another type
+under it keeps its name, since the two patterns answer differently for the
+values of the one below.
+
+**Two records in one answer.** With both arms taken apart, `token` and `ended`
+each qualified, and the analysis gave the registers to neither where one group
+could answer both. One of them keeps the registers now and the other is what
+the words are marked for: the type more groups answer, then the one with more
+fields, then the first declared. The choice moves cost and no answer.
+
+**A zero divisor.** Its answer was three allocations, the text, the
+`math_failure` over it and the `divide_by_zero` over that, and it is the same
+value every time. Both of them are built once before main. A loop that meets
+142 zero divisors goes from 428 allocations to 2.
+
+No benchmark's counters move, and no memory golden but the two new ones:
+`a_token_read_by_its_fields_stays_in_registers` and
+`a_zero_divisor_answers_without_building`. The benchmarks' decoders were
+already written the way that paid.
+`micro/an_arm_names_a_record_and_reads_its_fields` walks the shapes where the
+two spellings could have parted. Three ratchet rows take each part out and
+turn the memory corpus red.
+
+The first try rewrote the arms before `src/flat.rs` ran, which carries a span
+as its fields by the name it is taken under, and
+`a_span_handed_on_is_never_built` built nine. The rewrite runs after it.

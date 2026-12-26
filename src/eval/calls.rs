@@ -274,6 +274,11 @@ impl<'a> Interp<'a> {
         // kanso#1621 changed only the emitter and the interpreted row rose
         // 4,189,569, all of it this one collect laid out as a call.
         let mut args = args;
+        // Another name may hold the cell the first argument came out of. It
+        // reads the answer through the cell, so the answer's own count misses
+        // it: a second handle, held until the builtin is done, keeps
+        // `written_here` from calling the value its own.
+        let mut others = None;
         for (at, slot) in args.iter_mut().enumerate() {
             if let Value::Thunk(cell) = slot {
                 // A list stores what it is handed: the item `push` adds may be
@@ -281,11 +286,18 @@ impl<'a> Interp<'a> {
                 if at == 1 && name == "push" && matches!(&*cell.borrow(), ThunkState::Blackhole) {
                     continue;
                 }
-                let thunk = Value::Thunk(cell.clone());
-                *slot = self.force_thunk(thunk)?;
+                let cell = cell.clone();
+                // the binding, the argument and this handle are three
+                let shared = at == 0 && Rc::strong_count(&cell) > 3;
+                *slot = self.force_thunk(Value::Thunk(cell))?;
+                if shared {
+                    others = Some(slot.clone());
+                }
             }
         }
-        self.call_builtin(name, args, span, frame)
+        let answer = self.call_builtin(name, args, span, frame);
+        drop(others);
+        answer
     }
 
     /// The ladder `call_named` used to walk, walked once per name per run.
