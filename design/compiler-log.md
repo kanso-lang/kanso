@@ -1516,3 +1516,7 @@ One program in 657 went wrong before the fix. The same 657 and 653 more agree
 after it. `tests/a_write_in_place_is_a_copy_nobody_sees.rs` compares random
 programs with a run that copies every write, and never handed one value to two
 parameters, so it could not have found this. It does now.
+
+Holding the handle for every builtin call cost `interp_instructions` 1,824,228.
+A shared cell has a path of its own now, and the row reads 715,361,183, down
+51,622. `entry_instructions` reads 142,622,520, down 193.
