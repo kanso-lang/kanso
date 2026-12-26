@@ -20,37 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — a refusal says what the reader can do about it
-
-Three things about arms and the types they name (#2598, #2599, #2592).
-
-A call refused for an outcome ended "or give `regexp/split` a
-`_:regexp/bad_pattern` arm (in main.kso)". `regexp/split` is the library's, so
-nobody can, and `main.kso` was the file of the call. The second way out is
-offered only for a function of the program now. It names the file that
-function is in and spells the type as that file would.
-
-`f:torn` over a type `shape` exports was told no type is called `torn`. An
-import brings its functions and its constructors under their bare names, and
-an annotation was the one place its types did not answer to theirs. The
-committee read that as a gap and not a rule: nothing in the log or the archive
-asks for the qualifier, and a test file, which calls its library's functions
-bare, had no way to write the arm at all when the library's directory is
-called `kanso-json`. So `f:torn`, `f:[]torn` and a wrapper over `torn` take the
-imported type. A module's own `torn` wins over an import's, as it does for a
-construction, and a name two imports bring is refused with both spellings, as
-a bare call is. `(torn at)` with two owners took one of them in silence and is
-refused the same way. An import whose only use is a type in a pattern counts
-as used.
-
-The same walk had two more holes. An annotation with a module in it was
-checked by nobody: a comment left it to the import resolver, which never
-asked. `_:os/file_not_fuond` checked clean and was an arm that never ran, and
-the file that was not there went on to the arm below. It is refused in the
-words a bare unknown name is. And `_:held/held` over a type `held` keeps
-private was let through where a call of a private function is refused. No
-program in the repository, kq or vse held either.
-
 ## 2026-12-23 — a page is refused what a page does not have
 
 Clay ruled on #2573 that a target declares what its host can do and that a
@@ -1435,6 +1404,37 @@ that may stop has to ask. So three rows rose: `pend_survive_slots` 78,012,
 counts a fall in shared nodes met twice as worse, and a shorter walk meets
 fewer: `a_carried_value_written_into_an_older_node_carry_dedup` 589 and
 `a_node_repaired_by_an_inner_pop_outlives_the_outer_stage_carry_dedup` 0.
+
+Together with the lazy answers in the entry above, CI counts the change as a
+saving. `work_pendbench` fell to 140,189,041 from 144,341,836, which more than
+returns what #2648 added, and `work_runbench` to 1,026,050,239 from
+1,032,321,854. `browser_run_instructions` fell to 95,729,766 and
+`browser_run_peak_bytes` to 1,507,328, one wasm page. Every binary carries the
+count of laps, so `text` rose to 5,676,547 and `codegen_instructions_release`
+to 281,296,226. `work_widebench` landed on 27,964,622 and `work_escapebench` on
+40,160,472, the first up by 12,376 and the second by 11.
+
+## 2026-12-26 — a cell two names hold is not one holder
+
+`kanso run --interp` answered `["a2" "b2" "x2" "x1"]` where the native build and
+a run with `KANSO_COPY_WRITES=1` answer `["a2" "b2" "x1"]` (#2651). A loop
+handed one late value to two of its parameters, and pushed onto one of them.
+Before a write the interpreter counts who holds the list. Both names held the
+same lazy cell, and the cell held the list, so the count saw the cell and the
+argument and took the write in place. The other name read the push through the
+cell.
+
+A builtin's first argument that came out of a cell with another holder now keeps
+a second handle until the builtin is done, which makes the count say so.
+`tests/golden/micro/a_lazy_answer_two_names_hold.kso` pushes onto a list, puts
+into a map and appends to bytes this way, and `cell_shared` in the ratchet takes
+the handle out.
+
+The fuzzer that found it nests loops over lazy strings, lists, maps and records.
+One program in 657 went wrong before the fix. The same 657 and 653 more agree
+after it. `tests/a_write_in_place_is_a_copy_nobody_sees.rs` compares random
+programs with a run that copies every write, and never handed one value to two
+parameters, so it could not have found this. It does now.
 
 ## 2026-12-25 — gavel: a line that does i/o runs where it stands
 
