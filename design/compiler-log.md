@@ -1757,6 +1757,12 @@ that check the order of i/o found it, and return an `if` early now.
 They also write functions that answer functions, constants that hold them, and
 two functions that call each other. 20,000 such programs print in order.
 
+The sigil's token and the form a `return` takes cost the front end a few
+thousand instructions on the corpora CI counts. `entry_instructions` lands on
+141,999,888, 6,845 more; `library_instructions` on 73,595,932, 6,292 more; and
+`browser_compile_instructions` on 433,748,019, 7,955 more.
+`compile_instructions` falls by 269 to 26,443,702.
+
 ## 2026-12-26 — a line that does IO hands its answer straight to the lines below
 
 `Expr::App` has carried `piped` since a program could write `a .> f` with
