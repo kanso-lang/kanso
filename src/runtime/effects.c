@@ -722,8 +722,7 @@ void k_ahead_drain(void) {
 
 /* A sleep carrying the cells `ahead::pool` bound ahead of its chain. The
    cells ride in the descriptor's second slot, where a plain sleep keeps
-   none, and reach the queue only when the sleep parks: a chain that is never
-   run hands its work to nobody. */
+   none, and reach the queue when the sleep parks. */
 KValue k_desc_sleep(KValue ms);
 
 KValue k_desc_sleep_pooled(KValue ms, int n, ...) {
