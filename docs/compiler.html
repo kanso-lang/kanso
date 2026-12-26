@@ -4782,6 +4782,14 @@ welfare                      77.37         82.09</code></pre>
 
 <p>The pantry's entry now imports neither the models nor the migrations, and its module went from 218,920 bytes to 205,088.</p>
 
+<h2 id="handed-out"><span class="sec-num">323</span>a function handed to another</h2>
+
+<p>The compiler works out what each parameter can hold from the calls it can see. A function handed over as a value, the <code>read</code> in <code>list/map lines read</code>, used to end that. Anybody might call it with anything, so each of its parameters was taken to hold anything, for the direct callers as well. A decoder that a library handed to a list reader then built its record on the heap for everyone. Writing <code>p:int</code> brought the registers back, and nothing told the author so.</p>
+
+<p>Most functions handed over are arguments to a function in the same program. The compiler now records which functions each parameter may be holding, and reads a call through the parameter as a call of each of them. A function that goes somewhere it cannot follow, into a list or a record or out as an answer, still takes anything. The decoder in the memory tests went from 3,200 bytes of records to 512 with no annotation. senro&#39;s benchmark page takes 3,928,505 instructions to draw in the browser with none, where it had taken 3,982,603 with three of them and 4,316,151 without.</p>
+
+<p>Checking this with programs written at random turned up two wrong answers that were there before it. Both needed a function that answers a value nobody has worked out yet. Kept in a list, such a value could be read as if it were finished, and <code>length</code> refused a string. Called through another name, a function chose its arm before the value was worked out, and an int went to the arm for everything else. The interpreter and native code agree on the 9,768 programs of the last run that compile.</p>
+
 <h2 id="coda"><span class="sec-num">coda</span>the mushroom test</h2>
 
 <p>every proposal on this page passed the same two filters before it earned a section. the first is the house rule you've met everywhere else on this site: polymorphism over conditionals—if the design answer is "the user writes an if," the design is wrong, because dispatch makes the arms checkable and the conditional unwritable. the second is the mushroom test. a mushroom looks like a new organism; dig, and it's the fruiting body of a mycelium that was already there. that's the question every ruling faces: does this add a concept, or reveal that an existing one already covers it? zero-field types looked like a feature and turned out to be record types with nothing left to remove. enums looked like a feature and turned out to be typesets of markers. the integer tiers looked like machinery and turned out to be one case of speculation under purity. proposals that add a concept wait; proposals that reveal one land.</p>
