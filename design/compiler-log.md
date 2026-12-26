@@ -1770,3 +1770,15 @@ function that answers a binding nobody read, which hands back an unforced cell.
 Of 10,001 generated programs the compiler refused 233, and the engines agreed on
 the other 9,768. Main's compiler disagrees with the interpreter on 11 of an
 earlier 301.
+
+What it costs is compile work, and what it buys is `work_runbench`, down
+6,374,324, with its dev build down 13,268,890. `compile_instructions` lands on
+26,513,532, `entry_instructions` on 142,552,731, `library_instructions` on
+73,786,133, `browser_compile_instructions` on 433,835,554 and
+`emit_instructions` on 5,603,909, each a rise of 0.36% or less. On this
+container the entry compile rises 473,360: 417,372 of it in inference's own two
+functions, which ask at every name whether it holds a function, and 37,162 in
+giving up on the ones that cannot be followed. `emitted_other_calls` is 21,042,
+46 more: calls that force a cell, where a wrapper's arms look at a position and
+where a list's element is used. `work_pendbench` is 147,627,935, 300 more, for
+one of the second kind.

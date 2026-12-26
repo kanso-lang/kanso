@@ -17,10 +17,10 @@ basket defines=125 calls=993 branches=772 lines=7741
 widebench defines=171 calls=1318 branches=816 lines=10424
 deepbench defines=55 calls=262 branches=205 lines=2234
 escapebench defines=20 calls=83 branches=84 lines=988
-pendbench defines=74 calls=485 branches=274 lines=3319
+pendbench defines=74 calls=486 branches=274 lines=3320
 indexbench defines=22 calls=70 branches=39 lines=771
 scanbench defines=336 calls=2967 branches=2463 lines=23925
 digestbench defines=125 calls=774 branches=795 lines=7238
 readbench defines=33 calls=129 branches=49 lines=1006
 livebench defines=198 calls=1651 branches=1241 lines=14355
-runbench defines=992 calls=9465 branches=7510 lines=70512
+runbench defines=992 calls=9510 branches=7495 lines=70510
