@@ -1760,11 +1760,10 @@ one. Two passages stated things that stopped being true: that native code
 refuses an integer past the machine word, and that the front end's instruction
 count is held per chip.
 
-Eight sections told how a gate or a golden was found wrong and repaired. The two
-about which messages a golden pins are gone, since section 26 says how that gate
-works. The other six (30, 34, 37, 40, 45 and 64) say in a few paragraphs what
-the census, the exact row, the ratchet's first pass, the measured-on line, the
-re-based counter and the perf history do. The searches behind them are in this
-log. Sections 65 to 125 hold more of the same and are still to be read.
+Twenty-five sections told how a gate, a golden or a measurement was found wrong
+and repaired. Fifteen are gone: 24, 25, 72, 73, 77, 78, 79, 88, 92, 98, 100,
+111, 118, 119 and 121. Ten say in a few paragraphs what the thing they are about
+does: 30, 34, 37, 40, 45, 64, 69, 70, 74 and 75. The searches behind all of them
+are in this log. The declined ideas stay on the page.
 
 No compiler source changed, so no counter moved.

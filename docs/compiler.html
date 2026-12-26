@@ -1649,79 +1649,40 @@ error[name]: `builtin_probe/hello` is internal to the standard library
 
 <p>the renderer costs <strong>468.5</strong> instructions a float, and it cost that in both benchmarks that call it &#8212; 191,070 calls in the run program and 849,200 in the encode benchmark, agreeing to one decimal place. two corpora with nothing in common except that the numbers in them are numbers people wrote.</p>
 
-<h2 id="nocallsite"><span class="sec-num">69</span>a question with no call sites answers yes</h2>
+<h2 id="nocallsite"><span class="sec-num">69</span>a function handed over has callers nobody can see</h2>
 
-<p>the licence to write through a parameter has two halves. one is about the function: does this parameter thread through to what the function returns, so that writing into it writes into something the caller is handing over anyway. the other is about everybody who calls it: does every call site pass a value it uniquely owns. the second half is a walk over the whole program, gathering the call sites of a group and asking each one.</p>
+<p>the licence to write through a parameter has two halves. the function has to thread the parameter through to what it returns, so that a write goes into something the caller is handing over anyway. and every call site has to pass a value it uniquely owns, which the compiler settles by walking the whole program for the group's calls.</p>
 
-<p>a folder handed to <code>list/fold</code> is mentioned and never called. the program writes <code>list/fold xs seed step</code> and <code>step</code> sits there as a value; the call happens inside fold, at a site no walk of this program will find. the walk gathered nothing, found nothing to object to, and returned yes. every named folder in the tree had its first parameter marked an accumulator the compiler may write through.</p>
+<p>a folder handed to <code>list/fold</code> is mentioned and never called: the call happens inside fold, at a site the walk will not find. a group that is handed over as a value is therefore refused the licence, however many of its visible calls would allow it.</p>
 
-<p>so the seed was written in place while the caller still held it, and two folds over one seed read each other&#39;s writes:</p>
-
-<pre><code>seed = { &quot;k&quot;:0 }
-first  = (list/fold [1] seed put_step)[&quot;k&quot;]
-second = (list/fold [10] seed put_step)[&quot;k&quot;]
+<pre><code>seed = { "k":0 }
+first  = (list/fold [1] seed put_step)["k"]
+second = (list/fold [10] seed put_step)["k"]
 </code></pre>
 
-<p>the interpreter reads <strong>1</strong> and <strong>10</strong>. native read <strong>1</strong> and <strong>11</strong>, because <code>second</code> folded over the map <code>first</code> had already written into. lists and byte builders went the same way, and an inline lambda in the same position was correct throughout &#8212; the fold&#39;s own arm asks whether the seed is unique before it licenses a write inside a lambda, and only a folder with a name reached the licence by the other route.</p>
-
-<p>the refusal for this exact case had been written, and its own comment said the thing: handing a group to a fold means it is called from somewhere no call site in this program describes, and a question about what every caller hands over then has no calls to look at. it sat in a function the granting path never called. the caller half existed twice &#8212; once with its refusals in front, once as a bare walk &#8212; and the licence asked the bare one. the two are one function now.</p>
-
-<p>a walk that finds nothing has two possible meanings, and they are opposite: nobody does this, or nobody here can see who does. an analysis that cannot tell them apart will grant on the second and call it a proof.</p>
+<p><code>first</code> is 1 and <code>second</code> is 10, because each fold copies the seed they share. an inline lambda in the same place can still write into its seed, because the fold's own arm asks whether the seed is unique before it licenses a write inside a lambda.</p>
 
 <h2 id="shellnames"><span class="sec-num">70</span>a type name inside a shell is several names</h2>
 
-<p>a file&#39;s imports are checked against the module qualifiers it uses, and the compiler decides which those are by reading every identifier in every body. it found them by splitting a name at its first slash. that works for <code>os/process</code> written on its own, and gives the wrong answer for the same name written inside a type shell: <code>map[string os/process]</code> holds one bare name and one qualified one, and splitting the whole spelling at its first slash answers <code>map[string os</code>, a qualifier no import can match.</p>
+<p>a file's imports are checked against the module qualifiers it uses, and the compiler finds those by reading every identifier in every body. a type can hold several names in one spelling: <code>map[string os/process]</code> is one bare name and one qualified one. so the check scans the runs of name characters and marks the ones that hold a slash, and a shell of any shape carries its names through.</p>
 
-<p>the file was then refused for borrowing an import it had written, and in the same run that import read as unused. two diagnostics, both wrong, for a program that compiles. <code>[]os/process</code> splits the same way.</p>
+<p>the question is asked once per identifier per body, on the front end's hottest path at import-check time. most names hold no slash and so can hold no qualifier, and one scan answers those before any splitting starts. without that first scan the check costs the compile corpus about one per cent.</p>
 
-<p>the check scans the runs of name characters now and marks the ones holding a slash, so a shell of any shape carries its names through.</p>
+<h2 id="whocounts"><span class="sec-num">74</span>three rows for one build</h2>
 
-<p>this decision is made once per identifier per body, which puts the scan on the front end&#39;s hottest path at import-check time. the first shape of the fix built a split iterator for every name and cost the compile corpus 1.23 per cent. the overwhelming majority of names hold no slash and so can hold no qualifier anywhere inside them; answering those on one scan, before the iterator exists, takes about eighty per cent of that back. the residue is what a slash-bearing name costs to scan properly.</p>
+<p>a build runs five processes. kanso reads the program and writes llvm ir; the clang driver reads the ir; a second clang compiles the convention probe; <code>clang -cc1</code> does the real compile; ld links. three rows count it, each where the other two cannot reach: what checking costs, what emitting costs, and what clang and the linker cost.</p>
 
-<h2 id="quietgates"><span class="sec-num">72</span>three instruments that could not fail</h2>
+<p>the emitting row is anchored at <code>codegen::emit_ir</code> and the codegen rows count the child processes. kanso's own process is left out of the codegen rows, because it waits for its children in a loop, and how many times that loop turns belongs to the scheduler. state from outside is normalized before it is measured, or it is left out and the golden's header names what was left out.</p>
 
-<p>the ratchet is a list of pairs: a deliberate break, and the gate that must go red on it. a row whose gate stays green is a gate nobody has proved can speak, which is the thing the list exists to find. three instruments turned out to be looking the wrong way in one week, and two of them were the ratchet&#39;s own.</p>
+<h2 id="twowelfares"><span class="sec-num">75</span>what a cost is worth depends on who pays it</h2>
 
-<p>the first watches lazy binds. its mutation flips a per-arm fold from <code>and</code> to <code>or</code>, so a bind goes lazy when any arm of a group qualifies rather than every one. the verdict is keyed by group, arity and index, with no arm to disambiguate, so the emitter builds a thunk inside the arm that qualified and releases it at the group&#39;s merged tail — which the other arm reaches. the row&#39;s recorded claim was a counter moving, thunk allocations from zero to half a million. what happens today is that the module stops verifying: the release does not dominate its use, clang runs with the verifier disabled, and the compile dies in the register coalescer instead. the benchmark never builds, a setup that fails reads as unbuilt, and unbuilt scores as red. the row had been passing on a crash. it points at the micro corpus now, where the same defect is caught in a second and a half by a callable that answers differently as a library.</p>
+<p>the objective weighs a few dozen counters. some say what a program costs when it runs, some what it costs to compile, and some what both cost in a browser tab. one sum over all of them would need one exchange rate between them, and there is no such rate. <code>kanso test</code> pays start-up on every invocation and a shipped program pays it once.</p>
 
-<p>moving it left the scan counters with no row at all — it had been the only mutation naming that gate. so a second was written for it: clear the prefix filter that keeps library loops out of the carry tier, which the benchmark&#39;s own header names as the reason its peak grows with the subject. the header was stale on the numbers. clearing the filter moves the beat iterations from 15 to 16 and the surviving slots from 0 to 2, and leaves the arena blocks where they were; the sitting the header records had changed three things at once, and a third of a change is not a third of its effect. the gate diffs the whole golden, so two moved rows turn it red exactly as the predicted one would, and the row&#39;s claim is now written as what the mutation does.</p>
+<p>so the terms are sorted by who pays them, into a production side, a development side and a browser side, and a meta-score is taken over the three. each side's weights sum to one, and the program refuses to score when one does not. <code>kanso run scripts/welfare</code> prints the three sides and the meta, and <code>-- --counters</code> prints the terms.</p>
 
-<p>the third instrument reads this page against the log. it counts the lines a commit adds that begin <code>## </code> and fails when the log has run further ahead of what a reader has been shown than its budget allows. two entries landed with their titles hard-wrapped at the column limit, and the wrap put <code>## </code> at the start of the second line as well. markdown renders that as two headings, the second a sentence fragment; the gate counted two entries where one had been written, so each of those changes spent two of its three and every later branch inherited a budget already half gone. what separates a real sub-heading from a wrap is what sits above it: a heading follows a blank line, a wrap follows the line it broke from. the rule is now that no <code>## </code> line is immediately preceded by another, and the archive&#39;s 1,272 entries had zero violations before it was written.</p>
+<p>the meta saturates. a sum would fix the exchange rate between two sides for good, and saturation lets it follow where the compiler stands: the further ahead one side is, the less another point there buys against the other.</p>
 
-<h2 id="whatmoved"><span class="sec-num">73</span>what a claim about a measurement has to survive</h2>
-
-<p>two claims went out on one afternoon, each resting on a number that was real, and each wrong in the same way: the number was never checked against the scope of what produced it.</p>
-
-<p>the first said the compile rows could not have moved by layout, because this tree has measured that term twice — seven binaries spanning 1,028 instructions on the anchored frame, and a hundred-function pair reading 5,849 — and the change in question moved them 140,122. two orders of magnitude is a real objection, and it produced a bisection that attributed 145,472 of it to 74 lines rewriting two functions a check never calls. that attribution was then written down as a mechanism: rewriting unreachable code moves what sits around it. building the ladder for it settled the matter the other way. eight rewrites of one unreachable function, eight distinct binaries, and the row is identical to the instruction across all of them. the objection was worth making, the explanation that followed it was wrong, and the move is unexplained again.</p>
-
-<p>what the three calibrated shapes say now is that the term is small in every one of them: about 402 for an addition nothing reaches, zero for a rewrite of the same, 2,733 for an addition that is reached. the move under discussion is fifty times the largest of those, which puts it outside the family rather than at the top of it. naming it wants a frame-level diff of the two profiles, not another argument from a table.</p>
-
-<p>the second said a check rule was missing, on three programs that each bound a failing value to a name before the position read it. the rule reads calls and not names, deliberately, and the section describing the rule says so. a correction to that claim then said the book fails to document the exception, on a search for the phrase &#8220;blind spot&#8221; — the book documents it, in the words <em>the checker reads calls, not the names they are bound to</em>.</p>
-
-<p>what the three have in common is the shape of the reasoning rather than the subject. a measurement bounds the thing it measured and not the thing it resembles; a fixture shows what happened and not what was supposed to happen; a grep finds a phrasing and not a fact. none of the three claims could be repaired by measuring harder, and all three were one paragraph away from being avoided.</p>
-<h2 id="whocounts"><span class="sec-num">74</span>three rows for one build, and the process that waits</h2>
-
-<p>a build runs five processes. kanso reads the program and writes llvm ir; the clang driver reads the ir; a second clang compiles the convention probe; <code>clang -cc1</code> does the real compile; ld links. for most of this project's life the objective weighed none of it. every compile counter ran <code>kanso check</code>, which stops before codegen, so the optimiser's cost sat outside the index while its output was paid for.</p>
-
-<p>the first attempt at fixing that counted the whole tree and put the number in a golden. it would not reproduce. two readings of one binary in one staging, at <code>-O3 -flto</code>, came back 3,105 apart — and a row read by an exact compare cannot hold two values. the gate was taught to print a cost beside every process it names, and the next reading answered on the first try: the three clang processes and ld were byte-identical, and all of the difference was kanso's own process.</p>
-
-<p>inside it, two frames of 1,346 moved. one was <code>memcmp</code>, and the cause was the process id: kanso puts its pid in the names of the temp files it writes, and an earlier round had pinned the width of that tag at seven digits without pinning the content, so a comparison over those paths stops at a different byte each run. a probe binary with a constant tag took that frame to zero and the difference to 112. what was left sat in one frame — <code>build</code> itself, self cost, every callee identical — which is the inlined loop that waits for clang. the development tier is the control: the same code waiting on a child that finishes seven times sooner reproduces exactly.</p>
-
-<p>a loop whose iteration count belongs to the scheduler is external state, and the rule here is that external state is normalized before it is measured or excluded and named. it cannot be normalized, so it is excluded: the codegen rows count the child tree, and the exclusion is written into the golden's header with the measurements that put it there.</p>
-
-<p>that leaves what kanso itself spends emitting, which is real work and had no row at all. it gets one, anchored at <code>codegen::emit_ir</code> — the frame the wait sits outside of. four profiles were already on disk from the reproduction work, two binaries and two readings each, and every one of them reads that frame at the same number while the process around it moves. so a build is three rows now: what checking costs, what emitting costs, and what clang and the linker cost, each counted where nothing else can reach it.</p>
-
-<h2 id="twowelfares"><span class="sec-num">75</span>one number could not tell a compile from a run</h2>
-
-<p>the objective weighed seven counters into one score, and the counters came from both sides of the compiler: what a program costs when it runs, and what it costs to compile. a single sum has to answer one question about them — is this trade worth it — with one exchange rate, forever. clay ruled on 2026-09-16 that it becomes two scores and a third over them.</p>
-
-<p>the argument that settled it is start-up. <code>kanso test</code> pays it on every invocation and a shipped program pays it once; the same microsecond is enormous in one context and invisible in the other. a single objective has to pick a number for that microsecond and be wrong in one of the two places. so the terms are sorted by who pays them. production weighs run speed at <strong>0.45</strong>, run memory at <strong>0.40</strong> and the release build at <strong>0.15</strong>. development weighs compile speed at <strong>0.30</strong>, start-up at <strong>0.25</strong>, the dev build at <strong>0.16</strong>, interpreter speed at <strong>0.11</strong>, compile memory at <strong>0.08</strong>, emitting at <strong>0.06</strong> and interpreter memory at <strong>0.04</strong>. each side sums to one, because a weight is a share of its own score and nothing else.</p>
-
-<p>that last sentence cost a round. the four pre-split weights were carried over without renormalising, production summed to <strong>0.71</strong>, and the score read <strong>40.97</strong> where it should have read <strong>57.11</strong> — a plausible number, in range, wrong. what caught it was recomputing the three scores by hand before asking the program. the refusal that catches it now is a check that each side sums to one, and the program exits rather than scoring an unbalanced model.</p>
-
-<p>the meta over the two is <strong>0.70</strong> production and <strong>0.30</strong> development, and it saturates rather than adding. a sum would fix the exchange rate at 2.33 for all time: a development gain would always have to be 2.33 times the production cost to be worth taking, whatever the state of either side. saturation makes the rate a function of position. from where the compiler stands today it is <strong>2.82</strong>; at parity <strong>2.33</strong>; with production far ahead <strong>1.09</strong>; with development far ahead <strong>4.98</strong>. a side that is already good is cheaper to spend, which is what the third number is for.</p>
-
-<p>and the baselines are half of any such term. six counters joined the model and three of them arrived with an origin this container had measured against a golden ci had measured. the objective compared the two hosts and read the difference as work the compiler had done: <strong>+68.3%</strong> on the dev build, <strong>+77.4%</strong> on the release build, <strong>+3.3%</strong> on emitting, a rise of <strong>1.30</strong> points with nothing behind it. each of those goldens says in its own header that the two readings are not comparable. with the origins taken from ci&#39;s first sitting the score reads <strong>76.13</strong> against a floor of <strong>76.12766770905162</strong>, which is where an unchanged tree belongs. a term whose origin came from one machine and whose reading comes from another prices the gap between the machines.</p>
+<p>each term divides a baseline by a current reading, so both have to come from the same kind of host. every baseline is a number ci measured.</p>
 
 <h2 id="askedperName"><span class="sec-num">76</span>one question, asked once per name, five times over</h2>
 
@@ -1732,57 +1693,6 @@ second = (list/fold [10] seed put_step)[&quot;k&quot;]
 <p>what makes this a campaign rather than four coincidences is that none of the four was visible in the rows the objective watches. all four are reached from the emitter, and every compile counter the objective weighs runs <code>kanso check</code>, which stops before codegen. so the passes could grow without moving a number anybody was reading, and the profile is what found them. the rows did move while this work was going on, by amounts of the same order — those are the linker placing a bigger binary differently, and they are not the work.</p>
 
 <p>the emitted ir is byte-identical across all four, which is the check the shape asks for: an index that answers what the walk answered changes what the compiler spends and nothing about what it writes.</p>
-<h2 id="whichmachine"><span class="sec-num">77</span>which machine counted it</h2>
-
-<p>every instruction row on this page is an exact compare: one number, no band, and a build that reads a different one turns the job red. that only means something if the two readings came from comparable places, and two facts about where they come from were not being checked.</p>
-
-<p>the first is what a binary&#39;s checksum says. the gates print <code>compile_binary sha256=</code> beside every reading, and a calibration ladder on this page leans on it as the proof that eight variants were genuinely eight builds. that use holds. the converse does not, and it was being assumed. two ci jobs built source differing in a log file and a shell script — neither compiled in — and produced <strong>.text=2796866</strong>, <strong>.data=12672</strong>, <strong>.bss=29912</strong> both times, with different checksums. a container builds the same tree three times and gets one binary each time. so the build is deterministic on a machine and the file varies between machines, and a checksum that differs is not evidence that the executed code moved.</p>
-
-<p>the second is the silicon. glibc picks <code>memcpy</code>, <code>memcmp</code>, <code>strlen</code> and their neighbours at load time, from a feature block the cpu reports, and the gates pin the cache-derived thresholds through <code>GLIBC_TUNABLES</code> so that part cannot drift. what a tunable does not reach is which implementation the resolver picks. the gates named the cpu family and the model and stopped there; a reader that compares the whole block had been written months earlier and had no block to compare against, so it answered "cannot tell" every time and nothing called it.</p>
-
-<p>ninety-odd job logs print that block, because the reader prints it whenever none is recorded. within one job every printing is identical. across jobs there are <strong>seven</strong> distinct blocks differing in <strong>57</strong> rows, and the basic family takes three values — <code>0x19</code>, <code>0x1a</code> and <code>0x6</code>, the last of them intel. level-three cache spans 32 MB to 480 MB. <code>Fast_Unaligned_Load</code>, <code>Prefer_No_AVX512</code> and <code>Prefer_PMINUB_for_stringop</code> flip between them, and those are switches the resolvers read. the block is recorded now and the five instruction gates consult it when a row has moved, before their verdict and without deciding it: a different resolver is a candidate explanation, not a ruling.</p>
-
-<p>the thing that sent anyone looking was six instructions, and the new instrument ruled itself out of explaining them. the two jobs above printed the same block, all 123 rows, and their four short veins agree to the instruction while the interpreted run is six apart on <strong>2,178,502,266</strong>. six in 2.18 billion is three parts per billion; on the other four rows, which run from 4.8 million to 128 million, the same proportion is a fraction of one instruction and could not be seen. that is the shape of a term proportional to work rather than a constant, and the interpreted run is also the allocation-heavy one — <strong>5,313,434</strong> allocations against a compile&#39;s <strong>27,397</strong>. where the allocator&#39;s heap starts moves with the size of the file the loader mapped. that is an argument and not yet a measurement, and the page says so.</p>
-
-<h2 id="blankedge"><span class="sec-num">78</span>the blank edge of the welfare chart</h2>
-
-<p>the welfare history is five hundred commits wide, and its left twelve per cent is blank. a ruling from the seventh of september explains a blank left edge: rows before the reconstruction&#39;s baseline carry no run counters and stay unscored. anybody who knows that ruling reads the blank as the ruling. the dates say the blank is something else.</p>
-
-<p>the dates settle it. the file today opens on <strong>2026-08-20</strong> and the baseline it was ordered to score from is <strong>2026-08-10</strong>, ten days earlier. the window is five hundred rows and it rolls, so the rows that ruling excludes rolled off the end of it some time ago. every row now in the file sits inside the scored range, and sixty-two of them carry no score.</p>
-
-<p>what those rows carry is counter names run together. one key reads <code>compile_alloc_bytescompile_allocscompile_peak_bytescompile_passes</code> and holds the number <strong>5</strong>. the next commit&#39;s row writes those four as four keys, and <code>compile_passes</code> is 5 there too, so the welded key kept the last name&#39;s value and the other three numbers are gone. nine run-side names are welded into one key the same way, and six basket names, and seven encode names. the rescore walks all five hundred rows, finds nothing it recognises in the first sixty-two, and stamps them <code>scored_weight: 0.00</code> against <code>0.23</code> for the row after.</p>
-
-<p>it is old and it is shrinking. the same block was <strong>151</strong> rows on the twenty-seventh of august, and it loses one row per commit as the window rolls forward, so about sixty-two more commits clear it with nobody touching it. what welded the names is outside what the file can answer, because the rows that would show it are already gone off the end. so the mechanism stays open here, and what gets written down is the boundary and the delta.</p>
-
-<p>this is on the page because of the reading it invites: a defect that happens to look exactly like a ruling doing its job, sitting where a reader would go looking for the ruling. the sweep that found it read every ruling august and september recorded — fifty of them — and found nothing else unbuilt.</p>
-
-<p>counting those rulings turned out to be its own small lesson. the log writes a ruling as <code>## &lt;date&gt; — gavel: …</code> and a count of that shape returns <strong>fifty</strong>, twenty-nine in august and twenty-one in september. the convention is younger than the project. before it the log wrote <code>GAVEL:</code>, <code>GAVELED:</code>, <code>GAVEL (syntax):</code> and <code>GAVEL, IMPLEMENTED:</code>, and a count of those returns <strong>twenty-three</strong> more — fourteen in july, six in undated headings, and three in august that the newer pattern walks straight past. no heading matches both, so the two counts partition <strong>seventy-three</strong> rulings between them.</p>
-
-<p>the twenty-three were swept the same afternoon, and they made the count worth having. they are language rulings almost to a one — none, partial application, accessors, text blocks, as-patterns, what a record field may carry — and this project ships every behaviour with a golden, so the corpus is the probe. the golden suite passes, and it holds a named fixture for most of them. one error fixture, <code>no_any_type</code>, pins three of the rulings at once and quotes one of them back: <em>a record field carries no type — write <code>name</code> and let the compiler infer what it holds.</em> so all seventy-three have now been read against a build, and nothing in either set is unbuilt.</p>
-<h2 id="floorswept"><span class="sec-num">79</span>the list of what is owed called itself a floor for eight days</h2>
-
-<p>a ruling that nobody builds is a ruling nobody can see. the list of them was created on 2026-09-09 after five sat unbuilt across 296 pull requests, and its own preamble said the list was a <em>floor</em> rather than a total, because one sitting — twenty rulings made on 2026-08-29 — had never been audited. for eight days that sentence stood, and on 2026-09-17 the list emptied for the first time, which is the state in which a floor is easiest to read as a total.</p>
-
-<p>the audit ran that hour. each of the twenty was probed against a release build rather than read off its own text, and nineteen came back built or declined. two of the nineteen needed running rather than grepping, and both would have been reported wrong otherwise. the ruling that a qualified name means its own module's declaration asked for a red spec against one measured hazard, a dependency that declares one arm of a name while importing another module's arm of the same name; built as a pair of hakos, the bare call inside the dependency says <code>no 2-argument arm of `join` (arms take 1)</code>, and the clone does not enroll. the ruling that behaviour arms travel with the type needed the group's real name: an arm written <code>render m:money</code> does nothing at all, because interpolation dispatches <code>to_string</code>. spelled correctly, money's own arm prints in a module that imports money and declares no interface, and a <code>to_string s:string</code> arm beside it is refused at the declaration.</p>
-
-<p>the twentieth is the one worth the page. <em>block-born is the whole cohort</em> widened a field write's target from a name bound directly to a construction to anything the checker can prove was born in the block — through an alias, through a field of a born node, through an element of a born list, through a node an <code>if</code> chose. it was built on 2026-09-09 with all four. seven days later the build-hole ruling landed, which says a construction's unfilled field is spelled <code>_</code> and is filled by exactly one write through the record's name, and two of the four went: a name whose birth is either of two records cannot be shown to fill one hole once. the reasoning is right and nothing here asks for it back.</p>
-
-<p>what went with the two shapes is the earlier ruling's reason for existing. its words were that cyclic structures sized by data — a graph parsed from input, N linked nodes from a map — gain a spelling. against a build of the tree today every route is closed: an indexed element cannot fill a hole, a field built with a value cannot be written at all since the hole ruling, birth does not flow through a call, and N nodes cannot carry N names. the narrowing is recorded twice, once as one of seven refusals with its fixtures and once as a note about which lines of a golden a merge deleted. neither says that an earlier decision's purpose had been given up, and the two were never set beside each other.</p>
-
-<p>the same afternoon produced a second row, and it arrived the way these usually do. a pull request changing two documentation files went red on <code>interp_instructions</code>, a counter the meta objective weighs: six instructions out of <strong>2,178,502,266</strong>. the section after this one is what that turned into, and it is worth reading for the instrument rather than the finding: the six sent someone to build a reader for the whole cpu feature block, and the reader then ruled the silicon out.</p>
-
-<p>the row acquired three explanations before it had one, and all three were published. host divergence, from two job conclusions. then a release build that does not repeat, from two checksums. then, when the other ten counters in the same two jobs turned out to agree to the instruction, the reading that those rows do not carry the exposure. the last is the one to watch: three parts per billion on a row of four million is a fraction of an instruction, so none of them could have shown it either way, and their agreement was never evidence of anything. each version reached the log, this page and a pull request comment before the next replaced it.</p>
-
-<p>so the rest of august got the same treatment the same evening. counting the rulings turned out to need two greps, because the log has written a ruling two ways and this section said 56 and 35 before either was run. a count of <code>— gavel:</code> returns <strong>50</strong>; a count of the older <code>GAVEL:</code>, <code>GAVELED:</code> and their variants returns <strong>23</strong> more, and no heading matches both, so the two partition <strong>73</strong>. august is <strong>32</strong> of those and <strong>29</strong> are swept here, the three left over being the ones still spelled the old way. the five oldest sittings came back clean — three of their nine entries are build records rather than rulings, and the six rulings are built or superseded, with the bytes gavel's three claims run on both engines rather than read off its text. the last nine, on 08-24 through 08-31, gave up the second finding.</p>
-
-<p>a knotted constant that something reads reports <code>thunk_allocs=1</code> on native and <code>0</code> on the interpreter. both engines force it, both evaluate it, both print the same answer; one counter disagrees. that divergence was found on 2026-08-23, sent to the ledger in those words, and ruled the next day with the side that moves named explicitly — the oracle, whose builder makes the cell without touching the counter. twenty-four days later it still does.</p>
-
-<p>it survived because nothing in the tree compares the two. the memory vein runs each fixture on one engine, and no differential script mentions the counters at all. the comment four lines above that loop names the extension that would have closed the gap, and is still written in the future tense. the gavel's own last line names the fixture that would have caught it, and that fixture was never written either. a ruling, a missing spec and a missing fixture, all three recorded and none of them done.</p>
-
-<p>two unbuilt rulings in the twenty-nine, then, and twenty-one september entries left, two of them probed in passing and built. the list still calls itself a floor, and the word now stands on a count anybody can re-run instead of one carried in prose.</p>
-
-<p>the habit underneath all of this is cheaper than any of the findings. a list that describes its own coverage &mdash; a floor, an audit, a sitting not yet swept &mdash; is telling you where to look. so is a gate that prints a binary's hash on every run: somebody wrote that line down because they expected to need it, and reading it first would have saved an attribution that was wrong.</p>
-
 <h2 id="constdigest"><span class="sec-num">80</span>a quarter of start-up was hashing a constant</h2>
 
 <p>the interpreted engine's start-up became a weighted term on the 2026-09-16 gavel, so <code>kanso play</code> on a program holding one <code>print</code> was profiled. it retired 4,837,246 instructions, and callgrind put <strong>25.35%</strong> of them in one function: the hasher.</p>
@@ -1910,23 +1820,6 @@ strong=6    1,326    3.6%</code></pre>
 
 <p>the practical rule is the one the goldens already enforce and the first four readings nearly talked us out of: a counter of operations can be compared across machines and a counter of instructions cannot, not even as a difference. the four close agreements were four changes whose copying happened to compile similarly on both hosts. a fifth showed what the rule is actually worth.</p>
 
-<h2 id="accusedstable"><span class="sec-num">88</span>the gate that accused a stable binary</h2>
-
-<p>the instruction rows are counted rather than timed, and a counted row can still disagree with the number the golden holds. when that happens the gate takes a <em>second</em> callgrind pass, because two things look identical from outside and are settled in opposite ways. if the same binary counts two different numbers, that is a reproduction failure: the vein halts, the cause is hunted, and no value is pinned. if it counts one number the golden does not hold, that is an ordinary ratchet &#8212; regenerate, and say in the log which way it went.</p>
-
-<p>on 2026-09-18 two pull requests sat blocked on the same red check and the same sentence: <em>this binary counted two numbers in one job: 1138001437 and then 1138004452.</em> one of them carries two divisions in a float renderer, the other caches a pointer in the beat rewind, neither goes anywhere near the interpreted corpus, and they ran on different runners. both drew the same pair.</p>
-
-<p>the difference is <strong>3,015</strong>. two screens above the error, both jobs had printed <code>interp_printed=3015</code> as a notice.</p>
-
-<p>what the row excludes is the cost of the line the corpus prints. <code>_print</code>&#8217;s subtree ends in a <code>memrchr</code> over the formatted bytes, and what that frame costs moves with the binary&#8217;s layout rather than with anything the program does, so it is taken off &#8212; the rule is that a term which cannot be normalised is excluded and the exclusion is named. the first reading had it taken off. the second was the raw frame. two readings of the same quantity, less one subtraction, and the gap between them was the subtraction.</p>
-
-<p>the three sibling gates do it correctly, and the reason is small enough to be worth naming. the change that introduced the exclusion wrote the reader as a function and called it on both profiles; the change that brought the same exclusion to the interpreted row a day later open-coded the pipeline instead, and reached one call site of two. nothing about the arithmetic was subtle. what was missing was that the second reading is a call rather than a copy.</p>
-
-<p>the defect lives entirely on the failure path, which is the only path the second count exists on. so it was invisible while every row agreed, and it fired on exactly the occasions when a reader most needed the second count to be honest &#8212; and said, in words, the opposite of what had happened.</p>
-
-<p><strong>the cost was nearly larger than two wasted rounds.</strong> the branch-side diagnosis had already been written down: a <code>+7</code> that had supposedly landed three times on three different absolute values, attributed to layout jitter, committed to the log before the job log was read. a spread of 3,015 on a row whose allocation counter never moved is not layout, and the gate&#8217;s own notice line said so. the entry was withdrawn, which is cheap; a page section quoting it would not have been.</p>
-
-<p>the spec that now holds the property reads for the <em>call</em> rather than for the text of the pipeline, because one call site out of two is the shape the defect took and a spec looking for a missing subtraction would have found nothing to object to. it reads by the same marker as the spec that checks the exclusion itself, so the two agree on what subtracting means by construction &#8212; a looser first draft, matching the frame&#8217;s name rather than the read of it, failed the one gate whose program prints nothing and whose script explains why in prose.</p>
 <h2 id="interpasks"><span class="sec-num">89</span>the compiler already knew, and the interpreter never asked</h2>
 
 <p>the interpreter grows a container by taking it by value and calling <code>Rc::try_unwrap</code>, which hands back the contents when nothing else holds them and copies when something does. counters over the corpus: <strong>44,006</strong> calls into <code>push</code>, <code>put</code> and <code>append</code>, and <strong>42,680</strong> of them &#8212; <strong>96.99%</strong> &#8212; copy.</p>
@@ -2062,26 +1955,6 @@ memcmp        48,165,663 ->  46,830,275    -1,335,388</code></pre>
 <p>so the cheaper change is not a faster walk but no walk. whether a name can be a local at a given site is decidable where that site is compiled, and skipping the walk for the ones that cannot needs no slots, no upvalue analysis and no change to how a closure captures &#8212; the three things that make the larger change large. it is worth about half as much for a small fraction of the work.</p>
 
 <p>that does not retire the index: the 1,590,733 hit-frames stay, and only an index removes those. it orders them. skip first, measure what is left, and let the remainder make its own case.</p>
-
-<h2 id="stagingrace"><span class="sec-num">92</span>a fixture that emptied the library it was reading</h2>
-
-<p>one of the interpreter's allocation fixtures went red on two pull requests in the same hour, on two different machines, on branches whose diffs touched neither the interpreter nor the fixture. both rounds were written off as flakiness and left.</p>
-
-<p>the panic said what it was, and reading it was the whole diagnosis:</p>
-
-<pre>the interpreted run failed:
-error[name]: unknown name `builders/run`
-  --&gt; /tmp/kanso-unique-container/run_300.kso:3:1</pre>
-
-<p>the library is there and has nothing in it. writing a file is a truncate followed by a write. the fixture's two tests staged into one hardcoded directory, and the test runner runs the tests in a binary on parallel threads — so one test's staging emptied the library while the other test's compiler was reading it. a zero-byte library is a valid library with no definitions in it, which is why the run got as far as resolving a name before it died.</p>
-
-<p>the failing test is also not the one the file is named for. both rounds were recorded against the file's name, because that is the target the runner reports, and the test that actually died was the other one in the same file — which passed in the very same run.</p>
-
-<p>each test stages its own tree now, named for a tag it passes, and every tag is the same length so a reading taken under one is comparable with a reading taken under another. the directory's name grew seven characters, the absolute allocation counts moved with it, and the figure the fixture pins — the cost of three hundred extra rounds, taken as a difference — did not move at all. that is the subtraction doing the job it was written for.</p>
-
-<p>two things about the spec are worth keeping. twenty-five runs of the pair on an idle machine did not reproduce the race, so the spec forces the interleaving rather than waiting for it: it truncates one tree's library, leaves it truncated, and runs the other tree. and the first version of that spec passed against the shared directory, because it called the helper that re-wrote the library on the way in and healed the window it was testing. moving the staging out of the run helper is what keeps the window open across the read.</p>
-
-<p>this page has a standing rule that external state is normalized before it is measured. this is the same rule read from the other side: a directory two threads write is not normalized, and it is nobody's.</p>
 
 <h2 id="dispatchcopies"><span class="sec-num">93</span>two copies the dispatcher was making for nothing</h2>
 
@@ -2241,46 +2114,6 @@ error[name]: unknown name `builders/run`
 <p>the base row reads 1,007,027,010 for the fourth time, from two binaries with different content hashes built from trees carrying the same interpreter at different paths. on a row known to move with path length, that is the clearest statement so far that the differential reads the code.</p>
 
 <p>the tally has three entries nobody has been after yet: dropping from the dispatcher 229,625 times, allocating for a string copy 149,093, and the 8,106 reallocations that are neither of the two call sites above.</p>
-<h2 id="theinstrument"><span class="sec-num">98</span>what the instruments are made of</h2>
-
-<p>the sections above measure the compiler. this one is about the things doing the measuring, because two of them turned out to have inputs nobody had looked at and one of them was carrying a claim that was wrong.</p>
-
-<p><strong>the counted row takes two values, and which one you get depends on where you stand.</strong> the a/b discipline here says both arms must sit in directories of the same path length, and the reason written down was that the row moves with path length. one binary, one corpus, ten directories differing only in name and length:</p>
-
-<pre>  /tmp/p                             len  6   1,007,027,010
-  /tmp/pathaaaa                      len 13   1,007,027,010
-  /tmp/pathbbbb                      len 13   1,007,027,010
-  /tmp/pathaaaaaaaa                  len 17   1,007,027,010
-  /tmp/pathaaaaaaaaa                 len 18   1,007,027,010
-  /tmp/pathaaaaaaaaaa                len 19   1,007,027,010
-  /tmp/pathaaaaaaaaaaa               len 20   1,007,027,010
-  /tmp/pathaaaaaaaaaaaa              len 21   1,007,004,925
-  /tmp/pathaaaaaaaaaaaaaaaa          len 25   1,007,004,925
-  /tmp/pathaaaaaaaaaaaaaaaaaaaaaaaa  len 33   1,007,004,925</pre>
-
-<p>two values, 22,085 apart, one step between 20 and 21, flat across six lengths below it and three above. the two equal-length directories with different names agree, which rules the name out. and the longer path reads fewer instructions, so whatever this is, it is not a cost that grows with the string.</p>
-
-<p>the environment is a second and smaller term: one extra variable costs 87 instructions whatever its size, so what the term counts is the number of entries rather than the bytes in them.</p>
-
-<p>neither is loose in the gates, which already empty the environment and run from a fixed directory. what the measurement adds is the margin. there are two of those fixed directories, one 21 characters and one 18, and the step is at 21 &#8212; so they sit on opposite sides of it, and renaming the first one character shorter would re-base five rows by 22,085 with no compiler change behind it. a spec pins each name&#39;s length now. its first draft asserted there was one directory and went red naming the second, which is how the pair came to be measured rather than assumed.</p>
-
-<p><strong>and a golden&#39;s own header was wrong about the thing it was written to explain.</strong> the release codegen row is counted across a child tree, and last month&#39;s note describes that tree as &#8220;three clang processes and ld, every one of which came back byte for byte across two readings&#8221;. that was true of its two readings. three jobs on one day showed it false of the linker:</p>
-
-<pre>  5,160,407,609 then 5,160,407,598   -11   probes 1,816,463 -&gt; 1,816,452
-  5,139,582,528 then 5,139,582,517   -11   probes 1,822,415 -&gt; 1,822,404
-  6,824,133,291 then 6,824,133,280   -11   probes 1,819,373 -&gt; 1,819,362</pre>
-
-<p>every clang process byte-identical each time, the whole difference inside the linker, and all of it in one frame: the bucket probe of llvm&#39;s string map during the link-time-optimised link. three different probe counts and the same eleven. one of those three was the branch that carries this correction, which cannot touch codegen by construction.</p>
-
-<p><strong>and the cause was already known when that correction was written, which is the part worth publishing.</strong> the branch that fixes this had measured it: twenty-two object names, one binary, one corpus, every other input held and the output path absent each time. twenty read 5,163,341,031 and two of them &#8212; <code>4b8c1a</code> and <code>fedcba</code> &#8212; read 5,163,341,042. eleven apart, deterministic per name, about one name in eleven. clang writes its link-time object to a path with fresh hex every run, the linker&#39;s plugin puts that path in a string map, and how far the bucket probe walks depends on the string.</p>
-
-<p>so the frame is the probe, the residue is always eleven because there are two buckets, and a job draws when its two readings fall on opposite sides &#8212; twice one in eleven times ten in eleven, about one job in six. all three of those were treated as open puzzles for an evening and every one of them is a consequence. the fix pins the name, and what is left to settle is only which of the two tiers the pin covers.</p>
-
-<p>the log's own rule covers how this went wrong twice. a report that something is absent is worth what the search for it being present was worth: the first round ruled names out on three samples, then five, of a one-in-eleven effect, and the second read a number that agreed with the experiment and called it a rival explanation.</p>
-
-<p>the correction is appended to the header as a dated entry rather than written over the old one. what that sentence recorded was true of the readings it had; what is wrong is the general claim a later reader takes from it, and the difference between those two is the whole reason the log works the way it does.</p>
-
-<p>a fourth job reproduced, and so did a second run of the first branch on the same commit. one branch on both sides of that list is what settles the draw as a property of the job rather than of any diff.</p>
 <h2 id="keptscore"><span class="sec-num">99</span>the buffer nobody kept</h2>
 
 <p>&#167;97 gave the two dispatch buffers their arity up front. the question left over is why either is allocated per dispatch at all.</p>
@@ -2309,18 +2142,6 @@ error[name]: unknown name `builders/run`
 <p>one claim about those counters was published and then half withdrawn, which is worth the space because the half that survived is useful. the allocation counter reproduces across hosts: the container printed 1,309,483 for this tree and the runner read 1,309,483, and on a second tree both read 1,410,530. the peak does not. on that second tree the container reads 833,458 against the runner&#39;s 833,466, eight bytes apart. so it is the traffic count that is host-independent rather than the memory rows as a family, which is why one of those gates carries no allowance for the machine and the instruction gates refuse to compare at all on this box.</p>
 
 <p>a fourth change leaves the comparing alone. memcmp reads 46,087,562 then 46,118,166 across the &#167;97 pair, +0.066%. a draft of this paragraph had it falling 1,484,175, which was a debug-info profile read against a release one &#8212; two build configurations rather than two trees. compared inside its own sitting it has not moved, and the three changes in &#167;96 become four.</p>
-
-<h2 id="rowtwice"><span class="sec-num">100</span>one row, read twice</h2>
-
-<p>a golden carried the same row twice. two branches did it the same way: a merge brought main&#39;s value forward, wrote a header block saying which reading it was, and appended it under the row already there instead of replacing it.</p>
-
-<p>the reader adds rows into a map keyed by name, with <code>+=</code>. that is right and has to stay &#8212; a cost golden holds one row per sample and the gate sums them, and one objective counter can be made of several gate keys. what the <code>+=</code> cannot tell apart is a second sample from a second copy. the gate read 13,665,824,705, exactly the two values added.</p>
-
-<p>the counter sweep, the compile sweep and all three page gates ran green on both branches. none of them reads a golden for a repeated key: they compare a measured row against the file, and when the file answers with a sum they compare against the sum.</p>
-
-<p>what did speak was the spec that replays the objective&#39;s source list, and what it said was that the LINK was wrong or a pool had joined the sum. the link was fine and no pool had joined anything. that spec compares totals, so a doubled row arrives as a wrong total and it names the last thing that could produce one. two branches sat red on a message pointing three directories away from the duplicated line.</p>
-
-<p>the new spec reads the trend gate&#39;s own list of goldens and asserts no counter name appears twice in one file, reporting the file, the name and the count. it was watched red by planting the fault, and the invariant was checked against the tree first: all twenty-nine goldens the gate names already hold at most one row per counter. it does not check values. whether a row holds the right number is what the gates are for; this checks that there is one of it to read, which is the property a merge breaks and no measurement can restore.</p>
 
 <h2 id="framedback"><span class="sec-num">101</span>the frame handed back</h2>
 
@@ -2368,13 +2189,13 @@ error[name]: unknown name `builders/run`
 
 <p>the allocation count is the same 119,541 &#167;100 reclaimed vectors for. not a number near it &#8212; the same one, which says the two changes take the same set of frames from two sides, and that set is now fully accounted. the bytes divide exactly: 9,563,280 over 119,541 is 80.0, the size of the box around an environment.</p>
 
-<p>the price per pair is the undiscounted one. 4,869,682 over 119,541 is 40.7 instructions, against the 42.4 &#167;99 measured for a small allocate-and-free pair. &#167;100 got 23.3 for the same count because it bought its saving with a reference count up, a reference count down and an unwrap check on every dispatch. this change swaps one call for another at the same point in the same code and adds no traffic, so what arrives is close to the full price. together the two take 119,541 frames from two allocations each to none.</p>
+<p>the price per pair is the undiscounted one. 4,869,682 over 119,541 is 40.7 instructions, against the 42.4 &#167;99 measured for a small allocate-and-free pair. &#167;101 got 23.3 for the same count because it bought its saving with a reference count up, a reference count down and an unwrap check on every dispatch. this change swaps one call for another at the same point in the same code and adds no traffic, so what arrives is close to the full price. together the two take 119,541 frames from two allocations each to none.</p>
 
 <p>the peak does not move, where &#167;100&#39;s rose 616 for the vector it kept. a retained 80-byte node is not resident at the high-water mark, because the node it replaces was resident there in the base arm too.</p>
 
 <p>one thing in the per-symbol table needs saying rather than publishing: the allocator&#39;s own frames fall by about 5.5 million and the reference-count teardown rises by about 3.06 million. that is attribution moving. the bindings a frame holds used to be dropped through a bare vector, where the compiler inlined the work into the dispatch loop, and they are now dropped out of a vector living inside the frame, where it lands in <code>drop_slow</code>&#39;s symbol. the same value drops happen either way, and nothing here isolates the shift, so it is recorded as a place the profiler filed work differently and not as a second effect. the three counters above are what the claim rests on, each read twice.</p>
 
-<p>the uniqueness test got stricter and that is safe here. <code>try_unwrap</code> reads the strong count alone; <code>get_mut</code> reads the weak count too, so a frame with a live weak handle would be reclaimed by the first and refused by the second. nothing in the compiler takes a weak handle to an environment &#8212; the instrumented build in &#167;98 that did was reverted &#8212; so the two agree today, and the difference is written into the source, because the day something takes one this becomes a quiet loss of reuse.</p>
+<p>the uniqueness test got stricter and that is safe here. <code>try_unwrap</code> reads the strong count alone; <code>get_mut</code> reads the weak count too, so a frame with a live weak handle would be reclaimed by the first and refused by the second. nothing in the compiler takes a weak handle to an environment &#8212; an instrumented build that did was reverted &#8212; so the two agree today, and the difference is written into the source, because the day something takes one this becomes a quiet loss of reuse.</p>
 
 <p>the spec caught it again, the fourth change running: the per-round allocation count fell by two a round once more, 4,203 to 3,603, with the builders still answering what they answered before. four changes to one loop, the same two a round each time. the file declines to say which iterations those two belong to, and that restraint is the point &#8212; a decomposition guessed there is what the next reader would check their change against.</p>
 
@@ -2593,36 +2414,6 @@ env -i PATH=... GLIBC_TUNABLES=... KANSO_FIXED_TEMPX=1  972,777,009   +117</code
 
 <p>the reason recorded beside that flag had been binary size, and binary size is not scored at all. now the reason is the one the objective can see.</p>
 
-<h2 id="whatapointcosts"><span class="sec-num">111</span>what a point of the objective costs</h2>
-
-<p>the compiler has an objective function, and for a fortnight the way to decide what to work on next has been to read its weights and satiations and reason about them. the function can be asked instead. take the goldens, scale one row by a tenth, score the model, and the difference is what that tenth is worth. fourteen rows, one at a time, on 2026-09-19:</p>
-
-<pre><code>per 10%   counter                        golden row
-+0.6644   run_instructions               instructions:runbench
-+0.5091   run_peak_bytes                 cost_golden_run:arena_peak_bytes
-+0.1952   codegen_instructions_release   codegen_instructions_release
-+0.0923   startup_instructions           startup_instructions
-+0.0692   codegen_instructions_dev       codegen_instructions_dev
-+0.0446   interp_instructions            interp_instructions
-+0.0233   compile_peak_bytes             compile_memory:compile_peak_bytes
-+0.0214   compile_instructions           entry_instructions
-+0.0197   interp_peak_bytes              interp_memory:interp_peak_bytes
-+0.0197   compile_allocs                 compile_allocs
-+0.0094   run_peak_bytes                 cost_golden_run:held_peak_bytes
-+0.0068   emit_instructions              emit_instructions
-+0.0060   compile_instructions           compile_instructions
-+0.0003   run_peak_bytes                 cost_golden_run:perm_peak_bytes</code></pre>
-
-<p>the same sweep at one per cent gives the same order with every figure about a tenth of these, so the curve is near enough straight over that range and the table ranks reliably even though each number is an average over its own step.</p>
-
-<p><strong>two rows are two thirds of the board.</strong> the run program&#8217;s instruction count and its arena peak come to 1.1735 of a 1.6808 total. everything else together is worth less than the first row alone.</p>
-
-<p><strong>and the arena peak has had no work at all.</strong> it is worth 77% of what the run&#8217;s instruction count is worth, and nothing in the last fortnight&#8217;s log would suggest it: every entry in that window is instructions &#8212; the dispatch pooling, the beat rewind, the digit loop, the frames. the second most valuable row in the model has not been named once.</p>
-
-<p>the table also explains a fortnight of small moves. the interpreted row is worth a fifteenth of the run row, and three changes that took 1.7% off it moved the objective by two hundredths. the compile row is worth a hundred and eleventh of the run row, and it is the row this project has spent the most rounds arguing about.</p>
-
-<p>the figures are marginal at today&#8217;s ratios and move as the terms improve, which is why they carry a date. what would keep them current is a flag on the scoring script itself, printing this table out of the model it already holds.</p>
-
 <h2 id="threequartersonephase"><span class="sec-num">112</span>three quarters of the memory, in 4.9% of the work</h2>
 
 <p>the table above puts the run program&#8217;s arena peak second on the board. this is where it lives. one phase count at a time, taken to its floor, everything else left alone:</p>
@@ -2748,46 +2539,6 @@ a float             440.7 -&gt;          425.9        -14.8
 
 <p>so the reason written here is withdrawn. the rule is still not shipped, because the other objection stands untouched: it admits the two json openers, and the test that keeps scanners out of the rewind tier had to be edited to let them in. what has gone is the crash, and with it the case that the matter was settled — a measured 0.41 of the objective is a live question again rather than a closed one.</p>
 
-<h2 id="handup"><span class="sec-num">118</span>a test that could not fail</h2>
-
-<p>one of the memory fixtures ended its header with a promise. it builds a shape the runtime&#39;s comments call dangerous &#8212; a node below a beat&#39;s mark holding a pointer into a tenure block, which a rewind can free &#8212; and it said that a change which stopped handing those blocks to the depth outside would turn the test red rather than turning some later program into a crash. that promise was written on 2026-09-08 and was false for a fortnight.</p>
-
-<p>the runtime has two counters for tenure storage: blocks claimed and blocks freed. handing a depth&#39;s blocks up to the depth outside does not free them; it moves them, and the depth outside frees them when it pops. so the block is claimed once and given back once whether the hand-up happens or not. replacing the call with an outright free left all sixty-seven memory goldens byte-identical, and the fixture that promised to catch it passed.</p>
-
-<p>the missing counter is the hand-up itself, and minting it is a one-line change with a long tail: a new counter is additive, so twelve cost goldens and every memory golden move in the same commit. with it there, three fixtures go red on the swap instead of none. one of them also moves the block count from five to three, which is the whole of what any counter could see before.</p>
-
-<p>the fixture was carrying a second claim, and the experiment that checks it is cheap. the header said the hand-up is what makes the dangerous shape harmless here. the beat&#39;s pop does three things in order: it deep-copies the result out of the beat&#39;s storage, it migrates three registries, and it hands the tenure blocks up. writing garbage over the depth&#39;s 39,200 live tenured bytes at each of those three points gives:</p>
-
-<pre><code>before the deep copy              dies, reading a length out of 0xAB
-after the copy, before migrates   correct output
-at the hand-up                    correct output</code></pre>
-
-<p>the copy is what reads the tenured bytes out. after it, nothing below the mark still points into tenure, so freeing the block early costs this program nothing &#8212; which is also why it runs clean under a sanitizer with the hand-up removed. the hand-up is load-bearing, but on a different fixture: an inner beat that opens its tenure inside the outer depth&#39;s block, where the blocks really do have to travel.</p>
-
-<p>three poisons one step apart, with the answer flipping across one of the two gaps, isolates the step. a saving that merely arrived alongside a change leaves the mechanism open, which this page has had to withdraw once already.</p>
-
-<p>what closes it is the mutation script. the ratchet now applies exactly the swap the header describes and requires the memory vein to go red, so the promise is checked on every push rather than by whoever happens to read the comment.</p>
-
-<h2 id="wholetable"><span class="sec-num">119</span>a profile you cannot diff</h2>
-
-<p>two builds of the same source read three instructions apart, and the job logs could not say where. each gate that counts instructions printed its profile&#39;s top frames as <code>--threshold=90 | head -40</code>: forty lines of the hundred and twenty-five that threshold has, fifteen functions once the headers come off. all fifteen were equal. the number is real and the instrument stopped one screen short of it.</p>
-
-<p>the whole table is about a thousand rows and reaches functions that retire a single instruction. printing it costs a few kilobytes of job log. six gates now do, and the one property that is easy to get wrong is that they do it on <em>every</em> run rather than on the failing one — a comparison needs the side that agreed, and the side that agreed never takes a failure path. a spec derives the list off disk so a seventh gate cannot skip it.</p>
-
-<p>the first thing it was pointed at was a row that has drifted by single digits between machines for a week. five builds on one machine, each a distinct binary:</p>
-
-<pre><code>main, unpadded                   .text 2,862,578   row 973,143,830
-main, read again                       2,862,578       973,143,830
-+64 KiB of rodata no code reads        2,862,578       973,143,830
-+40 never-called functions             2,862,690       973,510,133
-+38 of the same functions              2,862,690       973,510,133</code></pre>
-
-<p>sixty-four kilobytes of data nothing reads leaves the row alone to the instruction. a hundred and twelve bytes of <em>code</em> nothing calls moves it by 366,303. the whole-table diff puts 366,005 of that in one frame, glibc&#39;s <code>__memcmp_avx2_movbe</code>, and the rest in eleven frames moving by four instructions or fewer. the program is deterministic and its input is fixed, so the same comparisons happen in every arm; what changed is where the compared bytes sit.</p>
-
-<p>that does not explain the drift it was built for — two binaries with identical section sizes read an identical row here, and the drifting builds have identical sections too. what it does is strike a candidate off and hand back a frame to look at.</p>
-
-<p>and the frame turned out to be worth looking at for a different reason. <code>callgrind_annotate</code> will not say who calls it: at full threshold the callers it lists come to three parts in a thousand of the frame. the raw profile will, because callgrind records every call site beside its caller with the call&#39;s cost on the next line, and summing those accounted for the frame exactly — 47,999,433 instructions over 2,617,709 calls, eighteen each, on identifiers of twenty-two bytes or fewer. a twentieth of the interpreted run was spent entering and leaving a function that compares bytes which fit in two registers. the next section is what came of that.</p>
-
 <h2 id="beattop"><span class="sec-num">120</span>nine instructions to find a pointer that never moved</h2>
 
 <p>a beat loop is one the compiler proved gives its arena back between laps, and <code>k_beat_iter</code> is what it calls to do that. the run program calls it <strong>2,692,766</strong> times for <strong>61,672,983</strong> instructions &#8212; 3.35% of everything it does, and 22.9 instructions a call against a fast path that is six stores and three tests.</p>
@@ -2822,44 +2573,6 @@ widebench        33,516,094 -&gt;     33,644,020      +127,926   +0.3817%</code>
 <p>a cached pointer is an invariant, and this one fails quietly. a stale <code>k_beat_top</code> rewinds to an outer loop&#39;s mark, which frees memory the inner loop is still reading, and what a reader sees is a wrong answer somewhere else. so the counting build asks at every iteration whether the cached pointer is the one the depth names, and dies by name when it is not. the shipped binary compiles the question out.</p>
 
 <p>the spec for that took two tries and both failures say something about the language. the first program accumulated strings, which compiles to a <em>carry</em> beat &#8212; that one computes its own mark, never reads the cache, and the spec passed with the maintenance torn out. the second carried a scalar and allocated nothing, and a loop with nothing to reclaim emits no beat at all. what it takes is both at once: laps that allocate, and a carried value small enough to cross one. each lap builds a padded string and keeps its length.</p>
-
-<h2 id="rowsthatmove"><span class="sec-num">121</span>a row that moves seven, and what two readings are worth</h2>
-
-<p>the interpreted row sits at about 1.138 billion instructions and it has moved by <strong>seven</strong> three times this month, on trees whose compiler source the interpreted corpus never touches. seven is not a number anybody would chase. what it is good for is a question this page has had to answer repeatedly: when a counted row disagrees with its golden, how much evidence does it take to say what happened?</p>
-
-<p>the honest answer this time was two readings and no mechanism.</p>
-
-<p>two branches read the row on the same day. one caches a pointer in the beat rewind, the other changes two divisions in a float renderer, and they ran on different runners &#8212; one of them an intel part whose feature block the repository does not have on file. both read <strong>1,138,001,437</strong> to the instruction, against a golden holding <strong>1,138,001,430</strong> from the tree before the merge. and the allocation counter beside it read <strong>2,539,998</strong> on both and on main.</p>
-
-<p>that last row is the one carrying the weight. allocations are decisions the program makes; instructions carry the layout of the binary that made them. a change in the first would mean the interpreter was doing something different. there was no change in the first.</p>
-
-<p>so the row is re-based on two agreeing readings. and pulling the third job log — the one whose tree set the golden — bounds what the cause can be:</p>
-
-<pre><code>tree            silicon            .text      .rodata   interp row
-kanso#1522 PR   AMD  0x19 / 0x1   2,840,050   803,856   1,138,001,430
-kanso#1502      Intel 0x6 / 0x6a  2,840,050   805,776   1,138,001,437
-kanso#1504      AMD  0x1a / 0x2   2,840,050   806,288   1,138,001,437</code></pre>
-
-<p><strong>the silicon is not it.</strong> the two trees that agree to the instruction ran on an intel part and an amd zen 5 part, whose glibc feature blocks differ in fifty-odd rows — cache sizes, the rep-movsb stop threshold, the xsave sizes. both resolved to the same avx2 memcmp. the instrument that answers this was built two days ago for a standing question about a residual on this very row, and the resolver has been its leading suspect since; on this row the suspect has an alibi.</p>
-
-<p><strong>and <code>.text</code> is not it, which is the surprising one.</strong> all three trees emit byte-identical <code>.text</code>, 2,840,050 bytes, and the rows still differ. so a row that moves while the code section holds cannot be code layout in the ordinary sense.</p>
-
-<p><code>.rodata</code> is the only section that moves: 803,856, 805,776, 806,288. the smallest reads 430 and the two larger read 437, which looked like a correspondence over three points.</p>
-
-<p><strong>so it was tested, and it is not one.</strong> main, built twice on one box, the second build carrying 4,096 bytes of non-zero immutable data that nothing reaches:</p>
-
-<pre><code>.rodata=823,832  .text=2,860,898   row=1,173,233,661
-.rodata=827,928  .text=2,860,898   row=1,173,233,661</code></pre>
-
-<p>the section grew by exactly 4,096, the code section held byte for byte, and the row did not move by one instruction. three points lining up was two coin flips.</p>
-
-<p>that leaves all three candidates dead — not the silicon, not the size of the code, not the size of the constants. what is left is the one thing the table cannot separate: equal <code>.text</code> size is not equal <code>.text</code> content. three branches put different functions at different addresses with different alignment, and the totals happen to match. that is layout in the narrow sense of addresses rather than sizes, and nothing here isolates it.</p>
-
-<p>the probe took four minutes and killed a claim that had already reached a log entry and this page. the general lesson is not about this row: when a section names the experiment that would settle something, that is the experiment to run before the careful sentence, not after.</p>
-
-<p><strong>the draft of this section said something stronger, and it was wrong.</strong> the first write-up had <em>three</em> readings of seven, across three trees at three different absolute values, and concluded a pattern. the third reading was not a reading. it came from the gate&#8217;s second count, which was subtracting the printed line from its first pass and not its second &#8212; so a binary that counted one number was reported as counting two, exactly 3,015 apart, with <code>interp_printed=3015</code> sitting in the job log two screens above the error. that is the subject of section 88.</p>
-
-<p>the shape is worth naming because it is not a slip about arithmetic. a claim was assembled out of three data points, one of which was an instrument reading itself, and the instrument had printed what it was doing. what makes three readings better than two is that they are independent; a number the tool generated is not a third opinion.</p>
 
 <h2 id="keyedmaps"><span class="sec-num">122</span>the same trick, one layer out, declined</h2>
 
