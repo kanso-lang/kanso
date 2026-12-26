@@ -1,0 +1,4 @@
+error[target]: `stock/low` runs in another program: `asking/halves` leaves it out of this one, and the program reaches it by `stock/both` → `stock/counted` → `stock/low`
+  --> tests/golden/derive/a_function_left_out_is_refused_where_it_is_reached/stock.kso:8:3
+   8 |   low "here" n
+         ^

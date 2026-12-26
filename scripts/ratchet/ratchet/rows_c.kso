@@ -142,7 +142,7 @@ rows_c1x = list/concat rows_c1wa [guard_bind_linear guard_bind_chain]
 
 rows_c1y = list/concat rows_c1x [bytes_acc_position guard_tail_oracle]
 
-rows_c1ya = list/concat rows_c1y [qualified_yield]
+rows_c1ya = list/concat rows_c1y [qualified_in_a_shape]
 
 # THE COMPILER'S ALLOCATOR. glibc's malloc and free were 12.7% of
 # `kanso check compile_corpus` — 5.27 million of 41.5 million instructions,
@@ -989,7 +989,59 @@ partial_widens = row
   (breaking "a_partial_leaving_its_group_narrow")
   release
 
-rows_c1zzzze = list/concat rows_c1zzzy [partial_widens]
+# A function handed out is typed by the calls it gets (#2433): the ones through
+# a parameter it was handed to are followed, and one that goes anywhere else
+# takes anything. The first two rows lose a way a value travels, and the last
+# follows none, which costs the decoder its record by value.
+held_function_lost = row
+  "a held function lost where it is read"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_held_function_lost_where_it_is_read")
+  release
+
+call_through_unread = row
+  "a call through a parameter unread"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_call_through_a_parameter_unread")
+  release
+
+handed_out_widened = row
+  "a function handed out taken to take anything"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_function_handed_out_taken_to_take_anything")
+  release
+
+stored_cell_unsaid = row
+  "a container read said to hold no cell"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_container_read_said_to_hold_no_cell")
+  release
+
+wrapper_hands_a_cell = row
+  "a wrapper handing its group a cell"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_wrapper_handing_its_group_a_cell")
+  release
+
+handed_out_rows = [held_function_lost call_through_unread handed_out_widened]
+
+cell_rows = [stored_cell_unsaid wrapper_hands_a_cell]
+
+handed_out_so_far = list/concat rows_c1zzzy handed_out_rows
+
+cells_so_far = list/concat handed_out_so_far cell_rows
+
+rows_c1zzzze = list/concat cells_so_far [partial_widens]
 
 # A partial answers its callee's arities less what it holds. Answering none,
 # the interpreter wrapped `(&h 3) 1` in a third partial where native ran g.

@@ -2274,11 +2274,19 @@ impl<'a> Backend<'a> {
                     let _ = writeln!(conv, "  %a{i} = load %KValue, ptr %at{i}");
                 }
             }
+            // A direct call forces what the group's arms look at before it
+            // makes the call (`call_arg_to`). Whoever calls a value cannot
+            // know which positions those are, so the wrapper forces them.
+            let cells = self.demand.lazy_bind_count() != 0 || self.defers_self_reference;
             let call_args: Vec<String> = (0..arity)
                 .map(|i| {
                     if self.unboxed_param(name, arity, i) {
                         let _ = writeln!(conv, "  %p{i} = extractvalue %KValue %a{i}, 1");
                         format!("i64 %p{i}")
+                    } else if cells && self.scrutinizes(name, arity, i) {
+                        let _ =
+                            writeln!(conv, "  %f{i} = call %KValue @k_force_fast(%KValue %a{i})");
+                        format!("%KValue %f{i}")
                     } else {
                         format!("%KValue %a{i}")
                     }

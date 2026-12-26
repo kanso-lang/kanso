@@ -1,0 +1,40 @@
+# `a` is bound lazily and handed back unread, so what the list and the map
+# hold is a cell. Read off them and handed to a function, it is still one, and
+# the function that reads it forces it. Compiled, `measured` was told that
+# nothing read off a list is a cell, and `length` was handed one.
+fn built s n
+  "kept {s} {n * 23}"
+
+fn held false _
+  ""
+
+fn held true words
+  words
+
+fn made n
+  s = "seed {n}"
+  a = built s n
+  held true a
+
+fn both c
+  [c]
+
+fn named c
+  { "it":c }
+
+fn sized w
+  length w
+
+fn measured none
+  0
+
+fn measured w
+  length w
+
+fn walk xs i acc
+  return acc if i < 1 or length xs < i
+  walk xs (i + 1) (acc + sized xs[i])
+
+pub play =
+  print (walk (both (made 20)) 1 0)
+  print (measured (named (made 21))["it"])

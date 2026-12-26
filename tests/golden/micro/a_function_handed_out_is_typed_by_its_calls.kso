@@ -1,0 +1,115 @@
+# A function handed to another is called through the name it is given there, so
+# its parameters hold what those calls pass as well as what its direct calls
+# do. Where the value goes somewhere its calls cannot be followed, its
+# parameters are anything. Each function here is called directly with an int
+# alone and reached with a record by one other way, so a way nobody followed
+# would read the record as an int.
+import "std/list"
+
+type pair
+  left
+  right
+
+fn call f x
+  f x
+
+fn again f x
+  call f x
+
+fn swap f _ 0 x
+  f x
+
+fn swap f g n x
+  swap g f (n - 1) x
+
+fn bound f x
+  g = f
+  g x
+
+fn caught f x
+  k = (y -> f y)
+  k x
+
+fn handed_to_a_lambda f x
+  k = (g -> g x)
+  k f
+
+fn in_a_list f x
+  last_of [f] x
+
+fn last_of fs x
+  list/fold fs x (acc f -> f acc)
+
+fn in_a_record f x
+  held = pair f 1
+  call held.left x
+
+fn chosen f g x
+  h = if (x == 1) f g
+  h x
+
+fn back f
+  f
+
+fn called_by_a_fold f xs
+  list/fold xs "" (acc x -> "{acc}{f x}")
+
+fn box_a x
+  [x]
+
+fn box_b x
+  [x]
+
+fn box_c x
+  [x]
+
+fn box_d x
+  [x]
+
+fn box_e x
+  [x]
+
+fn box_g x
+  [x]
+
+fn box_h x
+  [x]
+
+fn box_i x
+  [x]
+
+fn box_j x
+  [x]
+
+fn box_k x
+  [x]
+
+fn box_l x
+  [x]
+
+fn box_m x y
+  [x y]
+
+fn box_n x
+  [x]
+
+kept = box_n
+
+pub play =
+  p = pair 1 "one"
+  print "{[(box_a 1) (box_b 1) (box_c 1) (box_d 1) (box_e 1)]}"
+  print "{[(box_g 1) (box_h 1) (box_i 1) (box_j 1) (box_k 1)]}"
+  print "{[(box_l 1) (box_m 1 2) (box_n 1)]}"
+  print "{call box_a p}"
+  print "{again box_b p}"
+  print "{swap box_a box_c 3 p}"
+  print "{bound box_d p}"
+  print "{caught box_e p}"
+  print "{handed_to_a_lambda box_g p}"
+  print "{in_a_list box_h p}"
+  print "{in_a_record box_i p}"
+  print "{chosen box_a box_j p}"
+  print "{call (back box_k) p}"
+  print "{called_by_a_fold box_l [p p]}"
+  print "{call (&box_m p) p}"
+  print "{call kept p}"
