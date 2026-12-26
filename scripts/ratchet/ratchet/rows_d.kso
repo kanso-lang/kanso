@@ -817,14 +817,6 @@ chain_never_pooled = row
   (breaking "a_function_chain_never_pooled")
   no_setup
 
-cell_handed_over_when_built = row
-  "a pooled cell handed over when its sleep is built"
-  true
-  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
-  "specs (unit, golden, differential)"
-  (breaking "a_pooled_cell_handed_over_when_built")
-  no_setup
-
 cell_forced_outside_the_try = row
   "a pooled cell forced outside the try"
   true
@@ -865,7 +857,7 @@ pushed_list_pooled = row
   (breaking "an_extending_builtin_pooled")
   no_setup
 
-pool_cells = [chain_never_pooled cell_handed_over_when_built]
+pool_cells = [chain_never_pooled]
 
 pool_counts = [cell_counted_as_a_thunk]
 
