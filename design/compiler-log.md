@@ -1780,4 +1780,10 @@ A node of its own was considered for the shape. An IO line and an applied
 lambda are read alike on purpose by most of the passes, so a second node would
 have each of them write that reading twice.
 
-Every allocation counter and every golden is unchanged.
+The interpreter built that second function for every IO line it ran, copying
+the call it held. `interp_instructions` falls by 4.2% to 689,541,122 and
+`interp_allocs` by 12.9% to 957,723. The compile rows fall too:
+`compile_instructions` lands on 26,411,252, `emit_instructions` on 5,596,963,
+`entry_instructions` on 141,856,004, `library_instructions` on 73,517,331 and
+`browser_compile_instructions` on 433,606,975, each a fall of under 0.2%. No
+native allocation counter moves.
