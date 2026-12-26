@@ -1774,7 +1774,9 @@ A row's state goes with it. Before, a counter clicked in the second row and
 the text half typed there stayed in second place when a row was added above,
 so both landed on another record. `moveBefore` keeps the focus where the
 browser has it. `insertBefore` drops it, so the script gives it back, and the
-spec runs once with `moveBefore` deleted.
+spec runs once with `moveBefore` deleted. CI's Chromium is version 141, whose
+`moveBefore` keeps the focus and drops the selected text. Version 159 keeps
+both. The script puts the selection back itself in either case.
 
 The spec found a second fault, with no key in it. A row that a visit had
 brought in lost its first clicks at the next refresh, because the script never
