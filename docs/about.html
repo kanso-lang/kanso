@@ -26,7 +26,7 @@ description: "where kanso's taste comes from, how its three engines work, what i
 
 <p>the wider margin is on demand-driven work, where the clear kanso form runs about fifteen times ahead of rust as naturally written, because a value nothing demands is never computed. the deterministic scheduler credits wall time: real time a fiber spends computing counts against every pending sleep, so a concurrent program shrinks to its longest branch and the transcript stays byte-identical.</p>
 
-<p>the gap to serde used to be allocation, kanso copying where serde reuses. rewinding arenas closed that — the strict tier of a two-tier memory model with no collector, whose ratified destination is reference counting over kanso's values. what remained was representational: tagged values and per-call dispatch. three later changes closed it. an inlining fix recovered work <code>-flto</code> was silently dropping across the .ll/.o boundary, a simd two-byte scan sped up the string scanner, and integers got a fast path for the common case.</p>
+<p>three things keep the decoder level with serde. memory is given back by rewinding arenas, with no collector, so a document's garbage costs almost nothing to reclaim. the string scanner reads sixteen bytes at a time. and the link-time optimizer sees the program and the runtime together, so the small calls between them are inlined.</p>
 
 <p>the two paths exist so kanso does not have to choose between fast compiles and fast binaries. go compiles fast and produces slower binaries; rust produces fast binaries and compiles slowly. kanso keeps the optimizer out of the development loop and runs all of it when a release binary is built.</p>
 

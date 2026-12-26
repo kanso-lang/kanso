@@ -120323,3 +120323,51 @@ of its own, and then read the string where the program read its name. It is
 
 `micro/a_string_repeated_below_a_guard` holds both, and the new row
 `lifted_past` lifts regardless.
+
+## 2026-12-23 — what the random programs covered
+
+Every generated program is checked, then run on both engines. All but the
+first generator's also run on an interpreter that copies on every write.
+
+1. Loops that bind their names again.
+2. The same with helpers, guards, records, lists of lists, folds and closures.
+3. Short bodies that write to a map, read it and branch, in any order.
+4. Loops over records in records, lists of records, text, big integers and
+   library pipelines. This one found #2611.
+5. The fourth's values carried round cycles of two and three functions.
+6. The fourth's loops answering records and lists, and calling each other.
+
+The first three ran 8,220 functions through the compiler as it stood before
+#2611's fix, and the fourth and fifth 6,240 through it after. None disagreed.
+Two programs of the fifth step past the lap they stop at, and end on no engine.
+
+A native loop holds its garbage until a quarter megabyte has gathered, so a
+small program rarely rewinds, and a value read after its storage went back
+often still reads right. The last three generators therefore also ran on a
+runtime that rewinds at every lap and overwrites what it frees: 3,600
+functions, no disagreement. With #2611's fix taken out, that runtime caught 13
+programs on two seeds where the ordinary one caught 6.
+
+Comparing the two engines finds a mistake one of them makes. #2604's fusion and
+hoist mistakes, #2608 and #2609 were in code both engines run. It took an
+interpreter without the analysis to show #2608, and it still shares the hoist
+and fusion, so a mistake there shows only when the answer is worked out by hand
+or a program stops running.
+
+**Rows.** The five entries before this one land together, so their rows are
+read together. The front end parts the bound names of every body, and
+the beat analysis asks more before it lets a value cross:
+`compile_instructions` goes from 23,966,877 to 24,310,842,
+`entry_instructions` from 127,512,678 to 129,449,221, `library_instructions`
+from 67,320,298 to 68,563,666, `compile_allocs` from 13,871 to 13,880,
+`emit_instructions` from 5,778,283 to 5,807,382 and
+`browser_compile_instructions` from 432,541,614 to 433,542,570. The interpreted
+program goes from 744,036,223 `interp_instructions` to 744,915,236 and from
+1,060,729 `interp_allocs` to 1,060,795.
+
+The runtime is 32 bytes longer in every program, which is `text` at 6,052,557,
+and the programs' own rows move both ways: `work_basket` falls to 18,078,567,
+`work_runbench` to 1,069,363,833 and `work_runbench_dev` to 3,059,371,181,
+while `work_livebench` rises to 938,429,968 and `browser_run_instructions` from
+100,399,074 to 100,459,084. `codegen_instructions_release` reads 319,848,544,
+970 more than before.

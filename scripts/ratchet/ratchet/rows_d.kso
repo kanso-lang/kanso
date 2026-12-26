@@ -2592,4 +2592,14 @@ run_cache = row
   (breaking "a_run_cache_that_keeps_everything")
   release
 
-rows_d = list/concat rows_dq92 [itself run_cache]
+# A page says how things work now, and carries no note on what was removed
+# (kanso#2666).
+removal_note = row
+  "a page with a note on what was removed"
+  true
+  "./target/release/kanso run scripts/prose_check"
+  "site (landing sample and playground run in a browser)"
+  (breaking "a_page_notes_what_was_removed")
+  release
+
+rows_d = list/concat rows_dq92 [itself run_cache removal_note]

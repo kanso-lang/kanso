@@ -222,14 +222,6 @@ divided by the weight those terms carry, times a hundred.</p>
   // the objective and is not drawn turns it red, and so does a line here that
   // reads a counter the objective does not.
   //
-  // Until 2026-09-09 five of the six lines drew counters the objective had
-  // stopped reading. The run side -- instructions + encode_instructions and
-  // oneshot_arena_peak_bytes -- was retired by the 2026-09-06 gavel that made
-  // the objective's runtime one consolidated program, and the compile-work sum
-  // of rounds, visits and emitted lines by the 2026-09-03 rebuild before it.
-  // run_instructions and run_peak_bytes, which every row has carried since
-  // 2026-09-06, were drawn nowhere at all, and the retired arena peak had two
-  // distinct values across the rows that hold it, so it drew as a flat line.
   // How the series are laid out is under ONE PANEL PER COUNTER below.
   const TREND = [
     { token: 'run_instructions', hue: 'var(--series-run-instructions)',

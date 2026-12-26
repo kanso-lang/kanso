@@ -7,7 +7,7 @@ import "std/text"
 
 # The mechanical half of the writing rules, run over every page we publish.
 #
-# Three families are mechanically detectable and are checked here. The rest —
+# Four families are mechanically detectable and are checked here. The rest —
 # the milked metaphor, manufactured rhythm, the epigram bolted to the end of a
 # paragraph — are not, and the rules say so: a clean run is necessary and never
 # sufficient. Read the draft aloud.
@@ -96,6 +96,17 @@ t4 = to_pattern "(?i)<p>\\s*of course,\\b"
 
 throat = [t1 t2 t3 t4]
 
+# A page says how the language works now. Clay, 2026-12-26: "there's no point
+# having a retired note on anything. people can find that in the git history
+# if they want to." So a badge that dates a removal is a finding, and so is
+# the sentence that used to sit beside one. The section it labels is rewritten
+# or deleted.
+r1 = to_pattern "(?i)class=\"status[^>]*>\\s*(retired|removed|gone)\\b"
+
+r2 = to_pattern "(?i)\\bthe record of the build as it shipped\\b"
+
+outlived = [r1 r2]
+
 fn with_book top
   inner = os/or_exit (os/list_dir "docs/book")
   with_senro top inner
@@ -158,7 +169,8 @@ fn prose raw
 fn in_page page text
   first = from_family page text "antithesis flip" flips 1 []
   second = from_family page text "self-announcing" said 1 first
-  from_family page text "throat-clearing" throat 1 second
+  third = from_family page text "throat-clearing" throat 1 second
+  from_family page text "a note on what was removed" outlived 1 third
 
 fn edge_bound page raw
   uncentred page raw (hits an_article raw)

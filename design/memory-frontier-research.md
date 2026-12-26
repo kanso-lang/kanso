@@ -20,9 +20,6 @@ them. The rest have homes of their own:
   gavel of 2026-08-29 ("yagni violation"), which is in the log with what
   would reopen it: someone reaching for it. Its other half, the footprint
   ratchet, shipped as the counter stack.
-- **Gone with `build`**, which retired on 2026-10-10 (kanso#1837): static
-  reuse inside the build-block (4.1) and build-blocks hosting in-place graph
-  algorithms (4.4).
 
 | # | idea | state |
 |---|---|---|
@@ -130,7 +127,7 @@ measured until the counter existed.
 
 **5.3 The reuse delta.** Perceus's real contribution over what kanso already
 ships is *dynamic* reuse: catching last-reference cases static analysis cannot
-prove. Kanso ships the static half (3.1) and declined the build-block extension on measurement (4.1). So the
+prove. Kanso ships the static half (3.1). So the
 well-posed experiment is not "Perceus vs beats" but: does dynamic reuse catch
 enough that static misses to pay for a count on every object?
 

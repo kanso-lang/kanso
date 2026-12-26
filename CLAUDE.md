@@ -512,7 +512,11 @@ in one.
 - A design decision goes where The tracker says. It goes in the log, and the
   issue is relabelled or closed in the same change; implementation starts
   once it is recorded.
-- Docs present the settled design; chronology lives only in the log.
+- **Docs say how things work now (#2666).** A page carries no note on what was
+  removed or replaced. When a part of the language goes, the pull request that
+  takes it out rewrites or deletes every passage that describes it. Git and
+  the log hold the history. Clay: "there's no point having a retired note on
+  anything."
 - **senro's design is cloud's to make (#2280).** Its names, API and
   conventions are decided by cloud from the principles in senro's
   `PRINCIPLES.md`, with no question per decision, until Clay reviews the
