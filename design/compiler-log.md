@@ -1798,34 +1798,34 @@ now.
 
 What it costs and what it saves, as CI counts it. The front end does less than
 before, for all that it has one more pass: `compile_instructions` fell to
-26,443,971 from 26,757,327, `entry_instructions` to 141,993,236 from
-142,622,713, `library_instructions` to 73,589,640 from 75,613,743,
+26,443,971 from 26,757,327, `entry_instructions` to 141,993,043 from
+142,622,520, `library_instructions` to 73,589,640 from 75,613,743,
 `compile_allocs` to 13,680 from 14,349 and `compile_peak_bytes` to 636,205
 from 644,305. The corpora and the library were
 rewritten in the same change, so none of that is the pass alone.
 
-`work_runbench` fell to 1,019,385,357 from 1,032,317,407, and its allocations
-by 247,739. `work_widebench` fell to 26,964,399 from 27,952,120, the browser's
-`browser_run_instructions` to 90,157,564 from 95,940,671, and `text`, the
-fourteen binaries added up, to 5,661,092 from 5,663,966.
+`work_runbench` fell to 1,014,793,759 from 1,026,050,239, and its allocations
+by 247,739. `work_widebench` fell to 26,976,783 from 27,964,622, the browser's
+`browser_run_instructions` to 90,112,961 from 95,729,766, and `text`, the
+fourteen binaries added up, to 5,668,356 from 5,676,547.
 
-These rose. `work_deepbench` landed on 199,241,865 from 188,492,664. It builds
+These rose. `work_deepbench` landed on 199,631,173 from 187,590,297. It builds
 lists of eight a line at a time, and each now grows in one buffer from malloc
 where it was copied at every push; the copies were cheap at eight and are not
-at a thousand. `work_pendbench` landed on 151,721,414 from 144,282,800, because
+at a thousand. `work_pendbench` landed on 147,627,635 from 140,189,041, because
 clang no longer copies `render/to_string` into the lambda that calls it 800,000
 times. The function reads the same as on main and only the caller around it
 changed, so that is the inliner's choice. `interp_instructions` landed on
-719,560,699 and `interp_allocs` on 1,099,745, and the browser on
+719,521,083 and `interp_allocs` on 1,099,745, and the browser on
 `browser_compile_instructions` 433,740,064, `browser_compile_peak_bytes`
-897,016 and `browser_run_peak_bytes` 1,638,400, one wasm page more. The arm
+897,016 and `browser_run_peak_bytes` 1,638,400, two wasm pages more. The arm
 that works out a function still waiting to be read adds seven lines to each
 module that calls one: `module_lines` 4,350, `module_calls` 497 and
 `module_branches` 200, and with them `emit_instructions` 5,599,678,
-`codegen_instructions_dev` 81,339,347 and `codegen_instructions_release`
-282,209,538. The decoder's own `emitted_lines` is 13,313, two more, and
-`emitted_other_defines` 2,502. `work_encodebench` is 2,372,147,536 and
-`work_escapebench` 40,172,923, both by less than 14,000.
+`codegen_instructions_dev` 81,326,709 and `codegen_instructions_release`
+282,167,642. The decoder's own `emitted_lines` is 13,313, two more, and
+`emitted_other_defines` 2,502. `work_encodebench` is 2,372,146,163 and
+`work_escapebench` 40,172,933, both by less than 14,000.
 
 ## 2026-12-25 — gavel: no platforms
 
