@@ -195,7 +195,24 @@ connected <span class="o">=</span> <span class="f">pg/from_env</span>
 <span class="f">app/run</span> <span class="s">"pantry"</span> served_with_data connected derived</code></pre>
 </div>
 
-<p>a page can reach only a provider the app's own code calls that way, and only from senro's page script. anyone with a session can still call one with arguments of their choosing, so a provider reads through a model, whose policy decides what the viewer may see. <code>routes/rest</code> gives a provider no route, so it can sit in a resource's module beside the actions. the browser module compiles the provider's body without running it, so the pantry's browser entry derives the models too.</p>
+<p>a page can reach only a provider the app's own code calls that way, and only from senro's page script. anyone with a session can still call one with arguments of their choosing, so a provider reads through a model, whose policy decides what the viewer may see. <code>routes/rest</code> gives a provider no route, so it can sit in a resource's module beside the actions. the pantry's browser entry writes <code>derive data/asking</code>, which gives the page the half that asks and leaves the provider's body out of it, so that entry imports neither the models nor the migrations:</p>
+
+<div class="code-panel">
+  <div class="code-panel-title">examples/pantry/browser.kso</div>
+  <pre><code><span class="k">import</span> <span class="s">"../../browser"</span>
+<span class="k">import</span> <span class="s">"../../data"</span>
+<span class="k">import</span> <span class="s">"../../kata"</span>
+<span class="k">import</span> <span class="s">"./item"</span>
+<span class="k">import</span> <span class="s">"./planner"</span>
+<span class="k">import</span> <span class="s">"./views"</span>
+
+<span class="k">derive</span> <span class="f">data/asking</span>
+<span class="k">derive</span> <span class="f">kata/views</span>
+
+<span class="c"># The pantry's planner and its pages, compiled for the browser with
+# `kanso build browser.kso --wasm`.</span>
+<span class="f">browser/answer_pages</span> [<span class="f">planner/component</span>] <span class="f">views/rendered</span></code></pre>
+</div>
 
 <h2>pages in the browser</h2>
 
