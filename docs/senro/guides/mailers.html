@@ -81,10 +81,10 @@ sender <span class="o">=</span> <span class="s">"noreply@example.com"</span>
 
 <span class="c"># A link to a new password, bound to the digest the account keeps, so it</span>
 <span class="c"># works once.</span>
-<span class="k">pub</span> <span class="k">fn</span> reset req db id email kept
-  time<span class="o">/</span>now
-    <span class="o">.&gt;</span> (t <span class="o">-&gt;</span> mail<span class="o">/</span>url_for (reset_path req id kept t))
-    <span class="o">.&gt;</span> (link <span class="o">-&gt;</span> mail<span class="o">/</span>delivered_later db (reset_letter email link))
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">reset</span> req db id email kept
+  t <span class="o">=</span> <span class="f">time/now</span> ()
+  link <span class="o">=</span> <span class="f">mail/url_for</span> (reset_path req id kept t)
+  <span class="f">mail/delivered_later</span> db (reset_letter email link)
 
 <span class="c"># The page the link opens, with the token in its path.</span>
 <span class="k">fn</span> reset_path req id kept t
@@ -121,9 +121,10 @@ sender <span class="o">=</span> <span class="s">"noreply@example.com"</span>
 <span class="c"># it is queued.</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">delivered_later</span> db m
   why <span class="o">=</span> refusal m
-  <span class="k">return</span> effect (unsent why) <span class="k">if</span> why <span class="o">!=</span> <span class="s">""</span>
+  <span class="k">return</span> unsent why <span class="k">if</span> why <span class="o">!=</span> <span class="s">""</span>
   fields <span class="o">=</span> { <span class="s">"body"</span>:m.body <span class="s">"from"</span>:m.from <span class="s">"subject"</span>:m.subject <span class="s">"to"</span>:m.to }
-  <span class="f">time/now</span> <span class="o">.&gt;</span> (t <span class="o">-&gt;</span> <span class="f">jobs/later</span> db <span class="s">"mail"</span> <span class="s">"deliver"</span> fields t)</code></pre>
+  t <span class="o">=</span> <span class="f">time/now</span> ()
+  <span class="f">jobs/later</span> db <span class="s">"mail"</span> <span class="s">"deliver"</span> fields t</code></pre>
 </div>
 
 <p>it refuses a letter <code>delivered</code> would refuse before anything is written, so a bad address fails the request that asked for it and never waits in the queue.</p>

@@ -139,12 +139,13 @@ button.remove on-click<span class="o">=</span>removed aria-label<span class="o">
 <span class="c"># model, whose policy says no to anyone but the person who signed it, and a</span>
 <span class="c"># no is the answer.</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">removed</span> db id
-  <span class="f">signature/destroy</span> db id <span class="o">.&gt;</span> (w <span class="o">-&gt;</span> <span class="f">web/then</span> w (_ <span class="o">-&gt;</span> id))</code></pre>
+  w <span class="o">=</span> <span class="f">signature/destroy</span> db id
+  <span class="f">web/then</span> w (_ <span class="o">-&gt;</span> id)</code></pre>
 </div>
 
 <p>its state is the entry's id, which anyone can send, so the action removes the entry through the model. the <code>db</code> a server action is handed knows who is signed in, as an action's does, so <code>signature/destroy db id</code> asks the policy about that visitor, and the policy says no to anyone but the signer. kata refuses a server action that calls <code>pg/query</code> or <code>pg/run</code> itself, so every write a component makes goes through a policy.</p>
 
-<p>the click also sends the path of the page the component is on, and the server answers the action as it would answer that page: only from a page whose module leans on the component's, behind that page's sign-in, and only for a viewer the page's <code>admits</code> lets in. the <a href="authorization.html">authorization guide</a> shows it refusing each of the others. the entry lists server components by the same record: <code>web/components routes [removal/component]</code>.</p>
+<p>the click also sends the path of the page the component is on, and the server answers the action as it would answer that page: only from a page whose module leans on the component's, behind that page's sign-in, and only for a viewer the page's <code>admits?</code> lets in. the <a href="authorization.html">authorization guide</a> shows it refusing each of the others. the entry lists server components by the same record: <code>web/components routes [removal/component]</code>.</p>
 
 <h2>data from the server</h2>
 
@@ -155,7 +156,8 @@ button.remove on-click<span class="o">=</span>removed aria-label<span class="o">
   <pre><code><span class="c"># The staples the shelf holds fewer of than `meals`, by name. The planner asks</span>
 <span class="c"># for them as `item/short meals`, and this body runs only on the server.</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">short</span> _ db meals
-  where db <span class="s">"staple"</span> true <span class="o">.&gt;</span> (items <span class="o">-&gt;</span> effect (under items meals))
+  items <span class="o">=</span> where db <span class="s">"staple"</span> true
+  under items meals
 
 <span class="k">fn</span> <span class="f">under</span> items meals
   low <span class="o">=</span> <span class="f">list/select</span> items (i <span class="o">-&gt;</span> i.quantity <span class="o">&lt;</span> meals)
@@ -230,11 +232,12 @@ connected <span class="o">=</span> <span class="f">pg/from_env</span>
 <span class="c"># page listening at /senro/live fetches itself again. The notification names</span>
 <span class="c"># the page that sent the request, from its senro-page header, so that page</span>
 <span class="c"># leaves it alone: the answer it is about to get is already the new page.</span>
-<span class="k">fn</span> told _ <span class="s">"GET"</span> _ r
-  effect r
+<span class="k">fn</span> <span class="f">told</span> _ <span class="s">"GET"</span> _ r
+  r
 
 <span class="k">fn</span> <span class="f">told</span> db _ by r
-  <span class="f">pg/query</span> db <span class="s">"select pg_notify('senro', $1)"</span> [by] <span class="o">.&gt;</span> (n <span class="o">-&gt;</span> told_of n r)</code></pre>
+  n <span class="o">=</span> <span class="f">pg/query</span> db <span class="s">"select pg_notify('senro', $1)"</span> [by]
+  told_of n r</code></pre>
 </div>
 
 <p>the server listens on one Postgres session however many pages are open, so a hundred open tabs hold a hundred connections to the server and one to the database. it writes each page a line every fifteen seconds, which is how it learns that a tab has closed and gives the connection back.</p>

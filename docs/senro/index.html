@@ -96,7 +96,8 @@ description: "senro (線路): a web framework for kanso in the tradition of Rail
 <span class="c"># notice clears it.</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">index</span> req db
   s <span class="o">=</span> <span class="f">web/session</span> req
-  <span class="f">signature/newest</span> db <span class="o">.&gt;</span> (book <span class="o">-&gt;</span> shown req book s (filled <span class="s">""</span> {}) 200)
+  book <span class="o">=</span> <span class="f">signature/newest</span> db
+  shown req book s (filled <span class="s">""</span> {}) 200
 
 <span class="c"># A signature is made through its model, whose rules decide whether it is</span>
 <span class="c"># fit to keep. It is signed with the name of the account signed in. The</span>
@@ -105,7 +106,8 @@ description: "senro (線路): a web framework for kanso in the tradition of Rail
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">create</span> req db
   viewer <span class="o">=</span> <span class="f">web/viewer</span> req
   f <span class="o">=</span> put (<span class="f">web/input</span> req) <span class="s">"name"</span> viewer
-  <span class="f">signature/create</span> db f <span class="o">.&gt;</span> (w <span class="o">-&gt;</span> signed req db w)</code></pre>
+  w <span class="o">=</span> <span class="f">signature/create</span> db f
+  signed req db w</code></pre>
 </div>
     <p>A view is a kata template. It names what it takes on its first line, and the compiler checks every field it reads against the record it is handed.</p>
 <div class="code-panel">

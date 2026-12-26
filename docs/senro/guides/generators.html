@@ -179,31 +179,31 @@ pages_table <span class="o">=</span> <span class="f">models/create_table</span> 
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">index</span> req db
   number <span class="o">=</span> <span class="f">models/page_number</span> (<span class="f">web/value</span> (<span class="f">web/query</span> req) <span class="s">"page"</span>)
-  <span class="f">note/paged</span> db number per_page <span class="o">.&gt;</span> (p <span class="o">-&gt;</span> effect (listing req p))
+  listing req (<span class="f">note/paged</span> db number per_page)
 
 <span class="c"># How many rows a page of the list shows.</span>
 per_page <span class="o">=</span> 25
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">show</span> req db id:int
-  <span class="f">note/find</span> db id <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> effect (shown req r))
+  shown req (<span class="f">note/find</span> db id)
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">new</span> req _
   path <span class="o">=</span> <span class="f">routes/path_to</span> <span class="s">"notes/create"</span>
-  effect (form req path <span class="s">"POST"</span> blank {} 200)
+  form req path <span class="s">"POST"</span> blank {} 200
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">create</span> req db
   given <span class="o">=</span> sent (<span class="f">web/input</span> req)
-  <span class="f">note/create</span> db given <span class="o">.&gt;</span> (w <span class="o">-&gt;</span> effect (made req w))
+  made req (<span class="f">note/create</span> db given)
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">edit</span> req db id:int
-  <span class="f">note/find</span> db id <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> effect (editing req id r))
+  editing req id (<span class="f">note/find</span> db id)
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update</span> req db id:int
   given <span class="o">=</span> picked (<span class="f">web/input</span> req)
-  <span class="f">note/update</span> db id given <span class="o">.&gt;</span> (w <span class="o">-&gt;</span> effect (changed req id w))
+  changed req id (<span class="f">note/update</span> db id given)
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">destroy</span> _ db id:int
-  <span class="f">note/destroy</span> db id <span class="o">.&gt;</span> (w <span class="o">-&gt;</span> effect (gone w))</code></pre>
+  gone (<span class="f">note/destroy</span> db id)</code></pre>
 </div>
 
 <p><code>index</code> shows a page of notes at a time. <code>models/page_number</code> reads the page the query string asks for, and anything that is not a whole number of 1 or more reads as the first page. <code>note/paged</code> reads that page of the notes, oldest first. it asks for one row more than <code>per_page</code> so that it knows whether another page follows, as Pagy does for a Rails app, and answers the page's records, its number, and whether there is more. the list links the page before and the page after, each only when there is one.</p>
@@ -351,22 +351,22 @@ div.row
 <span class="c"># list or make.</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">index</span> req db note_id:int
   number <span class="o">=</span> <span class="f">models/page_number</span> (<span class="f">web/value</span> (<span class="f">web/query</span> req) <span class="s">"page"</span>)
-  asked <span class="o">=</span> <span class="f">page/paged</span> db <span class="s">"note_id"</span> note_id number per_page
-  <span class="f">note/find</span> db note_id <span class="o">.&gt;</span> (found <span class="o">-&gt;</span> <span class="f">listed</span> req found asked)
+  asked <span class="o">=</span> (() <span class="o">-&gt;</span> <span class="f">page/paged</span> db <span class="s">"note_id"</span> note_id number per_page)
+  listed req (<span class="f">note/find</span> db note_id) asked
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">show</span> req db note_id:int id:int
-  <span class="f">under</span> db note_id id <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> <span class="f">effect</span> (<span class="f">shown</span> req r))
+  shown req (under db note_id id)
 
 <span class="c"># A page of the note's rows, or a 404 when it is not there.</span>
 <span class="k">fn</span> <span class="f">listed</span> _ f:<span class="f">web/refused</span> _
   f
 
 <span class="k">fn</span> <span class="f">listed</span> req parent asked
-  <span class="f">asked</span> <span class="o">.&gt;</span> (p <span class="o">-&gt;</span> <span class="f">effect</span> (<span class="f">listing</span> req parent p))
+  listing req parent (asked ())
 
 <span class="c"># The row with this id under this note, or a 404.</span>
 <span class="k">fn</span> <span class="f">under</span> db note_id id
-  <span class="f">page/find</span> db id <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> effect (owned note_id r))
+  owned note_id (<span class="f">page/find</span> db id)
 
 <span class="k">fn</span> <span class="f">owned</span> _ f:<span class="f">web/refused</span>
   f
@@ -410,24 +410,24 @@ generate: cannot read `page:references`: a resource nests under one parent</code
 <span class="c"># `update` read a posted form or a JSON object (`web/input`).</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">index</span> req db
   number <span class="o">=</span> <span class="f">models/page_number</span> (<span class="f">web/value</span> (<span class="f">web/query</span> req) <span class="s">"page"</span>)
-  <span class="f">reading/paged</span> db number per_page <span class="o">.&gt;</span> (p <span class="o">-&gt;</span> effect (listing p))
+  listing (<span class="f">reading/paged</span> db number per_page)
 
 <span class="c"># How many rows a page of the list holds.</span>
 per_page <span class="o">=</span> 25
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">show</span> _ db id:int
-  <span class="f">reading/find</span> db id <span class="o">.&gt;</span> (r <span class="o">-&gt;</span> effect (shown r))
+  shown (<span class="f">reading/find</span> db id)
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">create</span> req db
   given <span class="o">=</span> taken (<span class="f">web/input</span> req)
-  <span class="f">reading/create</span> db given <span class="o">.&gt;</span> (w <span class="o">-&gt;</span> effect (made w))
+  made (<span class="f">reading/create</span> db given)
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">update</span> req db id:int
   given <span class="o">=</span> taken (<span class="f">web/input</span> req)
-  <span class="f">reading/update</span> db id given <span class="o">.&gt;</span> (w <span class="o">-&gt;</span> effect (changed w))
+  changed (<span class="f">reading/update</span> db id given)
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">destroy</span> _ db id:int
-  <span class="f">reading/destroy</span> db id <span class="o">.&gt;</span> (w <span class="o">-&gt;</span> effect (gone w))</code></pre>
+  gone (<span class="f">reading/destroy</span> db id)</code></pre>
 </div>
 
 <p><code>create</code> and <code>update</code> read what was sent with <code>web/input</code>, which answers the fields of a posted form or of a JSON object, by the request's content type. <code>taken</code> keeps the fields the resource names and drops the rest, so a request cannot set a column the generator was not told about. an update changes the fields a request sends and leaves the others as they are.</p>
@@ -543,7 +543,7 @@ read again: 404</code></pre>
 <span class="c"># changes it, so a password reset signs out every session made before it.</span>
 <span class="c"># The session names its account by id, which never changes, so a new</span>
 <span class="c"># address leaves the sign-in standing (kanso#2523).</span>
-<span class="k">pub</span> <span class="f">signed_against</span> <span class="o">=</span> (<span class="f">db</span> id <span class="o">-&gt;</span> <span class="f">user/find</span> db id <span class="o">.&gt;</span> kept_of)</code></pre>
+<span class="k">pub</span> signed_against <span class="o">=</span> (db id <span class="o">-&gt;</span> kept_of (<span class="f">user/find</span> db id))</code></pre>
 </div>
 
 <p>the secret that signs every session is 32 random bytes the generator made when it ran, so two apps never share one. keep it out of any repository the public can read; changing it signs every visitor out.</p>
@@ -600,17 +600,17 @@ its count rose: true</code></pre>
 <span class="c"># password for an address not yet confirmed sends the confirmation again.</span>
 <span class="k">fn</span> <span class="f">entered</span> req db email a password t
   model <span class="o">=</span> <span class="f">user/user_model</span>
-  <span class="f">accounts/attempt</span> req db model a password locks_after locked_minutes t
-    <span class="o">.&gt;</span> (v <span class="o">-&gt;</span> <span class="f">answered</span> req db email a v)
+  v <span class="o">=</span> <span class="f">accounts/attempt</span> req db model a password locks_after locked_minutes t
+  answered req db email a v
 
 <span class="k">fn</span> <span class="f">answered</span> req db email a v
   <span class="k">return</span> signed req a <span class="k">if</span> v.outcome <span class="o">==</span> <span class="s">"signed"</span>
   <span class="k">return</span> unconfirmed req db email a <span class="k">if</span> v.outcome <span class="o">==</span> <span class="s">"inactive"</span>
   <span class="k">return</span> shut req email <span class="k">if</span> v.outcome <span class="o">==</span> <span class="s">"locked"</span>
   <span class="k">return</span> refused req email <span class="k">if</span> v.stamp <span class="o">==</span> <span class="s">""</span>
-  <span class="f">account_mailer/unlock</span> req db a.id a.email v.stamp
-    <span class="o">.&gt;</span> (m <span class="o">-&gt;</span> <span class="f">mail/told_of</span> <span class="s">"no unlock mail"</span> m)
-    <span class="o">.&gt;</span> (_ <span class="o">-&gt;</span> refused req email)</code></pre>
+  m <span class="o">=</span> <span class="f">account_mailer/unlock</span> req db a.id a.email v.stamp
+  <span class="f">mail/told_of</span> <span class="s">"no unlock mail"</span> m
+  refused req email</code></pre>
 </div>
 
 <p>a locked account answers a wrong password with the same 422 as ever, and tells only the holder of the right one that it is locked. a wrong password does not lock an account out of its passkey. the migration the generator writes for <code>users</code> holds the columns <code>accounts/attempt</code> keeps, which <code>accounts/columns</code> lists, <code>confirmed</code> among them. senro's spec drives the generated app to a lock and follows the mailed link that opens it:</p>
