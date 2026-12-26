@@ -1578,5 +1578,7 @@ so does the program the latch was written for,
 A walk that goes into every node asks none of them about its slots, and one
 that may stop has to ask. So three rows rose: `pend_survive_slots` 78,012,
 `run_survive_slots` 5,015 and
-`a_settled_node_is_walked_once_by_a_loop_survive_slots` 1,739. Four others in
-the allocation vein fell.
+`a_settled_node_is_walked_once_by_a_loop_survive_slots` 1,739. The gate also
+counts a fall in shared nodes met twice as worse, and a shorter walk meets
+fewer: `a_carried_value_written_into_an_older_node_carry_dedup` 589 and
+`a_node_repaired_by_an_inner_pop_outlives_the_outer_stage_carry_dedup` 0.
