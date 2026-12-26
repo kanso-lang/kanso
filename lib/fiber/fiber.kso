@@ -28,9 +28,9 @@ fn to_string c:crashed
 # starts to watch: `page (fiber/contain (() -> answer request))`.
 #
 # Everything `work` does is inside, the fibers it starts among them: when one
-# crashes the rest stop where they are, and what follows is handed `crashed`
-# once. What the work had already done stays done, so a value it took from a
-# pool and had not given back is gone. Take the value outside and lend it.
+# crashes the rest stop where they are, and `contain` answers `crashed` once.
+# What the work had already done stays done, so a value it took from a pool
+# and had not given back is gone. Take the value outside and lend it.
 #
 # Running out of stack or memory ends the program as it always did, and so
 # does `os/exit`.
