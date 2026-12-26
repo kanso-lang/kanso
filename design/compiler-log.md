@@ -1757,7 +1757,8 @@ functions, which ask at every name whether it holds a function, and 37,162 in
 giving up on the ones that cannot be followed. `emitted_other_calls` is 21,042,
 46 more: calls that force a cell, where a wrapper's arms look at a position and
 where a list's element is used. `work_pendbench` is 147,627,935, 300 more, for
-one of the second kind.
+one of the second kind. `interp_allocs` is 957,723, 16 more, since an interpreted run infers
+its program first.
 
 ## 2026-12-26 — the library has a reference page, written from its own comments
 
