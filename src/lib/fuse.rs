@@ -253,7 +253,17 @@ fn try_fuse(
         span,
     };
     let ident = |n: &str| Expr::Ident(Name::new(n), span, crate::ast::Resolution::default());
-    let call = |h: Expr, a: Vec<Expr>| Expr::App { head: Box::new(h), args: a, span, piped: false };
+    // a held name is called here with all it takes, and `&name x` would hold x
+    let called = |h: Expr| match h {
+        Expr::Partial(name, at) => Expr::Ident(name, at, crate::ast::Resolution::default()),
+        other => other,
+    };
+    let call = |h: Expr, a: Vec<Expr>| Expr::App {
+        head: Box::new(called(h)),
+        args: a,
+        span,
+        piped: false,
+    };
     *counter += 1;
     let acc = format!("facc{counter}");
     let x = format!("felem{counter}");

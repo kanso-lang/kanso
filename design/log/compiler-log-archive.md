@@ -119982,3 +119982,91 @@ the file that was not there went on to the arm below. It is refused in the
 words a bare unknown name is. And `_:held/held` over a type `held` keeps
 private was let through where a call of a private function is refused. No
 program in the repository, kq or vse held either.
+
+## 2026-12-23 — a page is refused what a page does not have
+
+Clay ruled on #2573 that a target declares what its host can do and that a
+program reaching for more is refused where it is compiled. Until now a page
+that read a file was built, and told in the tab that the file was not there.
+
+A page has no files, processes, sockets or standard input. `src/target.rs`
+names the 23 builtins that need one of them. `kanso build --wasm` and the
+playground walk the program from its entry and refuse the first call that
+leads to one, with the way there:
+
+```
+error[target]: `os/read_file` needs files, which a browser does not have, and
+the program reaches it by `store/shelf` → `os/read_file`
+```
+
+Two questions were open. The first was whether to refuse the import of
+`std/os` or only what the page reaches. The committee took what the page
+reaches, because a module the server and the page share is the reason to have
+one language on both sides, and refusing the import would split every such
+module in two.
+
+The second was what counts as missing. `os/args` and `os/env` stay: a program
+run with no arguments and nothing set in its environment is an ordinary
+program, and that is how a page runs every one. The clock, sleep, random
+numbers, both output streams and `os/exit` stay as well. A page has them.
+
+A function that only names its builtin is written into its caller before this
+check runs, so a route can end one step early. The message finds the
+library's function over that builtin and names it, since `builtin_is_dir` is a
+name no program can write.
+
+The code that answered for the missing host is gone. The runtime built for
+wasm32 leaves out its socket, process and file arms, and goes from 320,697
+bytes to 272,008, which is what a page downloads. `wasm/shim.c` keeps the
+three 128-bit helpers and none of its stand-ins, `wasm/include` is deleted,
+and `BrowserExecutor` no longer says that the playground has no filesystem.
+The native runtime compiles to the same machine code, byte for byte.
+
+`tests/golden/native_route_gaps.txt` listed 15 corpus programs the page
+answered differently from native. It lists the 46 the page refuses now, each
+with what it needs. The other 31 were programs that hand an effect the wrong
+kind of value, whose run-time refusal the page no longer reaches.
+`tests/build_wasm.rs` holds the message, and holds that a page may import a
+module whose file reading it never calls. The ratchet's
+`a_page_is_not_asked_what_it_reads` takes the check out and turns the first
+red.
+
+## 2026-12-23 — what a function answers beside its record stays off the heap
+
+#2576 asked for `token | ended` and `int | divide_by_zero` to come back in
+registers, now that a failure is an ordinary value beside an answer. The
+parser's `parsed | parse_failure` already did, since the error channel went.
+Two things kept other programs from it.
+
+**The spelling of the arm.** A scanner whose caller wrote `(token value pos)`
+built nothing. One whose caller wrote `t:token` and read `t.pos` built every
+token, because the analysis takes a record that reaches a name for one that
+escapes. An arm that names a record and only reads its fields is the arm that
+takes them apart, so the compiler rewrites one into the other after the checks
+have run. A loop of a thousand tokens goes from `sh_rec=64,048` to 48, which
+is the one record that says where the text ended. A type that has another type
+under it keeps its name, since the two patterns answer differently for the
+values of the one below.
+
+**Two records in one answer.** With both arms taken apart, `token` and `ended`
+each qualified, and the analysis gave the registers to neither where one group
+could answer both. One of them keeps the registers now and the other is what
+the words are marked for: the type more groups answer, then the one with more
+fields, then the first declared. The choice moves cost and no answer.
+
+**A zero divisor.** Its answer was three allocations, the text, the
+`math_failure` over it and the `divide_by_zero` over that, and it is the same
+value every time. Both of them are built once before main. A loop that meets
+142 zero divisors goes from 428 allocations to 2.
+
+No benchmark's counters move, and no memory golden but the two new ones:
+`a_token_read_by_its_fields_stays_in_registers` and
+`a_zero_divisor_answers_without_building`. The benchmarks' decoders were
+already written the way that paid.
+`micro/an_arm_names_a_record_and_reads_its_fields` walks the shapes where the
+two spellings could have parted. Three ratchet rows take each part out and
+turn the memory corpus red.
+
+The first try rewrote the arms before `src/flat.rs` ran, which carries a span
+as its fields by the name it is taken under, and
+`a_span_handed_on_is_never_built` built nine. The rewrite runs after it.

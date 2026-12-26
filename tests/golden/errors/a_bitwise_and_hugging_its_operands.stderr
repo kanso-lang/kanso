@@ -1,0 +1,12 @@
+error[formatting]: canonical form requires exactly one space here
+  --> a_bitwise_and_hugging_its_operands.kso:6:11
+   6 |   print (x&y)
+                 ^
+error[formatting]: canonical form requires exactly one space here
+  --> a_bitwise_and_hugging_its_operands.kso:6:12
+   6 |   print (x&y)
+                  ^
+error[formatting]: canonical form requires exactly one space here
+  --> a_bitwise_and_hugging_its_operands.kso:7:11
+   7 |   print (x& y)
+                 ^

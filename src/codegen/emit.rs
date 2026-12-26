@@ -678,11 +678,7 @@ impl<'a> Backend<'a> {
                 // the callee's at run time, so the held arguments build the
                 // runtime partial and the rest reach it through `k_call`,
                 // which is where the count is settled.
-                // A partial piped into waits for what the pipe hands over,
-                // which an effect has not answered yet, so it goes to the bind
-                // as the callback it is.
-                if let (Expr::App { head: inner, args: held, .. }, false) = (head.as_ref(), *piped)
-                {
+                if let Expr::App { head: inner, args: held, .. } = head.as_ref() {
                     if let Expr::Partial(name, nspan) = inner.as_ref() {
                         if self.declared(name) {
                             return self.emit_finished_partial(f, name, *nspan, held, args, *span);
