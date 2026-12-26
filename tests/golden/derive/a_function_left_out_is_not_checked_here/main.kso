@@ -1,0 +1,7 @@
+import "./asking"
+import "./stock"
+
+derive asking/halves
+
+print (stock/low 3)
+print (stock/title 2)

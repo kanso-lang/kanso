@@ -20,42 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — `base64/decode` answers bytes
-
-`base64/decode` read a string's bytes and then built a list with a boxed
-number for each. Every caller in senro turned that list back into bytes: a
-session cookie, a passkey's fields, and the state a page holds, which with the
-next senro is a whole page's data. `browser_page_instructions` in senro's page
-benchmark, which reads a page that way, went from 3,671,083 to 4,717,044, and
-reading the code for the reason found the list.
-
-It answers bytes now, on both engines, over the same readings. Bytes answer
-an index, a length, `==` against a list of numbers and the pipeline functions
-as the list did. What changes for a caller is that `text/append` and
-`text/utf8` take the answer as it comes, and that it can be sent or written.
-`text/append` refused the list, and the last line of
-`micro/base64_spells_and_reads_on_every_engine` holds that.
-
-The kernel asked what a character was with a chain of comparisons, and looks
-it up in a table of 256 now. The harness that holds both decoders to a
-reference written apart from them passes on the new one. On senro's page the
-bytes took the row to 4,191,616 and the table took it to 3,998,382. The rest
-of the rise is work the old count never held: the module used to be handed its
-page as bytes by the host.
-
-**Rows.** The run program holds a cookie's trip there and back.
-`run_alloc_bytes` goes from 269,465,043 to 268,660,371 and `run_allocs` from
-2,573,374 to 2,572,574. `run_sh_bytes` rises to 907,392, from 888,192: a bytes
-value's own record is 24 bytes, for each of 800 trips.
-`work_runbench` goes from 1,070,111,584 to 1,069,439,891, and the shorter
-kernel takes 832 bytes out of every program's text. The machine code moved
-with it, so `work_oneshot` reads 9,759,210, from 9,759,084, and
-`compile_instructions` 24,659,339, from 24,659,161.
-
-One ratchet mutation had stopped building. It gave inference's maps std's
-hasher by changing that file's import, and #2584 hands those maps to other
-files, so the types no longer met. It changes the alias in `src/hash.rs` now.
-
 ## 2026-12-23 — a name a file binds is no use of the import that exports it
 
 `std/net/http` exports a `page`. A file whose function took a parameter called
@@ -1787,3 +1751,42 @@ the call it held. `interp_instructions` falls by 4.2% to 689,541,122 and
 `entry_instructions` on 141,856,004, `library_instructions` on 73,517,331 and
 `browser_compile_instructions` on 433,606,975, each a fall of under 0.2%. No
 native allocation counter moves.
+
+## 2026-12-26 — a derivation leaves out a body that runs in another program
+
+Clay on #2392 and #2433: "you might as well fix these now."
+
+A senro provider is one function with two halves. The page calls
+`item/short 3`, which a derivation writes, and the server runs
+`item/short viewer db meals`. Both programs compile `item.kso`, so the page's
+entry had to derive the models and import the migrations for a body it never
+runs (#2392).
+
+`derive/leave_out origin arity` says that the body runs in another program. The
+arms that take that many parameters are set aside before anything reads their
+names, with the private functions only they reach, and a call that reaches one
+is refused by the pass that refuses a page's call to a socket
+(`src/target.rs`). One arm that calls itself stands where they were, so the
+call still finds a function and the refusal can name the way there.
+
+**What the committee weighed.** The other design was a build for a page that
+skips whatever the page does not reach. It needs no new word, and a misspelled
+name in a function nothing calls yet would pass it. It would also have
+`kanso check browser.kso` refuse what `kanso build browser.kso --wasm` accepts.
+The derivation knows exactly which bodies are the server's, so it says so, and
+everything else is checked as before: a private function anything else uses, and
+one nothing uses. The book's rule that a derivation cannot remove what an
+author wrote now says that it cannot edit it.
+
+A helper is left out only when it is private. A public function belongs to
+whoever imports the module, so a derivation has to name it.
+
+senro's `data/asking` uses this, and `examples/pantry/browser.kso` drops
+`models` and `./migrations`. The page's module goes from 218,920 bytes to
+205,088. The November reading on the issue was a 33,806-byte difference, on senro
+907cd59 and kanso 78cd49bb. What accounts for the smaller one today was not
+measured.
+
+The compiler page said section 320 where it meant 321 in eight retired notes,
+and seven sections that show `.>` or `text/slice!` had no note (#2657). Both are
+corrected.
