@@ -303,11 +303,32 @@ impl<'a> Interp<'a> {
                 if at == 1 && name == "push" && matches!(&*cell.borrow(), ThunkState::Blackhole) {
                     continue;
                 }
+                // the binding and the argument are two
+                if at == 0 && Rc::strong_count(cell) > 2 {
+                    return self.call_builtin_sharing(name, args, span, frame);
+                }
                 let thunk = Value::Thunk(cell.clone());
                 *slot = self.force_thunk(thunk)?;
             }
         }
         self.call_builtin(name, args, span, frame)
+    }
+
+    /// A builtin whose first argument came out of a cell another name holds.
+    /// That name reads the answer through the cell, so the answer's own count
+    /// misses it: a second handle, held until the builtin is done, keeps
+    /// `written_here` from calling the value its own.
+    #[inline(never)]
+    fn call_builtin_sharing(
+        &self,
+        name: &str,
+        mut args: Vec<Value>,
+        span: Span,
+        frame: &Frame,
+    ) -> EvalResult {
+        let first = self.force_thunk(std::mem::replace(&mut args[0], Value::NoneV))?;
+        args[0] = first.clone();
+        self.call_callee(Callee::Builtin, name, args, span, frame)
     }
 
     /// The ladder `call_named` used to walk, walked once per name per run.

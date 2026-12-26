@@ -43,6 +43,18 @@ fn twice f
   a = f 1
   b = f 2
   \"{a}{b}\"
+
+fn twos_l got _ _ 0
+  got
+
+fn twos_l _ a xs i
+  twos_l (push xs i) a a (i - 1)
+
+fn twos_m got _ _ 0
+  got
+
+fn twos_m _ a m i
+  twos_m (put m i 8) a a (i - 1)
 ";
 
 struct Written {
@@ -124,6 +136,13 @@ impl Written {
         }
         let onto = self.value(scope, kind, depth - 1);
         let n = self.number(scope);
+        // A value bound from a call may be worked out late, and `twos` hands
+        // it to two parameters, which then hold one lazy cell.
+        if which == 9 && kind != 's' {
+            let first = self.value(scope, kind, depth - 1);
+            let none = if kind == 'l' { "[]" } else { "{}" };
+            return format!("twos_{kind} {none} {} {} {n}", arg(&first), arg(&onto));
+        }
         match (kind, which < 12) {
             ('l' | 'm', true) => {
                 format!("{}_{kind} {} {n}", ["add", "grow"][self.below(2)], arg(&onto))
