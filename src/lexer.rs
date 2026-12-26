@@ -24,8 +24,11 @@ pub enum Tok {
     Bind,
     Arrow,
     Pipe,
-    /// `.>`: run the effect on the left, then hand its answer on.
     Op(&'static str),
+    /// The `&` of `&name arg`, a function holding some of its arguments. It
+    /// hugs the name after it and nothing before it, which is what tells it
+    /// from the bitwise `a & b`.
+    Held,
     Underscore,
     /// The as-pattern's sigil: `r@(rect w h)` binds the whole while its
     /// parts are destructured. It hugs both sides, so it can never be
@@ -1270,6 +1273,14 @@ fn lex_line(content: &str, line: usize, col_offset: usize) -> Result<LexedLine, 
             tokens.push((Tok::Bind, span, s.span().col));
             continue;
         }
+        if c == '&' && s.peek(1).is_some_and(|n| n.is_ascii_alphabetic() || n == '_') {
+            let hugs = tokens.last().is_some_and(|(t, _, end)| ends_value(t) && *end == span.col);
+            if !hugs {
+                s.pos += 1;
+                tokens.push((Tok::Held, span, s.span().col));
+                continue;
+            }
+        }
         // The two-character spellings come first in OPS, so `>=` is found
         // before `>`. Compared a character at a time: building the pair as a
         // `String` to compare against was an allocation per operator.
@@ -1691,6 +1702,21 @@ impl Scanner<'_> {
     }
 }
 
+/// Whether a value can end at this token, so that what comes next may be an
+/// operator on it.
+fn ends_value(t: &Tok) -> bool {
+    matches!(
+        t,
+        Tok::Ident(_)
+            | Tok::Int(_)
+            | Tok::Float(_)
+            | Tok::Str(_)
+            | Tok::RParen
+            | Tok::RGroup
+            | Tok::RBracket
+    )
+}
+
 fn required_gap(prev: &Tok, next: &Tok) -> usize {
     match (prev, next) {
         (_, Tok::RParen) | (_, Tok::RGroup) | (_, Tok::RBracket) => 0,
@@ -1699,7 +1725,7 @@ fn required_gap(prev: &Tok, next: &Tok) -> usize {
         // field access hugs both neighbors: u.age
         (_, Tok::Dot) | (Tok::Dot, _) => 0,
         // the partial sigil hugs its name: &add 2
-        (Tok::Op("&"), Tok::Ident(_)) => 0,
+        (Tok::Held, Tok::Ident(_)) => 0,
         // the as-pattern's sigil hugs both sides: r@(rect w h)
         (_, Tok::At) | (Tok::At, _) => 0,
         // A map's braces hold their contents apart — `{ "a":1 "b":2 }` — but
@@ -1759,30 +1785,10 @@ fn validate_spacing(lexed_line: &LexedLine, line: usize, diags: &mut Vec<Diagnos
                 continue;
             }
         }
-        // `&` hugs its name as the partial sigil and takes a space as the
-        // bitwise operator, and the pair alone cannot tell them apart: what
-        // decides is whether something precedes it that a value can end with.
-        // `x & y` is an operator; `apply &y` is a sigil.
+        // `&(f 1)` has no name for the sigil to hug, which no spacing fixes.
+        // The parser says what `&` wants, so this check leaves it alone.
         let amp = matches!(prev, Tok::Op("&"));
-        let value_before = amp
-            && at > 0
-            && matches!(
-                lexed_line.tokens.get(at - 1).map(|(t, _, _)| t),
-                Some(
-                    Tok::Ident(_)
-                        | Tok::Int(_)
-                        | Tok::Float(_)
-                        | Tok::Str(_)
-                        | Tok::RParen
-                        | Tok::RGroup
-                        | Tok::RBracket
-                )
-            );
-        let infix_amp = amp && matches!(next, Tok::Ident(_)) && value_before;
-        // A sigil with no name after it is a mistake no spacing fixes: `&(f 1)`
-        // asked for a space here, and `& (f 1)` then failed to parse. The
-        // parser says what `&` wants, so this check leaves it alone.
-        if amp && !value_before && !matches!(next, Tok::Ident(_)) {
+        if amp && !(at > 0 && ends_value(&lexed_line.tokens[at - 1].0)) {
             continue;
         }
         // The ratified slice is prefix — `[]int`, not `int[]` — so an empty
@@ -1800,10 +1806,9 @@ fn validate_spacing(lexed_line: &LexedLine, line: usize, diags: &mut Vec<Diagnos
             }
             matches!(lexed_line.tokens.get(k).map(|(t, _, _)| t), Some(Tok::Colon))
         };
-        let required = match (infix_amp, slice_marker) {
-            (_, true) => 0,
-            (true, _) => 1,
-            _ => required_gap(prev, next),
+        let required = match slice_marker {
+            true => 0,
+            false => required_gap(prev, next),
         };
         // A binary minus is spaced on both sides, and a `-` touching a digit
         // is part of the number, so `3-3` is the one shape that reaches here

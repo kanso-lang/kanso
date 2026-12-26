@@ -20,94 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — a page is refused what a page does not have
-
-Clay ruled on #2573 that a target declares what its host can do and that a
-program reaching for more is refused where it is compiled. Until now a page
-that read a file was built, and told in the tab that the file was not there.
-
-A page has no files, processes, sockets or standard input. `src/target.rs`
-names the 23 builtins that need one of them. `kanso build --wasm` and the
-playground walk the program from its entry and refuse the first call that
-leads to one, with the way there:
-
-```
-error[target]: `os/read_file` needs files, which a browser does not have, and
-the program reaches it by `store/shelf` → `os/read_file`
-```
-
-Two questions were open. The first was whether to refuse the import of
-`std/os` or only what the page reaches. The committee took what the page
-reaches, because a module the server and the page share is the reason to have
-one language on both sides, and refusing the import would split every such
-module in two.
-
-The second was what counts as missing. `os/args` and `os/env` stay: a program
-run with no arguments and nothing set in its environment is an ordinary
-program, and that is how a page runs every one. The clock, sleep, random
-numbers, both output streams and `os/exit` stay as well. A page has them.
-
-A function that only names its builtin is written into its caller before this
-check runs, so a route can end one step early. The message finds the
-library's function over that builtin and names it, since `builtin_is_dir` is a
-name no program can write.
-
-The code that answered for the missing host is gone. The runtime built for
-wasm32 leaves out its socket, process and file arms, and goes from 320,697
-bytes to 272,008, which is what a page downloads. `wasm/shim.c` keeps the
-three 128-bit helpers and none of its stand-ins, `wasm/include` is deleted,
-and `BrowserExecutor` no longer says that the playground has no filesystem.
-The native runtime compiles to the same machine code, byte for byte.
-
-`tests/golden/native_route_gaps.txt` listed 15 corpus programs the page
-answered differently from native. It lists the 46 the page refuses now, each
-with what it needs. The other 31 were programs that hand an effect the wrong
-kind of value, whose run-time refusal the page no longer reaches.
-`tests/build_wasm.rs` holds the message, and holds that a page may import a
-module whose file reading it never calls. The ratchet's
-`a_page_is_not_asked_what_it_reads` takes the check out and turns the first
-red.
-
-## 2026-12-23 — what a function answers beside its record stays off the heap
-
-#2576 asked for `token | ended` and `int | divide_by_zero` to come back in
-registers, now that a failure is an ordinary value beside an answer. The
-parser's `parsed | parse_failure` already did, since the error channel went.
-Two things kept other programs from it.
-
-**The spelling of the arm.** A scanner whose caller wrote `(token value pos)`
-built nothing. One whose caller wrote `t:token` and read `t.pos` built every
-token, because the analysis takes a record that reaches a name for one that
-escapes. An arm that names a record and only reads its fields is the arm that
-takes them apart, so the compiler rewrites one into the other after the checks
-have run. A loop of a thousand tokens goes from `sh_rec=64,048` to 48, which
-is the one record that says where the text ended. A type that has another type
-under it keeps its name, since the two patterns answer differently for the
-values of the one below.
-
-**Two records in one answer.** With both arms taken apart, `token` and `ended`
-each qualified, and the analysis gave the registers to neither where one group
-could answer both. One of them keeps the registers now and the other is what
-the words are marked for: the type more groups answer, then the one with more
-fields, then the first declared. The choice moves cost and no answer.
-
-**A zero divisor.** Its answer was three allocations, the text, the
-`math_failure` over it and the `divide_by_zero` over that, and it is the same
-value every time. Both of them are built once before main. A loop that meets
-142 zero divisors goes from 428 allocations to 2.
-
-No benchmark's counters move, and no memory golden but the two new ones:
-`a_token_read_by_its_fields_stays_in_registers` and
-`a_zero_divisor_answers_without_building`. The benchmarks' decoders were
-already written the way that paid.
-`micro/an_arm_names_a_record_and_reads_its_fields` walks the shapes where the
-two spellings could have parted. Three ratchet rows take each part out and
-turn the memory corpus red.
-
-The first try rewrote the arms before `src/flat.rs` ran, which carries a span
-as its fields by the name it is taken under, and
-`a_span_handed_on_is_never_built` built nine. The rewrite runs after it.
-
 ## 2026-12-23 — the checker asks for an arm only where a value can arrive
 
 senro is about 29,000 lines, written while the language had an error channel,
@@ -1850,3 +1762,43 @@ a model's `associations`. `models/through "taggings"` reads posts by tag
 through a joining table. `models/legacy_foreign_key name column parent` names
 the row such a column holds, and a build stops when a column breaks the
 convention and nothing says so.
+
+## 2026-12-25 — a held name stands wherever an argument does
+
+`&run` names a function partly applied and `a & b` is the bitwise operator.
+After any value kanso read `&` as the operator, so `list/map [1 2] &run` and
+`[&run &run]` were refused with advice to add a space, which writes a bitwise
+operation on a list (#2641). The two were already apart in canonical form: the
+operator has a space on both sides and the sigil hugs its name. The lexer now
+gives the sigil a token of its own, `Held`, where a space or a bracket comes
+before it and a name straight after. `x&y` and `x& y` are refused as before,
+and `x &y`, which was refused for its spacing, calls `x`.
+
+The issue says `(&run)` works as an argument. Parentheses around one name
+group nothing, so it was refused too, and a bare held name could only be passed
+through a binding.
+
+Letting one through found a mistake in the pass that turns
+`list/to_list (list/map xs f)` into one walk. It writes a call of `f` itself,
+and `&run x` holds `x` where `run x` calls. The list came back full of
+functions. The pass calls the name now.
+`tests/golden/micro/a_held_call_stands_anywhere.kso` holds a sigil in a list, in
+a map and as an argument to each of the functions that pass rewrites.
+
+## 2026-12-25 — an early return may answer an `if`
+
+`return (if a b c) if d` was refused because its parentheses group nothing, and
+without them the line was told to parenthesize its inner `if` (#2642). An `if`
+could only be returned early through a name. The parentheses are what tells the
+two apart, so a `return` line now takes them around an `if`, in its answer and
+in its condition, and the bare form is still refused.
+`tests/golden/micro/a_return_answers_an_if.kso` holds both. The random programs
+that check the order of i/o found it, and return an `if` early now.
+They also write functions that answer functions, constants that hold them, and
+two functions that call each other. 20,000 such programs print in order.
+
+The sigil's token and the form a `return` takes cost the front end a few
+thousand instructions on the corpora CI counts. `entry_instructions` lands on
+141,999,888, 6,845 more; `library_instructions` on 73,595,932, 6,292 more; and
+`browser_compile_instructions` on 433,748,019, 7,955 more.
+`compile_instructions` falls by 269 to 26,443,702.
