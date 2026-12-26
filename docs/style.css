@@ -117,6 +117,7 @@ a:hover {
   font-weight: 700;
   gap: 0.65rem;
   letter-spacing: 0.18em;
+  white-space: nowrap;
 }
 
 .brand:hover {
@@ -139,7 +140,9 @@ a:hover {
 
 .site-nav {
   display: flex;
-  gap: 2rem;
+  flex-wrap: wrap;
+  gap: 0.6rem 2rem;
+  justify-content: flex-end;
 }
 
 .site-nav a {

@@ -267,13 +267,15 @@ jobs:
         run: |
           sh scripts/clang19.sh --wasm
           sh scripts/build_runtime_wasm.sh docs/kanso-runtime.wasm
+      # The library's reference page is written from lib/, as pages.yml does.
+      - run: cargo build --release
+      - run: ./target/release/kanso run scripts/library_page
       - uses: actions/jekyll-build-pages@v1
         with:
           source: ./docs
           destination: ./_site
       - name: the jekyll container owns _site, so take it back
         run: sudo chown -R "$USER" ./_site
-      - run: cargo build --release
       - run: ./target/release/kanso run scripts/fingerprint -- ./_site
       - name: no undigested reference survives
         run: sh scripts/gates/undigested_references.sh

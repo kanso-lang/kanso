@@ -1,10 +1,13 @@
+# SHA-256, FIPS 180-4, and what is built on it. A message is a list of byte
+# values or bytes.
+
 import "std/bits"
 import "std/list"
 import "std/text"
 
-# SHA-256, FIPS 180-4, in kanso rather than as a builtin. A digest is
-# arithmetic on thirty-two bit words and the bitwise surface covers it, so a
-# builtin would only buy speed on a path that runs once per built file.
+# In kanso rather than as a builtin: a digest is arithmetic on thirty-two
+# bit words and the bitwise surface covers it, so a builtin would only buy
+# speed on a path that runs once per built file.
 #
 # kanso integers do not wrap, so every word operation ends by masking back to
 # thirty-two bits — `whole` is that mask, and it appears wherever a sum or a
@@ -199,7 +202,7 @@ fn laid acc total at false
   byte = bits/shr total (at * 8) & 255
   eight_bytes (push acc byte) total (at - 1)
 
-# The digest, big-endian, as sixty-four lowercase hex characters.
+# The digest as sixty-four lowercase hex characters.
 pub fn hex b
   final = blocked (padded_bytes b) h0 h1 h2 h3 h4 h5 h6 h7 1
   spelled final 1 ""
@@ -224,8 +227,8 @@ fn hexed x at acc false
   place = bits/shr x (at * 4) & 15
   eight_hexits x (at - 1) "{acc}{text/slice hexits (place + 1) (place + 1)}"
 
-# The digest as its thirty-two bytes, big-endian, for a caller that hashes
-# the hash again, as HMAC does.
+# The digest as its thirty-two bytes, for a caller that hashes the hash
+# again, as HMAC does.
 pub fn digest b
   bytes_of (blocked (padded_bytes b) h0 h1 h2 h3 h4 h5 h6 h7 1)
 
@@ -245,15 +248,17 @@ fn laid_out words at acc
 fn word_bytes w
   [(bits/shr w 24 & 255) (bits/shr w 16 & 255) (bits/shr w 8 & 255) (w & 255)]
 
-# HMAC-SHA-256, RFC 2104. A key longer than a block is hashed first; a shorter
-# one is filled out to the block's sixty-four bytes with zeros. The key is
-# mixed into both hashes, once with each pad.
+# HMAC-SHA-256, RFC 2104: a digest of `message` that only somebody holding
+# `key` could have made.
 pub fn hmac key message
   mac (keyed_pads key) message
 
 # Each pad is one whole block, so the state it leaves can be kept and every
 # HMAC under the same key starts from there: two compressions instead of
 # four for a short message, which is most of what PBKDF2 does.
+#
+# A key longer than a block is hashed first, and a shorter one is filled out
+# to the block's sixty-four bytes with zeros.
 fn keyed_pads key
   k = keyed (list/to_list key)
   pads (state_after (xored k 54)) (state_after (xored k 92))
@@ -343,12 +348,13 @@ fn xored k pad
   list/to_list (list/map k (b -> bits/xor b pad))
 
 # PBKDF2 with HMAC-SHA-256, RFC 8018: `size` bytes stretched from a password
-# and a salt by `times` applications of HMAC. Each thirty-two byte block is
-# the XOR of a chain of HMACs, and the blocks are joined and cut to size.
+# and a salt by `times` applications of HMAC.
 pub fn pbkdf2 password salt times size
   blocks = all_blocks password salt times 1 ((size + 31) / 32) []
   list/to_list (list/take blocks size)
 
+# Each thirty-two byte block is the XOR of a chain of HMACs, and the blocks
+# are joined and cut to size.
 fn all_blocks password salt times i last acc
   return acc if i > last
   more = list/concat acc (stretched password salt times i)

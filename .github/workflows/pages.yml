@@ -46,16 +46,19 @@ jobs:
         run: |
           sh scripts/clang19.sh --wasm
           sh scripts/build_runtime_wasm.sh docs/kanso-runtime.wasm
+      # Two kanso programs make the site: one writes the library's reference
+      # page from lib/, and one digests the assets. The page is written before
+      # jekyll copies ./docs, and like the engine it is not committed.
+      - name: build the compiler the site's programs run on
+        run: cargo build --release
+      - name: write the library's reference page
+        run: ./target/release/kanso run scripts/library_page
       - uses: actions/jekyll-build-pages@v1
         with:
           source: ./docs
           destination: ./_site
       - name: the jekyll container owns _site, so take it back
         run: sudo chown -R "$USER" ./_site
-      # The fingerprinter is a kanso program, so the site cannot be built
-      # without a compiler to run it.
-      - name: build the compiler the fingerprinter runs on
-        run: cargo build --release
       - name: content-digest the assets
         run: ./target/release/kanso run scripts/fingerprint -- ./_site
       - name: every reference names a digested file

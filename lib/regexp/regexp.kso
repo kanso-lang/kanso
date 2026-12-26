@@ -1,8 +1,9 @@
+# Patterns, matched by backtracking. `to_pattern` reads one from its
+# spelling, and the rest use it.
+
 import { find:list_find } "std/list"
 import { split:text_split } "std/text"
 
-# Patterns, matched by backtracking.
-#
 # A regex is parsed once into a tree and then walked against the subject with
 # a continuation: every node is asked "match here, and if you do, can the rest
 # of the pattern match what is left?" A node that can match several ways tries
@@ -72,9 +73,8 @@ type behind
 type edge
   kind
 
-# The leftmost match, as a record: `from` is 0 when nothing matched, `to` is
-# one past the end, and `groups` holds each capture's text in slot order. It
-# is pub because a caller reporting a finding needs to say where it was.
+# A match. `from` is where it begins and `to` is one past its end, and
+# `groups` holds each group's text in order.
 pub type hit
   from
   to
@@ -93,11 +93,7 @@ type grabbed
   slot
   text
 
-# A pattern and the characters a match can begin with. Trying every position
-# in a page is what makes a scan expensive, and most positions cannot start a
-# match at all — `\b(is|are|was|were|does|do)` can only begin at four letters.
-# An empty set means anything may start it, and every position is tried. Only
-# `to_pattern` builds one, so a function handed one has nothing to refuse.
+# What `to_pattern` answers.
 pub type pattern
   node
   starters
@@ -124,6 +120,7 @@ type flagging
 pub type bad_pattern
   reason
 
+# Whether the pattern matches anywhere in `s`.
 pub fn match? p:pattern s
   (scanned p s 1).from > 0
 
@@ -133,6 +130,7 @@ no_hit = hit 0 0 []
 # a list built for every position a scan tried.
 no_slots = []
 
+# The text of the first match, or none.
 pub fn find p:pattern s
   taken s (scanned p s 1)
 
@@ -142,6 +140,8 @@ fn taken _ (hit 0 _ _)
 fn taken s m
   text/slice s m.from (m.to - 1)
 
+# The text of each group in the first match, in order, or none when nothing
+# matches. A group that took no part is "".
 pub fn groups p:pattern s
   named (scanned p s 1)
 
@@ -151,14 +151,11 @@ fn named (hit 0 _ _)
 fn named m
   m.groups
 
-# Every match, left to right, never overlapping. A match that consumed nothing
-# still advances one character, or the walk would not end.
+# The text of every match, left to right, none overlapping.
 pub fn find_all p:pattern s
   gathering p s 1 []
 
-# Does the pattern match starting exactly here? A scanner walking a line one
-# token at a time asks this rather than "is it anywhere after here", because
-# the answer decides what the character at this position is.
+# The match that begins exactly at `at`, as a `hit`, or none.
 pub fn match_at p:pattern s at
   fitting p s at (at > length s + 1)
 
@@ -181,8 +178,7 @@ fn captured prog end
   return no_slots if prog.wanted == 0
   caught_in_order end.caught 1 [] prog.wanted
 
-# The same walk, keeping where each match sat. A caller reporting a finding
-# needs the position to name a line, which the text alone cannot give back.
+# Every match as a `hit`, which says where each one sits.
 pub fn matches p:pattern s
   spotting p s 1 []
 
@@ -202,6 +198,8 @@ fn noted _ _ acc _ true
 fn noted prog s acc m false
   spotting prog s (onward m) (push acc m)
 
+# Every match, left to right, never overlapping. A match that consumed nothing
+# still advances one character, or the walk would not end.
 fn gathering prog s at acc
   walking prog s at acc (at > length s + 1)
 
@@ -229,6 +227,8 @@ fn moved m true
 fn moved m false
   m.to
 
+# `s` with `repl` in the place of every match. `repl` goes in as it is
+# written.
 pub fn replace_all p:pattern s repl
   rebuilt p s 1 "" repl
 
@@ -268,6 +268,7 @@ fn remaining _ _ true
 fn remaining s at false
   text/slice s at (length s)
 
+# The pieces of `s` between the matches.
 pub fn split p:pattern s
   cut p s 1 1 []
 
@@ -423,10 +424,8 @@ fn chosen _ text true
 # it. A spelling written out in the program is read while the program compiles,
 # so `to_pattern "[a-z]+"` is a pattern and asks for no other arm.
 #
-# `(?i)` and `(?s)` lead a pattern, the way go writes them. They are applied
-# as a rewrite of the parsed tree rather than carried into the matcher: a
-# case-blind literal is a two-member class, and a dot that crosses lines is a
-# dot that stops excluding one character. Nothing downstream learns a mode.
+# `(?i)` in front makes a pattern blind to case, and `(?s)` lets a dot match
+# a line's end.
 pub fn to_pattern s
   flags = leading_flags s 1 ""
   body = or_empty (text/slice s flags.pos (length s))
@@ -656,6 +655,10 @@ fn needed node false
 fn starters _
   ""
 
+# The flags are applied as a rewrite of the parsed tree rather than carried
+# into the matcher: a case-blind literal is a two-member class, and a dot
+# that crosses lines is a dot that stops excluding one character. Nothing
+# downstream learns a mode.
 fn leading_flags s at seen
   more_flags s at seen (flag_group? s at)
 

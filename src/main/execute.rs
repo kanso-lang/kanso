@@ -342,5 +342,40 @@ fn cached_program_binary(ir: &str) -> std::io::Result<std::path::PathBuf> {
     // them, which is the whole of a session's disk allowance. The staging
     // path above needs no such line because `rename` consumes it.
     let _ = std::fs::remove_file(&ll_path);
+    evict();
     Ok(binary)
+}
+
+/// The most the binaries `run` and `play` keep may add up to: about two
+/// thousand programs.
+const CACHE_BYTES: u64 = 1 << 30;
+
+/// Removes the cached binaries used longest ago until the rest fit in
+/// `CACHE_BYTES` (kanso#2663). Only a compile asks, since only a compile adds
+/// one, and beside clang it does not show. A program already running keeps its
+/// file until it ends, whatever becomes of the name.
+fn evict() {
+    let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else { return };
+    let mut cached: Vec<_> = entries
+        .flatten()
+        .filter(|entry| {
+            let name = entry.file_name();
+            let name = name.as_encoded_bytes();
+            name.starts_with(b"kanso_run_") || name.starts_with(b"kanso_play_")
+        })
+        .filter_map(|entry| {
+            let about = entry.metadata().ok()?;
+            let written = about.modified().ok()?;
+            let used = about.accessed().map_or(written, |read| read.max(written));
+            Some((used, about.len(), entry.path()))
+        })
+        .collect();
+    cached.sort_unstable_by(|a, b| b.cmp(a));
+    let mut held = 0;
+    for (_, bytes, path) in cached {
+        held += bytes;
+        if held > CACHE_BYTES {
+            let _ = std::fs::remove_file(path);
+        }
+    }
 }

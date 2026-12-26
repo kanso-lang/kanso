@@ -1,7 +1,12 @@
+# JSON, read into values and written from them. An object is a map, an array
+# is a list, and `null` is `json_null`.
+
 import "std/text"
 
+# What JSON's `null` reads as, and what is written as `null`.
 pub type json_null
 
+# Where the decoder stopped, as a byte position counted from 1, and why.
 pub type parse_failure
   position
   reason
@@ -10,8 +15,8 @@ type parsed
   pos
   value
 
-# Text that is not JSON answers a `parse_failure`, which says where the decoder
-# stopped and why. Each step below hands one on by an arm of its own.
+# The value a JSON text spells, or a `parse_failure` saying where the
+# decoder stopped and why.
 pub fn decode s
   cs = text/bytes s
   finish cs (parse_value cs 1)
@@ -21,8 +26,7 @@ pub fn decode s
 fn elem_onto acc x
   encode_onto (text/append acc ',') x
 
-# Everything the encoder appends is text or an ascii byte, so the bytes it
-# hands back are text already and `built_text` takes them without checking.
+# A value as JSON text.
 pub fn encode v
   builtin_built_text (encode_onto (text/bytes "") v)
 
@@ -45,6 +49,8 @@ fn encode_map acc m n
   opened = entry_onto (text/append acc '{') m 1
   text/append (encode_pairs opened m 2 n) '}'
 
+# Everything the encoder appends is text or an ascii byte, so the bytes it
+# hands back are text already and `built_text` takes them without checking.
 fn encode_onto acc true
   text/append acc "true"
 

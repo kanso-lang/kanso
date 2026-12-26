@@ -1,10 +1,10 @@
-# A pool holds up to a fixed number of values that fibers share: a fiber
-# takes one out, uses it, and gives it back. Taking waits while the pool is
-# empty and giving waits while it is full, each parked by the scheduler until
-# another fiber gives or takes. A take answers some value in the pool; no
-# order is promised, though a given program takes them in the same order on
-# every run (#2264). Nothing here is about connections: a connection pool is
-# a pool filled with connections.
+# A fixed number of values that fibers share. A fiber takes one out, uses
+# it, and gives it back, and one that finds the pool empty waits until
+# another gives. No order is promised, though a given program takes them in
+# the same order on every run. A connection pool is a pool filled with
+# connections.
+
+# What `make` answers.
 pub type pool
   handle
 
@@ -15,9 +15,11 @@ pub fn make n
 fn made h
   pool h
 
+# Takes a value out, waiting while the pool is empty.
 pub fn take p
   builtin_pool_take p.handle
 
+# Puts a value in, waiting while the pool is full.
 pub fn give p v
   builtin_pool_give p.handle v
 

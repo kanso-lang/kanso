@@ -20,72 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — a carried slot is asked what it holds
-
-A loop that built each lap's string from the last one's could print bytes
-nothing had written, and exit 0 (#2606). `return "{p}!" if i == n` starts a
-template with `p` and mentions it nowhere else on that path, so the compiler
-names the slot as a string being extended in place. A slot so named crosses the
-loop's rewind by identity, because a copy would strip the room its string grows
-into. The lap below the exit is free to pass something else: a string built by
-a fold, a list, a map. Those are in the arena the rewind hands back.
-
-`k_carry_stage_kept` asks the value now. A string that owns room keeps its
-storage outside the arena, and it alone crosses by identity. Everything else is
-copied out as an ordinary slot is.
-
-`micro/a_carried_slot_filled_afresh` holds a string, a list and a map filled
-afresh, and beside them a string the loop does extend. The first two print
-garbage without the change. The new row `roomless` lets any string cross again.
-
-Random programs found this one too, once they were given helpers with guards,
-lists of records and lists of lists.
-
-`linear::handed_over_pushes` went in the same change. It answered for the
-older browser engine, which was dropped, and nothing has called it since.
-
-## 2026-12-23 — a read is finished only if it ran first
-
-A write goes into the map it is handed when nothing reads that map afterwards.
-In twelve ordinary shapes something did, and both engines wrote anyway
-(#2608):
-
-```
-q = put {} "a" i
-v = put q "b" q["a"]
-"{q} {v}"
-```
-
-printed `{ "a":1 "b":1 }` twice. Nothing writes to `q`.
-
-`put m k (bump m[k])` names `m` twice and holds it once, because a builtin's
-arguments are finished before it writes. The analysis counted the names and
-took such reads back off the total. It took them off without asking when they
-ran, and in several places it took them off twice:
-
-- the read beside a `put` came off once in the body's count and once more
-  where the `put` was judged;
-- uses were counted on the busier arm of an `if`, and the reads were taken off
-  for both arms together;
-- a condition's read came off wherever the condition stood. `v = put q "a" 7`
-  and then `return x if q["a"] == 1` read the seven;
-- a read bound to a name, `x = q["a"]`, came off below the write as it did
-  above it;
-- a closure stored in the map it reads was taken to have finished reading.
-
-`src/linear/uses.rs` counts in one walk now. On each path it keeps apart the
-uses that hold the value, the reads that run where they are written, and the
-reads in an expression that may run late. A read below a use counts as a use,
-and so does a late one beside it. The counting moved out of `linear.rs`, which
-is 180 lines shorter for it.
-
-`micro/a_write_leaves_the_name_it_came_from` holds the twelve shapes and two
-loops that must go on writing in place.
-
-The interpreter reads the same analysis, so comparing the engines had shown
-nothing. The random programs are now also run on an interpreter built with the
-analysis switched off, which copies on every write.
-
 ## 2026-12-23 — a string is lifted no further than the names it reads
 
 `return "none" if i == 0`, then `name = i * 2`, then `"is {name}"` on two
@@ -1783,3 +1717,43 @@ giving up on the ones that cannot be followed. `emitted_other_calls` is 21,042,
 where a list's element is used. `work_pendbench` is 147,627,935, 300 more, for
 one of the second kind. `interp_allocs` is 957,723, 16 more, since an interpreted run infers
 its program first.
+
+## 2026-12-26 — the library has a reference page, written from its own comments
+
+The book's appendix B teaches the everyday names with worked examples, and
+nothing on the site listed the rest: 23 modules, 251 public names, about 130 of
+them with no comment in the source either (#2658).
+
+`scripts/library_page` reads `lib/` and writes `docs/library.html`: each module
+with the comment its file opens with, and each public name with its parameters
+or fields and the comment above it. The site's build runs it, so the page is
+not committed and there is no second copy to correct. A public name with no
+comment, or a module with no opening one, is reported by name and the build
+stops. Every name has one now. Comments that spoke to whoever maintains a
+function moved down to the part they explain, and what stands above the
+function says what a caller needs.
+
+The compiler embeds the library's text and lexes a module on every compile that
+imports it, so a longer comment is a cost to every build. `build.rs` now writes
+the embedded copy with each comment line cut to its `#`. Checking a two-line
+program that imports `std/list` takes 7,813,531 instructions that way and
+7,892,871 with the comments left in, and the binary is 61,440 bytes smaller.
+The `#` keeps every line at the number a diagnostic names. It also writes the
+table the loader reads and the list of shipped modules, from the directories
+under `lib/`. Both were kept by hand, with a test to hold them level, and that
+test is gone.
+
+The three routes through `kanso check` fall by 27,875, 227,691 and 220,979
+instructions, and the tab's compile by 111,714. `compile_allocs` is 13,669 and
+`interp_allocs` is 957,728, 3 and 5 more. Built over main's library text the
+first reads 13,666 again, so the longer files are what it counts.
+`browser_compile_peak_bytes` is 896,990, 2 more.
+
+## 2026-12-26 — the binaries kanso run keeps hold to a gibibyte
+
+`kanso run` keeps the binary of each program it compiles in the temp directory,
+so an unchanged one runs again with no clang. Nothing ever removed one. A day
+of generated programs left about 106,000 of them, some 30 GB, and filled the
+disk (#2663). A compile now adds up what is there and removes the binaries used
+longest ago until the rest fit in a gibibyte, which is about two thousand
+programs. A warm run looks at none of it.
