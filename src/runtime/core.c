@@ -188,13 +188,20 @@ typedef struct KThunk {
     int forced;
     int argc;
     KValue result;
-    struct KThunk* next_free;
+    /* A cell on the free list has a next one. A live cell whose answer is at
+       risk has the count of laps when the answer was made (k_memo_note). */
+    union {
+        struct KThunk* next_free;
+        long long lap;
+    };
     KValue args[8];
     /* A cell the work-ahead pool made (#1856). It is how the pool holds its
        work, not a lazy binding the program has, so the thunk counters, which
        both engines must agree on, leave it out. Last, so no field the
        emitted code reads moves. */
-    int pooled;
+    short pooled;
+    /* The beat whose storage an at-risk answer sits in, by depth. */
+    short at_depth;
     /* Who answers for this cell when no frame does (K_CELL_*, below). Zero
        for a cell its frame releases, and for one made outside every beat. */
     int held;
@@ -576,13 +583,15 @@ KValue k_b_render_value(KValue v);
    every later force — in the streaming shape, once a block. sha256 forces one
    cell sixty-four times a block and evaluated it sixty-four times.
 
-   So the memo is kept and marked AT RISK instead. A rewind may take the answer
-   away, and a carry evacuation may move it somewhere a rewind cannot reach —
-   k_deep_copy's thunk arm re-points `result` for exactly that reason — and
-   which of the two happened is a question with a cheap answer: is the storage
-   still in the live chain. Asked at the next force, where it costs a walk of a
-   block list rather than a re-evaluation, and answered once per force rather
-   than once per rewind.
+   So the memo is kept and marked AT RISK instead, with the depth of the beat
+   whose storage it sits in and the count of laps when it was made. That beat's
+   next rewind counts a lap, and so does the rewind of any beat outside it. The
+   next force compares the two, so it learns whether the answer is still there
+   without the rewind looking for the cell.
+
+   The address alone cannot say. After a rewind the loop hands the same
+   addresses out again, and until 2026-12-26 a force that found its answer's
+   address in the live arena read whatever the lap had written there (#2649).
 
    A list of at-risk cells checked at each rewind would be the other shape and
    is worse: a cell is refcounted and can be freed and handed out again while
@@ -593,19 +602,18 @@ KValue k_b_render_value(KValue v);
    asked to run again has to still have them. */
 static int k_memo_outlives(KValue result);
 
-/* Is an at-risk memo's answer still where it was left? A non-heap answer never
-   moved. A heap one is gone if the rewind retired the block it sat in, or left
-   the bump pointer below it. NULL mark means the whole live chain, which is
-   the question here: not "does it outlive some mark" but "is it still there".
-   Storage outside the arena — a builder's malloc, tenured bytes — reads as
-   gone, which costs a recompute and is never wrong. */
-static int k_still_live(const void* p);
-static int k_is_heap(long long tag);
+/* Is an at-risk memo's answer still where it was left? No beat from its own
+   outwards may have counted a lap since. Storage outside the arena — a
+   builder's malloc, tenured bytes — reads as gone, which costs a recompute and
+   is never wrong. */
+static int k_memo_still_there(KThunk* t);
+static void k_memo_note(KThunk* t);
 
-static int k_memo_still_there(KThunk* t) {
-    if (!k_is_heap(t->result.tag)) return 1;
-    return k_still_live((const void*)(intptr_t)t->result.payload);
-}
+/* Whether a force has read an at-risk answer. That answer may sit in the
+   storage of a beat further out than the innermost, so a cell whose own answer
+   came from one is asked about every mark; any other answer that outlives the
+   innermost beat was handed to the cell, and lives as long as the cell. */
+static int k_memo_met = 0;
 
 /* The cold half, kept out of line. Everything but "the memo is standing" is
    here, because k_force is called once per demanded cell and the caller pays
@@ -615,12 +623,14 @@ KValue k_force(KValue v);
 
 static __attribute__((noinline)) KValue k_force_slow(KThunk* t) {
     if (t->forced == K_MEMO_AT_RISK) {
-        if (k_memo_still_there(t)) return t->result;
+        if (k_memo_still_there(t)) { k_memo_met = 1; return t->result; }
         t->forced = K_MEMO_NONE;
     }
     if (t->site == K_SITE_BLACKHOLE) { k_site = 0; k_site_id = 0; k_die("a lazy binding demands its own value"); }
     if (K_CELL_CHECKING && t->site == K_SITE_LET_GO) k_broken("a lazy binding was read after its cell was freed");
     if (K_COUNTING && !t->pooled) k_stat_thunk_evals++;
+    int met = k_memo_met;
+    k_memo_met = 0;
     KValue answer = d_thunk_eval(t->site, t->args);
     /* The computation can answer with a cell of its own: a deferred binding
        handed back through a pass-through arm is the next call's deferred
@@ -628,8 +638,10 @@ static __attribute__((noinline)) KValue k_force_slow(KThunk* t) {
        what the interpreter's force has always walked to. */
     answer = k_force(answer);
     t->result = answer;
-    if (!k_memo_outlives(answer)) {
-        t->forced = K_MEMO_AT_RISK;
+    int outlives = k_memo_outlives(answer);
+    k_memo_met |= met;
+    if (!outlives) {
+        k_memo_note(t);
         return t->result;
     }
     t->forced = K_MEMO_KEPT;
@@ -1332,6 +1344,17 @@ static inline __attribute__((always_inline)) void k_viewreg_migrate(int d) {
     k_viewreg_migrate_held(d);
 }
 
+/* A beat whose storage holds an at-risk answer says so in its registry word,
+   which sends its next rewind to the slow path, and that counts a lap here. A
+   loop that holds no such answer never comes. */
+#define K_REG_MEMO 16
+static long long k_memo_laps = 0;
+static long long k_memo_lapped[K_BEAT_MAX];
+
+static inline __attribute__((always_inline)) void k_memo_lap(int d) {
+    if (k_reg_any_at(d) & K_REG_MEMO) k_memo_lapped[d] = ++k_memo_laps;
+}
+
 /* The cells each beat holds (K_CELL_HELD). It grows rather than spilling, for
    the view registry's reason: a bank that quietly stops taking entries goes
    back to the leak this exists to remove. */
@@ -1395,16 +1418,18 @@ static __attribute__((noinline)) void k_cellreg_end_held(int d) {
         if (!(t->held & K_CELL_KEPT)) k_cell_let_go(t);
     }
     k_cellreg_n[d] = 0;
-    k_reg_any_at(d) &= ~K_REG_CELL;
+    k_memo_lap(d);
+    k_reg_any_at(d) &= ~(K_REG_CELL | K_REG_MEMO);
 }
 
 static inline __attribute__((always_inline)) void k_cellreg_end(int d) {
-    if (d < 0 || d >= K_BEAT_MAX || k_cellreg_n[d] == 0) return;
+    if (d < 0 || d >= K_BEAT_MAX || !(k_reg_any_at(d) & (K_REG_CELL | K_REG_MEMO))) return;
     k_cellreg_end_held(d);
 }
 
 /* A pop that keeps its region hands its cells to the enclosing beat with
-   everything else it built. With no enclosing beat they live to exit. */
+   everything else it built, and the storage its at-risk answers sit in. With
+   no enclosing beat they live to exit. */
 static __attribute__((noinline)) void k_cellreg_migrate_held(int d) {
     for (long long i = 0; i < k_cellreg_n[d]; i++) {
         KThunk* t = k_cellreg[d][i];
@@ -1412,11 +1437,12 @@ static __attribute__((noinline)) void k_cellreg_migrate_held(int d) {
         if (d > 0) k_cellreg_push(d - 1, t);
     }
     k_cellreg_n[d] = 0;
-    k_reg_any_at(d) &= ~K_REG_CELL;
+    if (d > 0) k_reg_any_at(d - 1) |= k_reg_any_at(d) & K_REG_MEMO;
+    k_reg_any_at(d) &= ~(K_REG_CELL | K_REG_MEMO);
 }
 
 static inline __attribute__((always_inline)) void k_cellreg_migrate(int d) {
-    if (d < 0 || d >= K_BEAT_MAX || k_cellreg_n[d] == 0) return;
+    if (d < 0 || d >= K_BEAT_MAX || !(k_reg_any_at(d) & (K_REG_CELL | K_REG_MEMO))) return;
     k_cellreg_migrate_held(d);
 }
 
@@ -1606,6 +1632,7 @@ void k_beat_rewind_slow(KMark* m) {
         k_chunkreg_flush((int)d);
         k_viewreg_flush((int)d);
         k_permreg_flush((int)d);
+        k_memo_lap((int)d);
         k_reg_any_at(d) = 0;
         if (k_cellreg_n[d]) k_cellreg_lap((int)d);
     }
@@ -1928,9 +1955,8 @@ static int k_survives(const void* p, KMark* m) {
     return 0;
 }
 
-/* Is this address still in the live chain at all — the question an at-risk
-   memo asks after some rewind may have happened. A NULL mark is the whole
-   chain up to the bump pointer, which is exactly "not reclaimed". */
+/* Is this address in the live chain at all? A NULL mark is the whole chain up
+   to the bump pointer. */
 static int k_still_live(const void* p) {
     return k_survives(p, NULL);
 }

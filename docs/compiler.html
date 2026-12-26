@@ -4732,7 +4732,19 @@ welfare                      77.37         82.09</code></pre>
 
 <p>A module&#39;s name now goes with its place on disk. The first folder called <code>sub</code> is <code>sub</code>, and the second is <code>sub~2~</code>, a spelling no program can write and no reader is shown. After a file&#39;s imports load, its own words are read as those names, and a refusal about that file is put back into its words. The library&#39;s names are kept for the library, because the compiler writes calls to <code>list/fold</code> itself. A file imported whole is named the same way, which replaced a rule that had handled two folders with an <code>index.html</code> each.</p>
 
-<h2 id="lines-in-order"><span class="sec-num">320</span>a line runs where it stands</h2>
+<h2 id="what-a-loop-leaves"><span class="sec-num">320</span>what a loop leaves behind</h2>
+
+<p>A loop in kanso reuses its memory on every lap, and the compiler copies out the values the next lap needs. December found four places where a value was left behind, and the next loop or the next lap wrote over it.</p>
+
+<p>Two were writes in place. Adding to a list you were handed can reuse the list when nobody else will look at it again, and the walk that decides this missed a function that was kept and called twice. Both engines ask that one walk, so they agreed on the wrong answer. The interpreter can now copy at every write when a test asks it to, and random programs are checked against that.</p>
+
+<p>The third was a loop&#39;s answer. The last lap could build <code>[[acc]]</code> around a carried value, and the copy at the end stopped one list too early. Three loops in a row could then print <code>[2 3 4]</code> where the first two had made <code>[1 2 3]</code>. The copy now goes through everything the loop made since it last tidied up.</p>
+
+<p>The fourth was a lazy value. When a loop is the first to need a string that was put off, the string is worked out in the loop&#39;s own memory, and the next lap takes that memory back. A later read checked whether the string&#39;s address was in use. It was, by whatever the next lap had put there. The value now remembers which lap it was made on, and a read after that lap works it out again. Loops that never do this pay nothing for it.</p>
+
+<p>Each was found or confirmed by programs written at random and run with a memory checker, on a runtime that tidies up on every lap where the shipped one waits for a quarter megabyte. The last generator covers nested loops over lists of lazy strings. The old runtime got 28 of its 246 programs wrong, and the new one agrees with the interpreter on all 1,024.</p>
+
+<h2 id="lines-in-order"><span class="sec-num">321</span>a line runs where it stands</h2>
 
 <p>For its first five months kanso kept input and output in a box. <code>os/read_file</code> answered a description of a read, <code>.&gt;</code> opened it, and two lines with no <code>.&gt;</code> between them ran side by side. Clay asked whether the language needed any of that if it was not built on monads. It did not. The box, <code>.&gt;</code>, <code>bind</code>, <code>effect x</code>, <code>&lt;string&gt;effect</code> and <code>--plan</code> are gone, and each old spelling is refused with the new one beside it.</p>
 

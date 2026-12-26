@@ -20,126 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — the error channel is gone
-
-The rest of #2570. `err`, `.?`, `.!`, `rescue`, `annotate` and `wrap_err` are
-no longer in the language, and neither is `std/testing`, which existed to
-look inside a failure. An effect describes something the runtime will do, and
-what it yields says how that went.
-
-With them went what each engine kept for a failure on its way up: the box,
-the trace of functions it passed, the package that raised it, the licence a
-rescue checked against that package, the merge of two failures at a join, and
-the test a compiled function made of each argument before its first arm. `src`
-is about 2,600 lines shorter than before the pattern work. `src/provenance.rs`
-is `src/library.rs` now and says only which files belong to a library.
-
-**What stops a program.** `os/exit`, and a mistake the checker cannot see: an
-element of a mixed list used as a number, recursion past the stack, memory
-running out. The last three print a line and end with status 1, and nothing in
-the program can catch them. A program whose every fiber waits on an empty pool
-is in the same class, and prints the sentence it always did with no place
-beside it, because no one line is at fault.
-
-**Decisions of the committee**, also on the issue:
-
-- A builtin that is refused by the host answers a value only the library can
-  name, `builtin_refused reason`, and the library's own arm turns it into the
-  type a program sees.
-- Standard input that is not text answers `os/unreadable`, as a file does.
-- The words the channel used are ordinary names again.
-- An arm written for a type another module owns travels with the type. Where
-  one would tie with an arm of the module that is calling, the module's own
-  arm wins. An err used to fall between the two. This extends rule 4 of the
-  2026-10-12 gavel.
-
-**What it found.** The book's appendix of diagnostics had no entry for
-`error[exhaustive]` or `error[effect]`, the two families a reader now meets
-most. Rewriting the failure chapter turned up a hole in the check itself: an
-outcome answered beside a value read from a map is not asked about, because an
-unknown value holds every outcome's bit. That is #2597, and it is next.
-
-**What moved in memory.** A lap that carried a `none` or a failure used to
-skip its rewind, on the ground that the call would only pass the value on. A
-none is a value an arm takes, so a loop that carried one never handed its
-garbage back. `mem/a_loop_carrying_a_none_gives_its_garbage_back` held
-33,554,432 bytes and holds 1,048,576.
-
-A scanner's record travels in registers, and its slot stays unboxed beside an
-arm for another type, `e@(parse_failure _ _)`, where only an err's arm was
-excused before. A value that is not the record crosses a loop's rewind in the
-same two words with its mark kept aside, so the record it stands in for is no
-longer built once a lap.
-`mem/a_built_outcome_crosses_a_beat_carry_in_two_words` pins that for an
-outcome with a string of its own.
-
-**What moved in the program's speed.** Measured in this container against the
-branch below, with the same LLVM. Every binary's machine code is 5 to 11%
-smaller. Ten of the fourteen benchmarks ran fewer instructions, deepbench by
-4.8% and runbench by 1.1%, because the tests are gone. jsonbench ran 6.0%
-more: LLVM had inlined `json/obj_value` into its caller at the 2000 threshold,
-and on the shorter code it stopped, for a reason nobody has isolated.
-
-The threshold is 2500 now. Against 2000 on this tree, jsonbench reads
-547,290,660 where it read 581,597,127, runbench 1,031,315,016 where it read
-1,056,531,367, and pendbench 144,239,822 where it read 151,437,154. At 3000
-and 4000 runbench reads 1,032,627,436 and 1,032,650,642. Building runbench
-takes 7.1 seconds of processor time at 2500, 6.5 at 2000 and 7.8 at 4000. The
-branch below took 7.1 at 2000, so a release build costs what it did.
-
-encodebench runs 1.6% more and the threshold does not reach it: LLVM calls
-`esc_byte` from the fold's loop where it used to inline it into the lambda. At
-4000 it comes back, 5.2% under 2000, which is not enough to buy the build.
-
-**What got worse in the counters.** Each of these is small, and each has a
-line here because the trend gate asks for one.
-
-- `a_growing_map_in_a_rewound_loop_waits_for_its_copy_evac_bytes` is
-  22,429,104, from 21,148,784, with
-  `a_growing_map_in_a_rewound_loop_waits_for_its_copy_evac_allocs` 431,
-  `a_growing_map_in_a_rewound_loop_waits_for_its_copy_alloc_bytes` 45,252,736
-  and `a_growing_map_in_a_rewound_loop_waits_for_its_copy_allocs` 80,087. The
-  move arrived with the commit that lets a none cross a rewind in two words.
-  The loop runs the same number of passes. Why its stages copy more has not
-  been isolated.
-- `scan_evac_allocs` is 63 and `scan_evac_bytes` 9,744, from 37 and 8,912.
-  They arrived with the same work, as did the rise in `run_evac_allocs` to
-  2,246, from 2,220. `run_cohort_frees` went from 13 to 16 over the three
-  steps before it.
-- `an_evaluator_carrying_any_value_round_its_cycle_rewinds_sh_str` is
-  1,367,616, from 1,279,776, because the fixture now asks for its bytes from
-  a string. Its `sh_buf` went from 91,456 to nothing, and it allocates less
-  in all.
-- `module_defines` is 132, from 131: the lent module defines one function
-  more, in 1,214 lines where it took 1,311.
-
-The ratchet loses the mutations that broke only the channel. The rest that
-named its lines break the lines that do the work now, some of them under new
-names, and `a_traveling_arm_ties_with_the_modules_own` is new.
-
-## 2026-12-23 — an outcome beside a value from a map is asked about
-
-A function that looks a dish up in a map and names the miss answers a price
-or an `unlisted`. The checker let that answer into arithmetic, and the
-program stopped at run time (#2597).
-
-The issue blamed the outcomes' bits, on the reading that an unknown value
-holds all of them. It holds none. What an unknown value holds is the bit for
-an effect, and an outcome beside that bit is passed over, because an effect's
-set carries what the effect will hand over and that has not arrived. So every
-outcome joined with a value from a map, a list or a function value read as
-one still inside an effect.
-
-A known effect has a bit of its own now, set where one is made: `print`, a
-`.>`, a join, `effect`, and the builtins that answer one. `MISS` sits beside
-`NONE` the same way, and for the same reason. An outcome is passed over
-beside that bit and refused without it.
-
-No program in the repository, nor kq or vse, held the mistake. The code the
-compiler writes for nine benchmarks is the same to the byte, and `kanso check`
-of the compile corpus reads 26,108,172 instructions here where it read
-26,110,828.
-
 ## 2026-12-23 — an outcome a function hands back is its caller's
 
 `fn held r` over `r` answers what it was given. A missing file handed to it
@@ -1490,6 +1370,73 @@ function. The rows that rose:
 - `browser_compile_instructions` 427,618,922, `browser_compile_peak_bytes`
   896,291, `browser_run_instructions` 95,940,671
 
+## 2026-12-25 — a loop's answer leaves the carry however deep it was built
+
+The stress sweep on #2640 found a wrong answer that main gives too (#2646). A
+stage copies what a loop carries into a pair of buffers, and the pop brings the
+answer back out. The pop stopped at any arena node whose own slots survive, so
+it found a carried value under `[acc]` and passed over one under `[[acc]]`,
+and the next loop at that depth wrote over it. Three such loops in a row
+printed `[[[[2 3 4]]] [[[2 3 4]]] [[[1 2 3]]]]` for three lists of `[1 2 3]`.
+A map older than the loop, given `[acc]` on the last lap, lost it the same way.
+It takes a last lap that leaves a quarter megabyte.
+
+Since 2026-10-10 a pop after a skipped lap walks the whole value for this same
+reason. A pop now also walks through every node above its mark, which are the
+only ones made since the stage, and asks of an older node whether its slots
+survive that mark. When nothing was made since the stage it does neither. Three
+`survive_slots` rows fell with it and no allocation counter moved. The
+micro goldens are `a_result_built_on_the_last_lap` and
+`a_map_written_on_the_last_lap`. A generator of loops that end in nested lists,
+maps and records, run under the stress runtime, found 1,280 of 1,280 agreeing
+with the interpreter, where 17 of 92 did not before.
+
+The latch that made a pop walk deep after an in-place write changes nothing any
+of those programs prints, and #2647 asks for its removal. Its ratchet row
+guards the older map now.
+
+The walk costs code in every binary and a little work at each pop. `text` rose
+to 5,668,894, 352 bytes in each of the fourteen. `work_pendbench` rose to
+144,341,836, which is 59,036 more, and `work_runbench` to 1,032,321,854. These
+rose by less than 5,000 instructions each: `work_runbench_dev` 2,942,305,735,
+`work_deepbench` 188,494,139, `work_encodebench` 2,372,134,326,
+`work_widebench` 27,952,246, `work_digestbench` 2,596,704, `work_readbench`
+4,434,179, `work_scanbench` 124,472, `work_indexbench` 1,739,077,
+`work_jsonbench` 547,291,021, `work_basket` 17,521,622, `work_escapebench`
+40,160,461 and `browser_run_instructions` 95,940,750. Welfare falls by less
+than a hundredth, which is what the right answer costs.
+
+## 2026-12-26 — a lazy answer is read again only while it is there
+
+A lazy binding worked out inside a loop keeps its answer in storage the loop's
+next rewind takes back, and marks it at risk. The next read asked whether the
+answer's address was in the live arena. After a rewind the loop hands the same
+addresses out again, so the address was live and held whatever the lap had
+written there. A string worked out before a loop's first rewind was read as a
+list on the second lap, and the program stopped with "ran out of stack"
+(#2649). Main did it in an ordinary build.
+
+A cell now records the beat its answer sits in and the count of laps when it
+was made. That beat's rewind counts a lap, and so does the rewind of any beat
+outside it, and the read compares the two. A beat that holds no such answer
+rewinds as it did, since the note rides in the word the rewind already tests. A
+stage that would move an at-risk answer out of the arena forgets it instead,
+because no read trusted an answer kept there.
+
+Two neighbours of the same fault went with it. An answer that came from another
+cell can sit in the storage of a loop further out than the innermost, and it
+was kept for good after asking about the innermost alone. `text/join` wrote each
+lazy string it worked out back into its list, and where that list sat two
+levels inside a value older than the loop, no later rewind found the string.
+The join now reads through the cell and leaves the list as it was.
+
+The micro goldens are `a_lazy_answer_read_again_after_a_rewind`,
+`a_lazy_answer_from_a_loop_further_out` and
+`a_join_leaves_a_lazy_string_in_its_list`, with a ratchet row for each part.
+A generator of nested loops over lists of lazy strings, run under the stress
+runtime, printed what the interpreter prints for 1,024 programs of 1,024. The
+runtime before this got 28 of 246 wrong.
+
 ## 2026-12-25 — gavel: a line that does i/o runs where it stands
 
 Clay asked whether the language needs `.>` and the box if it is not built on
@@ -1840,28 +1787,11 @@ no in-line copy at all. `stepped` in the same golden counts it: 42 functions,
 and 2,068 with the memory of what was written taken out. The same steps piped
 on main, up to eleven deep, come out linear.
 
-The stress sweep then found a wrong answer that main gives too (#2646). A
-stage copies what a loop carries into a pair of buffers, and the pop brings the
-answer back out. The pop stopped at any arena node whose own slots survive, so
-it found a carried value under `[acc]` and passed over one under `[[acc]]`,
-and the next loop at that depth wrote over it. Three such loops in a row
-printed `[[[[2 3 4]]] [[[2 3 4]]] [[[1 2 3]]]]` for three lists of `[1 2 3]`.
-A map older than the loop, given `[acc]` on the last lap, lost it the same way.
-Since 2026-10-10 a pop after a skipped lap walks the whole value for this same
-reason. A pop now also walks through every node above its mark, which are the
-only ones made since the stage, and asks of an older node whether its slots
-survive that mark. When nothing was made since the stage it does neither. Three
-`survive_slots` rows fell with it and no allocation counter moved. The micro
-goldens are `a_result_built_on_the_last_lap` and
-`a_map_written_on_the_last_lap`. A generator of loops that end in nested lists,
-maps and records, run under the stress runtime, found 1,280 of 1,280 agreeing
-with the interpreter, where 17 of 92 did not before. The latch that made a pop
-walk deep after an in-place write now changes nothing any of those programs
-prints, and #2647 asks for its removal.
-
-A chain of i/o lines ends the same way. The sweep had never reached one,
-because a stress build kept the ordinary quarter megabyte before a chain stops
-staging. It is a kilobyte there now.
+The stress sweep also found a loop's answer left in the carry, which main had
+too and which has its own entry above (#2646). A chain of i/o lines ends the
+same way, and the sweep had never reached one, because a stress build kept the
+ordinary quarter megabyte before a chain stops staging. It is a kilobyte there
+now.
 
 What it costs and what it saves, as CI counts it. The front end does less than
 before, for all that it has one more pass: `compile_instructions` fell to

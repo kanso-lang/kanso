@@ -1,0 +1,65 @@
+# Two lazy cells older than both loops, one answering with the other's string.
+# The outer loop works out `first`, in storage of its own lap, and the inner
+# loop then reads `a`, whose answer is that same string. It outlives the inner
+# loop's rewind and not the outer one's, so `a` must ask about both before it
+# keeps the answer for good (#2649).
+
+import "std/list"
+
+fn upto built 0
+  built
+
+fn upto built n
+  upto (push built n) (n - 1)
+
+fn slow 0 built
+  built
+
+fn slow n built
+  slow (n - 1) "{built} {n}"
+
+fn held false _
+  ""
+
+fn held true words
+  words
+
+fn late n
+  x = slow n "name {n}"
+  held true x
+
+fn again b
+  c = passed b
+  held true c
+
+fn passed b
+  b
+
+fn size none
+  0
+
+fn size word
+  length word
+
+fn inner _ total 0 _
+  total
+
+fn inner a _ i ns
+  xs = list/to_list (list/map ns (x -> [x i]))
+  inner a [(length xs) (size a[1])] (i - 1) ns
+
+fn outer _ _ total 0 _
+  total
+
+fn outer a b _ i ns
+  seen = size b[1]
+  outer a b [seen (inner a [0] 3 ns)] (i - 1) ns
+
+fn begun ns
+  first = late 5
+  a = [(again first)]
+  b = [first]
+  got = outer a b [0] 4 ns
+  [got a b]
+
+pub play = print (begun (upto [] 4500))

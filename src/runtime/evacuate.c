@@ -176,6 +176,8 @@ static inline int k_worth_sizing(KValue v) {
     return k_is_heap(v.tag) || v.tag == K_THUNK;
 }
 
+static int k_memo_walked(KThunk* t, KMark* m);
+
 static size_t k_copy_size(KValue v, KMark* m) {
     /* A thunk cell is malloc'd and survives every rewind, but what it holds
        — captured args, or a forced result — may live in the arena about to
@@ -185,7 +187,7 @@ static size_t k_copy_size(KValue v, KMark* m) {
         KThunk* t = (KThunk*)(intptr_t)v.payload;
         if (k_copy_seen_check(t)) return 0;
         size_t n = 0;
-        if (t->forced) n += k_copy_size(t->result, m);
+        if (k_memo_walked(t, m)) n += k_copy_size(t->result, m);
         for (int i = 0; i < t->argc; i++) n += k_copy_size(t->args[i], m);
         return n;
     }
@@ -453,7 +455,7 @@ static __attribute__((noinline, cold)) int k_pend_holds_below(KMark* m) {
 static __attribute__((noinline, cold)) int k_pend_unsettled(long long d) {
     KMark* m = &k_beat_stack[d];
     for (long long i = 0; i < k_pend_n; i++)
-        if ((k_pend[i].settled > d || m->reg_any) && k_pend_below(k_pend[i].v, m)) return 1;
+        if ((k_pend[i].settled > d || (m->reg_any & ~K_REG_MEMO)) && k_pend_below(k_pend[i].v, m)) return 1;
     return 0;
 }
 
@@ -510,6 +512,8 @@ static long long k_cellsave_put(const KThunk* t) {
     return at;
 }
 
+static void k_memo_copy(KThunk* t, KValue was, KCopy* cp);
+
 /* Tenuring is sticky, and it is never unset within one evacuation. A promoted
    node's fresh descendants must land beside it — leave one in the pair and the
    pair overwrites it two laps later while the tenured parent still points at
@@ -541,14 +545,14 @@ static KValue k_deep_copy(KValue v, KCopy* cp) {
             if (!cp->in_ten || !(was & 1)) return v;
             long long at = (long long)(was >> 1);
             slot->val = t;
-            if (t->forced) t->result = k_deep_copy(k_cellsave[at], cp);
+            k_memo_copy(t, k_cellsave[at], cp);
             for (int i = 0; i < t->argc; i++)
                 t->args[i] = k_deep_copy(k_cellsave[at + 1 + i], cp);
             return v;
         }
         k_copy_map_put(t, cp->in_ten ? (void*)t
                                      : (void*)(uintptr_t)(2 * k_cellsave_put(t) + 1));
-        if (t->forced) t->result = k_deep_copy(t->result, cp);
+        k_memo_copy(t, t->result, cp);
         for (int i = 0; i < t->argc; i++) t->args[i] = k_deep_copy(t->args[i], cp);
         return v;
     }
@@ -873,11 +877,55 @@ void k_carry_clear(int depth) {
    keeps the region alive — and if the loop carried, the result may live in
    a carry buffer, so it is copied out into the caller's arena before the
    buffers go idle. */
+static int k_memo_top(void) {
+    return k_beat_depth < K_BEAT_MAX ? k_beat_depth : K_BEAT_MAX;
+}
+
 static int k_memo_outlives(KValue result) {
     if (!k_is_heap(result.tag)) return 1;
-    if (k_beat_depth <= 0 || k_beat_depth > K_BEAT_MAX) return 1;
-    KMark* inner = &k_beat_stack[k_beat_depth - 1];
-    return k_survives((const void*)(intptr_t)result.payload, inner);
+    int d = k_memo_top();
+    if (d == 0) return 1;
+    const void* p = (const void*)(intptr_t)result.payload;
+    if (!k_survives(p, &k_beat_stack[d - 1])) return 0;
+    return !k_memo_met || k_survives(p, &k_beat_stack[0]);
+}
+
+/* The answer is at risk, from the innermost beat it lies above. One outside
+   the arena is marked as gone at once: its address may later be a block's. A
+   pop out of the outermost beat leaves nothing that could take it. */
+static void k_memo_note(KThunk* t) {
+    const void* p = (const void*)(intptr_t)t->result.payload;
+    int d = k_memo_top() - 1;
+    if (d < 0) { t->forced = K_MEMO_KEPT; return; }
+    t->forced = K_MEMO_AT_RISK;
+    k_memo_met = 1;
+    if (!k_still_live(p)) { t->at_depth = 0; t->lap = -1; return; }
+    while (d > 0 && k_survives(p, &k_beat_stack[d])) d--;
+    t->at_depth = (short)d;
+    t->lap = k_memo_laps;
+    k_reg_any_at(d) |= K_REG_MEMO;
+}
+
+static int k_memo_still_there(KThunk* t) {
+    for (int d = t->at_depth; d >= 0; d--)
+        if (k_memo_lapped[d] > t->lap) return 0;
+    return 1;
+}
+
+/* Whether a walk of this cell for a rewind to `m` has an answer to follow. An
+   at-risk one that a rewind took has none, and neither has one this rewind
+   would take: once moved out of the arena no force would read it again. */
+static int k_memo_walked(KThunk* t, KMark* m) {
+    if (t->forced != K_MEMO_AT_RISK) return t->forced;
+    return k_memo_still_there(t)
+        && (!m || k_survives((const void*)(intptr_t)t->result.payload, m));
+}
+
+/* The answer's half of evacuating a cell, from `was`, what it held. */
+static void k_memo_copy(KThunk* t, KValue was, KCopy* cp) {
+    if (!k_memo_walked(t, cp->mark)) { t->forced = K_MEMO_NONE; return; }
+    t->result = k_deep_copy(was, cp);
+    if (t->forced == K_MEMO_AT_RISK) k_memo_note(t);
 }
 
 /* Whether `p` lies in depth d's carry pair. */
