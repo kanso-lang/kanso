@@ -16,10 +16,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// What a program takes beyond its golden, where that is more than the line:
 /// blocks, then bytes.
-const TAKES: [(&str, i64, i64); 6] = [
+const TAKES: [(&str, i64, i64); 5] = [
     ("a_lazy_binding_under_two_holders_outlives_the_first", 8, 87616),
     ("an_unasked_equality_stays_a_cell", 6, 256),
-    ("contained_crashes_leave_nothing_behind", 2, 12896),
     ("fresh_builder", 2, 324),
     ("fresh_cycle", 2, 324),
     ("skipped_binding", 4, 144),
@@ -50,10 +49,14 @@ fn asked(program: &Path, dir: &Path) -> Option<String> {
     let golden = std::fs::read_to_string(program.with_extension("mem")).expect("a mem golden");
     let source = with_a_line_above(&std::fs::read_to_string(program).expect("reads"))?;
     std::fs::write(dir.join(format!("{name}.kso")), source).expect("writes");
-    let entry = dir.join(format!("run_{name}.kso"));
-    std::fs::write(&entry, format!("import \"./{name}\"\n\n{name}/play\n")).expect("writes");
+    let entry = format!("run_{name}.kso");
+    std::fs::write(dir.join(&entry), format!("import \"./{name}\"\n\n{name}/play\n"))
+        .expect("writes");
+    // By name, from its own directory: a crash report holds the path it was
+    // given, and a machine's temporary directory may be any length.
     let out = Command::new(env!("CARGO_BIN_EXE_kanso"))
-        .args(["run", entry.to_str()?])
+        .args(["run", &entry])
+        .current_dir(dir)
         .env("KANSO_COUNTERS", "1")
         .env("KANSO_SEED", "1")
         .output()

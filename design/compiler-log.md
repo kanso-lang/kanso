@@ -1535,6 +1535,13 @@ steps, and it allocated 9 GB when a `print` stood above the call. `order::line`
 now says which functions are only the lines below another, and the analysis
 reads through those: they run once, where they stand.
 
+Two rows went with `.>`. One broke a partial that a pipe feeds and the other a
+sleep that is built and never run, and no program can write either: the steps
+of a body are the only thing left that waits for an answer, and a line runs
+where it stands. The second's fixture, `work_ahead_leaves_a_chain_never_run`,
+went with it. A third row stayed green because its fixture had lost the line of
+i/o that made it one, and has it back.
+
 A loop that does i/o on every step and grows a list had a second copy to lose,
 and had it when the same loop was written with `.>`. The chain that runs such a
 loop staged its state for every quarter megabyte of garbage, whatever the last
