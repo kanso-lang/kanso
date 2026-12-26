@@ -1591,3 +1591,14 @@ with the interpreter, where 17 of 92 did not before.
 The latch that made a pop walk deep after an in-place write changes nothing any
 of those programs prints, and #2647 asks for its removal. Its ratchet row
 guards the older map now.
+
+The walk costs code in every binary and a little work at each pop. `text` rose
+to 5,668,894, 352 bytes in each of the fourteen. `work_pendbench` rose to
+144,341,836, which is 59,036 more, and `work_runbench` to 1,032,321,854. These
+rose by less than 5,000 instructions each: `work_runbench_dev` 2,942,305,735,
+`work_deepbench` 188,494,139, `work_encodebench` 2,372,134,326,
+`work_widebench` 27,952,246, `work_digestbench` 2,596,704, `work_readbench`
+4,434,179, `work_scanbench` 124,472, `work_indexbench` 1,739,077,
+`work_jsonbench` 547,291,021, `work_basket` 17,521,622, `work_escapebench`
+40,160,461 and `browser_run_instructions` 95,940,750. Welfare falls by less
+than a hundredth, which is what the right answer costs.
