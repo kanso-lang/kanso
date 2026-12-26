@@ -1,9 +1,9 @@
 #!/bin/sh
-# What an effect hands on, when it ends in a field read, is every record's
-# field of that name joined.
+# What a function that does IO answers, when it ends in a field read, is every
+# record's field of that name joined.
 #
 # `text_at n` answers `(at n).value`, a `taken`'s, and `missed` has a `value`
-# too, which is always none. Joined, the reader that `.>` hands the text to is
+# too, which is always none. Joined, the reader the text is handed to is
 # refused for having no arm for a none that never comes.
 set -e
 f=src/infer.rs
