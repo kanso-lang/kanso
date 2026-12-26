@@ -20,25 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — a parameter handed to another slot is as new as its own
-
-`go (pt (p.x + i) p.y) p` carries last lap's `p` in a second slot. A native
-build freed that value and read it back (#2611). Depending on what had landed
-in the storage, a program hung, or stopped with a stack error it had not
-earned.
-
-A bare parameter crosses a loop's rewind uncopied because it arrived at entry
-and lives below the mark. `arg_ok` asked whether the argument was a parameter,
-and did not ask what the loop puts in that parameter's slot. A slot fed from
-one that crosses now crosses as well, until no more do. The rule for a cycle
-of several functions has always run that fixpoint. The rule for a loop that
-calls itself did without.
-
-Two slots that only change places are fed by nothing new, and still cross
-uncopied. `micro/a_parameter_handed_to_another_slot` holds a record, a string,
-a list, a map, a value that moves two slots along, and that swap. The new row
-is `handed_along`.
-
 ## 2026-12-23 — the sanitizer sweep rewinds at every lap
 
 A native loop holds its garbage until a quarter megabyte has gathered. Most
@@ -1768,5 +1749,22 @@ with two nodes naming each other read through a map, which may answer `none`,
 and it holds the nodes in constants now. The one that gives `money` a rendering
 had fallen behind `examples/custom_render.kso`, and `book_panels` reads the
 compiler page now, so that panel follows the file.
+
+No compiler source changed, so no counter moved.
+
+## 2026-12-26 — the compiler page's test diary goes (#2668)
+
+The second instalment of #2668. Some fifty passages about the compiler's own
+workings now say what it does, with the measurement that chose it where there is
+one. Two passages stated things that stopped being true: that native code
+refuses an integer past the machine word, and that the front end's instruction
+count is held per chip.
+
+Eight sections told how a gate or a golden was found wrong and repaired. The two
+about which messages a golden pins are gone, since section 26 says how that gate
+works. The other six (30, 34, 37, 40, 45 and 64) say in a few paragraphs what
+the census, the exact row, the ratchet's first pass, the measured-on line, the
+re-based counter and the perf history do. The searches behind them are in this
+log. Sections 65 to 125 hold more of the same and are still to be read.
 
 No compiler source changed, so no counter moved.

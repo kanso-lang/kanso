@@ -120371,3 +120371,22 @@ and the programs' own rows move both ways: `work_basket` falls to 18,078,567,
 while `work_livebench` rises to 938,429,968 and `browser_run_instructions` from
 100,399,074 to 100,459,084. `codegen_instructions_release` reads 319,848,544,
 970 more than before.
+
+## 2026-12-23 — a parameter handed to another slot is as new as its own
+
+`go (pt (p.x + i) p.y) p` carries last lap's `p` in a second slot. A native
+build freed that value and read it back (#2611). Depending on what had landed
+in the storage, a program hung, or stopped with a stack error it had not
+earned.
+
+A bare parameter crosses a loop's rewind uncopied because it arrived at entry
+and lives below the mark. `arg_ok` asked whether the argument was a parameter,
+and did not ask what the loop puts in that parameter's slot. A slot fed from
+one that crosses now crosses as well, until no more do. The rule for a cycle
+of several functions has always run that fixpoint. The rule for a loop that
+calls itself did without.
+
+Two slots that only change places are fed by nothing new, and still cross
+uncopied. `micro/a_parameter_handed_to_another_slot` holds a record, a string,
+a list, a map, a value that moves two slots along, and that swap. The new row
+is `handed_along`.
