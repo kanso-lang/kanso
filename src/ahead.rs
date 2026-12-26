@@ -14,9 +14,6 @@
 //! argument of an effect word, or a piece of a string such an argument
 //! interpolates. A continuation that names an entry binding is followed into
 //! it, so a chain kept under a name is read the same as one written inline.
-//! A body with several effect lines runs them as one group, and each side of
-//! the group that begins with a sleep is read the same way; the runtime runs
-//! the pool at the group's first idle point, when every side is waiting.
 //!
 //! Each lifted call becomes a constant named `ahead~N`, which no author can
 //! spell, and the call is replaced by a reference to it. A constant builds its
@@ -71,7 +68,7 @@ fn lifts(program: &Program) -> bool {
     let Some(entry) = program.fns.iter().find(|f| f.name == ENTRY) else {
         return false;
     };
-    entry.body.iter().any(|s| matches!(s, Stmt::Expr(e) if side_parks(e)))
+    entry.body.iter().any(|s| matches!(s, Stmt::Expr(e) if parks_first(e)))
         || first_park(&entry.body).is_some_and(|park| {
             entry.body[..park]
                 .iter()
@@ -104,17 +101,12 @@ pub fn lift(program: &mut Program) -> Vec<String> {
     let mut lifted: Vec<Expr> = Vec::new();
     let mut followed: HashSet<usize> = HashSet::default();
     for i in 0..entry.len() {
-        if !matches!(&entry[i], Stmt::Expr(e) if side_parks(e)) {
+        let Stmt::Expr(e) = &mut entry[i] else { continue };
+        if !parks_first(e) {
             continue;
         }
         let mut names: Vec<String> = Vec::new();
-        if let Stmt::Expr(e) = &mut entry[i] {
-            each_side(e, &mut |side| {
-                if parks_first(side) {
-                    after_park(side, &user, &mut lifted, &mut names);
-                }
-            });
-        }
+        after_park(e, &user, &mut lifted, &mut names);
         // A continuation that names an entry binding runs that binding's
         // chain, so the binding's certain calls follow the park as well.
         while let Some(name) = names.pop() {
@@ -244,28 +236,7 @@ fn reads_to(e: &mut Expr, name: &str, constant: &Name) {
     }
 }
 
-/// Whether a statement, or a side of the group its effect lines make, is a
-/// chain that begins with a sleep.
-fn side_parks(e: &Expr) -> bool {
-    match e {
-        Expr::Join { lhs, rhs, .. } => side_parks(lhs) || side_parks(rhs),
-        _ => parks_first(e),
-    }
-}
-
-/// Each side of the group a body's effect lines make, in the order written;
-/// a lone statement is its only side.
-fn each_side(e: &mut Expr, f: &mut impl FnMut(&mut Expr)) {
-    match e {
-        Expr::Join { lhs, rhs, .. } => {
-            each_side(lhs, f);
-            each_side(rhs, f);
-        }
-        _ => f(e),
-    }
-}
-
-/// Whether a chain `a .> f .> g` begins with a sleep.
+/// Whether a statement begins with a sleep, with lines below it.
 fn parks_first(e: &Expr) -> bool {
     let mut at = e;
     let mut steps = 0;
@@ -431,7 +402,7 @@ fn pools(program: &Program) -> bool {
 fn poolable(program: &Program, f: &FnDecl) -> bool {
     f.name != ENTRY
         && !f.name.starts_with(PREFIX)
-        && matches!(f.body.last(), Some(Stmt::Expr(e)) if side_parks(e))
+        && matches!(f.body.last(), Some(Stmt::Expr(e)) if parks_first(e))
         && program
             .fns
             .iter()
@@ -487,30 +458,28 @@ fn pool_fn(f: &mut FnDecl, user: &Arities, made: &mut usize) {
     }
     let mut binds: Vec<Stmt> = Vec::new();
     let Some(Stmt::Expr(e)) = f.body.last_mut() else { return };
-    each_side(e, &mut |side| {
-        if !parks_first(side) {
-            return;
+    if !parks_first(e) {
+        return;
+    }
+    // A continuation's parameter is bound after the park; a call that
+    // reads one, or a local it shadows, waits for the park.
+    let mut later: HashSet<String> = HashSet::default();
+    lambda_params(e, &mut later);
+    let mut cells: Vec<Name> = Vec::new();
+    let mut at = &mut *e;
+    while let Expr::App { piped: true, head, args, .. } = at {
+        if let Expr::Lambda { body, .. } = head.as_mut() {
+            certain_local(body, user, &locals, &later, &mut cells, &mut binds, made);
         }
-        // A continuation's parameter is bound after the park; a call that
-        // reads one, or a local it shadows, waits for the park.
-        let mut later: HashSet<String> = HashSet::default();
-        lambda_params(side, &mut later);
-        let mut cells: Vec<Name> = Vec::new();
-        let mut at = &mut *side;
-        while let Expr::App { piped: true, head, args, .. } = at {
-            if let Expr::Lambda { body, .. } = head.as_mut() {
-                certain_local(body, user, &locals, &later, &mut cells, &mut binds, made);
-            }
-            at = &mut args[0];
-        }
-        if cells.is_empty() {
-            return;
-        }
-        let Expr::App { head, args, .. } = at else { unreachable!("the chain parks first") };
-        let span = head.span();
-        **head = Expr::Ident(Name::new(SLEEP_POOLED), span, Resolution::default());
-        args.extend(cells.into_iter().map(|c| Expr::Ident(c, span, Resolution::default())));
-    });
+        at = &mut args[0];
+    }
+    if cells.is_empty() {
+        return;
+    }
+    let Expr::App { head, args, .. } = at else { unreachable!("the chain parks first") };
+    let span = head.span();
+    **head = Expr::Ident(Name::new(SLEEP_POOLED), span, Resolution::default());
+    args.extend(cells.into_iter().map(|c| Expr::Ident(c, span, Resolution::default())));
     f.body.splice(tail..tail, binds);
 }
 
@@ -526,7 +495,7 @@ fn can_sleep(program: &Program) -> bool {
 
 fn holds_parking_lambda(e: &Expr) -> bool {
     if let Expr::Lambda { body, .. } = e {
-        if side_parks(body) {
+        if parks_first(body) {
             return true;
         }
     }
@@ -586,7 +555,7 @@ fn lift_in(
             let mut inner = scope.clone();
             inner.extend(params.iter().map(|(p, _)| p.clone()));
             lift_in(body, &inner, user, file, lifted, made);
-            if side_parks(body) {
+            if parks_first(body) {
                 lift_one(e, scope, user, file, lifted, made);
             }
         }

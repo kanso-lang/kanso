@@ -114,6 +114,10 @@ thread_local! {
     /// convention wrote for it as one more of its own files.
     static DERIVED_FILES: std::cell::RefCell<crate::hash::Map<String, String>> =
         std::cell::RefCell::new(crate::hash::Map::default());
+    /// What derivations left out of each module (`derive/leave_out`), keyed as
+    /// `DERIVED_FILES` is and set beside it.
+    static OMITTED: std::cell::RefCell<crate::hash::Map<String, Vec<Omitted>>> =
+        std::cell::RefCell::new(crate::hash::Map::default());
 
     /// Set while an entry that derives loads its dependencies the first time,
     /// to describe them to its derivations. A module may name a function a
@@ -600,6 +604,7 @@ fn reaching<T>(
     let shared = survey(texts, &mut roots);
     let outer = REACH.with(|r| r.replace(Some(roots)));
     let outer_shared = SHARED.with(|s| s.replace(shared));
+    let outer_omitted = crate::target::omissions(Vec::new());
     let pruned = compile();
     REACH.with(|r| *r.borrow_mut() = None);
     SHARED.with(|s| *s.borrow_mut() = outer_shared);
@@ -616,6 +621,7 @@ fn reaching<T>(
         }
     };
     REACH.with(|r| *r.borrow_mut() = outer);
+    crate::target::omissions(outer_omitted);
     // a run holds none of these: they are dropped here, where the compile ends
     SHIPPED_WORDS.with(|w| *w.borrow_mut() = outer_words);
     SHIPPED_IMPORTERS.with(|i| *i.borrow_mut() = outer_importers);
@@ -735,13 +741,27 @@ fn hako_import(dir: &std::path::Path) -> Option<String> {
     Some([owner, repo].into_iter().chain(parts).collect::<Vec<_>>().join("/"))
 }
 
-/// Loads an entry's dependencies again with the arms its derivations
-/// defined, each joined to the module it was defined in as one more file.
-fn load_with_definitions(
+/// One function a derivation left out of a module: its name there, how many
+/// parameters it takes, and the derivation.
+type Omitted = (String, usize, String);
+
+/// Loads an entry's dependencies again as its derivations have them: each arm
+/// they defined joined to its module in one more file, and each function they
+/// left out set aside.
+fn load_as_derived(
     base: &std::path::Path,
     imports: &mut [ast::Import],
-    definitions: &[(String, String, String)],
+    made: &derive::Derived,
 ) -> Result<Loaded, String> {
+    let definitions = &made.definitions;
+    let mut omitted: crate::hash::Map<String, Vec<Omitted>> = crate::hash::Map::default();
+    for o in &made.omissions {
+        let dir = resolve_import(base, &o.path).unwrap_or_else(|_| {
+            std::path::PathBuf::from(o.path.strip_prefix("./").unwrap_or(&o.path))
+        });
+        let mine = omitted.entry(derived_key(&dir)).or_default();
+        mine.push((o.name.clone(), o.params, o.by.clone()));
+    }
     // Per module, in the order its first definition arrives: the imports its
     // definitions open with, its record types, and the rest of their text.
     // The types go first whichever derivation wrote them, since a file puts
@@ -785,10 +805,94 @@ fn load_with_definitions(
     }
     DERIVED_TEXT.with(|t| *t.borrow_mut() = texts);
     DERIVED_FILES.with(|d| *d.borrow_mut() = files);
+    OMITTED.with(|o| *o.borrow_mut() = omitted);
     let mut visited = crate::hash::Set::default();
     let loaded = load_dependencies(base, imports, &mut visited);
     DERIVED_FILES.with(|d| d.borrow_mut().clear());
+    OMITTED.with(|o| o.borrow_mut().clear());
     loaded
+}
+
+/// Sets aside what derivations left out of this module: each function's arms
+/// that take that many parameters, and the private functions only those
+/// reached. Neither is checked or compiled, since what they name may belong
+/// to the program that runs them.
+///
+/// One arm stands where a function's arms were, so a call of it still finds a
+/// function there and `target::check` can say why it may not. The arm calls
+/// itself, which answers nothing a check has to read.
+fn omit(parsed: &mut [(String, String, ast::Program)], own: &str, omitted: &[Omitted]) {
+    let by = |f: &ast::FnDecl| {
+        let this = |(name, params, _): &&Omitted| f.name == *name && f.params.len() == *params;
+        omitted.iter().find(this).filter(|_| !f.synthetic).map(|(_, _, by)| by.as_str())
+    };
+    let mut names: crate::hash::Map<&str, Vec<&ast::FnDecl>> = crate::hash::Map::default();
+    let all = || parsed.iter().flat_map(|(_, _, p)| &p.fns);
+    for f in all() {
+        names.entry(f.name.as_str()).or_default().push(f);
+    }
+    // Every function some of `from` reach through private functions alone.
+    let private = |f: &ast::FnDecl| !f.is_pub && !f.synthetic && !f.is_getter();
+    let reached = |from: Vec<&ast::FnDecl>, into: &dyn Fn(&str) -> bool| {
+        let mut held: crate::hash::Set<String> = crate::hash::Set::default();
+        let mut pending = from;
+        while let Some(f) = pending.pop() {
+            for name in named_in(f, own) {
+                let Some(arms) = names.get(name.as_str()).filter(|_| into(&name)) else { continue };
+                if held.insert(name) {
+                    pending.extend(arms.iter().filter(|a| by(a).is_none()));
+                }
+            }
+        }
+        held
+    };
+    let closed = |name: &str| names[name].iter().all(|f| private(f));
+    let theirs = reached(all().filter(|f| by(f).is_some()).collect(), &closed);
+    let rest = all().filter(|f| by(f).is_none() && !theirs.contains(&f.name)).collect();
+    let kept = reached(rest, &|name| theirs.contains(name));
+    let mut stood: Vec<(String, usize)> = Vec::new();
+    for (_, _, program) in parsed {
+        program.fns.retain_mut(|f| {
+            let Some(by) = by(f) else {
+                return !theirs.contains(&f.name) || kept.contains(&f.name);
+            };
+            let this = (f.name.clone(), f.params.len());
+            if stood.contains(&this) {
+                return false;
+            }
+            let at = f.span;
+            crate::target::omit(&f.file, at, by);
+            let params: Vec<Name> =
+                (1..=this.1).map(|i| Name::from(format!("arg_{i}").as_str())).collect();
+            let named = |n: Name| ast::Expr::Ident(n, at, ast::Resolution::default());
+            f.body = vec![ast::Stmt::Expr(ast::Expr::App {
+                piped: false,
+                head: Box::new(named(Name::from(f.name.as_str()))),
+                args: params.iter().cloned().map(named).collect(),
+                span: at,
+            })];
+            f.params = params.into_iter().map(|n| ast::Pattern::Var(n, at)).collect();
+            stood.push(this);
+            true
+        });
+    }
+}
+
+/// The names of its own module a declaration's body holds.
+fn named_in(f: &ast::FnDecl, own: &str) -> Vec<String> {
+    fn walk(e: &ast::Expr, own: &str, names: &mut Vec<String>) {
+        if let ast::Expr::Ident(n, _, _) | ast::Expr::Partial(n, _) = e {
+            let bare = n.strip_prefix(own).and_then(|rest| rest.strip_prefix('/'));
+            names.push(bare.unwrap_or(n.as_str()).to_string());
+        }
+        crate::for_each_child(e, |child| walk(child, own, names));
+    }
+    let mut names = Vec::new();
+    for stmt in &f.body {
+        let (ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr)) = stmt;
+        walk(expr, own, &mut names);
+    }
+    names
 }
 
 pub fn forget_sources() {
@@ -1493,6 +1597,15 @@ fn compile_module_loaded(
     }
     if !import_diags.is_empty() {
         return Err(import_diags.join(""));
+    }
+    // After the imports are asked about: one that only a function left out
+    // of this program uses is still one its file uses.
+    let omitted = OMITTED.with(|o| {
+        let o = o.borrow();
+        (!o.is_empty()).then(|| o.get(&derived_key(dir)).cloned()).flatten()
+    });
+    if let Some(omitted) = omitted {
+        omit(&mut parsed, own.strip_suffix(".kso").unwrap_or(&own), &omitted);
     }
     // pub bites at the boundary: a qualified reference to a non-pub name.
     for (_, _, program) in &mut parsed {

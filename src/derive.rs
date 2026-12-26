@@ -57,6 +57,24 @@ pub struct Derived {
     /// Each definition's module, its source, and the module that wrote it,
     /// each as the entry imports it.
     pub definitions: Vec<(String, String, String)>,
+    pub omissions: Vec<Omission>,
+}
+
+impl Derived {
+    /// Whether any module compiles otherwise than its own files say.
+    pub fn writes_modules(&self) -> bool {
+        !self.definitions.is_empty() || !self.omissions.is_empty()
+    }
+}
+
+/// A function whose body runs in another program than the one being compiled
+/// (#2392), as the derivation `by` said.
+pub struct Omission {
+    /// Its module's import path.
+    pub path: String,
+    pub name: String,
+    pub params: usize,
+    pub by: String,
 }
 
 /// One declaration a derivation listed, as the entry will hold it.
@@ -64,6 +82,7 @@ enum Made {
     Constant(FnDecl),
     Type(TypeDecl),
     Definition(String, String, String),
+    Omission(Omission),
 }
 
 /// What the derivations an entry names add to it, or the diagnostics a
@@ -92,6 +111,7 @@ pub fn derive(
                         Ok(Some(Made::Definition(path, source, from))) => {
                             made.definitions.push((path, source, from))
                         }
+                        Ok(Some(Made::Omission(o))) => made.omissions.push(o),
                         Ok(None) => {}
                         Err(diag) => diags.push(diag),
                     }
@@ -467,6 +487,7 @@ fn declared(
         "derive/constant",
         "derive/type_declaration",
         "derive/definition",
+        "derive/omission",
         "derive/refusal",
         "derive/call_refusal",
     ];
@@ -497,6 +518,9 @@ fn declared(
         }
         if &**ty == "derive/definition" {
             return defined(interp, entry, d, &origin, &fields).map(Some);
+        }
+        if &**ty == "derive/omission" {
+            return omitted(interp, entry, deps, d, &origin, &fields).map(Some);
         }
     }
     let name = plain_text(interp, &fields[1]);
@@ -544,17 +568,7 @@ fn defined(
     origin: &str,
     fields: &[Value],
 ) -> Result<Made, Diagnostic> {
-    let module = origin.split_once('/').map_or(origin, |(m, _)| m);
-    let import =
-        entry.imports.iter().filter(|i| i.path.starts_with("./")).find(|i| i.qual() == module);
-    let Some(import) = import.filter(|_| described(entry).iter().any(|m| m == module)) else {
-        let msg = format!(
-            "`{}` defined an arm for `{origin}`, and `{module}` is not one of the \
-             modules it describes",
-            d.name
-        );
-        return Err(Diagnostic::new("derive", msg, d.span));
-    };
+    let (module, path) = home_of(entry, d, origin, "defined an arm for")?;
     let source = plain_text(interp, &fields[1]);
     SHOWN.with(|s| {
         if let Some(lines) = s.borrow_mut().as_mut() {
@@ -562,7 +576,73 @@ fn defined(
             lines.extend(source.lines().map(str::to_string));
         }
     });
-    Ok(Made::Definition(import.path.clone(), source, written_from(entry, d)))
+    Ok(Made::Definition(path, source, written_from(entry, d)))
+}
+
+/// The module an origin names and the path the entry imports it by. It has to
+/// be one the derivation was shown, whatever it `did` there.
+fn home_of<'a>(
+    entry: &Program,
+    d: &Derive,
+    origin: &'a str,
+    did: &str,
+) -> Result<(&'a str, String), Diagnostic> {
+    let module = origin.split_once('/').map_or(origin, |(m, _)| m);
+    let import =
+        entry.imports.iter().filter(|i| i.path.starts_with("./")).find(|i| i.qual() == module);
+    match import.filter(|_| described(entry).iter().any(|m| m == module)) {
+        Some(import) => Ok((module, import.path.clone())),
+        None => {
+            let msg = format!(
+                "`{}` {did} `{origin}`, and `{module}` is not one of the \
+                 modules it describes",
+                d.name
+            );
+            Err(Diagnostic::new("derive", msg, d.span))
+        }
+    }
+}
+
+/// A function a derivation says runs in another program, by the module's own
+/// name for it and how many parameters it takes.
+fn omitted(
+    interp: &Interp,
+    entry: &Program,
+    deps: &Program,
+    d: &Derive,
+    origin: &str,
+    fields: &[Value],
+) -> Result<Made, Diagnostic> {
+    let (_, path) = home_of(entry, d, origin, "left out")?;
+    let count = match interp.demand(&fields[1]) {
+        Ok(Value::Int(n)) => n.to_string().parse::<usize>().ok().filter(|n| *n > 0),
+        _ => None,
+    };
+    let takes =
+        |n: usize| deps.fns.iter().any(|f| !f.synthetic && f.name == origin && f.params.len() == n);
+    let Some(params) = count.filter(|n| takes(*n)) else {
+        let msg = format!(
+            "`{}` left out `{origin}` with {}, and no function takes that many",
+            d.name,
+            parameters(&plain_text(interp, &fields[1]))
+        );
+        return Err(Diagnostic::new("derive", msg, d.span));
+    };
+    SHOWN.with(|s| {
+        if let Some(lines) = s.borrow_mut().as_mut() {
+            let many = parameters(&params.to_string());
+            lines.push(format!("# {origin} with {many} is left out, by {}", d.name));
+        }
+    });
+    let name = origin.split_once('/').map_or(origin, |(_, n)| n).to_string();
+    Ok(Made::Omission(Omission { path, name, params, by: d.name.clone() }))
+}
+
+fn parameters(count: &str) -> String {
+    match count {
+        "1" => "1 parameter".to_string(),
+        _ => format!("{count} parameters"),
+    }
 }
 
 /// A refusal at one call a description listed, in the file of the function

@@ -1470,13 +1470,19 @@ impl<'a> P<'a> {
     already produce, so nothing downstream learns a new shape: `[]int`
     becomes `int[]`, and `map[string int]` keeps its brackets. */
     fn parse_type_expr(&mut self) -> Result<Name, Diagnostic> {
+        self.parse_type(false)
+    }
+
+    /// `key` is a map's key, where a bracket after the name opens the value's
+    /// type: `map[string []int]`.
+    fn parse_type(&mut self, key: bool) -> Result<Name, Diagnostic> {
         if matches!(self.peek(), Some(Tok::LBracket)) {
             self.pos += 1;
             match self.peek() {
                 Some(Tok::RBracket) => self.pos += 1,
                 _ => return Err(self.err("expected `]` — a slice is `[]T`".to_string())),
             }
-            let inner = self.parse_type_expr()?;
+            let inner = self.parse_type(key)?;
             return Ok(Name::new(&format!("{inner}[]")));
         }
         let (mut ty, _) = self.expect_ident("a type")?;
@@ -1485,15 +1491,15 @@ impl<'a> P<'a> {
         }
         if ty == "map" && matches!(self.peek(), Some(Tok::LBracket)) {
             self.pos += 1;
-            let key = self.parse_type_expr()?;
-            let val = self.parse_type_expr()?;
+            let key = self.parse_type(true)?;
+            let val = self.parse_type(false)?;
             match self.peek() {
                 Some(Tok::RBracket) => self.pos += 1,
                 _ => return Err(self.err("expected `]` — a map is `map[K V]`".to_string())),
             }
             return Ok(Name::new(&format!("map[{key} {val}]")));
         }
-        while matches!(self.peek(), Some(Tok::LBracket)) {
+        while !key && matches!(self.peek(), Some(Tok::LBracket)) {
             self.pos += 1;
             match self.peek() {
                 // The postfix slice, which the design rules out and the parser

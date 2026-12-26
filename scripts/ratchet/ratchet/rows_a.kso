@@ -141,15 +141,14 @@ handed_length = row
   (breaking "a_length_handed_down_proves_nothing")
   release
 
-# A type name inside a shell is several names: `<g/cell>effect` holds one
-# qualified name and one bare one, and the import check has to see the
-# qualified one. Splitting the whole spelling at its first slash answered
-# `<g`, which no import matches, so a file was refused for borrowing an
-# import it wrote and that import read as unused in the same run.
-qualified_yield = row
+# A type name inside a shape is several names: `map[string decimal/decimal]`
+# holds a qualified one, and the import check has to see it. Splitting the
+# whole spelling at its first slash answers `map[string decimal`, which no
+# import matches, so an import named only there reads as unused.
+qualified_in_a_shape = row
   "a type name split at its first slash"
   true
-  "cargo test --release --test a_qualified_yield_inside_an_effect_type"
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
   "specs (unit, golden, differential)"
   (breaking "a_type_name_split_at_its_first_slash")
   release

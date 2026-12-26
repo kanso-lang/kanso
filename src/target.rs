@@ -10,6 +10,10 @@
 //! A release build is asked the same question about `debug/see`, which is for
 //! the person writing the program and is refused before it ships (#2622).
 //!
+//! A function a derivation left out of the program (`derive/leave_out`) is
+//! asked about the same way: its body runs in another program, so a call that
+//! reaches it here is refused (#2392).
+//!
 //! `os/args` and `os/env` are a page's to answer. A program run with no
 //! arguments and nothing set in its environment is an ordinary one, and that is
 //! how a page runs every program.
@@ -65,6 +69,31 @@ thread_local! {
         })
     };
     static RELEASE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Where each function left out of the program being compiled is declared,
+    /// and the derivation that left it out.
+    static OMITTED: std::cell::RefCell<Vec<Omission>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+type Omission = (std::sync::Arc<str>, Span, String);
+
+/// Notes that the function declared here is left out of the program.
+pub(crate) fn omit(file: &std::sync::Arc<str>, at: Span, by: &str) {
+    OMITTED.with(|o| o.borrow_mut().push((file.clone(), at, by.to_string())));
+}
+
+/// Sets what is left out, and answers what was.
+pub(crate) fn omissions(now: Vec<Omission>) -> Vec<Omission> {
+    OMITTED.with(|o| o.replace(now))
+}
+
+/// Why this program may not reach `d`, if a derivation left it out.
+fn omitted(d: &FnDecl) -> Option<String> {
+    OMITTED.with(|o| {
+        let o = o.borrow();
+        let (_, _, by) = o.iter().find(|(file, at, _)| *file == d.file && *at == d.span)?;
+        Some(format!("runs in another program: `{by}` leaves it out of this one"))
+    })
 }
 
 /// Compiles for `target` from here on.
@@ -102,7 +131,8 @@ pub fn check(program: &Program) -> Vec<Diagnostic> {
                 .any(|m| d.file.starts_with(m))
     };
     let looks = RELEASE.with(|r| r.get()) && crate::debug::held(program);
-    if !looks && !program.fns.iter().any(asks) {
+    let omits = OMITTED.with(|o| !o.borrow().is_empty());
+    if !looks && !omits && !program.fns.iter().any(asks) {
         return Vec::new();
     }
     Reach::of(program).missing()
@@ -113,9 +143,9 @@ struct Reach<'a> {
     /// The declaration that calls each one reached, and where; its own index
     /// for the entry. Every declaration is first reached by a shortest route.
     called_by: Vec<Option<(usize, Span)>>,
-    /// Each declaration that asks for something: the builtin, why it is
-    /// refused, and where.
-    needs: Vec<(usize, String, String, Span)>,
+    /// Each declaration that may not be reached: the builtin it asks for,
+    /// none for one left out of the program, why it is refused, and where.
+    needs: Vec<(usize, Option<String>, String, Span)>,
 }
 
 impl<'a> Reach<'a> {
@@ -132,10 +162,14 @@ impl<'a> Reach<'a> {
             called_by[at] = Some((at, program.fns[at].span));
         }
         while let Some(at) = queue.pop_front() {
+            if let Some(why) = omitted(&program.fns[at]) {
+                needs.push((at, None, why, program.fns[at].span));
+                continue;
+            }
             let mut call = |name: &str, given: Option<usize>, span: Span| {
                 if name.starts_with("builtin_") {
                     if let Some(why) = refusal(name) {
-                        needs.push((at, name.to_string(), why, span));
+                        needs.push((at, Some(name.to_string()), why, span));
                     }
                 }
                 let Some(group) = named.get(name) else { return };
@@ -172,13 +206,16 @@ impl<'a> Reach<'a> {
             // The program's own last word on the way, which is what its author
             // can change. A library function that only names its builtin was
             // written into its caller before this, and the call there is it.
-            let door = route.iter().copied().find(|i| library(*i));
+            // A function left out is itself the last thing called.
+            let last = asked.is_none().then_some(at);
+            let door = route.iter().copied().find(|i| library(*i)).or(last);
             let Some(site) = door.map_or(Some((at, span)), |i| self.called_by[i]) else { continue };
             if told.contains(&site) {
                 continue;
             }
             told.push(site);
-            let written_in = door.is_none().then(|| self.wrapper_of(asked)).flatten();
+            let written_in =
+                asked.as_ref().filter(|_| door.is_none()).and_then(|a| self.wrapper_of(a));
             route.extend(written_in);
             let spoken: Vec<String> = route
                 .iter()

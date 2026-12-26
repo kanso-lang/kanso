@@ -20,6 +20,11 @@
 # with every import they name, once each and in order. A relative path is
 # written from the derivation's own module, as that module's imports are, so
 # a convention reaches its own library however the app keeps it.
+# `leave_out` says that a function's body runs in another program than this
+# one, such as one the server runs and a page only asks for. The arms of
+# `origin` that take `arity` parameters are not checked or compiled here, nor
+# are the private functions only they use, and a call that reaches one is a
+# compile error.
 # `refuse` makes a compile error at the item `origin` names, which is how a
 # convention reports a function it cannot place.
 #
@@ -100,6 +105,10 @@ pub type definition
   origin
   source
 
+pub type omission
+  origin
+  arity
+
 pub type refusal
   origin
   message
@@ -116,6 +125,9 @@ pub fn declare_type origin name fields
 
 pub fn define origin source
   definition origin source
+
+pub fn leave_out origin arity
+  omission origin arity
 
 pub fn refuse origin message
   refusal origin message

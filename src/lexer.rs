@@ -1717,6 +1717,34 @@ fn ends_value(t: &Tok) -> bool {
     )
 }
 
+/// Whether the token at `at` begins a type: an annotation's colon stands
+/// before it, or it is the key or the value of a `map[K V]` that is a type
+/// itself, whatever slices it is held in. A brace on the line leaves the map
+/// alone, since `{ "k":map[f [] x] }` reads a value by that name.
+fn begins_a_type(tokens: &[(Tok, Span, u32)], at: usize) -> bool {
+    let unsliced = |mut at: usize| {
+        while at >= 2
+            && matches!((&tokens[at - 2].0, &tokens[at - 1].0), (Tok::LBracket, Tok::RBracket))
+        {
+            at -= 2;
+        }
+        at
+    };
+    let of_a_map = |at: usize| {
+        at >= 2
+            && matches!((&tokens[at - 2].0, &tokens[at - 1].0), (Tok::Ident(n), Tok::LBracket) if n == "map")
+            && begins_a_type(tokens, at - 2)
+            && !tokens[..at].iter().any(|(t, ..)| matches!(t, Tok::LBrace))
+    };
+    let at = unsliced(at);
+    match at.checked_sub(1).map(|before| &tokens[before].0) {
+        Some(Tok::Colon) => true,
+        Some(Tok::LBracket) => of_a_map(at),
+        Some(Tok::Ident(_)) => of_a_map(unsliced(at - 1)),
+        _ => false,
+    }
+}
+
 fn required_gap(prev: &Tok, next: &Tok) -> usize {
     match (prev, next) {
         (_, Tok::RParen) | (_, Tok::RGroup) | (_, Tok::RBracket) => 0,
@@ -1794,18 +1822,11 @@ fn validate_spacing(lexed_line: &LexedLine, line: usize, diags: &mut Vec<Diagnos
         // The ratified slice is prefix — `[]int`, not `int[]` — so an empty
         // bracket pair hugs the type it slices. The pair alone cannot say so:
         // `merge [] left right` passes an empty list and then an argument.
-        // What decides is the colon, because only an annotation follows one.
-        // Walking back over a run of empty pairs also admits `[][]int`.
-        let slice_marker = matches!((prev, next), (Tok::RBracket, Tok::Ident(_))) && at > 0 && {
-            let mut k = at;
-            while k >= 1
-                && matches!(lexed_line.tokens.get(k - 1).map(|(t, _, _)| t), Some(Tok::LBracket))
-                && matches!(lexed_line.tokens.get(k).map(|(t, _, _)| t), Some(Tok::RBracket))
-            {
-                k = k.saturating_sub(2);
-            }
-            matches!(lexed_line.tokens.get(k).map(|(t, _, _)| t), Some(Tok::Colon))
-        };
+        // What decides is that the pair begins a type (`begins_a_type`).
+        let slice_marker = matches!((prev, next), (Tok::RBracket, Tok::Ident(_)))
+            && at > 0
+            && matches!(lexed_line.tokens[at - 1].0, Tok::LBracket)
+            && begins_a_type(&lexed_line.tokens, at - 1);
         let required = match slice_marker {
             true => 0,
             false => required_gap(prev, next),

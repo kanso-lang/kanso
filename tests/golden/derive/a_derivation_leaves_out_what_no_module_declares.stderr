@@ -1,0 +1,4 @@
+error[derive]: `asking/halves` left out `stock/low` with 4 parameters, and no function takes that many
+  --> tests/golden/derive/a_derivation_leaves_out_what_no_module_declares/main.kso:4:1
+   4 | derive asking/halves
+       ^

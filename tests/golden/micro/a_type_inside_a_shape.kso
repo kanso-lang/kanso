@@ -1,0 +1,36 @@
+# A map or a slice in an annotation holds other types, and they nest either
+# way round. `map[string decimal/decimal]` is the only line that names the
+# import, so the import check has to read the name out of the shape.
+import "std/decimal"
+
+fn size none
+  0
+
+fn size xs
+  length xs
+
+fn many m:map[string decimal/decimal]
+  length m
+
+fn rows m:map[string []int]
+  size m["a"]
+
+fn deep m:map[string map[string []int]]
+  size m["a"]
+
+fn lists m:map[[]int []int]
+  length m
+
+fn tables xs:[]map[string int]
+  length xs
+
+fn grid xs:[][]int
+  length xs
+
+pub play =
+  print (many {})
+  print (rows { "a":[1 2 3] })
+  print (deep { "a":{ "b":[1] "c":[2] } })
+  print (lists { "a":[1] })
+  print (tables [{ "a":1 }])
+  print (grid [[1] [2 3]])

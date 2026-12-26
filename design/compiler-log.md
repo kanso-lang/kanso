@@ -20,75 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — `base64/decode` answers bytes
-
-`base64/decode` read a string's bytes and then built a list with a boxed
-number for each. Every caller in senro turned that list back into bytes: a
-session cookie, a passkey's fields, and the state a page holds, which with the
-next senro is a whole page's data. `browser_page_instructions` in senro's page
-benchmark, which reads a page that way, went from 3,671,083 to 4,717,044, and
-reading the code for the reason found the list.
-
-It answers bytes now, on both engines, over the same readings. Bytes answer
-an index, a length, `==` against a list of numbers and the pipeline functions
-as the list did. What changes for a caller is that `text/append` and
-`text/utf8` take the answer as it comes, and that it can be sent or written.
-`text/append` refused the list, and the last line of
-`micro/base64_spells_and_reads_on_every_engine` holds that.
-
-The kernel asked what a character was with a chain of comparisons, and looks
-it up in a table of 256 now. The harness that holds both decoders to a
-reference written apart from them passes on the new one. On senro's page the
-bytes took the row to 4,191,616 and the table took it to 3,998,382. The rest
-of the rise is work the old count never held: the module used to be handed its
-page as bytes by the host.
-
-**Rows.** The run program holds a cookie's trip there and back.
-`run_alloc_bytes` goes from 269,465,043 to 268,660,371 and `run_allocs` from
-2,573,374 to 2,572,574. `run_sh_bytes` rises to 907,392, from 888,192: a bytes
-value's own record is 24 bytes, for each of 800 trips.
-`work_runbench` goes from 1,070,111,584 to 1,069,439,891, and the shorter
-kernel takes 832 bytes out of every program's text. The machine code moved
-with it, so `work_oneshot` reads 9,759,210, from 9,759,084, and
-`compile_instructions` 24,659,339, from 24,659,161.
-
-One ratchet mutation had stopped building. It gave inference's maps std's
-hasher by changing that file's import, and #2584 hands those maps to other
-files, so the types no longer met. It changes the alias in `src/hash.rs` now.
-
-## 2026-12-23 — a name a file binds is no use of the import that exports it
-
-`std/net/http` exports a `page`. A file whose function took a parameter called
-`page` counted as using `std/net/http`, so an import with nothing left to do
-stayed and `kanso check` said ok. senro's generated pages kept three of them.
-
-`mark_bare_quals` marks an import used for a bare name it exports, and did not
-ask whether the file binds the name. The walk now carries the names in reach:
-a function's parameters, a binding for the lines under it, and a lambda's
-parameters for its body. It keeps only the ones an import exports, which are
-few.
-
-That cost the front end up to 0.7% on its first CI run, so the walk does
-less. A file that writes `list/map` has used `std/list` already, and only
-an import with no such use sends anyone to look for bare names. The module
-loader also counted the uses of a whole module after counting each file's, and
-asked each file the same question over the larger count. A file that passed
-its own count cannot fail that one, so the second is gone.
-
-`errors/unused_import_beside_a_local_name` holds all three, and checked clean
-before. The new row `local_imported` takes the question out again. Five
-imports in the tree were unused by this reading. One was in
-`bench/widebench` and is gone, with the same line in kq (kq#255). The other
-four are fixtures that import a module so that a local can share a name with
-it, and each now also asks the module for something.
-
-**Rows.** Every one that moved fell. `compile_instructions` goes from
-24,659,339 to 23,966,877, `entry_instructions` from 129,518,365 to
-127,512,678, `library_instructions` from 69,062,787 to 67,320,298,
-`browser_compile_instructions` from 434,319,598 to 432,541,614,
-`compile_allocs` from 13,999 to 13,871, `interp_allocs` from 1,060,900 to
-1,060,729 and `compile_peak_bytes` from 589,265 to 589,030.
-
 ## 2026-12-23 — a name bound again is a binding of its own
 
 A body may bind a name it has bound already, a parameter's included, so long
@@ -1787,3 +1718,77 @@ the call it held. `interp_instructions` falls by 4.2% to 689,541,122 and
 `entry_instructions` on 141,856,004, `library_instructions` on 73,517,331 and
 `browser_compile_instructions` on 433,606,975, each a fall of under 0.2%. No
 native allocation counter moves.
+
+## 2026-12-26 — a derivation leaves out a body that runs in another program
+
+Clay on #2392 and #2433: "you might as well fix these now."
+
+A senro provider is one function with two halves. The page calls
+`item/short 3`, which a derivation writes, and the server runs
+`item/short viewer db meals`. Both programs compile `item.kso`, so the page's
+entry had to derive the models and import the migrations for a body it never
+runs (#2392).
+
+`derive/leave_out origin arity` says that the body runs in another program. The
+arms that take that many parameters are set aside before anything reads their
+names, with the private functions only they reach, and a call that reaches one
+is refused by the pass that refuses a page's call to a socket
+(`src/target.rs`). One arm that calls itself stands where they were, so the
+call still finds a function and the refusal can name the way there.
+
+**What the committee weighed.** The other design was a build for a page that
+skips whatever the page does not reach. It needs no new word, and a misspelled
+name in a function nothing calls yet would pass it. It would also have
+`kanso check browser.kso` refuse what `kanso build browser.kso --wasm` accepts.
+The derivation knows exactly which bodies are the server's, so it says so, and
+everything else is checked as before: a private function anything else uses, and
+one nothing uses. The book's rule that a derivation cannot remove what an
+author wrote now says that it cannot edit it.
+
+A helper is left out only when it is private. A public function belongs to
+whoever imports the module, so a derivation has to name it.
+
+senro's `data/asking` uses this, and `examples/pantry/browser.kso` drops
+`models` and `./migrations`. The page's module goes from 218,920 bytes to
+205,088. The November reading on the issue was a 33,806-byte difference, on senro
+907cd59 and kanso 78cd49bb. What accounts for the smaller one today was not
+measured.
+
+The compiler page said section 320 where it meant 321 in eight retired notes,
+and seven sections that show `.>` or `text/slice!` had no note (#2657). Both are
+corrected.
+
+## 2026-12-26 — two checks that outlived the IO box, and a type inside a type
+
+The nightly ratchet went red on two shards after `<T>effect` and `.>` left the
+language. Each row broke something to prove a test would notice, and neither
+could any more.
+
+One row ran `a_qualified_yield_inside_an_effect_type`, a test deleted with the
+effect type it was about. What it guards is still there: `map[string
+decimal/decimal]` holds a qualified name inside a shape, and an import named
+only there has to count as used. The row runs the micro corpus now, where
+`a_type_inside_a_shape` is refused when the check is broken.
+
+The other broke the work-ahead pass's walk over the sides of a group of effect
+lines. A body's lines no longer make a group. Only `fiber/beside` does, and
+its two sides are plain calls, so a side can never begin with a sleep. The walk
+could not find anything, and it is gone with its row. The mem corpus reads the
+same without it.
+
+Writing the first fixture turned up two mistakes in annotations that hold other
+types. `map[string []int]` was refused for its spacing, and with the space the
+message asked for it was refused as a slice written backwards. `map[string
+map[string decimal/decimal]]` was told `no type is called map[string`. Both
+nest either way round now.
+
+The two changes of this branch, this one and the derivation above it, move the
+compile rows together. `compile_instructions` lands on 26,419,143,
+`entry_instructions` on 142,047,000, `library_instructions` on 73,533,343 and
+`browser_compile_instructions` on 433,676,453, each a rise of 0.13% or less.
+Profiled on this container, the entry compile's rise is 190,708 instructions.
+About 93,000 of them are in hash tables growing, and 19,760 are the spacing
+check asking whether a bracket begins a type. That check first asked the longer
+question before the shorter one; the order was turned round, which took the
+entry row from 142,096,622 to where it is. `compile_allocs`,
+`emit_instructions` and `interp_allocs` fall.

@@ -203,9 +203,8 @@ fn compile_parsed_entry(
         // An arm a derivation defined belongs to a module the entry imports,
         // and that module compiles it as one of its own files. A name the
         // first load set aside is refused here if nothing defined it.
-        if !made.definitions.is_empty() || deferred {
-            (dep_program, exports, surfaced) =
-                load_with_definitions(&base, &mut import_list, &made.definitions)?;
+        if made.writes_modules() || deferred {
+            (dep_program, exports, surfaced) = load_as_derived(&base, &mut import_list, &made)?;
         }
         let stamp: std::sync::Arc<str> = std::sync::Arc::from(file);
         program.fns.extend(made.constants.into_iter().map(|mut d| {
@@ -684,8 +683,8 @@ fn compile_library_beside(
             let (shown, open) = theirs.as_ref().map_or((&loaded.0, &loaded.1), |(d, e)| (d, e));
             let made = derive::derive(&entry.program, &named, &base, shown, open)
                 .map_err(|d| render_merged(&d, &entry.file, &entry.source))?;
-            if !made.definitions.is_empty() || deferred {
-                loaded = load_with_definitions(&base, &mut import_list, &made.definitions)?;
+            if made.writes_modules() || deferred {
+                loaded = load_as_derived(&base, &mut import_list, &made)?;
             }
             let stamp: std::sync::Arc<str> = std::sync::Arc::from(entry.file.as_str());
             program.fns.extend(made.constants.into_iter().map(|mut d| {

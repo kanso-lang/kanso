@@ -1,0 +1,19 @@
+import "std/list"
+import "std/text"
+
+# `where`, `shelf` and `rows` are the server's to supply, and `list` is used
+# by nothing the page runs.
+pub fn low db none
+  shelf db
+
+pub fn low db n
+  under (where db "staple") n
+
+fn under r:rows n
+  list/to_list (list/select r.all (i -> i.quantity < n))
+
+pub fn title n
+  text/uppercase (worded n)
+
+fn worded n
+  "{n} left"
