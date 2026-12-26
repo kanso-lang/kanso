@@ -1,0 +1,50 @@
+# `box` holds a lazy string from before the loop, and the loop's first lap is
+# the one that works it out, so the answer sits in storage the lap's rewind
+# takes back. Every lap then fills that storage with lists. A later read asked
+# only whether the answer's address was in use, which it was, by a list, and
+# the program read the list as a string (#2649).
+
+import "std/list"
+
+fn upto built 0
+  built
+
+fn upto built n
+  upto (push built n) (n - 1)
+
+fn slow 0 built
+  built
+
+fn slow n built
+  slow (n - 1) "{built} {n}"
+
+fn held false _
+  ""
+
+fn held true words
+  words
+
+fn late n
+  x = slow n "name {n}"
+  held true x
+
+fn size none
+  0
+
+fn size word
+  length word
+
+fn go _ total 0 _
+  total
+
+fn go box _ i ns
+  xs = list/to_list (list/map ns (x -> [x i]))
+  go box [(length xs) (size box[1])] (i - 1) ns
+
+fn three ns
+  box = [(late 5)]
+  a = go box [0] 4 ns
+  b = go box [0] 5 ns
+  [a b box]
+
+pub play = print (three (upto [] 4500))

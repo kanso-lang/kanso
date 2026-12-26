@@ -20,83 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — the text functions answer values
-
-`std/text` has no failure left in it. #2570 sorted the errs pure code raised
-into the ones that were a caller's mistake with an answer all along, and the
-ones a caller has to look at.
-
-`text/utf8`, `text/to_bytes` and `text/from_code` answer `none`: for bytes
-that are not text, for a number past a byte, and for a number that is no
-character. Each has one thing to say and the caller holds the argument, so
-there is no reason to carry. The checker asks for the arm, as it does for
-`text/to_int`.
-
-`text/split` and `text/replace` answer every separator now. An empty one is
-between every two characters, so `split "abc" ""` is `["a" "b" "c"]` and
-`replace "abc" "" "-"` is `a-b-c`. That is what `join (split s from) to` has
-always meant for the separators that were allowed, and it leaves neither
-function with a case that fails.
-
-`std/json` met both kinds. A string whose bytes are not text still answers
-the decoder's `parse_failure`, by an arm for `none`. An escape or a value that
-begins with half a character is spelled by its number, "a backslash before
-byte 195", because it cannot be printed. `text/from_code` also tells the
-decoder which `\u` escapes are surrogates, so the range test it made first is
-gone.
-
-**The runtime.** The validators answered a `KValue` holding an err or a none,
-and took the place to blame. They answer an int, and the origin is gone from
-`text.c` and `numbers.c`. The two passes the utf-8 check chooses between are
-copied whole into `scripts/utf8_differential`, which no longer rewrites them on
-the way: 45,589,025 strings against the reference, 8,346,016 character counts
-and 400,000 counts the validator itself makes, with no mismatch. A builtin
-that could raise kept its wrapper, so the report named `text/split` rather than
-its caller. None can, so the inliner has no list to keep, and a call handed the
-wrong kind of thing is reported at the line that made it.
-
-The ratchet's row for `text/to_bytes`'s wrapper went with that list, since
-there is nothing left to mutate. The fixtures that wanted a failure from
-another package use a pattern `std/regexp` cannot read, which is the last one
-pure code raises.
-
-Sixteen fixtures in the runtime corpus carried a `.stderr` beside the
-`.imported.stderr` that is their golden. No test read the first, and at least
-one still quoted a message that had been reworded. They are gone, and the
-corpus refuses a pair as the error corpus does.
-
-## 2026-12-23 — a pattern is a value, and one written out is read as the program compiles
-
-`std/regexp` was the last of the library that raised. `find`, `split` and
-their neighbours read the pattern's text themselves, so each of them could
-fail, and each answered an effect to carry the failure. A program that split
-a line into words had a box to open for it.
-
-`regexp/to_pattern` reads the text and answers a pattern, or a
-`regexp/bad_pattern` with a reason. The other functions take a pattern and
-answer a plain value. A call whose argument is written out in the program is
-settled while it compiles: `to_pattern "[a-z]+"` is known to be a pattern and
-asks for no other arm, and `to_pattern "("` is refused with what is wrong
-with it, "the pattern ends inside a group, class, count or escape". A pattern
-put together at run time can be bad, and the checker asks for the arm.
-
-The committee took the maker over a literal syntax for patterns. A new
-literal would need its own escapes, and the check it buys comes from reading a
-constant, which the compiler can do for any string.
-
-`errors/a_pattern_that_cannot_be_read` and
-`errors/a_pattern_put_together_at_run_time` pin the two refusals, and
-`micro/an_unclosed_pattern_is_a_bad_pattern` the reasons.
-
-The book's `wordfreq` makes 13,257 allocations on its 12.7 KB text where it
-made 15,856, and splitting alone makes 7,876 where it made 15,677. The chapter
-used to end by dropping the regular expression for speed. Measured again, the
-version without it takes the same time on a 1.27 MB text and holds a third
-more memory, so the chapter now measures the replacement and keeps the
-original. The cost golden that chapter shows a reader was written over with
-half a line by #2591, and nothing said so, because nothing ran the script that
-makes it. `book_check` runs it now.
-
 ## 2026-12-23 — the error channel is gone
 
 The rest of #2570. `err`, `.?`, `.!`, `rescue`, `annotate` and `wrap_err` are
@@ -1602,3 +1525,69 @@ rose by less than 5,000 instructions each: `work_runbench_dev` 2,942,305,735,
 `work_jsonbench` 547,291,021, `work_basket` 17,521,622, `work_escapebench`
 40,160,461 and `browser_run_instructions` 95,940,750. Welfare falls by less
 than a hundredth, which is what the right answer costs.
+
+## 2026-12-26 — a lazy answer is read again only while it is there
+
+A lazy binding worked out inside a loop keeps its answer in storage the loop's
+next rewind takes back, and marks it at risk. The next read asked whether the
+answer's address was in the live arena. After a rewind the loop hands the same
+addresses out again, so the address was live and held whatever the lap had
+written there. A string worked out before a loop's first rewind was read as a
+list on the second lap, and the program stopped with "ran out of stack"
+(#2649). Main did it in an ordinary build.
+
+A cell now records the beat its answer sits in and the count of laps when it
+was made. That beat's rewind counts a lap, and so does the rewind of any beat
+outside it, and the read compares the two. A beat that holds no such answer
+rewinds as it did, since the note rides in the word the rewind already tests. A
+stage that would move an at-risk answer out of the arena forgets it instead,
+because no read trusted an answer kept there.
+
+Two neighbours of the same fault went with it. An answer that came from another
+cell can sit in the storage of a loop further out than the innermost, and it
+was kept for good after asking about the innermost alone. `text/join` wrote each
+lazy string it worked out back into its list, and where that list sat two
+levels inside a value older than the loop, no later rewind found the string.
+The join now reads through the cell and leaves the list as it was.
+
+The micro goldens are `a_lazy_answer_read_again_after_a_rewind`,
+`a_lazy_answer_from_a_loop_further_out` and
+`a_join_leaves_a_lazy_string_in_its_list`, with a ratchet row for each part.
+A generator of nested loops over lists of lazy strings, run under the stress
+runtime, printed what the interpreter prints for 1,024 programs of 1,024. The
+runtime before this got 28 of 246 wrong.
+
+## 2026-12-26 — the latch over a write in place is gone
+
+A pop once stopped at any node whose own slots survived, so a carried value
+written in place one level further down was left behind. The seven writes that
+could do that noted when they stored a pointer into a live carry pair, and
+after the first such write every pop walked its whole result. A lap that went
+by without a stage set a second flag for the same reason.
+
+Since #2646 a pop walks through every node made since the last stage and asks
+an older one about its slots against the mark. That covers what both flags
+were for. A write in place gives an older node a carried value only as a slot
+of its own, because a list or map two holders could see is copied first. Both
+flags, the box around the live pairs and the note at each write are removed
+(#2647). 923 random programs of loops, lists held in maps and lazy strings
+agree with the interpreter under the stress runtime with all of it gone, and
+so does the program the latch was written for,
+`tests/golden/mem/a_carried_value_written_into_an_older_node.kso`.
+
+A walk that goes into every node asks none of them about its slots, and one
+that may stop has to ask. So three rows rose: `pend_survive_slots` 78,012,
+`run_survive_slots` 5,015 and
+`a_settled_node_is_walked_once_by_a_loop_survive_slots` 1,739. The gate also
+counts a fall in shared nodes met twice as worse, and a shorter walk meets
+fewer: `a_carried_value_written_into_an_older_node_carry_dedup` 589 and
+`a_node_repaired_by_an_inner_pop_outlives_the_outer_stage_carry_dedup` 0.
+
+Together with the lazy answers in the entry above, CI counts the change as a
+saving. `work_pendbench` fell to 140,189,041 from 144,341,836, which more than
+returns what #2648 added, and `work_runbench` to 1,026,050,239 from
+1,032,321,854. `browser_run_instructions` fell to 95,729,766 and
+`browser_run_peak_bytes` to 1,507,328, one wasm page. Every binary carries the
+count of laps, so `text` rose to 5,676,547 and `codegen_instructions_release`
+to 281,296,226. `work_widebench` landed on 27,964,622 and `work_escapebench` on
+40,160,472, the first up by 12,376 and the second by 11.

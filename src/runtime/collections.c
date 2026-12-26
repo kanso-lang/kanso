@@ -1181,7 +1181,6 @@ static __attribute__((noinline)) KValue k_list_put(KValue lv, KValue at, KValue 
     }
     val = k_big_kept(val, l);
     l->items[i - 1] = val;
-    k_note_if_carried(val);
     return lv;
 }
 
@@ -1194,15 +1193,12 @@ KValue k_b_put_mut(KValue mv, KValue key, KValue val) {
     KValue* held = k_map_replace(m, key, val);
     if (held && m->sorted == m->pairs) {
         /* a view that is the pairs was set in the log itself */
-        k_note_if_carried(val);
         return mv;
     }
     KBuf* buf = k_buf_of(m->pairs);
     if (buf->used == m->len * 2 && m->len * 2 + 2 <= k_buf_cap(buf)) {
         m->pairs[m->len * 2] = key;
         m->pairs[m->len * 2 + 1] = val;
-        k_note_if_carried(key);
-        k_note_if_carried(val);
         buf->used += 2;
         m->len++;
         if (K_COUNTING) k_stat_put_mut_fast++;
@@ -1243,10 +1239,8 @@ KValue k_b_put_mut(KValue mv, KValue key, KValue val) {
         } else if (m->sorted == m->pairs) {
             m->sorted = np;
         }
-        if (held && from != m->pairs) {
-            /* the view the log was copied from already held it */
-            k_note_if_carried(val);
-        } else {
+        /* a view the log was copied from already holds it */
+        if (!held || from == m->pairs) {
             np[n * 2] = key;
             np[n * 2 + 1] = val;
             n++;
@@ -1284,8 +1278,6 @@ KValue k_b_put(KValue mv, KValue key, KValue val) {
            the key unsorted and any duplicate to be resolved on read */
         m->pairs[m->len * 2] = key;
         m->pairs[m->len * 2 + 1] = val;
-        k_note_if_carried(key);
-        k_note_if_carried(val);
         buf->used += 2;
         out->len = m->len + 1;
         out->pairs = m->pairs;
