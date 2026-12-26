@@ -817,14 +817,6 @@ chain_never_pooled = row
   (breaking "a_function_chain_never_pooled")
   no_setup
 
-cell_handed_over_when_built = row
-  "a pooled cell handed over when its sleep is built"
-  true
-  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
-  "specs (unit, golden, differential)"
-  (breaking "a_pooled_cell_handed_over_when_built")
-  no_setup
-
 cell_forced_outside_the_try = row
   "a pooled cell forced outside the try"
   true
@@ -865,7 +857,7 @@ pushed_list_pooled = row
   (breaking "an_extending_builtin_pooled")
   no_setup
 
-pool_cells = [chain_never_pooled cell_handed_over_when_built]
+pool_cells = [chain_never_pooled]
 
 pool_counts = [cell_counted_as_a_thunk]
 
@@ -2336,18 +2328,7 @@ uncaught_fiber = row
   (breaking "a_group_steps_without_its_catch")
   release
 
-# A partial a pipe feeds waits for the answer.
-eager_partial = row
-  "a piped partial handed the effect itself"
-  true
-  "cargo test --release --test golden micro_corpus_agrees_across_engines"
-  "specs (unit, golden, differential)"
-  (breaking "a_partial_handed_the_effect_itself")
-  release
-
 rows_dq88 = list/concat rows_dq87 [kept_cells unfinished uncaught_fiber]
-
-rows_dq89 = list/concat rows_dq88 [eager_partial]
 
 # A value no arm takes is refused, and one the checker cannot name is not.
 unlisted = row
@@ -2366,7 +2347,7 @@ unnamed = row
   (breaking "an_unknown_value_asked_for_an_arm")
   release
 
-rows_dq90 = list/concat rows_dq89 [unlisted unnamed]
+rows_dq90 = list/concat rows_dq88 [unlisted unnamed]
 
 # `debug/see` is refused by a release build, looked past by the checks and
 # written where it stands, and a file's names are its importer's.

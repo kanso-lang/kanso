@@ -1,7 +1,7 @@
 # Three records have a `value`: a `missed`'s is always none, a `held`'s may be
-# anything, and a `taken`'s is text. A read off a `taken` that an effect hands
-# on is not told that it might be none. It was, because what the effect hands
-# on joined every record's field.
+# anything, and a `taken`'s is text. A read off a `taken`, answered by a
+# function that does IO first, is not told that it might be none. It was,
+# because what such a function hands on joined every record's field.
 type missed
   value
 
@@ -21,6 +21,7 @@ fn text_at n
   (at n).value
 
 fn heard n
+  print "asked"
   text_at n
 
 fn told m:missed
