@@ -189,6 +189,10 @@ pub struct Inference {
     /// What a call written out in full answers, where that is a record, by the
     /// declaration it stands in and the place its name is written.
     pub told: HashMap<(usize, crate::diag::Span), String>,
+    /// The functions something names without calling, so a call can reach one
+    /// through a value. That call hands over boxed words, and no parameter of
+    /// theirs may ask for anything else.
+    handed_out: crate::hash::Set<String>,
 }
 
 /// An outcome the checker asks somebody to take.
@@ -241,6 +245,11 @@ impl Arrival {
 }
 
 impl Inference {
+    /// Whether something names `name` without calling it.
+    pub fn handed_out(&self, name: &str) -> bool {
+        self.handed_out.contains(name)
+    }
+
     /// The set inferred for one parameter of one declaration.
     pub fn param(&self, decl: usize, at: usize) -> Set {
         self.params[self.param_starts[decl] as usize + at]
@@ -260,10 +269,12 @@ struct Ctx<'a> {
     /// The string-literal constants, for the literal test a call makes on
     /// each arm of the group it reaches (`arm_can_run`).
     consts: HashMap<&'a str, &'a str>,
-    /// Whether any constant in this program mentions itself. Such a mention
-    /// is emitted as a thunk in a storing position, so every container read
-    /// has to admit one; no other program does, and none pays for it.
-    defers_into_containers: bool,
+    /// Whether a list or a map in this program may hold a cell nobody has
+    /// forced: it binds something lazily, and that binding can be stored
+    /// unread, or a constant mentions itself, and the mention is stored as one.
+    /// A read off a container then answers a cell. No other program pays for
+    /// asking.
+    cells_in_containers: bool,
     /// What the body of the lambda walked last can answer. A call reads it
     /// straight after its arguments, so for a lambda written as the last
     /// argument it is that lambda's answer; see `folded`.
@@ -382,6 +393,23 @@ struct Ctx<'a> {
     /// By call, what its arguments are that it hands back, and which of the
     /// group's first 64 arms are answered by that alone, or not run by it.
     handed: HashMap<(usize, crate::diag::Span), (Set, u64)>,
+    /// The functions something names without calling, and whether one went
+    /// where its calls cannot be followed (`called_by_anyone`).
+    handed_out: HashMap<&'a str, bool>,
+    /// By parameter, the functions a call may hand it. A call through the
+    /// parameter is then a call of each of them, with these arguments.
+    holds: HashMap<u32, Vec<&'a str>>,
+    /// The parameters of the declaration being walked that `holds` has an
+    /// entry for, each by where its binding sits in the environment. A name
+    /// is one of them only where the latest binding of it is that one.
+    holding: Vec<(u32, u32)>,
+}
+
+/// A function read as a value: named outright, or a parameter that holds some.
+#[derive(Clone, Copy)]
+enum Function<'a> {
+    Named(&'a str),
+    Parameter(u32),
 }
 
 impl<'a> Ctx<'a> {
@@ -941,20 +969,6 @@ pub fn infer(program: &Program) -> Inference {
     let type_name_slots = type_name_slots(type_names.keys().copied());
     let outcomes = crate::outcomes::Outcomes::of(program, &type_names, &groups, &group_members);
     let field_readers = field_readers(program, &type_names);
-    let defers_into_containers = program.fns.iter().any(|d| {
-        fn mentions(expr: &Expr, name: &str) -> bool {
-            if let Expr::Ident(n, _, _) | Expr::Partial(n, _) = expr {
-                if n == name {
-                    return true;
-                }
-            }
-            crate::any_child(expr, |c| mentions(c, name))
-        }
-        d.params.is_empty()
-            && d.body.iter().any(|stmt| match stmt {
-                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => mentions(expr, &d.name),
-            })
-    });
     // A row of bits per declaration, rounded up to whole words.
     let reader_words = program.fns.len().div_ceil(64).max(1);
     // Where each declaration's argument sets begin in the flat vector below,
@@ -1065,6 +1079,21 @@ pub fn infer(program: &Program) -> Inference {
     let unlisted =
         unlisted(program, &groups, &group_members, &passed_over, &type_names, caught_at as usize);
     let demand = crate::phase::watched("infer/demand", || crate::demand::analyze(program));
+    let names_itself = |d: &crate::ast::FnDecl| {
+        fn mentions(expr: &Expr, name: &str) -> bool {
+            if let Expr::Ident(n, _, _) | Expr::Partial(n, _) = expr {
+                if n == name {
+                    return true;
+                }
+            }
+            crate::any_child(expr, |c| mentions(c, name))
+        }
+        d.params.is_empty()
+            && d.body.iter().any(|stmt| match stmt {
+                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => mentions(expr, &d.name),
+            })
+    };
+    let cells_in_containers = demand.lazy_bind_count() != 0 || program.fns.iter().any(names_itself);
     let owed = crate::phase::watched("infer/owed", || {
         let arms = crate::owed::Arms {
             program,
@@ -1077,7 +1106,7 @@ pub fn infer(program: &Program) -> Inference {
     });
     let mut ctx = Ctx {
         consts: literal_consts(program),
-        defers_into_containers,
+        cells_in_containers,
         lambda_answer: TOP,
         program,
         demand,
@@ -1117,9 +1146,11 @@ pub fn infer(program: &Program) -> Inference {
         unlisted,
         returned,
         handed: HashMap::default(),
+        handed_out: HashMap::default(),
+        holds: HashMap::default(),
+        holding: Vec::new(),
     };
-    // seed: entry points (main, constants, tests) run with no arguments;
-    // anything used as a function value gets TOP params.
+    // seed: entry points (main, constants, tests) run with no arguments
     let mut rounds = 0;
     // The program outlives the context, so an arm's name is borrowed rather
     // than cloned: this loop runs once per function per round, and a round
@@ -1188,7 +1219,14 @@ pub fn infer(program: &Program) -> Inference {
                 Some(_) => !0,
                 None => !KNOWN,
             };
-            for (pattern, joined) in decl.params.iter().zip(&param_sets) {
+            ctx.holding.clear();
+            for (at, (pattern, joined)) in decl.params.iter().zip(&param_sets).enumerate() {
+                if joined & FN != 0 && matches!(pattern, Pattern::Var(..)) {
+                    let param = ctx.param_starts[i] + at as u32;
+                    if ctx.holds.contains_key(&param) {
+                        ctx.holding.push((env.0.len() as u32, param));
+                    }
+                }
                 bind_pattern(pattern, *joined, &ctx.types(), &mut env, known);
             }
             let mark = ctx.facts.len();
@@ -1273,6 +1311,7 @@ pub fn infer(program: &Program) -> Inference {
         untaken: ctx.untaken,
         named: ctx.outcomes.named,
         told: ctx.told,
+        handed_out: ctx.handed_out.keys().map(|name| name.to_string()).collect(),
     }
 }
 
@@ -2290,14 +2329,12 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
         // what the direct calls passed, and a subtype held by `&f1 (id 11)`
         // came back out of an arm compiled for an int as its box's address.
         Expr::Partial(name, _) => {
-            if env.get(name).is_none() {
-                for (i, decl) in ctx.program.fns.iter().enumerate() {
-                    if decl.name == *name {
-                        for p in 0..decl.params.len() {
-                            widen_param(ctx, i, p, TOP);
-                        }
-                    }
-                }
+            let function = match env.contains_key(name) {
+                true => held_by(ctx, name, env),
+                false => Some(Function::Named(name)),
+            };
+            if let Some(function) = function {
+                called_by_anyone(ctx, function);
             }
             TOP
         }
@@ -2386,14 +2423,10 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
                 out |= INT;
             }
             if b & (LIST | MAP | STR) != 0 {
-                // A container holds a thunk only where a constant defers a
-                // mention of itself into one, so a program with no such
-                // constant keeps the mask and pays no force at any read.
-                let deferred = match ctx.defers_into_containers {
-                    true => THUNK,
-                    false => 0,
-                };
-                out |= (TOP & !THUNK) | deferred;
+                out |= TOP & !THUNK;
+            }
+            if b & (LIST | MAP) != 0 && ctx.cells_in_containers {
+                out |= THUNK;
             }
             out
         }
@@ -2537,6 +2570,9 @@ fn numeric_result(op: &str, a: Set, b: Set) -> Set {
 
 fn ident_set<'a>(ctx: &mut Ctx<'a>, name: &'a str, env: &mut Env<'a>) -> Set {
     if let Some(set) = env.get(name) {
+        if let Some(function) = held_by(ctx, name, env) {
+            called_by_anyone(ctx, function);
+        }
         return set;
     }
     match name.strip_prefix("builtin_").unwrap_or(name) {
@@ -2554,7 +2590,7 @@ fn ident_set<'a>(ctx: &mut Ctx<'a>, name: &'a str, env: &mut Env<'a>) -> Set {
                     return ctx.outcomes.built(*i);
                 }
             }
-            // constant mention evaluates; fn mention is a value (params go TOP)
+            // constant mention evaluates; fn mention is a value
             if let Some(&(start, ..)) = ctx.groups.get(&(name, 0)) {
                 let i = ctx.group_members[start as usize];
                 mark_reader(ctx, i);
@@ -2569,14 +2605,149 @@ fn ident_set<'a>(ctx: &mut Ctx<'a>, name: &'a str, env: &mut Env<'a>) -> Set {
                 };
                 return ctx.returns[i] | deferred;
             }
-            for (i, decl) in ctx.program.fns.iter().enumerate() {
-                if decl.name == name {
-                    for p in 0..decl.params.len() {
-                        widen_param(ctx, i, p, TOP);
-                    }
+            called_by_anyone(ctx, Function::Named(name));
+            FN
+        }
+    }
+}
+
+/// The parameter a local name is, where that parameter may hold a function
+/// some call handed it.
+fn held_by<'a>(ctx: &Ctx<'a>, name: &str, env: &Env<'a>) -> Option<Function<'a>> {
+    if ctx.holding.is_empty() {
+        return None;
+    }
+    let at = env.0.iter().rposition(|(n, _)| *n == name)? as u32;
+    let held = ctx.holding.iter().find(|(binding, _)| *binding == at);
+    held.map(|&(_, param)| Function::Parameter(param))
+}
+
+/// Argument `pos` of a call. A function handed straight to a group the program
+/// declares can be followed there, and anything else is an expression.
+fn eval_argument<'a>(
+    ctx: &mut Ctx<'a>,
+    head: &'a Expr,
+    args: &'a [Expr],
+    pos: usize,
+    env: &mut Env<'a>,
+) -> Set {
+    let arg = &args[pos];
+    let Expr::Ident(name, _, _) = arg else { return eval_expr(ctx, arg, env) };
+    let (function, set) = match env.get(name) {
+        Some(set) => (held_by(ctx, name, env), set),
+        None if declares_function(ctx, name) => (Some(Function::Named(name)), FN),
+        None => return eval_expr(ctx, arg, env),
+    };
+    if let Some(function) = function {
+        match called_group(ctx, head, args.len(), env) {
+            Some((start, end)) => {
+                for k in start as usize..end as usize {
+                    hand_over(ctx, function, ctx.group_members[k], pos);
                 }
             }
-            FN
+            None => called_by_anyone(ctx, function),
+        }
+    }
+    unless_present(ctx, arg, set)
+}
+
+/// Whether a name nothing local binds is a function of the program, read after
+/// what `ident_set` answers for first: a word, a constant and a type.
+fn declares_function(ctx: &Ctx<'_>, name: &str) -> bool {
+    let word = name.strip_prefix("builtin_").unwrap_or(name);
+    !WORDS.contains(&word)
+        && !ctx.groups.contains_key(&(name, 0))
+        && !names_a_type(ctx, name)
+        && (ctx.handed_out.contains_key(name) || ctx.program.fns.iter().any(|d| d.name == name))
+}
+
+fn names_a_type(ctx: &Ctx<'_>, name: &str) -> bool {
+    may_be_type(&ctx.type_name_slots, name) && ctx.type_names.contains_key(name)
+}
+
+/// The names that are values the language has.
+const WORDS: [&str; 8] = ["true", "false", "none", "done", "args", "stdin", "read_line", "now"];
+
+/// The group a call reaches, where its head names one: what `eval_call` finds
+/// after it has asked for a local, a type and the words it answers itself.
+fn called_group(ctx: &Ctx<'_>, head: &Expr, args: usize, env: &Env<'_>) -> Option<(u32, u32)> {
+    let Expr::Ident(name, _, _) = head else { return None };
+    let name = name.as_str();
+    let &(start, end, _) = ctx.groups.get(&(name, args))?;
+    let taken = matches!(name, "if" | "print" | "entry")
+        || env.contains_key(name)
+        || names_a_type(ctx, name);
+    (!taken).then_some((start, end))
+}
+
+/// A function read as a value where its calls cannot be followed: held in a
+/// list or a record, answered, given to a builtin or to a call nobody can
+/// name. It may then be called with anything, so its parameters are anything.
+fn called_by_anyone<'a>(ctx: &mut Ctx<'a>, function: Function<'a>) {
+    let name = match function {
+        Function::Named(name) => name,
+        Function::Parameter(param) => {
+            for n in 0..ctx.holds[&param].len() {
+                let name = ctx.holds[&param][n];
+                called_by_anyone(ctx, Function::Named(name));
+            }
+            return;
+        }
+    };
+    if ctx.handed_out.insert(name, true) == Some(true) {
+        return;
+    }
+    for (i, decl) in ctx.program.fns.iter().enumerate() {
+        if decl.name == name {
+            for p in 0..decl.params.len() {
+                widen_param(ctx, i, p, TOP);
+            }
+        }
+    }
+}
+
+/// A call hands `function` to parameter `pos` of declaration `decl`. An arm
+/// that gives the parameter a name calls it by that name or hands it on, and
+/// either is followed when the arm is walked.
+fn hand_over<'a>(ctx: &mut Ctx<'a>, function: Function<'a>, decl: usize, pos: usize) {
+    match ctx.program.fns[decl].params[pos] {
+        Pattern::Var(..) => {}
+        Pattern::Wildcard(_) | Pattern::IntLit(..) | Pattern::StrLit(..) | Pattern::Nullary(..) => {
+            return
+        }
+        _ => return called_by_anyone(ctx, function),
+    }
+    let to = ctx.param_starts[decl] + pos as u32;
+    let count = match function {
+        Function::Named(_) => 1,
+        Function::Parameter(from) if from == to => return,
+        Function::Parameter(from) => ctx.holds[&from].len(),
+    };
+    for n in 0..count {
+        let name = match function {
+            Function::Named(name) => name,
+            Function::Parameter(from) => ctx.holds[&from][n],
+        };
+        ctx.handed_out.entry(name).or_insert(false);
+        let held = ctx.holds.entry(to).or_default();
+        if !held.contains(&name) {
+            held.push(name);
+            ctx.changed = true;
+            ctx.dirty_next[decl] = true;
+        }
+    }
+}
+
+/// A call through a parameter that holds functions calls each of them.
+fn call_through(ctx: &mut Ctx<'_>, param: u32, arg_sets: &[Set]) {
+    for n in 0..ctx.holds[&param].len() {
+        let name = ctx.holds[&param][n];
+        let Some(&(start, end, _)) = ctx.groups.get(&(name, arg_sets.len())) else { continue };
+        for k in start as usize..end as usize {
+            let arm = ctx.group_members[k];
+            for (p, set) in arg_sets.iter().enumerate() {
+                widen_param(ctx, arm, p, *set);
+            }
         }
     }
 }
@@ -2751,7 +2922,7 @@ fn eval_call<'a>(
             for (i, a) in args.iter().enumerate() {
                 inline[i] = match folds && i == 2 {
                     true => eval_fold_step(ctx, a, inline[1], env),
-                    false => eval_expr(ctx, a, env),
+                    false => eval_argument(ctx, head, args, i, env),
                 };
             }
             &mut inline[..args.len()]
@@ -2798,6 +2969,12 @@ fn eval_call<'a>(
     if env.contains_key(name.as_str()) {
         // a local function value: what it does when it is run is as unknown as
         // what it answers, whatever the program calls by the same name
+        if let Some(Function::Parameter(param)) = held_by(ctx, name, env) {
+            match piped {
+                true => called_by_anyone(ctx, Function::Parameter(param)),
+                false => call_through(ctx, param, arg_sets),
+            }
+        }
         ctx.boxed.insert((ctx.current_index, *name_span), TOP);
         return TOP;
     }

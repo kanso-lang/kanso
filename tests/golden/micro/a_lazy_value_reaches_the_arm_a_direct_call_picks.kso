@@ -1,0 +1,42 @@
+# `made` hands back a binding nobody read, so what it answers is a cell. A
+# direct call forces what the callee's arms look at before it picks one. A call
+# through a value goes by the wrapper, which left the cell unforced, and
+# compiled code picked the last arm for it: the int was "other".
+fn tripled n k
+  n * 3 + k
+
+fn held false _
+  0
+
+fn held true v
+  v
+
+fn made n
+  a = tripled n 1
+  held true a
+
+fn kind n:int
+  "int {n}"
+
+fn kind _
+  "other"
+
+fn counted 16
+  "sixteen"
+
+fn counted _
+  "some"
+
+fn picked f x
+  f x
+
+fn each f xs i
+  return print "end" if i < 1 or length xs < i
+  print (f xs[i])
+  each f xs (i + 1)
+
+pub play =
+  cells = [(made 5) (made 6)]
+  each kind cells 1
+  each counted cells 1
+  print (picked kind (made 5))

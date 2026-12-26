@@ -51,9 +51,7 @@ fn weighed v
 
 # The stream summed by a reader that is handed the function that reads one
 # value, which is how a list's items are read: senro's `wire` hands `at` to
-# its list reader, and kata hands it the reader it wrote for a record. A
-# function handed out can be called with anything, so `at` says its position
-# is a whole number.
+# its list reader, and kata hands it the reader it wrote for a record.
 pub fn each bs count
   listed bs 1 count at 0
 

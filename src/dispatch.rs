@@ -46,6 +46,10 @@ pub fn byte_dispatched(
         {
             continue;
         }
+        // a call through a value hands over a boxed word
+        if inference.handed_out(&decl.name) {
+            continue;
+        }
         if all_calls_feed_at(program, &decl.name, decl.params.len(), disc) {
             out.insert((decl.name.clone(), decl.params.len(), disc));
         }

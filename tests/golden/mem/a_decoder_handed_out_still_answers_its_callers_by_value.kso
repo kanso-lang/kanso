@@ -1,20 +1,18 @@
-# A decoder is handed out as a value when something reads a list with it:
-# the list's reader takes the function that reads one item. A function
-# value is called through a wrapper that answers one word, so a group
-# handed out anywhere kept its record on the heap for every caller it had,
-# the direct ones too (#2421). The wrapper builds the record now and the
-# direct callers still get the words. A function handed out can be called
-# with anything, so `at` says its position is an int: the record goes by
-# value only when its position is one. This reads forty-one bytes directly
-# and eight through the value: sh_rec counts the eight, where it counted
-# every read.
+# A decoder is handed out as a value when something reads a list with it: the
+# list's reader takes the function that reads one item. A function value is
+# called through a wrapper that answers one word, so the wrapper builds the
+# record and the direct callers still get the words (#2421). The record goes by
+# value only when its position is an int, and nothing here says that it is:
+# `one bs p` in `listed` is the only call the value gets, and it passes one
+# (#2433). This reads forty-one bytes directly and eight through the value, and
+# sh_rec counts the eight.
 import "std/text"
 
 type read
   value
   next
 
-fn at bs p:int
+fn at bs p
   read bs[p] (p + 1)
 
 fn worth none
