@@ -20,103 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — the error channel is gone
-
-The rest of #2570. `err`, `.?`, `.!`, `rescue`, `annotate` and `wrap_err` are
-no longer in the language, and neither is `std/testing`, which existed to
-look inside a failure. An effect describes something the runtime will do, and
-what it yields says how that went.
-
-With them went what each engine kept for a failure on its way up: the box,
-the trace of functions it passed, the package that raised it, the licence a
-rescue checked against that package, the merge of two failures at a join, and
-the test a compiled function made of each argument before its first arm. `src`
-is about 2,600 lines shorter than before the pattern work. `src/provenance.rs`
-is `src/library.rs` now and says only which files belong to a library.
-
-**What stops a program.** `os/exit`, and a mistake the checker cannot see: an
-element of a mixed list used as a number, recursion past the stack, memory
-running out. The last three print a line and end with status 1, and nothing in
-the program can catch them. A program whose every fiber waits on an empty pool
-is in the same class, and prints the sentence it always did with no place
-beside it, because no one line is at fault.
-
-**Decisions of the committee**, also on the issue:
-
-- A builtin that is refused by the host answers a value only the library can
-  name, `builtin_refused reason`, and the library's own arm turns it into the
-  type a program sees.
-- Standard input that is not text answers `os/unreadable`, as a file does.
-- The words the channel used are ordinary names again.
-- An arm written for a type another module owns travels with the type. Where
-  one would tie with an arm of the module that is calling, the module's own
-  arm wins. An err used to fall between the two. This extends rule 4 of the
-  2026-10-12 gavel.
-
-**What it found.** The book's appendix of diagnostics had no entry for
-`error[exhaustive]` or `error[effect]`, the two families a reader now meets
-most. Rewriting the failure chapter turned up a hole in the check itself: an
-outcome answered beside a value read from a map is not asked about, because an
-unknown value holds every outcome's bit. That is #2597, and it is next.
-
-**What moved in memory.** A lap that carried a `none` or a failure used to
-skip its rewind, on the ground that the call would only pass the value on. A
-none is a value an arm takes, so a loop that carried one never handed its
-garbage back. `mem/a_loop_carrying_a_none_gives_its_garbage_back` held
-33,554,432 bytes and holds 1,048,576.
-
-A scanner's record travels in registers, and its slot stays unboxed beside an
-arm for another type, `e@(parse_failure _ _)`, where only an err's arm was
-excused before. A value that is not the record crosses a loop's rewind in the
-same two words with its mark kept aside, so the record it stands in for is no
-longer built once a lap.
-`mem/a_built_outcome_crosses_a_beat_carry_in_two_words` pins that for an
-outcome with a string of its own.
-
-**What moved in the program's speed.** Measured in this container against the
-branch below, with the same LLVM. Every binary's machine code is 5 to 11%
-smaller. Ten of the fourteen benchmarks ran fewer instructions, deepbench by
-4.8% and runbench by 1.1%, because the tests are gone. jsonbench ran 6.0%
-more: LLVM had inlined `json/obj_value` into its caller at the 2000 threshold,
-and on the shorter code it stopped, for a reason nobody has isolated.
-
-The threshold is 2500 now. Against 2000 on this tree, jsonbench reads
-547,290,660 where it read 581,597,127, runbench 1,031,315,016 where it read
-1,056,531,367, and pendbench 144,239,822 where it read 151,437,154. At 3000
-and 4000 runbench reads 1,032,627,436 and 1,032,650,642. Building runbench
-takes 7.1 seconds of processor time at 2500, 6.5 at 2000 and 7.8 at 4000. The
-branch below took 7.1 at 2000, so a release build costs what it did.
-
-encodebench runs 1.6% more and the threshold does not reach it: LLVM calls
-`esc_byte` from the fold's loop where it used to inline it into the lambda. At
-4000 it comes back, 5.2% under 2000, which is not enough to buy the build.
-
-**What got worse in the counters.** Each of these is small, and each has a
-line here because the trend gate asks for one.
-
-- `a_growing_map_in_a_rewound_loop_waits_for_its_copy_evac_bytes` is
-  22,429,104, from 21,148,784, with
-  `a_growing_map_in_a_rewound_loop_waits_for_its_copy_evac_allocs` 431,
-  `a_growing_map_in_a_rewound_loop_waits_for_its_copy_alloc_bytes` 45,252,736
-  and `a_growing_map_in_a_rewound_loop_waits_for_its_copy_allocs` 80,087. The
-  move arrived with the commit that lets a none cross a rewind in two words.
-  The loop runs the same number of passes. Why its stages copy more has not
-  been isolated.
-- `scan_evac_allocs` is 63 and `scan_evac_bytes` 9,744, from 37 and 8,912.
-  They arrived with the same work, as did the rise in `run_evac_allocs` to
-  2,246, from 2,220. `run_cohort_frees` went from 13 to 16 over the three
-  steps before it.
-- `an_evaluator_carrying_any_value_round_its_cycle_rewinds_sh_str` is
-  1,367,616, from 1,279,776, because the fixture now asks for its bytes from
-  a string. Its `sh_buf` went from 91,456 to nothing, and it allocates less
-  in all.
-- `module_defines` is 132, from 131: the lent module defines one function
-  more, in 1,214 lines where it took 1,311.
-
-The ratchet loses the mutations that broke only the channel. The rest that
-named its lines break the lines that do the work now, some of them under new
-names, and `a_traveling_arm_ties_with_the_modules_own` is new.
-
 ## 2026-12-23 — an outcome beside a value from a map is asked about
 
 A function that looks a dish up in a map and names the miss answers a price
@@ -1591,3 +1494,25 @@ returns what #2648 added, and `work_runbench` to 1,026,050,239 from
 count of laps, so `text` rose to 5,676,547 and `codegen_instructions_release`
 to 281,296,226. `work_widebench` landed on 27,964,622 and `work_escapebench` on
 40,160,472, the first up by 12,376 and the second by 11.
+
+## 2026-12-26 — a cell two names hold is not one holder
+
+`kanso run --interp` answered `["a2" "b2" "x2" "x1"]` where the native build and
+a run with `KANSO_COPY_WRITES=1` answer `["a2" "b2" "x1"]` (#2651). A loop
+handed one late value to two of its parameters, and pushed onto one of them.
+Before a write the interpreter counts who holds the list. Both names held the
+same lazy cell, and the cell held the list, so the count saw the cell and the
+argument and took the write in place. The other name read the push through the
+cell.
+
+A builtin's first argument that came out of a cell with another holder now keeps
+a second handle until the builtin is done, which makes the count say so.
+`tests/golden/micro/a_lazy_answer_two_names_hold.kso` pushes onto a list, puts
+into a map and appends to bytes this way, and `cell_shared` in the ratchet takes
+the handle out.
+
+The fuzzer that found it nests loops over lazy strings, lists, maps and records.
+One program in 657 went wrong before the fix. The same 657 and 653 more agree
+after it. `tests/a_write_in_place_is_a_copy_nobody_sees.rs` compares random
+programs with a run that copies every write, and never handed one value to two
+parameters, so it could not have found this. It does now.

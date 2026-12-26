@@ -2452,7 +2452,15 @@ join_writes = row
 
 moved_rows = [left_in_the_carry kept_function deep_result]
 
-lazy_rows = [lazy_reused lazy_outer join_writes]
+cell_shared = row
+  "a lazy cell two names hold, counted as one holder of its answer"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_cell_two_names_hold_counted_as_one")
+  release
+
+lazy_rows = [lazy_reused lazy_outer join_writes cell_shared]
 
 late_rows = list/concat [shipped_see checked_see early_see met_files] moved_rows
 

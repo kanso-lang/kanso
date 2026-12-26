@@ -1,0 +1,40 @@
+import "std/text"
+
+# `made` runs late, so the two names a loop gives its answer hold one lazy
+# cell between them. A write through one of them is not seen by the other.
+fn pushed got _ _ 0
+  got
+
+fn pushed _ a acc i
+  pushed (push acc "x{i}") a a (i - 1)
+
+fn stored got _ _ 0
+  got
+
+fn stored _ a acc i
+  stored (put acc "x{i}" i) a a (i - 1)
+
+fn appended got _ _ 0
+  got
+
+fn appended _ a acc i
+  appended (text/append acc "x{i}") a a (i - 1)
+
+fn all n
+  p = made n
+  q = made (n + 1)
+  m = mapped n
+  b = written n
+  c = appended b b b 3
+  ["{pushed [] p q 3}" "{stored {} m (mapped 9) 3}" "{text/utf8 c}"]
+
+pub play = print (all 2)
+
+fn made n
+  ["a{n}" "b{n}"]
+
+fn mapped n
+  put {} "a{n}" n
+
+fn written n
+  text/bytes "a{n}"
