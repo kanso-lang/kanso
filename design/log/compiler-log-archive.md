@@ -120304,3 +120304,22 @@ loops that must go on writing in place.
 The interpreter reads the same analysis, so comparing the engines had shown
 nothing. The random programs are now also run on an interpreter built with the
 analysis switched off, which copies on every write.
+
+## 2026-12-23 — a string is lifted no further than the names it reads
+
+`return "none" if i == 0`, then `name = i * 2`, then `"is {name}"` on two
+lines. That passed the check and ran on neither engine (#2609): the
+interpreter did not know `name`, and a native build refused.
+
+`hoist_repeated_strings` binds a string above the statement that spells it
+twice. The lines below a `return … if …` belong to the guard's statement, so
+the binding landed above `name`. A string that reads a name bound below the
+guard is now left for a pass over those lines, where it is still computed
+once.
+
+The lift also called its binding `once0`, which a program may use for a name
+of its own, and then read the string where the program read its name. It is
+`Once0` now, which no program can spell.
+
+`micro/a_string_repeated_below_a_guard` holds both, and the new row
+`lifted_past` lifts regardless.

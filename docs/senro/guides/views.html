@@ -52,7 +52,7 @@ else
     button Sign
 ol.entries
   each signatures e <span class="o">-&gt;</span>
-    li
+    li key<span class="o">=</span>e.id
       p.message <span class="o">=</span> e.message
       <span class="k">if</span> e.photo <span class="o">!=</span> <span class="s">""</span>
         img.photo src<span class="o">=</span>(blob_path e.photo) alt<span class="o">=</span><span class="s">"a photo from {e.name}"</span>
@@ -63,6 +63,27 @@ ol.entries
 <p>the first line, <code>takes</code>, names the parameters in order. nesting is by indentation and tags close themselves. <code>tag.class#id</code> is shorthand, and a bare <code>.class</code> means a <code>div</code>. an attribute is <code>name="text"</code>, where the text may hold <code>{expr}</code>, or <code>name=expr</code> for a value. <code>= expr</code> writes a value escaped and <code>== expr</code> writes it raw. the control lines are <code>if</code>, <code>else if</code>, <code>else</code>, <code>each xs x -&gt;</code>, and <code>case expr</code> with <code>when value</code> rows under it and an optional <code>else</code>, and <code>#</code> starts a comment. <code>each xs x -&gt;</code> writes the rows under it once for each element of <code>xs</code>, with <code>x</code> in scope. kata has no <code>for</code>, as kanso has none, and a <code>for</code> row is refused at its line. a <code>when</code> matches its value as a function's argument is matched, so it names a string, a number, <code>true</code>, <code>false</code> or <code>none</code>, and a value no <code>when</code> names writes the <code>else</code> rows or nothing.</p>
 
 <p>because the template is compiled to kanso, <code>kanso check</code> reads it. a hole may read through a record a value holds, as <code>{p.author.name}</code> does for a post whose author is a record of its own. a field the template reads that no record in the app has is a compile error. the message quotes the line of the source kata wrote and adds the template line it came from: a misspelled <code>e.mesage</code> on line 29 of <code>signed.kata</code> adds <code>= written from ./views/signed.kata:29</code>. <code>kanso derived</code> prints the whole source kata wrote.</p>
+
+<h2>a key for each row</h2>
+
+<p><code>li key=e.id</code> says which signature a row shows. it does the job of React's <code>key</code>. when a page is fetched again, senro's page script finds each row by its key: a row that moved is moved, a new one is put in, one that is gone is taken out, and the rest are left alone. rows without a key are matched by their place in the list, so a signature added at the top makes the script rewrite every row under it to show its neighbour.</p>
+
+<p>senro's spec draws a list of twenty rows both ways and counts what each change asks of the browser: a node added or removed, an attribute set or a text set. a move counts as two, since the row leaves one place and enters another.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>the list changes</th><th>without a key</th><th>with a key</th></tr></thead>
+<tbody>
+<tr><td>one row added at the top</td><td>41</td><td>1</td></tr>
+<tr><td>the first row removed</td><td>39</td><td>1</td></tr>
+<tr><td>the last row moved to the top</td><td>40</td><td>2</td></tr>
+<tr><td>two rows exchanged</td><td>4</td><td>4</td></tr>
+<tr><td>the order reversed</td><td>40</td><td>38</td></tr>
+</tbody>
+</table></div>
+
+<p>what belongs to a row goes with it. in the same spec a visitor clicks a counter in the second row, starts typing in its field, and a row is added above. with a key, the count, the cursor and the typed text stay with that row. without one they stay in second place, which is now some other row's.</p>
+
+<p>a key is any value that no other row of the list has. the record's id is the usual one, and it is what <code>senro generate scaffold</code> writes. a row's position in the list makes a useless key, because it names the place and not the record. an element with an <code>id</code> is found by that when it has no key.</p>
 
 <h2>layouts</h2>
 

@@ -20,25 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — a string is lifted no further than the names it reads
-
-`return "none" if i == 0`, then `name = i * 2`, then `"is {name}"` on two
-lines. That passed the check and ran on neither engine (#2609): the
-interpreter did not know `name`, and a native build refused.
-
-`hoist_repeated_strings` binds a string above the statement that spells it
-twice. The lines below a `return … if …` belong to the guard's statement, so
-the binding landed above `name`. A string that reads a name bound below the
-guard is now left for a pass over those lines, where it is still computed
-once.
-
-The lift also called its binding `once0`, which a program may use for a name
-of its own, and then read the string where the program read its name. It is
-`Once0` now, which no program can spell.
-
-`micro/a_string_repeated_below_a_guard` holds both, and the new row
-`lifted_past` lifts regardless.
-
 ## 2026-12-23 — what the random programs covered
 
 Every generated program is checked, then run on both engines. All but the
@@ -1757,3 +1738,47 @@ of generated programs left about 106,000 of them, some 30 GB, and filled the
 disk (#2663). A compile now adds up what is there and removes the binaries used
 longest ago until the rest fit in a gibibyte, which is about two thousand
 programs. A warm run looks at none of it.
+
+## 2026-12-26 — gavel: a list's rows carry a key (#2664)
+
+Clay: "it probably does make sense to add a feature to specify the ordering
+key for list items. that's not a YAGNI violation." "it's about optimizing
+re-rendering." "it's like how react efficiently does list rendering because
+you give each item a key."
+
+This is the keyed list matching that senro's `design/live-views.md` had
+recorded for later since #2418. A template writes `li key=e.id`, and kata
+writes it as `data-key`. senro's page script matches a keyed child by its key,
+an element with an id by that, and everything else by its place, as it did
+before.
+
+`spec/browser/keyed` draws twenty rows both ways and counts the changes each
+update asks of the browser. It was written first, and before the change the
+keyed list cost more than the other, since a key was only one more attribute
+to rewrite.
+
+| the list changes | by place | by key |
+|---|---|---|
+| one added at the top | 41 | 1 |
+| the first removed | 39 | 1 |
+| the last moved to the top | 40 | 2 |
+| two exchanged | 4 | 4 |
+| reversed | 40 | 38 |
+
+A move is two changes, out of one place and into another. The rows left alone
+are the longest run whose old places already rise, so a row dragged from the
+top to the end is the one that moves. A script that walks the list once and
+puts each row where it belongs would move the nineteen others.
+
+A row's state goes with it. Before, a counter clicked in the second row and
+the text half typed there stayed in second place when a row was added above,
+so both landed on another record. `moveBefore` keeps the focus where the
+browser has it. `insertBefore` drops it, so the script gives it back, and the
+spec runs once with `moveBefore` deleted.
+
+The spec found a second fault, with no key in it. A row that a visit had
+brought in lost its first clicks at the next refresh, because the script never
+recorded the state the server had sent for it. That is fixed for every row.
+
+The scaffold, the sign-in views and the examples write keys. This is senro
+0.15.3.
