@@ -1582,3 +1582,12 @@ that may stop has to ask. So three rows rose: `pend_survive_slots` 78,012,
 counts a fall in shared nodes met twice as worse, and a shorter walk meets
 fewer: `a_carried_value_written_into_an_older_node_carry_dedup` 589 and
 `a_node_repaired_by_an_inner_pop_outlives_the_outer_stage_carry_dedup` 0.
+
+Together with the lazy answers in the entry above, CI counts the change as a
+saving. `work_pendbench` fell to 140,189,041 from 144,341,836, which more than
+returns what #2648 added, and `work_runbench` to 1,026,050,239 from
+1,032,321,854. `browser_run_instructions` fell to 95,729,766 and
+`browser_run_peak_bytes` to 1,507,328, one wasm page. Every binary carries the
+count of laps, so `text` rose to 5,676,547 and `codegen_instructions_release`
+to 281,296,226. `work_widebench` landed on 27,964,622 and `work_escapebench` on
+40,160,472, the first up by 12,376 and the second by 11.
