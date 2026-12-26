@@ -107,17 +107,18 @@ no such command</code></pre>
 
 <h2>what a derivation answers</h2>
 
-<p>a derivation answers a list of declarations, each built by one of five functions in <code>std/derive</code>:</p>
+<p>a derivation answers a list of declarations, each built by one of six functions in <code>std/derive</code>:</p>
 
 <ul>
   <li><code>derive/declare origin name value</code> makes a constant in the entry. the value is data: ints, strings, bools, lists, maps, records and function references.</li>
   <li><code>derive/declare_type origin name fields</code> makes a record type in the entry.</li>
   <li><code>derive/define origin source</code> adds source text to the module <code>origin</code> names, compiled as one more of that module's files. the module checks it as code someone wrote there, so a record type defined this way is one the module's own functions can build and read. a module's files share their declarations but not their imports, so a definition that calls another module opens with the <code>import</code> lines it needs, written from the derivation's own module as that module's imports are.</li>
+  <li><code>derive/leave_out origin arity</code> says that a function's body runs in another program. the arms of <code>origin</code> that take <code>arity</code> parameters are not checked or compiled in this one, nor are the private functions only they use, and a call that reaches them is a compile error.</li>
   <li><code>derive/refuse origin message</code> makes a compile error at the function, constant or type <code>origin</code> names.</li>
   <li><code>derive/refuse_call call message</code> makes a compile error at one of the calls the description listed.</li>
 </ul>
 
-<p>the first three add to the program and the last two stop it. a derivation cannot remove or edit anything an author wrote.</p>
+<p>the first three add to the program and the last two stop it. a derivation cannot edit anything an author wrote. what it leaves out is for a function two programs share, such as one a web server runs and a page only asks for: the page's entry derives the half that asks and leaves out the body, and the server's entry compiles the body as written.</p>
 
 <p>derived source can say where each part of it came from. a comment of the form <code># from signed.kata:4</code>, naming a file in the module and a line, marks what follows it. a compile error in derived source then quotes the derived line and adds <code>= written from views/signed.kata:4</code>, from the nearest such comment above it in the same definition, so the author is sent to the file they wrote.</p>
 

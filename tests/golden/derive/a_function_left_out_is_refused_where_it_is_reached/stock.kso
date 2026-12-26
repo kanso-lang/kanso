@@ -1,0 +1,8 @@
+pub fn low db n
+  where db n
+
+pub fn both n
+  counted n
+
+fn counted n
+  low "here" n

@@ -142,7 +142,7 @@ rows_c1x = list/concat rows_c1wa [guard_bind_linear guard_bind_chain]
 
 rows_c1y = list/concat rows_c1x [bytes_acc_position guard_tail_oracle]
 
-rows_c1ya = list/concat rows_c1y [qualified_yield]
+rows_c1ya = list/concat rows_c1y [qualified_in_a_shape]
 
 # THE COMPILER'S ALLOCATOR. glibc's malloc and free were 12.7% of
 # `kanso check compile_corpus` — 5.27 million of 41.5 million instructions,

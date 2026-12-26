@@ -1,0 +1,19 @@
+import "std/derive"
+import "std/list"
+
+# The page's half of a function the server runs: the page calls it short of
+# its first parameter, and the body stays with the server.
+pub fn halves p
+  list/fold p.modules [] (acc m -> list/concat acc (halves_of m))
+
+fn halves_of m
+  served = list/select m.functions (f -> served? f.params)
+  list/fold served [] (acc f -> list/concat acc (half m f))
+
+fn served? params
+  length params == 2 and params[1].name == "db"
+
+fn half m f
+  named = "{m.name}/{f.name}"
+  asks = "pub fn {f.name} n\n  \"asks {named} \{n}\"\n"
+  [(derive/define named asks) (derive/leave_out named 2)]

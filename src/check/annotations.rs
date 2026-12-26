@@ -68,7 +68,7 @@ fn unanswered(ty: &str, declared: TypeNames, so: &str) -> Vec<String> {
             false => Some(format!("no type is called `{name}`, so {so}")),
         }
     };
-    annotation_names(ty).into_iter().filter_map(wrong).collect()
+    annotation_names(ty).filter_map(wrong).collect()
 }
 
 fn check_annotation_names(
@@ -324,23 +324,9 @@ fn ctor_never_matches(
     })
 }
 
-/// The names an annotation mentions, whatever shape holds them. The parser
-/// folds `[]T` to `T[]` and `map[K V]` to `map[K V]`, so both are read back
-/// here rather than at each comparison — one place that knows the spelling.
-fn annotation_names(ty: &str) -> Vec<&str> {
-    if let Some(rest) = ty.strip_prefix("map[").and_then(|r| r.strip_suffix(']')) {
-        return rest.split_whitespace().filter(|n| *n != "map").collect();
-    }
-    let inner = ty.trim_end_matches("[]");
-    if inner.is_empty() {
-        return Vec::new();
-    }
-    // `T[K]` is the older map spelling the lexer still folds to; both names
-    // in it are types and both are checked.
-    if let Some(open) = inner.find('[') {
-        let (base, rest) = inner.split_at(open);
-        let key = rest.trim_start_matches('[').trim_end_matches(']');
-        return vec![base, key];
-    }
-    vec![inner]
+/// The names an annotation mentions, whatever shapes hold them. The parser
+/// spells `[]T` as `T[]` and keeps `map[K V]`, and either nests in the other,
+/// so what is left between the brackets and spaces is the names.
+fn annotation_names(ty: &str) -> impl Iterator<Item = &str> {
+    ty.split(['[', ']', ' ']).filter(|name| !name.is_empty() && *name != "map")
 }
