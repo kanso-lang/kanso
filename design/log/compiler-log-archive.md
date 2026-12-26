@@ -120146,3 +120146,36 @@ with it, so `work_oneshot` reads 9,759,210, from 9,759,084, and
 One ratchet mutation had stopped building. It gave inference's maps std's
 hasher by changing that file's import, and #2584 hands those maps to other
 files, so the types no longer met. It changes the alias in `src/hash.rs` now.
+
+## 2026-12-23 — a name a file binds is no use of the import that exports it
+
+`std/net/http` exports a `page`. A file whose function took a parameter called
+`page` counted as using `std/net/http`, so an import with nothing left to do
+stayed and `kanso check` said ok. senro's generated pages kept three of them.
+
+`mark_bare_quals` marks an import used for a bare name it exports, and did not
+ask whether the file binds the name. The walk now carries the names in reach:
+a function's parameters, a binding for the lines under it, and a lambda's
+parameters for its body. It keeps only the ones an import exports, which are
+few.
+
+That cost the front end up to 0.7% on its first CI run, so the walk does
+less. A file that writes `list/map` has used `std/list` already, and only
+an import with no such use sends anyone to look for bare names. The module
+loader also counted the uses of a whole module after counting each file's, and
+asked each file the same question over the larger count. A file that passed
+its own count cannot fail that one, so the second is gone.
+
+`errors/unused_import_beside_a_local_name` holds all three, and checked clean
+before. The new row `local_imported` takes the question out again. Five
+imports in the tree were unused by this reading. One was in
+`bench/widebench` and is gone, with the same line in kq (kq#255). The other
+four are fixtures that import a module so that a local can share a name with
+it, and each now also asks the module for something.
+
+**Rows.** Every one that moved fell. `compile_instructions` goes from
+24,659,339 to 23,966,877, `entry_instructions` from 129,518,365 to
+127,512,678, `library_instructions` from 69,062,787 to 67,320,298,
+`browser_compile_instructions` from 434,319,598 to 432,541,614,
+`compile_allocs` from 13,999 to 13,871, `interp_allocs` from 1,060,900 to
+1,060,729 and `compile_peak_bytes` from 589,265 to 589,030.

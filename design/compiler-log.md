@@ -20,39 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — a name a file binds is no use of the import that exports it
-
-`std/net/http` exports a `page`. A file whose function took a parameter called
-`page` counted as using `std/net/http`, so an import with nothing left to do
-stayed and `kanso check` said ok. senro's generated pages kept three of them.
-
-`mark_bare_quals` marks an import used for a bare name it exports, and did not
-ask whether the file binds the name. The walk now carries the names in reach:
-a function's parameters, a binding for the lines under it, and a lambda's
-parameters for its body. It keeps only the ones an import exports, which are
-few.
-
-That cost the front end up to 0.7% on its first CI run, so the walk does
-less. A file that writes `list/map` has used `std/list` already, and only
-an import with no such use sends anyone to look for bare names. The module
-loader also counted the uses of a whole module after counting each file's, and
-asked each file the same question over the larger count. A file that passed
-its own count cannot fail that one, so the second is gone.
-
-`errors/unused_import_beside_a_local_name` holds all three, and checked clean
-before. The new row `local_imported` takes the question out again. Five
-imports in the tree were unused by this reading. One was in
-`bench/widebench` and is gone, with the same line in kq (kq#255). The other
-four are fixtures that import a module so that a local can share a name with
-it, and each now also asks the module for something.
-
-**Rows.** Every one that moved fell. `compile_instructions` goes from
-24,659,339 to 23,966,877, `entry_instructions` from 129,518,365 to
-127,512,678, `library_instructions` from 69,062,787 to 67,320,298,
-`browser_compile_instructions` from 434,319,598 to 432,541,614,
-`compile_allocs` from 13,999 to 13,871, `interp_allocs` from 1,060,900 to
-1,060,729 and `compile_peak_bytes` from 589,265 to 589,030.
-
 ## 2026-12-23 — a name bound again is a binding of its own
 
 A body may bind a name it has bound already, a parameter's included, so long
@@ -1790,3 +1757,27 @@ measured.
 The compiler page said section 320 where it meant 321 in eight retired notes,
 and seven sections that show `.>` or `text/slice!` had no note (#2657). Both are
 corrected.
+
+## 2026-12-26 — two checks that outlived the IO box, and a type inside a type
+
+The nightly ratchet went red on two shards after `<T>effect` and `.>` left the
+language. Each row broke something to prove a test would notice, and neither
+could any more.
+
+One row ran `a_qualified_yield_inside_an_effect_type`, a test deleted with the
+effect type it was about. What it guards is still there: `map[string
+decimal/decimal]` holds a qualified name inside a shape, and an import named
+only there has to count as used. The row runs the micro corpus now, where
+`a_type_inside_a_shape` is refused when the check is broken.
+
+The other broke the work-ahead pass's walk over the sides of a group of effect
+lines. A body's lines no longer make a group. Only `fiber/beside` does, and
+its two sides are plain calls, so a side can never begin with a sleep. The walk
+could not find anything, and it is gone with its row. The mem corpus reads the
+same without it.
+
+Writing the first fixture turned up two mistakes in annotations that hold other
+types. `map[string []int]` was refused for its spacing, and with the space the
+message asked for it was refused as a slice written backwards. `map[string
+map[string decimal/decimal]]` was told `no type is called map[string`. Both
+nest either way round now.
