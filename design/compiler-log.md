@@ -20,77 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — a file, a command or a connection that fails answers a named type
-
-The outside world's refusals leave the error channel, as #2570 asks. The
-committee's decision, on the issue, is which types they take. `std/os` has
-`file_not_found`, `unreadable`, `unwritable` and `not_started`, and `std/net`
-has `closed`, `unavailable`, `unreachable` and `untrusted`. Each module
-gathers its own in a typeset called `failure`, so `f:os/failure` takes any of
-them and `f:os/unwritable` takes one. A `reason` is a phrase for a person,
-and the three engines give the same one.
-
-A typeset was chosen over a parent type because a type under a parent holds
-only the parent's value, and `unreadable` needs a path and a reason. It is also
-closed, so an arm for `os/failure` is known to have taken everything.
-
-**A write answers too.** `os/write_file` answers `done` or an `os/unwritable`,
-and a line that drops the second does not compile: "this can answer a
-`os/unwritable`, and nothing reads a line's answer". `.> (_ -> …)` is refused
-in the same way. `os/or_exit` and `net/or_exit` are for the program that has
-nothing left to do: they hand any other answer on, and for a failure they
-write it to standard error and end with status 1. `scripts/needed` is written
-over the first, where it had looked only for a missing file.
-
-`http/serve_until` answers `net/unavailable` when it cannot have its port. A
-client that hangs up before its answer is written loses that answer and
-nothing else. Killing a process that has already ended does what was asked.
-Listing a missing directory answers `os/file_not_found`, as reading a
-missing file does.
-
-**What inference had to learn.** A chain step's lambda says what the whole
-chain hands on, and `(_ -> r)` was read as handing on anything, which the
-checker takes to mean nothing is known. The lambda's own answer is recorded
-now, and it is what let `http/serving`'s failures reach the programs that call
-it. A type may sit under a parent from another module, or in a typeset beside
-one, where the declaration is the only place the import is named: the import
-read as unused, and the parent kept a name nothing was called. An outcome a
-function hands straight back is still lost, and is filed as #2595.
-
-Building senro against it found two refusals of programs with nothing wrong.
-Its `pg` has a function called `failure`, which was taken for the typeset
-`os/failure`. It also has a `run` of its own that takes anything, and running
-its answer was held to hand on what `os/run` does. Inference has known since
-#2473 which of an import's arms a call never reaches, and the lookup for what
-an effect hands on did not ask. `micro/a_function_named_like_an_imports_typeset`
-and `micro/a_catch_all_of_its_own_hides_an_imports_arm` pin both.
-
-Its `jobs` found a third. It runs a `perform` it is handed and drops the
-answer, and an app that calls `jobs` has a `perform` of its own, so the
-parameter's call was held to answer what the app's function does. That is
-#2553's slip in inference's half of the work, and
-`import_scope/a_parameters_answer_is_not_the_importers` pins it. An answer that
-is only ever of one type may be dropped, because there is nothing in it to tell
-apart. A public arm for `net/failure` on `http/serving` competed with the
-`serving` senro declares, so that arm is on a private function now.
-
-`errors/a_failure_nobody_reads`, three programs in `entryfile/` and the
-runtime corpus pin the refusals. `runtime/list_missing_dir` and
-`runtime/run_cannot_start` were reports at the endpoint and are now a line
-that `os/or_exit` writes. The fixtures that used a missing directory as a handy
-failure use bytes that are not text, which the channel still carries.
-
-What is left of #2570 is what pure code gives up on (`text/split` with an empty
-separator, `text/to_bytes`, `text/utf8`, the patterns `std/regexp` refuses),
-the pools and joins, and then `err`, `.?` and `.!` themselves.
-
-**Rows.** `mem/a_reader_waits_on_its_socket` hands each answer of its sockets
-to `net/or_exit`, so it runs a longer program:
-`a_reader_waits_on_its_socket_allocs` 54,
-`a_reader_waits_on_its_socket_alloc_bytes` 2,256,
-`a_reader_waits_on_its_socket_evac_allocs` 18 and
-`a_reader_waits_on_its_socket_evac_bytes` 624.
-
 ## 2026-12-23 — the text functions answer values
 
 `std/text` has no failure left in it. #2570 sorted the errs pure code raised
@@ -1637,3 +1566,28 @@ function. The rows that rose:
 - `emit_instructions` 5,575,720, `codegen_instructions_dev` 80,843,211
 - `browser_compile_instructions` 427,618,922, `browser_compile_peak_bytes`
   896,291, `browser_run_instructions` 95,940,671
+
+## 2026-12-25 — a loop's answer leaves the carry however deep it was built
+
+The stress sweep on #2640 found a wrong answer that main gives too (#2646). A
+stage copies what a loop carries into a pair of buffers, and the pop brings the
+answer back out. The pop stopped at any arena node whose own slots survive, so
+it found a carried value under `[acc]` and passed over one under `[[acc]]`,
+and the next loop at that depth wrote over it. Three such loops in a row
+printed `[[[[2 3 4]]] [[[2 3 4]]] [[[1 2 3]]]]` for three lists of `[1 2 3]`.
+A map older than the loop, given `[acc]` on the last lap, lost it the same way.
+It takes a last lap that leaves a quarter megabyte.
+
+Since 2026-10-10 a pop after a skipped lap walks the whole value for this same
+reason. A pop now also walks through every node above its mark, which are the
+only ones made since the stage, and asks of an older node whether its slots
+survive that mark. When nothing was made since the stage it does neither. Three
+`survive_slots` rows fell with it and no allocation counter moved. The
+micro goldens are `a_result_built_on_the_last_lap` and
+`a_map_written_on_the_last_lap`. A generator of loops that end in nested lists,
+maps and records, run under the stress runtime, found 1,280 of 1,280 agreeing
+with the interpreter, where 17 of 92 did not before.
+
+The latch that made a pop walk deep after an in-place write changes nothing any
+of those programs prints, and #2647 asks for its removal. Its ratchet row
+guards the older map now.

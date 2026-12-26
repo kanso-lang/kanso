@@ -1057,7 +1057,7 @@ thunk_set = row
 pop_deep = row
   "a carried pop that prunes at a survivor"
   true
-  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
   "specs (unit, golden, differential)"
   (breaking "a_carried_pop_that_prunes_at_a_survivor")
   release
