@@ -1,0 +1,24 @@
+# A loop's last answer is built around what the lap before carried, two lists
+# deep. The next loop reuses the storage the carry stood in.
+import "std/list"
+
+fn upto built 0
+  built
+
+fn upto built n
+  upto (push built n) (n - 1)
+
+fn go acc 0 _ _
+  [[acc]]
+
+fn go _ i ns _
+  xs = list/to_list (list/map ns (x -> [x i]))
+  go [i (i + 1) (i + 2)] (i - 1) ns (length xs)
+
+fn three ns
+  a = go [0] 3 ns 0
+  b = go [0] 4 ns 0
+  c = go [0] 5 ns 0
+  [a b c]
+
+pub play = print (three (upto [] 4500))

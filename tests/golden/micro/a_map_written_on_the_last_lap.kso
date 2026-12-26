@@ -1,0 +1,24 @@
+# The map is older than the loop, and what the last lap puts in it is built
+# around what the lap before carried. The next loop reuses that storage.
+import "std/list"
+
+fn upto built 0
+  built
+
+fn upto built n
+  upto (push built n) (n - 1)
+
+fn go m acc 0 _ _
+  put m "k" [acc]
+
+fn go m _ i ns _
+  xs = list/to_list (list/map ns (x -> [x i]))
+  go m [i (i + 1) (i + 2)] (i - 1) ns (length xs)
+
+fn three ns
+  a = go {} [0] 3 ns 0
+  b = go {} [0] 4 ns 0
+  c = go {} [0] 5 ns 0
+  [a b c]
+
+pub play = print (three (upto [] 4500))

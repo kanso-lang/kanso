@@ -2418,7 +2418,15 @@ kept_function = row
   (breaking "a_write_inside_a_kept_function")
   release
 
-moved_rows = [left_in_the_carry kept_function]
+deep_result = row
+  "a loop's result left two lists deep in the carry"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_result_two_deep_left_in_the_carry")
+  release
+
+moved_rows = [left_in_the_carry kept_function deep_result]
 
 late_rows = list/concat [shipped_see checked_see early_see met_files] moved_rows
 
