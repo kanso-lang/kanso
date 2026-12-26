@@ -139,7 +139,7 @@ else
     button Sign
 ol.entries
   each signatures e <span class="o">-&gt;</span>
-    li
+    li key<span class="o">=</span>e.id
       p.message <span class="o">=</span> e.message
       <span class="k">if</span> e.photo <span class="o">!=</span> <span class="s">""</span>
         img.photo src<span class="o">=</span>(blob_path e.photo) alt<span class="o">=</span><span class="s">"a photo from {e.name}"</span>

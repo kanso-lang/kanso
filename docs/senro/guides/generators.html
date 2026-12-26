@@ -226,7 +226,7 @@ div.d-flex.align-items-end.justify-content-between.mb-4
   a.btn.btn-primary href<span class="o">=</span>(path_to <span class="s">"notes/new"</span>) New note
 div.list-group
   <span class="k">each</span> rows r <span class="o">-&gt;</span>
-    a.list-group-item.list-group-item-action.py-3 href<span class="o">=</span>(path_to <span class="s">"notes/show"</span> r.id) <span class="o">=</span> r.title
+    a.list-group-item.list-group-item-action.py-3 key<span class="o">=</span>r.id href<span class="o">=</span>(path_to <span class="s">"notes/show"</span> r.id) <span class="o">=</span> r.title
 nav.pages.mt-4.d-flex.gap-3
   <span class="k">if</span> number <span class="o">&gt;</span> 1
     a href<span class="o">=</span><span class="s">"?page={number - 1}"</span> Previous page

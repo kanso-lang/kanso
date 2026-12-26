@@ -83,7 +83,7 @@ ol.entries
 
 <p>what belongs to a row goes with it. in the same spec a visitor clicks a counter in the second row, starts typing in its field, and a row is added above. with a key, the count, the cursor and the typed text stay with that row. without one they stay in second place, which is now some other row's.</p>
 
-<p>a key is any value that no other row of the list has. the record's id is the usual one, and it is what <code>senro generate scaffold</code> writes. a row's position in the list makes a useless key, because it names the place and not the record. an element with an <code>id</code> is found by that when it has no key.</p>
+<p>a key is any value that no other row of the list has. the record's id is the usual one, and it is what <code>senro generate scaffold</code> writes. a row's position in the list makes a useless key, since it stays the same when another record takes that place. an element with an <code>id</code> is found by that when it has no key.</p>
 
 <h2>layouts</h2>
 
