@@ -268,6 +268,7 @@ __attribute__((noinline)) void k_beat_iter_carry(void) {
         k_cbox_refresh();
     }
     c->to.used = 0;
+    k_repair_walked = 0;
     KCopy cp = { &c->to, m, 0, 0 };
     k_size_in_ten = 0;
     k_ptrmap_begin(&k_copy_map);
@@ -279,7 +280,7 @@ __attribute__((noinline)) void k_beat_iter_carry(void) {
     k_pend_keep_repaired(k_beat_depth - 1);
     k_beat_rewind(m);
     k_repaired_settle(m);
-    c->last_copy = c->to.used;
+    c->last_copy = c->to.used + sizeof(KValue) * k_repair_walked;
     KCarryBuf swap = c->from;
     c->from = c->to;
     c->to = swap;

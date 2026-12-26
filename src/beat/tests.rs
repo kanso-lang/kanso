@@ -549,7 +549,8 @@ fn by_search(program: &Program, name: &str, arity: usize) -> (bool, bool) {
 /// show.
 fn agrees_over(source: &str) {
     let program = crate::compile("sample.kso", source, false).expect("the sample compiles");
-    let tails = TailCalls::of(&program);
+    let inference = crate::infer::infer(&program);
+    let tails = TailCalls::of(&program, &inference);
     let mut asked = 0;
     let mut groups: Vec<(String, usize)> =
         program.fns.iter().map(|d| (d.name.clone(), d.params.len())).collect();

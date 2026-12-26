@@ -786,7 +786,7 @@ fn eligible_clusters(
         let from = index[&(decl.name.as_str(), decl.params.len())];
         let mut tails = Vec::new();
         if let Some(Stmt::Expr(e)) = decl.body.last() {
-            marked_tails(e, false, &mut tails);
+            marked_tails(e, false, &|_| true, &mut tails);
         }
         for (tail, under) in tails {
             let Expr::App { head, args, piped: false, .. } = tail else { continue };
@@ -1261,7 +1261,7 @@ fn blockers(
     // which is what the scan it replaces did for this single name anyway.
     let value_uses = ValueUses::of(program);
     let mut found = Vec::new();
-    if TailCalls::of(program).outside_tails(name, arity) {
+    if TailCalls::of(program, inference).outside_tails(name, arity) {
         found.push(Verdict::OutsideTailCall);
     }
     if value_uses.has(name) {
@@ -1288,7 +1288,7 @@ fn classify_all(
     chains: &HashSet<Group>,
     allocating: &HashSet<&str>,
 ) -> Vec<(String, usize, Verdict)> {
-    let tails = TailCalls::of(program);
+    let tails = TailCalls::of(program, inference);
     let value_uses = ValueUses::of(program);
     let widening = widening_groups(program, inference);
     let mut groups: Vec<(String, usize)> = {
@@ -1327,21 +1327,56 @@ fn classify_all(
 /// whether the caller was that same group or something else.
 #[derive(Default)]
 struct TailCalls<'a> {
-    /// called group -> (some caller is the group itself, some caller is not)
+    /// called group -> (some caller is the group itself, some caller is not).
+    /// A group that calls itself below a line that does IO is not counted as
+    /// its own caller: the line hands the executor the rest as a step, and the
+    /// call has returned before the step runs, so a bracket around it holds no
+    /// lap and is a push and a pop for nothing.
     to: crate::hash::Map<(&'a str, usize), (bool, bool)>,
 }
 
+/// The groups that answer work whichever arm runs. `false` is a group with an
+/// arm that may answer something else.
+fn works<'a>(
+    program: &'a Program,
+    inference: &infer::Inference,
+) -> crate::hash::Map<(&'a str, usize), bool> {
+    let mut works: crate::hash::Map<(&'a str, usize), bool> = Default::default();
+    for (i, decl) in program.fns.iter().enumerate() {
+        *works.entry((decl.name.as_str(), decl.params.len())).or_insert(true) &=
+            inference.returns[i] == infer::DESC;
+    }
+    works
+}
+
 impl<'a> TailCalls<'a> {
-    fn of(program: &'a Program) -> Self {
+    fn of(program: &'a Program, inference: &infer::Inference) -> Self {
         let mut to: crate::hash::Map<(&'a str, usize), (bool, bool)> = Default::default();
+        let works = works(program, inference);
+        let does_io = |e: &Expr| match e {
+            Expr::App { head, args, piped: false, .. } => match head.as_ref() {
+                Expr::Ident(n, _, _) => {
+                    infer::is_effect_builtin(n)
+                        || works.get(&(n.as_str(), args.len())) == Some(&true)
+                }
+                _ => false,
+            },
+            Expr::Ident(n, _, _) => infer::is_effect_builtin(n),
+            _ => false,
+        };
+        let mut tails = Vec::new();
         for decl in &program.fns {
-            for tail in tail_exprs(decl.body.last()) {
+            tails.clear();
+            if let Some(Stmt::Expr(last)) = decl.body.last() {
+                marked_tails(last, false, &does_io, &mut tails);
+            }
+            for &(tail, after_io) in &tails {
                 let Expr::App { head, args, piped: false, .. } = tail else { continue };
                 let Expr::Ident(callee, _, _) = head.as_ref() else { continue };
                 let in_group = decl.name == *callee && decl.params.len() == args.len();
                 let seen = to.entry((callee.as_str(), args.len())).or_insert((false, false));
                 match in_group {
-                    true => seen.0 = true,
+                    true => seen.0 |= !after_io,
                     false => seen.1 = true,
                 }
             }
@@ -1893,29 +1928,34 @@ fn tail_exprs(last: Option<&Stmt>) -> Vec<&Expr> {
 }
 
 /// `expand_tail`'s walk, each tail marked with whether a piped literal lambda
-/// led to it. Such a tail is the caller's own when the pipe inlines, and it is
-/// not when the piped value is an effect description: `k_exec` calls the
-/// lambda later, as a closure, after the caller has returned the description.
-/// A cluster that carries slots across such an edge rewinds under values the
-/// chain runner still holds.
-fn marked_tails<'a>(e: &'a Expr, under: bool, out: &mut Vec<(&'a Expr, bool)>) {
+/// whose piped value answers `marks` led to it. Such a tail is the caller's own
+/// when the pipe inlines, and it is not when the piped value is an effect
+/// description: `k_exec` calls the lambda later, as a closure, after the caller
+/// has returned the description. A cluster that carries slots across such an
+/// edge rewinds under values the chain runner still holds.
+fn marked_tails<'a>(
+    e: &'a Expr,
+    under: bool,
+    marks: &impl Fn(&Expr) -> bool,
+    out: &mut Vec<(&'a Expr, bool)>,
+) {
     if let Expr::Guard { early, rest, .. } = e {
-        marked_tails(early, under, out);
+        marked_tails(early, under, marks, out);
         if let Some(Stmt::Expr(last)) = rest.last() {
-            marked_tails(last, under, out);
+            marked_tails(last, under, marks, out);
         }
         return;
     }
     if let Expr::App { head, args, piped, .. } = e {
         if !piped && matches!(head.as_ref(), Expr::Ident(n, _, _) if n == "if") && args.len() == 3 {
-            marked_tails(&args[1], under, out);
-            marked_tails(&args[2], under, out);
+            marked_tails(&args[1], under, marks, out);
+            marked_tails(&args[2], under, marks, out);
             return;
         }
         if *piped && args.len() == 1 {
             if let Expr::Lambda { params, body, .. } = head.as_ref() {
                 if params.len() == 1 {
-                    marked_tails(body, true, out);
+                    marked_tails(body, under || marks(&args[0]), marks, out);
                     return;
                 }
             }
@@ -2302,7 +2342,7 @@ fn mention_map(program: &Program) -> HashMap<&str, HashSet<&str>> {
         }
         if let Some(Stmt::Expr(last)) = decl.body.last() {
             let mut tails = Vec::new();
-            marked_tails(last, false, &mut tails);
+            marked_tails(last, false, &|_| true, &mut tails);
             for (tail, _) in tails {
                 match tail {
                     Expr::App { head, .. } if matches!(head.as_ref(), Expr::Ident(..)) => {

@@ -20,15 +20,18 @@ static int k_copy_seen_check(const void* p) {
    the caller's next stage to repair -- which was the next chain step until
    a step could leave.
    Set at that one call site, and set there from `k_carry_written`: the only
-   way such a pointer reaches such a node is an in-place write, and the seven
-   write sites latch that flag when they make one. Until they do there is
-   nothing below for the walk to find, and pruning is worth 4.97% of
-   deepbench. */
+   way such a pointer reaches a node older than the loop is an in-place write,
+   and the seven write sites latch that flag when they make one. Until they do
+   there is nothing in those nodes for the walk to find, and pruning is worth
+   4.97% of deepbench. A node made since the last stage holds one as soon as it
+   is built around a carried value, so the walk never prunes at a node above
+   `fresh`, the mark of the beat being popped. */
 typedef struct {
     KCarryBuf* buf; KMark* mark; int to_arena; int in_ten; int deep;
     /* Set by a copy into storage no beat owns, a constant's or a pool's: a
        held cell it reaches is kept for good (K_CELL_KEPT). */
     int keeps;
+    KMark* fresh;
 } KCopy;
 
 static void* k_copy_alloc(KCopy* cp, size_t n) {
@@ -158,6 +161,9 @@ static size_t k_copy_size_ptr(const void* p, size_t n, KMark* m) {
 }
 
 static size_t k_repair_size(KValue v, const void* p, KMark* m);
+
+/* The slots of the lists and maps a stage repaired where they stand. */
+static size_t k_repair_walked = 0;
 
 /* `k_copy_size` returns zero for an immediate and for nothing else without
    looking at it, so a caller walking a container can skip the call entirely.
@@ -302,16 +308,20 @@ static size_t k_repair_size(KValue v, const void* p, KMark* m) {
         }
         case K_LIST: {
             KList* l = (KList*)p;
-            if (!k_survives_x(l->items, m))
+            /* The repair leaves storage of a list's own where it is, so it is
+               no part of what the copy will take. */
+            if (!k_survives_x(l->items, m) && !k_buf_malloced(k_buf_of(l->items)))
                 n += k_copy_size_ptr(l->items, sizeof(KBuf) + sizeof(KValue) * (size_t)(l->len ? l->len : 1), m);
+            if (K_COUNTING) k_stat_survive_slots += l->len;
             for (long long i = 0; i < l->len; i++)
                 if (k_worth_sizing(l->items[i])) n += k_copy_size(l->items[i], m);
             break;
         }
         case K_MAP: {
             KMap* mp = (KMap*)p;
-            if (!k_survives_x(mp->pairs, m))
+            if (!k_survives_x(mp->pairs, m) && !k_buf_malloced(k_buf_of(mp->pairs)))
                 n += k_copy_size_ptr(mp->pairs, sizeof(KBuf) + sizeof(KValue) * (size_t)(2 * (mp->len ? mp->len : 1)), m);
+            if (K_COUNTING) k_stat_survive_slots += 2 * mp->len;
             for (long long i = 0; i < 2 * mp->len; i++)
                 if (k_worth_sizing(mp->pairs[i])) n += k_copy_size(mp->pairs[i], m);
             break;
@@ -546,7 +556,8 @@ static KValue k_deep_copy(KValue v, KCopy* cp) {
     if (k_carry_holds((const void*)(intptr_t)v.payload)) cp->in_ten = 1;
     void* p = (void*)(intptr_t)v.payload;
     if (k_survives_x(p, cp->mark)) {
-        if (!cp->deep && k_interior_survives(v, p, cp->mark)) return v;
+        if (!cp->deep && !(cp->fresh && k_where(p, cp->fresh) == K_WHERE_ABOVE)
+            && k_interior_survives(v, p, cp->fresh ? cp->fresh : cp->mark)) return v;
         /* A constant from k_alloc_const is never written after it is built,
            so what it points at is as permanent as it is, and repairing it
            would write into a constant -- a marker record's NULL field array
@@ -749,13 +760,14 @@ static void k_repair_interior(KValue v, void* p, KCopy* cp) {
                 memcpy(nb + 1, l->items, sizeof(KValue) * (size_t)l->len);
                 l->items = (KValue*)(nb + 1);
             }
+            k_repair_walked += (size_t)l->len;
             for (long long i = 0; i < l->len; i++) l->items[i] = k_deep_copy(l->items[i], cp);
             break;
         }
         case K_MAP: {
             KMap* mp = (KMap*)p;
             if (k_map_has_gone(mp)) k_map_close_gone(mp);
-            if (!k_survives_x(mp->pairs, cp->mark)) {
+            if (!k_survives_x(mp->pairs, cp->mark) && !k_buf_malloced(k_buf_of(mp->pairs))) {
                 long long cap = 2 * (mp->len ? mp->len : 1);
                 KBuf* nb = k_copy_alloc(cp, sizeof(KBuf) + sizeof(KValue) * (size_t)cap);
                 k_buf_set_cap(nb, cap, 0);
@@ -772,6 +784,7 @@ static void k_repair_interior(KValue v, void* p, KCopy* cp) {
                still names the old one, and a lookup that searches the view
                reads storage the next stage at this depth writes over. */
             int moved = 0;
+            k_repair_walked += 2 * (size_t)mp->len;
             for (long long i = 0; i < 2 * mp->len; i++) {
                 KValue nv = k_deep_copy(mp->pairs[i], cp);
                 moved |= nv.payload != mp->pairs[i].payload;
@@ -946,13 +959,16 @@ static __attribute__((noinline)) KValue k_beat_pop_slow(KValue r, long long d,
             /* The walk has no mark, so it counts every arena node as a
                survivor and stops at one whose interior survives too. That
                is sound while everything the result holds in the carry pair
-               sits under a node the walk reaches first. A lap that skipped
-               its stage breaks it: the lap builds fresh nodes in the arena
-               over values still in the pair, the walk stops at the fresh
-               node, and the next loop entered at this depth stages into
-               the same pair and writes over what the result still holds.
-               So a pop after a skipped lap walks the whole value. */
-            KCopy cp = { NULL, NULL, 1, 0, k_carry_written || c->skipped };
+               sits under a node the walk reaches first. Whatever the loop
+               built since its last stage breaks it: a fresh node in the
+               arena over a value still in the pair, two levels down, is one
+               the walk would stop above, and the next loop entered at this
+               depth stages into the same pair and writes over what the
+               result still holds. So the walk goes through every node above
+               the mark, and after a skipped lap through the whole value. */
+            KMark* m = &k_beat_stack[d];
+            KMark* fresh = k_arena == m->ptr && k_blocks == m->block ? NULL : m;
+            KCopy cp = { NULL, NULL, 1, 0, k_carry_written || c->skipped, 0, fresh };
             k_ptrmap_begin(&k_copy_map);
             k_copy_map_live = 0;
             k_repaired_n = 0;

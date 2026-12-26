@@ -1,5 +1,5 @@
 allocs=402
-alloc_bytes=848080
+alloc_bytes=131280
 arena_blocks=1
 arena_peak_bytes=1048576
 cohort_frees=0
@@ -33,7 +33,7 @@ carry_dedup=0
 bytes_malloc=200
 bytes_freed=200
 perm_live_bytes=0
-perm_peak_bytes=4112
+perm_peak_bytes=528
 str_scans=0
 str_scan_bytes=0
 seek_resumes=0

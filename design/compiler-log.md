@@ -1345,6 +1345,31 @@ copying interpreter prints. With the old walk 16 of its 480 functions are
 wrong. With the new one 32,000 functions agree, and so do 34,093 programs from a
 second generator whose answers were worked out in another language.
 
+The nightly ratchet of 2026-12-25 found two rows that no longer proved
+anything, and both are repaired here. "A shared name read as the import" stayed
+green when its guard was removed, because a function and an import's function
+of the same name no longer share a group. The guard still has work: an arm
+that only forwards to a builtin made the checker hold the whole group to what
+the builtin takes.
+`tests/golden/micro/a_wrapper_beside_another_arm_is_no_wrapper.kso` has such a
+group, and the row is named for it. "One engine wording a failure the other
+does not" stayed green because the checker now refuses a float written as a map
+key, so neither engine reached its own wording. The probe takes the key from a
+function it was handed.
+
+No allocation counter moved. A call that enters a loop growing its own list or
+map has one more call before it, to `k_home`, and every binary carries that
+function. The rows that rose:
+
+- `work_runbench` 1,032,317,407, `work_runbench_dev` 2,942,300,948,
+  `work_oneshot` 8,732,354, `work_basket` 17,521,621, `work_escapebench`
+  40,160,460, `work_digestbench` 2,596,627, `work_jsonbench` 547,291,001
+- `emitted_other_calls` 21,014, `emitted_other_lines` 166,380, `text`
+  5,663,966
+- `emit_instructions` 5,575,720, `codegen_instructions_dev` 80,843,211
+- `browser_compile_instructions` 427,618,922, `browser_compile_peak_bytes`
+  896,291, `browser_run_instructions` 95,940,671
+
 ## 2026-12-25 — gavel: a line that does i/o runs where it stands
 
 Clay asked whether the language needs `.>` and the box if it is not built on
@@ -1447,6 +1472,40 @@ stage had copied, and a list copied to fit makes more than that when it next
 grows. It now waits for four times what the last stage copied. A loop of 20,000
 such steps goes from 7.1 GB to 26 MB.
 
+The cost goldens then showed deepbench at 245,531,872 instructions, where main
+has it near 188 million: it grows short lists a line at a time. Two things made
+the rise. A loop that calls itself below a line had been given a beat, because
+the walk that looks for self-calls reads through the line, and the call returns
+before the next step runs, so the beat was a push and a pop round nothing. And
+the first buffer such a list takes from malloc held 256 slots, 4 KB for a list
+of eight. A self-call below a line no longer makes a loop, and a short list
+takes 32 slots. deepbench allocates 108 MB where it allocated 292 MB.
+
+Longer lists in the same shape were still quadratic, and no counter said so.
+The chain measures what it carries before it stages it, and it counted a list's
+or a map's malloc'd storage as bytes to copy, which the stage leaves where they
+are for a list. Past 256 KB the chain took the value for too large to stage,
+moved its mark up, and measured again at the next step. The map is now left
+where it stands as the list was, neither is counted, and a value that is
+rebuilt large at every step is measured once for every four times its size that
+goes by. `survive_slots` counts these walks now. These are instructions, and the
+column before has the first two repairs in it.
+
+| steps | before | after |
+|---|---|---|
+| a list of 20,000 | 1,133,676,455 | 9,651,676 |
+| a map of 20,000 | 5,325,778,268 | 26,572,010 |
+| five maps in a map, 100,000 | 16,709,689,631 | 262,672,638 |
+
+The last of those hid a memory bug. A chain that moved its mark up left what it
+had staged in the carry pair, which is below no mark, and the next chain at that
+depth freed the pair and then read it. The mark now moves by the pop that a
+chain ends with, which brings the value back into the arena.
+`tests/golden/mem/a_value_too_large_to_stage_leaves_the_carry.kso` read freed
+storage before it, and crashed once the beat above was gone. The stress runtime moves the mark up at 1 KB
+rather than 256, so small programs reach it, and 474 random programs on it agree
+with the interpreter.
+
 Writing in place below a line rests on the lines running once. `play` is a
 constant, a constant is worked out once and kept, and what `play` answers is
 the work itself, so an entry that ran it twice found the first run's list
@@ -1470,17 +1529,6 @@ loops, and
 `tests/golden/micro/a_value_held_across_a_line_keeps_what_it_held.kso` pins the
 values something else still holds.
 
-The nightly ratchet of 2026-12-25 found a row this work had not made. "A shared
-name read as the import" stayed green when its guard was removed, because a
-function and an import's function of the same name no longer share a group. The guard still has work: an arm that only forwards to a builtin made the
-checker hold the whole group to what the builtin takes.
-`tests/golden/micro/a_wrapper_beside_another_arm_is_no_wrapper.kso` has such a
-group, and the row is named for it.
-
-The same night "one engine wording a failure the other does not" stayed green.
-The checker now refuses a float written as a map key, so neither engine reached
-its own wording. The probe takes the key from a function it was handed.
-
 The effects differential runs 29 combinations of i/o in arguments, branches,
 lambdas and loops on both engines, and none differs.
 
@@ -1489,33 +1537,60 @@ It is not kept now and so is not copied, and nearly every program of the
 allocation vein evacuates a little less. Eight of the vein's programs were
 rewritten: a line that used to hold a pipe is now several lines, or a function
 handed to `fiber/together`, which allocates a fiber and a list for the answers.
-The run program makes 59,000 fewer allocations than it did before the analysis
+The run program makes 55,000 fewer allocations than it did before the analysis
 read through a line, because as many pushes now grow a list where it stands.
-Its bytes rise, since a list that grows doubles what it holds. A list older
+Its bytes rose with that, since a list that grows doubles what it holds, and
+fell below main's when a short list's first buffer shrank. A list older
 than the lap it grows in takes its storage from malloc, which is where the
 `perm` and `bytes_malloc` rows come from. The counts that rose:
 
-- `pend_allocs` 806,570,
+- `basket_alloc_bytes` 6,175,857,
+  `basket_allocs` 27,251,
+  `basket_bytes_malloc` 34;
+- `escape_alloc_bytes` 41,926,832,
+  `escape_allocs` 68,
+  `escape_bytes_malloc` 60;
+- `pend_allocs` 806,571,
   `pend_beat_iters` 100,
   `pend_buf_reuse` 504,
-  `pend_bytes_malloc` 1,
+  `pend_bytes_malloc` 2,
   `pend_evac_allocs` 3,603,
   `pend_perm_live_bytes` 4,112,
-  `pend_perm_peak_bytes` 4,112;
-- `run_alloc_bytes` 284,222,611,
-  `run_bytes_malloc` 14,872,
-  `run_perm_live_bytes` 56,497,
-  `run_perm_peak_bytes` 1,895,761,
-  `run_push_mut_slow` 1,708,537;
+  `pend_perm_peak_bytes` 4,112,
+  `pend_survive_slots` 97,616;
+- `run_bytes_malloc` 18,752,
+  `run_perm_live_bytes` 49,329,
+  `run_perm_peak_bytes` 1,888,593,
+  `run_push_mut_slow` 1,708,537,
+  `run_survive_slots` 6,169;
 - `a_callback_lets_go_of_the_lazy_binding_it_read_evac_allocs` 99,
   `a_callback_lets_go_of_the_lazy_binding_it_read_evac_bytes` 3,888,
   `a_callback_lets_go_of_the_lazy_binding_it_read_held_peak_bytes` 73,968,
   `a_callback_lets_go_of_the_lazy_binding_it_read_sh_buf` 576;
-- `a_carried_value_written_into_an_older_node_bytes_malloc` 2,
+- `a_carried_list_frees_its_buffer_alloc_bytes` 52,496,
+  `a_carried_list_frees_its_buffer_allocs` 26,
+  `a_carried_list_frees_its_buffer_bytes_malloc` 12;
+- `a_carried_value_written_into_an_older_node_bytes_malloc` 3,
   `a_carried_value_written_into_an_older_node_perm_live_bytes` 8,208,
   `a_carried_value_written_into_an_older_node_perm_peak_bytes` 8,208,
+  `a_carried_value_written_into_an_older_node_survive_slots` 4,226,
   `a_carried_value_written_into_an_older_node_ten_frees` 0;
 - `a_decoded_key_is_not_sized_by_a_walk_chain_finds` 6,567;
+- `a_digest_hashed_again_round_a_loop_alloc_bytes` 3,184,016,
+  `a_digest_hashed_again_round_a_loop_allocs` 36,662,
+  `a_digest_hashed_again_round_a_loop_bytes_malloc` 2;
+- `a_list_held_in_a_record_grows_where_it_stands_alloc_bytes` 1,258,912,
+  `a_list_held_in_a_record_grows_where_it_stands_allocs` 72,
+  `a_list_held_in_a_record_grows_where_it_stands_bytes_malloc` 19;
+- `a_list_in_a_record_grows_from_an_if_arm_alloc_bytes` 1,045,472,
+  `a_list_in_a_record_grows_from_an_if_arm_allocs` 14,
+  `a_list_in_a_record_grows_from_an_if_arm_bytes_malloc` 9;
+- `a_list_in_a_record_grows_under_a_guard_alloc_bytes` 1,045,472,
+  `a_list_in_a_record_grows_under_a_guard_allocs` 14,
+  `a_list_in_a_record_grows_under_a_guard_bytes_malloc` 9;
+- `a_list_written_in_place_is_not_copied_alloc_bytes` 127,872,
+  `a_list_written_in_place_is_not_copied_allocs` 11,
+  `a_list_written_in_place_is_not_copied_bytes_malloc` 6;
 - `a_long_chain_answers_survival_from_its_index_chain_finds` 95,588;
 - `a_long_chain_in_a_fiber_reclaims_as_it_goes_alloc_bytes` 3,205,332,
   `a_long_chain_in_a_fiber_reclaims_as_it_goes_allocs` 80,136,
@@ -1524,26 +1599,82 @@ than the lap it grows in takes its storage from malloc, which is where the
   `a_long_chain_in_a_fiber_reclaims_as_it_goes_sh_buf` 1,024,
   `a_long_chain_in_a_fiber_reclaims_as_it_goes_sh_rec` 224,
   `a_long_chain_in_a_fiber_reclaims_as_it_goes_survive_slots` 66;
+- `a_long_list_renders_in_one_pass_alloc_bytes` 248,800,
+  `a_long_list_renders_in_one_pass_allocs` 2,019,
+  `a_long_list_renders_in_one_pass_bytes_malloc` 6;
 - `a_loop_near_a_blocks_end_stages_by_what_it_wrote_chain_finds` 0;
+- `a_loop_that_only_grows_its_list_takes_no_rewind_alloc_bytes` 8,375,504,
+  `a_loop_that_only_grows_its_list_takes_no_rewind_allocs` 46,
+  `a_loop_that_only_grows_its_list_takes_no_rewind_bytes_malloc` 40;
+- `a_password_stretched_three_hundred_times_alloc_bytes` 1,527,504,
+  `a_password_stretched_three_hundred_times_allocs` 33,962,
+  `a_password_stretched_three_hundred_times_bytes_malloc` 2;
+- `a_pushed_call_keeps_the_sweep_alloc_bytes` 7,785,680,
+  `a_pushed_call_keeps_the_sweep_allocs` 2,402,
+  `a_pushed_call_keeps_the_sweep_bytes_malloc` 1,800;
 - `a_reader_waits_on_its_socket_alloc_bytes` 5,200,
   `a_reader_waits_on_its_socket_allocs` 129,
   `a_reader_waits_on_its_socket_sh_buf` 496,
   `a_reader_waits_on_its_socket_sh_rec` 368;
-- `a_repaired_node_below_the_mark_holds_tenure_allocs` 34,828,
-  `a_repaired_node_below_the_mark_holds_tenure_bytes_malloc` 2,
+- `a_repaired_node_below_the_mark_holds_tenure_allocs` 34,829,
+  `a_repaired_node_below_the_mark_holds_tenure_bytes_malloc` 3,
   `a_repaired_node_below_the_mark_holds_tenure_evac_allocs` 4,041,
   `a_repaired_node_below_the_mark_holds_tenure_evac_bytes` 174,656,
   `a_repaired_node_below_the_mark_holds_tenure_perm_live_bytes` 8,208,
-  `a_repaired_node_below_the_mark_holds_tenure_perm_peak_bytes` 8,208;
+  `a_repaired_node_below_the_mark_holds_tenure_perm_peak_bytes` 8,208,
+  `a_repaired_node_below_the_mark_holds_tenure_survive_slots` 3,920;
 - `a_server_loop_holds_what_one_request_holds_evac_allocs` 598,
   `a_server_loop_holds_what_one_request_holds_evac_bytes` 21,344,
   `a_server_loop_holds_what_one_request_holds_sh_buf` 1,026,944;
-- `a_settled_node_is_walked_once_by_a_loop_carry_dedup` 0;
+- `a_set_in_a_record_admits_without_copying_alloc_bytes` 371,168,
+  `a_set_in_a_record_admits_without_copying_allocs` 34,
+  `a_set_in_a_record_admits_without_copying_bytes_malloc` 14;
+- `a_settled_node_is_walked_once_by_a_loop_carry_dedup` 0,
+  `a_settled_node_is_walked_once_by_a_loop_survive_slots` 1,903;
+- `an_accumulator_regrows_where_it_is_alloc_bytes` 587,632,
+  `an_accumulator_regrows_where_it_is_allocs` 103,
+  `an_accumulator_regrows_where_it_is_bytes_malloc` 80;
 - `an_inner_beat_opens_its_tenure_in_the_block_outside_carry_dedup` 305,
   `an_inner_beat_opens_its_tenure_in_the_block_outside_survive_slots` 35,600,
   `an_inner_beat_opens_its_tenure_in_the_block_outside_ten_frees` 1,
   `an_inner_beat_opens_its_tenure_in_the_block_outside_ten_handups` 2;
+- `contained_crashes_leave_nothing_behind_alloc_bytes` 4,593,648,
+  `contained_crashes_leave_nothing_behind_allocs` 64,751,
+  `contained_crashes_leave_nothing_behind_bytes_malloc` 800;
+- `early_exit_alloc_bytes` 62,752,
+  `early_exit_allocs` 18,
+  `early_exit_bytes_malloc` 5;
 - `effect_push_shape_push_mut_slow` 9;
+- `fold_push_shape_alloc_bytes` 215,520,
+  `fold_push_shape_allocs` 18,
+  `fold_push_shape_bytes_malloc` 6;
+- `fused_map_shape_alloc_bytes` 215,520,
+  `fused_map_shape_allocs` 18,
+  `fused_map_shape_bytes_malloc` 6;
+- `fused_reducer_alloc_bytes` 29,488,
+  `fused_reducer_allocs` 8,
+  `fused_reducer_bytes_malloc` 4;
+- `fused_select_shape_alloc_bytes` 215,552,
+  `fused_select_shape_allocs` 19,
+  `fused_select_shape_bytes_malloc` 6;
+- `fused_tally_alloc_bytes` 44,928,
+  `fused_tally_allocs` 70,
+  `fused_tally_bytes_malloc` 3;
+- `piped_reducer_alloc_bytes` 29,488,
+  `piped_reducer_allocs` 8,
+  `piped_reducer_bytes_malloc` 4;
+- `skip_shape_alloc_bytes` 128,160,
+  `skip_shape_allocs` 14,
+  `skip_shape_bytes_malloc` 6;
+- `sort_shape_alloc_bytes` 207,008,
+  `sort_shape_allocs` 1,639,
+  `sort_shape_bytes_malloc` 3;
+- `take_shape_alloc_bytes` 215,680,
+  `take_shape_allocs` 21,
+  `take_shape_bytes_malloc` 6;
+- `tally_shape_alloc_bytes` 139,984,
+  `tally_shape_allocs` 22,
+  `tally_shape_bytes_malloc` 6;
 - `three_storage_regimes_share_one_append_alloc_bytes` 114,322,
   `three_storage_regimes_share_one_append_allocs` 1,042;
 - `tie_cycle_carry_dedup` 0;
@@ -1552,10 +1683,10 @@ than the lap it grows in takes its storage from malloc, which is where the
   `work_ahead_forces_inside_a_group_beat_iters` 1,000,
   `work_ahead_forces_inside_a_group_sh_buf` 528,
   `work_ahead_forces_inside_a_group_sh_rec` 224;
-- `work_ahead_leaves_an_extending_builtin_alloc_bytes` 4,544,
+- `work_ahead_leaves_an_extending_builtin_alloc_bytes` 960,
   `work_ahead_leaves_an_extending_builtin_bytes_malloc` 1,
-  `work_ahead_leaves_an_extending_builtin_perm_live_bytes` 4,112,
-  `work_ahead_leaves_an_extending_builtin_perm_peak_bytes` 4,112,
+  `work_ahead_leaves_an_extending_builtin_perm_live_bytes` 528,
+  `work_ahead_leaves_an_extending_builtin_perm_peak_bytes` 528,
   `work_ahead_leaves_an_extending_builtin_push_mut_slow` 1;
 - `work_ahead_lifts_a_parking_lambda_alloc_bytes` 608,
   `work_ahead_lifts_a_parking_lambda_allocs` 17,
@@ -1589,35 +1720,59 @@ no in-line copy at all. `stepped` in the same golden counts it: 42 functions,
 and 2,068 with the memory of what was written taken out. The same steps piped
 on main, up to eleven deep, come out linear.
 
+The stress sweep then found a wrong answer that main gives too (#2646). A
+stage copies what a loop carries into a pair of buffers, and the pop brings the
+answer back out. The pop stopped at any arena node whose own slots survive, so
+it found a carried value under `[acc]` and passed over one under `[[acc]]`,
+and the next loop at that depth wrote over it. Three such loops in a row
+printed `[[[[2 3 4]]] [[[2 3 4]]] [[[1 2 3]]]]` for three lists of `[1 2 3]`.
+A map older than the loop, given `[acc]` on the last lap, lost it the same way.
+Since 2026-10-10 a pop after a skipped lap walks the whole value for this same
+reason. A pop now also walks through every node above its mark, which are the
+only ones made since the stage, and asks of an older node whether its slots
+survive that mark. When nothing was made since the stage it does neither. Three
+`survive_slots` rows fell with it and no allocation counter moved. The micro
+goldens are `a_result_built_on_the_last_lap` and
+`a_map_written_on_the_last_lap`. A generator of loops that end in nested lists,
+maps and records, run under the stress runtime, found 1,280 of 1,280 agreeing
+with the interpreter, where 17 of 92 did not before. The latch that made a pop
+walk deep after an in-place write now changes nothing any of those programs
+prints, and #2647 asks for its removal.
+
+A chain of i/o lines ends the same way. The sweep had never reached one,
+because a stress build kept the ordinary quarter megabyte before a chain stops
+staging. It is a kilobyte there now.
+
 What it costs and what it saves, as CI counts it. The front end does less than
 before, for all that it has one more pass: `compile_instructions` fell to
-26,443,915 from 26,757,547, `entry_instructions` to 141,992,790 from
-142,622,965, `library_instructions` to 73,589,132 from 75,614,339,
+26,443,971 from 26,757,327, `entry_instructions` to 141,993,236 from
+142,622,713, `library_instructions` to 73,589,640 from 75,613,743,
 `compile_allocs` to 13,680 from 14,349 and `compile_peak_bytes` to 636,205
 from 644,305. The corpora and the library were
 rewritten in the same change, so none of that is the pass alone.
 
-Programs run faster where a loop does i/o: `work_runbench` fell to
-1,013,578,419 from 1,032,251,491, and its allocations by 251,578;
-`work_deepbench` to 173,512,663 from 188,492,664. The browser's
-`browser_run_instructions` fell to 90,144,834 from 95,940,295.
+`work_runbench` fell to 1,019,385,357 from 1,032,317,407, and its allocations
+by 247,739. `work_widebench` fell to 26,964,399 from 27,952,120, the browser's
+`browser_run_instructions` to 90,157,564 from 95,940,671, and `text`, the
+fourteen binaries added up, to 5,661,092 from 5,663,966.
 
-These rose. `work_pendbench` landed on 151,480,898, up 7,198,098, because clang
-no longer copies `render/to_string` into the lambda that calls it 800,000
+These rose. `work_deepbench` landed on 199,241,865 from 188,492,664. It builds
+lists of eight a line at a time, and each now grows in one buffer from malloc
+where it was copied at every push; the copies were cheap at eight and are not
+at a thousand. `work_pendbench` landed on 151,721,414 from 144,282,800, because
+clang no longer copies `render/to_string` into the lambda that calls it 800,000
 times. The function reads the same as on main and only the caller around it
 changed, so that is the inliner's choice. `interp_instructions` landed on
-717,423,191 and `interp_allocs` on 1,099,704, and the browser on
-`browser_compile_instructions` 430,834,306, `browser_compile_peak_bytes`
-896,850 and `browser_run_peak_bytes` 1,638,400, one wasm page more. The arm
+719,560,699 and `interp_allocs` on 1,099,745, and the browser on
+`browser_compile_instructions` 433,740,064, `browser_compile_peak_bytes`
+897,016 and `browser_run_peak_bytes` 1,638,400, one wasm page more. The arm
 that works out a function still waiting to be read adds seven lines to each
 module that calls one: `module_lines` 4,350, `module_calls` 497 and
-`module_branches` 200, and with them `emit_instructions` 5,571,033,
-`codegen_instructions_dev` 81,328,460 and `codegen_instructions_release`
-282,209,928. The decoder's own `emitted_lines` is 13,313, two more. `text`,
-the fourteen binaries added up, is 5,661,703, and five rows moved by fewer than
-170 instructions: `work_digestbench` 2,596,621, `work_encodebench`
-2,372,134,159, `work_jsonbench` 547,290,976, `work_oneshot` 8,732,093 and
-`work_readbench` 4,434,135.
+`module_branches` 200, and with them `emit_instructions` 5,599,678,
+`codegen_instructions_dev` 81,339,347 and `codegen_instructions_release`
+282,209,538. The decoder's own `emitted_lines` is 13,313, two more, and
+`emitted_other_defines` 2,502. `work_encodebench` is 2,372,147,536 and
+`work_escapebench` 40,172,923, both by less than 14,000.
 
 ## 2026-12-25 — gavel: no platforms
 
