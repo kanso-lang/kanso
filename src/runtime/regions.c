@@ -327,7 +327,7 @@ static __attribute__((noinline)) void k_lap_stage(KCarry* kc) {
    its last stage, and moves the place it measures from into this block, that
    far back. The laps after it ask one subtraction again. */
 static __attribute__((noinline)) void k_lap_in_a_new_block(KCarry* kc, long long d, size_t wait) {
-    if (!kc->at_arena || k_beat_stack[d].reg_any) { k_lap_stage(kc); return; }
+    if (!kc->at_arena || (k_beat_stack[d].reg_any & ~K_REG_MEMO)) { k_lap_stage(kc); return; }
     size_t n = k_drift_since(kc->at_arena, kc->at_blocks);
     if (n >= wait) { k_lap_stage(kc); return; }
     kc->at_arena = k_arena - n;
@@ -356,7 +356,7 @@ void k_beat_lap_carry(void) {
     KCarry* kc = &k_carries[d];
     size_t wait = K_DRIFT_WAIT(kc);
     if (kc->at_blocks != (const void*)k_blocks) { k_lap_in_a_new_block(kc, d, wait); return; }
-    if (!kc->at_arena || (k_beat_stack[d].reg_any & ~(K_REG_VIEW | K_REG_CELL))
+    if (!kc->at_arena || (k_beat_stack[d].reg_any & ~(K_REG_VIEW | K_REG_CELL | K_REG_MEMO))
         || (size_t)(k_arena - kc->at_arena) >= wait) {
         k_lap_stage(kc);
         return;

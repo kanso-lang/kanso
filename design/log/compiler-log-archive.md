@@ -119727,3 +119727,48 @@ to `net/or_exit`, so it runs a longer program:
 `a_reader_waits_on_its_socket_alloc_bytes` 2,256,
 `a_reader_waits_on_its_socket_evac_allocs` 18 and
 `a_reader_waits_on_its_socket_evac_bytes` 624.
+
+## 2026-12-23 — the text functions answer values
+
+`std/text` has no failure left in it. #2570 sorted the errs pure code raised
+into the ones that were a caller's mistake with an answer all along, and the
+ones a caller has to look at.
+
+`text/utf8`, `text/to_bytes` and `text/from_code` answer `none`: for bytes
+that are not text, for a number past a byte, and for a number that is no
+character. Each has one thing to say and the caller holds the argument, so
+there is no reason to carry. The checker asks for the arm, as it does for
+`text/to_int`.
+
+`text/split` and `text/replace` answer every separator now. An empty one is
+between every two characters, so `split "abc" ""` is `["a" "b" "c"]` and
+`replace "abc" "" "-"` is `a-b-c`. That is what `join (split s from) to` has
+always meant for the separators that were allowed, and it leaves neither
+function with a case that fails.
+
+`std/json` met both kinds. A string whose bytes are not text still answers
+the decoder's `parse_failure`, by an arm for `none`. An escape or a value that
+begins with half a character is spelled by its number, "a backslash before
+byte 195", because it cannot be printed. `text/from_code` also tells the
+decoder which `\u` escapes are surrogates, so the range test it made first is
+gone.
+
+**The runtime.** The validators answered a `KValue` holding an err or a none,
+and took the place to blame. They answer an int, and the origin is gone from
+`text.c` and `numbers.c`. The two passes the utf-8 check chooses between are
+copied whole into `scripts/utf8_differential`, which no longer rewrites them on
+the way: 45,589,025 strings against the reference, 8,346,016 character counts
+and 400,000 counts the validator itself makes, with no mismatch. A builtin
+that could raise kept its wrapper, so the report named `text/split` rather than
+its caller. None can, so the inliner has no list to keep, and a call handed the
+wrong kind of thing is reported at the line that made it.
+
+The ratchet's row for `text/to_bytes`'s wrapper went with that list, since
+there is nothing left to mutate. The fixtures that wanted a failure from
+another package use a pattern `std/regexp` cannot read, which is the last one
+pure code raises.
+
+Sixteen fixtures in the runtime corpus carried a `.stderr` beside the
+`.imported.stderr` that is their golden. No test read the first, and at least
+one still quoted a message that had been reworded. They are gone, and the
+corpus refuses a pair as the error corpus does.

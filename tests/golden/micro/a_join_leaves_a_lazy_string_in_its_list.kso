@@ -1,0 +1,46 @@
+# `rows` is older than the loop, and the list of lazy strings sits one level
+# inside it. `text/join` used to write each string it worked out back into that
+# list. No later rewind looks two levels into a value older than the loop, so
+# the next lap wrote over the strings the list now held (#2649).
+
+import "std/list"
+import "std/text"
+
+fn upto built 0
+  built
+
+fn upto built n
+  upto (push built n) (n - 1)
+
+fn slow 0 built
+  built
+
+fn slow n built
+  slow (n - 1) "{built} {n}"
+
+fn held false _
+  ""
+
+fn held true words
+  words
+
+fn late n
+  x = slow n "name {n}"
+  held true x
+
+fn said none
+  "none"
+
+fn said xs
+  text/join xs ","
+
+fn go rows seen 0 _
+  [rows seen]
+
+fn go rows _ i ns
+  xs = list/to_list (list/map ns (x -> [x i]))
+  go rows [(length xs) (said rows[1])] (i - 1) ns
+
+pub play =
+  ns = upto [] 4500
+  print (go [[(late 5) (late 6)] ["c"]] [] 4 ns)

@@ -20,51 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — the text functions answer values
-
-`std/text` has no failure left in it. #2570 sorted the errs pure code raised
-into the ones that were a caller's mistake with an answer all along, and the
-ones a caller has to look at.
-
-`text/utf8`, `text/to_bytes` and `text/from_code` answer `none`: for bytes
-that are not text, for a number past a byte, and for a number that is no
-character. Each has one thing to say and the caller holds the argument, so
-there is no reason to carry. The checker asks for the arm, as it does for
-`text/to_int`.
-
-`text/split` and `text/replace` answer every separator now. An empty one is
-between every two characters, so `split "abc" ""` is `["a" "b" "c"]` and
-`replace "abc" "" "-"` is `a-b-c`. That is what `join (split s from) to` has
-always meant for the separators that were allowed, and it leaves neither
-function with a case that fails.
-
-`std/json` met both kinds. A string whose bytes are not text still answers
-the decoder's `parse_failure`, by an arm for `none`. An escape or a value that
-begins with half a character is spelled by its number, "a backslash before
-byte 195", because it cannot be printed. `text/from_code` also tells the
-decoder which `\u` escapes are surrogates, so the range test it made first is
-gone.
-
-**The runtime.** The validators answered a `KValue` holding an err or a none,
-and took the place to blame. They answer an int, and the origin is gone from
-`text.c` and `numbers.c`. The two passes the utf-8 check chooses between are
-copied whole into `scripts/utf8_differential`, which no longer rewrites them on
-the way: 45,589,025 strings against the reference, 8,346,016 character counts
-and 400,000 counts the validator itself makes, with no mismatch. A builtin
-that could raise kept its wrapper, so the report named `text/split` rather than
-its caller. None can, so the inliner has no list to keep, and a call handed the
-wrong kind of thing is reported at the line that made it.
-
-The ratchet's row for `text/to_bytes`'s wrapper went with that list, since
-there is nothing left to mutate. The fixtures that wanted a failure from
-another package use a pattern `std/regexp` cannot read, which is the last one
-pure code raises.
-
-Sixteen fixtures in the runtime corpus carried a `.stderr` beside the
-`.imported.stderr` that is their golden. No test read the first, and at least
-one still quoted a message that had been reworded. They are gone, and the
-corpus refuses a pair as the error corpus does.
-
 ## 2026-12-23 — a pattern is a value, and one written out is read as the program compiles
 
 `std/regexp` was the last of the library that raised. `find`, `split` and
@@ -1602,3 +1557,34 @@ rose by less than 5,000 instructions each: `work_runbench_dev` 2,942,305,735,
 `work_jsonbench` 547,291,021, `work_basket` 17,521,622, `work_escapebench`
 40,160,461 and `browser_run_instructions` 95,940,750. Welfare falls by less
 than a hundredth, which is what the right answer costs.
+
+## 2026-12-26 — a lazy answer is read again only while it is there
+
+A lazy binding worked out inside a loop keeps its answer in storage the loop's
+next rewind takes back, and marks it at risk. The next read asked whether the
+answer's address was in the live arena. After a rewind the loop hands the same
+addresses out again, so the address was live and held whatever the lap had
+written there. A string worked out before a loop's first rewind was read as a
+list on the second lap, and the program stopped with "ran out of stack"
+(#2649). Main did it in an ordinary build.
+
+A cell now records the beat its answer sits in and the count of laps when it
+was made. That beat's rewind counts a lap, and so does the rewind of any beat
+outside it, and the read compares the two. A beat that holds no such answer
+rewinds as it did, since the note rides in the word the rewind already tests. A
+stage that would move an at-risk answer out of the arena forgets it instead,
+because no read trusted an answer kept there.
+
+Two neighbours of the same fault went with it. An answer that came from another
+cell can sit in the storage of a loop further out than the innermost, and it
+was kept for good after asking about the innermost alone. `text/join` wrote each
+lazy string it worked out back into its list, and where that list sat two
+levels inside a value older than the loop, no later rewind found the string.
+The join now reads through the cell and leaves the list as it was.
+
+The micro goldens are `a_lazy_answer_read_again_after_a_rewind`,
+`a_lazy_answer_from_a_loop_further_out` and
+`a_join_leaves_a_lazy_string_in_its_list`, with a ratchet row for each part.
+A generator of nested loops over lists of lazy strings, run under the stress
+runtime, printed what the interpreter prints for 1,024 programs of 1,024. The
+runtime before this got 28 of 246 wrong.
