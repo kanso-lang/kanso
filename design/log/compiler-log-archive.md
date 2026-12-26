@@ -119924,3 +119924,109 @@ No program in the repository, nor kq or vse, held the mistake. The code the
 compiler writes for nine benchmarks is the same to the byte, and `kanso check`
 of the compile corpus reads 26,108,172 instructions here where it read
 26,110,828.
+
+## 2026-12-23 — an outcome a function hands back is its caller's
+
+`fn held r` over `r` answers what it was given. A missing file handed to it
+came back with nothing said about it, and `text/chars` stopped at run time on
+the value (#2595). The checker holds an outcome against what a body does with
+its parameter and leaves it out of the body's own set, because that set joins
+every caller. So the answer never held it.
+
+`outcomes::Returned` says for each parameter which outcomes come back: every
+one a bare name takes, less what the arms above took. It reads the tail of a
+body, through `if`, a guard, a block and `effect`, and follows a parameter
+handed on to another function there. The outcomes are added at the call, from
+what that call was handed. An argument written out as a literal picks among
+the arms, and the walk stops there, which refuses less.
+
+The first build refused `os/run .. .> os/or_exit .> (_ -> ..)` in three
+scripts. `os/or_exit` ends in `effect r`, and its set holds what every caller
+hands it, so a finished process read as one kind of answer among several, and
+an answer of several kinds may not be dropped. An arm that is one of its own
+parameters and nothing else now answers what the call was handed there and
+no more, which is the way #2595 asked for.
+
+No program in the repository, kq or vse had the mistake. The code written for
+nine benchmarks is the same to the byte. `kanso check` of `lib/json` reads
+16,830,702 instructions here where it read 16,627,309, and of the compile
+corpus 26,471,649 where it read 26,115,415.
+
+## 2026-12-23 — a refusal says what the reader can do about it
+
+Three things about arms and the types they name (#2598, #2599, #2592).
+
+A call refused for an outcome ended "or give `regexp/split` a
+`_:regexp/bad_pattern` arm (in main.kso)". `regexp/split` is the library's, so
+nobody can, and `main.kso` was the file of the call. The second way out is
+offered only for a function of the program now. It names the file that
+function is in and spells the type as that file would.
+
+`f:torn` over a type `shape` exports was told no type is called `torn`. An
+import brings its functions and its constructors under their bare names, and
+an annotation was the one place its types did not answer to theirs. The
+committee read that as a gap and not a rule: nothing in the log or the archive
+asks for the qualifier, and a test file, which calls its library's functions
+bare, had no way to write the arm at all when the library's directory is
+called `kanso-json`. So `f:torn`, `f:[]torn` and a wrapper over `torn` take the
+imported type. A module's own `torn` wins over an import's, as it does for a
+construction, and a name two imports bring is refused with both spellings, as
+a bare call is. `(torn at)` with two owners took one of them in silence and is
+refused the same way. An import whose only use is a type in a pattern counts
+as used.
+
+The same walk had two more holes. An annotation with a module in it was
+checked by nobody: a comment left it to the import resolver, which never
+asked. `_:os/file_not_fuond` checked clean and was an arm that never ran, and
+the file that was not there went on to the arm below. It is refused in the
+words a bare unknown name is. And `_:held/held` over a type `held` keeps
+private was let through where a call of a private function is refused. No
+program in the repository, kq or vse held either.
+
+## 2026-12-23 — a page is refused what a page does not have
+
+Clay ruled on #2573 that a target declares what its host can do and that a
+program reaching for more is refused where it is compiled. Until now a page
+that read a file was built, and told in the tab that the file was not there.
+
+A page has no files, processes, sockets or standard input. `src/target.rs`
+names the 23 builtins that need one of them. `kanso build --wasm` and the
+playground walk the program from its entry and refuse the first call that
+leads to one, with the way there:
+
+```
+error[target]: `os/read_file` needs files, which a browser does not have, and
+the program reaches it by `store/shelf` → `os/read_file`
+```
+
+Two questions were open. The first was whether to refuse the import of
+`std/os` or only what the page reaches. The committee took what the page
+reaches, because a module the server and the page share is the reason to have
+one language on both sides, and refusing the import would split every such
+module in two.
+
+The second was what counts as missing. `os/args` and `os/env` stay: a program
+run with no arguments and nothing set in its environment is an ordinary
+program, and that is how a page runs every one. The clock, sleep, random
+numbers, both output streams and `os/exit` stay as well. A page has them.
+
+A function that only names its builtin is written into its caller before this
+check runs, so a route can end one step early. The message finds the
+library's function over that builtin and names it, since `builtin_is_dir` is a
+name no program can write.
+
+The code that answered for the missing host is gone. The runtime built for
+wasm32 leaves out its socket, process and file arms, and goes from 320,697
+bytes to 272,008, which is what a page downloads. `wasm/shim.c` keeps the
+three 128-bit helpers and none of its stand-ins, `wasm/include` is deleted,
+and `BrowserExecutor` no longer says that the playground has no filesystem.
+The native runtime compiles to the same machine code, byte for byte.
+
+`tests/golden/native_route_gaps.txt` listed 15 corpus programs the page
+answered differently from native. It lists the 46 the page refuses now, each
+with what it needs. The other 31 were programs that hand an effect the wrong
+kind of value, whose run-time refusal the page no longer reaches.
+`tests/build_wasm.rs` holds the message, and holds that a page may import a
+module whose file reading it never calls. The ratchet's
+`a_page_is_not_asked_what_it_reads` takes the check out and turns the first
+red.

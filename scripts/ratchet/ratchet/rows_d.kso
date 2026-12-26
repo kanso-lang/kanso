@@ -2418,7 +2418,41 @@ kept_function = row
   (breaking "a_write_inside_a_kept_function")
   release
 
-moved_rows = [left_in_the_carry kept_function]
+deep_result = row
+  "a loop's result left two lists deep in the carry"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_result_two_deep_left_in_the_carry")
+  release
+
+lazy_reused = row
+  "a lazy answer read again after the loop reused its storage"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_lazy_answer_trusted_by_its_address")
+  release
+
+lazy_outer = row
+  "a lazy answer kept past the rewind of a loop further out"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_lazy_answer_asked_about_one_loop")
+  release
+
+join_writes = row
+  "a join that writes the strings it worked out into its list"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_join_that_writes_into_its_list")
+  release
+
+moved_rows = [left_in_the_carry kept_function deep_result]
+
+lazy_rows = [lazy_reused lazy_outer join_writes]
 
 # A test beside an entry is lent the names it reads and no others.
 lent_names = row
@@ -2574,4 +2608,6 @@ seen_rows = list/concat seen_firsts [met_files lent_names like_copies one_step]
 
 rows_dq91 = list/concat rows_dq90 seen_rows
 
-rows_d = list/concat rows_dq91 [itself]
+rows_dq92 = list/concat rows_dq91 lazy_rows
+
+rows_d = list/concat rows_dq92 [itself]

@@ -1186,7 +1186,6 @@ static KValue k_b_push_into_proven(KValue lv, KValue item, int mutate, int prove
     if (buf->used == l->len && l->len < k_buf_cap(buf)) {
         /* this list is the frontier of its buffer: claim the next slot */
         l->items[l->len] = item;
-        k_note_if_carried(item);
         buf->used++;
         if (mutate) {
             l->len++;
@@ -1312,7 +1311,6 @@ KValue k_b_push_mut(KValue lv, KValue item) {
             else k_stat_push_mut_slow++;
         }
         l->items[l->len] = item;
-        k_note_if_carried(item);
         buf->used++;
         l->len++;
         return lv;
@@ -2554,22 +2552,23 @@ static void k_join_seed_count(KStr* os, KList* l, KStr* ss) {
     k_str_seed_count(os, chars);
 }
 
+/* The string a joined slot holds, read through a lazy binding and through a
+   subtype. What a binding answered stays in its cell, so reading it again runs
+   nothing. The slot keeps the binding: the list may be older than the beat and
+   sit inside another older value, and no stage or pop looks there for a value
+   the beat made. */
+static KValue k_join_piece(KValue v) {
+    return k_sub_base(k_force(v));
+}
+
 /* A join whose list holds something other than a string from position `from`
-   on. A subtype of string is a string wherever one goes, so this finishes the
-   walk reading through wrappers and builds the answer from their base
-   strings; anything else is refused as before. Out of line, so a join of
-   plain strings keeps its loop. */
+   on. Out of line, so a join of plain strings keeps its loop. */
 static __attribute__((noinline, cold)) KValue k_join_wrapped(KList* l, KStr* ss, long long from) {
-    for (long long i = from; i < l->len; i++) {
-        if (l->items[i].tag == K_THUNK) {
-            l->items[i] = k_force(l->items[i]);
-            k_note_if_carried(l->items[i]);
-        }
-        if (k_sub_base(l->items[i]).tag != K_STR) k_die("join takes a list of strings");
-    }
+    for (long long i = from; i < l->len; i++)
+        if (k_join_piece(l->items[i]).tag != K_STR) k_die("join takes a list of strings");
     long total = 0;
     for (long long i = 0; i < l->len; i++) {
-        total += k_as_str(k_sub_base(l->items[i]))->len;
+        total += k_as_str(k_join_piece(l->items[i]))->len;
         if (i) total += ss->len;
     }
     char* data = k_alloc(total + 1);
@@ -2579,7 +2578,7 @@ static __attribute__((noinline, cold)) KValue k_join_wrapped(KList* l, KStr* ss,
             memcpy(data + at, ss->data, (size_t)ss->len);
             at += ss->len;
         }
-        KStr* is = k_as_str(k_sub_base(l->items[i]));
+        KStr* is = k_as_str(k_join_piece(l->items[i]));
         memcpy(data + at, is->data, (size_t)is->len);
         at += is->len;
     }
@@ -2598,18 +2597,6 @@ KValue k_b_join(KValue lv, KValue sep) {
     KStr* ss = k_as_str(sep);
     long total = 0;
     for (long long i = 0; i < l->len; i++) {
-        /* Joining demands each string, so a cell is forced here — and the
-           answer is written back, because the copying loop below reads the
-           slot again. Forcing twice would run the computation twice, and
-           k_alloc for the output buffer runs between the two passes. */
-        if (l->items[i].tag == K_THUNK) {
-            /* Only a force that replaced a thunk puts a pointer in the slot
-               that was not there before; a slot already forced is written
-               back with the bits it held. Asking behind the thunk test costs
-               runbench nothing, and asking in front of it cost 3,617,214. */
-            l->items[i] = k_force(l->items[i]);
-            k_note_if_carried(l->items[i]);
-        }
         if (l->items[i].tag != K_STR) return k_join_wrapped(l, ss, i);
         total += k_as_str(l->items[i])->len;
     }

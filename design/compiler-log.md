@@ -20,112 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — an outcome a function hands back is its caller's
-
-`fn held r` over `r` answers what it was given. A missing file handed to it
-came back with nothing said about it, and `text/chars` stopped at run time on
-the value (#2595). The checker holds an outcome against what a body does with
-its parameter and leaves it out of the body's own set, because that set joins
-every caller. So the answer never held it.
-
-`outcomes::Returned` says for each parameter which outcomes come back: every
-one a bare name takes, less what the arms above took. It reads the tail of a
-body, through `if`, a guard, a block and `effect`, and follows a parameter
-handed on to another function there. The outcomes are added at the call, from
-what that call was handed. An argument written out as a literal picks among
-the arms, and the walk stops there, which refuses less.
-
-The first build refused `os/run .. .> os/or_exit .> (_ -> ..)` in three
-scripts. `os/or_exit` ends in `effect r`, and its set holds what every caller
-hands it, so a finished process read as one kind of answer among several, and
-an answer of several kinds may not be dropped. An arm that is one of its own
-parameters and nothing else now answers what the call was handed there and
-no more, which is the way #2595 asked for.
-
-No program in the repository, kq or vse had the mistake. The code written for
-nine benchmarks is the same to the byte. `kanso check` of `lib/json` reads
-16,830,702 instructions here where it read 16,627,309, and of the compile
-corpus 26,471,649 where it read 26,115,415.
-
-## 2026-12-23 — a refusal says what the reader can do about it
-
-Three things about arms and the types they name (#2598, #2599, #2592).
-
-A call refused for an outcome ended "or give `regexp/split` a
-`_:regexp/bad_pattern` arm (in main.kso)". `regexp/split` is the library's, so
-nobody can, and `main.kso` was the file of the call. The second way out is
-offered only for a function of the program now. It names the file that
-function is in and spells the type as that file would.
-
-`f:torn` over a type `shape` exports was told no type is called `torn`. An
-import brings its functions and its constructors under their bare names, and
-an annotation was the one place its types did not answer to theirs. The
-committee read that as a gap and not a rule: nothing in the log or the archive
-asks for the qualifier, and a test file, which calls its library's functions
-bare, had no way to write the arm at all when the library's directory is
-called `kanso-json`. So `f:torn`, `f:[]torn` and a wrapper over `torn` take the
-imported type. A module's own `torn` wins over an import's, as it does for a
-construction, and a name two imports bring is refused with both spellings, as
-a bare call is. `(torn at)` with two owners took one of them in silence and is
-refused the same way. An import whose only use is a type in a pattern counts
-as used.
-
-The same walk had two more holes. An annotation with a module in it was
-checked by nobody: a comment left it to the import resolver, which never
-asked. `_:os/file_not_fuond` checked clean and was an arm that never ran, and
-the file that was not there went on to the arm below. It is refused in the
-words a bare unknown name is. And `_:held/held` over a type `held` keeps
-private was let through where a call of a private function is refused. No
-program in the repository, kq or vse held either.
-
-## 2026-12-23 — a page is refused what a page does not have
-
-Clay ruled on #2573 that a target declares what its host can do and that a
-program reaching for more is refused where it is compiled. Until now a page
-that read a file was built, and told in the tab that the file was not there.
-
-A page has no files, processes, sockets or standard input. `src/target.rs`
-names the 23 builtins that need one of them. `kanso build --wasm` and the
-playground walk the program from its entry and refuse the first call that
-leads to one, with the way there:
-
-```
-error[target]: `os/read_file` needs files, which a browser does not have, and
-the program reaches it by `store/shelf` → `os/read_file`
-```
-
-Two questions were open. The first was whether to refuse the import of
-`std/os` or only what the page reaches. The committee took what the page
-reaches, because a module the server and the page share is the reason to have
-one language on both sides, and refusing the import would split every such
-module in two.
-
-The second was what counts as missing. `os/args` and `os/env` stay: a program
-run with no arguments and nothing set in its environment is an ordinary
-program, and that is how a page runs every one. The clock, sleep, random
-numbers, both output streams and `os/exit` stay as well. A page has them.
-
-A function that only names its builtin is written into its caller before this
-check runs, so a route can end one step early. The message finds the
-library's function over that builtin and names it, since `builtin_is_dir` is a
-name no program can write.
-
-The code that answered for the missing host is gone. The runtime built for
-wasm32 leaves out its socket, process and file arms, and goes from 320,697
-bytes to 272,008, which is what a page downloads. `wasm/shim.c` keeps the
-three 128-bit helpers and none of its stand-ins, `wasm/include` is deleted,
-and `BrowserExecutor` no longer says that the playground has no filesystem.
-The native runtime compiles to the same machine code, byte for byte.
-
-`tests/golden/native_route_gaps.txt` listed 15 corpus programs the page
-answered differently from native. It lists the 46 the page refuses now, each
-with what it needs. The other 31 were programs that hand an effect the wrong
-kind of value, whose run-time refusal the page no longer reaches.
-`tests/build_wasm.rs` holds the message, and holds that a page may import a
-module whose file reading it never calls. The ratchet's
-`a_page_is_not_asked_what_it_reads` takes the check out and turns the first
-red.
-
 ## 2026-12-23 — what a function answers beside its record stays off the heap
 
 #2576 asked for `token | ended` and `int | divide_by_zero` to come back in
@@ -1370,6 +1264,99 @@ function. The rows that rose:
 - `browser_compile_instructions` 427,618,922, `browser_compile_peak_bytes`
   896,291, `browser_run_instructions` 95,940,671
 
+## 2026-12-25 — a loop's answer leaves the carry however deep it was built
+
+The stress sweep on #2640 found a wrong answer that main gives too (#2646). A
+stage copies what a loop carries into a pair of buffers, and the pop brings the
+answer back out. The pop stopped at any arena node whose own slots survive, so
+it found a carried value under `[acc]` and passed over one under `[[acc]]`,
+and the next loop at that depth wrote over it. Three such loops in a row
+printed `[[[[2 3 4]]] [[[2 3 4]]] [[[1 2 3]]]]` for three lists of `[1 2 3]`.
+A map older than the loop, given `[acc]` on the last lap, lost it the same way.
+It takes a last lap that leaves a quarter megabyte.
+
+Since 2026-10-10 a pop after a skipped lap walks the whole value for this same
+reason. A pop now also walks through every node above its mark, which are the
+only ones made since the stage, and asks of an older node whether its slots
+survive that mark. When nothing was made since the stage it does neither. Three
+`survive_slots` rows fell with it and no allocation counter moved. The
+micro goldens are `a_result_built_on_the_last_lap` and
+`a_map_written_on_the_last_lap`. A generator of loops that end in nested lists,
+maps and records, run under the stress runtime, found 1,280 of 1,280 agreeing
+with the interpreter, where 17 of 92 did not before.
+
+The latch that made a pop walk deep after an in-place write changes nothing any
+of those programs prints, and #2647 asks for its removal. Its ratchet row
+guards the older map now.
+
+The walk costs code in every binary and a little work at each pop. `text` rose
+to 5,668,894, 352 bytes in each of the fourteen. `work_pendbench` rose to
+144,341,836, which is 59,036 more, and `work_runbench` to 1,032,321,854. These
+rose by less than 5,000 instructions each: `work_runbench_dev` 2,942,305,735,
+`work_deepbench` 188,494,139, `work_encodebench` 2,372,134,326,
+`work_widebench` 27,952,246, `work_digestbench` 2,596,704, `work_readbench`
+4,434,179, `work_scanbench` 124,472, `work_indexbench` 1,739,077,
+`work_jsonbench` 547,291,021, `work_basket` 17,521,622, `work_escapebench`
+40,160,461 and `browser_run_instructions` 95,940,750. Welfare falls by less
+than a hundredth, which is what the right answer costs.
+
+## 2026-12-26 — a lazy answer is read again only while it is there
+
+A lazy binding worked out inside a loop keeps its answer in storage the loop's
+next rewind takes back, and marks it at risk. The next read asked whether the
+answer's address was in the live arena. After a rewind the loop hands the same
+addresses out again, so the address was live and held whatever the lap had
+written there. A string worked out before a loop's first rewind was read as a
+list on the second lap, and the program stopped with "ran out of stack"
+(#2649). Main did it in an ordinary build.
+
+A cell now records the beat its answer sits in and the count of laps when it
+was made. That beat's rewind counts a lap, and so does the rewind of any beat
+outside it, and the read compares the two. A beat that holds no such answer
+rewinds as it did, since the note rides in the word the rewind already tests. A
+stage that would move an at-risk answer out of the arena forgets it instead,
+because no read trusted an answer kept there.
+
+Two neighbours of the same fault went with it. An answer that came from another
+cell can sit in the storage of a loop further out than the innermost, and it
+was kept for good after asking about the innermost alone. `text/join` wrote each
+lazy string it worked out back into its list, and where that list sat two
+levels inside a value older than the loop, no later rewind found the string.
+The join now reads through the cell and leaves the list as it was.
+
+The micro goldens are `a_lazy_answer_read_again_after_a_rewind`,
+`a_lazy_answer_from_a_loop_further_out` and
+`a_join_leaves_a_lazy_string_in_its_list`, with a ratchet row for each part.
+A generator of nested loops over lists of lazy strings, run under the stress
+runtime, printed what the interpreter prints for 1,024 programs of 1,024. The
+runtime before this got 28 of 246 wrong.
+
+## 2026-12-26 — the latch over a write in place is gone
+
+A pop once stopped at any node whose own slots survived, so a carried value
+written in place one level further down was left behind. The seven writes that
+could do that noted when they stored a pointer into a live carry pair, and
+after the first such write every pop walked its whole result. A lap that went
+by without a stage set a second flag for the same reason.
+
+Since #2646 a pop walks through every node made since the last stage and asks
+an older one about its slots against the mark. That covers what both flags
+were for. A write in place gives an older node a carried value only as a slot
+of its own, because a list or map two holders could see is copied first. Both
+flags, the box around the live pairs and the note at each write are removed
+(#2647). 923 random programs of loops, lists held in maps and lazy strings
+agree with the interpreter under the stress runtime with all of it gone, and
+so does the program the latch was written for,
+`tests/golden/mem/a_carried_value_written_into_an_older_node.kso`.
+
+A walk that goes into every node asks none of them about its slots, and one
+that may stop has to ask. So three rows rose: `pend_survive_slots` 78,012,
+`run_survive_slots` 5,015 and
+`a_settled_node_is_walked_once_by_a_loop_survive_slots` 1,739. The gate also
+counts a fall in shared nodes met twice as worse, and a shorter walk meets
+fewer: `a_carried_value_written_into_an_older_node_carry_dedup` 589 and
+`a_node_repaired_by_an_inner_pop_outlives_the_outer_stage_carry_dedup` 0.
+
 ## 2026-12-25 — gavel: a line that does i/o runs where it stands
 
 Clay asked whether the language needs `.>` and the box if it is not built on
@@ -1557,12 +1544,12 @@ than the lap it grows in takes its storage from malloc, which is where the
   `pend_evac_allocs` 3,603,
   `pend_perm_live_bytes` 4,112,
   `pend_perm_peak_bytes` 4,112,
-  `pend_survive_slots` 97,616;
+  `pend_survive_slots` 98,012;
 - `run_bytes_malloc` 18,752,
   `run_perm_live_bytes` 49,329,
   `run_perm_peak_bytes` 1,888,593,
   `run_push_mut_slow` 1,708,537,
-  `run_survive_slots` 6,169;
+  `run_survive_slots` 6,265;
 - `a_callback_lets_go_of_the_lazy_binding_it_read_evac_allocs` 99,
   `a_callback_lets_go_of_the_lazy_binding_it_read_evac_bytes` 3,888,
   `a_callback_lets_go_of_the_lazy_binding_it_read_held_peak_bytes` 73,968,
@@ -1630,7 +1617,7 @@ than the lap it grows in takes its storage from malloc, which is where the
   `a_set_in_a_record_admits_without_copying_allocs` 34,
   `a_set_in_a_record_admits_without_copying_bytes_malloc` 14;
 - `a_settled_node_is_walked_once_by_a_loop_carry_dedup` 0,
-  `a_settled_node_is_walked_once_by_a_loop_survive_slots` 1,903;
+  `a_settled_node_is_walked_once_by_a_loop_survive_slots` 1,959;
 - `an_accumulator_regrows_where_it_is_alloc_bytes` 587,632,
   `an_accumulator_regrows_where_it_is_allocs` 103,
   `an_accumulator_regrows_where_it_is_bytes_malloc` 80;
@@ -1720,28 +1707,11 @@ no in-line copy at all. `stepped` in the same golden counts it: 42 functions,
 and 2,068 with the memory of what was written taken out. The same steps piped
 on main, up to eleven deep, come out linear.
 
-The stress sweep then found a wrong answer that main gives too (#2646). A
-stage copies what a loop carries into a pair of buffers, and the pop brings the
-answer back out. The pop stopped at any arena node whose own slots survive, so
-it found a carried value under `[acc]` and passed over one under `[[acc]]`,
-and the next loop at that depth wrote over it. Three such loops in a row
-printed `[[[[2 3 4]]] [[[2 3 4]]] [[[1 2 3]]]]` for three lists of `[1 2 3]`.
-A map older than the loop, given `[acc]` on the last lap, lost it the same way.
-Since 2026-10-10 a pop after a skipped lap walks the whole value for this same
-reason. A pop now also walks through every node above its mark, which are the
-only ones made since the stage, and asks of an older node whether its slots
-survive that mark. When nothing was made since the stage it does neither. Three
-`survive_slots` rows fell with it and no allocation counter moved. The micro
-goldens are `a_result_built_on_the_last_lap` and
-`a_map_written_on_the_last_lap`. A generator of loops that end in nested lists,
-maps and records, run under the stress runtime, found 1,280 of 1,280 agreeing
-with the interpreter, where 17 of 92 did not before. The latch that made a pop
-walk deep after an in-place write now changes nothing any of those programs
-prints, and #2647 asks for its removal.
-
-A chain of i/o lines ends the same way. The sweep had never reached one,
-because a stress build kept the ordinary quarter megabyte before a chain stops
-staging. It is a kilobyte there now.
+The stress sweep also found a loop's answer left in the carry, which main had
+too and which has its own entry above (#2646). A chain of i/o lines ends the
+same way, and the sweep had never reached one, because a stress build kept the
+ordinary quarter megabyte before a chain stops staging. It is a kilobyte there
+now.
 
 What it costs and what it saves, as CI counts it. The front end does less than
 before, for all that it has one more pass: `compile_instructions` fell to
