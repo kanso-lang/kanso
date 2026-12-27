@@ -74,14 +74,67 @@ enum Reads {
     Bindings,
 }
 
+impl From<Reads> for Ask<'_> {
+    fn from(reads: Reads) -> Self {
+        Ask { reads, at: None }
+    }
+}
+
+/// What a count asks: which reads let the value go, and where the write is.
+#[derive(Clone, Copy)]
+struct Ask<'t> {
+    reads: Reads,
+    /// An expression every counted path runs through. An arm that does not
+    /// lead to it runs on some other call.
+    at: Option<&'t Expr>,
+}
+
+impl Ask<'_> {
+    /// The two arms of a choice, or the one that leads to where the count was
+    /// asked.
+    fn choose(self, one: Arm<'_>, other: Arm<'_>, uses: impl Fn(Arm<'_>) -> Uses) -> Uses {
+        match self.at {
+            Some(at) if one.leads_to(at) => uses(one),
+            Some(at) if other.leads_to(at) => uses(other),
+            _ => uses(one).or(uses(other)),
+        }
+    }
+}
+
+/// What one side of a choice runs.
+#[derive(Clone, Copy)]
+enum Arm<'e> {
+    Of(&'e Expr),
+    Below(&'e [Stmt]),
+}
+
+impl Arm<'_> {
+    fn leads_to(self, at: &Expr) -> bool {
+        fn holds(e: &Expr, at: &Expr) -> bool {
+            std::ptr::eq(e, at) || child_exprs(e).any(|c| holds(c, at))
+        }
+        match self {
+            Arm::Of(e) => holds(e, at),
+            Arm::Below(stmts) => stmts.iter().any(|s| holds(stmt_expr(s), at)),
+        }
+    }
+}
+
 /// Uses of `var` that could still hold the value when a write happens.
 pub(super) fn effective_uses(var: &str, body: &[Stmt]) -> usize {
     // every caller asks only whether this is more than one, so the walk over
     // the bindings is owed only when it could matter
-    match of_body(var, body, Reads::Siblings).held {
+    match of_body(var, body, Reads::Siblings.into()).held {
         held if held <= 1 => held,
-        _ => of_body(var, body, Reads::Bindings).held,
+        _ => of_body(var, body, Reads::Bindings.into()).held,
     }
+}
+
+/// `effective_uses`, on the paths that run `at`, an expression of the body.
+/// `return go st if c` hands `st` on whole and the lines below it read two of
+/// its fields, and no call does both.
+pub(super) fn effective_uses_at(var: &str, body: &[Stmt], at: &Expr) -> usize {
+    of_body(var, body, Ask { reads: Reads::Bindings, at: Some(at) }).held
 }
 
 /// `effective_uses`, of the field `f` of `p`, with `p.f` standing for a name.
@@ -110,18 +163,18 @@ const FIELD: char = '.';
 
 /// `effective_uses`, of one expression.
 pub(super) fn effective_uses_in(var: &str, e: &Expr) -> usize {
-    of(var, e, Reads::Bindings).held
+    of(var, e, Reads::Bindings.into()).held
 }
 
 /// Uses of `var` on the busiest path through `body`, less only the reads a
 /// condition makes before anything else has the value.
 pub(super) fn count_uses(var: &str, body: &[Stmt]) -> usize {
-    of_body(var, body, Reads::Conditions).held
+    of_body(var, body, Reads::Conditions.into()).held
 }
 
 /// `count_uses`, of one expression.
 pub(super) fn count_in_expr(var: &str, e: &Expr) -> usize {
-    of(var, e, Reads::Conditions).held
+    of(var, e, Reads::Conditions.into()).held
 }
 
 /// The uses of `var` in a join that writes onto it and in the whole arm
@@ -129,32 +182,32 @@ pub(super) fn count_in_expr(var: &str, e: &Expr) -> usize {
 /// value: a read in a condition, or one bound to a name the join renders, is
 /// finished before the join writes.
 pub(super) fn uses_around_a_join(var: &str, join: &Expr, body: &[Stmt]) -> (usize, usize) {
-    (of(var, join, Reads::Bindings).held, of_body(var, body, Reads::Bindings).held)
+    (of(var, join, Reads::Bindings.into()).held, of_body(var, body, Reads::Bindings.into()).held)
 }
 
 /// Uses of `var` in a body that could still hold its value when the body's
 /// last line writes into it.
 pub(super) fn held_in_body(var: &str, body: &[Stmt]) -> usize {
-    of_body(var, body, Reads::Bindings).held
+    of_body(var, body, Reads::Bindings.into()).held
 }
 
 /// Uses of `var` in a condition that could still hold its value once the
 /// condition has answered.
 pub(super) fn held_by_condition(var: &str, cond: &Expr) -> usize {
-    in_condition(var, cond, Reads::Conditions).held
+    in_condition(var, cond, Reads::Conditions.into()).held
 }
 
-fn of_body(var: &str, body: &[Stmt], reads: Reads) -> Uses {
+fn of_body(var: &str, body: &[Stmt], ask: Ask<'_>) -> Uses {
     let mut all = Uses::default();
     for (i, stmt) in body.iter().enumerate() {
         all = all.then(match stmt {
-            Stmt::Bind { .. } if reads == Reads::Bindings => match binding(var, body, i) {
-                Binding::Held(e) => of(var, e, reads).unplaced(),
+            Stmt::Bind { .. } if ask.reads == Reads::Bindings => match binding(var, body, i) {
+                Binding::Held(e) => of(var, e, ask).unplaced(),
                 Binding::Placed(n) => Uses { placed: n, ..Uses::default() },
                 Binding::Fed => Uses::default(),
             },
-            Stmt::Expr(e) if i + 1 == body.len() => of(var, e, reads),
-            Stmt::Bind { expr, .. } | Stmt::Expr(expr) => of(var, expr, reads).unplaced(),
+            Stmt::Expr(e) if i + 1 == body.len() => of(var, e, ask),
+            Stmt::Bind { expr, .. } | Stmt::Expr(expr) => of(var, expr, ask).unplaced(),
         });
     }
     all
@@ -162,29 +215,35 @@ fn of_body(var: &str, body: &[Stmt], reads: Reads) -> Uses {
 
 /// The uses in `e`. Its conditions' reads are placed when `e` is where a body
 /// ends, and a caller that puts `e` anywhere else says so with `unplaced`.
-fn of(var: &str, e: &Expr, reads: Reads) -> Uses {
+fn of(var: &str, e: &Expr, ask: Ask<'_>) -> Uses {
     if let Some((what, below)) = crate::order::line(e) {
-        return of(var, what, reads).unplaced().then(of(var, below, reads));
+        return of(var, what, ask).unplaced().then(of(var, below, ask));
     }
     match e {
         Expr::Ident(n, _, _) => Uses { held: (n == var) as usize, ..Uses::default() },
         // `return early if cond`: the guard fires or the rest runs
-        Expr::Guard { cond, early, rest, .. } => in_condition(var, cond, reads)
-            .finished()
-            .then(of(var, early, reads).or(of_body(var, rest, reads))),
-        Expr::Block(body, _) => of_body(var, body, reads),
+        Expr::Guard { cond, early, rest, .. } => in_condition(var, cond, ask).finished().then(
+            ask.choose(Arm::Of(early), Arm::Below(rest), |arm| match arm {
+                Arm::Of(e) => of(var, e, ask),
+                Arm::Below(stmts) => of_body(var, stmts, ask),
+            }),
+        ),
+        Expr::Block(body, _) => of_body(var, body, ask),
         // `if c a b`: the condition always runs, exactly one arm follows it
-        Expr::App { args, .. } if is_if(e) => in_condition(var, &args[0], reads)
-            .finished()
-            .then(of(var, &args[1], reads).or(of(var, &args[2], reads))),
-        Expr::App { args, .. } if reads != Reads::Conditions && writes_into(var, e) => {
+        Expr::App { args, .. } if is_if(e) => in_condition(var, &args[0], ask).finished().then(
+            ask.choose(Arm::Of(&args[1]), Arm::Of(&args[2]), |arm| match arm {
+                Arm::Of(e) => of(var, e, ask),
+                Arm::Below(stmts) => of_body(var, stmts, ask),
+            }),
+        ),
+        Expr::App { args, .. } if ask.reads != Reads::Conditions && writes_into(var, e) => {
             let one = Uses { held: 1, ..Uses::default() };
             args[1..]
                 .iter()
                 .filter(|sibling| holds(var, sibling))
-                .fold(one, |all, sibling| all.then(of(var, sibling, reads).unplaced()))
+                .fold(one, |all, sibling| all.then(of(var, sibling, ask).unplaced()))
         }
-        _ => child_exprs(e).fold(Uses::default(), |all, c| all.then(of(var, c, reads).unplaced())),
+        _ => child_exprs(e).fold(Uses::default(), |all, c| all.then(of(var, c, ask).unplaced())),
     }
 }
 
@@ -194,12 +253,12 @@ fn of(var: &str, e: &Expr, reads: Reads) -> Uses {
 /// true) m` holds `m` once, and adding a key a set did not hold does not copy
 /// the set. A comparison and a `length` answer a bool and an int, so
 /// `return s if length s >= n` and `if (s == "") a b` let `s` go too.
-fn in_condition(var: &str, cond: &Expr, reads: Reads) -> Uses {
+fn in_condition(var: &str, cond: &Expr, ask: Ask<'_>) -> Uses {
     if let Expr::Index { base, index, .. } = cond {
         let field = field_read(base).is_some_and(|(b, _)| b == var) && cheap_key(index);
         if field || strict_read(var, cond) {
             let one = Uses { loose: 1, ..Uses::default() };
-            return one.then(in_condition(var, index, reads).unplaced());
+            return one.then(in_condition(var, index, ask).unplaced());
         }
     }
     let one = Uses { loose: 1, ..Uses::default() };
@@ -207,7 +266,7 @@ fn in_condition(var: &str, cond: &Expr, reads: Reads) -> Uses {
         Expr::BinOp { op, lhs, rhs, .. } if compares(op) => {
             let side = |e: &Expr| match e {
                 Expr::Ident(n, _, _) if n == var => one,
-                _ => in_condition(var, e, reads).unplaced(),
+                _ => in_condition(var, e, ask).unplaced(),
             };
             side(lhs).then(side(rhs))
         }
@@ -217,17 +276,17 @@ fn in_condition(var: &str, cond: &Expr, reads: Reads) -> Uses {
         {
             one
         }
-        Expr::App { args, .. } if is_if(cond) => in_condition(var, &args[0], reads)
+        Expr::App { args, .. } if is_if(cond) => in_condition(var, &args[0], ask)
             .finished()
-            .then(in_condition(var, &args[1], reads).or(in_condition(var, &args[2], reads))),
-        Expr::App { .. } if reads != Reads::Conditions && writes_into(var, cond) => {
-            of(var, cond, reads)
+            .then(in_condition(var, &args[1], ask).or(in_condition(var, &args[2], ask))),
+        Expr::App { .. } if ask.reads != Reads::Conditions && writes_into(var, cond) => {
+            of(var, cond, ask)
         }
         Expr::Ident(..) | Expr::Lambda { .. } | Expr::Guard { .. } | Expr::Block(..) => {
-            of(var, cond, reads)
+            of(var, cond, ask)
         }
         _ => child_exprs(cond)
-            .fold(Uses::default(), |all, c| all.then(in_condition(var, c, reads).unplaced())),
+            .fold(Uses::default(), |all, c| all.then(in_condition(var, c, ask).unplaced())),
     }
 }
 
@@ -276,7 +335,7 @@ fn binding<'e>(var: &str, body: &'e [Stmt], at: usize) -> Binding<'e> {
     };
     // `sep = if (s == "") "" ","` reads `s` in its condition alone, so what it
     // answers is no part of `s`.
-    let keeps = holds(var, expr) && of(var, expr, Reads::Bindings).held > 0;
+    let keeps = holds(var, expr) && of(var, expr, Reads::Bindings.into()).held > 0;
     if reads == 0 || keeps || binds(var) > 0 || binds(v) > 1 || v == var {
         return held;
     }

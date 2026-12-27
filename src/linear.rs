@@ -22,8 +22,8 @@ use builders::{joins_onto, only_rendered, string_builders_with};
 pub use records::reusable_records;
 use records::reusable_records_with;
 use uses::{
-    count_in_expr, count_uses, effective_uses, effective_uses_in, effective_uses_of_field,
-    held_by_condition, held_in_body, uses_around_a_join, writes_into,
+    count_in_expr, count_uses, effective_uses, effective_uses_at, effective_uses_in,
+    effective_uses_of_field, held_by_condition, held_in_body, uses_around_a_join, writes_into,
 };
 
 /// Push call sites, keyed `(file, line, col)`, whose list argument is uniquely
@@ -1210,8 +1210,8 @@ impl<'a> Analysis<'a> {
                 if matches!(head.as_ref(), Expr::Ident(n, _, _) if n == "if")
                     && args.len() == 3 =>
             {
-                self.arm_unique(&args[1], &args[2], ctx, scoped, write)
-                    && self.arm_unique(&args[2], &args[1], ctx, scoped, write)
+                self.unique_in_with(&args[1], ctx, scoped, write)
+                    && self.unique_in_with(&args[2], ctx, scoped, write)
             }
             Expr::Guard { early, rest, .. } => {
                 let tail = matches!(rest.last(), Some(Stmt::Expr(e))
@@ -1258,55 +1258,23 @@ impl<'a> Analysis<'a> {
                 }
                 _ => false,
             },
-            Expr::Ident(name, _, _) => self.is_unique_source(name, ctx, scoped, write),
+            Expr::Ident(name, _, _) => self.is_unique_source(name, e, ctx, scoped, write),
             _ => false,
         }
     }
 
     /// A variable holding a uniquely-owned list: a linear parameter, or a local
-    /// bound to a unique list — in either case used at most once in the body, so
-    /// no alias outlives the move.
-    /// One arm of an `if`, which runs instead of `other`. An arm that answers
-    /// a name whole, `if c (state (put st.seen x true) st.out) st`, is judged
-    /// on its own path: the other arm's mentions never run beside it. The
-    /// body's count takes the busier arm, so the path through this one uses
-    /// the name at most that count less however many more times the other
-    /// arm does. Counting both arms against it kept a record's field from
-    /// moving under any `if` that hands the record back unchanged.
-    fn arm_unique(
-        &self,
-        arm: &Expr,
-        other: &Expr,
-        ctx: &FnDecl,
-        scoped: Option<&str>,
-        write: Option<&Expr>,
-    ) -> bool {
-        match arm {
-            Expr::Ident(var, _, _) => {
-                let less = effective_uses_in(var, other).saturating_sub(1);
-                self.is_unique_source_less(var, ctx, scoped, write, less)
-            }
-            _ => self.unique_in_with(arm, ctx, scoped, write),
-        }
-    }
-
+    /// bound to a unique list, in either case used at most once on the paths
+    /// that run `at`, so no alias outlives the move. An `if` hands a record
+    /// back whole from one arm, `if c (state (put st.seen x true) st.out) st`,
+    /// and reads it twice for its fields in the other, and no call does both.
     fn is_unique_source(
         &self,
         var: &str,
+        at: &Expr,
         ctx: &FnDecl,
         scoped: Option<&str>,
         write: Option<&Expr>,
-    ) -> bool {
-        self.is_unique_source_less(var, ctx, scoped, write, 0)
-    }
-
-    fn is_unique_source_less(
-        &self,
-        var: &str,
-        ctx: &FnDecl,
-        scoped: Option<&str>,
-        write: Option<&Expr>,
-        less: usize,
     ) -> bool {
         // a folding lambda's parameter: the fold hands it a uniquely-owned
         // accumulator on every call, and the lambda was checked before this
@@ -1323,7 +1291,9 @@ impl<'a> Analysis<'a> {
             }
             _ => 0,
         };
-        if effective_uses(var, &ctx.body).saturating_sub(less + finished) > 1 {
+        if effective_uses(var, &ctx.body).saturating_sub(finished) > 1
+            && effective_uses_at(var, &ctx.body, at).saturating_sub(finished) > 1
+        {
             return false;
         }
         if let Some(idx) = ctx.params.iter().position(|p| p.bound() == Some(var)) {

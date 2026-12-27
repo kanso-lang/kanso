@@ -231,7 +231,7 @@ fn joins_onto_a_local(a: &Analysis, program: &Program, sites: &mut Sites) -> Bui
             }
             let (inside, everywhere) = uses_around_a_join(name, e, &decl.body);
             if inside == everywhere
-                && a.unique_in(&Expr::Ident(name.into(), e.span(), Default::default()), decl, None)
+                && matches!(e, Expr::Str(parts, _) if matches!(parts.first(), Some(TemplatePart::Interp(x)) if a.unique_in(x, decl, None)))
             {
                 sites.insert((decl.file.clone(), e.span().line as usize, e.span().col as usize));
             }
