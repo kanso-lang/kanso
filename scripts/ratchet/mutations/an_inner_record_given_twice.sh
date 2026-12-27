@@ -4,9 +4,9 @@
 # again afterwards writes into that record's string.
 set -e
 line='                                self.unique_in(&args[k], ctx, None)'
-[ "$(grep -cxF "$line" src/linear.rs)" -eq 1 ] || {
+[ "$(grep -cxF "$line" src/linear/fields.rs)" -eq 1 ] || {
   echo "an inner record is asked about elsewhere; this mutation needs rewriting" >&2
   exit 1
 }
-sed -i 's/^                                self\.unique_in(&args\[k\], ctx, None)$/                                (rest.is_some() || self.unique_in(\&args[k], ctx, None))/' src/linear.rs
-if grep -qxF "$line" src/linear.rs; then exit 1; fi
+sed -i 's/^                                self\.unique_in(&args\[k\], ctx, None)$/                                (rest.is_some() || self.unique_in(\&args[k], ctx, None))/' src/linear/fields.rs
+if grep -qxF "$line" src/linear/fields.rs; then exit 1; fi

@@ -20,36 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-25 — `debug/see` writes a value and answers it
-
-Clay approved it on 2026-12-24, from the list of what Roc has that kanso does
-not (#2622). `debug/see x` writes `total.kso:4  350` to standard error and
-answers `x`. It is the one function that acts without being an effect, and
-nothing a program computes can tell that it ran.
-
-- **It never changes what compiles.** The first build was an ordinary library
-  function, and the checks held it to a function's rules: a none handed to it
-  was refused for want of an arm, on the line a person would most want to look
-  at. The whole-program check now reads a copy of the program with each
-  `debug/see x` replaced by `x`. A program without `std/debug` makes no copy.
-- **The place is written in by the compiler.** After the checks each call
-  becomes one of a function that takes the place as its first argument. An
-  alias, a renamed `see` and a `see` handed to `list/fold` all name the line
-  they are written on.
-- **Work is not moved past it.** The work-ahead pass runs pure calls during a
-  sleep because running them early cannot be seen. A line written early can,
-  so a program that holds `std/debug` is left as it was written.
-- **A release build refuses it**, by the walk that refuses a socket in a
-  browser build, and says how the program reaches it.
-
-The interpreter and compiled code write the same lines in the same order for
-every program in the corpus. The order is the one values are worked out in,
-which is nobody's promise: a binding nothing reads writes nothing.
-
-`docs/book-play.js` said its list of what a tab cannot replay was a copy of one
-in `scripts/browser_differential_run`. That script reads the list from the page
-now, and the comment says so.
-
 ## 2026-12-25 — an operand its operator never takes is refused when the program compiles
 
 `one "a" < 2`, where `one` answers a record, passed check and ended the program
@@ -1964,3 +1934,11 @@ replaced both puts 64, for 5,682,555 in all. The benchmarks moved by a few
 hundred instructions: `work_runbench` is 1,006,319,977, `work_runbench_dev`
 2,912,913,115, `work_encodebench` 2,372,146,925 and `work_oneshot` 8,713,090.
 
+## 2026-12-27 — the linearity analysis in its parts (#2693)
+
+`src/linear.rs` had grown to 2,833 lines. What a record's fields hold is in
+`src/linear/fields.rs` now, and what a map's values hold is in
+`src/linear/elements.rs`. Each is a block of `Analysis` methods and the helpers
+only they use, and `linear.rs` is down to 1,823 lines. No line changed but the
+imports, the visibility of what the parent calls and what `rustfmt` wrapped.
+Thirteen mutation scripts patch the files their lines moved to.

@@ -6,9 +6,9 @@
 # a lap.
 set -e
 line='            || (tally.reads_above == 0 && effective_uses_of_field(p, f, &ctx.body) == 1)'
-grep -qxF "$line" src/linear.rs || {
+grep -qxF "$line" src/linear/fields.rs || {
   echo "the field's uses are counted elsewhere; this mutation needs rewriting" >&2
   exit 1
 }
-sed -i 's/^            || (tally.reads_above == 0 && effective_uses_of_field/            || (false \&\& tally.reads_above == 0 \&\& effective_uses_of_field/' src/linear.rs
-if grep -qxF "$line" src/linear.rs; then exit 1; fi
+sed -i 's/^            || (tally.reads_above == 0 && effective_uses_of_field/            || (false \&\& tally.reads_above == 0 \&\& effective_uses_of_field/' src/linear/fields.rs
+if grep -qxF "$line" src/linear/fields.rs; then exit 1; fi

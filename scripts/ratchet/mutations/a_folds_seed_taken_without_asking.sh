@@ -5,9 +5,9 @@
 # `a_folds_record_somebody_holds_is_copied` prints it.
 set -e
 line='        folder.seeds.iter().all(|(ctx, seed)| ok(ctx, seed))'
-grep -qxF "$line" src/linear.rs || {
+grep -qxF "$line" src/linear/fields.rs || {
   echo "the seeds are asked about elsewhere; this mutation needs rewriting" >&2
   exit 1
 }
-sed -i 's/^        folder.seeds.iter().all(|(ctx, seed)| ok(ctx, seed))$/        folder.seeds.iter().all(|(ctx, seed)| ok(ctx, seed) || true)/' src/linear.rs
-if grep -qxF "$line" src/linear.rs; then exit 1; fi
+sed -i 's/^        folder.seeds.iter().all(|(ctx, seed)| ok(ctx, seed))$/        folder.seeds.iter().all(|(ctx, seed)| ok(ctx, seed) || true)/' src/linear/fields.rs
+if grep -qxF "$line" src/linear/fields.rs; then exit 1; fi

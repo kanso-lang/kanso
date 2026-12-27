@@ -5,9 +5,9 @@
 # answers a new list, and its mem golden allocates once a lap.
 set -e
 line='                                self.want(arg, Want::Whole);'
-[ "$(grep -cxF "$line" src/linear.rs)" -eq 1 ] || {
+[ "$(grep -cxF "$line" src/linear/fields.rs)" -eq 1 ] || {
   echo "a written parameter is asked about elsewhere; this mutation needs rewriting" >&2
   exit 1
 }
-sed -i '/^                                self.want(arg, Want::Whole);$/d' src/linear.rs
-if grep -qxF "$line" src/linear.rs; then exit 1; fi
+sed -i '/^                                self.want(arg, Want::Whole);$/d' src/linear/fields.rs
+if grep -qxF "$line" src/linear/fields.rs; then exit 1; fi
