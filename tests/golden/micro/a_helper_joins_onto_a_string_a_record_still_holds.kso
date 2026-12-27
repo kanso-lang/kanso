@@ -1,0 +1,28 @@
+import "std/list"
+
+# A helper joins onto a string a record holds, and something still holds the
+# string: the record itself, read again on the same lap; the caller, which
+# prints what it handed over; and a second fold from the same record.
+type state
+  text
+  n
+
+fn joined text i
+  "{text}{i};"
+
+fn twice st i:int
+  return st if i < 1
+  twice (state (joined st.text i) (length (joined st.text 99))) (i - 1)
+
+fn once st i:int
+  return st if i < 1
+  once (state (joined st.text i) (st.n + 1)) (i - 1)
+
+fn shapes start
+  a = twice start 3
+  b = once start 2
+  c = list/fold [7 8] b (st i -> state (joined st.text i) (st.n + 1))
+  d = list/fold [9] b (st i -> state (joined st.text i) (st.n + 1))
+  "{start.text} {a.text} {a.n} {b.text} {c.text} {d.text}"
+
+pub play = print (shapes (state "s" 0))

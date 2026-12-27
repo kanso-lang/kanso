@@ -73,18 +73,18 @@ pub(super) fn string_builders_with(
 /// gives the field a builder first, as it gives one to a parameter that is the
 /// string, and so does the caller of an outer loop that only hands the record
 /// down.
-pub(super) fn joined_fields(a: &Analysis) -> FieldHomes {
-    fn walk(a: &Analysis, decl: &FnDecl, e: &Expr, out: &mut HashSet<String>) {
+pub(super) fn joined_fields(a: &Analysis, builders: &Slots) -> FieldHomes {
+    fn walk(a: &Analysis, builders: &Slots, decl: &FnDecl, e: &Expr, out: &mut HashSet<String>) {
         if matches!(e, Expr::Lambda { .. }) {
             return;
         }
-        if let Some((p, f)) = field_joined_onto(e) {
+        for (p, f) in field_joined_onto(e).into_iter().chain(fields_given(builders, e)) {
             if !out.contains(f) && a.field_moves(p, f, decl) {
                 out.insert(f.to_string());
             }
         }
         for c in child_exprs(e) {
-            walk(a, decl, c, out);
+            walk(a, builders, decl, c, out);
         }
     }
     let mut homes = FieldHomes::default();
@@ -94,7 +94,7 @@ pub(super) fn joined_fields(a: &Analysis) -> FieldHomes {
     let mut joined = HashSet::default();
     for decl in &a.real {
         for stmt in &decl.body {
-            walk(a, decl, stmt.expr(), &mut joined);
+            walk(a, builders, decl, stmt.expr(), &mut joined);
         }
     }
     for (name, arity, i, f) in &a.field_params {
@@ -104,6 +104,24 @@ pub(super) fn joined_fields(a: &Analysis) -> FieldHomes {
     }
     homes.values_mut().for_each(|slots| slots.sort());
     homes
+}
+
+/// The parameters and fields a call hands to a function that joins onto what
+/// it is given.
+fn fields_given<'e>(builders: &'e Slots, e: &'e Expr) -> impl Iterator<Item = (&'e str, &'e str)> {
+    let call = match e {
+        Expr::App { head, args, .. } => match head.as_ref() {
+            Expr::Ident(callee, _, _) => Some((callee, args)),
+            _ => None,
+        },
+        _ => None,
+    };
+    call.into_iter().flat_map(move |(callee, args)| {
+        let given = args.iter().enumerate();
+        given
+            .filter(move |(i, _)| builders.contains(callee, args.len(), *i))
+            .filter_map(|(_, arg)| field_read(arg))
+    })
 }
 
 /// The parameter and field a template joins onto, when its first piece is a
@@ -182,11 +200,15 @@ fn carried_args(
         let held = Held { joins, groups: built, locals: built_locals(joins, built, decl) };
         for stmt in &decl.body {
             let e = stmt.expr();
-            collect_carried(&carrying, &held, decl, e, out);
+            collect_carried(a, &carrying, &held, decl, e, out);
         }
     };
     let mut out = HashSet::default();
     for decl in callers(&carrying) {
+        collect(decl, &mut out);
+    }
+    // and a fold's lambda, which the walk above reads as part of its arm
+    for decl in a.folders.values().filter_map(|folder| folder.lambda.as_ref()) {
         collect(decl, &mut out);
     }
     a.only_agreed(&mut out, collect);
@@ -396,12 +418,24 @@ fn walk_forwards(carrying: &Slots, e: &Expr, name: &str, found: &mut bool) {
     }
 }
 
-fn collect_carried(carrying: &Slots, held: &Held<'_>, decl: &FnDecl, e: &Expr, out: &mut Sites) {
+fn collect_carried(
+    a: &Analysis,
+    carrying: &Slots,
+    held: &Held<'_>,
+    decl: &FnDecl,
+    e: &Expr,
+    out: &mut Sites,
+) {
     if let Expr::App { head, args, .. } = e {
         if let Expr::Ident(callee, _, _) = head.as_ref() {
             for (i, arg) in args.iter().enumerate() {
                 if !carrying.contains(callee, args.len(), i) {
                     continue;
+                }
+                // a field the loop gave room to, taken out of its record
+                if field_read(arg).is_some_and(|(p, f)| a.field_moves(p, f, decl)) {
+                    let span = arg.span();
+                    out.insert((decl.file.clone(), span.line as usize, span.col as usize));
                 }
                 // a call that answers a joined string hands one on
                 if let Expr::App { span, .. } = arg {
@@ -422,7 +456,7 @@ fn collect_carried(carrying: &Slots, held: &Held<'_>, decl: &FnDecl, e: &Expr, o
         }
     }
     for child in child_exprs(e) {
-        collect_carried(carrying, held, decl, child, out);
+        collect_carried(a, carrying, held, decl, child, out);
     }
 }
 

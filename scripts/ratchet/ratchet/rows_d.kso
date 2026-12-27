@@ -1514,16 +1514,35 @@ build_asked = row
   (breaking "a_field_read_by_a_constructor_asked_nothing")
   no_setup
 
-fold_rows = [
-  fold_joins
-  fold_seed
-  fold_answer
-  fold_silent
-  push_asked
-  build_asked
-]
+helper_field = row
+  "a field only a helper writes left out"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_field_only_a_helper_writes_left_out")
+  no_setup
 
-rows_dq36c = list/concat rows_dq36b fold_rows
+helper_seed = row
+  "a field handed to a joiner given a new buffer"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_field_handed_to_a_joiner_given_a_new_buffer")
+  no_setup
+
+helper_fold = row
+  "a fold step judged by the arm it stands in"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_folds_step_judged_by_the_arm_it_stands_in")
+  no_setup
+
+fold_rows = [fold_joins fold_seed fold_answer fold_silent]
+
+asked_rows = [push_asked build_asked]
+
+rows_dq36c = list/concat (list/concat rows_dq36b fold_rows) asked_rows
 
 # The browser rows count the wasm instructions a module executes rather than
 # wasmi's fuel, which charges a loop for every arm of a dispatch on every pass

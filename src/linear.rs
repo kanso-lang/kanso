@@ -53,12 +53,9 @@ pub type FieldHomes = HashMap<(String, usize), Vec<(usize, String)>>;
 /// only one is asked.
 pub fn for_the_emitter(program: &Program) -> EmitterFacts {
     let analysis = Analysis::new(program);
-    (
-        in_place_pushes_with(&analysis),
-        reusable_records_with(&analysis, program),
-        string_builders_with(&analysis, program),
-        builders::joined_fields(&analysis),
-    )
+    let builders = string_builders_with(&analysis, program);
+    let fields = builders::joined_fields(&analysis, &builders.1);
+    (in_place_pushes_with(&analysis), reusable_records_with(&analysis, program), builders, fields)
 }
 
 /// Both of the interpreter's questions from one `Analysis`: where a push
@@ -215,6 +212,11 @@ enum Want {
 }
 
 type Wanted<'a> = (Slot<'a>, Want);
+
+/// The name a fold's lambda is kept under. No source name holds a space.
+fn folder_name(ctx: &FnDecl, span: crate::diag::Span) -> String {
+    format!("{} {}:{}", ctx.file, span.line, span.col)
+}
 
 struct Analysis<'a> {
     program: &'a Program,
@@ -754,8 +756,7 @@ impl<'a> Analysis<'a> {
                     [_, seed, Expr::Lambda { params, body, span }]
                         if folds && params.len() == 2 && !a.is_copied(ctx) =>
                     {
-                        // no source name holds a space
-                        let name = format!("{} {}:{}", ctx.file, span.line, span.col);
+                        let name = folder_name(ctx, *span);
                         let lambda = FnDecl {
                             name: name.clone(),
                             is_pub: false,
@@ -1281,6 +1282,19 @@ impl<'a> Analysis<'a> {
             if matches!(head.as_ref(), Expr::Ident(n, _, _) if self.folds.contains(n.as_str()))
                 && args.len() == 3
             {
+                // A folder the fields' facts are kept for answers for its own
+                // body: what it hands over is judged by what every fold gives
+                // it, and a name it captures is none of its parameters.
+                if let Some(folder) = self.folder_at(ctx, &args[2]) {
+                    let own = folder
+                        .body
+                        .iter()
+                        .all(|s| self.callsites_unique_in(folder, s.expr(), q, None, None));
+                    if own {
+                        return self.callsites_unique_in(ctx, &args[0], q, scoped, lambda_bound)
+                            && self.callsites_unique_in(ctx, &args[1], q, scoped, lambda_bound);
+                    }
+                }
                 if let (Expr::Lambda { params, body, .. }, true) =
                     (&args[2], self.fold_owns_accumulator(args, ctx, scoped))
                 {
@@ -1342,6 +1356,15 @@ impl<'a> Analysis<'a> {
         child_exprs(e)
             .into_iter()
             .all(|c| self.callsites_unique_in(ctx, c, q, scoped, lambda_bound))
+    }
+
+    /// The declaration kept for a fold's lambda, `ctx` being where it stands.
+    fn folder_at(&self, ctx: &FnDecl, e: &Expr) -> Option<&FnDecl> {
+        let Expr::Lambda { span, .. } = e else { return None };
+        if self.folders.is_empty() {
+            return None;
+        }
+        self.folders.get(&folder_name(ctx, *span))?.lambda.as_ref()
     }
 
     /// Does `e` evaluate to a freshly-owned list (refcount would be one)?
@@ -1615,38 +1638,84 @@ fn field_read(e: &Expr) -> Option<(&str, &str)> {
     }
 }
 
-/// The fields some write takes as its target: the first argument of a push,
-/// a put or a concat, read off a record.
-fn written_fields(real: &[&FnDecl]) -> HashSet<String> {
-    fn walk(e: &Expr, out: &mut HashSet<String>) {
-        if let Expr::App { head, args, .. } = e {
-            if matches!(head.as_ref(), Expr::Ident(n, _, _) if matches!(n.as_str(),
-                grows_first!() | "put" | "concat" | "list/concat" | "builtin_concat"))
-            {
-                if let Some((_, f)) = args.first().and_then(field_read) {
-                    out.insert(f.to_string());
+/// The fields some arm writes into: the first argument of a write, the first
+/// piece of a template, or handed to a function that writes into the parameter
+/// it arrives at.
+fn written_fields<'a>(real: &[&'a FnDecl]) -> HashSet<String> {
+    #[derive(Default)]
+    struct Writes<'a> {
+        fields: HashSet<String>,
+        params: HashSet<Slot<'a>>,
+        /// A field read, and the parameter it is handed to.
+        given: Vec<(&'a str, Slot<'a>)>,
+        /// A parameter, and the one it is handed to.
+        handed: Vec<(Slot<'a>, Slot<'a>)>,
+    }
+    fn slot<'a>(decl: &'a FnDecl, e: &Expr) -> Option<Slot<'a>> {
+        let Expr::Ident(p, _, _) = e else { return None };
+        let i = decl.params.iter().position(|q| q.bound() == Some(p))?;
+        Some((decl.name.as_str(), decl.params.len(), i))
+    }
+    fn walk<'a>(decl: &'a FnDecl, e: &'a Expr, out: &mut Writes<'a>) {
+        let into = match e {
+            Expr::App { head, args, .. } => match head.as_ref() {
+                Expr::Ident(n, _, _)
+                    if matches!(
+                        n.as_str(),
+                        grows_first!() | "put" | "concat" | "list/concat" | "builtin_concat"
+                    ) =>
+                {
+                    args.first()
                 }
-            }
-        }
-        // and a template that starts with a field joins onto it
-        if let Expr::Str(parts, _) = e {
-            if let (true, Some(TemplatePart::Interp(first))) = (parts.len() > 1, parts.first()) {
-                if let Some((_, f)) = field_read(first) {
-                    out.insert(f.to_string());
+                Expr::Ident(callee, _, _) if crate::ast::getter_field(callee).is_none() => {
+                    for (i, arg) in args.iter().enumerate() {
+                        let to = (callee.as_str(), args.len(), i);
+                        match field_read(arg) {
+                            Some((_, f)) => out.given.push((f, to)),
+                            None => out.handed.extend(slot(decl, arg).map(|from| (from, to))),
+                        }
+                    }
+                    None
                 }
+                _ => None,
+            },
+            // a template that starts with a field joins onto it
+            Expr::Str(parts, _) if parts.len() > 1 => match parts.first() {
+                Some(TemplatePart::Interp(first)) => Some(first),
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some(into) = into {
+            match field_read(into) {
+                Some((_, f)) => drop(out.fields.insert(f.to_string())),
+                None => out.params.extend(slot(decl, into)),
             }
         }
         for c in child_exprs(e) {
-            walk(c, out);
+            walk(decl, c, out);
         }
     }
-    let mut out = HashSet::default();
+    let mut out = Writes::default();
     for decl in real {
         for stmt in &decl.body {
-            walk(stmt.expr(), &mut out);
+            walk(decl, stmt.expr(), &mut out);
         }
     }
-    out
+    let Writes { mut fields, mut params, given, handed } = out;
+    loop {
+        let before = params.len();
+        for (from, to) in &handed {
+            if params.contains(to) {
+                params.insert(*from);
+            }
+        }
+        if params.len() == before {
+            break;
+        }
+    }
+    fields.extend(given.iter().filter(|(_, to)| params.contains(to)).map(|(f, _)| f.to_string()));
+    fields
 }
 
 /// Every mention of a parameter in one arm, counted without the
@@ -2396,8 +2465,9 @@ mod one_analysis_answers_what_three_answered {
     /// its own `Analysis`. That is the oracle, and it is the three public
     /// wrappers, unchanged and still exported.
     fn separately(program: &Program) -> EmitterFacts {
-        let fields = builders::joined_fields(&Analysis::new(program));
-        (in_place_pushes(program), reusable_records(program), string_builders(program), fields)
+        let builders = string_builders(program);
+        let fields = builders::joined_fields(&Analysis::new(program), &builders.1);
+        (in_place_pushes(program), reusable_records(program), builders, fields)
     }
 
     fn agrees_over(program: &Program) {

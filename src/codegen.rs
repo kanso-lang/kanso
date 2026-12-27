@@ -1654,9 +1654,13 @@ impl<'a> Backend<'a> {
         // inside the bracket: converted outside it, the header sits below the
         // mark and the join finds a string that is not a builder.
         let carried = match arg {
-            Some(Expr::Ident(_, span, _) | Expr::App { span, .. }) => self
-                .builder_carried
-                .contains(&(f.file.clone(), span.line as usize, span.col as usize)),
+            Some(Expr::Ident(_, span, _) | Expr::App { span, .. } | Expr::Field { span, .. }) => {
+                self.builder_carried.contains(&(
+                    f.file.clone(),
+                    span.line as usize,
+                    span.col as usize,
+                ))
+            }
             Some(Expr::Str(_, span)) => self.builder_joins.contains(&(
                 f.file.clone(),
                 span.line as usize,
