@@ -1718,6 +1718,17 @@ more, and CI read:
 - `interp_instructions` 689,047,519, up 0.10%
 - `interp_allocs` 956,036, up 588
 - `interp_peak_bytes` 1,513,967, up 0.32%
+- `browser_compile_instructions` 433,069,367, up 0.13%
+
+In the tab, `browser_run_instructions` fell 0.21% to 89,788,022 and
+`browser_compile_peak_bytes` fell 0.26% to 894,953.
+
+The browser rows run on wasmi, and wasmi 1.1.0 panicked while translating this
+branch's `kanso.wasm`: "failed to create cmp+branch fallback instruction". A
+branch further than a 16-bit offset reaches needs a long form, and that version
+had none for a branch on a bitwise and. The rows run on wasmi 2.0.6 now. The
+count comes from counters written into the module, so wasmi's version is not
+part of it, and main's `kanso.wasm` reads its golden to the instruction on both.
 
 Welfare fell by less than 0.01, and the floor moved with it: a program that
 runs the function it names is what the language promises.
@@ -1790,7 +1801,33 @@ new one does, and got 9 of its first 40 programs wrong on that compiler. The
 walk now refuses a function no call names whether it is an operator, a function
 handed on as a value, or a fold's lambda.
 
-Three mem goldens pin the byte counts, two micro goldens print what each shape
+### Asking only about the parameters something reads
+
+The first build of this raised the interpreter's rows by 0.6%, because the
+interpreter runs the same ownership walk when it starts. The walk was checking
+every parameter of the program against each of its callers, for each field any
+loop writes. Most of those answers are never read.
+
+It now collects the parameters something asks about first. A written field read
+off a parameter, an answer, a binding or a fold's seed asks about its fields. A
+write into it, a join onto it, and a constructor that holds it or reads its
+fields ask only whether every caller hands it over. A parameter handed on to
+another is asked what that one is. On `bench/interp_corpus` the whole ownership
+walk went from 45.1 million instructions to 29.3 million; it was 41.1 million
+before this change.
+
+The first version of that list left out the constructor that reads a
+parameter's fields, which may build into its storage. 631 corpus programs and
+570 generated ones compiled to the same code without it, and
+`bench/runbench` allocated 28 more records, which its cost golden caught. A
+mem golden holds that shape in 40 lines now. The final version compiles 1,258
+programs, every benchmark and example among them, to the same code as the walk
+that asks about everything.
+
+A string in a record's field still copies each lap when a helper does the
+joining, which is #2686.
+
+Five mem goldens pin the byte counts, two micro goldens print what each shape
 must leave alone, and each rule has a mutation watched red.
 
 A string grown under a map key, and one in a record inside a record, still copy
