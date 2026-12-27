@@ -1,0 +1,36 @@
+# A loop's record holds a map, and the map holds lists. Each lap adds to one
+# list where it stands. The map is a field of the record in one loop and a
+# field of a record inside it in the other, which names the list first.
+type st
+  users
+  n
+
+type mid
+  users
+  tag
+
+type deep
+  box
+  n
+
+fn list_at none
+  []
+
+fn list_at xs
+  xs
+
+fn near s i:int
+  return s if i < 1
+  k = i % 2
+  near (st (put s.users k (push (list_at s.users[k]) i)) (s.n + 1)) (i - 1)
+
+fn far s i:int
+  return s if i < 1
+  had = list_at s.box.users["log"]
+  far (deep (mid (put s.box.users "log" (push had i)) i) s.n) (i - 1)
+
+fn sizes a b
+  one = "{length (list_at a.users[0])} {length (list_at a.users[1])}"
+  "{one} {length (list_at b.box.users["log"])}"
+
+pub play = print (sizes (near (st {} 0) 3000) (far (deep (mid {} 0) 0) 3000))

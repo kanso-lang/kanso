@@ -1,0 +1,39 @@
+import "std/list"
+
+fn at none
+  []
+
+fn at xs
+  xs
+
+# A fold that files things in a map under a key writes each list in place only
+# while the map alone holds it. Here one list goes under a second key part way
+# through, by the same key, by another spelling of it, or as it stands.
+fn both xs
+  list/fold xs {} (m i ->
+    return put m 2 (push (at m[2]) (at m[i])) if i < 2
+    put m 1 (push (at m[1]) i)
+  )
+
+fn arms xs
+  list/fold xs {} (m i ->
+    if (i < 2) (put m 2 (push (at m[2]) (at m[1]))) (put m 1 (push (at m[1]) i))
+  )
+
+fn spelled xs
+  list/fold xs {} (m i ->
+    return put m 2 (push (at m[2]) (at m[1])) if i < 2
+    put m 1 (push (at m[1]) i)
+  )
+
+fn moved xs
+  list/fold xs { 1:(push [] 0) } (m i ->
+    return put m 2 (at m[1]) if i < 2
+    put m 1 (push (at m[1]) i)
+  )
+
+pub play =
+  print (both [5 4 1 3 6])
+  print (arms [5 4 1 3 6])
+  print (spelled [5 4 1 3 6])
+  print (moved [5 4 1 3 6])

@@ -1,0 +1,151 @@
+import "std/list"
+
+# Lists and maps kept in a map, or in a record in one, are written in place
+# only while the map alone holds them. Each loop here lets something else have
+# one first, and what that has stays as it was.
+type cell
+  log
+  n
+
+type st
+  users
+  kept
+
+fn cell_at none
+  cell {} 0
+
+fn cell_at c
+  c
+
+fn list_at none
+  []
+
+fn list_at xs
+  xs
+
+fn inside m 0
+  m
+
+fn inside m 2
+  inside (put m 2 (push (list_at m[2]) m[1])) 1
+
+fn inside m i:int
+  inside (put m 1 (push (list_at m[1]) i)) (i - 1)
+
+fn beside s i:int
+  return s if i < 1
+  had = list_at s.users[1]
+  beside (st (put s.users 1 (push had i)) (push s.kept had)) (i - 1)
+
+fn between s 0
+  s
+
+fn between s 2
+  between (st (put s.users 2 (cell_at s.users[1])) s.kept) 1
+
+fn between s i:int
+  c = cell_at s.users[1]
+  between (st (put s.users 1 (cell (put c.log i i) c.n)) s.kept) (i - 1)
+
+fn counted m i:int
+  return m if i < 1
+  k = i % 2
+  c = cell_at m[k]
+  counted (put m k (cell (put c.log i i) (length (cell_at m[0]).log))) (i - 1)
+
+fn stash s xs
+  st s.users (push s.kept xs)
+
+fn handed s i:int
+  return s if i < 1
+  return handed (stash s (list_at s.users[1])) (i - 1) if i % 2 == 0
+  handed (st (put s.users 1 (push (list_at s.users[1]) i)) s.kept) (i - 1)
+
+fn seeded m i:int
+  return m if i < 1
+  seeded (put m 1 (push (list_at m[1]) i)) (i - 1)
+
+fn later m fs i:int
+  return "{m} {list/to_list (list/map fs (f -> f 0))}" if i < 1
+  f = (n -> push (list_at m[1]) n)
+  later (put m 1 (push (list_at m[1]) i)) (push fs f) (i - 1)
+
+fn one_of m
+  list_at m[1]
+
+fn picked m 2
+  picked (put m 2 (push (list_at m[2]) (one_of m))) 1
+
+fn picked m i:int
+  return m if i < 1
+  picked (put m 1 (push (list_at m[1]) i)) (i - 1)
+
+fn both m i:int
+  return m if i < 1
+  had = list_at m[1]
+  both (put m 1 (push (push had i) (push had 0))) (i - 1)
+
+fn twice m i:int
+  return m if i < 1
+  c = cell_at m[1]
+  twice (put m 1 (cell (put c.log i i) c.log)) (i - 1)
+
+fn once m
+  st (put m 1 (push (list_at m[1]) 0)) m
+
+fn grown m i:int
+  return once m if i < 1
+  grown (put m 1 (push (list_at m[1]) i)) (i - 1)
+
+fn before m kept 2
+  before (put m 2 []) (push kept m) 1
+
+fn before m kept i:int
+  return [m kept] if i < 1
+  before (put m 1 (push (list_at m[1]) i)) kept (i - 1)
+
+fn captured m fs 2
+  had = m[1]
+  captured m (push fs (n -> push (list_at had) n)) 1
+
+fn captured m fs i:int
+  return "{m} {list/to_list (list/map fs (f -> f 0))}" if i < 1
+  captured (put m 1 (push (list_at m[1]) i)) fs (i - 1)
+
+fn branched s i:int
+  return s if i < 1
+  had = list_at s.users[1]
+  return branched (st s.users (push s.kept had)) (i - 1) if i % 2 == 0
+  branched (st (put s.users 1 (push had i)) s.kept) (i - 1)
+
+fn map_at none
+  {}
+
+fn map_at m
+  m
+
+fn nested m i:int
+  return m if i < 1
+  k = i % 2
+  nested (put m k (put (map_at m[0]) 9 (put (map_at m[k]) i i))) (i - 1)
+
+fn seed n:int
+  one = push [] n
+  { 1:one 2:one }
+
+pub play =
+  print (inside {} 5)
+  print (beside (st {} []) 3)
+  print (between (st {} []) 4)
+  print (counted {} 6)
+  print (handed (st {} []) 5)
+  print (seeded (seed 9) 2)
+  print (later {} [] 2)
+  print (picked {} 4)
+  print (both {} 2)
+  print (twice {} 3)
+  print (grown {} 2)
+  print (before {} [] 4)
+  print (captured {} [] 4)
+  print (branched (st {} []) 5)
+  print (nested {} 4)

@@ -1,0 +1,22 @@
+# A loop's record holds a map, and the map holds strings. Each lap adds to one
+# string where it stands. The lap's storage is let go when it ends, and the
+# string goes into the next lap with the room it has to grow in.
+type st
+  users
+  n
+
+fn text_at none
+  ""
+
+fn text_at v
+  v
+
+fn go s i:int
+  return s if i < 1
+  k = i % 2
+  go (st (put s.users k "{text_at s.users[k]}{i};") (s.n + 1)) (i - 1)
+
+fn sizes s
+  "{length (text_at s.users[0])} {length (text_at s.users[1])} {s.n}"
+
+pub play = print (sizes (go (st {} 0) 4000))

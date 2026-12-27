@@ -1,0 +1,43 @@
+# A function that answers a constant where a map has nothing hands out the one
+# copy there is, so the list the constant holds is copied before it grows.
+type cell
+  log
+  n
+
+start = push (push [0] 1) 2
+
+fn begun none
+  cell start 0
+
+fn begun c
+  c
+
+fn started m i:int
+  return m if i < 1
+  c = begun m[i % 2]
+  started (put m (i % 2) (cell (push c.log i) c.n)) (i - 1)
+
+fn seeds none
+  { 1:start }
+
+fn seeds m
+  m
+
+fn nested m i:int
+  return m if i < 1
+  k = i % 2
+  nested (put m k (inner (seeds m[k]) i)) (i - 1)
+
+fn inner m i
+  put m 1 (push (list_at m[1]) i)
+
+fn list_at none
+  []
+
+fn list_at xs
+  xs
+
+pub play =
+  print (started {} 6)
+  print (nested {} 6)
+  print start
