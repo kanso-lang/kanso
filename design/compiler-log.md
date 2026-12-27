@@ -1925,6 +1925,15 @@ every read of `st` is inside `inner`, and so inside `state`, and each was given
 `inner` it holds, and the native build stopped on a field it could not find. The
 outer constructor takes the storage now, and the ones inside it allocate.
 
+**The generated programs have records in them now (#2694).**
+`tests/a_write_in_place_is_a_copy_nobody_sees.rs` compares generated programs
+with an interpreter that copies at every write. Its functions held what they
+wrote into in a parameter, so it could not have found #2691. A second test in
+the file writes loops that hold a string, a list or a map up to three records
+down or under a map key. It runs 480 loops in seven seconds. On the build
+before this change it stops at its fourth file on #2691, and it finds both bugs
+planted in the path analysis. A run of 12,000 loops was clean.
+
 **Two checks that covered for each other.** The first version asked whether the
 inner record was alone in two places. Breaking either one changed no program's
 code, so neither could be shown to matter. One is gone, and breaking the other
