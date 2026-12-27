@@ -1773,4 +1773,4 @@ rows rose:
   `a_column_of_decimals_summed_str_scan_bytes` 7
 
 Not taken: a separator read from a record's field, `if (st.out == "") "" ","`,
-still costs the copy.
+still costs the copy (#2676).

@@ -902,6 +902,9 @@ fn eligible_clusters(
     out
 }
 
+/// Parameter positions, by the group they belong to.
+type GroupSlots = HashMap<Group, Vec<usize>>;
+
 /// The threaded-slot fixpoint plus the per-edge argument check. Crossing
 /// slots become carried; growth in a carried slot disqualifies the cluster.
 fn cluster_edges_ok(
@@ -912,7 +915,7 @@ fn cluster_edges_ok(
     groups: &[(String, usize)],
     members: &HashSet<usize>,
     edges: &[(usize, usize, usize, &Vec<Expr>)],
-) -> Option<(HashMap<Group, Vec<usize>>, HashMap<Group, Vec<usize>>)> {
+) -> Option<(GroupSlots, GroupSlots)> {
     let inner: Vec<&(usize, usize, usize, &Vec<Expr>)> = edges
         .iter()
         .filter(|(from, to, _, _)| members.contains(from) && members.contains(to))
