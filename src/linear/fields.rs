@@ -17,6 +17,7 @@ impl<'a> Analysis<'a> {
     /// it is a greatest fixpoint of its own, run after the first so that
     /// nothing in the first reads a field fact.
     pub(super) fn field_fixpoint(&mut self) {
+        self.folders = self.gather_folders();
         let mut written = self.written_fields();
         if written.is_empty() {
             return;
@@ -36,7 +37,6 @@ impl<'a> Analysis<'a> {
         // callers do. It starts from every parameter called by name that
         // something asks about, and loses those whose call sites refuse under
         // what is left.
-        self.folders = self.gather_folders();
         let wanted = self.wanted(&written);
         let called =
             wanted.into_iter().filter(|((name, arity, _), _)| self.called_by_name(name, *arity));
@@ -270,7 +270,10 @@ impl<'a> Analysis<'a> {
                                     _ => Pattern::Var(crate::name::Name::new(n), *at),
                                 })
                                 .collect(),
-                            body: vec![Stmt::Expr(body.as_ref().clone())],
+                            body: match body.as_ref() {
+                                Expr::Block(lines, _) => lines.clone(),
+                                e => vec![Stmt::Expr(e.clone())],
+                            },
                             file: ctx.file.clone(),
                             synthetic: false,
                             shades: None,
@@ -555,7 +558,8 @@ impl<'a> Analysis<'a> {
             }
         }
         let mut out = Writes::default();
-        for decl in &self.real {
+        let lambdas = self.folders.values().filter_map(|folder| folder.lambda.as_ref());
+        for decl in self.real.iter().copied().chain(lambdas) {
             for stmt in &decl.body {
                 walk(self, decl, stmt.expr(), &mut out);
             }

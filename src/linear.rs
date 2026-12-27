@@ -1253,6 +1253,11 @@ fn walk_for_push_in(
         {
             out.insert((decl.file.clone(), span.line as usize, span.col as usize));
         }
+        // a fold's lambda is a declaration of its own, whose parameters are
+        // known the way a function's are
+        if let Some(folder) = args.get(2).and_then(|f| a.folder_at(decl, f)) {
+            collect_pushes(a, folder, &folder.body, out);
+        }
         // inside a validated folder the accumulator arrives as the lambda's
         // own parameter, and every push or append there is on a unique value
         if matches!(head.as_ref(), Expr::Ident(n, _, _) if a.folds.contains(n.as_str()))
