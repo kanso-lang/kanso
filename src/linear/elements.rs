@@ -48,11 +48,6 @@ fn within(inner: &str, outer: &str) -> bool {
     outer.is_empty() || inner == outer || below_path(inner, outer)
 }
 
-/// What is left of `path` below `above`.
-fn rest_of<'p>(path: &'p str, above: &str) -> &'p str {
-    path[above.len()..].trim_start_matches(PATH)
-}
-
 /// The name an element goes by while its arm is asked about. No name a
 /// program writes contains a space.
 const TAKEN: &str = "the element";
@@ -136,83 +131,60 @@ impl<'a> Analysis<'a> {
         moves_within(TAKEN, inside, &take.arm(true)) && effective_uses(TAKEN, &take.arm(false)) == 0
     }
 
-    /// No arm of the group keeps what the parameter at `j` holds at `path`, a
-    /// path through a map. A field moves when its record is finished with, but
-    /// a map goes on after an element is read, so every read of one has to let
-    /// it go or put it back.
+    /// No arm of the group keeps an element that the parameter at `j` holds at
+    /// `path`. A field moves when its record is finished with, but a map goes
+    /// on after an element is read, so every read of one has to let it go or
+    /// put it back. The map itself is counted as any value is, and an arm that
+    /// answers an element is finished with the map.
     pub(super) fn arms_let_go(&self, name: &str, arity: usize, j: usize, path: &str) -> bool {
         let folder = self.folders.get(name).and_then(|f| f.lambda.as_ref());
         self.group(name, arity).chain(folder).all(|d| match d.params[j].bound() {
-            Some(p) => self.lets_go_below(p, path, &d.body, d, Kept::Answer),
+            Some(p) => self.lets_go_below(p, path, &d.body, d, false),
             None => true,
         })
     }
 
-    fn lets_go_below(&self, p: &str, path: &str, stmts: &[Stmt], ctx: &FnDecl, kept: Kept) -> bool {
+    fn lets_go_below(&self, p: &str, path: &str, stmts: &[Stmt], ctx: &FnDecl, kept: bool) -> bool {
         stmts.iter().enumerate().all(|(n, stmt)| match stmt {
             Stmt::Expr(t) if n + 1 == stmts.len() => self.lets_go(p, path, t, ctx, kept),
             // each mention of the name is asked about where it stands
             Stmt::Bind { pattern: Pattern::Var(..), expr } if self.place(expr, ctx).is_some() => {
-                self.lets_go(p, path, expr, ctx, Kept::Read)
+                self.lets_go(p, path, expr, ctx, false)
             }
-            Stmt::Bind { expr, .. } | Stmt::Expr(expr) => {
-                self.lets_go(p, path, expr, ctx, Kept::Held)
-            }
+            Stmt::Bind { expr, .. } | Stmt::Expr(expr) => self.lets_go(p, path, expr, ctx, true),
         })
     }
 
-    /// Whether `e` keeps nothing that `p` holds at `path`.
-    fn lets_go(&self, p: &str, path: &str, e: &Expr, ctx: &FnDecl, kept: Kept) -> bool {
+    /// Whether `e` keeps no element that `p` holds at `path`. `kept` says that
+    /// whatever `e` answers may be kept.
+    fn lets_go(&self, p: &str, path: &str, e: &Expr, ctx: &FnDecl, kept: bool) -> bool {
         if let Some((what, below)) = crate::order::line(e) {
-            return self.lets_go(p, path, what, ctx, Kept::Held)
+            return self.lets_go(p, path, what, ctx, true)
                 && self.lets_go(p, path, below, ctx, kept);
         }
         if let Some(at) = self.place(e, ctx) {
-            let here = at.param != p
+            let here = !kept
+                || at.element.is_none()
+                || at.param != p
                 || !within(path, &at.path)
-                || match kept {
-                    Kept::Read => true,
-                    // the map goes with what holds it, and whoever has that is
-                    // asked in turn
-                    Kept::Answer | Kept::Moved if at.element.is_none() => true,
-                    _ => at.element.is_some() && self.element_moves(&at, ctx),
-                };
+                || self.element_moves(&at, ctx);
             return here && self.keys_let_go(p, path, e, ctx);
         }
-        let read = |x: &Expr| self.lets_go(p, path, x, ctx, Kept::Read);
-        let moved = |x: &Expr| self.lets_go(p, path, x, ctx, Kept::Moved);
-        let held = |x: &Expr| self.lets_go(p, path, x, ctx, Kept::Held);
+        let read = |x: &Expr| self.lets_go(p, path, x, ctx, false);
+        let held = |x: &Expr| self.lets_go(p, path, x, ctx, true);
         match e {
-            Expr::Index { base, index, .. } => read(base) && read(index),
-            Expr::BinOp { op, lhs, rhs, .. } => {
-                match matches!(*op, "<" | "<=" | ">" | ">=" | "==" | "!=") {
-                    true => read(lhs) && read(rhs),
-                    false => held(lhs) && held(rhs),
-                }
-            }
-            Expr::Str(parts, _) => parts.iter().all(|part| match part {
-                TemplatePart::Lit(_) => true,
-                TemplatePart::Interp(x) => read(x),
-            }),
+            Expr::Index { .. } | Expr::Str(..) => child_exprs(e).all(read),
+            Expr::BinOp { op, .. } if uses::compares(op) => child_exprs(e).all(read),
             Expr::App { head, args, .. } => match head.as_ref() {
                 Expr::Ident(n, _, _) if n == "if" && args.len() == 3 => {
                     read(&args[0]) && args[1..].iter().all(|a| self.lets_go(p, path, a, ctx, kept))
                 }
-                Expr::Ident(n, _, _) => match n.as_str() {
-                    "put" | grows_first!() if args.len() > 1 => {
-                        moved(&args[0]) && args[1..].iter().all(moved)
-                    }
-                    "length" | "keys" if args.len() == 1 => read(&args[0]),
-                    _ if self.types.contains(n.as_str()) => args.iter().all(moved),
-                    _ => args.iter().enumerate().all(|(i, a)| {
-                        self.callee_lets_go(p, path, (n, args.len(), i), a, ctx) || held(a)
-                    }),
-                },
-                _ => mentions(p, e) == 0 && child_exprs(e).all(held),
+                Expr::Ident(n, _, _) if n == "length" => args.iter().all(read),
+                _ => child_exprs(e).all(held),
             },
             Expr::Guard { cond, early, rest, .. } => {
                 read(cond)
-                    && self.lets_go(p, path, early, ctx, Kept::Answer)
+                    && self.lets_go(p, path, early, ctx, false)
                     && self.lets_go_below(p, path, rest, ctx, kept)
             }
             Expr::Block(stmts, _) => self.lets_go_below(p, path, stmts, ctx, kept),
@@ -226,36 +198,12 @@ impl<'a> Analysis<'a> {
     fn keys_let_go(&self, p: &str, path: &str, e: &Expr, ctx: &FnDecl) -> bool {
         match e {
             Expr::Index { base, index, .. } => {
-                self.lets_go(p, path, index, ctx, Kept::Read)
-                    && self.keys_let_go(p, path, base, ctx)
+                self.lets_go(p, path, index, ctx, false) && self.keys_let_go(p, path, base, ctx)
             }
             Expr::Field { base, .. } => self.keys_let_go(p, path, base, ctx),
             Expr::App { args, .. } => self.keys_let_go(p, path, &args[0], ctx),
             _ => true,
         }
-    }
-
-    /// An argument that holds the map, handed to a parameter that keeps the
-    /// same promise.
-    fn callee_lets_go(
-        &self,
-        p: &str,
-        path: &str,
-        (callee, arity, i): Slot,
-        arg: &Expr,
-        ctx: &FnDecl,
-    ) -> bool {
-        let Some(at) = self.place(arg, ctx) else { return false };
-        at.param == p
-            && at.element.is_none()
-            && within(path, &at.path)
-            && self.keys_let_go(p, path, arg, ctx)
-            && self.field_params.contains(&(
-                callee.to_string(),
-                arity,
-                i,
-                rest_of(path, &at.path).to_string(),
-            ))
     }
 
     /// Whether `e` mentions `p`, or a name bound to something read from it.
@@ -382,16 +330,6 @@ impl<'t> Take<'t, '_> {
             _ => crate::for_each_child_mut(e, &mut |c| self.rename(c, whole)),
         }
     }
-}
-
-/// Where a value sits in the program: kept, moved into what is written there,
-/// an operand read and let go, or the answer of the arm.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Kept {
-    Held,
-    Moved,
-    Read,
-    Answer,
 }
 
 /// Whether `body` hands `p` to a call or reads the first step of `path` off it.

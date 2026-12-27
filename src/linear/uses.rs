@@ -290,7 +290,7 @@ fn in_condition(var: &str, cond: &Expr, ask: Ask<'_>) -> Uses {
     }
 }
 
-fn compares(op: &str) -> bool {
+pub(super) fn compares(op: &str) -> bool {
     matches!(op, "==" | "!=" | "<" | "<=" | ">" | ">=")
 }
 
