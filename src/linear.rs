@@ -204,6 +204,10 @@ struct Folder<'a> {
     lambda: Option<FnDecl>,
 }
 
+/// For each function, the arities it is written with and the parameter each
+/// hands back.
+type Passes = crate::hash::Map<String, Vec<(usize, usize)>>;
+
 /// A parameter: its function's name and arity, and its position.
 type Slot<'a> = (&'a str, usize, usize);
 
@@ -281,7 +285,7 @@ struct Analysis<'a> {
     /// result is unique wherever the argument is. `fn or_map none` answers
     /// `{}` and `fn or_map m` answers `m`. Asked per call, so one caller
     /// handing in a shared value costs only that call.
-    passes: crate::hash::Map<String, Vec<(usize, usize)>>,
+    passes: Passes,
     /// The functions of one argument that answer it or a value built from
     /// literals alone, so what is inside the answer is as unshared as what is
     /// inside the argument. `fn acct_at none` answers `acct "" 0`.
@@ -1077,10 +1081,7 @@ fn literal(e: &Expr, types: &HashSet<String>) -> bool {
 
 /// The parameters each group hands back or replaces with a fresh literal, and
 /// does nothing else with. Then the groups `hands_back` names.
-fn passes_through(
-    real: &[&FnDecl],
-    types: &HashSet<String>,
-) -> (crate::hash::Map<String, Vec<(usize, usize)>>, HashSet<String>) {
+fn passes_through(real: &[&FnDecl], types: &HashSet<String>) -> (Passes, HashSet<String>) {
     let fresh = |e: &Expr| {
         matches!(e, Expr::MapLit(..) | Expr::List(..) | Expr::Str(..))
             || (matches!(e, Expr::App { .. }) && literal(e, types))
@@ -1089,7 +1090,7 @@ fn passes_through(
     for &d in real {
         groups.entry((d.name.as_str(), d.params.len())).or_default().push(d);
     }
-    let mut out: crate::hash::Map<String, Vec<(usize, usize)>> = crate::hash::Map::default();
+    let mut out: Passes = crate::hash::Map::default();
     let mut hands_back = HashSet::default();
     for ((name, arity), arms) in groups {
         for i in 0..arity {

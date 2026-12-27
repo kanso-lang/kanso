@@ -2885,4 +2885,69 @@ removal_note = row
   (breaking "a_page_notes_what_was_removed")
   release
 
-rows_d = list/concat rows_dq92 [itself run_cache removal_note]
+# What a map holds is written in place only while the map alone holds it
+# (kanso#2695). Five mutations each let one other holder through, and the last
+# two put back a copy the loops no longer make.
+path_late = row
+  "an element counted after the write into it"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "an_element_read_after_the_write_counted_as_before")
+  release
+
+path_other = row
+  "an element kept on another path, written in place"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "an_element_kept_on_another_path_written_in_place")
+  release
+
+path_caught = row
+  "an element a lambda captured, written in place"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "an_element_a_lambda_captured_written_in_place")
+  release
+
+path_folded = row
+  "an element a fold's lambda keeps, written in place"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "an_element_a_folds_lambda_keeps_written_in_place")
+  release
+
+path_constant = row
+  "a constant handed back as if it were fresh"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_constant_handed_back_taken_as_fresh")
+  release
+
+fold_copy = row
+  "a push in a fold's lambda that copies"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_folds_lambda_pushes_by_copy")
+  release
+
+moved_copy = row
+  "a growing string copied at every rewind"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_growing_string_copied_at_every_rewind")
+  release
+
+path_seen = [path_late path_other path_caught path_folded path_constant]
+
+path_rows = list/concat path_seen [fold_copy moved_copy]
+
+rows_dq93 = list/concat rows_dq92 path_rows
+
+rows_d = list/concat rows_dq93 [itself run_cache removal_note]
