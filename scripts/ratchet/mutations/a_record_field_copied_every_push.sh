@@ -6,10 +6,10 @@
 # record is copied on every push and the mem golden for it allocates
 # gigabytes where it allocated two megabytes.
 set -e
-line='            return self.field_moves(p, &f, ctx);'
+line='            return self.field_moves(p, &f, ctx) || self.taken_out(e, ctx);'
 [ "$(grep -cxF "$line" src/linear.rs)" -eq 1 ] || {
   echo "the field read test moved; this mutation needs rewriting" >&2
   exit 1
 }
-sed -i 's/^            return self.field_moves(p, &f, ctx);$/            return p.is_empty() \&\& self.field_moves(p, \&f, ctx);/' src/linear.rs
+sed -i 's/^            return self.field_moves(p, &f, ctx) || self.taken_out(e, ctx);$/            return p.is_empty() \&\& self.field_moves(p, \&f, ctx);/' src/linear.rs
 if grep -qxF "$line" src/linear.rs; then exit 1; fi

@@ -119,7 +119,7 @@ impl<'a> Analysis<'a> {
         else {
             return false;
         };
-        if !self.held_alone(at.param, at.path.clone(), ctx) || !same_key(index, index) {
+        if !self.held_alone(at.param, at.path.clone(), ctx) {
             return false;
         }
         let take = Take { a: self, param: at.param, map, key: index, ctx };
