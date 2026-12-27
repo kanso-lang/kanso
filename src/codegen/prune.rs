@@ -342,9 +342,7 @@ fn call_graph(program: &Program) -> (Vec<&str>, Vec<Vec<usize>>) {
     for decl in &program.fns {
         let from = index[decl.name.as_str()];
         for stmt in &decl.body {
-            { let expr = stmt.expr();
-                    name_mentions(expr, &index, &mut adj[from])
-                }
+            name_mentions(stmt.expr(), &index, &mut adj[from]);
         }
     }
     (names, adj)

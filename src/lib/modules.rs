@@ -1917,9 +1917,7 @@ fn writes_bare(program: &ast::Program, name: &str) -> bool {
         }
         crate::any_child(e, |c| in_expr(c, name))
     }
-    program.fns.iter().any(|f| {
-        f.body.iter().any(|st| in_expr(st.expr(), name))
-    })
+    program.fns.iter().any(|f| f.body.iter().any(|st| in_expr(st.expr(), name)))
 }
 
 fn hidden_from<'a>(
