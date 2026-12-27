@@ -42,14 +42,10 @@ static inline int k_str_moves(const KStr* s) { return s->cap > 0 && s->len >= K_
 
 static int k_size_moves = 0;
 
-/* The headers moved since the last rewind. Each is given its owner once the
-   rewind is over and the header is where it will stay. */
-static KStr** k_moved = NULL;
-static long long k_moved_n = 0, k_moved_cap = 0;
-
 /* A header that lands in the arena stays there, whether or not anything joins
    onto it again, so it keeps no more room than it uses. The next join makes
-   more. The old header is written too, since a carried slot may hold it. */
+   more. Trimming may move the text, so it waits until every copy is made: a
+   bytes value the same lap carries may still be reading it. */
 static __attribute__((noinline, cold)) void k_str_trim(KStr* s) {
     char* base = realloc(s->data - K_STR_HEAD, (size_t)(K_STR_HEAD + s->len + 1));
     if (!base) return;
@@ -57,6 +53,11 @@ static __attribute__((noinline, cold)) void k_str_trim(KStr* s) {
     s->data = base + K_STR_HEAD;
     s->cap = (int)s->len;
 }
+
+/* The headers moved since the last rewind. Each is given its owner once the
+   rewind is over and the header is where it will stay. */
+static KStr** k_moved = NULL;
+static long long k_moved_n = 0, k_moved_cap = 0;
 
 static __attribute__((noinline, cold)) void k_moved_note(KStr* s) {
     if (k_moved_n == k_moved_cap) {
@@ -72,7 +73,9 @@ static __attribute__((noinline, cold, preserve_most)) void k_permreg_add(const v
 static __attribute__((noinline, cold)) void k_moved_own(void) {
     for (long long i = 0; i < k_moved_n; i++) {
         KStr* s = k_moved[i];
-        if (s->cap > 0) k_permreg_add(s, (KValue**)((uintptr_t)s | K_PERM_STR));
+        if (s->cap <= 0) continue;
+        k_str_trim(s);
+        k_permreg_add(s, (KValue**)((uintptr_t)s | K_PERM_STR));
     }
     k_moved_n = 0;
 }
@@ -654,7 +657,6 @@ static KValue k_deep_copy(KValue v, KCopy* cp) {
                builder's positive cap does not travel: the copy owns no room. */
             ns->cap = s->cap < 0 ? s->cap : 0;
             if (cp->moves && !cp->in_ten && k_str_moves(s)) {
-                if (cp->to_arena) k_str_trim(s);
                 ns->data = s->data;
                 ns->cap = s->cap;
                 s->cap = 0;

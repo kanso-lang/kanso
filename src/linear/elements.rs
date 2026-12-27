@@ -58,17 +58,16 @@ fn rest_of<'p>(path: &'p str, above: &str) -> &'p str {
 const TAKEN: &str = "the element";
 
 impl<'a> Analysis<'a> {
-    /// The place `e` reads, looking through a name bound once and a function
-    /// that hands back what it is given, `list_of m[k]`.
+    /// The place `e` reads, looking through a name, which means one binding
+    /// (`versions.rs`), and a function that hands back what it is given,
+    /// `list_of m[k]`.
     pub(super) fn place<'e>(&self, e: &'e Expr, ctx: &'e FnDecl) -> Option<Place<'e>> {
         match e {
             Expr::Ident(n, _, _) => {
                 if ctx.params.iter().any(|p| p.bound() == Some(n.as_str())) {
                     return Some(Place { param: n, path: String::new(), element: None });
                 }
-                let bound = bound_in(&ctx.body, n)?;
-                // the place first, since most names are bound to something else
-                self.place(bound, ctx).filter(|_| times_bound(n, &ctx.body) == 1)
+                self.place(bound_in(&ctx.body, n)?, ctx)
             }
             Expr::Field { base, name, .. } => Some(self.place(base, ctx)?.below(name)),
             Expr::Index { base, .. } => {
@@ -120,7 +119,7 @@ impl<'a> Analysis<'a> {
         else {
             return false;
         };
-        if !self.held_alone(at.param, at.path.clone(), ctx) || !stays_put(index, ctx) {
+        if !self.held_alone(at.param, at.path.clone(), ctx) || !same_key(index, index) {
             return false;
         }
         let take = Take { a: self, param: at.param, map, key: index, ctx };
@@ -153,9 +152,7 @@ impl<'a> Analysis<'a> {
         stmts.iter().enumerate().all(|(n, stmt)| match stmt {
             Stmt::Expr(t) if n + 1 == stmts.len() => self.lets_go(p, path, t, ctx, kept),
             // each mention of the name is asked about where it stands
-            Stmt::Bind { pattern: Pattern::Var(v, _), expr }
-                if times_bound(v, &ctx.body) == 1 && self.place(expr, ctx).is_some() =>
-            {
+            Stmt::Bind { pattern: Pattern::Var(..), expr } if self.place(expr, ctx).is_some() => {
                 self.lets_go(p, path, expr, ctx, Kept::Read)
             }
             Stmt::Bind { expr, .. } | Stmt::Expr(expr) => {
@@ -385,33 +382,6 @@ impl<'t> Take<'t, '_> {
             _ => crate::for_each_child_mut(e, &mut |c| self.rename(c, whole)),
         }
     }
-}
-
-/// How many bindings of `name` a body holds, under its guards too.
-fn times_bound(name: &str, body: &[Stmt]) -> usize {
-    body.iter()
-        .map(|stmt| match stmt {
-            Stmt::Bind { pattern: Pattern::Var(n, _), .. } => (n == name) as usize,
-            Stmt::Bind { .. } => 0,
-            Stmt::Expr(e) => below(e).map_or(0, |rest| times_bound(name, rest)),
-        })
-        .sum()
-}
-
-/// Whether a key names the same element wherever the arm writes it: each name
-/// in it means one value.
-fn stays_put(key: &Expr, ctx: &FnDecl) -> bool {
-    fn one_value(e: &Expr, ctx: &FnDecl) -> bool {
-        let here = match e {
-            Expr::Ident(k, _, _) => {
-                let given = ctx.params.iter().any(|p| p.bound() == Some(k.as_str()));
-                times_bound(k, &ctx.body) + given as usize <= 1
-            }
-            _ => true,
-        };
-        here && child_exprs(e).all(|c| one_value(c, ctx))
-    }
-    same_key(key, key) && one_value(key, ctx)
 }
 
 /// Where a value sits in the program: kept, moved into what is written there,
