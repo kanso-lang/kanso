@@ -1,0 +1,61 @@
+# A fold may write into the string in the record it carries only where nothing
+# else can read it. Here a seed is read again after the fold, a step answers
+# somebody else's record, and a step keeps the string it was given.
+import "std/list"
+
+type box
+  out
+  n
+
+fn joined st i
+  box "{st.out}{i}" (st.n + 1)
+
+fn made text
+  list/fold [0 0] (box text 0) (s i -> box "{s.out}{i}" (s.n + 1))
+
+fn from_held st
+  a = list/fold [1 2 3] st (s i -> box "{s.out}{i}" (s.n + 1))
+  b = list/fold [4 5] a (s i -> box "{s.out}{i}" (s.n + 1))
+  c = list/fold [6] a joined
+  "{a.out} {b.out} {c.out} {st.out} {a.n}"
+
+fn answers_another st
+  a = list/fold [1 2 3] (box "" 0) (s i -> other st s i)
+  "{a.out} {st.out}"
+
+fn other st _ 2
+  st
+
+fn other _ s i
+  box "{s.out}{i}" s.n
+
+fn swapped st
+  a = list/fold [2 3] (box "" 0) (s i -> if (i < 3) st (box "{s.out}{i}" i))
+  "{a.out} {st.out}"
+
+fn string_held text
+  a = list/fold [1 2] (box text 0) joined
+  b = list/fold [3 4] (box text 0) (s i -> box "{s.out}{i}" s.n)
+  "{a.out} {b.out} {text}"
+
+fn keeps_what_it_was_given _
+  a = list/fold [1 2 3] (box "k" []) (s i -> box "{s.out}{i}" (push s.n s.out))
+  "{a.out} {a.n}"
+
+fn kept_whole _
+  a = list/fold [1 2 3] (box "w" []) (s i -> box "{s.out}{i}" (push [] s))
+  "{a.out} {a.n}"
+
+fn called_too st
+  a = joined st 7
+  b = joined st 8
+  "{a.out} {b.out} {st.out}"
+
+pub play =
+  print (from_held (made "h"))
+  print (answers_another (made "o"))
+  print (swapped (made "s"))
+  print (string_held (made "t").out)
+  print (keeps_what_it_was_given 0)
+  print (kept_whole 0)
+  print (called_too (made "c"))

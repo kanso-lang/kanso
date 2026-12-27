@@ -1399,6 +1399,34 @@ own_laps = [second_join held_join other_paths step_answer]
 
 rows_dq36b = list/concat rows_dq36a own_laps
 
+# A fold that carries a record joins onto the string in it in place, where the
+# seed and every answer are the fold's alone (#2678).
+fold_joins = row
+  "a fold's record never joined onto"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_folds_record_never_joined_onto")
+  no_setup
+
+fold_seed = row
+  "a fold's seed taken without asking"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_folds_seed_taken_without_asking")
+  no_setup
+
+fold_answer = row
+  "a fold's answer taken without asking"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_folds_answer_taken_without_asking")
+  no_setup
+
+rows_dq36c = list/concat rows_dq36b [fold_joins fold_seed fold_answer]
+
 # The browser rows count the wasm instructions a module executes rather than
 # wasmi's fuel, which charges a loop for every arm of a dispatch on every pass
 # (2026-10-23). The mutation lets a counted run go on through a `br_table`, and
@@ -1413,7 +1441,7 @@ run_through_dispatch = row
   (breaking "a_counted_run_that_goes_on_through_a_br_table")
   no_setup
 
-rows_dq37 = list/concat rows_dq36b [run_through_dispatch]
+rows_dq37 = list/concat rows_dq36c [run_through_dispatch]
 
 # The tab's compiler exports a memcmp that compares eight bytes a pass
 # (2026-10-23). The mutation renames it, so the wasm build links

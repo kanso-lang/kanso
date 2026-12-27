@@ -1,0 +1,19 @@
+# A fold that carries a record and joins onto the string in it, once with a
+# lambda and once with a function named.
+import "std/list"
+
+type state
+  out
+  n
+
+all = list/take list/naturals 10000
+
+fn joined st i
+  state "{st.out}{i}" (st.n + 1)
+
+fn sizes _
+  a = list/fold all (state "" 0) (st i -> state "{st.out}{i}" (st.n + 1))
+  b = list/fold all (state "" 0) joined
+  "{length a.out} {length b.out}"
+
+pub play = print (sizes 0)
