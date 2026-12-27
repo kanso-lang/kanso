@@ -1,0 +1,17 @@
+pub fn added xs n:int
+  push xs n
+
+pub fn labelled xs s:string
+  push xs s
+
+pub fn laps acc 0
+  acc
+
+pub fn laps acc n:int
+  laps (push acc n) (n - 1)
+
+pub fn joined s 0
+  s
+
+pub fn joined s n:int
+  joined "{s}{n}" (n - 1)

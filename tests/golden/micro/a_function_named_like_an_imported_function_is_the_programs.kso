@@ -1,0 +1,35 @@
+# A program may declare a function under a name its import exports, and its own
+# arms are tried first. `group_by` and `reject` take what std/list's take, so
+# the calls here are the program's alone. std/text's `pad_end` takes another
+# number of arguments, so the two share the name. `grown` pushes onto a list its
+# caller still holds, and both answers are copies.
+import "std/list"
+import "std/text"
+
+fn group_by acc 0
+  acc
+
+fn group_by acc i
+  group_by (push acc i) (i - 1)
+
+fn reject xs x
+  push xs x
+
+fn pad_end xs x
+  push xs x
+
+fn rejected start
+  a = reject start 9
+  b = reject start 8
+  "{a} {b} {start}"
+
+fn padded start
+  a = pad_end start 9
+  b = pad_end start 8
+  "{a} {b} {start} {text/pad_end "x" 3 "."}"
+
+pub play =
+  print "{group_by [] 3} {list/group_by [1 2 3] (x -> x % 2)}"
+  print (rejected (push [] 1))
+  print (padded (push [] 1))
+  print "{list/to_list (list/reject [1 2 3] (x -> x == 2))}"
