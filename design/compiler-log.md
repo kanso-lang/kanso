@@ -1926,9 +1926,9 @@ ones compile to the code they had.
 
 ## 2026-12-27 — the linearity analysis in its parts (#2693)
 
-`src/linear.rs` had grown to 2,827 lines. What a record's fields hold is in
+`src/linear.rs` had grown to 2,833 lines. What a record's fields hold is in
 `src/linear/fields.rs` now, and what a map's values hold is in
 `src/linear/elements.rs`. Each is a block of `Analysis` methods and the helpers
-only they use, and `linear.rs` is down to 1,820 lines. No line changed but the
+only they use, and `linear.rs` is down to 1,823 lines. No line changed but the
 imports, the visibility of what the parent calls and what `rustfmt` wrapped.
 Thirteen mutation scripts patch the files their lines moved to.
