@@ -1813,3 +1813,13 @@ the program's against an import's function. The three places that asked for
 themselves no longer need to, and the question is out of them. A place that
 names a type, `fn kind _:capped`, still means the import's: the pass writes
 those out in full first, as `list/capped`.
+
+Asking every function's name against the import's type names is what it
+costs. CI read `compile_instructions` at 26,497,552, `entry_instructions` at
+142,398,508, `library_instructions` at 73,627,922, `compile_allocs` at 13,674,
+`interp_instructions` at 688,366,079 and `browser_compile_instructions` at
+432,520,207. The first build looked each name up in a hash set and rose four
+times as much on `compile_instructions`; the 256-bit filter inference keeps
+for the same question answers nearly every name without a hash. The floor
+drops by what is left, under the rule for making the language work as
+specified.
