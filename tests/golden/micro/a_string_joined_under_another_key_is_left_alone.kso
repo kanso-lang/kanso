@@ -1,5 +1,6 @@
 # The text read at one key is written back at another, so both strings are
-# wanted afterwards and the join copies.
+# wanted afterwards and the join copies. `by_turns` grows the string at one key
+# where it stands on some laps, and starts the other string from it on the rest.
 fn text_at none
   ""
 
@@ -15,10 +16,17 @@ fn named m i:int
   old = text_at m["a"]
   named (put m "b" "{old}{i}") (i - 1)
 
+fn by_turns m i:int
+  return m if i < 1
+  return by_turns (put m 0 "{text_at m[0]}{i}") (i - 1) if i % 3 == 0
+  by_turns (put m 1 "{text_at m[0]}{i}") (i - 1)
+
 fn start n:int
   a = direct { 0:"{n}" } 6
   b = named { "a":"{n}" } 6
+  c = by_turns { 0:"{n} and more" } 8
   one = "{text_at a[0]} {text_at a[1]}"
-  "{one} {text_at b["a"]} {text_at b["b"]}"
+  two = "{text_at c[0]} {text_at c[1]}"
+  "{one} {text_at b["a"]} {text_at b["b"]} {two}"
 
 pub play = print (start 1234)
