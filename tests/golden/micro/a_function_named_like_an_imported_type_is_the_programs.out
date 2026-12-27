@@ -1,0 +1,5 @@
+[1 2 3 3 2 1] [1 2 3 9] [1 2 3]
+{ "a":1 "y":1 "z":0 } { "b":2 "y":1 "z":0 } { "y":1 "z":0 }
+abc 0
+43
+a capped sequence, something else
