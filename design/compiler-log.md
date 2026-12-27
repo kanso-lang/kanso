@@ -20,19 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — a host call reads its addresses unsigned
-
-wasm hands JavaScript an address as a signed 32-bit number, so one past two
-gibibytes arrives negative (#2607). The calls the page answers for the runtime
-used them as they came. `random_get` then asked for a view that starts so many
-bytes before the end of memory, which exists, and filled bytes that were not
-the ones the program asked for. Nothing failed.
-
-`wasiHost` turns every number it is handed unsigned before any call reads it,
-so a call added later is covered. site_smoke asks for eight random bytes at the
-two-gibibyte line and looks at where they went. On main they went elsewhere.
-The new row is `high_calls`.
-
 ## 2026-12-23 — four things written more than once, each now written once (#2614, #2615, #2616)
 
 The weekly sweep found the same code in several places, and this puts each in
@@ -1788,3 +1775,39 @@ Three mem goldens pin the counts, a unit test pins the typed counter, and a
 micro golden runs nine such loops on every engine. The stress sweep, which
 rewinds at every lap, finds nothing. No runtime benchmark has a loop of this
 shape, so no cost golden moved.
+
+## 2026-12-27 — a read that is finished before a write costs no copy (#2672)
+
+A loop that grows a string with `"{s}..."` joins in place and is linear. Three
+ordinary ways of writing the same loop copied the whole string at every lap.
+Bytes allocated over 10,000 laps, before and after:
+
+- the parameter says its type, `s:string`: 100,280,112 to 69,310
+- the guard asks for the length, `return s if length s >= n`: 100,280,112 to
+  69,310
+- a separator is chosen first, `sep = if (s == "") "" ","`: 250,134,640 to
+  462,691
+
+A record went the same way and further. A loop carrying `st:state` and pushing
+onto `st.out` allocated 1,664,948,496 bytes where the loop without the type
+allocated 521,168, and the two now match.
+
+The analysis in linear.rs looked for the untyped pattern wherever it asked for
+a parameter's name, and now asks `Pattern::bound`. In a condition, a comparison
+and a `length` count as reads that let the value go, because they answer a bool
+and an int. A name bound above a join counts as finished when the join renders
+it, as an operand of a `put` already did. The licence for a join asks the same
+question the licence for a push asks. A folder may bind names before its last
+line and may answer a new value on one arm.
+
+What still copies: a name bound to the string, a list holding it, a lambda
+reading it, and a read after the join. A micro golden prints those four.
+
+The check was a generator of random loops and folds that grow a string, a list
+or a map, with aliases, reads, types, helpers and early returns, run native and
+interpreted against the interpreter told to copy at every write. CASES
+Run against main it finds #2673 in one program out of 376, and none of the
+differences it found on this branch survived that fix.
+
+Not taken: a separator read from a record's field, `if (st.out == "") "" ","`,
+still costs the copy.

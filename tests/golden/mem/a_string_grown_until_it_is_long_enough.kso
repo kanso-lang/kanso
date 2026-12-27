@@ -1,0 +1,7 @@
+# The guard reads the string's length and is finished with it before the join
+# runs, so the join writes where the string stands.
+fn grow s n:int
+  return s if length s >= n
+  grow "{s}ab" n
+
+pub play = print "{length (grow "" 20000)}"

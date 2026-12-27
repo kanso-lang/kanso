@@ -1,0 +1,37 @@
+# Each loop joins onto `s` while something else can still read it, so the join
+# writes a new string and the holder sees the old one.
+fn named s i
+  kept = s
+  grown = "{s}ab"
+  return "{kept}|{grown}" if i == 1
+  named grown (i - 1)
+
+fn after s i
+  grown = "{s}ab"
+  return "{grown}|{length s}" if i == 1
+  after grown (i - 1)
+
+fn later s i
+  read = (_ -> "{s}!")
+  grown = "{s}ab"
+  return "{read 0}|{grown}" if i == 1
+  later grown (i - 1)
+
+fn listed s i
+  held = [s]
+  grown = "{s}ab"
+  return "{held[1]}|{grown}" if i == 1
+  listed grown (i - 1)
+
+fn made s i
+  return s if i < 1
+  made "{s}yz" (i - 1)
+
+fn both x
+  print (named x 3)
+  print (after x 3)
+  print (later x 3)
+  print (listed x 3)
+  print x
+
+both (made "0123456789" 5)

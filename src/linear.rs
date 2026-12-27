@@ -916,9 +916,7 @@ impl<'a> Analysis<'a> {
     /// The two refusals in front of `callers_hand_over`'s walk. Neither reads
     /// anything the fixpoint removes, so the seeding asks them once.
     fn called_by_name(&self, name: &str, arity: usize) -> bool {
-        // `length s` in a condition is counted as finished with `s` before the
-        // arm runs, so a type's own `length` may not write into what it reads.
-        !crate::is_operator(name) && name != "length" && !self.escapes_as_value(name, arity)
+        !crate::is_operator(name) && !self.escapes_as_value(name, arity)
     }
 
     /// `callers_hand_over`'s walk over the call sites, without its refusals.

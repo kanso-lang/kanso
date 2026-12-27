@@ -2124,6 +2124,10 @@ second = (list/fold [10] seed put_step)["k"]
 
 <p>A map read into a name, <code>seen = m[key]</code>, holds its element before the write runs whatever the name does next, so <code>put m key (counted seen)</code> writes in place. A list held in a record and grown under a guard, <code>return st if i &gt; n</code>, is written in place too, because the early answer runs instead of the push and is weighed apart from the rest. The same goes for an <code>if</code> whose other arm answers the record whole.</p>
 
+<p>A comparison answers a bool and <code>length</code> answers an int, so a condition that reads a value either way is finished with it. <code>return s if length s &gt;= n</code> leaves the join below it in place, and so does <code>sep = if (s == "") "" ","</code> above <code>"{s}{sep}{i}"</code>, because the join renders <code>sep</code> before it writes. A map filled until <code>length m &gt;= n</code> is read the same way. A folder's bindings and conditions are weighed by the same rules as a function's.</p>
+
+<p>A name bound to the string itself, a list holding it, or a lambda that reads it still holds it when the join runs, and the join copies. A parameter that says its type is weighed as one that does not.</p>
+
 <p>When a put cannot write in place it copies the map. The copy starts from the sorted view when that view is current and shorter than the append log, so a small map overwritten once a lap does not copy every earlier overwrite.</p>
 
 <p>A loop that carries values measures its drift from its own entry, and it waits longer when its depth's last stage copied a lot. A loop that enters itself again from its own lap, as an interpreter's statement loop does, would otherwise copy the whole tree it carries at every entry.</p>

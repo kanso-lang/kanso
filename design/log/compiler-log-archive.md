@@ -120455,3 +120455,16 @@ or the record the effect hands over.
 ratchet row `maybe_effect` puts the old question back. Random programs found it
 the first time they were compiled as modules. The same text run as a play file
 was never refused, so the runs before that could not have shown it.
+
+## 2026-12-23 — a host call reads its addresses unsigned
+
+wasm hands JavaScript an address as a signed 32-bit number, so one past two
+gibibytes arrives negative (#2607). The calls the page answers for the runtime
+used them as they came. `random_get` then asked for a view that starts so many
+bytes before the end of memory, which exists, and filled bytes that were not
+the ones the program asked for. Nothing failed.
+
+`wasiHost` turns every number it is handed unsigned before any call reads it,
+so a call added later is covered. site_smoke asks for eight random bytes at the
+two-gibibyte line and looks at where they went. On main they went elsewhere.
+The new row is `high_calls`.
