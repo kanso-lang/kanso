@@ -1,0 +1,4 @@
+[an_early_return_keeps_the_record_a_line_above_wrote_from/box { 7:7 } an_early_return_keeps_the_record_a_line_above_wrote_from/box { 4:4 5:5 }]
+[an_early_return_keeps_the_record_a_line_above_wrote_from/box [7] an_early_return_keeps_the_record_a_line_above_wrote_from/box [5 4]]
+[an_early_return_keeps_the_record_a_line_above_wrote_from/box "7" an_early_return_keeps_the_record_a_line_above_wrote_from/box "54"]
+[{ "k":[7] } { "k":[5 4] }]

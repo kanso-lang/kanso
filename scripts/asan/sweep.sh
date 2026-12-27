@@ -61,6 +61,8 @@
 # overwrites what it frees.
 # A program that reads such a value then prints something other than its
 # golden, and is reported as DIED. Its ratchet row is `lapped_read`.
+# `sweep.sh stress NAME...` runs only the micro programs named, for a row that
+# knows which one its mutation breaks.
 set -u
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -142,9 +144,13 @@ runtime_for() {
 # Empty for the plain pass and -DKANSO_STRESS for the other.
 case "${1:-}" in
   "") stress= ;;
-  stress) stress=-DKANSO_STRESS ;;
+  stress) stress=-DKANSO_STRESS; shift ;;
   *) die "the only pass with a name is stress, not $1" ;;
 esac
+only=$*
+for name in $only; do
+  [ -f "$root/tests/golden/micro/$name.kso" ] || die "no micro program is named $name"
+done
 rm -f "$work"/runtime_asan*.o
 
 # The dice the goldens were written under, read from the suite that pins
@@ -215,7 +221,9 @@ sweep_mem() {
   sweep_one "mem$stress/$name" "$d" "$entry" "$root/tests/golden/mem/$name.stdout"
 }
 
-for prog in "$root"/tests/golden/mem/*.kso; do sweep_mem "$prog"; done
+if [ -z "$only" ]; then
+  for prog in "$root"/tests/golden/mem/*.kso; do sweep_mem "$prog"; done
+fi
 
 sweep_benchmarks() {
   # A benchmark reaches the scripts it shares as ../../scripts/, so they are
@@ -243,6 +251,7 @@ sweep_micro() {
   for prog in "$root"/tests/golden/micro/*.kso; do
     grep -q '^pub play' "$prog" || continue
     name=$(basename "$prog" .kso)
+    case " ${only:-$name} " in *" $name "*) ;; *) continue ;; esac
     d="$work/micro/$name"; rm -rf "$d"; mkdir -p "$d"
     cp "$prog" "$d/"
     cp -r "$root"/tests/golden/micro/listing "$root"/tests/golden/micro/*.bin "$d/"

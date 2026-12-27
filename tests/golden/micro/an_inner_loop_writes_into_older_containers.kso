@@ -1,0 +1,60 @@
+import "std/io"
+import "std/text"
+
+# More of what `a_loop_writes_into_older_containers` watches:
+# writes made by a loop inside another, some of them two loops down.
+type tally
+  a
+  n
+
+fn five s _ 0
+  s
+
+fn five s i left
+  five (tally (push s.a {}) (s.n + 1)) (i + 1) (left - 1)
+
+fn helped s tot _ 0
+  print "{s} {tot}"
+
+fn helped s tot i left
+  io/write ""
+  helped (five s i 5) tot (i + 1) (left - 1)
+
+# The same key names a map and a string in it, both too long to be small.
+fn map_at none
+  {}
+
+fn map_at m
+  m
+
+fn lettered i
+  text/replace "{i}abcabcabcabcabcabcabcabcabc" "a" "bbbbb"
+
+fn named s i
+  z = if (i % 3 == 0) "none" (lettered (i + 1))
+  w = lettered i
+  tally (put s.a w (put (map_at s.a[w]) w z)) (s.n + 1)
+
+fn name_five s _ 0
+  s
+
+fn name_five s i left
+  name_five (named s i) (i + 1) (left - 1)
+
+fn name_ten s _ 0
+  s
+
+fn name_ten s i left
+  name_ten (name_five s i 5) (i + 1) (left - 1)
+
+fn indexed s tot _ 0
+  print "{length s.a} {s.n} {tot}"
+
+fn indexed s tot i left
+  indexed (name_ten s i 2) tot (i + 1) (left - 1)
+
+pub play =
+  helped (tally [] 0) 0 1 7
+  print "next"
+  indexed (tally {} 0) 0 1 60
+  helped (tally [] 0) 0 1 7

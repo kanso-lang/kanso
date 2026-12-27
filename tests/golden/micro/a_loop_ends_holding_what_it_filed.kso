@@ -1,0 +1,39 @@
+import "std/io"
+
+# A loop ends holding the records it filed, some of which it wrote into on its
+# last laps, and the loop after it takes the same room (kanso#2695).
+type tally
+  a
+  n
+
+type seen
+  a
+  n
+
+fn seen_at none
+  seen "" 0
+
+fn counted v i
+  w = "w{i}"
+  tally (put v.a (i % 7) (seen w ((seen_at v.a[(i % 7)]).n + 1))) (v.n + 1)
+
+fn filed s held tot _ 0
+  print "{s} {held} {tot}"
+
+fn filed s held tot i left
+  q = length "{s}"
+  io/write ""
+  t = counted s i
+  return filed (tally {} 0) (push held t) tot (i + 1) (left - 1) if i % 2 == 0
+  filed t held (q + tot % 1) (i + 1) (left - 1)
+
+fn after s tot _ 0
+  "{s} {tot}"
+
+fn after s tot i left
+  t = push s {}
+  after t tot (i + 1) (left - 1)
+
+pub play =
+  filed (tally {} 0) [] 0 1 60
+  print (after [] 0 1 7)

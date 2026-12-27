@@ -1051,20 +1051,9 @@ static void k_repair_interior(KValue v, void* p, KCopy* cp) {
    buffer. Copy it into the arena and raise the mark over it: those bytes are
    reachable from a node that already survives, so they are live by definition,
    and being below the mark is what lets the node be shared at the next carry
-   instead of repaired again.
-
-   Where the mark stood before it was first raised is kept, for a pop that has
-   to tell what the loop built from what was there when it began. */
-static KMark k_beat_began[K_BEAT_MAX];
-static unsigned long long k_beat_raised = 0;
-
+   instead of repaired again. */
 static void k_repaired_settle(KMark* m) {
     if (!k_repaired_n) return;
-    long long d = m - k_beat_stack;
-    if (!(k_beat_raised & (1ull << d))) {
-        k_beat_raised |= 1ull << d;
-        k_beat_began[d] = *m;
-    }
     KCopy back = { NULL, m, 1, .moves = 1 };
     k_ptrmap_begin(&k_copy_map);
     k_copy_map_live = 0;
@@ -1224,16 +1213,14 @@ static __attribute__((noinline, cold)) int k_pend_settle_lap(int d) {
    container written since the last stage took from it is copied out as well.
    When the loop has tenure, so is what any container written in the loop holds
    there: the tenure is handed up, and a node written in it may point into the
-   enclosing lap, which a walk that stops at a tenured node would not see.
-   `cp->fresh` is then where the loop began, and the walk goes through every
-   node the loop built. */
+   enclosing lap, which a walk that stops at a tenured node would not see. */
 static __attribute__((noinline, cold)) void k_pend_leave_pair(int d, KCopy* cp) {
     int leaves = k_ten_blocks[d] != NULL;
     for (long long i = 0; i < k_pend_n; i++) {
         KPend* e = &k_pend[i];
         if (!e->written || e->settled + leaves <= d
             || !k_keeps_place((const void*)(intptr_t)e->v.payload, d)) continue;
-        k_pend_walk(e->v, cp->fresh ? cp->fresh : &k_beat_stack[d], cp);
+        k_pend_walk(e->v, &k_beat_stack[d], cp);
         e->settled = d;
     }
     for (long long i = 0; i < k_pend_n; i++) {
@@ -1275,7 +1262,7 @@ static __attribute__((noinline)) KValue k_beat_pop_slow(KValue r, long long d,
             KMark* m = &k_beat_stack[d];
             KMark* fresh = k_arena == m->ptr && k_blocks == m->block ? NULL : m;
             int written = k_pend_n > k_pend_repairs;
-            if (written && k_ten_blocks[d]) fresh = k_beat_raised & (1ull << d) ? &k_beat_began[d] : m;
+            if (written && k_ten_blocks[d]) fresh = m;
             KCopy cp = { NULL, NULL, 1, 0, 0, fresh, 1 };
             k_ptrmap_begin(&k_copy_map);
             k_copy_map_live = 0;
@@ -1297,7 +1284,6 @@ static __attribute__((noinline)) KValue k_beat_pop_slow(KValue r, long long d,
     }
     if (rewound) { k_ten_release(d); k_cellreg_end((int)d); }
     else k_ten_hand_up(d);
-    k_beat_raised &= ~(1ull << d);
     c->used_flag = 0;
     return r;
 }
@@ -1354,7 +1340,6 @@ static __attribute__((noinline, cold)) void k_beat_abandon(int depth) {
         }
         k_cellreg_migrate(d);
         k_ten_hand_up(d);
-        k_beat_raised &= ~(1ull << d);
         c->used_flag = 0;
         k_pend_forget_written(d);
     }

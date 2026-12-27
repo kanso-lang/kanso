@@ -1,0 +1,66 @@
+import "std/io"
+import "std/text"
+
+# A list a lap starts over once it is long, which the lap's stage then finds
+# under the address the old one had (kanso#2695).
+type tally
+  a
+  n
+
+fn renewed s held tot _ 0
+  print "{s} {held} {tot}"
+
+fn renewed s held tot i left
+  q = length "{s}"
+  t = if (length s > 20) [{}] (push s {})
+  renewed t held (q + tot % 1000) (i + 1) (left - 1)
+
+fn five v _ 0
+  v
+
+fn five v i left
+  five (tally (v.a + i) (v.n + 1)) (i + 1) (left - 1)
+
+fn five_more v i
+  five v i 5
+
+fn summed s tot _ 0
+  print "{s} {tot}"
+
+fn summed s tot i left
+  q = i
+  summed (five_more s i) (q + tot % 1000) (i + 1) (left - 1)
+
+fn one v i
+  w = lettered i
+  if (length v > 5) [] (push v w)
+
+fn twice v _ 0
+  v
+
+fn twice v i left
+  twice (one v i) (i + 1) (left - 1)
+
+fn twice_more v _ 0
+  v
+
+fn twice_more v i left
+  twice_more (twice v i 2) (i + 1) (left - 1)
+
+fn pushed s tot _ 0
+  print "{s} {tot}"
+
+fn pushed s tot i left
+  q = i
+  io/write ""
+  t = twice_more s i 1
+  pushed t (q + tot % 1000) (i + 1) (left - 1)
+
+fn lettered i
+  text/replace "{i}abcabcabcabcabcabcabcabcabc" "a" "bbbbb"
+
+pub play =
+  renewed [] [] 0 1 60
+  summed (tally 0 0) 0 1 300
+  pushed [] 0 1 300
+  print "end"

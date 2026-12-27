@@ -1,0 +1,24 @@
+import "std/io"
+
+# The long list is carried untouched for three laps and written on the fourth,
+# after the runtime has found that everything in it outlives a lap. The write
+# puts something younger there, so that finding no longer holds (kanso#2695).
+fn long _ xs 0
+  xs
+
+fn long i xs left
+  long (i + 1) (push xs [i]) (left - 1)
+
+fn kept xs s _ 0
+  print "{s} {xs}"
+
+fn kept xs s i left
+  io/write ""
+  t = push s [i]
+  w = ["w{i}"]
+  return kept (put xs (i % 80 + 1) w) t (i + 1) (left - 1) if i % 4 == 0
+  kept xs t (i + 1) (left - 1)
+
+pub play =
+  kept (long 1 [] 80) [] 1 60
+  kept (long 1 [] 80) [] 1 60
