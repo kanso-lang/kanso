@@ -1399,7 +1399,7 @@ crossing_by_name = row
   (breaking "a_call_read_as_the_librarys_by_name_alone")
   no_setup
 
-builtin_beats_own = row
+own_over_builtin = row
   "a builtin that beats the file's own function"
   true
   "cargo test --release --test play_verb"
@@ -1417,7 +1417,7 @@ own_see = row
 
 rows_shared0 = [answered_twin shared_name every_copy part_loop]
 
-rows_shared1 = [crossing_by_name builtin_beats_own own_see]
+rows_shared1 = [crossing_by_name own_over_builtin own_see]
 
 rows_shared = list/concat rows_shared0 rows_shared1
 
