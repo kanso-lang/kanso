@@ -1939,6 +1939,20 @@ inner record was alone in two places. Breaking either one changed no program's
 code, so neither could be shown to matter. One is gone, and breaking the other
 changes an answer that a golden holds.
 
-The build with all three changes ran 2,173 programs from thirteen generators
-with none wrong. None of the 60 programs in `bench`, `scripts` and `examples`
-compiles to different code.
+The build with all three changes ran 2,200 programs from thirteen generators,
+and 884 aimed at records built from records, with none wrong. Of the 60
+programs in `bench`, `scripts` and `examples`, the ones that join onto a
+record's string enter the loop with one call where they had one for each type
+with a field of that name. The rest compile to the code they had.
+
+**What it costs.** The analysis asks more, and pays for it when compiling.
+`emit_instructions` rose by 21,350 to 5,582,402, `browser_compile_instructions`
+by 676,454 to 414,786,378, which is 0.16%, and `interp_instructions` by 302,061
+to 674,336,968, with `interp_allocs` at 931,773. `codegen_instructions_dev` is
+81,343,750 and `codegen_instructions_release` 282,156,099, about 2,400 up each.
+The first version kept the old function for one level and added another for
+deeper ones. That put 848 bytes of `text` in every binary, and the one function
+that replaced both puts 64, for 5,682,555 in all. The benchmarks moved by a few
+hundred instructions at most in a billion: `work_runbench` is 1,006,319,977,
+`work_runbench_dev` 2,912,913,115, `work_encodebench` 2,372,146,925 and
+`work_oneshot` 8,713,090.
