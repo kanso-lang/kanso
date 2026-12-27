@@ -401,35 +401,23 @@ KValue k_b_str_builder(KValue sv) {
     return v;
 }
 
-
-/* A record on its way into a loop that joins onto the string in its field `at`.
-   The string gets its room here, below the loop's mark, for the reason a
-   parameter's does: a builder the lap makes is copied out of the lap whole, and
-   loses its room (#2676). The record is written fresh, because the caller's may
-   be a constant. A string that has room already came from an enclosing loop's
-   entry, and nothing else holds it. */
-KValue k_room_in_field(KValue v, long long type_id, long long at) {
-    if (v.tag != K_REC || k_as_rec(v)->type_id != type_id) return v;
-    KRec* r = k_as_rec(v);
-    if (at >= r->nfields || r->fields[at].tag != K_STR || k_as_str(r->fields[at])->cap > 0) return v;
-    KValue fresh = k_rec(type_id, r->nfields, r->fields);
-    k_as_rec(fresh)->fields[at] = k_b_str_builder(r->fields[at]);
-    return fresh;
-}
-
 extern const char* k_type_field_name(long long type_id, long long i);
 
-/* The same for a string in a record in a field: `path` names each field on the
-   way down, one after another, and each record passed through is written
-   fresh. */
-KValue k_room_in_path(KValue v, const char* path, long long deep) {
+/* A record on its way into a loop that joins onto a string it holds. `path`
+   names the field at each step down to the string, one name after another, and
+   `deep` counts them. The string gets its room here, below the loop's mark, for
+   the reason a parameter's does: a builder the lap makes is copied out of the
+   lap whole, and loses its room (#2676). Each record passed through is written
+   fresh, because the caller's may be a constant. A string that has room already
+   came from an enclosing loop's entry, and nothing else holds it. */
+KValue k_room_in_field(KValue v, const char* path, long long deep) {
     if (v.tag != K_REC) return v;
     KRec* r = k_as_rec(v);
     long long at = 0;
     while (at < r->nfields && strcmp(k_type_field_name(r->type_id, at), path) != 0) at++;
     if (at == r->nfields) return v;
     KValue was = r->fields[at], now = was;
-    if (deep > 1) now = k_room_in_path(was, path + strlen(path) + 1, deep - 1);
+    if (deep > 1) now = k_room_in_field(was, path + strlen(path) + 1, deep - 1);
     else if (was.tag == K_STR && k_as_str(was)->cap <= 0) now = k_b_str_builder(was);
     if (now.payload == was.payload) return v;
     KValue fresh = k_rec(r->type_id, r->nfields, r->fields);

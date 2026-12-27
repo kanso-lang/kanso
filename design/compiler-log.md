@@ -1907,8 +1907,10 @@ Lists and maps two records down take the same path, and gained less, because a
 Finding the join was half of it. A string joined inside a loop needs its room
 made before the loop starts, since storage made in a lap is copied out at the
 end of the lap. With the join alone the loop allocated twice what it did before,
-79,828,248 bytes. `k_room_in_path` makes the room on the way in, building new
-records down to the string, so the caller's own record keeps what it had.
+79,828,248 bytes. `k_room_in_field` made room for a string one level down, given
+a type and a position. It takes the names of the fields on the way down now, and
+builds new records down to the string, so the caller's own record keeps what it
+had.
 
 **Two constructors took one record's storage (#2691).** The fuzzer written for
 this found a wrong answer already on main, in 19 of its first 92 programs. A
