@@ -242,6 +242,8 @@ const DECLARES_CONTEXT_CALLS: &[&str] = &[
     "k_int",
     "k_json_escaped",
     "k_none",
+    "k_own_piece",
+    "k_own_piece_fast",
     "k_str_lit",
     "k_str_lit_fast",
     "k_truthy",

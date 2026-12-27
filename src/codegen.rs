@@ -2028,15 +2028,24 @@ impl<'a> Backend<'a> {
     }
 
     /// The string an interpolated `value` renders to.
-    fn render_interp(&self, f: &mut FnEmit, value: &str) -> String {
+    /// Alone in its template the piece is the answer, and a template answers a
+    /// string of its own (#2673).
+    fn render_interp(&self, f: &mut FnEmit, value: &str, alone: bool) -> String {
         let dispatchable = self.render_dispatchable(f, value);
         let value = self.as_value(f, value);
         if dispatchable {
             let value = self.maybe_force(f, value);
-            return self.render_through_group(f, &value);
+            let piece = self.render_through_group(f, &value);
+            if !alone {
+                return piece;
+            }
+            let t = f.tmp();
+            f.line_fmt(format_args!("{t} = call %KValue @k_own_piece_fast(%KValue {piece})"));
+            return t.to_string();
         }
+        let how = if alone { 2 } else { 0 };
         let t = f.tmp();
-        f.line_fmt(format_args!("{t} = call %KValue @k_render(%KValue {value}, i64 0)"));
+        f.line_fmt(format_args!("{t} = call %KValue @k_render(%KValue {value}, i64 {how})"));
         t.to_string()
     }
 

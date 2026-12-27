@@ -323,6 +323,9 @@ static __attribute__((noinline)) KValue k_render_whole(KValue v) {
 }
 
 
+/* `quote` is 1 inside a list, a map or a record, where a string is written in
+   quotes, and 2 for a template of one piece, which answers a string of its
+   own. */
 KValue k_render(KValue v, long long quote) {
     if (v.tag == K_SUB) return k_render(k_sub_base(v), quote);
     /* Output is the demand, so rendering forces what it prints. The oracle
@@ -356,6 +359,7 @@ KValue k_render(KValue v, long long quote) {
         case K_DONE: return k_str("<done>");
         case K_STR:
             if (!quote) return v;
+            if (quote == 2) return k_own_piece(v);
             return k_concat(k_concat(k_str("\""), v), k_str("\""));
         case K_REC:
             if (k_as_rec(v)->nfields == 0) return k_str(k_type_shown(k_as_rec(v)->type_id));

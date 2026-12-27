@@ -481,8 +481,12 @@ KValue k_concat_arr(long long n, const KValue* parts) {
    hand it to a loop that joins onto it. A builder has room for that join, so
    the piece is copied when it is one (#2673). A string with no room is copied
    by the first join itself. */
+static __attribute__((noinline, cold, preserve_most)) KValue k_piece_copy(KValue piece) {
+    return k_concat_arr(1, &piece);
+}
 KValue k_own_piece(KValue piece) {
-    return k_as_str(piece)->cap > 0 ? k_concat_arr(1, &piece) : piece;
+    if (__builtin_expect(k_as_str(piece)->cap > 0, 0)) return k_piece_copy(piece);
+    return piece;
 }
 
 KValue k_concat(KValue a, KValue b) {

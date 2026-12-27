@@ -1753,7 +1753,9 @@ A caller outside the loop converts the seed it hands in, which copies it, so
 the wrong answer needed the loop to hand `"{x}"` to itself, directly or through
 a helper that answers it.
 
-The runtime's `k_own_piece` copies the piece when it is a builder, which is the
+A template of one piece now copies the piece when it is a builder, which is the
 only string with room. A string with none is copied by the first join, as
-before, and a piece inference knows is a number skips the call. No cost golden
-moved. The micro golden prints both shapes and failed on native before the fix.
+before. The renderer asks in its string case, so an int never pays, and a piece
+that goes through the `render/to_string` arms is asked by an inlined test of
+four instructions. A call in its place cost `pendbench` 6.4 million, 4.3%.
+The micro golden prints both shapes and failed on native before the fix.
