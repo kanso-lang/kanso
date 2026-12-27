@@ -1554,6 +1554,38 @@ helper_count = row
   (breaking "a_join_counts_its_own_string_as_it_grows")
   no_setup
 
+keyed_copy = row
+  "a map string joined by copy"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_map_string_joined_by_copy")
+  no_setup
+
+keyed_other = row
+  "a map string joined under another key"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_map_string_joined_under_another_key")
+  no_setup
+
+keyed_header = row
+  "a map string that shares its header"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_map_string_that_shares_its_header")
+  no_setup
+
+keyed_literal = row
+  "a literal given room to grow"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_literal_given_room_to_grow")
+  no_setup
+
 fold_rows = [fold_joins fold_seed fold_answer fold_silent]
 
 asked_rows = [push_asked build_asked]
@@ -1562,11 +1594,13 @@ helper_rows = [helper_field helper_seed helper_fold helper_exit]
 
 count_rows = [helper_count]
 
+keyed_rows = [keyed_copy keyed_other keyed_header keyed_literal]
+
 rows_dq36a2 = list/concat rows_dq36b fold_rows
 
 rows_dq36b2 = list/concat (list/concat rows_dq36a2 asked_rows) helper_rows
 
-rows_dq36c = list/concat rows_dq36b2 count_rows
+rows_dq36c = list/concat (list/concat rows_dq36b2 count_rows) keyed_rows
 
 # The browser rows count the wasm instructions a module executes rather than
 # wasmi's fuel, which charges a loop for every arm of a dispatch on every pass
