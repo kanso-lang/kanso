@@ -1506,7 +1506,15 @@ push_asked = row
   (breaking "a_parameter_pushed_onto_asked_nothing")
   no_setup
 
-fold_rows = [fold_joins fold_seed fold_answer fold_silent push_asked]
+build_asked = row
+  "a field read by a constructor asked nothing"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_field_read_by_a_constructor_asked_nothing")
+  no_setup
+
+fold_rows = [fold_joins fold_seed fold_answer fold_silent push_asked build_asked]
 
 rows_dq36c = list/concat rows_dq36b fold_rows
 

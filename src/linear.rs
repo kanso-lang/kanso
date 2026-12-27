@@ -629,9 +629,10 @@ impl<'a> Analysis<'a> {
 
     /// What something asks of each parameter. A written field read off it, an
     /// answer, a binding or a fold's seed asks about its fields. A write into
-    /// it, a join onto it and a constructor holding it ask only whether every
-    /// caller hands it over. One handed to another parameter is asked what
-    /// that one is. Every other parameter would be checked against each of
+    /// it, a join onto it and a constructor holding it or reading any field of
+    /// it, which may build into its storage, ask only whether every caller
+    /// hands it over. One handed to another parameter is asked what that one
+    /// is. Every other parameter would be checked against each of
     /// its callers for an answer nobody reads.
     fn wanted(&self, written: &HashSet<String>) -> HashSet<Wanted<'a>> {
         struct Walk<'w, 'e> {
@@ -641,6 +642,8 @@ impl<'a> Analysis<'a> {
             wanted: HashSet<Wanted<'e>>,
             /// A parameter, and the one it is handed to.
             handed: Vec<(Slot<'e>, Slot<'e>)>,
+            /// Inside a constructor's arguments.
+            building: bool,
         }
         impl<'e> Walk<'_, 'e> {
             fn slot(&self, e: &Expr) -> Option<Slot<'e>> {
@@ -654,10 +657,12 @@ impl<'a> Analysis<'a> {
             }
             fn see(&mut self, e: &'e Expr) {
                 if let Some((_, f)) = field_read(e) {
-                    if self.written.contains(f) {
-                        child_exprs(e).for_each(|p| self.want(p, Want::Fields));
-                    }
-                    return;
+                    let want = match self.written.contains(f) {
+                        true => Want::Fields,
+                        false if self.building => Want::Whole,
+                        false => return,
+                    };
+                    return child_exprs(e).for_each(|p| self.want(p, want));
                 }
                 match e {
                     Expr::Ident(..) => self.want(e, Want::Fields),
@@ -667,6 +672,8 @@ impl<'a> Analysis<'a> {
                         };
                         let folds = self.a.folds.contains(callee.as_str());
                         let builds = self.a.type_fields.contains_key(callee.as_str());
+                        let outside = self.building;
+                        self.building |= builds;
                         for (i, arg) in args.iter().enumerate() {
                             if folds || !matches!(arg, Expr::Ident(..)) {
                                 self.see(arg);
@@ -677,6 +684,7 @@ impl<'a> Analysis<'a> {
                                 self.handed.extend(self.slot(arg).map(|from| (from, to)));
                             }
                         }
+                        self.building = outside;
                     }
                     // an operand and an element's container are read and let
                     // go, and so is a piece of a template but the first
@@ -698,7 +706,7 @@ impl<'a> Analysis<'a> {
         let mut wanted = HashSet::default();
         let mut handed = Vec::new();
         for ctx in &self.real {
-            let mut walk = Walk { a: self, written, ctx, wanted, handed };
+            let mut walk = Walk { a: self, written, ctx, wanted, handed, building: false };
             ctx.body.iter().for_each(|s| walk.see(stmt_expr(s)));
             (wanted, handed) = (walk.wanted, walk.handed);
         }
@@ -1194,12 +1202,12 @@ impl<'a> Analysis<'a> {
     /// This is the caller half of a parameter's linearity. The analysis asks
     /// its refusals when it seeds the set (`called_by_name`) and its walk
     /// on every round (`call_sites_hand_over`), so the refusals reach the
-    /// grant, which is the whole point of them. It is also asked on its own at the reuse sites, without
-    /// the other half. That half — used at most once — is deliberately not
-    /// asked there, because a record read twice for its fields is used twice
-    /// and is still finished afterwards; the reuse site replaces it with a
-    /// stricter local test: every mention of the parameter anywhere in the arm
-    /// is inside the one expression that consumes it.
+    /// grant, which is the whole point of them. It is also asked on its own at
+    /// the reuse sites, without the other half. That half — used at most once
+    /// — is deliberately not asked there, because a record read twice for its
+    /// fields is used twice and is still finished afterwards; the reuse site
+    /// replaces it with a stricter local test: every mention of the parameter
+    /// anywhere in the arm is inside the one expression that consumes it.
     fn callers_hand_over(&self, name: &str, arity: usize, i: usize) -> bool {
         // An operator is called by syntax, so its calls are `a * b` rather
         // than a named call this walk can find — the same blindness
