@@ -1,0 +1,15 @@
+# `go` pushes and `onward` steps, so the loop is two functions that tail-call
+# each other. The list is the one that came in at the top, every push is in
+# place and stores a number, and nothing else outlives a lap. So the loop
+# rewinds as it would if `go` called itself, and the arena stays at one block.
+import "std/text"
+
+fn go i:int xs n:int
+  return xs if i > n
+  junk = text/pad_start "{i}" 40 "x"
+  onward i (push xs (length junk)) n
+
+fn onward i:int xs n:int
+  go (i + 1) xs n
+
+pub play = print "{length (go 1 [] 60000)}"

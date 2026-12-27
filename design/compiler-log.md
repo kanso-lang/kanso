@@ -20,22 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — an argument that may be an effect is not one thrown away
-
-A call whose every arm ignores a position is refused when it is handed an
-effect there, because the effect can never happen (#646). The check asked
-whether the argument might be an effect. A field filled from a list may be
-anything as far as inference knows, so `same q.x q.y` was refused with a number
-in `q.y` (kanso#2612). An argument that may be every kind of value is let
-through now. Asking for a set that holds nothing but an effect would have been
-too much: `os/read_file` answers an effect, and its set also carries the text
-or the record the effect hands over.
-
-`micro/a_value_that_may_be_an_effect_is_ignored` holds the program, and the
-ratchet row `maybe_effect` puts the old question back. Random programs found it
-the first time they were compiled as modules. The same text run as a play file
-was never refused, so the runs before that could not have shown it.
-
 ## 2026-12-23 — a host call reads its addresses unsigned
 
 wasm hands JavaScript an address as a signed 32-bit number, so one past two
@@ -1755,3 +1739,34 @@ a link to one opened the other. Section 297 keeps the text. A new spec refuses
 two sections with one id, and it fails on the page as it was.
 
 No compiler source changed, so no counter moved.
+
+## 2026-12-26 — a loop written as two functions gives back its laps (#2670)
+
+A loop that grows a list or a map of numbers in place rewinds the arena at each
+lap, because the list came in below the mark, its growth is outside the arena
+and a number holds no pointer. The rule was applied to a function calling
+itself. Two functions tail-calling each other round the same loop were refused,
+as growth in a carried slot, and kept every lap's temporaries. The cluster
+analysis now reads the same licence round the cycle: a list or map slot crosses
+when every edge feeds it in-place pushes or puts of numbers onto the caller's
+own such slot, and an entry moves the header into the arena as it does for a
+single function.
+
+A loop of 200,000 laps that puts through a helper held 95 arena blocks and
+holds 2. Growing a list of strings still keeps its laps, in one function or
+several.
+
+A cluster that allocates nothing except its own list has nothing to give back.
+Rewinding one ran 32% more instructions, 57.1 to 75.4 million on three million
+pushes, so those stay unbracketed.
+
+The same licence did not see a parameter with a type. `push xs (length s + i)`
+rewound when the counter was written `i` and did not when it was written
+`i:int`, because the analysis looked for the untyped pattern. `Pattern::bound`
+answers the name for both, and beat.rs asks it everywhere it read a parameter's
+name.
+
+Three mem goldens pin the counts, a unit test pins the typed counter, and a
+micro golden runs nine such loops on every engine. The stress sweep, which
+rewinds at every lap, finds nothing. No runtime benchmark has a loop of this
+shape, so no cost golden moved.

@@ -896,7 +896,7 @@ pub shown = "{ada.peer.peer.name}"</code></pre>
 
 <p>a count also measures the corpus it runs on. a survival check memoises its answer, which takes a sixteen-thousand element array from 11.6 billion retired instructions to 130 million. a program that asks a different question every lap pays for the memo and never uses it, and no benchmark here has that shape. so the memo applies above sixty-four elements, and what holds that guard in place is a measurement of a voting simulator outside the corpus.</p>
 
-<p>some loops keep every lap's temporaries, and a counter in the memory vein is how that is seen. a loop that passes through a second function on its way round, and grows a list or a map it carries, is one: the compiler refuses it a rewind, because copying a growing container at every rewind would cost more than the garbage. the same loop calling itself directly rewinds.</p>
+<p>some loops keep every lap's temporaries, and a counter in the memory vein is how that is seen. a loop that grows a list of strings is one: the strings were made on the lap, so a rewind would take them back from under the list, and copying a growing list at every rewind would cost more than the garbage. a loop that grows a list or a map of numbers rewinds, whether it is one function or several that tail-call each other.</p>
 
 <p>the emitted-code goldens count lines, calls and branches, because the decoder can gain a fifth more calls for the same work with every allocation counter byte-identical. the decoder has a golden of its own, and the other benchmarks share one, so a rise in one cannot hide a fall in the decoder.</p>
 

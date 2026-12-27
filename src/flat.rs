@@ -277,7 +277,7 @@ fn carriers(
     while let Some(key) = work.pop() {
         let Some(Some(carrier)) = found.get(&key).cloned() else { continue };
         for f in program.fns.iter().filter(|f| f.name == key.0 && f.params.len() == key.1) {
-            let Some(v) = f.params.get(carrier.at).and_then(binder) else { continue };
+            let Some(v) = f.params.get(carrier.at).and_then(Pattern::bound) else { continue };
             each_stmt_expr(&f.body, &mut |e| {
                 visit(e, &mut |e| {
                     let Expr::App { head, args, piped: false, .. } = e else { return };
@@ -326,15 +326,6 @@ fn note(
             found.insert(key, None);
         }
         _ => {}
-    }
-}
-
-/// The name an arm binds at a position, when it binds one.
-fn binder(p: &Pattern) -> Option<&str> {
-    match p {
-        Pattern::Var(n, _) => Some(n.as_str()),
-        Pattern::Annotated { name, .. } => Some(name.as_str()),
-        _ => None,
     }
 }
 

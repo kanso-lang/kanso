@@ -590,3 +590,18 @@ fn a_real_program_reads_the_same_both_ways() {
          fn summed n\n  climbed 1 n 0\n\nplay = print \"{summed 60}\"\n",
     );
 }
+
+#[test]
+fn a_typed_counter_is_pushed_as_an_untyped_one_is() {
+    // `i:int` and `i` bind the same value, and the analysis read only the
+    // second, so writing the type cost a loop its rewind.
+    for i in ["i", "i:int"] {
+        let src = format!("fn go {i} xs n:int\n  return xs if i > n\n  junk = \"k{{i}}\"\n  go (i + 1) (push xs (length junk + i)) n\n\nplay = print \"{{length (go 1 [] 5)}}\"\n");
+        let (program, inference) = compiled(&src);
+        let beats =
+            super::beat_loops(&program, &inference, &crate::linear::in_place_pushes(&program));
+
+        assert!(beats.ids.contains_key(&("go".to_string(), 3)), "{i}");
+        assert!(!beats.carried.contains_key(&("go".to_string(), 3)), "{i}");
+    }
+}

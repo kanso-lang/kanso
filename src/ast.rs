@@ -250,6 +250,17 @@ pub enum Pattern {
     },
 }
 
+impl Pattern {
+    /// The name the whole argument arrives under, whether or not the pattern
+    /// says its type.
+    pub fn bound(&self) -> Option<&str> {
+        match self {
+            Pattern::Var(name, _) | Pattern::Annotated { name, .. } => Some(name.as_str()),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct KeyedEntry {
     pub field: String,
