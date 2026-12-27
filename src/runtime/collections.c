@@ -118,7 +118,11 @@ static inline int k_outlives_beat(const void* p) {
         if (q >= (const char*)(k_blocks + 1) && q < k_arena)
             return k_blocks == inner->block && q < (const char*)inner->ptr;
     }
-    return k_survives(p, NULL) && k_survives(p, inner);
+    if (k_survives(p, NULL)) return k_survives(p, inner);
+    /* Tenure outlasts the lap, and so does an outer loop's carry pair. A
+       buffer cut from the lap would go with it while the header stayed. */
+    int home = k_malloced_home(p);
+    return home >= 0 && (home < k_beat_depth - 1 || k_ten_at_holds(home, p));
 }
 
 /* An accumulator on its way into the loop that grows it. The loop rewinds the
@@ -204,8 +208,11 @@ static KBuf* k_buf_of(KValue* items) { return ((KBuf*)items) - 1; }
    copied out onto the arena, or a second registration of the same field got
    here first — is passed over. */
 static void k_permreg_flush_held(int d) {
+    long long w = 0;
     for (long long i = 0; i < k_permreg_n[d]; i++) {
         KValue** slot = k_permreg[d][i];
+        /* a tenured header is there after the rewind, and its storage with it */
+        if (k_ten_any && k_ten_holds_outside(k_permreg_header(slot))) { k_permreg[d][w++] = slot; continue; }
         if (k_permreg_is_str(slot)) { k_permreg_free_str(slot); continue; }
         if (!*slot) continue;
         KBuf* b = k_buf_of(*slot);
@@ -215,12 +222,14 @@ static void k_permreg_flush_held(int d) {
         free(b);
         *slot = NULL;
     }
-    k_permreg_n[d] = 0;
+    k_permreg_n[d] = w;
 }
 
 /* The beat whose rewind reclaims this header, or -1 for a header older than
    every live mark. */
 static __attribute__((noinline, cold, preserve_most)) void k_permreg_add(const void* header, KValue** slot) {
+    int home = k_malloced_home(header);
+    if (home >= 0) { k_permreg_push(home, slot); return; }
     for (int d = k_beat_depth - 1; d >= 0; d--) {
         if (d >= K_BEAT_MAX) continue;
         if (!k_survives(header, &k_beat_stack[d])) { k_permreg_push(d, slot); return; }
@@ -1190,6 +1199,7 @@ static __attribute__((noinline)) KValue k_list_put(KValue lv, KValue at, KValue 
     }
     val = k_big_kept(val, l);
     l->items[i - 1] = val;
+    k_wrote(lv, val);
     return lv;
 }
 
@@ -1199,6 +1209,8 @@ KValue k_b_put_mut(KValue mv, KValue key, KValue val) {
     k_check_map_key(key);
     KMap* m = k_as_map(mv);
     val = k_big_kept(val, m);
+    k_wrote(mv, val);
+    k_wrote(mv, key);
     KValue* held = k_map_replace(m, key, val);
     if (held && m->sorted == m->pairs) {
         /* a view that is the pairs was set in the log itself */
@@ -1263,6 +1275,7 @@ KValue k_b_put_mut(KValue mv, KValue key, KValue val) {
         m->pairs = np;
         m->len = n;
         if (perm) k_permreg_add(m, &m->pairs);
+        else k_wrote_buf(mv, np);
         if (!held) k_map_view_insert(m, key, val);
         return mv;
     }

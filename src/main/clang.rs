@@ -509,7 +509,7 @@ fn hot_source_of(runtime: &str) -> String {
         ("enum { K_INT, K_FLOAT, ", "\n"),
         ("typedef struct { char* data; int len; int cap; } KStr;", "\n"),
         ("typedef struct KBlock {", "\n"),
-        ("typedef struct { KBlock* block;", " KMark;\n"),
+        ("typedef struct { char* ptr; KBlock* block;", " KMark;\n"),
         ("#define K_BEAT_MAX ", "\n"),
         ("typedef struct { char* data; size_t cap; size_t used; } KCarryBuf;", "} KCarry;\n"),
         ("#define K_TOKEN_BITS ", "\n"),

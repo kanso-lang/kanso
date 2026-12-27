@@ -12,7 +12,7 @@ static __attribute__((noinline)) KValue k_region_pop_slow(KValue r) {
             int outside = ((!k_is_heap(r.tag) && r.tag != K_THUNK)
                 || ((r.tag == K_BYTES || r.tag == K_STR)
                     && !k_above_mark((const void*)(intptr_t)r.payload, &k_beat_stack[d])))
-                && !(k_pend_n && k_pend_holds_below(&k_beat_stack[d]));
+                && !(k_pend_n && !k_pend_settle_lap(d));
             if (outside && !k_carries[d].used_flag) {
                 k_beat_rewind(&k_beat_stack[d]);
                 k_ten_release(d);
@@ -104,7 +104,7 @@ KValue k_cohort_pop(KValue r) {
         k_cellreg_migrate(k_beat_depth);
         return r;
     }
-    if (!k_is_heap(r.tag) && r.tag != K_THUNK && !(k_pend_n && k_pend_holds_below(m))) {
+    if (!k_is_heap(r.tag) && r.tag != K_THUNK && !(k_pend_n && !k_pend_settle_lap(k_beat_depth - 1))) {
         k_beat_set_depth(k_beat_depth - 1);
         k_beat_rewind(m);
         k_cellreg_end(k_beat_depth);
@@ -226,18 +226,31 @@ static void k_pend_revisit(KMark* m, KCopy* cp) {
     long long d = k_beat_depth - 1;
     KMark* outer = d > 0 ? &k_beat_stack[d - 1] : NULL;
     long long n = k_pend_n;
-    for (long long i = 0; i < n; i++)
-        if (k_pend_below(k_pend[i].v, m)) k_deep_copy(k_pend[i].v, cp);
-    long long w = 0;
     for (long long i = 0; i < n; i++) {
-        const void* p = (const void*)(intptr_t)k_pend[i].v.payload;
-        if (!outer || !k_pend_below(k_pend[i].v, outer)) continue;
-        KPtrSlot* slot = k_ptrmap_at(&k_copy_map, p, &k_copy_map_live);
-        if (slot->gen == k_copy_map.gen && slot->key == p) continue;
-        if (k_pend[i].settled > d) k_pend[i].settled = d;
-        k_pend[w++] = k_pend[i];
+        KPend* e = &k_pend[i];
+        if (e->written) {
+            if (k_pend_due(e, (int)d)) k_pend_walk(e->v, m, cp);
+        } else if (k_pend_below(e->v, m)) {
+            k_deep_copy(e->v, cp);
+        }
     }
-    k_pend_n = w;
+    k_pend_restart();
+    if (!outer) return;
+    for (long long i = 0; i < n; i++) {
+        KPend e = k_pend[i];
+        const void* p = (const void*)(intptr_t)e.v.payload;
+        if (e.written ? !k_keeps_place(p, (int)d - 1) : !k_pend_below(e.v, outer)) continue;
+        KPtrSlot* slot = k_ptrmap_at(&k_copy_map, p, &k_copy_map_live);
+        if (slot->gen == k_copy_map.gen && slot->key == p) {
+            /* A node on the list twice is kept once, at the depth this walk
+               settled it to. An earlier write's entry may say it is settled
+               further out, and the one this walk came for is dropped. */
+            if (!e.written || slot->val == &k_pend_kept) continue;
+            slot->val = &k_pend_kept;
+            e.settled = (int)d;
+        }
+        k_pend_push(e.v, e.settled > d ? (int)d : e.settled, e.written);
+    }
 }
 
 /* Out of line. Since a plain rewind can turn into a stage, LLVM inlined this
@@ -258,8 +271,14 @@ __attribute__((noinline)) void k_beat_iter_carry(void) {
     k_copy_seen_live = 0;
     for (long long i = 0; i < k_carry_n; i++)
         if (!k_carry_kept[i]) need += k_copy_size(k_carry_slots[i], m);
-    for (long long i = 0; i < k_pend_n; i++)
-        if (k_pend_below(k_pend[i].v, m)) need += k_copy_size(k_pend[i].v, m);
+    for (long long i = 0; i < k_pend_n; i++) {
+        KPend* e = &k_pend[i];
+        if (e->written) {
+            if (k_pend_due(e, k_beat_depth - 1)) need += k_pend_size(e->v, m);
+        } else if (k_pend_below(e->v, m)) {
+            need += k_copy_size(e->v, m);
+        }
+    }
     k_size_moves = 0;
     if (c->to.cap < need) {
         free(c->to.data);

@@ -462,59 +462,169 @@ static void k_repaired_note(KValue v) {
    `settled` is the outermost depth whose mark lies above everything the node
    points at: the depth of the stage or the pop that last walked it. A rewind
    at that depth or inside it cannot reach what the node points at, so a loop
-   that carries nothing walks the node on its first lap and not again. */
+   that carries nothing walks the node on its first lap and not again.
+
+   A list or map written in place is on the list too (`written`), put there by
+   `k_wrote_old` when the write stored something younger than the container. Its
+   `settled` is exact, since the write knows both ends, so a rewind inside that
+   depth passes it over.
+
+   A stage may tenure what a written container holds. That settles it for the
+   loop's rewinds and not for its end, since a loop that answers with a scalar
+   frees its tenure when it pops. `k_pend_settle_lap` asks before it does. */
 #define K_BUF_PEND 2
-typedef struct { KValue v; long long settled; } KPend;
+typedef struct { KValue v; int settled; int written; } KPend;
 static KPend* k_pend = NULL;
 static long long k_pend_n = 0, k_pend_cap = 0;
+/* No entry is settled past this depth, and this many were not written. They
+   let a loop inside every entry's depth skip the list. */
+static int k_pend_deepest = 0;
+static long long k_pend_repairs = 0;
 
-static void k_pend_push(KValue v, long long settled) {
+static void k_pend_push(KValue v, int settled, int written) {
     if (k_pend_n == k_pend_cap) {
         k_pend_cap = k_pend_cap ? k_pend_cap * 2 : 64;
         k_pend = realloc(k_pend, sizeof(KPend) * (size_t)k_pend_cap);
         if (!k_pend) { fputs("out of memory\n", stderr); exit(1); }
     }
-    k_pend[k_pend_n++] = (KPend){ v, settled };
+    k_pend[k_pend_n++] = (KPend){ v, settled, written };
+    if (settled > k_pend_deepest) k_pend_deepest = settled;
+    if (!written) k_pend_repairs++;
     k_buf_dirty |= K_BUF_PEND;
+}
+
+/* Start the list over, to be filled again from its own entries. */
+static void k_pend_restart(void) {
+    k_pend_n = 0;
+    k_pend_deepest = 0;
+    k_pend_repairs = 0;
 }
 
 static int k_pend_below(KValue v, KMark* m) {
     return k_where((const void*)(intptr_t)v.payload, m) == K_WHERE_BELOW;
 }
 
-/* Whether the list holds a node below `m`. A loop whose result is a scalar
-   rewinds its whole lap when it pops, on the reading that nothing older than
-   its mark can point into the lap. A node on this list is the exception: a
-   pop inside the loop repaired it to point at a copy at the frontier, which is
-   in the lap. Rewinding there hands that copy back while the node still
+static int k_carry_at_holds(long long d, const void* p);
+
+/* The outermost depth whose tenure or carry pair holds `p`, or -1. */
+static __attribute__((noinline, cold)) int k_malloced_home(const void* p) {
+    int top = k_beat_depth < K_BEAT_MAX ? k_beat_depth : K_BEAT_MAX;
+    for (int d = 0; d < top; d++)
+        if (k_ten_at_holds(d, p) || k_carry_at_holds(d, p)) return d;
+    return -1;
+}
+
+/* Does a container at `p` keep its place through a rewind at depth `d`? The
+   arena under the mark does, tenure does until its own depth pops, and so do
+   the carry pairs of the loops outside. A frozen constant always does. */
+static int k_keeps_place(const void* p, int d) {
+    int w = k_where(p, &k_beat_stack[d]);
+    if (w != K_WHERE_OUTSIDE) return w == K_WHERE_BELOW;
+    int home = k_malloced_home(p);
+    if (home >= 0) return home < d || k_ten_at_holds(d, p);
+    return k_frozen_n && k_frozen_holds(p);
+}
+
+/* Is what stands at `p` gone, or liable to go, after a rewind at depth `d`? */
+static int k_leaves_with(const void* p, int d) {
+    int w = k_where(p, &k_beat_stack[d]);
+    if (w != K_WHERE_OUTSIDE) return w == K_WHERE_ABOVE;
+    return k_ten_at_holds(d, p) || k_carry_at_holds(d, p);
+}
+
+/* A list written in place may no longer deserve its verdict. */
+static void k_isv_forget(const void* p) {
+    if (!k_isv_base || !k_isv_list.slots) return;
+    KPtrSlot* memo = k_ptrmap_at(&k_isv_list, p, &k_isv_live);
+    if (memo->gen == k_isv_list.gen && memo->key == p) memo->val = NULL;
+}
+
+/* `v` went into the list or map `holder` where it stood, and `k_wrote` could
+   not say the lap built the holder. The innermost depth at which `v` is the
+   younger of the two is the one whose rewind would strand it first, and every
+   depth outside that one follows. A cell is taken as young at every depth: it
+   is malloc'd, and what it holds may be the lap's. */
+__attribute__((noinline, cold)) void k_wrote_old(KValue holder, KValue v) {
+    int top = k_beat_depth < K_BEAT_MAX ? k_beat_depth : K_BEAT_MAX;
+    if (top <= 0) return;
+    /* The block the arena is in, when the innermost mark lies in another, is
+       the lap's from its start. */
+    const char* at = (const char*)(intptr_t)holder.payload;
+    if (k_beat_depth <= K_BEAT_MAX && k_beat_stack[top - 1].block != k_blocks
+        && at >= (const char*)(k_blocks + 1) && at < k_arena) return;
+    if (holder.tag == K_LIST) k_isv_forget((const void*)(intptr_t)holder.payload);
+    if (k_pend_n) {
+        KPend* last = &k_pend[k_pend_n - 1];
+        if (last->written && last->settled == top && last->v.payload == holder.payload) return;
+    }
+    const void* p = (const void*)(intptr_t)v.payload;
+    for (int d = top - 1; d >= 0; d--) {
+        if (v.tag != K_THUNK && !k_leaves_with(p, d)) continue;
+        if (k_keeps_place((const void*)(intptr_t)holder.payload, d)) k_pend_push(holder, d + 1, 1);
+        return;
+    }
+}
+
+/* Must a rewind at depth `d` walk this entry first? A written one says exactly
+   how deep it is settled. A repaired one is walked whenever a registry holds
+   entries at that depth too, since the rewind frees their storage and only a
+   walk says which of it the node still holds. */
+static int k_pend_due(const KPend* e, int d) {
+    if (e->written) return e->settled > d && k_keeps_place((const void*)(intptr_t)e->v.payload, d);
+    return (e->settled > d || (k_reg_any_at(d) & ~K_REG_MEMO)) && k_pend_below(e->v, &k_beat_stack[d]);
+}
+
+/* Whether the list holds a repaired node below `m`. A loop whose result is a
+   scalar rewinds its whole lap when it pops, on the reading that nothing older
+   than its mark can point into the lap. A node on this list is the exception:
+   a pop inside the loop repaired it to point at a copy at the frontier, which
+   is in the lap. Rewinding there hands that copy back while the node still
    points at it, so such a pop keeps the lap instead and hands it up, as a pop
    with a heap result does, and the enclosing stage revisits the node. */
 static __attribute__((noinline, cold)) int k_pend_holds_below(KMark* m) {
+    if (!k_pend_repairs) return 0;
     for (long long i = 0; i < k_pend_n; i++)
-        if (k_pend_below(k_pend[i].v, m)) return 1;
+        if (!k_pend[i].written && k_pend_below(k_pend[i].v, m)) return 1;
     return 0;
 }
 
 /* Whether a plain rewind at depth `d` could strand what a node on the list
-   points at. A registry with entries at that depth frees storage at the
-   rewind, and only a walk says which of it a node still holds, so then every
-   node below the mark counts. */
+   points at. */
 static __attribute__((noinline, cold)) int k_pend_unsettled(long long d) {
-    KMark* m = &k_beat_stack[d];
+    if (!k_pend_repairs && k_pend_deepest <= d) return 0;
     for (long long i = 0; i < k_pend_n; i++)
-        if ((k_pend[i].settled > d || (m->reg_any & ~K_REG_MEMO)) && k_pend_below(k_pend[i].v, m)) return 1;
+        if (k_pend_due(&k_pend[i], (int)d)) return 1;
     return 0;
 }
 
 /* A rewind to the outermost mark clears the list. What lies above that mark
    is freed by the rewind, and no stage outside it will ever revisit what lies
-   below. */
+   below. An entry settled at this depth or outside it lies under this mark. */
 static void k_pend_drop_above(KMark* m) {
-    if (m == &k_beat_stack[0]) { k_pend_n = 0; return; }
-    long long w = 0;
-    for (long long i = 0; i < k_pend_n; i++)
-        if (k_pend_below(k_pend[i].v, m)) k_pend[w++] = k_pend[i];
-    k_pend_n = w;
+    if (m == &k_beat_stack[0]) { k_pend_restart(); return; }
+    long long d = m - k_beat_stack;
+    if (d < 0 || d >= K_BEAT_MAX) return;
+    if (!k_pend_repairs && k_pend_deepest <= d) return;
+    long long n = k_pend_n;
+    k_pend_restart();
+    for (long long i = 0; i < n; i++) {
+        KPend e = k_pend[i];
+        if (e.written ? k_keeps_place((const void*)(intptr_t)e.v.payload, (int)d) : k_pend_below(e.v, m))
+            k_pend_push(e.v, e.settled, e.written);
+    }
+}
+
+/* A written entry a walk repaired stays on the list itself, and its place in
+   the copy map says so. */
+static char k_pend_kept;
+
+/* What that walk may copy. The container's own storage is counted whether or
+   not a carried slot was sized with it. */
+static size_t k_pend_size(KValue v, KMark* m) {
+    const void* p = (const void*)(intptr_t)v.payload;
+    if (k_interior_survives(v, p, m)) return 0;
+    if (k_survives_x(p, m) && k_copy_seen_check(p)) return 0;
+    return k_repair_size(v, p, m);
 }
 
 /* Keep the nodes this walk repaired that the rewind of depth `d - 1` could
@@ -522,8 +632,37 @@ static void k_pend_drop_above(KMark* m) {
 static void k_pend_keep_repaired(long long d) {
     if (d <= 0 || d > K_BEAT_MAX) return;
     KMark* outer = &k_beat_stack[d - 1];
-    for (long long i = 0; i < k_repaired_n; i++)
-        if (k_pend_below(k_repaired[i], outer)) k_pend_push(k_repaired[i], d);
+    for (long long i = 0; i < k_repaired_n; i++) {
+        if (!k_pend_below(k_repaired[i], outer)) continue;
+        if (k_pend_n > k_pend_repairs) {
+            const void* p = (const void*)(intptr_t)k_repaired[i].payload;
+            KPtrSlot* slot = k_ptrmap_at(&k_copy_map, p, &k_copy_map_live);
+            if (slot->gen == k_copy_map.gen && slot->key == p && slot->val == &k_pend_kept) continue;
+        }
+        k_pend_push(k_repaired[i], (int)d, 0);
+    }
+}
+
+/* Walk a written container where it stands, whatever would become of it as a
+   carried value: it keeps its address, so its slots are repaired in place. One
+   in an outer loop's pair may be carried as well, and then the map already
+   leads to its copy. The container itself still holds what the lap built, so it
+   is repaired too, and an odd key, which no node has, says that was done. */
+static void k_pend_walk(KValue v, KMark* m, KCopy* cp) {
+    void* p = (void*)(intptr_t)v.payload;
+    if (k_interior_survives(v, p, m)) return;
+    KPtrSlot* slot = k_ptrmap_at(&k_copy_map, p, &k_copy_map_live);
+    if (slot->gen == k_copy_map.gen && slot->key == p) {
+        if (slot->val == p) return;
+        const void* done = (const char*)p + 1;
+        slot = k_ptrmap_at(&k_copy_map, done, &k_copy_map_live);
+        if (slot->gen == k_copy_map.gen && slot->key == done) return;
+        k_copy_map_put(done, p);
+    } else {
+        k_copy_map_put(p, p);
+    }
+    k_repaired_note(v);
+    k_repair_interior(v, p, cp);
 }
 
 /* The slots of each cell this walk met from the pair, as it found them: the
@@ -847,7 +986,7 @@ static void k_repair_interior(KValue v, void* p, KCopy* cp) {
                 mp->pairs[i] = nv;
             }
             if (moved && mp->sorted && mp->sorted != mp->pairs) {
-                k_view_free(mp->sorted);
+                k_map_view_free(mp->sorted);
                 mp->sorted = NULL;
                 mp->sorted_len = 0;
             }
@@ -1010,7 +1149,7 @@ static void k_viewreg_migrate_carried(int d) {
             continue;
         }
         if (m->sorted) {
-            if (m->sorted != m->pairs) k_view_free(m->sorted);
+            if (m->sorted != m->pairs) k_map_view_free(m->sorted);
             m->sorted = NULL;
             m->sorted_len = 0;
         }
@@ -1039,6 +1178,40 @@ static void k_permreg_migrate_carried(int d) {
     k_permreg_n[d] = 0;
 }
 
+/* The lap of a loop that answers with a scalar is about to be rewound whole
+   and its tenure and cells freed. A repaired node keeps all of it, and so does
+   a container written in the loop when any of it may be what it was given: the
+   lap is handed up, as a heap result's is, and the enclosing stage frees it. */
+static __attribute__((noinline, cold)) int k_pend_settle_lap(int d) {
+    if (k_pend_holds_below(&k_beat_stack[d])) return 0;
+    int leaves = k_ten_blocks[d] || (k_reg_any_at(d) & K_REG_CELL);
+    if (k_pend_n == k_pend_repairs || k_pend_deepest + leaves <= d) return 1;
+    for (long long i = 0; i < k_pend_n; i++) {
+        KPend* e = &k_pend[i];
+        if (e->written && e->settled + leaves > d
+            && k_keeps_place((const void*)(intptr_t)e->v.payload, d)) return 0;
+    }
+    return 1;
+}
+
+/* A pop that copies its result out of the carry pair retires the pair. What a
+   container written since the last stage took from it is copied out as well. */
+static __attribute__((noinline, cold)) void k_pend_leave_pair(int d, KCopy* cp) {
+    for (long long i = 0; i < k_pend_n; i++) {
+        KPend* e = &k_pend[i];
+        if (!e->written || !k_pend_due(e, d)) continue;
+        k_pend_walk(e->v, &k_beat_stack[d], cp);
+        e->settled = d;
+    }
+    for (long long i = 0; i < k_pend_n; i++) {
+        KPend* e = &k_pend[i];
+        if (!e->written) continue;
+        const void* p = (const void*)(intptr_t)e->v.payload;
+        KPtrSlot* slot = k_ptrmap_at(&k_copy_map, p, &k_copy_map_live);
+        if (slot->gen == k_copy_map.gen && slot->key == p) slot->val = &k_pend_kept;
+    }
+}
+
 /* The pop's work, for a pop that has some. Kept out of line so the pop that
    has none -- a heap result with nothing carried, nothing registered and no
    tenure block at its depth, which is 507,678 of runbench's 507,685 -- pays
@@ -1051,7 +1224,7 @@ static __attribute__((noinline)) KValue k_beat_pop_slow(KValue r, long long d,
        one below the mark: then the lap is handed up like a heap result's. The
        test lives here rather than in `k_beat_pop`, which every loop exit
        inlines, because a scalar pop always comes here. */
-    if (rewound && k_pend_n && k_pend_holds_below(&k_beat_stack[d])) rewound = 0;
+    if (rewound && k_pend_n) rewound = k_pend_settle_lap((int)d);
     if (rewound) {
         k_beat_rewind(&k_beat_stack[d]);
     } else {
@@ -1073,6 +1246,7 @@ static __attribute__((noinline)) KValue k_beat_pop_slow(KValue r, long long d,
             k_copy_map_live = 0;
             k_repaired_n = 0;
             r = k_deep_copy(r, &cp);
+            if (k_pend_n > k_pend_repairs) k_pend_leave_pair((int)d, &cp);
             k_pend_keep_repaired(d);
             k_repaired_n = 0;
             k_chunkreg_migrate((int)d);
@@ -1112,6 +1286,18 @@ KValue k_beat_pop(KValue r) {
     return r;
 }
 
+/* What a crashed computation wrote in place it alone held, so nothing reads it
+   again, and its slots may name a pair the next loop writes over. */
+static void k_pend_forget_written(int d) {
+    long long n = k_pend_n;
+    if (n == k_pend_repairs) return;
+    k_pend_restart();
+    for (long long i = 0; i < n; i++) {
+        KPend e = k_pend[i];
+        if (!e.written || e.settled <= d) k_pend_push(e.v, e.settled, e.written);
+    }
+}
+
 /* The beats a crash left open, down to `depth`, closed by handing up what
    they hold: the beat a fiber runs under takes it, and its next stage frees
    what nothing reached. A header that sat in a beat's carry pair is freed
@@ -1133,6 +1319,7 @@ static __attribute__((noinline, cold)) void k_beat_abandon(int depth) {
         k_cellreg_migrate(d);
         k_ten_hand_up(d);
         c->used_flag = 0;
+        k_pend_forget_written(d);
     }
 }
 

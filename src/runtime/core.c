@@ -1195,7 +1195,9 @@ static int k_is_heap(long long tag);
    turn it back into a depth to index that array -- a subtract and a shift on
    the hot path, once an iteration -- and reading it off the mark costs one
    displacement instead. */
-typedef struct { KBlock* block; char* ptr; size_t left; long long bytes;
+/* `ptr` comes first because the emitted `k_wrote` reads it, and at offset zero
+   it is in the same place on every target. */
+typedef struct { char* ptr; KBlock* block; size_t left; long long bytes;
                  int reg_any; } KMark;
 #define K_BEAT_MAX 64
 KMark k_beat_stack[K_BEAT_MAX];
@@ -1217,6 +1219,33 @@ int k_beat_depth = 0;
    always did. */
 KMark k_beat_none = { .reg_any = 1 };
 KMark* k_beat_top = &k_beat_none;
+
+/* An in-place write put `v` into a list or map. A container older than the lap
+   that now holds something the lap built is remembered: the walk before a
+   rewind stops at a survivor whose own slots survive, so a container two
+   levels under what the loop carries is one it would never open. The usual
+   container is the lap's own, and the inline test answers for it: its header
+   lies between the innermost mark and the bump pointer, which says so only
+   while the two are in one block: a lap that opened another is measured out of
+   line. The emitter writes the same test beside the pushes and puts it
+   inlines. */
+void k_wrote_old(KValue holder, KValue v);
+
+static inline int k_lap_built(const void* p) {
+    const char* lo = k_beat_top->ptr;
+    return k_beat_top->block == k_blocks && (uintptr_t)p - (uintptr_t)lo < (uintptr_t)k_arena - (uintptr_t)lo;
+}
+
+static inline void k_wrote(KValue holder, KValue v) {
+    if ((k_is_heap(v.tag) || v.tag == K_THUNK)
+        && !k_lap_built((const void*)(intptr_t)holder.payload)) k_wrote_old(holder, v);
+}
+
+/* The same for a buffer cut from the lap and given to a container that grew. */
+static inline void k_wrote_buf(KValue holder, const KValue* buf) {
+    KValue v = { K_LIST, (long long)(intptr_t)buf };
+    k_wrote(holder, v);
+}
 
 /* The innermost mark the seek cursor's string lies under: allocated before
    that mark was pushed, so a rewind to it or to any mark pushed later cannot
@@ -1633,7 +1662,7 @@ void k_beat_rewind_slow(KMark* m) {
         k_viewreg_flush((int)d);
         k_permreg_flush((int)d);
         k_memo_lap((int)d);
-        k_reg_any_at(d) = 0;
+        k_reg_any_at(d) = k_permreg_n[d] ? K_REG_PERM : 0;
         if (k_cellreg_n[d]) k_cellreg_lap((int)d);
     }
     while (k_blocks != m->block) {
@@ -2126,6 +2155,10 @@ static KPtrMap k_isv_list;
 static size_t k_isv_live;
 static const char* k_isv_base;
 
+/* A verdict counts a tenured slot as safe, so tenure that is freed takes every
+   verdict with it. */
+static inline void k_isv_forget_all(void) { k_isv_base = NULL; }
+
 static KPtrMap k_copy_seen;   /* size pass: key visited, val unused */
 static KPtrMap k_copy_map;    /* copy pass: old node -> its one copy */
 
@@ -2228,6 +2261,14 @@ static const char* k_from_hi = NULL;
 static int k_carry_holds(const void* p) {
     const char* q = (const char*)p;
     return q >= k_from_lo && q < k_from_hi;
+}
+
+/* The tenure of one depth. */
+static int k_ten_at_holds(long long d, const void* p) {
+    const char* q = (const char*)p;
+    for (KTenBlock* b = k_ten_blocks[d]; b; b = b->next)
+        if (q >= b->data && q < b->data + b->used) return 1;
+    return 0;
 }
 
 static void k_from_window(int on) {
@@ -2368,6 +2409,7 @@ static void k_ten_release(long long d) {
        have changed here, so a depth that held nothing leaves the summary
        exactly as it was. Every beat pop used to pay the walk. */
     if (!head) return;
+    k_isv_forget_all();
     for (KTenBlock* b = head; b; ) {
         KTenBlock* next = b->next;
         free(b->data);
