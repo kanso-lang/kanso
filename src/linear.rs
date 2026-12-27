@@ -840,7 +840,17 @@ impl<'a> Analysis<'a> {
 
     /// The record `e` evaluates to holds, in field `f`, a value nothing else
     /// holds.
+    ///
+    /// `f` may be a path, `box.out`: then the record in `box` is alone, and
+    /// holds `out` alone.
     fn holds_field_alone(&self, e: &Expr, f: &str, ctx: &FnDecl) -> bool {
+        if let Some((p, held)) = field_path(e) {
+            let slot = ctx.params.iter().position(|q| q.bound() == Some(p));
+            return slot.is_some_and(|j| {
+                let path = format!("{held}{PATH}{f}");
+                self.field_params.contains(&(ctx.name.clone(), ctx.params.len(), j, path))
+            });
+        }
         match e {
             Expr::App { head, args, .. } => match head.as_ref() {
                 Expr::Ident(n, _, _) if n == "if" && args.len() == 3 => {
@@ -849,11 +859,15 @@ impl<'a> Analysis<'a> {
                 }
                 Expr::Ident(n, _, _) => match self.type_fields.get(n.as_str()) {
                     Some(fields) => {
+                        let (first, rest) = match f.split_once(PATH) {
+                            Some((first, rest)) => (first, Some(rest)),
+                            None => (f, None),
+                        };
                         fields.len() == args.len()
-                            && fields
-                                .iter()
-                                .position(|x| x == f)
-                                .is_some_and(|k| self.unique_in(&args[k], ctx, None))
+                            && fields.iter().position(|x| x == first).is_some_and(|k| {
+                                self.unique_in(&args[k], ctx, None)
+                                    && rest.is_none_or(|r| self.holds_field_alone(&args[k], r, ctx))
+                            })
                     }
                     None => {
                         self.returns_field.contains(&(n.to_string(), args.len(), f.to_string()))
@@ -905,7 +919,10 @@ impl<'a> Analysis<'a> {
         if tally.refused || tally.mentions != tally.field_reads {
             return false;
         }
-        tally.reads_of_f == 1 || effective_uses_of_field(p, f, &ctx.body) == 1
+        // a read of the record that holds `f` holds `f` with it, and only the
+        // reads of `f` itself are counted by path
+        tally.reads_of_f == 1
+            || (tally.reads_above == 0 && effective_uses_of_field(p, f, &ctx.body) == 1)
     }
 
     /// The candidates for `elems_params` and `returns_elems`, and none in a
@@ -1485,8 +1502,8 @@ impl<'a> Analysis<'a> {
         scoped: Option<&str>,
         write: Option<&Expr>,
     ) -> bool {
-        if let Some((p, f)) = field_read(e) {
-            return self.field_moves(p, f, ctx);
+        if let Some((p, f)) = field_path(e) {
+            return self.field_moves(p, &f, ctx);
         }
         if let Expr::Index { base, .. } = e {
             if let Expr::Ident(p, _, _) = base.as_ref() {
@@ -1641,23 +1658,54 @@ fn field_read(e: &Expr) -> Option<(&str, &str)> {
     }
 }
 
+/// What stands between the fields of a path. No field's name contains it.
+pub const PATH: char = '.';
+
+/// How many records deep a path is followed.
+const DEEP: usize = 3;
+
+/// The parameter and the field a read names, through the records between them:
+/// `st.box.out` is `box.out` of `st`.
+fn field_path(e: &Expr) -> Option<(&str, String)> {
+    if let Some((p, f)) = field_read(e) {
+        return Some((p, f.to_string()));
+    }
+    let (base, name) = match e {
+        Expr::Field { base, name, .. } => (base.as_ref(), name.as_str()),
+        Expr::App { head, args, .. } if args.len() == 1 => match head.as_ref() {
+            Expr::Ident(g, _, _) => (&args[0], crate::ast::getter_field(g)?),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let (p, path) = field_path(base)?;
+    Some((p, format!("{path}{PATH}{name}")))
+}
+
 /// The fields some arm writes into: the first argument of a write, the first
 /// piece of a template, or handed to a function that writes into the parameter
-/// it arrives at.
+/// it arrives at, or into a field of it. A field of a record in a field is a
+/// path, `box.out`, and the record is written with it.
 fn written_fields(real: &[&FnDecl]) -> HashSet<String> {
     #[derive(Default)]
     struct Writes<'a> {
         fields: HashSet<String>,
         params: HashSet<Slot<'a>>,
-        /// A field read, and the parameter it is handed to.
-        given: Vec<(&'a str, Slot<'a>)>,
+        /// The fields written of each parameter.
+        below: HashSet<(Slot<'a>, String)>,
+        /// A field read, the parameter that holds it when one does, and the
+        /// parameter it is handed to.
+        given: Vec<(String, Option<Slot<'a>>, Slot<'a>)>,
         /// A parameter, and the one it is handed to.
         handed: Vec<(Slot<'a>, Slot<'a>)>,
     }
-    fn slot<'a>(decl: &'a FnDecl, e: &Expr) -> Option<Slot<'a>> {
-        let Expr::Ident(p, _, _) = e else { return None };
+    fn named<'a>(decl: &'a FnDecl, p: &str) -> Option<Slot<'a>> {
         let i = decl.params.iter().position(|q| q.bound() == Some(p))?;
         Some((decl.name.as_str(), decl.params.len(), i))
+    }
+    fn slot<'a>(decl: &'a FnDecl, e: &Expr) -> Option<Slot<'a>> {
+        let Expr::Ident(p, _, _) = e else { return None };
+        named(decl, p)
     }
     fn walk<'a>(decl: &'a FnDecl, e: &'a Expr, out: &mut Writes<'a>) {
         let into = match e {
@@ -1673,8 +1721,8 @@ fn written_fields(real: &[&FnDecl]) -> HashSet<String> {
                 Expr::Ident(callee, _, _) if crate::ast::getter_field(callee).is_none() => {
                     for (i, arg) in args.iter().enumerate() {
                         let to = (callee.as_str(), args.len(), i);
-                        match field_read(arg) {
-                            Some((_, f)) => out.given.push((f, to)),
+                        match field_path(arg) {
+                            Some((p, f)) => out.given.push((f, named(decl, p), to)),
                             None => out.handed.extend(slot(decl, arg).map(|from| (from, to))),
                         }
                     }
@@ -1690,8 +1738,11 @@ fn written_fields(real: &[&FnDecl]) -> HashSet<String> {
             _ => None,
         };
         if let Some(into) = into {
-            match field_read(into) {
-                Some((_, f)) => drop(out.fields.insert(f.to_string())),
+            match field_path(into) {
+                Some((p, f)) => {
+                    out.below.extend(named(decl, p).map(|slot| (slot, f.clone())));
+                    out.fields.insert(f);
+                }
                 None => out.params.extend(slot(decl, into)),
             }
         }
@@ -1705,19 +1756,39 @@ fn written_fields(real: &[&FnDecl]) -> HashSet<String> {
             walk(decl, stmt.expr(), &mut out);
         }
     }
-    let Writes { mut fields, mut params, given, handed } = out;
+    let Writes { mut fields, mut params, mut below, given, handed } = out;
     loop {
-        let before = params.len();
+        let before = (params.len(), below.len());
         for (from, to) in &handed {
             if params.contains(to) {
                 params.insert(*from);
             }
+            let theirs: Vec<_> = below.iter().filter(|(at, _)| at == to).cloned().collect();
+            below.extend(theirs.into_iter().map(|(_, f)| (*from, f)));
         }
-        if params.len() == before {
+        for (held, by, to) in &given {
+            let mut written: Vec<String> =
+                params.contains(to).then(|| held.clone()).into_iter().collect();
+            for (_, f) in below.iter().filter(|(at, _)| at == to) {
+                let path = format!("{held}{PATH}{f}");
+                if path.matches(PATH).count() < DEEP {
+                    written.push(path);
+                }
+            }
+            for f in written {
+                below.extend(by.map(|slot| (slot, f.clone())));
+                fields.insert(f);
+            }
+        }
+        if (params.len(), below.len()) == before {
             break;
         }
     }
-    fields.extend(given.iter().filter(|(_, to)| params.contains(to)).map(|(f, _)| f.to_string()));
+    let holders: Vec<String> = fields
+        .iter()
+        .flat_map(|f| f.match_indices(PATH).map(|(i, _)| f[..i].to_string()))
+        .collect();
+    fields.extend(holders);
     fields
 }
 
@@ -1730,16 +1801,25 @@ struct FieldTally {
     mentions: usize,
     field_reads: usize,
     reads_of_f: usize,
+    /// The reads of a record on the way to `f`, which are reads of `f` too.
+    reads_above: usize,
     refused: bool,
+}
+
+/// Whether the field `f` is inside the record at `above`.
+fn below_path(f: &str, above: &str) -> bool {
+    f.strip_prefix(above).is_some_and(|rest| rest.starts_with(PATH))
 }
 
 impl FieldTally {
     fn walk(&mut self, p: &str, f: &str, e: &Expr, under_lambda: bool) {
-        if let Some((base, field)) = field_read(e) {
+        if let Some((base, field)) = field_path(e) {
             if base == p {
                 self.mentions += 1;
                 self.field_reads += 1;
-                self.reads_of_f += (field == f) as usize;
+                let above = below_path(f, &field);
+                self.reads_above += above as usize;
+                self.reads_of_f += (field == f || above || below_path(&field, f)) as usize;
                 self.refused |= under_lambda;
                 return;
             }
@@ -1795,6 +1875,7 @@ impl FieldTally {
                 self.mentions += path.mentions;
                 self.field_reads += path.field_reads;
                 self.reads_of_f += path.reads_of_f;
+                self.reads_above += path.reads_above;
                 self.refused |= path.refused;
             }
         }

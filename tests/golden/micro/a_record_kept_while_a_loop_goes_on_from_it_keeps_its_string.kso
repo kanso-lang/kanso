@@ -1,0 +1,19 @@
+# `again` starts a second loop from the record the first one answered, and
+# reads the first answer afterwards, so the second loop copies the string.
+type inner
+  out
+  tag
+
+type state
+  box
+  n
+
+fn go st i:int
+  return st if i < 1
+  go (state (inner "{st.box.out}{i}" st.box.tag) (st.n + 1)) (i - 1)
+
+fn again st
+  more = go (state st.box 1) 3
+  "{more.box.out} {more.n} {st.box.out} {st.n}"
+
+pub play = print (again (go (state (inner "" "t") 0) 5))

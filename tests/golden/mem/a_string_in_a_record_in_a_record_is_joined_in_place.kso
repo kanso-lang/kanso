@@ -1,0 +1,28 @@
+# The string is two records down. One loop joins onto it where it builds the
+# record that holds it, and the other hands that record to a helper.
+type inner
+  out
+  tag
+
+type state
+  box
+  n
+
+fn direct st i:int
+  return st if i < 1
+  direct (state (inner "{st.box.out}{i};" st.box.tag) (st.n + 1)) (i - 1)
+
+fn add b i
+  inner "{b.out}{i};" b.tag
+
+fn helped st i:int
+  return st if i < 1
+  helped (state (add st.box i) (st.n + 1)) (i - 1)
+
+fn sizes a b
+  "{length a.box.out} {a.n} {length b.box.out} {b.n}"
+
+fn empty _
+  state (inner "" "t") 0
+
+pub play = print (sizes (direct (empty 0) 3000) (helped (empty 0) 3000))

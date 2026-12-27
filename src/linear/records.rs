@@ -27,7 +27,7 @@ pub(super) fn reusable_records_with(
     let walk = |decl: &FnDecl, out: &mut HashMap<_, _>| {
         for stmt in &decl.body {
             let e = stmt.expr();
-            walk_for_reuse(analysis, decl, e, &types, out);
+            walk_for_reuse(analysis, decl, e, &types, &mut Vec::new(), out);
         }
     };
     for decl in &analysis.real {
@@ -45,11 +45,16 @@ pub(super) fn reusable_records_with(
     out
 }
 
+/// `taken` names the records the constructors around `e` build into. In
+/// `state (inner st.box.out st.box.tag) i` both constructors hold every read of
+/// `st`, and only the outer one may have its storage: it is written last, over
+/// whatever the inner one put there.
 fn walk_for_reuse(
     a: &Analysis,
     decl: &FnDecl,
     e: &Expr,
     types: &HashSet<&str>,
+    taken: &mut Vec<String>,
     out: &mut HashMap<(std::sync::Arc<str>, usize, usize), String>,
 ) {
     // a lambda runs when somebody else decides, so what is finished inside one
@@ -57,18 +62,22 @@ fn walk_for_reuse(
     if matches!(e, Expr::Lambda { .. }) {
         return;
     }
+    let outside = taken.len();
     if let Expr::App { head, args, span, .. } = e {
         if let Expr::Ident(name, _, _) = head.as_ref() {
             if types.contains(name.as_str()) && !args.is_empty() {
-                if let Some(victim) = sole_finished_record(a, decl, args) {
+                let victim = sole_finished_record(a, decl, args);
+                if let Some(victim) = victim.filter(|v| !taken.contains(v)) {
+                    taken.push(victim.clone());
                     out.insert((decl.file.clone(), span.line as usize, span.col as usize), victim);
                 }
             }
         }
     }
     for child in child_exprs(e) {
-        walk_for_reuse(a, decl, child, types, out);
+        walk_for_reuse(a, decl, child, types, taken, out);
     }
+    taken.truncate(outside);
 }
 
 /// The one parameter these arguments read, when it is read nowhere else in the

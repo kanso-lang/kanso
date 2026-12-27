@@ -417,6 +417,26 @@ KValue k_room_in_field(KValue v, long long type_id, long long at) {
     return fresh;
 }
 
+extern const char* k_type_field_name(long long type_id, long long i);
+
+/* The same for a string in a record in a field: `path` names each field on the
+   way down, one after another, and each record passed through is written
+   fresh. */
+KValue k_room_in_path(KValue v, const char* path, long long deep) {
+    if (v.tag != K_REC) return v;
+    KRec* r = k_as_rec(v);
+    long long at = 0;
+    while (at < r->nfields && strcmp(k_type_field_name(r->type_id, at), path) != 0) at++;
+    if (at == r->nfields) return v;
+    KValue was = r->fields[at], now = was;
+    if (deep > 1) now = k_room_in_path(was, path + strlen(path) + 1, deep - 1);
+    else if (was.tag == K_STR && k_as_str(was)->cap <= 0) now = k_b_str_builder(was);
+    if (now.payload == was.payload) return v;
+    KValue fresh = k_rec(r->type_id, r->nfields, r->fields);
+    k_as_rec(fresh)->fields[at] = now;
+    return fresh;
+}
+
 /* Joining into a builder. Once the builder exists every join writes into the
    header it was given, because the shelf carries that header across a rewind.
    The first join may find a seed with no room: a fold's literal, a value that
@@ -523,7 +543,6 @@ extern const char* k_type_name(long long type_id);
 extern const char* k_type_shown(long long type_id);
 static const char* k_lazy_hint(KValue v);
 extern long long k_type_field_count(long long type_id);
-extern const char* k_type_field_name(long long type_id, long long i);
 KValue k_render(KValue v, long long quote);
 
 static KValue k_render_whole(KValue v);
