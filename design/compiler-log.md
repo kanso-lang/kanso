@@ -20,57 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-24 — sizing a cohort's answer skips the token store
-
-kq's rows rose when it took kanso 8fbadd66: 41.2% on a path query into a
-188 KB document, 10.6% on printing it whole. Building kq against the commits
-either side of kanso#2591 puts the rise there. That change gave the text
-`os/read_file` hands over its type, so `decode text` is now a call with a
-string argument crossing into a nested module, and it gets a cohort bracket.
-The end of a cohort sizes the answer to decide whether to copy it out. A
-decoded document is about half of what its decode allocated, the walk stops at
-half, and the document stays where it is.
-
-No row here rose with it, because `oneshot` has had a kept cohort around its
-decode all along. The walk was 26% of `oneshot`'s instructions.
-
-58% of the values the walk visited there were strings in the token store,
-which holds one copy of each short word: a document's keys, mostly. No rewind
-reaches one, and nothing in one is sized, but each cost a call, a walk of the
-arena's blocks and a second call. `k_worth_sizing` now turns them away before
-the first call. The verdicts and every allocation counter are what they were.
-In one container `oneshot` goes from 9,967,831 instructions to 9,013,530, and
-kq's path query from 15,516,299 to 14,034,489. `chain_finds` counts the
-questions once the arena is past eight blocks, and the new mem fixture reads
-6,576 of them where it read 42,692.
-
-**Declined.**
-
-- Reading the verdict off a sample, one value in nine at the first level of
-  the answer wide enough. It took a further 5 to 9% off kq on a 1.9 MB
-  document and nothing off the small one, where the answer is close enough to
-  half that no sample settles it. The walk stops at 2 MB, so its share falls
-  as documents grow.
-- Keeping an answer past a quarter of the growth, where the rule is half. It
-  took kq's path query to 12,211,433, and no golden moved. A call whose answer
-  is a third of what it allocated would then keep the other two thirds, and
-  nothing in the corpus measures that program.
-- The same skip in `k_slots_survive`, which moved nothing.
-
-**What CI measured.** `oneshot` 9,685,423 to 8,731,122, `livebench`
-922,391,420 to 921,437,301, runbench 1,030,566,318 to 1,029,489,729, and
-2,941,168,988 to 2,939,901,646 on its dev build.
-
-A string that is not in the store pays for the question. `work_widebench` goes
-to 27,951,889 from 27,759,422, `work_deepbench` to 188,492,389,
-`work_pendbench` to 144,282,329, `work_digestbench` to 2,596,252,
-`work_jsonbench` to 547,290,707, `work_readbench` to 4,433,892,
-`work_scanbench` to 124,127, `work_basket` to 17,521,260 and
-`work_escapebench` to 40,160,040. Every binary's `text` grows 496 bytes, to
-5,557,359 over the fourteen. The runtime is a little longer to compile, so
-`codegen_instructions_dev` is 80,676,232 and `codegen_instructions_release` is
-280,460,986. In the tab `browser_run_instructions` is 95,199,906.
-
 ## 2026-12-24 — the decode row breaks both proofs of a unique accumulator
 
 The nightly at 02b4fbeca passed fifteen shards of sixteen. The other had a
@@ -1823,3 +1772,57 @@ times as much on `compile_instructions`; the 256-bit filter inference keeps
 for the same question answers nearly every name without a hash. The floor
 drops by what is left, under the rule for making the language work as
 specified.
+
+## 2026-12-27 — a name a module shares with its import (#2681)
+
+A module may declare a function under a name one of its imports exports. The
+two sets of arms form one group, the module's first, and a bare call reaches
+whichever arm takes what it is given. Two things were wrong with that group.
+
+**Native code ran the import's function.** This is a counted loop, named
+`group_by` beside `import "std/list"`:
+
+```
+fn group_by acc 0
+  acc
+
+fn group_by acc i
+  group_by (push acc i) (i - 1)
+```
+
+`group_by [] 3` printed `{}` compiled and `[3 2 1]` interpreted. A group with
+an arm for a literal compiles to a switch, and the switch sent everything else
+to the last arm that takes anything, which was std/list's. The import's arm
+could never have been reached, because the module's takes the same arguments
+and is asked first. The loader now drops such an arm. When the import has no
+other, the module's function has the name to itself.
+
+**Both engines wrote into lists still held.** The group's arms are copies,
+under a spelling no source can write, and the ownership analysis left every
+copy out. It asked who calls the module's function and who calls the import's,
+found no calls to either, and took every write in both as safe:
+
+```
+a = added start 9
+b = added start 8
+```
+
+Both were `[1 9 8]`, and so was `start`, on both engines, whether the arm the
+calls reached was the module's or the import's. The analysis now reasons from
+a copy whenever some call names it. What it grants is keyed by source
+position, which the copies share, so a write is in place only where every copy
+proves it.
+
+`tests/shared_names.rs` pins the second on both engines, and
+`micro/a_function_named_like_an_imported_function_is_the_programs` the first.
+`mem/a_name_shared_with_an_import_still_grows_in_place` pins that a loop under
+a shared name, all of whose callers hand their list over, still pushes in
+place.
+
+Two fuzzers cover it. One renames a function, a type or a local in the micro
+corpus to a name its imports export, and compares the answer with the
+original's: 2,500 renames found the first fault, and 1,646 comparable ones now
+agree. The other takes the generated loop programs of #2675 and gives every
+function an arm of its name in another module, or moves the functions there
+and leaves the arm behind. The old compiler got 8 of 37 wrong, and the new one
+none of 1,753.
