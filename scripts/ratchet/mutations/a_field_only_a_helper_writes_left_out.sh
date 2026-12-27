@@ -4,10 +4,10 @@
 # helper joins onto is copied each lap and its mem golden grows with the
 # square of the laps.
 set -e
-line='    fields.extend(given.iter().filter(|(_, to)| params.contains(to)).map(|(f, _)| f.to_string()));'
+line='        for (held, by, to) in &given {'
 [ "$(grep -cxF "$line" src/linear.rs)" -eq 1 ] || {
   echo "the fields handed to a writer are gathered elsewhere; this mutation needs rewriting" >&2
   exit 1
 }
-sed -i 's/^    fields.extend(given.iter().filter(|(_, to)| params.contains(to))/    fields.extend(given.iter().take(0).filter(|(_, to)| params.contains(to))/' src/linear.rs
+sed -i 's/^        for (held, by, to) in &given {$/        for (held, by, to) in given.iter().take(0) {/' src/linear.rs
 if grep -qxF "$line" src/linear.rs; then exit 1; fi
