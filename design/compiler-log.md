@@ -1718,8 +1718,8 @@ carries the rule beside the one for merging. No code changed.
 
 The last instalment of #2668. Every section of docs/compiler.html now says what
 the compiler does and why, with the measurement that supports it, and the
-declined ideas keep a short entry each. The page is less than half the size it
-was. Its history is in this log and in git.
+declined ideas keep a short entry each. The page goes from 720 KB to 381 KB. Its
+history is in this log and in git.
 
 Reading the old text against the compiler found places where the page was wrong:
 
