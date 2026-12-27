@@ -20,14 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-24 — CI measures on glibc 2.39-0ubuntu8.14, and no row moved
-
-Every golden that names its host refused to compare on kanso#2617. The jobs
-that count instructions install valgrind, which brings the archive's newest
-glibc with it, and that is now 8.14. CI measured all ten goldens there, 25 rows, and every row
-reads what it read on 8.13. The measured-on lines are the only change, and
-the floor stays where it was.
-
 ## 2026-12-24 — sizing a cohort's answer skips the token store
 
 kq's rows rose when it took kanso 8fbadd66: 41.2% on a path query into a
@@ -1798,3 +1790,19 @@ Welfare goes from 95.57 to 95.58. These rows rose:
 - by 50 instructions or fewer: `compile_instructions` 26,485,707,
   `entry_instructions` 142,325,070 and `library_instructions` 73,565,178
 - `run_buf_reuse` 3,456, one fewer
+
+## 2026-12-27 — the inference pass in its parts
+
+`src/infer.rs` was 4,015 lines, and five things in it were separate already.
+They are files of their own now, under `src/infer/`:
+
+- `set.rs`, the set of kinds a value may be, and the bounds on an int
+- `facts.rs`, what a condition proves about the expression below it, and what a
+  loop's callers prove about its parameters
+- `numbers.rs`, that a number is not zero, is spelled out, or has a floor
+- `notes.rs`, what the pass writes down for the checker to refuse
+- `builtins.rs`, what each builtin takes and answers
+
+The pass itself, 2,400 lines, stays where it was. No line of code changed. The
+move puts functions in other places in the compiler's binary, which can move
+the compile rows by a few instructions.
