@@ -120439,3 +120439,19 @@ and the compile reads 434,135,829. The new row `copied_compare` takes the
 attribute away.
 
 **Rows.** `browser_compile_instructions` goes from 433,542,570 to 432,546,704.
+
+## 2026-12-23 — an argument that may be an effect is not one thrown away
+
+A call whose every arm ignores a position is refused when it is handed an
+effect there, because the effect can never happen (#646). The check asked
+whether the argument might be an effect. A field filled from a list may be
+anything as far as inference knows, so `same q.x q.y` was refused with a number
+in `q.y` (kanso#2612). An argument that may be every kind of value is let
+through now. Asking for a set that holds nothing but an effect would have been
+too much: `os/read_file` answers an effect, and its set also carries the text
+or the record the effect hands over.
+
+`micro/a_value_that_may_be_an_effect_is_ignored` holds the program, and the
+ratchet row `maybe_effect` puts the old question back. Random programs found it
+the first time they were compiled as modules. The same text run as a play file
+was never refused, so the runs before that could not have shown it.

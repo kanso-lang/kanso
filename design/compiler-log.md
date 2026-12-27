@@ -20,22 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — an argument that may be an effect is not one thrown away
-
-A call whose every arm ignores a position is refused when it is handed an
-effect there, because the effect can never happen (#646). The check asked
-whether the argument might be an effect. A field filled from a list may be
-anything as far as inference knows, so `same q.x q.y` was refused with a number
-in `q.y` (kanso#2612). An argument that may be every kind of value is let
-through now. Asking for a set that holds nothing but an effect would have been
-too much: `os/read_file` answers an effect, and its set also carries the text
-or the record the effect hands over.
-
-`micro/a_value_that_may_be_an_effect_is_ignored` holds the program, and the
-ratchet row `maybe_effect` puts the old question back. Random programs found it
-the first time they were compiled as modules. The same text run as a play file
-was never refused, so the runs before that could not have shown it.
-
 ## 2026-12-23 — a host call reads its addresses unsigned
 
 wasm hands JavaScript an address as a signed 32-bit number, so one past two
@@ -1729,6 +1713,32 @@ No compiler source changed, so no counter moved.
 Clay, asked for the go-ahead to merge a shirabe pull request, which deploys the
 site: "no you do not need my go-ahead to deploy you just deploy". CLAUDE.md
 carries the rule beside the one for merging. No code changed.
+
+## 2026-12-26 — the compiler page says how the compiler works (#2668)
+
+The last instalment of #2668. Every section of docs/compiler.html now says what
+the compiler does and why, with the measurement that supports it, and the
+declined ideas keep a short entry each. The page goes from 720 KB to 381 KB. Its
+history is in this log and in git.
+
+Reading the old text against the compiler found places where the page was wrong:
+
+- Section 6 said a tie allocates into an arena of its own and is freed by one
+  count. It does not: its nodes are ordinary arena values and the beat's rewind
+  takes them.
+- Section 7 said a value that names itself is banned. A constant may name
+  itself, as section 14 says.
+- Section 8 said the lexer copies its names. A name of up to twenty-two bytes
+  is stored in the node.
+- Section 58 said a carrying loop copies at every lap. It waits for a quarter
+  megabyte of garbage.
+- Section 9 said a native build refuses an integer past the machine word.
+
+Sections 212 and 297 had the same id, `reach`, and described the same pass, so
+a link to one opened the other. Section 297 keeps the text. A new spec refuses
+two sections with one id, and it fails on the page as it was.
+
+No compiler source changed, so no counter moved.
 
 ## 2026-12-27 — a template of one piece is a string of its own (#2673)
 

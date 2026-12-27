@@ -76,3 +76,16 @@ fn the_numbers_ascend_down_the_page() {
         );
     }
 }
+
+#[test]
+fn no_two_sections_share_an_id() {
+    // A link to `#reach` lands on the first of the two, and an edit made by id
+    // changes the first of the two. Sections 212 and 297 were both `reach`.
+    let page = std::fs::read_to_string("docs/compiler.html").expect("docs/compiler.html");
+    let mut seen = std::collections::BTreeSet::new();
+    let ids = page.split("<h2 id=\"").skip(1).filter_map(|rest| rest.split('"').next());
+    for id in ids {
+        assert!(seen.insert(id), "two sections of docs/compiler.html have the id `{id}`");
+    }
+    assert!(seen.len() >= 100, "found only {} section ids", seen.len());
+}
