@@ -251,14 +251,22 @@ pub fn beat_loops(program: &Program, inference: &infer::Inference, mut_sites: &M
         .filter(|d| d.file.starts_with("std/"))
         .map(|d| d.name.as_str())
         .collect();
-    ids.retain(|(name, _), _| !has_synthetic.contains(name.as_str()));
-    let carried_needed: crate::hash::Set<(String, usize)> = carried.keys().cloned().collect();
-    carried.retain(|(name, _), _| {
-        !has_synthetic.contains(name.as_str()) && !imported.contains(name.as_str())
-    });
-    // an id whose carry was just stripped must not stay armed as a carry
-    // beat with nothing staged: drop imported ids that needed their carry
-    ids.retain(|g, _| !imported.contains(g.0.as_str()) || !carried_needed.contains(g));
+    // An imported group that needed its carry goes with it: an id left armed as
+    // a carry beat has nothing staged.
+    //
+    // Functions that call each other round a loop go together. One left behind
+    // reads as a loop of its own that the others enter, and an entry is a plain
+    // call, so every trip round took a frame of the stack.
+    let out: HashSet<usize> = ids
+        .iter()
+        .filter(|(g, _)| {
+            let name = g.0.as_str();
+            has_synthetic.contains(name) || (imported.contains(name) && carried.contains_key(*g))
+        })
+        .map(|(_, id)| *id)
+        .collect();
+    ids.retain(|_, id| !out.contains(id));
+    carried.retain(|g, _| ids.contains_key(g));
 
     // A demoted pair lives or dies with its target loop, never with the
     // caller's name: a user loop entered through a group that shares its

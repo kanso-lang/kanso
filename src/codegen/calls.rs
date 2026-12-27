@@ -376,7 +376,7 @@ impl<'a> Backend<'a> {
             f.record(&t, DESC);
             return Ok(t.to_string());
         }
-        if name == "sleep" || name == "random" {
+        if !shadows && matches!(name, "sleep" | "random") {
             let t = f.tmp();
             self.stamp_site(f, span);
             f.line_fmt(format_args!("{t} = call %KValue @k_desc_{name}(%KValue {})", emitted[0]));
@@ -699,7 +699,7 @@ impl<'a> Backend<'a> {
                             };
                             self.stamp(f, &origin);
                         }
-                        let from = self.entering_library(f, name, span);
+                        let from = self.entering_library(f, name, args.len(), span);
                         let t = f.tmp();
                         // the twin tests the three tags here and hands the
                         // raw door four scalars in place of three KValues
@@ -808,7 +808,7 @@ impl<'a> Backend<'a> {
                         }
                         let sets: Vec<Set> = parts.iter().map(|e| f.set_of(e)).collect();
                         let sliced = infer::builtin_set("slice", &sets);
-                        let from = self.entering_library(f, name, span);
+                        let from = self.entering_library(f, name, args.len(), span);
                         let t = f.tmp();
                         // the twin tests the tags and hands the raw door a
                         // pointer, a length and two positions
@@ -1031,8 +1031,10 @@ impl<'a> Backend<'a> {
         // they can carry thunks whose forced values would die under a
         // cell the caller still holds.
         let arg_heapish = heapish & !BYTES;
-        let crosses_down =
-            self.group_named(name).first().is_some_and(|&i| *self.program.fns[i].file != *f.file);
+        let crosses_down = self
+            .decls_named(name)
+            .find(|d| d.params.len() == n)
+            .is_some_and(|d| *d.file != *f.file);
         let cohort_entry = !beat_entry
             && !region
             && !register_returned
@@ -1067,7 +1069,7 @@ impl<'a> Backend<'a> {
         if self.can_miss_with(f, name, n, emitted) {
             self.stamp_site(f, span);
         }
-        let from = self.entering_library(f, name, span);
+        let from = self.entering_library(f, name, n, span);
         let t = match twin {
             None => {
                 let t = f.tmp();

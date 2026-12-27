@@ -406,16 +406,7 @@ fn idents_in(e: &crate::ast::Expr, out: &mut crate::hash::Set<String>) {
 
 #[test]
 fn json_decode_loops_stay_conservative() {
-    // kanso-json's scanners are mutually recursive and thread record and
-    // list accumulators — those stay out. The two encoders thread a byte
-    // builder by pointer identity, which is exactly what the chain
-    // license admits: raw bytes hold no pointers, so nothing in the
-    // accumulator can dangle across a rewind.
-    //
     // Read through an import, which is how a program meets the library.
-    // Until 2026-10-10 this compiled lib/json as a root and leaned on the
-    // carry boundary matching `lib/` as well as `std/`, which every user
-    // directory called `lib` matched too.
     let src =
         "import \"std/json\"\n\nprint (json/encode [1 2])\nprint \"{json/decode \"[1 2]\"}\"\n";
     let program = crate::compile_entry("main.kso", src).unwrap();
@@ -424,66 +415,11 @@ fn json_decode_loops_stay_conservative() {
     let mut licensed: Vec<(String, usize)> =
         loops.ids.into_keys().filter(|(n, _)| n.starts_with("json/")).collect();
     licensed.sort();
-    // The escaper's four-group cycle qualified for a day on 2026-09-07:
-    // it threads the encoder's byte builder by identity, the licence the
-    // encoders hold. It allocates nothing in the arena — an in-place
-    // append grows outside it, the slice under one is the fused copy,
-    // find2_below answers an integer — and the classifier sees that now,
-    // so the cycle is not a beat: no bracket, no rewind, nothing to free.
-    //
-    // The two encoders were beats until 2026-09-25, for one allocation:
-    // what a nested map builds as it descends -- `entries` then, `keys`
-    // and `values` from 2026-09-27. From 2026-10-21 the descent was a
-    // region around `entry_count`, which may build the map's sorted view.
-    // Since 2026-10-22 `entry_count` is pure, as `key_at` and `value_at`
-    // are: the view comes from malloc, and only a sort's scratch index
-    // lands in the arena, where the enclosing loop's rewind takes it. So
-    // the descent is no region, and the loops allocate nothing an
+    // The scanners call each other round and thread an accumulator that needs
+    // a carry, which the library's groups may not have, so each such loop is
+    // left out whole. The encoders and the escaper allocate nothing an
     // iteration outlives.
-    //
-    // The string scanners joined on 2026-10-10, when a cluster entered by
-    // a tail call began to carry its slots. That is this library read on
-    // its own: a program that imports std/json emits no carried rewind
-    // in them, and decoding five 300,000-character strings with an
-    // escape every three characters read 78,278,587 instructions with
-    // the licence and without it.
-    //
-    // `unicode_at` joined on 2026-10-12, when the four hex digits of a
-    // `\u` escape stopped riding a name past their err and the escape's
-    // tail moved into a function of its own. It takes the scanners' slots
-    // and tail-calls `str_chars`, so it is one more scanner.
-    //
-    // The blank skip before a value joined on 2026-10-13. `value_for`
-    // and `value_blank` are one cycle, entered by a tail call from
-    // `parse_value`, and the cycle reaches `parse_value` again only under
-    // the plain calls an array or object makes for each element.
-    //
-    // `string_scan` and the four-argument `str_run` left on 2026-10-18,
-    // when the decoder took spans: the scan is `text/span_to` now, and
-    // the run it answers reaches `str_run` as the three fields the flatten
-    // pass carries, in a group the pass made. The mem corpus reads the
-    // same counters as before the move.
-    //
-    // `unicode_at` and `str_low` left on 2026-12-23, when four digits that
-    // are not hex became a `none` each has an arm for. Two million `\u`
-    // escapes in one string decode in the memory they took before.
-    let scanners: Vec<(String, usize)> = [
-        ("json/str_chars", 3),
-        ("json/str_pair", 4),
-        ("json/str_surrogate", 4),
-        ("json/str_unicode", 3),
-        ("json/value_blank", 3),
-    ]
-    .into_iter()
-    .map(|(n, a)| (n.to_string(), a))
-    .collect();
-    assert_eq!(
-        licensed, scanners,
-        "the string scanners and the blank skip are the library's only \
-         beats: the escaper and the encoders allocate nothing an iteration \
-         outlives, and scanners threading records or lists stay on the \
-         grow-only arena"
-    );
+    assert_eq!(licensed, Vec::<(String, usize)>::new(), "the library's loops rewind nothing");
     let regions: Vec<usize> = loops.regions.iter().map(|(_, line, _)| *line).collect();
     assert_eq!(
         regions,

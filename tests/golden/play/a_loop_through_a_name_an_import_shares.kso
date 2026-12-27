@@ -1,0 +1,19 @@
+import "std/list"
+
+# two functions that call each other round a loop, and `std/list` exports a
+# `tally` of one argument and a `sum` of one
+fn tally i:int m n:int
+  return m if i > n
+  hand i (put m "n" i) n
+
+fn hand i:int m n:int
+  tally (i + 1) m n
+
+fn sum i:int
+  return i if i < 1
+  less i
+
+fn less i:int
+  sum (i - 1)
+
+print "{tally 1 {} 400000} {sum 400000} {sum [1 2 3]}"

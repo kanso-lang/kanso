@@ -300,6 +300,22 @@ impl Pattern {
         }
     }
 
+    /// Whether the two patterns take the same arguments, whatever they name
+    /// them. A record taken apart is never said to: its fields may differ.
+    pub fn takes_what(&self, other: &Pattern) -> bool {
+        match (self, other) {
+            (
+                Pattern::Var(..) | Pattern::Wildcard(..),
+                Pattern::Var(..) | Pattern::Wildcard(..),
+            ) => true,
+            (Pattern::IntLit(a, _), Pattern::IntLit(b, _)) => a == b,
+            (Pattern::StrLit(a, _), Pattern::StrLit(b, _)) => a == b,
+            (Pattern::Nullary(a, _), Pattern::Nullary(b, _)) => a == b,
+            (Pattern::Annotated { ty: a, .. }, Pattern::Annotated { ty: b, .. }) => a == b,
+            _ => false,
+        }
+    }
+
     pub fn rank(&self) -> u8 {
         match self {
             Pattern::IntLit(..) | Pattern::StrLit(..) | Pattern::Nullary(..) => 0,

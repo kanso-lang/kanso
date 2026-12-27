@@ -1,0 +1,12 @@
+# `pad_end` is this program's loop and std/text's function, told apart by the
+# number of arguments. Every call to the loop hands its list over, so each lap
+# pushes in place.
+import "std/text"
+
+fn pad_end acc 0
+  acc
+
+fn pad_end acc i
+  pad_end (push acc i) (i - 1)
+
+pub play = print "{length (pad_end [] 20000)} {text/pad_end "x" 3 "."}"

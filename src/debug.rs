@@ -23,15 +23,35 @@ fn ours(d: &FnDecl) -> bool {
     &*d.file == FILE
 }
 
-/// Each name the library's `see` goes by here, with the `seen` it calls. A
-/// module's functions go by the word its importer gave it, so `import look
-/// "std/debug"` has `look/see`, and `{ see:spy }` declares it again as `spy`.
-fn spelled(program: &Program) -> Vec<(Name, Name)> {
+/// A name the library's `see` goes by here.
+struct Spelled {
+    see: Name,
+    /// The `seen` it calls.
+    seen: Name,
+    /// The program declares a function of this name with one argument too, and
+    /// a call of it is an ordinary call.
+    taken: bool,
+    /// The program declares a function of this name, whatever it takes.
+    shared: bool,
+}
+
+/// Each name the library's `see` goes by here. A module's functions go by the
+/// word its importer gave it, so `import look "std/debug"` has `look/see`, and
+/// `{ see:spy }` declares it again as `spy`.
+fn spelled(program: &Program) -> Vec<Spelled> {
+    let theirs = |name: &str, takes: fn(usize) -> bool| {
+        program.fns.iter().any(|d| !ours(d) && d.name == name && takes(d.params.len()))
+    };
     let ours = program.fns.iter().filter(|d| ours(d));
     let see = ours.filter_map(|d| match d.body.as_slice() {
         [Stmt::Expr(Expr::App { head, args, .. })] => match (&**head, args.first()) {
             (Expr::Ident(seen, _, _), Some(Expr::Str(place, _))) if place.is_empty() => {
-                Some((Name::new(&d.name), seen.clone()))
+                Some(Spelled {
+                    see: Name::new(&d.name),
+                    seen: seen.clone(),
+                    taken: theirs(&d.name, |n| n == 1),
+                    shared: theirs(&d.name, |_| true),
+                })
             }
             _ => None,
         },
@@ -47,11 +67,7 @@ fn spelled(program: &Program) -> Vec<(Name, Name)> {
 pub fn looked_past(program: &Program) -> Option<Program> {
     held(program).then(|| {
         let mut plain = program.clone();
-        rewrite(&mut plain, &|_, _, args| match args.len() {
-            1 => Some(args.remove(0)),
-            // another count is left for the arity check to refuse
-            _ => None,
-        });
+        rewrite(&mut plain, &|_, _, value| value);
         plain
     })
 }
@@ -59,19 +75,17 @@ pub fn looked_past(program: &Program) -> Option<Program> {
 /// Writes the place into every mention, for the program that is run.
 pub fn place(program: &mut Program) {
     if held(program) {
-        rewrite(program, &|seen, (file, span), args| {
+        rewrite(program, &|seen, (file, span), value| {
             let place = vec![TemplatePart::Lit(format!("{file}:{}", span.line))];
-            let mut args = std::mem::take(args);
-            args.insert(0, Expr::Str(place, span));
             let head = Box::new(Expr::Ident(seen.clone(), span, Resolution::default()));
-            Some(Expr::App { piped: false, head, args, span })
+            Expr::App { piped: false, head, args: vec![Expr::Str(place, span), value], span }
         });
     }
 }
 
 /// What a call of `see` becomes, given the `seen` behind it, its place and what it was
-/// handed; none leaves it as it is.
-type Becomes<'a> = &'a dyn Fn(&Name, (&str, Span), &mut Vec<Expr>) -> Option<Expr>;
+/// handed.
+type Becomes<'a> = &'a dyn Fn(&Name, (&str, Span), Expr) -> Expr;
 
 fn rewrite(program: &mut Program, becomes: Becomes) {
     let see = spelled(program);
@@ -82,13 +96,14 @@ fn rewrite(program: &mut Program, becomes: Becomes) {
     }
 }
 
-fn walk(e: &mut Expr, file: &str, see: &[(Name, Name)], becomes: Becomes) {
+fn walk(e: &mut Expr, file: &str, see: &[Spelled], becomes: Becomes) {
     if let Expr::App { head, args, .. } = e {
         if let Expr::Ident(name, span, _) = &**head {
             args.iter_mut().for_each(|a| walk(a, file, see, becomes));
-            if let Some((_, seen)) = see.iter().find(|(see, _)| see == name) {
-                if let Some(made) = becomes(seen, (file, *span), args) {
-                    *e = made;
+            // another count is left for the arity check to refuse
+            if args.len() == 1 {
+                if let Some(s) = see.iter().find(|s| s.see == *name && !s.taken) {
+                    *e = becomes(&s.seen, (file, *span), args.remove(0));
                 }
             }
             return;
@@ -97,14 +112,12 @@ fn walk(e: &mut Expr, file: &str, see: &[(Name, Name)], becomes: Becomes) {
     crate::for_each_child_mut(e, &mut |child| walk(child, file, see, becomes));
     // held as a value, it is a function of the value it will see
     if let Expr::Ident(name, span, _) | Expr::Partial(name, span) = e {
-        if let Some((_, seen)) = see.iter().find(|(see, _)| see == name) {
+        if let Some(s) = see.iter().find(|s| s.see == *name && !s.shared) {
             let span = *span;
             let value = "seen~";
-            let mut args = vec![Expr::Ident(Name::new(value), span, Resolution::default())];
-            if let Some(body) = becomes(seen, (file, span), &mut args) {
-                let params = vec![(value.to_string(), span)];
-                *e = Expr::Lambda { params, body: Box::new(body), span };
-            }
+            let handed = Expr::Ident(Name::new(value), span, Resolution::default());
+            let body = Box::new(becomes(&s.seen, (file, span), handed));
+            *e = Expr::Lambda { params: vec![(value.to_string(), span)], body, span };
         }
     }
 }

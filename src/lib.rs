@@ -418,6 +418,7 @@ pub fn compile_repl(file: &str, source: &str, asked: &str) -> Result<ast::Progra
     own_types_beat_twins(&mut program);
     program.fns.extend(dep_program.fns);
     own_functions_beat_twin_types(&mut program);
+    drop_answered_twins(&mut program, is_enrolled);
     forget_shades(&mut program.fns);
     // AHEAD OF THE CHECK, the third and last of the three paths to take this
     // shape -- kanso#1328 did it on the module path and kanso#1335 on the
@@ -715,6 +716,7 @@ fn compile_library_beside(
     own_types_beat_twins(&mut program);
     program.fns.extend(dep_program.fns);
     own_functions_beat_twin_types(&mut program);
+    drop_answered_twins(&mut program, is_enrolled);
     // A call the check sent to a traveling group is filled from every owner
     // in the program, or refused as unknown. A library leaves both to its
     // importer. A test file has none, and a helper's call to the module's
@@ -1746,6 +1748,46 @@ fn own_types_beat_twin_fns(program: &mut ast::Program) {
     program.fns.retain(|f| !(f.synthetic && beaten.contains(&f.name)));
 }
 
+/// An import's arm that takes what one of the program's own arms takes is never
+/// reached: the program's stand first. It goes, and a name whose import has no
+/// other arm is the program's alone, with no group to share. Kept, it was read
+/// by every pass after this one, and native code ran it in place of the
+/// program's own (#2681).
+fn drop_answered_twins(program: &mut ast::Program, is_twin: impl Fn(&ast::FnDecl) -> bool) {
+    let twins: crate::hash::Set<&str> =
+        program.fns.iter().filter(|f| is_twin(f)).map(|f| f.name.as_str()).collect();
+    if twins.is_empty() {
+        return;
+    }
+    let slots = infer::type_name_slots(twins.iter().copied());
+    let mut own: crate::hash::Map<&str, Vec<&[ast::Pattern]>> = crate::hash::Map::default();
+    for f in program.fns.iter().filter(|f| infer::may_be_type(&slots, &f.name)) {
+        if twins.contains(f.name.as_str()) && !is_twin(f) {
+            own.entry(f.name.as_str()).or_default().push(&f.params);
+        }
+    }
+    if own.is_empty() {
+        return;
+    }
+    let answered = |f: &ast::FnDecl| {
+        own.get(f.name.as_str()).is_some_and(|arms| {
+            arms.iter().any(|arm| {
+                arm.len() == f.params.len()
+                    && arm.iter().zip(&f.params).all(|(mine, theirs)| mine.takes_what(theirs))
+            })
+        })
+    };
+    let keep: Vec<bool> = program.fns.iter().map(|f| !(is_twin(f) && answered(f))).collect();
+    let mut keep = keep.into_iter();
+    program.fns.retain(|_| keep.next().unwrap_or(true));
+}
+
+/// An import's declaration under its short name, before any pass has written a
+/// synthetic function of the program's own.
+fn is_enrolled(f: &ast::FnDecl) -> bool {
+    f.synthetic && !ast::has_slash(&f.name)
+}
+
 /// A function the program declares is called by its name, so an import's type
 /// enrolled under that bare name gives way to it. Both engines called the
 /// function and every analysis read the call as building the type: a program
@@ -1986,6 +2028,7 @@ fn qualify(
     if !shadowed.is_empty() {
         dep.fns.retain(|f| !(is_twin(f) && !dispatches(f) && shadowed.contains(&f.name)));
     }
+    drop_answered_twins(dep, |f| is_twin(f) && !ast::has_slash(&f.name));
     let mut own_bare: crate::hash::Set<&str> = crate::hash::Set::default();
     let mut twin_bare: crate::hash::Set<&str> = crate::hash::Set::default();
     for f in &dep.fns {
@@ -2002,20 +2045,6 @@ fn qualify(
     // WHICH OF THESE NAMES IS A TYPE, recorded beside the spelling rather than
     // asked for later, because `declared_names` merges the two namespaces and
     // a caller downstream cannot tell them apart from the name alone.
-    //
-    // A function this module declares beside the bare twin of a type an import
-    // exports takes the bare name, as a type the module declares does. The two
-    // cannot share one spelling: a call there reached the constructor whenever
-    // the counts agreed, so `fn sorted x` beside `import "std/list"` built the
-    // import's record. The twin goes, and a type position that names it reads
-    // the declaration the twin was cloned from.
-    let beaten_twins: crate::hash::Map<String, String> = dep
-        .types
-        .iter()
-        .filter(|t| t.synthetic && !ast::has_slash(&t.name) && own_bare.contains(t.name.as_str()))
-        .filter_map(|t| t.origin.clone().map(|o| (t.name.clone(), o)))
-        .collect();
-    dep.types.retain(|t| !beaten_twins.contains_key(&t.name));
     let type_names: crate::hash::Set<&str> = dep.types.iter().map(|t| t.name.as_str()).collect();
     // A name only an import's twin carries goes to the bare space as a mixed
     // one does, and the qualified spelling stays this module's to declare.
@@ -2038,9 +2067,7 @@ fn qualify(
                 true => ast::bare_space(qual, n),
                 false => ast::qualified(qual, n),
             };
-            let ty_spelling = beaten_twins.get(n).cloned();
-            let a_type = type_names.contains(n) || beaten_twins.contains_key(n);
-            (Name::new(n), Owned { spelling, ty_spelling, a_type })
+            (Name::new(n), Owned { spelling, a_type: type_names.contains(n) })
         })
         .collect();
     // The prelude's own declarations go, rather than travelling under this
@@ -2094,7 +2121,7 @@ fn qualify(
         for (_, members, _) in &mut ty.fields {
             for member in members {
                 if let Some(o) = owned.get(member.as_str()).filter(|o| o.a_type) {
-                    *member = o.ty_position().to_string();
+                    *member = o.spelling.clone();
                 }
             }
         }
@@ -2394,33 +2421,21 @@ fn pattern_binds(p: &ast::Pattern, out: &mut Vec<Name>) {
 #[derive(Clone)]
 struct Owned {
     spelling: String,
-    /// Where a type position goes when it is not the spelling: the declaration
-    /// an import's type twin was cloned from, when a function of this module
-    /// took the twin's name. Held only then, so the common case allocates
-    /// nothing more than it did.
-    ty_spelling: Option<String>,
     a_type: bool,
-}
-
-impl Owned {
-    /// The spelling a type position takes.
-    fn ty_position(&self) -> &str {
-        self.ty_spelling.as_deref().unwrap_or(&self.spelling)
-    }
 }
 
 fn rewrite_pattern(p: &mut ast::Pattern, owned: &crate::hash::Map<Name, Owned>) {
     match p {
         ast::Pattern::Ctor { ty, fields, .. } => {
             if let Some(o) = owned.get(ty.as_str()).filter(|o| o.a_type) {
-                *ty = Name::new(o.ty_position());
+                *ty = Name::new(&o.spelling);
             }
             for f in fields {
                 rewrite_pattern(f, owned);
             }
         }
         ast::Pattern::Annotated { ty, .. } if owned.get(ty.as_str()).is_some_and(|o| o.a_type) => {
-            *ty = Name::new(owned[ty.as_str()].ty_position());
+            *ty = Name::new(&owned[ty.as_str()].spelling);
         }
         _ => {}
     }
@@ -2474,7 +2489,7 @@ fn rewrite_expr(e: &mut ast::Expr, owned: &crate::hash::Map<Name, Owned>, bound:
         // while holding one, and both backends refuse the module outright.
         ast::Expr::Upcast { expr, ty, .. } => {
             if let Some(o) = owned.get(ty.as_str()).filter(|o| o.a_type) {
-                *ty = o.ty_position().to_string();
+                *ty = o.spelling.clone();
             }
             rewrite_expr(expr, owned, bound);
         }

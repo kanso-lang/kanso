@@ -13,7 +13,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use wasmi::{
-    Caller, Config, Engine, Extern, Func, Global, Linker, Module, Mutability, Ref, Store, Val,
+    Caller, Config, Engine, Extern, Func, Global, Linker, Module, Mutability, Ref, RefType, Store,
+    Val,
 };
 
 const WASI_LIB: &str = "/usr/lib/wasm32-wasi";
@@ -503,7 +504,7 @@ pub fn execute(
     let malloc = rti.get_typed_func::<i32, i32>(&store, "malloc").expect("malloc");
     let base = malloc.call(&mut store, data as i32).map_err(|e| format!("malloc: {e}"))?;
     let tbase = shared
-        .grow(&mut store, table as u64, Val::FuncRef(Ref::Null))
+        .grow(&mut store, table as u64, Ref::null(RefType::Func))
         .map_err(|e| format!("table grow: {e}"))?;
 
     let mut plinker = Linker::<Host>::new(&engine);

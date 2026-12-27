@@ -42,7 +42,6 @@ tests/golden/micro/a_handle_closed_twice_closes_nothing_else.kso	`net/accept` ne
 tests/golden/micro/a_listener_queues_a_hundred_callers.kso	`net/dial` needs sockets
 tests/golden/micro/a_program_holds_more_sockets_than_its_first_table.kso	`net/dial` needs sockets
 tests/golden/micro/a_reader_is_told_when_its_socket_closes.kso	`net/read` needs sockets
-tests/golden/micro/a_serving_of_its_own_beside_std_http.kso	`net/accept` needs sockets
 tests/golden/micro/a_server_outlives_a_request_that_crashes.kso	`net/read` needs sockets
 tests/golden/micro/a_write_to_a_peer_that_left_is_told_so.kso	`net/port` needs sockets
 tests/golden/micro/a_writer_waits_for_its_reader.kso	`net/read` needs sockets

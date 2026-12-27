@@ -1,0 +1,38 @@
+import "../lib"
+
+pub fn added xs s:string
+  push xs s
+
+fn theirs start
+  a = added start 9
+  b = added start 8
+  "{a} {b} {start}"
+
+fn mine start
+  a = added start "p"
+  b = added start "q"
+  "{a} {b} {start}"
+
+pub fn laps acc s:string
+  push acc s
+
+fn looped start
+  a = laps start 2
+  b = laps start 3
+  c = laps start "s"
+  "{a} {b} {c} {start}"
+
+pub fn joined s t:string
+  "{s}{t}"
+
+fn strings s
+  a = joined s 2
+  b = joined s 3
+  c = joined s "z"
+  "{a} {b} {c} {s}"
+
+pub play =
+  print (theirs (push [] 1))
+  print (mine (push [] 1))
+  print (looped (push [] 1))
+  print (strings "{length [1]}-")

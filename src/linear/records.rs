@@ -24,13 +24,25 @@ pub(super) fn reusable_records_with(
 ) -> HashMap<(std::sync::Arc<str>, usize, usize), String> {
     let types: HashSet<&str> = program.types.iter().map(|t| t.name.as_str()).collect();
     let mut out = HashMap::default();
-    for decl in real_fns(program) {
+    let walk = |decl: &FnDecl, out: &mut HashMap<_, _>| {
         for stmt in &decl.body {
             let e = match stmt {
                 Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
             };
-            walk_for_reuse(analysis, decl, e, &types, &mut out);
+            walk_for_reuse(analysis, decl, e, &types, out);
         }
+    };
+    for decl in &analysis.real {
+        walk(decl, &mut out);
+    }
+    if !analysis.copies.is_empty() {
+        let mut agreed: Sites = out.keys().cloned().collect();
+        analysis.only_agreed(&mut agreed, |d, sites| {
+            let mut one = HashMap::default();
+            walk(d, &mut one);
+            sites.extend(one.into_keys());
+        });
+        out.retain(|site, _| agreed.contains(site));
     }
     out
 }
