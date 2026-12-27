@@ -923,7 +923,7 @@ impl<'a> Backend<'a> {
                             // the byte twin, whose string arm copies inline.
                             // The first cut called k_b_append_mut instead and
                             // paid 22,789,710 in k_b_append_wide on runbench.
-                            let rendered = self.render_interp(f, &value);
+                            let rendered = self.render_interp(f, &value, false);
                             let sym = match mutate {
                                 true => "k_b_append_mut_byte",
                                 false => "k_b_append_byte",

@@ -1117,6 +1117,21 @@ miss:
   %f = call %KValue @k_str_lit(ptr %data, i64 %len, ptr %slot)
   ret %KValue %f
 }
+; `"{x}"` answers a string of its own, so a piece with room to be joined onto is
+; copied (#2673). Nearly every piece has none.
+define internal %KValue @k_own_piece_fast(%KValue %v) alwaysinline {
+  %sp = extractvalue %KValue %v, 1
+  %sptr = inttoptr i64 %sp to ptr
+  %cp = getelementptr i8, ptr %sptr, i64 12
+  %cap = load i32, ptr %cp
+  %room = icmp sgt i32 %cap, 0
+  br i1 %room, label %copy, label %own, !prof !{!"branch_weights", i32 1, i32 2000}
+copy:
+  %f = call %KValue @k_own_piece(%KValue %v)
+  ret %KValue %f
+own:
+  ret %KValue %v
+}
 define internal %KValue @k_b_length_fast(%KValue %v, ptr %site) alwaysinline {
   %tag = extractvalue %KValue %v, 0
   ; list (9) or bytes (13) in one compare; three compares on %tag lower as a chain

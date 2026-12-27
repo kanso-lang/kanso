@@ -422,26 +422,10 @@ impl<'a> Backend<'a> {
                         TemplatePart::Interp(inner) => {
                             let raw = self.emit_expr(f, inner)?;
                             let value = self.maybe_force(f, raw);
-                            let held = f.set_of(&value);
                             // A seed that was not a string, or arrived lazily,
                             // renders to a finished string; the in-place join
                             // makes it the builder when it finds no room.
-                            let piece = self.render_interp(f, &value);
-                            // Alone in its template, a piece is the answer,
-                            // and one that was a string already is still
-                            // somebody else's.
-                            let numbers = crate::infer::ANY_INT | FLOAT;
-                            let fresh = held != 0 && held & !numbers == 0;
-                            match parts.len() == 1 && !fresh {
-                                true => {
-                                    let t = f.tmp();
-                                    f.line_fmt(format_args!(
-                                        "{t} = call %KValue @k_own_piece(%KValue {piece})"
-                                    ));
-                                    t.to_string()
-                                }
-                                false => piece,
-                            }
+                            self.render_interp(f, &value, parts.len() == 1)
                         }
                     };
                     match acc {
