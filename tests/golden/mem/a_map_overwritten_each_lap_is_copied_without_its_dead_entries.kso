@@ -1,8 +1,9 @@
-# A map of 16 keys in a record, read and then overwritten once a lap. A put
-# that cannot write in place copies the map, and the copy used to take the
-# whole append log, every earlier overwrite included, so 2,000 laps copied a
-# log that grew by one entry each lap. The copy now starts from the sorted
-# view, which holds each key's last value.
+# A map of 16 keys in a record, read and then overwritten once a lap. The next
+# address reads the map too, beside the put, so the put cannot write in place.
+# It copies the map, and the copy used to take the whole append log, every
+# earlier overwrite included, so 2,000 laps copied a log that grew by one entry
+# each lap. The copy now starts from the sorted view, which holds each key's
+# last value.
 import "std/list"
 
 type machine
@@ -18,7 +19,11 @@ fn run m 0
 
 fn run m n
   seen = or_zero m.memory[(m.pc * 7) % 16 + 1]
-  run (machine (put m.memory m.pc (n + seen)) (m.pc % 16 + 1)) (n - 1)
+  run (machine (put m.memory m.pc (n + seen)) (after m.pc m.memory)) (n - 1)
+
+fn after pc memory
+  return 1 if pc == length memory
+  pc + 1
 
 fn or_zero none
   0

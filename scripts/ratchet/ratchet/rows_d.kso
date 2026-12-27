@@ -1339,6 +1339,27 @@ template_hold = row
 
 rows_dq36 = list/concat rows_dq35 [field_join template_hold]
 
+# A loop that grows a string in its record's field copies nothing a lap. That
+# takes both halves: a field read that is over before the join counts for
+# nothing, and the string has room before the loop starts.
+field_read_first = row
+  "a field read before the join counted as held"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_field_read_before_the_join_counted_as_held")
+  no_setup
+
+field_room = row
+  "a string field given no room"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_string_field_given_no_room")
+  no_setup
+
+rows_dq36a = list/concat rows_dq36 [field_read_first field_room]
+
 # The browser rows count the wasm instructions a module executes rather than
 # wasmi's fuel, which charges a loop for every arm of a dispatch on every pass
 # (2026-10-23). The mutation lets a counted run go on through a `br_table`, and
@@ -1353,7 +1374,7 @@ run_through_dispatch = row
   (breaking "a_counted_run_that_goes_on_through_a_br_table")
   no_setup
 
-rows_dq37 = list/concat rows_dq36 [run_through_dispatch]
+rows_dq37 = list/concat rows_dq36a [run_through_dispatch]
 
 # The tab's compiler exports a memcmp that compares eight bytes a pass
 # (2026-10-23). The mutation renames it, so the wasm build links

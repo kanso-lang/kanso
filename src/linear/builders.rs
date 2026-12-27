@@ -41,6 +41,57 @@ pub(super) fn string_builders_with(
     (sites, accs, carried)
 }
 
+/// The parameters whose record holds, alone, a string some loop joins onto:
+/// `go st = go (state "{st.out}x" st.n)`. A caller that enters a loop there
+/// gives the field a builder first, as it gives one to a parameter that is the
+/// string, and so does the caller of an outer loop that only hands the record
+/// down.
+pub(super) fn joined_fields(a: &Analysis, program: &Program) -> FieldHomes {
+    fn walk(a: &Analysis, decl: &FnDecl, e: &Expr, out: &mut HashSet<String>) {
+        if matches!(e, Expr::Lambda { .. }) {
+            return;
+        }
+        if let Some((p, f)) = field_joined_onto(e) {
+            if !out.contains(f) && a.field_moves(p, f, decl) {
+                out.insert(f.to_string());
+            }
+        }
+        for c in child_exprs(e) {
+            walk(a, decl, c, out);
+        }
+    }
+    let mut homes = FieldHomes::default();
+    if a.field_params.is_empty() {
+        return homes;
+    }
+    let mut joined = HashSet::default();
+    for decl in real_fns(program) {
+        for stmt in &decl.body {
+            let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = stmt;
+            walk(a, decl, expr, &mut joined);
+        }
+    }
+    for (name, arity, i, f) in &a.field_params {
+        if joined.contains(f) && a.records_handed.contains(&(name.clone(), *arity, *i)) {
+            homes.entry((name.to_string(), *arity)).or_default().push((*i, f.clone()));
+        }
+    }
+    homes.values_mut().for_each(|slots| slots.sort());
+    homes
+}
+
+/// The parameter and field a template joins onto, when its first piece is a
+/// field read and more pieces follow.
+fn field_joined_onto(e: &Expr) -> Option<(&str, &str)> {
+    match e {
+        Expr::Str(parts, _) if parts.len() > 1 => match parts.first() {
+            Some(TemplatePart::Interp(first)) => field_read(first),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// Where a call argument is already carrying the builder, so converting a seed
 /// at that site would copy a string this component already owns.
 ///
@@ -240,12 +291,8 @@ fn walk_for_builder(
             // `body` nothing else holds, every mention of `st` reads a field,
             // and `body` is read here alone: the string is finished with by
             // the time the join runs, as a builder parameter's is.
-            if let Some(TemplatePart::Interp(first)) = parts.first() {
-                if let Some((p, f)) = field_read(first) {
-                    if a.field_moves(p, f, decl) {
-                        sites.insert((decl.file.clone(), span.line as usize, span.col as usize));
-                    }
-                }
+            if field_joined_onto(e).is_some_and(|(p, f)| a.field_moves(p, f, decl)) {
+                sites.insert((decl.file.clone(), span.line as usize, span.col as usize));
             }
         }
     }

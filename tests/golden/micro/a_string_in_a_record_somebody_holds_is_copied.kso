@@ -1,0 +1,57 @@
+# A record's string gets room to grow when a loop starts, and the loop writes
+# into it. Every value here is still held by somebody when a loop runs, so each
+# has to come out as it went in.
+type state
+  out
+  n
+
+fn go st i:int
+  return st if i < 1
+  sep = if (st.out == "") "" ","
+  go (state "{st.out}{sep}{i}" (st.n + 1)) (i - 1)
+
+fn kept st 0 seen
+  "{st.out} {seen}"
+
+fn kept st i seen
+  kept (state "{st.out}{i}" st.n) (i - 1) (push seen st.out)
+
+fn counted st 0
+  st
+
+fn counted st i
+  counted (state "{st.out}{i}" (st.n + length st.out)) (i - 1)
+
+fn twice st
+  a = go st 3
+  b = go st 4
+  "{a.out} {b.out} {st.out}"
+
+empty = state "" 0
+
+fn shared text
+  a = go (state text 0) 2
+  b = go (state text 0) 3
+  "{a.out} {b.out} {text}"
+
+fn doubled st 0
+  st.out
+
+fn doubled st i
+  doubled (state "{st.out}{st.out}" 0) (i - 1)
+
+fn outer st 0
+  st
+
+fn outer st i
+  outer (go (state "{st.out};" st.n) 2) (i - 1)
+
+print (twice (state "s" 0))
+print (twice (go (state "t" 0) 2))
+print "{twice empty} {twice empty}"
+print (shared "u")
+print (shared "{shared "v"}w")
+print (kept (state "" 0) 3 [])
+print (counted (state "k" 0) 4).n
+print (doubled (state "ab" 0) 3)
+print (outer (state "o" 0) 3).out

@@ -22,8 +22,8 @@ use builders::{joins_onto, only_rendered, string_builders_with};
 pub use records::reusable_records;
 use records::reusable_records_with;
 use uses::{
-    count_in_expr, count_uses, effective_uses, effective_uses_in, held_by_condition, held_in_body,
-    uses_around_a_join, writes_into,
+    count_in_expr, count_uses, effective_uses, effective_uses_in, effective_uses_of_field,
+    held_by_condition, held_in_body, uses_around_a_join, writes_into,
 };
 
 /// Push call sites, keyed `(file, line, col)`, whose list argument is uniquely
@@ -33,7 +33,12 @@ pub type EmitterFacts = (
     HashSet<(std::sync::Arc<str>, usize, usize)>,
     HashMap<(std::sync::Arc<str>, usize, usize), String>,
     (Sites, Slots, Sites),
+    FieldHomes,
 );
+
+/// The fields a loop joins onto, by the group and position of each parameter
+/// whose record holds one.
+pub type FieldHomes = HashMap<(String, usize), Vec<(usize, String)>>;
 
 /// The three linearity answers the emitter needs, from ONE `Analysis`.
 ///
@@ -52,6 +57,7 @@ pub fn for_the_emitter(program: &Program) -> EmitterFacts {
         in_place_pushes_with(&analysis, program),
         reusable_records_with(&analysis, program),
         string_builders_with(&analysis, program),
+        builders::joined_fields(&analysis, program),
     )
 }
 
@@ -589,9 +595,11 @@ impl<'a> Analysis<'a> {
 
     /// A read of field `f` of parameter `p` that takes the value away: the
     /// field is alone, every caller hands the record over, and in this arm
-    /// the record is read only through its fields, `f` once and none of them
-    /// under a lambda. Nothing reads the field after the write, so writing
-    /// into it is the same as writing into a list nobody else holds.
+    /// the record is read only through its fields and none of them under a
+    /// lambda. `f` is then counted as a name would be: one use may hold the
+    /// value, and a read that is finished before the write is no use. Writing
+    /// into the field is then the same as writing into a list nobody else
+    /// holds.
     fn field_moves(&self, p: &str, f: &str, ctx: &FnDecl) -> bool {
         let arity = ctx.params.len();
         let Some(j) = ctx.params.iter().position(|q| q.bound() == Some(p)) else {
@@ -609,7 +617,10 @@ impl<'a> Analysis<'a> {
             };
             tally.walk(p, f, e, false);
         }
-        !tally.refused && tally.mentions == tally.field_reads && tally.reads_of_f == 1
+        if tally.refused || tally.mentions != tally.field_reads {
+            return false;
+        }
+        tally.reads_of_f == 1 || effective_uses_of_field(p, f, &ctx.body) == 1
     }
 
     /// The candidates for `elems_params` and `returns_elems`, and none in a
@@ -1417,7 +1428,7 @@ impl FieldTally {
         // pushed through `st.events` under such a guard and copied the list
         // every lap; the same loop written as two arms grew it in place.
         if let Expr::Guard { cond, early, rest, .. } = e {
-            self.condition(p, f, cond, under_lambda);
+            self.walk(p, f, cond, under_lambda);
             let mut fired = FieldTally::default();
             fired.walk(p, f, early, under_lambda);
             for st in rest.iter() {
@@ -1433,7 +1444,7 @@ impl FieldTally {
         // guard and the two-arm spellings grew it in place.
         if let Expr::App { head, args, piped: false, .. } = e {
             if matches!(head.as_ref(), Expr::Ident(n, _, _) if n == "if") && args.len() == 3 {
-                self.condition(p, f, &args[0], under_lambda);
+                self.walk(p, f, &args[0], under_lambda);
                 for arm in &args[1..] {
                     let mut taken = FieldTally::default();
                     taken.walk(p, f, arm, under_lambda);
@@ -1446,42 +1457,6 @@ impl FieldTally {
         for c in child_exprs(e) {
             self.walk(p, f, c, inner);
         }
-    }
-
-    /// The condition of an `if` or a guard, which is finished before either
-    /// path runs. `st.seen[x]` with a key that calls and compares nothing
-    /// answers the element and lets the record go, as the same read of a
-    /// plain map does (`count_in_condition`), so it is no read of the field
-    /// the path below may move: a set kept in a record's field, admitting a
-    /// key only when it does not hold it, copied the set for every key.
-    fn condition(&mut self, p: &str, f: &str, cond: &Expr, under_lambda: bool) {
-        fn element_reads(p: &str, f: &str, e: &Expr) -> (usize, usize) {
-            if let Expr::Index { base, index, .. } = e {
-                if let Some((b, field)) = field_read(base) {
-                    if b == p && cheap_key(index) {
-                        return (1, (field == f) as usize);
-                    }
-                }
-            }
-            if matches!(e, Expr::Lambda { .. }) {
-                return (0, 0);
-            }
-            let mut n = (0, 0);
-            crate::for_each_child(e, |c| {
-                let (all, of_f) = element_reads(p, f, c);
-                n.0 += all;
-                n.1 += of_f;
-            });
-            n
-        }
-        self.walk(p, f, cond, under_lambda);
-        if under_lambda {
-            return;
-        }
-        let (all, of_f) = element_reads(p, f, cond);
-        self.mentions -= all;
-        self.field_reads -= all;
-        self.reads_of_f -= of_f;
     }
 
     /// The tally of one path that runs instead of another. A path that never
@@ -2175,17 +2150,21 @@ mod one_analysis_answers_what_three_answered {
     /// its own `Analysis`. That is the oracle, and it is the three public
     /// wrappers, unchanged and still exported.
     fn separately(program: &Program) -> EmitterFacts {
-        (in_place_pushes(program), reusable_records(program), string_builders(program))
+        let fields = builders::joined_fields(&Analysis::new(program), program);
+        (in_place_pushes(program), reusable_records(program), string_builders(program), fields)
     }
 
     fn agrees_over(program: &Program) {
-        let (want_push, want_rec, (want_join, want_slot, want_carry)) = separately(program);
-        let (got_push, got_rec, (got_join, got_slot, got_carry)) = for_the_emitter(program);
+        let (want_push, want_rec, (want_join, want_slot, want_carry), want_fields) =
+            separately(program);
+        let (got_push, got_rec, (got_join, got_slot, got_carry), got_fields) =
+            for_the_emitter(program);
         assert_eq!(want_push, got_push, "in_place_pushes differs when the Analysis is shared");
         assert_eq!(want_rec, got_rec, "reusable_records differs when the Analysis is shared");
         assert_eq!(want_join, got_join, "builder joins differ when the Analysis is shared");
         assert_eq!(want_slot, got_slot, "builder params differ when the Analysis is shared");
         assert_eq!(want_carry, got_carry, "builder carried differs when the Analysis is shared");
+        assert_eq!(want_fields, got_fields, "joined fields differ when the Analysis is shared");
     }
 
     #[test]
@@ -2213,7 +2192,7 @@ mod one_analysis_answers_what_three_answered {
         // Two of the three must actually answer, or this is three empty
         // answers agreeing with each other and it would pass with the sharing
         // removed, with it wrong, or with the functions gutted.
-        let (pushes, _, (joins, _, _)) = for_the_emitter(&program);
+        let (pushes, _, (joins, _, _), _) = for_the_emitter(&program);
         assert!(!pushes.is_empty(), "the sample was meant to push into a unique list");
         assert!(!joins.is_empty(), "the sample was meant to carry a string accumulator");
         agrees_over(&program);

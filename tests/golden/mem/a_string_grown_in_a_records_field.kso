@@ -1,0 +1,11 @@
+# `"{st.out}{i}"` in a loop that carries a record. The string gets room to grow
+# before the loop starts, so the end of a lap has nothing to copy.
+type state
+  out
+  n
+
+fn go st i:int
+  return st if i < 1
+  go (state "{st.out}{i}" (st.n + 1)) (i - 1)
+
+pub play = print "{length (go (state "" 0) 10000).out}"
