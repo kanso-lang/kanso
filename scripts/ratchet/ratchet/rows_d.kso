@@ -1360,6 +1360,45 @@ field_room = row
 
 rows_dq36a = list/concat rows_dq36 [field_read_first field_room]
 
+# A string joined twice in a lap, and a record a step hands back on some laps
+# and rebuilds on the others: each is written in place, and each row takes away
+# one of the proofs.
+second_join = row
+  "a second join in a lap left unmarked"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_second_join_in_a_lap_left_unmarked")
+  no_setup
+
+held_join = row
+  "a joined name written into while it is held"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_joined_name_written_into_while_it_is_held")
+  no_setup
+
+other_paths = row
+  "a name counted on paths that never run its use"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_name_counted_on_paths_that_never_run_its_use")
+  no_setup
+
+step_answer = row
+  "a step that answers its record left out"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_step_that_answers_its_record_left_out")
+  no_setup
+
+own_laps = [second_join held_join other_paths step_answer]
+
+rows_dq36b = list/concat rows_dq36a own_laps
+
 # The browser rows count the wasm instructions a module executes rather than
 # wasmi's fuel, which charges a loop for every arm of a dispatch on every pass
 # (2026-10-23). The mutation lets a counted run go on through a `br_table`, and
@@ -1374,7 +1413,7 @@ run_through_dispatch = row
   (breaking "a_counted_run_that_goes_on_through_a_br_table")
   no_setup
 
-rows_dq37 = list/concat rows_dq36a [run_through_dispatch]
+rows_dq37 = list/concat rows_dq36b [run_through_dispatch]
 
 # The tab's compiler exports a memcmp that compares eight bytes a pass
 # (2026-10-23). The mutation renames it, so the wasm build links

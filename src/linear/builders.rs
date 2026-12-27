@@ -181,17 +181,19 @@ type Built = HashSet<(String, usize)>;
 /// A local bound to any other string is left alone. `"{name}px"` over a short
 /// fresh `name` is cheaper copied than given a buffer of its own.
 fn joins_onto_a_local(a: &Analysis, program: &Program, sites: &mut Sites) -> Built {
-    fn walk<'e>(e: &'e Expr, decl: &'e FnDecl, out: &mut Vec<(&'e FnDecl, &'e str, &'e Expr)>) {
+    /// The arm, the name a template starts with, and the template.
+    type Join<'e> = (&'e FnDecl, &'e Expr, &'e Expr);
+    fn walk<'e>(e: &'e Expr, decl: &'e FnDecl, out: &mut Vec<Join<'e>>) {
         // a lambda runs when somebody else decides
         if matches!(e, Expr::Lambda { .. }) {
             return;
         }
         if let Expr::Str(parts, _) = e {
-            if let (true, Some(TemplatePart::Interp(Expr::Ident(name, _, _)))) =
+            if let (true, Some(TemplatePart::Interp(onto @ Expr::Ident(name, _, _)))) =
                 (parts.len() > 1, parts.first())
             {
                 if !decl.params.iter().any(|p| p.bound() == Some(name.as_str())) {
-                    out.push((decl, name, e));
+                    out.push((decl, onto, e));
                 }
             }
         }
@@ -223,17 +225,16 @@ fn joins_onto_a_local(a: &Analysis, program: &Program, sites: &mut Sites) -> Bui
                 built.insert(group);
             }
         }
-        waiting.retain(|&(decl, name, e)| {
-            let grown =
-                bound_once(&decl.body, name).is_some_and(|b| is_built(sites, &built, decl, b));
-            if !grown {
+        waiting.retain(|&(decl, onto, join)| {
+            let Expr::Ident(name, _, _) = onto else { return false };
+            if !is_built(sites, &built, decl, onto) {
                 return true;
             }
-            let (inside, everywhere) = uses_around_a_join(name, e, &decl.body);
-            if inside == everywhere
-                && matches!(e, Expr::Str(parts, _) if matches!(parts.first(), Some(TemplatePart::Interp(x)) if a.unique_in(x, decl, None)))
-            {
-                sites.insert((decl.file.clone(), e.span().line as usize, e.span().col as usize));
+            let (inside, everywhere) = uses_around_a_join(name, join, &decl.body);
+            let alone = inside == everywhere && a.unique_in(onto, decl, None);
+            if alone {
+                let span = join.span();
+                sites.insert((decl.file.clone(), span.line as usize, span.col as usize));
             }
             false
         });
