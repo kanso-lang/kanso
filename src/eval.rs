@@ -1763,11 +1763,10 @@ impl<'a> Interp<'a> {
     /// decides the answer: a constant beats a descriptor name, a descriptor
     /// name beats a field-less type, and a literal beats a reference.
     fn resolve(&self, name: &str, span: Span) -> Result<Named<'a>, RuntimeError> {
-        // A name the program declares wins over what an import enrolled under
-        // the same bare name, a type with no fields included, and over the
-        // descriptor names below, as an enrolled type gives way in `callee`: make's `fn read_line at s`
-        // beside std/io's `read_line` constant was read as the constant and
-        // stopped with "`<io>` is not callable".
+        // A name the program declares wins over a constant an import enrolled
+        // under the same bare name and over the descriptor names below: make's
+        // `fn read_line at s` beside std/io's `read_line` constant was read as
+        // the constant and stopped with "`<io>` is not callable".
         let own = self.fns.get(name).is_some_and(|decls| decls.iter().any(|d| !d.synthetic));
         if let Some(decls) = self.fns.get(name) {
             if let Some(constant) =
@@ -1794,7 +1793,7 @@ impl<'a> Interp<'a> {
             "now" => return Ok(Named::Now),
             _ => {}
         }
-        if let Some(decl) = self.type_decl(name).filter(|_| !own) {
+        if let Some(decl) = self.type_decl(name) {
             if decl.parent.is_none() && decl.members.is_empty() && decl.fields.is_empty() {
                 // a bare spelling an import enrolled is the type it stands
                 // for, as a constructor call's record already is

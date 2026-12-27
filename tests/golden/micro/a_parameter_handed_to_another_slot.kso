@@ -6,6 +6,10 @@ type pt
   x
   y
 
+type tree
+  left
+  right
+
 fn records p q s i n
   return "{p.x} {q.x} {s}" if i == n
   t = "{s}{i}"
@@ -37,6 +41,25 @@ fn swapped a b s i n
   return "{a} {b} {length s}" if i == n
   swapped b a "{i}{i}" (i + 1) n
 
+fn grown 0
+  0
+
+fn grown n
+  tree (grown (n - 1)) (grown (n - 1))
+
+fn deep 0
+  0
+
+fn deep t
+  1 + deep t.left
+
+# Each lap leaves about half a megabyte nobody keeps, so the arena is rewound
+# on every lap, and a point is read three laps after it was written.
+fn rewound p q r total i n
+  return total if i == n
+  waste = deep (grown (12 + i % 2))
+  rewound (pt (p.x + i) p.y) p q (total + r.x + waste) (i + 1) n
+
 pub play =
   print (records (pt 1 2) (pt 1 2) "" 0 12)
   print (texts "a" "b" "" 0 8)
@@ -44,3 +67,4 @@ pub play =
   print (maps { "k":0 } { "k":0 } "" 0 12)
   print (twice_over (pt 1 2) (pt 3 4) (pt 5 6) "" 0 12)
   print (swapped [1] [2] "" 0 5001)
+  print (rewound (pt 1 2) (pt 3 4) (pt 5 6) 0 0 12)
