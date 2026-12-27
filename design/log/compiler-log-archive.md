@@ -120580,3 +120580,11 @@ comparing the two. The run line now divides by `strategy.job-total`, as the
 nightly's does, and the spec holds the list to one through its length. It was
 seen red with a shard missing from the middle of the list, and with a number
 put back on the run line.
+
+## 2026-12-24 — CI measures on glibc 2.39-0ubuntu8.14, and no row moved
+
+Every golden that names its host refused to compare on kanso#2617. The jobs
+that count instructions install valgrind, which brings the archive's newest
+glibc with it, and that is now 8.14. CI measured all ten goldens there, 25 rows, and every row
+reads what it read on 8.13. The measured-on lines are the only change, and
+the floor stays where it was.
