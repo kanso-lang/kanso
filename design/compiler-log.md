@@ -1740,6 +1740,24 @@ two sections with one id, and it fails on the page as it was.
 
 No compiler source changed, so no counter moved.
 
+## 2026-12-27 — a template of one piece is a string of its own (#2673)
+
+`"{x}"` answered `x` itself when `x` was a string, the same header. The
+linearity analysis takes every template for a string nothing else holds, so a
+loop handed `"{x}"` as the string it grows was licensed to join onto it. When
+`x` had been built by joining, it had room, and the join wrote into it: a
+native build printed the caller's `x` with the loop's pieces on its end. The
+interpreter copies a string another name shares and was right.
+
+A caller outside the loop converts the seed it hands in, which copies it, so
+the wrong answer needed the loop to hand `"{x}"` to itself, directly or through
+a helper that answers it.
+
+The runtime's `k_own_piece` copies the piece when it is a builder, which is the
+only string with room. A string with none is copied by the first join, as
+before, and a piece inference knows is a number skips the call. No cost golden
+moved. The micro golden prints both shapes and failed on native before the fix.
+
 ## 2026-12-26 — a loop written as two functions gives back its laps (#2670)
 
 A loop that grows a list or a map of numbers in place rewinds the arena at each

@@ -476,6 +476,15 @@ KValue k_concat_arr(long long n, const KValue* parts) {
     return v;
 }
 
+/* `"{x}"`, a template of one piece. Rendering a string answers the string, and
+   whoever receives a template takes it for one of its own: the analysis may
+   hand it to a loop that joins onto it. A builder has room for that join, so
+   the piece is copied when it is one (#2673). A string with no room is copied
+   by the first join itself. */
+KValue k_own_piece(KValue piece) {
+    return k_as_str(piece)->cap > 0 ? k_concat_arr(1, &piece) : piece;
+}
+
 KValue k_concat(KValue a, KValue b) {
     KStr* sa = k_as_str(a);
     KStr* sb = k_as_str(b);
