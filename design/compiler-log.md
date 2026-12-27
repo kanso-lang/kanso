@@ -1859,6 +1859,15 @@ and four of them had a helper of their own. `Stmt` has `expr` and `expr_mut`
 now, which took out about 250 lines. `std/list` had a private function,
 `join_parts`, that nothing called, and it is gone.
 
+The compiler writes the same code for 60 programs, every benchmark and example
+among them, once the library's line numbers are masked. Compiling takes a
+little less work: `compile_instructions`, `entry_instructions`,
+`library_instructions` and both codegen rows fell by less than 0.01% each.
+`interp_instructions` rose by 646 to 677,091,959 and
+`browser_compile_instructions` by 18,219 to 417,442,778. The rows count the
+compiler's own instructions, and it is a differently built binary; nothing
+isolates the rises further than that.
+
 The rest of the sweep had nothing to file. No source file is past 3,000 lines,
 every script and asset is named by something or is a page that redirects, and
 every runtime function has a caller.
