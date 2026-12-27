@@ -142,7 +142,8 @@ impl<'a> Analysis<'a> {
     /// a map goes on after an element is read, so every read of one has to let
     /// it go or put it back.
     pub(super) fn arms_let_go(&self, name: &str, arity: usize, j: usize, path: &str) -> bool {
-        self.group(name, arity).all(|d| match d.params[j].bound() {
+        let folder = self.folders.get(name).and_then(|f| f.lambda.as_ref());
+        self.group(name, arity).chain(folder).all(|d| match d.params[j].bound() {
             Some(p) => self.lets_go_below(p, path, &d.body, d, Kept::Answer),
             None => true,
         })
