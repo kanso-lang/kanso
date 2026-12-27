@@ -20,147 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — an argument that may be an effect is not one thrown away
-
-A call whose every arm ignores a position is refused when it is handed an
-effect there, because the effect can never happen (#646). The check asked
-whether the argument might be an effect. A field filled from a list may be
-anything as far as inference knows, so `same q.x q.y` was refused with a number
-in `q.y` (kanso#2612). An argument that may be every kind of value is let
-through now. Asking for a set that holds nothing but an effect would have been
-too much: `os/read_file` answers an effect, and its set also carries the text
-or the record the effect hands over.
-
-`micro/a_value_that_may_be_an_effect_is_ignored` holds the program, and the
-ratchet row `maybe_effect` puts the old question back. Random programs found it
-the first time they were compiled as modules. The same text run as a play file
-was never refused, so the runs before that could not have shown it.
-
-## 2026-12-23 — a host call reads its addresses unsigned
-
-wasm hands JavaScript an address as a signed 32-bit number, so one past two
-gibibytes arrives negative (#2607). The calls the page answers for the runtime
-used them as they came. `random_get` then asked for a view that starts so many
-bytes before the end of memory, which exists, and filled bytes that were not
-the ones the program asked for. Nothing failed.
-
-`wasiHost` turns every number it is handed unsigned before any call reads it,
-so a call added later is covered. site_smoke asks for eight random bytes at the
-two-gibibyte line and looks at where they went. On main they went elsewhere.
-The new row is `high_calls`.
-
-## 2026-12-23 — four things written more than once, each now written once (#2614, #2615, #2616)
-
-The weekly sweep found the same code in several places, and this puts each in
-one. Nothing a program prints changes, and no output golden moves.
-
-- **The check of a file against its imports** had three copies in
-  `src/lib.rs`, one each for the entry, the prompt and a module. They are
-  `check_imports` and `check_beside` in `src/lib/imports.rs`. Only the prompt
-  differs, since a name nobody used may be used on its next line, and it says
-  so with an argument.
-- **The order of imports** was checked twice in `src/parser.rs`. It is
-  `out_of_order`.
-- **Starting a child process** was written for `run` and again for `start` in
-  `src/runtime/effects.c`. It is `k_start_child`. A `run` whose command does
-  not exist used to read both empty pipes before it said so, and now says so
-  first.
-- **The interpreter** made a deferred binding, and the closure behind a piped
-  effect, in two places each. They are `eval_bind` and `piped_on`. Whether a
-  write may land in the container it was handed was asked in five, and is
-  `written_here`.
-
-The mutation `a_shared_seed_copied_every_lap` counted those five copies, so it
-now breaks the one. The rest of the mutations that edit these files were run
-against them, and each still changes what it means to change.
-
-On one machine, `kanso check` of the compile corpus went from 26,430,862
-instructions to 26,428,319, and the interpreted corpus from 770,659,021 to
-770,852,098, a rise of 0.025 per cent. Forcing the new functions inline gave
-back 26,658 of the 193,077, which was too little to carry the attributes for.
-What the rest is made of was not isolated. The tab compiles the corpus in
-415,483,276 instructions, 11,994 fewer, and runs it in the same number.
-
-**CI's own scripts.** The effects sweep compares what the two engines say, and
-a probe the compiler refuses is refused by both, so it read as agreement. It
-is reported now. The packages chapter installed from GitHub, where a hako's
-next tag changes what `kanso list` prints, so tagging kanso-json turned main's
-book samples red with nothing here having changed. It installs from a mirror
-that stops at the release the lock names.
-
-**Rows.** From CI, for everything from the named io failures to here, against
-the branch below. Checking a program costs more, and building and running one
-costs less. Under callgrind here, `kanso check` of the compile corpus runs
-900,880 instructions more, and 615,538 of them are in `infer`, which now
-carries which outcomes a value can be.
-
-- `compile_instructions` is 25,134,945, from 24,207,868, `compile_allocs`
-  14,242, from 13,879, and `compile_peak_bytes` 632,421, from 589,030.
-  `front_end_rounds` is 22 and was 21, and `front_end_visits` fell to 6,888.
-- `entry_instructions` is 133,778,572, from 129,061,299, and
-  `library_instructions` 70,579,874, from 68,329,243.
-- `interp_allocs` is 1,067,161, from 1,060,257, and `interp_peak_bytes`
-  1,508,283, from 1,493,466. The interpreted run takes 714,876,428
-  instructions, 2.9 per cent fewer.
-- `work_encodebench` is 2,372,134,101, from 2,335,230,676. LLVM calls
-  `esc_byte` where it used to inline it, as the entry on the error channel
-  says.
-- `work_scanbench` is 124,117, from 118,312. It copies more at a rewind, and
-  the same entry has the counters.
-- `emitted_defines` is 179, from 168, and `emitted_other_defines` rose with
-  it, to 2,500. The lines the compiler writes fell by 7.5 per cent for the
-  decoder and by 15 per cent for runbench.
-- Every other row fell. A dev build runs 80,673,289 instructions where it ran
-  85,848,749, a release build 280,451,028 where it ran 319,650,704, and
-  runbench 1,030,566,318 where it ran 1,064,044,496. The tab compiles in
-  415,483,276, from 431,566,053, and runs in 95,198,879, from 100,635,681.
-
-## 2026-12-24 — a wide branch proves its ratchet rows in twelve shards
-
-A pull request proves the ratchet rows its files could have made blind, and it
-did so in four shards. kanso#2605 selected 160 rows. Each shard read its
-baseline in fourteen minutes, then proved forty rows at about 2.4 minutes a
-row, and the four took between 107 and 117 minutes, the last of them ending an
-hour and a half after the specs. kanso#2596 selected 269 rows and took a little
-over three hours. The branch this entry is on selected 441. Its shards took
-between four hours and 48 minutes and five hours and 25, and the fourth was
-cancelled at the six a job is allowed, on row 107 of 110.
-
-The rows are most of that, so more shards shorten it nearly in proportion.
-There are twelve now, 37 rows each for a branch as wide as this one. A branch
-that selects fewer rows than there are shards leaves some of them nothing to
-do, and each of those costs a build of the compiler.
-
-The cancelled shard could not say whether any of its 106 finished rows was
-blind, because the report is written after the last one. A row that proves
-nothing now says so on stderr as soon as it is known.
-
-That run and the one after it found three rows that proved nothing. One mutation keeps every
-definition the prune would strike, and the spec for it asked whether
-std/text's `to_float` was in the module, which this branch no longer leaves
-there. `slice` is what a fused call leaves behind now. The spec walks the
-module from its roots and fails on any dispatcher it does not reach, so it no
-longer depends on which function that is.
-
-Another stops native from forcing a lazy value for an arm it compiled
-without. Its fixture showed which function a failure passed through, and went
-with the error channel. The forcing still matters. A lazy value that stops the
-program, handed to a function whose only reading arm is for a type nothing
-builds, stops the interpreter, and native without the forcing prints its
-answer and exits 0. The new fixture is that program.
-
-The third types `math/round` by all its callers at once, so an int's caller
-inherits the none a float's can be answered and is refused. Its fixture
-rounded the literal 7, and a library call written out in literals is now
-worked out by running it, which never reaches that code. The fixture rounds a
-length instead.
-
-The count was written twice, in the matrix and on the run line, with a spec
-comparing the two. The run line now divides by `strategy.job-total`, as the
-nightly's does, and the spec holds the list to one through its length. It was
-seen red with a shard missing from the middle of the list, and with a number
-put back on the run line.
-
 ## 2026-12-24 — CI measures on glibc 2.39-0ubuntu8.14, and no row moved
 
 Every golden that names its host refused to compare on kanso#2617. The jobs
@@ -1755,3 +1614,187 @@ a link to one opened the other. Section 297 keeps the text. A new spec refuses
 two sections with one id, and it fails on the page as it was.
 
 No compiler source changed, so no counter moved.
+
+## 2026-12-27 — a template of one piece is a string of its own (#2673)
+
+`"{x}"` answered `x` itself when `x` was a string, the same header. The
+linearity analysis takes every template for a string nothing else holds, so a
+loop handed `"{x}"` as the string it grows was licensed to join onto it. When
+`x` had been built by joining, it had room, and the join wrote into it: a
+native build printed the caller's `x` with the loop's pieces on its end. The
+interpreter copies a string another name shares and was right.
+
+A caller outside the loop converts the seed it hands in, which copies it, so
+the wrong answer needed the loop to hand `"{x}"` to itself, directly or through
+a helper that answers it.
+
+A template of one piece now copies the piece when it is a builder, which is the
+only string with room. A string with none is copied by the first join, as
+before. The renderer asks in its string case, so an int never pays, and a piece
+that goes through the `render/to_string` arms is asked by an inlined test of
+four instructions. A call in its place cost `pendbench` 6.4 million, 4.3%.
+The micro golden prints both shapes and failed on native before the fix.
+
+## 2026-12-26 — a loop written as two functions gives back its laps (#2670)
+
+A loop that grows a list or a map of numbers in place rewinds the arena at each
+lap, because the list came in below the mark, its growth is outside the arena
+and a number holds no pointer. The rule was applied to a function calling
+itself. Two functions tail-calling each other round the same loop were refused,
+as growth in a carried slot, and kept every lap's temporaries. The cluster
+analysis now reads the same licence round the cycle: a list or map slot crosses
+when every edge feeds it in-place pushes or puts of numbers onto the caller's
+own such slot, and an entry moves the header into the arena as it does for a
+single function.
+
+A loop of 200,000 laps that puts through a helper held 95 arena blocks and
+holds 2. Growing a list of strings still keeps its laps, in one function or
+several.
+
+A cluster that allocates nothing except its own list has nothing to give back.
+Rewinding one ran 32% more instructions, 57.1 to 75.4 million on three million
+pushes, so those stay unbracketed.
+
+The same licence did not see a parameter with a type. `push xs (length s + i)`
+rewound when the counter was written `i` and did not when it was written
+`i:int`, because the analysis looked for the untyped pattern. `Pattern::bound`
+answers the name for both, and beat.rs asks it everywhere it read a parameter's
+name.
+
+Three mem goldens pin the counts, a unit test pins the typed counter, and a
+micro golden runs nine such loops on every engine. The stress sweep, which
+rewinds at every lap, finds nothing. No runtime benchmark has a loop of this
+shape, so no cost golden moved.
+
+## 2026-12-27 — a read that is finished before a write costs no copy (#2672)
+
+A loop that grows a string with `"{s}..."` joins in place and is linear. Three
+ordinary ways of writing the same loop copied the whole string at every lap.
+Bytes allocated over 10,000 laps, before and after:
+
+- the parameter says its type, `s:string`: 100,280,112 to 69,310
+- the guard asks for the length, `return s if length s >= n`: 100,280,112 to
+  69,310
+- a separator is chosen first, `sep = if (s == "") "" ","`: 250,134,640 to
+  462,691
+
+A record went the same way and further. A loop carrying `st:state` and pushing
+onto `st.out` allocated 1,664,948,496 bytes where the loop without the type
+allocated 521,168, and the two now match.
+
+The analysis in linear.rs looked for the untyped pattern wherever it asked for
+a parameter's name, and now asks `Pattern::bound`. In a condition, a comparison
+and a `length` count as reads that let the value go, because they answer a bool
+and an int. A name bound above a join counts as finished when the join renders
+it, as an operand of a `put` already did. The licence for a join asks the same
+question the licence for a push asks. A folder may bind names before its last
+line and may answer a new value on one arm.
+
+What still copies: a name bound to the string, a list holding it, a lambda
+reading it, and a read after the join. A micro golden prints those four.
+
+The check was a generator of random loops and folds that grow a string, a list
+or a map, with aliases, reads, types, helpers and early returns, run native and
+interpreted against the interpreter told to copy at every write. It ran 7,048
+programs on this branch with no difference. Run against main it finds #2673 in
+one program out of 377, and none of the
+differences it found on this branch survived that fix.
+
+A string that is now joined in place lives in a buffer from malloc, with room
+to grow, where each lap's copy used to come from the arena. That is where these
+rows rose:
+
+- the run corpus: `run_bytes_malloc` 19,056, with fewer allocations and 1.5%
+  fewer string bytes scanned
+- short pads built and thrown away:
+  `a_loop_near_a_blocks_end_stages_by_what_it_wrote_alloc_bytes` 45,414,880,
+  `a_loop_near_a_blocks_end_stages_by_what_it_wrote_bytes_malloc` 16,000 and
+  `a_loop_near_a_blocks_end_stages_by_what_it_wrote_held_peak_bytes` 8,356,000.
+  The arena peak fell from 14,680,064 to 9,437,184 and the program runs 1.3%
+  fewer instructions
+- one wide pad: `a_wide_padding_doubles_its_fill_alloc_bytes` 255,099,
+  `a_wide_padding_doubles_its_fill_bytes_malloc` 7 and
+  `a_wide_padding_doubles_its_fill_held_peak_bytes` 131,113. The spare
+  megabyte is gone, and so is the one freed cohort,
+  `a_wide_padding_doubles_its_fill_cohort_frees` 0. It runs 24% fewer
+  instructions
+- one decimal printed: `a_column_of_decimals_summed_alloc_bytes` 256,291,
+  `a_column_of_decimals_summed_allocs` 4,008,
+  `a_column_of_decimals_summed_bytes_malloc` 1,
+  `a_column_of_decimals_summed_held_peak_bytes` 43,
+  `a_column_of_decimals_summed_sh_str` 80,
+  `a_column_of_decimals_summed_str_scans` 2 and
+  `a_column_of_decimals_summed_str_scan_bytes` 7
+
+The book's word counter pads ten lines, so its counts rose by the ten
+buffers: 13,268, 8,522 and 1,046 allocations.
+
+## 2026-12-27 — a string in a record's field is given room before the loop (#2676)
+
+A loop that carries a record and grows the string in one of its fields copied
+the string at every lap. `go (state "{st.out}{i}" st.n) (i - 1)` was licensed
+to join in place and joined nothing in place, because the string never had
+room. A caller of a loop that grows a string parameter converts the string to a
+buffer with room before the first lap. A string inside a record was not a
+parameter, so nobody converted it. The first join made the buffer on the lap,
+and the end of the lap copied it out without its room.
+
+The compiler now lists the fields a loop joins onto, for each parameter whose
+record holds one, and the call that enters such a loop gives the field its
+room. A loop inside that loop finds the room already there.
+
+A read of the field was also counted more strictly than a read of a name. The
+field is now counted by the walk that counts names, so a separator chosen by
+reading it, or a guard on its length, is finished before the join. One
+difference is kept: a binding that reads a field may run late, so it is
+finished only where the join itself forces it.
+
+Bytes allocated over 10,000 laps, before and after:
+
+- the plain join: 400,462,054 to 458,855
+- with a separator chosen by reading the field: 250,725,792 to 1,102,819
+- with a guard on the field's length: 100,920,240 to 709,502
+
+A map in a record gains from the second half. A machine that reads an address
+and then writes one, `run (machine (put m.memory m.pc (n + seen)) next)`,
+copied its map at every step, 2,323,568 bytes over 2,000 steps, and allocates
+130,880. `a_map_overwritten_each_lap_is_copied_without_its_dead_entries` was
+that program and existed to watch a map being copied. It now reads the map
+beside the write, so it still copies and its counts are as they were. The
+program it held is a golden of its own.
+
+A generator of random loops over a record that holds a string, a list or a map
+ran 5,727 programs native and interpreted against the interpreter told to copy
+at every write, with no difference.
+
+Three ratchet mutations patched lines these changes rewrote and were repaired,
+and two new ones take away the two halves above.
+
+The first build of this work cost a compile in the browser 6.3 million
+instructions, 1.5%. Most of it was one search: for every parameter of every
+function, does the function hand it on to a string-growing loop? Only a
+function that names such a loop can, so only those are now asked. A parameter
+typed as a number is no longer asked about either. On the interpreter's corpus
+the whole analysis runs 40.5 million instructions where main's runs 41.6
+million.
+
+What CI measured for the three changes together, against main. The run corpus
+runs 1,005,852,240 instructions, 0.25% fewer, and 2,912,233,389 on the dev
+tier. A compile in the browser is 432,395,571, 0.3% fewer, the emitter
+5,538,410, 1.2% fewer, and the interpreter's corpus 688,365,492, 0.2% fewer.
+Welfare goes from 95.57 to 95.58. These rows rose:
+
+- `work_pendbench` 149,227,935, 1.1%, and `work_encodebench` 2,372,146,414:
+  the test for a one-piece template that may need a copy (#2673).
+  `work_oneshot` 8,713,636 rose by 1,106 instructions
+- emitted text, for the new declarations and that test: `emitted_lines`
+  13,317, `emitted_other_lines` 166,226, `emitted_other_calls` 21,054,
+  `emitted_other_branches` 16,177, `emitted_other_defines` 2,506, `lines`
+  1,503, `module_lines` 6,267, `module_calls` 777, `module_branches` 301,
+  `module_defines` 197, `text` 5,681,211 and `codegen_instructions_dev`
+  81,341,034
+- `browser_run_instructions` 89,980,662 and `browser_compile_peak_bytes`
+  897,278, both under 0.1%, and `interp_peak_bytes` 1,509,103
+- by 50 instructions or fewer: `compile_instructions` 26,485,707,
+  `entry_instructions` 142,325,070 and `library_instructions` 73,565,178
+- `run_buf_reuse` 3,456, one fewer

@@ -780,8 +780,12 @@ fn emit_with(
     let byte_disc = ByteDiscs::from(crate::dispatch::byte_dispatched(program, &inference));
     // One `Analysis` for all three, rather than one each: see
     // `linear::for_the_emitter`.
-    let (in_place_pushes, reusable_records, (builder_joins, builder_params, builder_carried)) =
-        crate::linear::for_the_emitter(program);
+    let (
+        in_place_pushes,
+        reusable_records,
+        (builder_joins, builder_params, builder_carried),
+        joined_fields,
+    ) = crate::linear::for_the_emitter(program);
     // Beat loops rewind the arena between iterations. Groups returning the
     // by-value %parsed are excluded: k_beat_pop judges heap-ness from the
     // returned tag word, and the packed representation would mislead it.
@@ -817,6 +821,7 @@ fn emit_with(
         builder_joins,
         builder_params,
         builder_carried,
+        joined_fields,
         beat,
         type_ids,
         strings: Vec::new(),
@@ -905,6 +910,8 @@ struct Backend<'a> {
     builder_params: crate::linear::Slots,
     /// Argument positions already carrying the builder, so no seed is needed.
     builder_carried: crate::hash::Set<(std::sync::Arc<str>, usize, usize)>,
+    /// See `linear::FieldHomes`.
+    joined_fields: crate::linear::FieldHomes,
     beat: crate::beat::Beats,
     type_ids: HashMap<&'a str, i64>,
     strings: Vec<(String, Vec<u8>)>,
@@ -2028,15 +2035,24 @@ impl<'a> Backend<'a> {
     }
 
     /// The string an interpolated `value` renders to.
-    fn render_interp(&self, f: &mut FnEmit, value: &str) -> String {
+    /// Alone in its template the piece is the answer, and a template answers a
+    /// string of its own (#2673).
+    fn render_interp(&self, f: &mut FnEmit, value: &str, alone: bool) -> String {
         let dispatchable = self.render_dispatchable(f, value);
         let value = self.as_value(f, value);
         if dispatchable {
             let value = self.maybe_force(f, value);
-            return self.render_through_group(f, &value);
+            let piece = self.render_through_group(f, &value);
+            if !alone {
+                return piece;
+            }
+            let t = f.tmp();
+            f.line_fmt(format_args!("{t} = call %KValue @k_own_piece_fast(%KValue {piece})"));
+            return t.to_string();
         }
+        let how = if alone { 2 } else { 0 };
         let t = f.tmp();
-        f.line_fmt(format_args!("{t} = call %KValue @k_render(%KValue {value}, i64 0)"));
+        f.line_fmt(format_args!("{t} = call %KValue @k_render(%KValue {value}, i64 {how})"));
         t.to_string()
     }
 

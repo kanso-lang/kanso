@@ -84,6 +84,30 @@ pub(super) fn effective_uses(var: &str, body: &[Stmt]) -> usize {
     }
 }
 
+/// `effective_uses`, of the field `f` of `p`, with `p.f` standing for a name.
+/// The caller has checked that no lambda reads `p`, so no scope hides it.
+pub(super) fn effective_uses_of_field(p: &str, f: &str, body: &[Stmt]) -> usize {
+    fn named(e: &mut Expr, p: &str, f: &str, name: &crate::name::Name) {
+        if field_read(e) == Some((p, f)) {
+            *e = Expr::Ident(name.clone(), e.span(), Default::default());
+            return;
+        }
+        crate::for_each_child_mut(e, &mut |c| named(c, p, f, name));
+    }
+    let name = format!("{p}{FIELD}{f}");
+    let ident = crate::name::Name::from(name.as_str());
+    let mut body = body.to_vec();
+    for stmt in &mut body {
+        let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = stmt;
+        named(expr, p, f, &ident);
+    }
+    effective_uses(&name, &body)
+}
+
+/// What joins a record and its field in the name `effective_uses_of_field`
+/// counts. No name a program writes contains it.
+const FIELD: char = '.';
+
 /// `effective_uses`, of one expression.
 pub(super) fn effective_uses_in(var: &str, e: &Expr) -> usize {
     of(var, e, Reads::Bindings).held
@@ -98,6 +122,26 @@ pub(super) fn count_uses(var: &str, body: &[Stmt]) -> usize {
 /// `count_uses`, of one expression.
 pub(super) fn count_in_expr(var: &str, e: &Expr) -> usize {
     of(var, e, Reads::Conditions).held
+}
+
+/// The uses of `var` in a join that writes onto it and in the whole arm
+/// around that join. They are equal when nothing outside the join holds the
+/// value: a read in a condition, or one bound to a name the join renders, is
+/// finished before the join writes.
+pub(super) fn uses_around_a_join(var: &str, join: &Expr, body: &[Stmt]) -> (usize, usize) {
+    (of(var, join, Reads::Bindings).held, of_body(var, body, Reads::Bindings).held)
+}
+
+/// Uses of `var` in a body that could still hold its value when the body's
+/// last line writes into it.
+pub(super) fn held_in_body(var: &str, body: &[Stmt]) -> usize {
+    of_body(var, body, Reads::Bindings).held
+}
+
+/// Uses of `var` in a condition that could still hold its value once the
+/// condition has answered.
+pub(super) fn held_by_condition(var: &str, cond: &Expr) -> usize {
+    in_condition(var, cond, Reads::Conditions).held
 }
 
 fn of_body(var: &str, body: &[Stmt], reads: Reads) -> Uses {
@@ -148,7 +192,8 @@ fn of(var: &str, e: &Expr, reads: Reads) -> Uses {
 /// calls and compares nothing answers the element and lets the map go, and so
 /// does `st.seen[k]` off a record's field, so `if (m[k] == none) (put m k
 /// true) m` holds `m` once, and adding a key a set did not hold does not copy
-/// the set.
+/// the set. A comparison and a `length` answer a bool and an int, so
+/// `return s if length s >= n` and `if (s == "") a b` let `s` go too.
 fn in_condition(var: &str, cond: &Expr, reads: Reads) -> Uses {
     if let Expr::Index { base, index, .. } = cond {
         let field = field_read(base).is_some_and(|(b, _)| b == var) && cheap_key(index);
@@ -157,7 +202,21 @@ fn in_condition(var: &str, cond: &Expr, reads: Reads) -> Uses {
             return one.then(in_condition(var, index, reads).unplaced());
         }
     }
+    let one = Uses { loose: 1, ..Uses::default() };
     match cond {
+        Expr::BinOp { op, lhs, rhs, .. } if compares(op) => {
+            let side = |e: &Expr| match e {
+                Expr::Ident(n, _, _) if n == var => one,
+                _ => in_condition(var, e, reads).unplaced(),
+            };
+            side(lhs).then(side(rhs))
+        }
+        Expr::App { head, args, .. }
+            if matches!(head.as_ref(), Expr::Ident(n, _, _) if n == "length")
+                && matches!(args.as_slice(), [Expr::Ident(n, _, _)] if n == var) =>
+        {
+            one
+        }
         Expr::App { args, .. } if is_if(cond) => in_condition(var, &args[0], reads)
             .finished()
             .then(in_condition(var, &args[1], reads).or(in_condition(var, &args[2], reads))),
@@ -170,6 +229,10 @@ fn in_condition(var: &str, cond: &Expr, reads: Reads) -> Uses {
         _ => child_exprs(cond)
             .fold(Uses::default(), |all, c| all.then(in_condition(var, c, reads).unplaced())),
     }
+}
+
+fn compares(op: &str) -> bool {
+    matches!(op, "==" | "!=" | "<" | "<=" | ">" | ">=")
 }
 
 fn is_if(e: &Expr) -> bool {
@@ -211,15 +274,22 @@ fn binding<'e>(var: &str, body: &'e [Stmt], at: usize) -> Binding<'e> {
             .filter(|s| matches!(s, Stmt::Bind { pattern: Pattern::Var(n, _), .. } if n == name))
             .count()
     };
-    if reads == 0 || holds(var, expr) || binds(var) > 0 || binds(v) > 1 || v == var {
+    // `sep = if (s == "") "" ","` reads `s` in its condition alone, so what it
+    // answers is no part of `s`.
+    let keeps = holds(var, expr) && of(var, expr, Reads::Bindings).held > 0;
+    if reads == 0 || keeps || binds(var) > 0 || binds(v) > 1 || v == var {
         return held;
     }
     // A plain read of the map is never a thunk (`demand::expensive` keeps a
     // bind with no call and no comparison strict on every engine), so the
     // name holds the element before anything below it runs, wherever the name
     // goes next. toml's `seen = m[key]` handed to `counted` inside the put
-    // copied the map every time.
-    if strict_read(var, expr) && !v.as_str().starts_with(crate::ahead::POOLED) {
+    // copied the map every time. A read off a record's field is a call to its getter and may
+    // be deferred.
+    if strict_read(var, expr)
+        && !v.as_str().starts_with(crate::ahead::POOLED)
+        && !var.contains(FIELD)
+    {
         return Binding::Placed(reads);
     }
     let later = &body[at + 1..];

@@ -1,0 +1,25 @@
+# `sep` reads `s` in its condition and holds none of it, and the join renders
+# `sep` before it writes. The fold asks the same of its accumulator.
+import "std/list"
+
+fn grow s i
+  return s if i < 1
+  sep = if (s == "") "" ","
+  grow "{s}{sep}{i}" (i - 1)
+
+fn fill xs n
+  return xs if n < 1
+  fill (push xs n) (n - 1)
+
+fn joined xs
+  list/fold xs "" (acc x -> if (acc == "") "{x}" "{acc},{x}")
+
+fn bound xs
+  list/fold xs "" (acc x ->
+    sep = if (acc == "") "" ","
+    "{acc}{sep}{x}"
+  )
+
+pub play =
+  xs = fill [] 10000
+  print "{length (grow "" 10000)} {length (joined xs)} {length (bound xs)}"

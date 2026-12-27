@@ -1,0 +1,6 @@
+# The guard reads the map's length and lets the map go before the put.
+fn fill m i:int
+  return m if length m >= 5000
+  fill (put m i i) (i + 1)
+
+pub play = print "{length (fill {} 1)}"

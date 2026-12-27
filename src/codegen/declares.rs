@@ -1117,6 +1117,21 @@ miss:
   %f = call %KValue @k_str_lit(ptr %data, i64 %len, ptr %slot)
   ret %KValue %f
 }
+; `"{x}"` answers a string of its own, so a piece with room to be joined onto is
+; copied (#2673). Nearly every piece has none.
+define internal %KValue @k_own_piece_fast(%KValue %v) alwaysinline {
+  %sp = extractvalue %KValue %v, 1
+  %sptr = inttoptr i64 %sp to ptr
+  %cp = getelementptr i8, ptr %sptr, i64 12
+  %cap = load i32, ptr %cp
+  %room = icmp sgt i32 %cap, 0
+  br i1 %room, label %copy, label %own, !prof !{!"branch_weights", i32 1, i32 2000}
+copy:
+  %f = call %KValue @k_own_piece(%KValue %v)
+  ret %KValue %f
+own:
+  ret %KValue %v
+}
 define internal %KValue @k_b_length_fast(%KValue %v, ptr %site) alwaysinline {
   %tag = extractvalue %KValue %v, 0
   ; list (9) or bytes (13) in one compare; three compares on %tag lower as a chain
@@ -1693,6 +1708,7 @@ declare i64 @k_check_str(%KValue, ptr, i64)
 declare %KValue @k_concat(%KValue, %KValue)
 declare %KValue @k_concat_arr(i64, ptr)
 declare %KValue @k_render(%KValue, i64)
+declare %KValue @k_own_piece(%KValue)
 declare i64 @k_render_dispatchable(%KValue)
 declare i64 @k_routes_to_arms(%KValue)
 declare %KValue @k_add(%KValue, %KValue)
@@ -1780,6 +1796,7 @@ declare %KValue @k_desc_sleep_pooled(%KValue, i32, ...)
 declare %KValue @k_desc_random(%KValue)
 declare void @k_beat_push()
 declare %KValue @k_home(%KValue)
+declare %KValue @k_room_in_field(%KValue, i64, i64)
 declare void @k_beat_iter()
 declare void @k_carry_reset()
 declare void @k_carry_stage(%KValue)

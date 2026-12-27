@@ -425,7 +425,7 @@ impl<'a> Backend<'a> {
                             // A seed that was not a string, or arrived lazily,
                             // renders to a finished string; the in-place join
                             // makes it the builder when it finds no room.
-                            self.render_interp(f, &value)
+                            self.render_interp(f, &value, parts.len() == 1)
                         }
                     };
                     match acc {

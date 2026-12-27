@@ -6,10 +6,10 @@
 # join copies. The output is the same; the mem vein's
 # `a_record_field_joined_in_place` allocates a copy a pass.
 set -e
-line='                    if effective_uses(pname, &decl.body) > 1 && !only_rendered(pname, &decl.body) {'
+line='                    if effective_uses(own, &decl.body) > 1 && !only_rendered(own, &decl.body) {'
 grep -qxF "$line" src/linear.rs || {
   echo "the template-read exemption moved; this mutation needs rewriting" >&2
   exit 1
 }
-sed -i 's/^                    if effective_uses(pname, \&decl.body) > 1 \&\& !only_rendered(pname, \&decl.body) {$/                    if effective_uses(pname, \&decl.body) > 1 \&\& (true || !only_rendered(pname, \&decl.body)) {/' src/linear.rs
+sed -i 's/^                    if effective_uses(own, \&decl.body) > 1 \&\& !only_rendered(own, \&decl.body) {$/                    if effective_uses(own, \&decl.body) > 1 \&\& (true || !only_rendered(own, \&decl.body)) {/' src/linear.rs
 if grep -qxF "$line" src/linear.rs; then exit 1; fi

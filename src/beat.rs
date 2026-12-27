@@ -41,6 +41,9 @@ pub type Group = (String, usize);
 struct Cluster {
     members: Vec<Group>,
     carried: HashMap<Group, Vec<usize>>,
+    /// Each member's list and map positions the cluster grows in place and
+    /// hands round by identity, which an entry homes as `Beats::grown` says.
+    grown: HashMap<Group, Vec<usize>>,
     entries: Vec<(Group, Group)>,
     /// The tail edges between members, in declaration order.
     internal: Vec<(Group, Group)>,
@@ -174,7 +177,16 @@ pub fn beat_loops(program: &Program, inference: &infer::Inference, mut_sites: &M
     let mut demoted = HashSet::default();
     let mut cluster_edges: Vec<(usize, Vec<(Group, Group)>)> = Vec::new();
     let mut rewind: HashSet<(Group, Group)> = HashSet::default();
+    let mut round: HashMap<Group, Vec<usize>> = HashMap::default();
     for cluster in eligible_clusters(program, inference, mut_sites, &chains, &allocating) {
+        // Nothing for a rewind to take back, and a bracket would cost each lap
+        // the test that finds that out.
+        if !cluster.grown.is_empty()
+            && cluster.carried.is_empty()
+            && grows_only_itself(program, mut_sites, &regions, &allocating, &cluster.members)
+        {
+            continue;
+        }
         for member in &cluster.members {
             ids.insert(member.clone(), next);
         }
@@ -189,6 +201,7 @@ pub fn beat_loops(program: &Program, inference: &infer::Inference, mut_sites: &M
             }
         }
         next += 1;
+        round.extend(cluster.grown);
         for (group, positions) in cluster.carried {
             carried.insert(group, positions);
         }
@@ -280,10 +293,17 @@ pub fn beat_loops(program: &Program, inference: &infer::Inference, mut_sites: &M
         from != to
             || carried.contains_key(from)
             || widening.contains(from)
-            || !grows_only_itself(program, mut_sites, &regions, &allocating, from)
+            || !grows_only_itself(
+                program,
+                mut_sites,
+                &regions,
+                &allocating,
+                std::slice::from_ref(from),
+            )
     });
     let allocating = allocating.into_iter().map(str::to_string).collect();
-    let grown = grown_in_place(program, inference, &ids, &carried);
+    let mut grown = grown_in_place(program, inference, &ids, &carried);
+    grown.extend(round.into_iter().filter(|(g, _)| ids.contains_key(g)));
     Beats { ids, demoted, carried, rewind, regions, allocating, grown, widening }
 }
 
@@ -328,7 +348,7 @@ fn grown_in_place(
 }
 
 fn names_a_param(decl: &crate::ast::FnDecl, name: &str) -> bool {
-    decl.params.iter().any(|p| matches!(p, Pattern::Var(n, _) if n == name))
+    decl.params.iter().any(|p| p.bound() == Some(name))
 }
 
 /// The loops that hand themselves an int that can leave the word. Arithmetic
@@ -373,21 +393,26 @@ fn widening_groups(program: &Program, inference: &infer::Inference) -> HashSet<G
     out
 }
 
-/// Whether a loop's arms allocate nothing but the growth of lists its
-/// parameters hold. A proven in-place push onto a parameter is not counted,
-/// and neither is the loop's call to itself; everything else is read as
-/// `alloc_groups` reads it. Asked only of a loop that rewinds without a carry,
-/// whose heap parameters all arrived from below the mark.
+fn names_group(groups: &[Group], name: &str, arity: usize) -> bool {
+    groups.iter().any(|(n, a)| n == name && *a == arity)
+}
+
+/// Whether the arms of a loop, one group or a cluster of them, allocate
+/// nothing but the growth of lists its parameters hold. A proven in-place push
+/// onto a parameter is not counted, and neither is the loop's call to itself;
+/// everything else is read as `alloc_groups` reads it. Asked only of a loop
+/// that rewinds without a carry, whose heap parameters all arrived from below
+/// the mark.
 fn grows_only_itself(
     program: &Program,
     mut_sites: &MutSites,
     regions: &RegionSites,
     allocating: &HashSet<&str>,
-    group: &Group,
+    groups: &[Group],
 ) -> bool {
     let fn_names: HashSet<&str> = program.fns.iter().map(|d| d.name.as_str()).collect();
     let arms: Vec<_> =
-        program.fns.iter().filter(|d| d.name == group.0 && d.params.len() == group.1).collect();
+        program.fns.iter().filter(|d| names_group(groups, &d.name, d.params.len())).collect();
     !arms.is_empty()
         && arms.iter().all(|d| {
             let numbers = numeric_params(d);
@@ -396,7 +421,7 @@ fn grows_only_itself(
                 mut_sites,
                 regions,
                 numbers: &numbers,
-                grower: Some((group.0.as_str(), group.1, &d.params)),
+                grower: Some((groups, &d.params)),
             };
             !d.body.iter().any(|st| stmt_allocates(st, &fn_names, allocating, false, &site))
         })
@@ -522,7 +547,9 @@ fn handed_on(program: &Program, name: &str, arity: usize, position: usize) -> bo
             if callee != name || args.len() != arity {
                 continue;
             }
-            let Some(Pattern::Var(own, _)) = decl.params.get(position) else { return false };
+            let Some(own) = decl.params.get(position).and_then(Pattern::bound) else {
+                return false;
+            };
             let Expr::Ident(passed, _, _) = &args[position] else { return false };
             if passed != own {
                 return false;
@@ -545,10 +572,7 @@ fn accumulator_grows(program: &Program, name: &str, arity: usize, position: usiz
         if decl.name != name || decl.params.len() != arity {
             continue;
         }
-        let own = decl.params.get(position).and_then(|p| match p {
-            Pattern::Var(n, _) => Some(n.as_str()),
-            _ => None,
-        });
+        let own = decl.params.get(position).and_then(Pattern::bound);
         for tail in tail_exprs(decl.body.last()) {
             let Expr::App { head, args, piped: false, .. } = tail else { continue };
             let Expr::Ident(callee, _, _) = head.as_ref() else { continue };
@@ -601,8 +625,8 @@ fn chain_groups(program: &Program, mut_sites: &MutSites) -> HashSet<Group> {
             .iter()
             .filter(|(name, arity)| {
                 !program.fns.iter().filter(|d| d.name == *name && d.params.len() == *arity).all(
-                    |d| match d.params.first() {
-                        Some(Pattern::Var(own, _)) => {
+                    |d| match d.params.first().and_then(Pattern::bound) {
+                        Some(own) => {
                             let locals = local_binds(d);
                             tail_exprs(d.body.last())
                                 .iter()
@@ -741,7 +765,7 @@ fn crossing_positions(
                     out.push(i);
                 }
                 let Expr::Ident(p, _, _) = arg else { continue };
-                let from = |pat: &Pattern| matches!(pat, Pattern::Var(n, _) if n == p);
+                let from = |pat: &Pattern| pat.bound() == Some(p.as_str());
                 fed.extend(decl.params.iter().position(from).filter(|&j| j != i).map(|j| (i, j)));
             }
         }
@@ -837,7 +861,7 @@ fn eligible_clusters(
         if !scc.iter().any(|&g| allocating.contains(groups[g].0.as_str())) {
             continue;
         }
-        if let Some(carried) =
+        if let Some((carried, grown)) =
             cluster_edges_ok(program, inference, mut_sites, chains, &groups, &members, &edges)
         {
             // A cluster reached by a tail call carries its slots like any
@@ -854,7 +878,7 @@ fn eligible_clusters(
             // the lambda runs from `k_exec` after `onward` has returned, and
             // carrying across it freed a string the chain still held: the
             // gate died in `k_concat_arr`.
-            if !carried.is_empty()
+            if (!carried.is_empty() || !grown.is_empty())
                 && through_lambda.iter().any(|(f, t)| members.contains(f) && members.contains(t))
             {
                 continue;
@@ -862,6 +886,7 @@ fn eligible_clusters(
             out.push(Cluster {
                 members: scc.iter().map(|&g| groups[g].clone()).collect(),
                 carried,
+                grown,
                 entries: entries
                     .into_iter()
                     .map(|(from, to)| (groups[from].clone(), groups[to].clone()))
@@ -877,6 +902,9 @@ fn eligible_clusters(
     out
 }
 
+/// Parameter positions, by the group they belong to.
+type GroupSlots = HashMap<Group, Vec<usize>>;
+
 /// The threaded-slot fixpoint plus the per-edge argument check. Crossing
 /// slots become carried; growth in a carried slot disqualifies the cluster.
 fn cluster_edges_ok(
@@ -887,7 +915,7 @@ fn cluster_edges_ok(
     groups: &[(String, usize)],
     members: &HashSet<usize>,
     edges: &[(usize, usize, usize, &Vec<Expr>)],
-) -> Option<HashMap<Group, Vec<usize>>> {
+) -> Option<(GroupSlots, GroupSlots)> {
     let inner: Vec<&(usize, usize, usize, &Vec<Expr>)> = edges
         .iter()
         .filter(|(from, to, _, _)| members.contains(from) && members.contains(to))
@@ -921,7 +949,7 @@ fn cluster_edges_ok(
                     Expr::Ident(p, _, _) => decl
                         .params
                         .iter()
-                        .position(|pat| matches!(pat, Pattern::Var(n, _) if n == p))
+                        .position(|pat| pat.bound() == Some(p.as_str()))
                         .is_some_and(|j| threaded.contains(&(from, j))),
                     _ => false,
                 };
@@ -961,7 +989,7 @@ fn cluster_edges_ok(
                     continue;
                 }
                 let fed_by_chain = decl.params.iter().enumerate().any(|(j, pat)| {
-                    let Pattern::Var(own, _) = pat else { return false };
+                    let Some(own) = pat.bound() else { return false };
                     chain_threaded.contains(&(from, j))
                         && is_chain(arg, own, decl, &locals, mut_sites, chains, &folds)
                 });
@@ -971,6 +999,49 @@ fn cluster_edges_ok(
             }
         }
         if !changed {
+            break;
+        }
+    }
+    // A list or a map slot crosses the same way, on the licence a self-loop's
+    // `arg_ok` gives it: every edge feeds it in-place pushes or puts of values
+    // that hold no pointer, onto the caller's own grown slot.
+    let mut grown: HashSet<(usize, usize)> = HashSet::default();
+    for &g in members {
+        for i in 0..groups[g].1 {
+            let s = slot_set(g, i);
+            if s != 0 && (s & !LIST == 0 || s & !MAP == 0) && !threaded.contains(&(g, i)) {
+                grown.insert((g, i));
+            }
+        }
+    }
+    loop {
+        let before = grown.len();
+        for &&(from, to, di, args) in &inner {
+            let decl = &program.fns[di];
+            let locals = local_binds(decl);
+            for (i, arg) in args.iter().enumerate() {
+                if !grown.contains(&(to, i)) {
+                    continue;
+                }
+                let kind = slot_set(to, i);
+                let fed = decl.params.iter().enumerate().any(|(j, pat)| {
+                    let Some(own) = pat.bound() else { return false };
+                    if !grown.contains(&(from, j)) || slot_set(from, j) != kind {
+                        return false;
+                    }
+                    if matches!(arg, Expr::Ident(n, _, _) if n == own) {
+                        return true;
+                    }
+                    let chain =
+                        if kind == LIST { is_scalar_list_chain } else { is_scalar_map_chain };
+                    chain(arg, program, own, decl, inference, di, &locals, mut_sites)
+                });
+                if !fed {
+                    grown.remove(&(to, i));
+                }
+            }
+        }
+        if grown.len() == before {
             break;
         }
     }
@@ -985,6 +1056,7 @@ fn cluster_edges_ok(
             if (s != 0 && s & !CROSSES == 0)
                 || threaded.contains(&(*to, i))
                 || chain_threaded.contains(&(*to, i))
+                || grown.contains(&(*to, i))
             {
                 continue;
             }
@@ -1008,10 +1080,7 @@ fn cluster_edges_ok(
             };
             if let Expr::App { head: ah, args: aargs, .. } = arg {
                 if let Expr::Ident(op, _, _) = ah.as_ref() {
-                    let own = decl.params.get(i).and_then(|p| match p {
-                        Pattern::Var(n, _) => Some(n.as_str()),
-                        _ => None,
-                    });
+                    let own = decl.params.get(i).and_then(Pattern::bound);
                     let extends_self = ["concat", "push", "put"].contains(&op.as_str())
                         && aargs.first().is_some_and(
                             |a| matches!(a, Expr::Ident(n, _, _) if Some(n.as_str()) == own),
@@ -1033,7 +1102,14 @@ fn cluster_edges_ok(
             return None;
         }
     }
-    Some(carried)
+    let mut round: HashMap<Group, Vec<usize>> = HashMap::default();
+    for (g, i) in grown {
+        round.entry(groups[g].clone()).or_default().push(i);
+    }
+    for slots in round.values_mut() {
+        slots.sort_unstable();
+    }
+    Some((carried, round))
 }
 
 /// Strongly connected components of the tail-call graph, returned only for
@@ -1699,34 +1775,26 @@ struct Site<'a> {
     regions: &'a RegionSites,
     /// The arm's parameters a type annotation makes a number.
     numbers: &'a [&'a str],
-    /// The loop being asked about by `grows_only_itself`, as its group and
+    /// The loop being asked about by `grows_only_itself`, as its groups and
     /// the arm's parameters; `None` everywhere else.
-    grower: Option<(&'a str, usize, &'a [Pattern])>,
+    grower: Option<(&'a [Group], &'a [Pattern])>,
 }
 
 /// The parameters an arm's patterns annotate `int` or `float64`. An in-place
 /// append of `"{n}"` for one of these is rendered straight into the builder
 /// by the emitter, which is the one interpolation that allocates nothing.
 fn numeric_params(d: &crate::ast::FnDecl) -> Vec<&str> {
-    d.params
-        .iter()
-        .filter_map(|p| match p {
-            Pattern::Annotated { name, ty, .. } if matches!(ty.as_str(), "int" | "float64") => {
-                Some(name.as_str())
-            }
-            _ => None,
-        })
-        .collect()
+    d.params.iter().filter(|p| p.is_number()).filter_map(Pattern::bound).collect()
 }
 
 impl Site<'_> {
     /// A proven in-place push onto one of the arm's own parameters, asked
     /// only while `grows_only_itself` reads the loop.
     fn grows_itself(&self, head: &Expr, args: &[Expr], span: &crate::diag::Span) -> bool {
-        let Some((_, _, params)) = self.grower else { return false };
+        let Some((_, params)) = self.grower else { return false };
         let [Expr::Ident(target, _, _), _] = args else { return false };
         matches!(head, Expr::Ident(n, _, _) if bare_builtin(n) == "push")
-            && params.iter().any(|p| matches!(p, Pattern::Var(own, _) if own == target))
+            && params.iter().any(|p| p.bound() == Some(target.as_str()))
             && self.mut_sites.contains(&(
                 std::sync::Arc::clone(self.file),
                 span.line as usize,
@@ -1736,8 +1804,8 @@ impl Site<'_> {
 
     /// The loop calling itself, asked only while `grows_only_itself` reads it.
     fn calls_itself(&self, head: &Expr, args: &[Expr]) -> bool {
-        let Some((name, arity, _)) = self.grower else { return false };
-        matches!(head, Expr::Ident(n, _, _) if n.as_str() == name) && args.len() == arity
+        let Some((groups, _)) = self.grower else { return false };
+        matches!(head, Expr::Ident(n, _, _) if names_group(groups, n, args.len()))
     }
 
     fn region(&self, span: &crate::diag::Span) -> bool {
@@ -1999,7 +2067,7 @@ fn expand_tail<'a>(e: &'a Expr, out: &mut Vec<&'a Expr>) {
 /// Which parameter an arm answers, when answering it is all the arm does.
 fn handed_back(d: &crate::ast::FnDecl) -> Option<usize> {
     let [Stmt::Expr(Expr::Ident(name, _, _))] = d.body.as_slice() else { return None };
-    d.params.iter().position(|p| matches!(p, Pattern::Var(v, _) if v == name))
+    d.params.iter().position(|p| p.bound() == Some(name.as_str()))
 }
 
 /// Does this expression yield a value that holds no pointer? A list carries
@@ -2041,14 +2109,12 @@ fn scalar_elem(
         // letting a name of unknown type through with it.
         Expr::Ident(n, _, _) => {
             matches!(n.as_str(), "true" | "false")
-                || decl
-                    .params
-                    .iter()
-                    .position(|pat| matches!(pat, Pattern::Var(v, _) if v == n))
-                    .is_some_and(|j| {
+                || decl.params.iter().position(|pat| pat.bound() == Some(n.as_str())).is_some_and(
+                    |j| {
                         let set = inference.param(decl_index, j);
                         set != 0 && set & !ELEM == 0
-                    })
+                    },
+                )
         }
         // A builtin answers from its own table; a function the program
         // defines answers from the inference's, where a name is scalar only
@@ -2253,7 +2319,7 @@ fn arg_ok(
     arg: &Expr,
 ) -> bool {
     if let Expr::Ident(p, _, _) = arg {
-        let own = decl.params.iter().position(|pat| matches!(pat, Pattern::Var(n, _) if n == p));
+        let own = decl.params.iter().position(|pat| pat.bound() == Some(p.as_str()));
         if let Some(j) = own {
             let set = inference.param(decl_index, j);
             if set & !THREADED == 0 {
@@ -2273,7 +2339,7 @@ fn arg_ok(
     let folds = crate::linear::fold_spellings(program);
     let locals = local_binds(decl);
     for slot in [position, 0] {
-        if let Some(Pattern::Var(own, _)) = decl.params.get(slot) {
+        if let Some(own) = decl.params.get(slot).and_then(Pattern::bound) {
             let set = inference.param(decl_index, slot);
             if set != 0
                 && set & !BYTES == 0
@@ -2286,7 +2352,7 @@ fn arg_ok(
     // The list accumulator is read at the position under test rather than at
     // the first parameter: a fold written `go n xs` carries its counter first
     // and the list it is building second, which is the ordinary shape.
-    if let Some(Pattern::Var(own, _)) = decl.params.get(position) {
+    if let Some(own) = decl.params.get(position).and_then(Pattern::bound) {
         let set = inference.param(decl_index, position);
         if set != 0
             && set & !LIST == 0

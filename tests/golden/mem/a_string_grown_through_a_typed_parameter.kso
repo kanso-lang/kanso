@@ -1,0 +1,7 @@
+# `s:string` binds what `s` binds, so the loop joins onto the string it was
+# handed. A copy at every lap would show in alloc_bytes, at about 100 million.
+fn grow s:string i:int
+  return s if i < 1
+  grow "{s}ab" (i - 1)
+
+pub play = print "{length (grow "" 10000)}"

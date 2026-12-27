@@ -1,0 +1,11 @@
+# The counter says its type, and the loop pushes a sum that reads it. A typed
+# parameter binds what an untyped one does, so the loop rewinds the same way
+# and the arena stays at one block.
+import "std/text"
+
+fn go i:int xs n:int
+  return xs if i > n
+  junk = text/pad_start "{i}" 40 "x"
+  go (i + 1) (push xs (length junk + i)) n
+
+pub play = print "{length (go 1 [] 60000)}"

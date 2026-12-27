@@ -1,0 +1,97 @@
+# Loops written as functions that tail-call each other, each growing a list or
+# a map in place. The stress sweep rewinds them at every lap, so a value one of
+# them kept from memory a rewind took back shows here.
+import "std/list"
+import "std/text"
+
+seeded = [7 8]
+
+# one entry hands in a list that is not empty and another starts half way
+# round. `seeded` is a constant, which nothing may write to, so `share` copies.
+fn share i:int xs n:int
+  return xs if i > n
+  junk = text/pad_start "{i}" 30 "x"
+  shared i (push xs (length junk + i)) n
+
+fn shared i:int xs n:int
+  share (i + 1) xs n
+
+fn climb i:int xs n:int
+  return xs if i > n
+  junk = text/pad_start "{i}" 30 "x"
+  step i (push xs (length junk + i)) n
+
+fn step i:int xs n:int
+  climb (i + 1) xs n
+
+fn from_step n:int
+  step 0 [] n
+
+# three functions, two lists that change places every lap
+fn one i:int a b n:int
+  return "{length a} {length b}" if i > n
+  junk = text/pad_start "{i}" 30 "x"
+  two i (push a (length junk)) b n
+
+fn two i:int a b n:int
+  three i b a n
+
+fn three i:int a b n:int
+  one (i + 1) a (push b i) n
+
+# a bignum is stored, and read back
+fn grow i:int xs n:int
+  return xs if i > n
+  junk = text/pad_start "{i}" 30 "x"
+  pass i (push xs (9223372036854775807 + length junk + i)) n
+
+fn pass i:int xs n:int
+  grow (i + 1) xs n
+
+# a map beside a string that is carried
+fn tally i:int m last n:int
+  return "{last} {m}" if i > n
+  hand i (put m "n" (or_zero m["n"] + 1)) (text/pad_start "{i}" 30 "x") n
+
+fn hand i:int m last n:int
+  tally (i + 1) m last n
+
+fn or_zero none
+  0
+
+fn or_zero n
+  n
+
+# strings are pushed, so this loop keeps its laps
+fn words i:int xs n:int
+  return xs if i > n
+  after i (push xs (text/pad_start "{i}" 30 "x")) n
+
+fn after i:int xs n:int
+  words (i + 1) xs n
+
+# the whole loop runs inside another that rewinds too
+fn outer k:int total:int n:int
+  return total if k > n
+  outer (k + 1) (total + list/sum (climb 1 [] 40)) n
+
+# the list is handed to two loops one after the other
+fn twice n:int
+  first = climb 1 [] n
+  climb 1 first n
+
+big = grow 1 [] 3000
+
+shown = [
+  "{list/sum (climb 1 [1 2] 3000)}"
+  "{length (share 1 seeded 3000)} {seeded}"
+  "{list/sum (from_step 3000)}"
+  one 1 [] [] 3000
+  "{big[1]} {big[1500]} {big[3000]}"
+  tally 1 {} "" 3000
+  "{(words 1 [] 3000)[2999]}"
+  "{outer 1 0 200}"
+  "{length (twice 1500)}"
+]
+
+pub play = print (text/join shown "\n")

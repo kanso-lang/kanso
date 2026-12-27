@@ -67,7 +67,7 @@ fn sole_finished_record(a: &Analysis, decl: &FnDecl, args: &[Expr]) -> Option<St
     let arity = decl.params.len();
     let mut candidate: Option<String> = None;
     for (i, pattern) in decl.params.iter().enumerate() {
-        let Pattern::Var(name, _) = pattern else { continue };
+        let Some(name) = pattern.bound() else { continue };
         let here: usize = args.iter().map(|arg| count_in_expr(name, arg)).sum();
         if here == 0 {
             continue;

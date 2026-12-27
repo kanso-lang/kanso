@@ -120439,3 +120439,144 @@ and the compile reads 434,135,829. The new row `copied_compare` takes the
 attribute away.
 
 **Rows.** `browser_compile_instructions` goes from 433,542,570 to 432,546,704.
+
+## 2026-12-23 — an argument that may be an effect is not one thrown away
+
+A call whose every arm ignores a position is refused when it is handed an
+effect there, because the effect can never happen (#646). The check asked
+whether the argument might be an effect. A field filled from a list may be
+anything as far as inference knows, so `same q.x q.y` was refused with a number
+in `q.y` (kanso#2612). An argument that may be every kind of value is let
+through now. Asking for a set that holds nothing but an effect would have been
+too much: `os/read_file` answers an effect, and its set also carries the text
+or the record the effect hands over.
+
+`micro/a_value_that_may_be_an_effect_is_ignored` holds the program, and the
+ratchet row `maybe_effect` puts the old question back. Random programs found it
+the first time they were compiled as modules. The same text run as a play file
+was never refused, so the runs before that could not have shown it.
+
+## 2026-12-23 — a host call reads its addresses unsigned
+
+wasm hands JavaScript an address as a signed 32-bit number, so one past two
+gibibytes arrives negative (#2607). The calls the page answers for the runtime
+used them as they came. `random_get` then asked for a view that starts so many
+bytes before the end of memory, which exists, and filled bytes that were not
+the ones the program asked for. Nothing failed.
+
+`wasiHost` turns every number it is handed unsigned before any call reads it,
+so a call added later is covered. site_smoke asks for eight random bytes at the
+two-gibibyte line and looks at where they went. On main they went elsewhere.
+The new row is `high_calls`.
+
+## 2026-12-23 — four things written more than once, each now written once (#2614, #2615, #2616)
+
+The weekly sweep found the same code in several places, and this puts each in
+one. Nothing a program prints changes, and no output golden moves.
+
+- **The check of a file against its imports** had three copies in
+  `src/lib.rs`, one each for the entry, the prompt and a module. They are
+  `check_imports` and `check_beside` in `src/lib/imports.rs`. Only the prompt
+  differs, since a name nobody used may be used on its next line, and it says
+  so with an argument.
+- **The order of imports** was checked twice in `src/parser.rs`. It is
+  `out_of_order`.
+- **Starting a child process** was written for `run` and again for `start` in
+  `src/runtime/effects.c`. It is `k_start_child`. A `run` whose command does
+  not exist used to read both empty pipes before it said so, and now says so
+  first.
+- **The interpreter** made a deferred binding, and the closure behind a piped
+  effect, in two places each. They are `eval_bind` and `piped_on`. Whether a
+  write may land in the container it was handed was asked in five, and is
+  `written_here`.
+
+The mutation `a_shared_seed_copied_every_lap` counted those five copies, so it
+now breaks the one. The rest of the mutations that edit these files were run
+against them, and each still changes what it means to change.
+
+On one machine, `kanso check` of the compile corpus went from 26,430,862
+instructions to 26,428,319, and the interpreted corpus from 770,659,021 to
+770,852,098, a rise of 0.025 per cent. Forcing the new functions inline gave
+back 26,658 of the 193,077, which was too little to carry the attributes for.
+What the rest is made of was not isolated. The tab compiles the corpus in
+415,483,276 instructions, 11,994 fewer, and runs it in the same number.
+
+**CI's own scripts.** The effects sweep compares what the two engines say, and
+a probe the compiler refuses is refused by both, so it read as agreement. It
+is reported now. The packages chapter installed from GitHub, where a hako's
+next tag changes what `kanso list` prints, so tagging kanso-json turned main's
+book samples red with nothing here having changed. It installs from a mirror
+that stops at the release the lock names.
+
+**Rows.** From CI, for everything from the named io failures to here, against
+the branch below. Checking a program costs more, and building and running one
+costs less. Under callgrind here, `kanso check` of the compile corpus runs
+900,880 instructions more, and 615,538 of them are in `infer`, which now
+carries which outcomes a value can be.
+
+- `compile_instructions` is 25,134,945, from 24,207,868, `compile_allocs`
+  14,242, from 13,879, and `compile_peak_bytes` 632,421, from 589,030.
+  `front_end_rounds` is 22 and was 21, and `front_end_visits` fell to 6,888.
+- `entry_instructions` is 133,778,572, from 129,061,299, and
+  `library_instructions` 70,579,874, from 68,329,243.
+- `interp_allocs` is 1,067,161, from 1,060,257, and `interp_peak_bytes`
+  1,508,283, from 1,493,466. The interpreted run takes 714,876,428
+  instructions, 2.9 per cent fewer.
+- `work_encodebench` is 2,372,134,101, from 2,335,230,676. LLVM calls
+  `esc_byte` where it used to inline it, as the entry on the error channel
+  says.
+- `work_scanbench` is 124,117, from 118,312. It copies more at a rewind, and
+  the same entry has the counters.
+- `emitted_defines` is 179, from 168, and `emitted_other_defines` rose with
+  it, to 2,500. The lines the compiler writes fell by 7.5 per cent for the
+  decoder and by 15 per cent for runbench.
+- Every other row fell. A dev build runs 80,673,289 instructions where it ran
+  85,848,749, a release build 280,451,028 where it ran 319,650,704, and
+  runbench 1,030,566,318 where it ran 1,064,044,496. The tab compiles in
+  415,483,276, from 431,566,053, and runs in 95,198,879, from 100,635,681.
+
+## 2026-12-24 — a wide branch proves its ratchet rows in twelve shards
+
+A pull request proves the ratchet rows its files could have made blind, and it
+did so in four shards. kanso#2605 selected 160 rows. Each shard read its
+baseline in fourteen minutes, then proved forty rows at about 2.4 minutes a
+row, and the four took between 107 and 117 minutes, the last of them ending an
+hour and a half after the specs. kanso#2596 selected 269 rows and took a little
+over three hours. The branch this entry is on selected 441. Its shards took
+between four hours and 48 minutes and five hours and 25, and the fourth was
+cancelled at the six a job is allowed, on row 107 of 110.
+
+The rows are most of that, so more shards shorten it nearly in proportion.
+There are twelve now, 37 rows each for a branch as wide as this one. A branch
+that selects fewer rows than there are shards leaves some of them nothing to
+do, and each of those costs a build of the compiler.
+
+The cancelled shard could not say whether any of its 106 finished rows was
+blind, because the report is written after the last one. A row that proves
+nothing now says so on stderr as soon as it is known.
+
+That run and the one after it found three rows that proved nothing. One mutation keeps every
+definition the prune would strike, and the spec for it asked whether
+std/text's `to_float` was in the module, which this branch no longer leaves
+there. `slice` is what a fused call leaves behind now. The spec walks the
+module from its roots and fails on any dispatcher it does not reach, so it no
+longer depends on which function that is.
+
+Another stops native from forcing a lazy value for an arm it compiled
+without. Its fixture showed which function a failure passed through, and went
+with the error channel. The forcing still matters. A lazy value that stops the
+program, handed to a function whose only reading arm is for a type nothing
+builds, stops the interpreter, and native without the forcing prints its
+answer and exits 0. The new fixture is that program.
+
+The third types `math/round` by all its callers at once, so an int's caller
+inherits the none a float's can be answered and is refused. Its fixture
+rounded the literal 7, and a library call written out in literals is now
+worked out by running it, which never reaches that code. The fixture rounds a
+length instead.
+
+The count was written twice, in the matrix and on the run line, with a spec
+comparing the two. The run line now divides by `strategy.job-total`, as the
+nightly's does, and the spec holds the list to one through its length. It was
+seen red with a shard missing from the middle of the list, and with a number
+put back on the run line.

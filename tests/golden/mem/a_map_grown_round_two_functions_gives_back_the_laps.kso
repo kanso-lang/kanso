@@ -1,0 +1,19 @@
+# The map twin of the list golden beside it: `go` puts, `onward` steps, and
+# the map both hand round is the one that came in at the top.
+import "std/text"
+
+fn go i:int m n:int
+  return m if i > n
+  junk = text/pad_start "{i}" 40 "x"
+  onward i (put m "total" (or_zero m["total"] + length junk)) n
+
+fn onward i:int m n:int
+  go (i + 1) m n
+
+fn or_zero none
+  0
+
+fn or_zero n
+  n
+
+pub play = print "{go 1 {} 60000}"

@@ -21,7 +21,10 @@ pub use builders::string_builders;
 use builders::{joins_onto, only_rendered, string_builders_with};
 pub use records::reusable_records;
 use records::reusable_records_with;
-use uses::{count_in_expr, count_uses, effective_uses, effective_uses_in, writes_into};
+use uses::{
+    count_in_expr, count_uses, effective_uses, effective_uses_in, effective_uses_of_field,
+    held_by_condition, held_in_body, uses_around_a_join, writes_into,
+};
 
 /// Push call sites, keyed `(file, line, col)`, whose list argument is uniquely
 /// owned and may be extended in place.
@@ -30,7 +33,12 @@ pub type EmitterFacts = (
     HashSet<(std::sync::Arc<str>, usize, usize)>,
     HashMap<(std::sync::Arc<str>, usize, usize), String>,
     (Sites, Slots, Sites),
+    FieldHomes,
 );
+
+/// The fields a loop joins onto, by the group and position of each parameter
+/// whose record holds one.
+pub type FieldHomes = HashMap<(String, usize), Vec<(usize, String)>>;
 
 /// The three linearity answers the emitter needs, from ONE `Analysis`.
 ///
@@ -49,6 +57,7 @@ pub fn for_the_emitter(program: &Program) -> EmitterFacts {
         in_place_pushes_with(&analysis, program),
         reusable_records_with(&analysis, program),
         string_builders_with(&analysis, program),
+        builders::joined_fields(&analysis, program),
     )
 }
 
@@ -149,7 +158,7 @@ fn walk_for_moved(decl: &FnDecl, e: &Expr, out: &mut HashSet<(std::sync::Arc<str
         };
         if writes {
             if let Some(Expr::Ident(var, _, _)) = args.first() {
-                let named = decl.params.iter().any(|p| matches!(p, Pattern::Var(n, _) if n == var))
+                let named = decl.params.iter().any(|p| p.bound() == Some(var))
                     || bound_in(&decl.body, var).is_some();
                 if named && effective_uses(var, &decl.body) <= 1 {
                     out.insert((decl.file.clone(), span.line as usize, span.col as usize));
@@ -571,7 +580,7 @@ impl<'a> Analysis<'a> {
             }
             Expr::Ident(n, _, _) => {
                 let arity = ctx.params.len();
-                match ctx.params.iter().position(|p| matches!(p, Pattern::Var(v, _) if v == n)) {
+                match ctx.params.iter().position(|p| p.bound() == Some(n.as_str())) {
                     Some(j) => {
                         self.field_params.contains(&(ctx.name.clone(), arity, j, f.to_string()))
                     }
@@ -586,13 +595,14 @@ impl<'a> Analysis<'a> {
 
     /// A read of field `f` of parameter `p` that takes the value away: the
     /// field is alone, every caller hands the record over, and in this arm
-    /// the record is read only through its fields, `f` once and none of them
-    /// under a lambda. Nothing reads the field after the write, so writing
-    /// into it is the same as writing into a list nobody else holds.
+    /// the record is read only through its fields and none of them under a
+    /// lambda. `f` is then counted as a name would be: one use may hold the
+    /// value, and a read that is finished before the write is no use. Writing
+    /// into the field is then the same as writing into a list nobody else
+    /// holds.
     fn field_moves(&self, p: &str, f: &str, ctx: &FnDecl) -> bool {
         let arity = ctx.params.len();
-        let Some(j) = ctx.params.iter().position(|q| matches!(q, Pattern::Var(v, _) if v == p))
-        else {
+        let Some(j) = ctx.params.iter().position(|q| q.bound() == Some(p)) else {
             return false;
         };
         if !self.field_params.contains(&(ctx.name.clone(), arity, j, f.to_string()))
@@ -607,7 +617,10 @@ impl<'a> Analysis<'a> {
             };
             tally.walk(p, f, e, false);
         }
-        !tally.refused && tally.mentions == tally.field_reads && tally.reads_of_f == 1
+        if tally.refused || tally.mentions != tally.field_reads {
+            return false;
+        }
+        tally.reads_of_f == 1 || effective_uses_of_field(p, f, &ctx.body) == 1
     }
 
     /// The candidates for `elems_params` and `returns_elems`, and none in a
@@ -617,9 +630,8 @@ impl<'a> Analysis<'a> {
     /// its map to a helper doing the take can carry the promise, and every
     /// group that answers a map is one too.
     fn seed_elems(&mut self) {
-        let takes = real_fns(self.program).any(|d| {
-            d.params.iter().any(|p| matches!(p, Pattern::Var(v, _) if takes_from(v, &d.body)))
-        });
+        let takes = real_fns(self.program)
+            .any(|d| d.params.iter().any(|p| p.bound().is_some_and(|v| takes_from(v, &d.body))));
         if !takes {
             return;
         }
@@ -630,7 +642,7 @@ impl<'a> Analysis<'a> {
             }
             self.returns_elems.insert((decl.name.clone(), arity));
             for (j, param) in decl.params.iter().enumerate() {
-                let Pattern::Var(p, _) = param else { continue };
+                let Some(p) = param.bound() else { continue };
                 if used_as_map(p, &decl.body) {
                     self.elems_params.insert((decl.name.clone(), arity, j));
                 }
@@ -646,9 +658,9 @@ impl<'a> Analysis<'a> {
         let params: Vec<_> = self.elems_params.iter().cloned().collect();
         for k in params {
             let (name, arity, j) = &k;
-            let stays = self.group(name, *arity).all(|d| match &d.params[*j] {
-                Pattern::Var(p, _) => self.elems_stay_below(p, &d.body, d, Kept::Answer),
-                _ => true,
+            let stays = self.group(name, *arity).all(|d| match d.params[*j].bound() {
+                Some(p) => self.elems_stay_below(p, &d.body, d, Kept::Answer),
+                None => true,
             }) && self.elems_handed_over(name, *arity, *j);
             if !stays {
                 self.elems_params.remove(&k);
@@ -723,7 +735,7 @@ impl<'a> Analysis<'a> {
             }
             Expr::Ident(n, _, _) => {
                 let arity = ctx.params.len();
-                match ctx.params.iter().position(|p| matches!(p, Pattern::Var(v, _) if v == n)) {
+                match ctx.params.iter().position(|p| p.bound() == Some(n.as_str())) {
                     Some(j) => self.elems_params.contains(&(ctx.name.clone(), arity, j)),
                     None => bound_in(&ctx.body, n).is_some_and(|b| self.elems_alone(b, ctx)),
                 }
@@ -812,8 +824,7 @@ impl<'a> Analysis<'a> {
     /// reads the map.
     fn element_moves(&self, p: &str, read: &Expr, ctx: &FnDecl) -> bool {
         let arity = ctx.params.len();
-        let Some(j) = ctx.params.iter().position(|q| matches!(q, Pattern::Var(v, _) if v == p))
-        else {
+        let Some(j) = ctx.params.iter().position(|q| q.bound() == Some(p)) else {
             return false;
         };
         // a linear parameter that is written is used once in every arm, so
@@ -874,18 +885,20 @@ impl<'a> Analysis<'a> {
     /// `fold`, mentioned as a value and never called by name, is not marked an
     /// accumulator on the silence of a walk that found no call site.
     fn arms_move(&self, name: &str, arity: usize, i: usize) -> bool {
-        // In every arm the parameter must be moved: a plain Var used at most
+        // In every arm the parameter must be moved: a name used at most
         // once, or a wildcard (dropped, used zero times). Anything else — a
-        // literal discriminator, a destructure — can't be a linear accumulator.
+        // literal discriminator, a destructure, a number — can't be a linear
+        // accumulator.
         for decl in self.group(name, arity) {
             match decl.params.get(i) {
-                Some(Pattern::Var(pname, _)) => {
-                    if effective_uses(pname, &decl.body) > 1 && !only_rendered(pname, &decl.body) {
+                Some(Pattern::Wildcard(_)) => {}
+                Some(p) => {
+                    let Some(own) = p.bound().filter(|_| !p.is_number()) else { return false };
+                    if effective_uses(own, &decl.body) > 1 && !only_rendered(own, &decl.body) {
                         return false;
                     }
                 }
-                Some(Pattern::Wildcard(_)) => {}
-                _ => return false,
+                None => return false,
             }
         }
         true
@@ -1082,7 +1095,16 @@ impl<'a> Analysis<'a> {
             Expr::Ident(n, _, _) if n == acc => true,
             // `"{acc}{piece}"` joins onto the accumulator and mentions it
             // nowhere else, so its result is the accumulator extended
-            Expr::Str(..) => joins_onto(body, acc),
+            Expr::Str(..) if joins_onto(body, acc) => true,
+            // and a value written without it is a new one, as the first
+            // piece of `if (acc == "") "{x}" "{acc},{x}"` is
+            Expr::Str(..) | Expr::List(..) | Expr::MapLit(..) => mentions(acc, body) == 0,
+            // bindings above a last line that writes, `sep = if (acc == "")
+            // "" ","`, when each is finished with the accumulator by then
+            Expr::Block(stmts, _) => {
+                let Some(Stmt::Expr(last)) = stmts.last() else { return false };
+                held_in_body(acc, stmts) <= 1 && self.body_is_folder(last, acc)
+            }
             Expr::App { head, args, .. } => match head.as_ref() {
                 // the wrapper: the same folder, applied where it stands
                 Expr::Lambda { params, body: inner, .. } => {
@@ -1092,7 +1114,7 @@ impl<'a> Analysis<'a> {
                 // a conditional writes on some paths and not others, and the
                 // test it branches on must not be holding the accumulator
                 Expr::Ident(n, _, _) if n == "if" && args.len() == 3 => {
-                    count_in_expr(acc, &args[0]) == 0
+                    held_by_condition(acc, &args[0]) == 0
                         && self.body_is_folder(&args[1], acc)
                         && self.body_is_folder(&args[2], acc)
                 }
@@ -1304,9 +1326,7 @@ impl<'a> Analysis<'a> {
         if effective_uses(var, &ctx.body).saturating_sub(less + finished) > 1 {
             return false;
         }
-        if let Some(idx) =
-            ctx.params.iter().position(|p| matches!(p, Pattern::Var(n, _) if n == var))
-        {
+        if let Some(idx) = ctx.params.iter().position(|p| p.bound() == Some(var)) {
             // used at most once on this path, so what remains is that every
             // caller hands the value over, which `records_handed` says of a
             // parameter some other path reads twice for its fields
@@ -1409,7 +1429,7 @@ impl FieldTally {
         // pushed through `st.events` under such a guard and copied the list
         // every lap; the same loop written as two arms grew it in place.
         if let Expr::Guard { cond, early, rest, .. } = e {
-            self.condition(p, f, cond, under_lambda);
+            self.walk(p, f, cond, under_lambda);
             let mut fired = FieldTally::default();
             fired.walk(p, f, early, under_lambda);
             for st in rest.iter() {
@@ -1425,7 +1445,7 @@ impl FieldTally {
         // guard and the two-arm spellings grew it in place.
         if let Expr::App { head, args, piped: false, .. } = e {
             if matches!(head.as_ref(), Expr::Ident(n, _, _) if n == "if") && args.len() == 3 {
-                self.condition(p, f, &args[0], under_lambda);
+                self.walk(p, f, &args[0], under_lambda);
                 for arm in &args[1..] {
                     let mut taken = FieldTally::default();
                     taken.walk(p, f, arm, under_lambda);
@@ -1438,42 +1458,6 @@ impl FieldTally {
         for c in child_exprs(e) {
             self.walk(p, f, c, inner);
         }
-    }
-
-    /// The condition of an `if` or a guard, which is finished before either
-    /// path runs. `st.seen[x]` with a key that calls and compares nothing
-    /// answers the element and lets the record go, as the same read of a
-    /// plain map does (`count_in_condition`), so it is no read of the field
-    /// the path below may move: a set kept in a record's field, admitting a
-    /// key only when it does not hold it, copied the set for every key.
-    fn condition(&mut self, p: &str, f: &str, cond: &Expr, under_lambda: bool) {
-        fn element_reads(p: &str, f: &str, e: &Expr) -> (usize, usize) {
-            if let Expr::Index { base, index, .. } = e {
-                if let Some((b, field)) = field_read(base) {
-                    if b == p && cheap_key(index) {
-                        return (1, (field == f) as usize);
-                    }
-                }
-            }
-            if matches!(e, Expr::Lambda { .. }) {
-                return (0, 0);
-            }
-            let mut n = (0, 0);
-            crate::for_each_child(e, |c| {
-                let (all, of_f) = element_reads(p, f, c);
-                n.0 += all;
-                n.1 += of_f;
-            });
-            n
-        }
-        self.walk(p, f, cond, under_lambda);
-        if under_lambda {
-            return;
-        }
-        let (all, of_f) = element_reads(p, f, cond);
-        self.mentions -= all;
-        self.field_reads -= all;
-        self.reads_of_f -= of_f;
     }
 
     /// The tally of one path that runs instead of another. A path that never
@@ -1537,7 +1521,7 @@ fn passes_through(program: &Program) -> crate::hash::Map<String, Vec<(usize, usi
             let ok = arms.iter().all(|d| {
                 let Some((Stmt::Expr(tail), lead)) = d.body.split_last() else { return false };
                 match &d.params[i] {
-                    Pattern::Var(v, _) => {
+                    Pattern::Var(v, _) | Pattern::Annotated { name: v, .. } => {
                         let handed = matches!(tail, Expr::Ident(n, _, _) if n == v);
                         let elsewhere = count_uses(v, lead) > 0;
                         !elsewhere && (handed || (fresh(tail) && mentions(v, tail) == 0))
@@ -1850,6 +1834,12 @@ fn mentions(var: &str, e: &Expr) -> usize {
 /// after the write.
 fn fed_to_consumer(var: &str, v: &str, e: &Expr) -> Option<usize> {
     let mut n = 0;
+    // a join onto `var` renders every other piece before it writes
+    if let Some(pieces) = joined_onto(var, e) {
+        if pieces.iter().any(|p| matches!(p, TemplatePart::Interp(x) if forces(v, x))) {
+            return Some(mentions(v, e));
+        }
+    }
     if let Expr::App { head, args, .. } = e {
         let consuming = matches!(head.as_ref(), Expr::Ident(h, _, _)
             if matches!(h.as_str(), "put" | grows_first!()));
@@ -1872,6 +1862,13 @@ fn fed_to_consumer(var: &str, v: &str, e: &Expr) -> Option<usize> {
         None => ok = false,
     });
     ok.then_some(n)
+}
+
+/// The pieces after the first of a template that starts with `var`.
+fn joined_onto<'e>(var: &str, e: &'e Expr) -> Option<&'e [TemplatePart]> {
+    let Expr::Str(parts, _) = e else { return None };
+    let (first, rest) = parts.split_first()?;
+    matches!(first, TemplatePart::Interp(Expr::Ident(n, _, _)) if n == var).then_some(rest)
 }
 
 /// Mentions of `v` reached from `e` through arithmetic and comparison alone,
@@ -2154,17 +2151,21 @@ mod one_analysis_answers_what_three_answered {
     /// its own `Analysis`. That is the oracle, and it is the three public
     /// wrappers, unchanged and still exported.
     fn separately(program: &Program) -> EmitterFacts {
-        (in_place_pushes(program), reusable_records(program), string_builders(program))
+        let fields = builders::joined_fields(&Analysis::new(program), program);
+        (in_place_pushes(program), reusable_records(program), string_builders(program), fields)
     }
 
     fn agrees_over(program: &Program) {
-        let (want_push, want_rec, (want_join, want_slot, want_carry)) = separately(program);
-        let (got_push, got_rec, (got_join, got_slot, got_carry)) = for_the_emitter(program);
+        let (want_push, want_rec, (want_join, want_slot, want_carry), want_fields) =
+            separately(program);
+        let (got_push, got_rec, (got_join, got_slot, got_carry), got_fields) =
+            for_the_emitter(program);
         assert_eq!(want_push, got_push, "in_place_pushes differs when the Analysis is shared");
         assert_eq!(want_rec, got_rec, "reusable_records differs when the Analysis is shared");
         assert_eq!(want_join, got_join, "builder joins differ when the Analysis is shared");
         assert_eq!(want_slot, got_slot, "builder params differ when the Analysis is shared");
         assert_eq!(want_carry, got_carry, "builder carried differs when the Analysis is shared");
+        assert_eq!(want_fields, got_fields, "joined fields differ when the Analysis is shared");
     }
 
     #[test]
@@ -2192,7 +2193,7 @@ mod one_analysis_answers_what_three_answered {
         // Two of the three must actually answer, or this is three empty
         // answers agreeing with each other and it would pass with the sharing
         // removed, with it wrong, or with the functions gutted.
-        let (pushes, _, (joins, _, _)) = for_the_emitter(&program);
+        let (pushes, _, (joins, _, _), _) = for_the_emitter(&program);
         assert!(!pushes.is_empty(), "the sample was meant to push into a unique list");
         assert!(!joins.is_empty(), "the sample was meant to carry a string accumulator");
         agrees_over(&program);

@@ -41,6 +41,57 @@ pub(super) fn string_builders_with(
     (sites, accs, carried)
 }
 
+/// The parameters whose record holds, alone, a string some loop joins onto:
+/// `go st = go (state "{st.out}x" st.n)`. A caller that enters a loop there
+/// gives the field a builder first, as it gives one to a parameter that is the
+/// string, and so does the caller of an outer loop that only hands the record
+/// down.
+pub(super) fn joined_fields(a: &Analysis, program: &Program) -> FieldHomes {
+    fn walk(a: &Analysis, decl: &FnDecl, e: &Expr, out: &mut HashSet<String>) {
+        if matches!(e, Expr::Lambda { .. }) {
+            return;
+        }
+        if let Some((p, f)) = field_joined_onto(e) {
+            if !out.contains(f) && a.field_moves(p, f, decl) {
+                out.insert(f.to_string());
+            }
+        }
+        for c in child_exprs(e) {
+            walk(a, decl, c, out);
+        }
+    }
+    let mut homes = FieldHomes::default();
+    if a.field_params.is_empty() {
+        return homes;
+    }
+    let mut joined = HashSet::default();
+    for decl in real_fns(program) {
+        for stmt in &decl.body {
+            let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = stmt;
+            walk(a, decl, expr, &mut joined);
+        }
+    }
+    for (name, arity, i, f) in &a.field_params {
+        if joined.contains(f) && a.records_handed.contains(&(name.clone(), *arity, *i)) {
+            homes.entry((name.to_string(), *arity)).or_default().push((*i, f.clone()));
+        }
+    }
+    homes.values_mut().for_each(|slots| slots.sort());
+    homes
+}
+
+/// The parameter and field a template joins onto, when its first piece is a
+/// field read and more pieces follow.
+fn field_joined_onto(e: &Expr) -> Option<(&str, &str)> {
+    match e {
+        Expr::Str(parts, _) if parts.len() > 1 => match parts.first() {
+            Some(TemplatePart::Interp(first)) => field_read(first),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// Where a call argument is already carrying the builder, so converting a seed
 /// at that site would copy a string this component already owns.
 ///
@@ -53,12 +104,23 @@ pub(super) fn string_builders_with(
 /// nowhere but that call.
 fn carried_args(a: &Analysis, program: &Program, joins: &Sites, accs: Slots) -> (Slots, Sites) {
     let mut carrying = accs;
+    // Only an arm that names a carrying group hands a value to one.
+    let callers = |carrying: &Slots| {
+        let mut at: Vec<usize> = Vec::new();
+        for (name, _, _) in carrying.iter() {
+            at.extend(a.mentions.mentioning(name));
+        }
+        at.sort_unstable();
+        at.dedup();
+        at.into_iter().map(|d| &program.fns[d]).filter(|d| !d.synthetic)
+    };
     loop {
         let before = carrying.len();
-        for decl in real_fns(program) {
+        for decl in callers(&carrying) {
             let arity = decl.params.len();
-            for (j, _) in param_names(decl) {
-                if carrying.contains(&decl.name, arity, j) {
+            for (j, own) in param_names(decl) {
+                // This arm answers before the rest of its group is asked.
+                if carrying.contains(&decl.name, arity, j) || !forwards_into(&carrying, decl, own) {
                     continue;
                 }
                 // Every arm of the group, not just this one: the set is keyed by
@@ -66,9 +128,9 @@ fn carried_args(a: &Analysis, program: &Program, joins: &Sites, accs: Slots) -> 
                 // plain string would inherit an exemption it cannot honour.
                 let arms: Vec<&FnDecl> =
                     a.group(&decl.name, arity).filter(|d| !d.synthetic).collect();
-                let all = arms.iter().all(|d| match d.params.get(j) {
-                    Some(Pattern::Var(n, _)) => forwards_into(&carrying, d, n),
-                    _ => false,
+                let all = arms.iter().all(|d| match d.params.get(j).and_then(Pattern::bound) {
+                    Some(n) => forwards_into(&carrying, d, n),
+                    None => false,
                 });
                 // A group nothing calls answers every call-site question yes for
                 // free. An import enrols a bare-named clone that no call site
@@ -88,7 +150,7 @@ fn carried_args(a: &Analysis, program: &Program, joins: &Sites, accs: Slots) -> 
         }
     }
     let mut out = HashSet::default();
-    for decl in real_fns(program) {
+    for decl in callers(&carrying) {
         let built = built_locals(joins, decl);
         for stmt in &decl.body {
             let e = match stmt {
@@ -138,21 +200,15 @@ fn built_locals(joins: &Sites, decl: &FnDecl) -> HashSet<String> {
     out
 }
 
-fn param_names(decl: &FnDecl) -> Vec<(usize, String)> {
-    decl.params
-        .iter()
-        .enumerate()
-        .filter_map(|(j, p)| match p {
-            Pattern::Var(n, _) => Some((j, n.to_string())),
-            _ => None,
-        })
-        .collect()
+/// The parameters that could be a string, by position.
+fn param_names(decl: &FnDecl) -> impl Iterator<Item = (usize, &str)> {
+    let could = |(_, p): &(usize, &Pattern)| !p.is_number();
+    decl.params.iter().enumerate().filter(could).filter_map(|(j, p)| Some((j, p.bound()?)))
 }
 
 /// Does this arm hand `name` on into a carrying position, and mention it
 /// nowhere else?
 fn forwards_into(carrying: &Slots, decl: &FnDecl, name: &str) -> bool {
-    let everywhere = count_uses(name, &decl.body);
     let mut found = false;
     for stmt in &decl.body {
         let e = match stmt {
@@ -160,7 +216,7 @@ fn forwards_into(carrying: &Slots, decl: &FnDecl, name: &str) -> bool {
         };
         walk_forwards(carrying, e, name, &mut found);
     }
-    found && everywhere == 1
+    found && count_uses(name, &decl.body) == 1
 }
 
 fn walk_forwards(carrying: &Slots, e: &Expr, name: &str, found: &mut bool) {
@@ -195,8 +251,8 @@ fn collect_carried(
                 }
                 if let Expr::Ident(n, span, _) = arg {
                     let holds = built.contains(n.as_str())
-                        || param_names(decl).into_iter().any(|(j, p)| {
-                            &p == n && carrying.contains(&decl.name, decl.params.len(), j)
+                        || param_names(decl).any(|(j, p)| {
+                            n == p && carrying.contains(&decl.name, decl.params.len(), j)
                         });
                     if holds {
                         out.insert((decl.file.clone(), span.line as usize, span.col as usize));
@@ -247,12 +303,8 @@ fn walk_for_builder(
             // `body` nothing else holds, every mention of `st` reads a field,
             // and `body` is read here alone: the string is finished with by
             // the time the join runs, as a builder parameter's is.
-            if let Some(TemplatePart::Interp(first)) = parts.first() {
-                if let Some((p, f)) = field_read(first) {
-                    if a.field_moves(p, f, decl) {
-                        sites.insert((decl.file.clone(), span.line as usize, span.col as usize));
-                    }
-                }
+            if field_joined_onto(e).is_some_and(|(p, f)| a.field_moves(p, f, decl)) {
+                sites.insert((decl.file.clone(), span.line as usize, span.col as usize));
             }
         }
     }
@@ -315,6 +367,11 @@ fn mark_folder_joins(
             }
             _ => {}
         },
+        Expr::Block(stmts, _) => {
+            if let Some(Stmt::Expr(last)) = stmts.last() {
+                mark_folder_joins(decl, last, acc, sites);
+            }
+        }
         _ => {}
     }
 }
@@ -344,7 +401,7 @@ fn named_folder_joins(
         let joins: Option<Vec<&Expr>> = arms
             .iter()
             .map(|d| {
-                let Some(Pattern::Var(acc, _)) = d.params.first() else { return None };
+                let acc = d.params.first().and_then(Pattern::bound)?;
                 let [Stmt::Expr(last)] = d.body.as_slice() else { return None };
                 joins_onto(last, acc).then_some(last)
             })
@@ -412,9 +469,8 @@ fn only_folded(a: &Analysis, program: &Program, name: &str) -> bool {
 /// expression holds every mention of it in the arm.
 fn builder_param(a: &Analysis, decl: &FnDecl, name: &str, here: &Expr) -> Option<usize> {
     let arity = decl.params.len();
-    let i = decl.params.iter().position(|p| matches!(p, Pattern::Var(n, _) if n == name))?;
-    let inside = count_in_expr(name, here);
-    let everywhere = count_uses(name, &decl.body);
+    let i = decl.params.iter().position(|p| p.bound() == Some(name))?;
+    let (inside, everywhere) = uses_around_a_join(name, here, &decl.body);
     match inside == everywhere && a.callers_hand_over(&decl.name, arity, i) {
         true => Some(i),
         false => None,

@@ -1,0 +1,11 @@
+# `st:state` is the record `st` is. The loop hands it over whole and pushes
+# onto a list only it holds, so the list grows in place.
+type state
+  out
+  n
+
+fn go st:state i:int
+  return st if i < 1
+  go (state (push st.out i) (st.n + 1)) (i - 1)
+
+pub play = print "{length (go (state [] 0) 10000).out}"
