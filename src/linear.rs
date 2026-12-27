@@ -703,7 +703,7 @@ impl<'a> Analysis<'a> {
         let mut handed = Vec::new();
         for ctx in &self.real {
             let mut walk = Walk { a: self, written, ctx, wanted, handed, building: false };
-            ctx.body.iter().for_each(|s| walk.see(stmt_expr(s)));
+            ctx.body.iter().for_each(|s| walk.see(s.expr()));
             (wanted, handed) = (walk.wanted, walk.handed);
         }
         loop {
