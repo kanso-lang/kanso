@@ -1490,7 +1490,17 @@ fold_answer = row
   (breaking "a_folds_answer_taken_without_asking")
   no_setup
 
-rows_dq36c = list/concat rows_dq36b [fold_joins fold_seed fold_answer]
+fold_silent = row
+  "a fold's lambda granted on no callers"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_folds_lambda_granted_on_no_callers")
+  no_setup
+
+fold_rows = [fold_joins fold_seed fold_answer fold_silent]
+
+rows_dq36c = list/concat rows_dq36b fold_rows
 
 # The browser rows count the wasm instructions a module executes rather than
 # wasmi's fuel, which charges a loop for every arm of a dispatch on every pass
