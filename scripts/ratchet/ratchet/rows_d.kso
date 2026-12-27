@@ -678,18 +678,18 @@ own_type_native = row
 
 rows_dq4 = list/concat rows_dq3 [own_type_native]
 
-# The interpreter calls a declared group before an imported type of the same
-# bare name. The mutation builds the type, and std/list's `counting` stops on
-# its field count.
-own_group_interp = row
-  "an imported type over a declared group"
+# A play file's own group, when an imported type is enrolled under the same
+# bare name (#2679). The mutation leaves the type, and the call is read as
+# building a record nobody else holds.
+own_group = row
+  "an imported type that keeps a function's name"
   true
-  "cargo test --release --test play_verb"
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
   "specs (unit, golden, differential)"
-  (breaking "an_imported_type_over_a_declared_group")
+  (breaking "an_imported_type_that_keeps_a_functions_name")
   no_setup
 
-rows_dq5 = list/concat rows_dq4 [own_group_interp]
+rows_dq5 = list/concat rows_dq4 [own_group]
 
 # `&`, `|` and `^` mixed without parentheses are refused. The mutation lets the
 # chain through, and the error corpus's fixture reads left to right instead.

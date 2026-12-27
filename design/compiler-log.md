@@ -20,14 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-24 — CI measures on glibc 2.39-0ubuntu8.14, and no row moved
-
-Every golden that names its host refused to compare on kanso#2617. The jobs
-that count instructions install valgrind, which brings the archive's newest
-glibc with it, and that is now 8.14. CI measured all ten goldens there, 25 rows, and every row
-reads what it read on 8.13. The measured-on lines are the only change, and
-the floor stays where it was.
-
 ## 2026-12-24 — sizing a cohort's answer skips the token store
 
 kq's rows rose when it took kanso 8fbadd66: 41.2% on a path query into a
@@ -1798,3 +1790,36 @@ Welfare goes from 95.57 to 95.58. These rows rose:
 - by 50 instructions or fewer: `compile_instructions` 26,485,707,
   `entry_instructions` 142,325,070 and `library_instructions` 73,565,178
 - `run_buf_reuse` 3,456, one fewer
+
+## 2026-12-27 — a function named like an imported type is the program's own (#2679)
+
+`std/list` declares types named `step`, `capped`, `sorted` and about fifteen
+more, and an import puts each within reach under its short name. A program that
+imports it and declares its own `capped` called its own function, on both
+engines, because each of them asked whether the program declared one before
+building a record. Inference asked too. The ownership analysis, the record
+reuse and the check of a field read did not, and took the call for a record
+just built.
+
+A record just built is held by nobody, so a list the function handed back was
+written into while its owner still had it. `push (capped xs 1) 9` followed by
+`push (capped xs 1) 8` printed `[1 2 3 9 8]` for both answers and for `xs`. The
+field check refused a good program: "`step` has no field `out`". The fuzzer for
+folds found it, by naming a folder `step`.
+
+The import's type now loses the short name when the program has a function
+under it, in the pass beside the one that settles the opposite case, a type of
+the program's against an import's function. The three places that asked for
+themselves no longer need to, and the question is out of them. A place that
+names a type, `fn kind _:capped`, still means the import's: the pass writes
+those out in full first, as `list/capped`.
+
+Asking every function's name against the import's type names is what it
+costs. CI read `compile_instructions` at 26,497,552, `entry_instructions` at
+142,398,508, `library_instructions` at 73,627,922, `compile_allocs` at 13,674,
+`interp_instructions` at 688,366,079 and `browser_compile_instructions` at
+432,520,207. The first build looked each name up in a hash set and rose four
+times as much on `compile_instructions`; the 256-bit filter inference keeps
+for the same question answers nearly every name without a hash. The floor
+drops by what is left, under the rule for making the language work as
+specified.

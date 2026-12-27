@@ -246,6 +246,7 @@ fn compile_parsed_entry(
     merged.types.extend(program.types);
     own_types_beat_twins(&mut merged);
     merged.fns.extend(program.fns);
+    own_functions_beat_twin_types(&mut merged);
     enroll_travelers(&mut merged)?;
     // AHEAD OF THE CHECK, so the whole-program check does not walk the synthetic
     // twins this pass is about to delete -- kanso#1328 did the same on the
@@ -416,6 +417,7 @@ pub fn compile_repl(file: &str, source: &str, asked: &str) -> Result<ast::Progra
     program.types.extend(dep_program.types);
     own_types_beat_twins(&mut program);
     program.fns.extend(dep_program.fns);
+    own_functions_beat_twin_types(&mut program);
     forget_shades(&mut program.fns);
     // AHEAD OF THE CHECK, the third and last of the three paths to take this
     // shape -- kanso#1328 did it on the module path and kanso#1335 on the
@@ -712,6 +714,7 @@ fn compile_library_beside(
     program.types.extend(dep_program.types);
     own_types_beat_twins(&mut program);
     program.fns.extend(dep_program.fns);
+    own_functions_beat_twin_types(&mut program);
     // A call the check sent to a traveling group is filled from every owner
     // in the program, or refused as unknown. A library leaves both to its
     // importer. A test file has none, and a helper's call to the module's
@@ -1743,6 +1746,44 @@ fn own_types_beat_twin_fns(program: &mut ast::Program) {
     program.fns.retain(|f| !(f.synthetic && beaten.contains(&f.name)));
 }
 
+/// A function the program declares is called by its name, so an import's type
+/// enrolled under that bare name gives way to it. Both engines called the
+/// function and every analysis read the call as building the type: a program
+/// with its own `step` beside `import "std/list"` had the lists it was handed
+/// overwritten, because a record just built is held by nobody. A place that
+/// names a type still means the import's, so those are given its whole name
+/// before the twin goes.
+fn own_functions_beat_twin_types(program: &mut ast::Program) {
+    let twins: crate::hash::Set<&str> = program
+        .types
+        .iter()
+        .filter(|t| t.origin.is_some() && !ast::has_slash(&t.name))
+        .map(|t| t.name.as_str())
+        .collect();
+    if twins.is_empty() {
+        return;
+    }
+    // every function in the program is asked, and nearly none is a twin's name
+    let slots = infer::type_name_slots(twins.iter().copied());
+    let taken: crate::hash::Set<&str> = program
+        .fns
+        .iter()
+        .map(|f| f.name.as_str())
+        .filter(|n| infer::may_be_type(&slots, n) && twins.contains(n))
+        .collect();
+    if taken.is_empty() {
+        return;
+    }
+    let beaten: crate::hash::Map<String, String> = program
+        .types
+        .iter()
+        .filter(|t| taken.contains(t.name.as_str()))
+        .filter_map(|t| t.origin.clone().map(|o| (t.name.clone(), o)))
+        .collect();
+    name_types(program, &beaten);
+    program.types.retain(|t| t.origin.is_none() || !beaten.contains_key(&t.name));
+}
+
 /// Rewrite every type reference that resolves to an enrollment clone to
 /// the canonical (origin) name: patterns and typeset members are type
 /// positions, so no local binding can shadow them. Records then match by
@@ -1753,9 +1794,13 @@ pub fn canonicalize_types(program: &mut ast::Program) {
         .iter()
         .filter_map(|t| t.origin.clone().map(|o| (t.name.clone(), o)))
         .collect();
-    if aliases.is_empty() {
-        return;
+    if !aliases.is_empty() {
+        name_types(program, &aliases);
     }
+}
+
+/// Give every place that names a type the name `aliases` holds for it.
+fn name_types(program: &mut ast::Program, aliases: &crate::hash::Map<String, String>) {
     fn fix(name: &mut Name, aliases: &crate::hash::Map<String, String>) {
         if let Some(canon) = aliases.get(name.as_str()) {
             *name = Name::new(canon);
@@ -1790,11 +1835,11 @@ pub fn canonicalize_types(program: &mut ast::Program) {
     }
     for decl in &mut program.fns {
         for p in &mut decl.params {
-            walk_pattern(p, &aliases);
+            walk_pattern(p, aliases);
         }
         for stmt in &mut decl.body {
             if let ast::Stmt::Bind { pattern, .. } = stmt {
-                walk_pattern(pattern, &aliases);
+                walk_pattern(pattern, aliases);
             }
         }
     }
