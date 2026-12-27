@@ -1826,3 +1826,39 @@ agree. The other takes the generated loop programs of #2675 and gives every
 function an arm of its name in another module, or moves the functions there
 and leaves the arm behind. The old compiler got 8 of 37 wrong, and the new one
 none of 1,753.
+
+### What the name of a function decided (#2683)
+
+CI's browser differential found the next one. A loop of two functions, one
+named `tally` beside `import "std/list"`, ran out of stack in the tab. Four
+places in native code or ahead of it decided by the name of a function:
+
+- A loop whose functions call each other takes back its memory each lap. A
+  function with a shared name could not, and was taken out of the loop, and
+  its partner was left in. The partner then read as a loop of its own that the
+  first one enters, and an entry is a plain call, so each lap took a frame. A
+  loop is now kept or left out whole.
+- A call into the library returns to its caller, so that a death inside the
+  library can name the line it was called from. A call counted as one when the
+  first function of that name was the library's, so `std/list`'s `tally xs`
+  made the program's `tally i m n` a call into the library. It now takes the
+  name and the number of arguments, and every arm has to be the library's.
+- `random` and `sleep` built the builtin's description, whatever the program
+  declared. `fn random n` in a play file printed `<io>`, with no import at all.
+- Each call of `debug/see` is handed its line. A program's own `see` was handed
+  one too, and the library's ran in its place, on both engines.
+
+Two sweeps looked for more. One writes the same two-function loop of a million
+laps under each name the library exports, taking one, two and three arguments,
+as a play file and as a module. The other declares a function under each
+builtin's name and calls it seven ways, on both engines and both routes, and
+compares it with the same function under a name nothing else has. The cases
+above are all they found.
+
+`micro/a_loop_through_a_shared_name_keeps_one_frame`,
+`micro/a_function_named_see_beside_std_debug` and two files in
+`tests/golden/play` pin them.
+
+The loader's older pass for a function named like an imported type did nothing
+once #2679 dropped those types earlier, so it is gone, with the ratchet row it
+had left blind.

@@ -1383,7 +1383,43 @@ every_copy = row
   (breaking "one_name_answers_for_every_copy")
   no_setup
 
-rows_shared = [answered_twin shared_name every_copy]
+part_loop = row
+  "a loop dropped in part"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_loop_dropped_in_part")
+  no_setup
+
+crossing_by_name = row
+  "a call read as the library's by name alone"
+  true
+  "cargo test --release --test play_verb"
+  "specs (unit, golden, differential)"
+  (breaking "a_call_read_as_the_librarys_by_name_alone")
+  no_setup
+
+builtin_beats_own = row
+  "a builtin that beats the file's own function"
+  true
+  "cargo test --release --test play_verb"
+  "specs (unit, golden, differential)"
+  (breaking "a_builtin_that_beats_the_files_own_function")
+  no_setup
+
+own_see = row
+  "a program's own see given a place"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_programs_own_see_given_a_place")
+  no_setup
+
+rows_shared0 = [answered_twin shared_name every_copy part_loop]
+
+rows_shared1 = [crossing_by_name builtin_beats_own own_see]
+
+rows_shared = list/concat rows_shared0 rows_shared1
 
 rows_dq36a0 = list/concat rows_dq36 [field_read_first field_room]
 

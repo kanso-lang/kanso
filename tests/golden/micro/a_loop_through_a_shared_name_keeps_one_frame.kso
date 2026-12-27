@@ -1,0 +1,20 @@
+# Two functions that call each other round a loop, one of them named like a
+# function `std/list` exports. The loop runs in the one stack frame, whether
+# the import's function takes as many arguments as the program's or not.
+import "std/list"
+
+fn tally i:int m n:int
+  return m if i > n
+  hand i (put m "n" i) n
+
+fn hand i:int m n:int
+  tally (i + 1) m n
+
+fn sum i:int
+  return i if i < 1
+  less i
+
+fn less i:int
+  sum (i - 1)
+
+pub play = print "{tally 1 {} 400000} {sum 400000} {sum [1 2 3]}"

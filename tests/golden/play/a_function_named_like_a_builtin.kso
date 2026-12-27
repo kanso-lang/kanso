@@ -1,0 +1,9 @@
+# `random` and `sleep` are builtins `std/math` and `std/time` wrap, and this
+# file imports neither
+fn random n
+  "drew {n}"
+
+fn sleep n
+  "slept {n}"
+
+print "{random 6}, {sleep 7}"
