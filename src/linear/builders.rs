@@ -104,12 +104,23 @@ fn field_joined_onto(e: &Expr) -> Option<(&str, &str)> {
 /// nowhere but that call.
 fn carried_args(a: &Analysis, program: &Program, joins: &Sites, accs: Slots) -> (Slots, Sites) {
     let mut carrying = accs;
+    // Only an arm that names a carrying group hands a value to one.
+    let callers = |carrying: &Slots| {
+        let mut at: Vec<usize> = Vec::new();
+        for (name, _, _) in carrying.iter() {
+            at.extend(a.mentions.mentioning(name));
+        }
+        at.sort_unstable();
+        at.dedup();
+        at.into_iter().map(|d| &program.fns[d]).filter(|d| !d.synthetic)
+    };
     loop {
         let before = carrying.len();
-        for decl in real_fns(program) {
+        for decl in callers(&carrying) {
             let arity = decl.params.len();
-            for (j, _) in param_names(decl) {
-                if carrying.contains(&decl.name, arity, j) {
+            for (j, own) in param_names(decl) {
+                // This arm answers before the rest of its group is asked.
+                if carrying.contains(&decl.name, arity, j) || !forwards_into(&carrying, decl, own) {
                     continue;
                 }
                 // Every arm of the group, not just this one: the set is keyed by
@@ -139,7 +150,7 @@ fn carried_args(a: &Analysis, program: &Program, joins: &Sites, accs: Slots) -> 
         }
     }
     let mut out = HashSet::default();
-    for decl in real_fns(program) {
+    for decl in callers(&carrying) {
         let built = built_locals(joins, decl);
         for stmt in &decl.body {
             let e = match stmt {
@@ -189,14 +200,15 @@ fn built_locals(joins: &Sites, decl: &FnDecl) -> HashSet<String> {
     out
 }
 
-fn param_names(decl: &FnDecl) -> Vec<(usize, String)> {
-    decl.params.iter().enumerate().filter_map(|(j, p)| Some((j, p.bound()?.to_string()))).collect()
+/// The parameters that could be a string, by position.
+fn param_names(decl: &FnDecl) -> impl Iterator<Item = (usize, &str)> {
+    let could = |(_, p): &(usize, &Pattern)| !p.is_number();
+    decl.params.iter().enumerate().filter(could).filter_map(|(j, p)| Some((j, p.bound()?)))
 }
 
 /// Does this arm hand `name` on into a carrying position, and mention it
 /// nowhere else?
 fn forwards_into(carrying: &Slots, decl: &FnDecl, name: &str) -> bool {
-    let everywhere = count_uses(name, &decl.body);
     let mut found = false;
     for stmt in &decl.body {
         let e = match stmt {
@@ -204,7 +216,7 @@ fn forwards_into(carrying: &Slots, decl: &FnDecl, name: &str) -> bool {
         };
         walk_forwards(carrying, e, name, &mut found);
     }
-    found && everywhere == 1
+    found && count_uses(name, &decl.body) == 1
 }
 
 fn walk_forwards(carrying: &Slots, e: &Expr, name: &str, found: &mut bool) {
@@ -239,8 +251,8 @@ fn collect_carried(
                 }
                 if let Expr::Ident(n, span, _) = arg {
                     let holds = built.contains(n.as_str())
-                        || param_names(decl).into_iter().any(|(j, p)| {
-                            &p == n && carrying.contains(&decl.name, decl.params.len(), j)
+                        || param_names(decl).any(|(j, p)| {
+                            n == p && carrying.contains(&decl.name, decl.params.len(), j)
                         });
                     if holds {
                         out.insert((decl.file.clone(), span.line as usize, span.col as usize));

@@ -887,12 +887,13 @@ impl<'a> Analysis<'a> {
     fn arms_move(&self, name: &str, arity: usize, i: usize) -> bool {
         // In every arm the parameter must be moved: a name used at most
         // once, or a wildcard (dropped, used zero times). Anything else — a
-        // literal discriminator, a destructure — can't be a linear accumulator.
+        // literal discriminator, a destructure, a number — can't be a linear
+        // accumulator.
         for decl in self.group(name, arity) {
             match decl.params.get(i) {
                 Some(Pattern::Wildcard(_)) => {}
                 Some(p) => {
-                    let Some(own) = p.bound() else { return false };
+                    let Some(own) = p.bound().filter(|_| !p.is_number()) else { return false };
                     if effective_uses(own, &decl.body) > 1 && !only_rendered(own, &decl.body) {
                         return false;
                     }

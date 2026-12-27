@@ -1784,15 +1784,7 @@ struct Site<'a> {
 /// append of `"{n}"` for one of these is rendered straight into the builder
 /// by the emitter, which is the one interpolation that allocates nothing.
 fn numeric_params(d: &crate::ast::FnDecl) -> Vec<&str> {
-    d.params
-        .iter()
-        .filter_map(|p| match p {
-            Pattern::Annotated { name, ty, .. } if matches!(ty.as_str(), "int" | "float64") => {
-                Some(name.as_str())
-            }
-            _ => None,
-        })
-        .collect()
+    d.params.iter().filter(|p| p.is_number()).filter_map(Pattern::bound).collect()
 }
 
 impl Site<'_> {
