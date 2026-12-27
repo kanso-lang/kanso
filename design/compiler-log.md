@@ -1954,3 +1954,13 @@ walks it once. `browser_compile_instructions` fell from 414,109,924 to
 413,250,936 with the new questions included. The 60 programs and 215 generated
 ones compile to the code they had.
 
+**What it costs.** `emit_instructions` rose by 2,076 to 5,563,128, with
+`codegen_instructions_dev` at 81,343,750 and `codegen_instructions_release` at
+282,156,099, about 2,400 up each. An interpreted run is 592,031 instructions
+cheaper and makes 451 more allocations, `interp_allocs` at 931,939. The first
+version kept the old runtime function for one level and added another for deeper
+ones, which put 848 bytes of `text` in every binary. The one function that
+replaced both puts 64, for 5,682,555 in all. The benchmarks moved by a few
+hundred instructions: `work_runbench` is 1,006,319,977, `work_runbench_dev`
+2,912,913,115, `work_encodebench` 2,372,146,925 and `work_oneshot` 8,713,090.
+
