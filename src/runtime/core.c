@@ -779,11 +779,13 @@ typedef struct KBlock { struct KBlock* next; size_t cap; struct KBlock* host; si
 KBlock* k_blocks = NULL;
 extern int k_beat_depth;
 
-/* Where the innermost mark's lap begins in the block the arena is in: at the
-   mark, or at the block's start once the lap has opened one. Too high is safe
-   and too low is not, so a depth with no mark
-   of its own says the bump pointer. NULL outside every loop. */
+/* Where the innermost mark's lap begins in the block the arena is in, and the
+   bytes from there to the block's end: at the mark, or at the block's start
+   once the lap has opened one. Too high is safe and too low is not, so a depth
+   with no mark of its own says the bump pointer. Outside every loop it is the
+   whole address space. */
 const char* k_lap_from = NULL;
+unsigned long long k_lap_room = ~0ull;
 
 static KBlock* k_spare = NULL;
 
@@ -863,6 +865,11 @@ long long k_seek_char = 0;
 long k_seek_byte = 0;
 
 char* k_arena = NULL;
+
+static inline void k_lap_at(const char* from, unsigned long long room) {
+    k_lap_from = from;
+    k_lap_room = room;
+}
 /* The emitted IR reads and writes this as an i64, which is size_t on a 64-bit
    host and twice it on wasm32. The native declaration stays size_t: spelled
    `unsigned long long`, the same width under another name, it took 16 bytes
@@ -1070,7 +1077,6 @@ static void k_arena_push(size_t need) {
     }
     b->next = k_blocks;
     k_blocks = b;
-    if (k_beat_depth) k_lap_from = (const char*)(b + 1);
     k_bidx_link(b);
     k_live_block_bytes += (long long)b->cap;
     if (K_COUNTING && k_live_block_bytes > k_stat_peak_block_bytes) {
@@ -1078,6 +1084,7 @@ static void k_arena_push(size_t need) {
     }
     k_arena = (char*)(b + 1);
     k_arena_left = b->cap;
+    if (k_beat_depth) k_lap_at(k_arena, k_arena_left);
 }
 
 int k_stats_on = -1;
@@ -1150,10 +1157,10 @@ static __attribute__((noinline)) void* k_alloc_oversize(size_t n) {
     t->host = host;
     t->next = k_blocks;
     k_blocks = t;
-    if (k_beat_depth) k_lap_from = (const char*)(t + 1);
     k_bidx_link(t);
     k_arena = (char*)(t + 1);
     k_arena_left = t->cap;
+    if (k_beat_depth) k_lap_at(k_arena, k_arena_left);
     return p;
 }
 
@@ -1237,7 +1244,7 @@ KMark* k_beat_top = &k_beat_none;
 void k_wrote_old(KValue holder, KValue v);
 
 static inline int k_lap_built(const void* p) {
-    return (uintptr_t)p - (uintptr_t)k_lap_from < (uintptr_t)k_arena - (uintptr_t)k_lap_from;
+    return (uintptr_t)p - (uintptr_t)k_lap_from < k_lap_room;
 }
 
 static inline void k_wrote(KValue holder, KValue v) {
@@ -1284,11 +1291,13 @@ static inline void k_beat_set_depth(int d) {
     if (__builtin_expect((unsigned)(d - 1) < (unsigned)K_BEAT_MAX, 1)) {
         KMark* m = &k_beat_stack[d - 1];
         k_beat_top = m;
-        k_lap_from = m->block == k_blocks ? m->ptr : (const char*)(k_blocks + 1);
+        if (__builtin_expect(m->block == k_blocks, 1)) k_lap_at(m->ptr, m->left);
+        else k_lap_at((const char*)(k_blocks + 1), k_blocks->cap);
         return;
     }
     k_beat_top = &k_beat_none;
-    k_lap_from = d ? k_arena : NULL;
+    if (d) k_lap_at(k_arena, k_arena_left);
+    else k_lap_at(NULL, ~0ull);
 }
 
 /* Whether anything is on the buffer shelf. The shelf is twelve pointers and
@@ -1694,7 +1703,7 @@ void k_beat_rewind_slow(KMark* m) {
     K_SCRUB(m->ptr, m->left);
     k_arena = m->ptr;
     k_arena_left = m->left;
-    k_lap_from = m->ptr;
+    k_lap_at(m->ptr, m->left);
     /* Every address above the mark is free to be handed out again, so the
        string the seek cursor names may not be there any more. One store. */
     k_seek_str = NULL;
@@ -1922,7 +1931,7 @@ __attribute__((always_inline)) void k_beat_push(void) {
            and the general setter's range test would be dead code. */
         k_beat_depth++;
         k_beat_top = m;
-        k_lap_from = m->ptr;
+        k_lap_at(m->ptr, m->left);
         return;
     }
     k_beat_push_deep();

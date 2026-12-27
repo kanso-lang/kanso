@@ -528,6 +528,7 @@ fn hot_source_of(runtime: &str) -> String {
         "extern int k_beat_depth;\n",
         "extern KMark* k_beat_top;\n",
         "extern const char* k_lap_from;\n",
+        "extern unsigned long long k_lap_room;\n",
         "extern KMark k_beat_none;\n",
         "extern KMark* k_seek_under;\n",
         "extern int k_buf_dirty;\n",
@@ -575,6 +576,7 @@ fn hot_source_of(runtime: &str) -> String {
     out.push_str(hot_text(runtime, "static const unsigned char k_number_bytes[256] = {", "};\n"));
     for start in [
         "static inline int k_tail_window(",
+        "static inline void k_lap_at(const char* from, unsigned long long room) {",
         "static inline void k_beat_rewind(KMark* m) {",
         "__attribute__((always_inline)) void k_beat_iter(void) {",
         "__attribute__((always_inline)) void k_beat_push(void) {",

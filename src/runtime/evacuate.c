@@ -1073,7 +1073,7 @@ static void k_repaired_settle(KMark* m) {
     m->ptr = k_arena;
     m->left = k_arena_left;
     m->block = k_blocks;
-    k_lap_from = k_arena;
+    k_lap_at(k_arena, k_arena_left);
     m->bytes = k_live_block_bytes;
 }
 

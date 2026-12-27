@@ -27,6 +27,7 @@ done:
 }
 @k_arena = external global ptr
 @k_lap_from = external global ptr
+@k_lap_room = external global i64
 @k_site = external global ptr
 @k_site_id = external global i32
 @k_deep_site = external global ptr
@@ -1482,11 +1483,9 @@ define internal i1 @k_lap_built(%KValue %holder) alwaysinline {
   %hp = extractvalue %KValue %holder, 1
   %lop = load ptr, ptr @k_lap_from
   %lo = ptrtoint ptr %lop to i64
-  %arenap = load ptr, ptr @k_arena
-  %arena = ptrtoint ptr %arenap to i64
   %off = sub i64 %hp, %lo
-  %span = sub i64 %arena, %lo
-  %built = icmp ult i64 %off, %span
+  %room = load i64, ptr @k_lap_room
+  %built = icmp ult i64 %off, %room
   ret i1 %built
 }
 define internal %KValue @k_b_push_mut_known(%KValue %lv, %KValue %item, ptr %site) alwaysinline {
