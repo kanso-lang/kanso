@@ -906,17 +906,18 @@ impl<'a> Backend<'a> {
         }
     }
 
-    /// Whether a call from the function being emitted, naming `name`, crosses
-    /// from the program's own files into the library's. A flattened twin is
+    /// Whether a call of `name` with `n` arguments crosses from the program's
+    /// own files into the library's. The library's `tally xs` says nothing
+    /// about a call of the program's `tally i m n`, and where the two share a
+    /// group the call may be a step of the program's loop. A flattened twin is
     /// not a crossing: it carries the program's own continuation, so a call
     /// to it can be a step of the program's loop and keeps its jump.
-    fn crosses_into_library(&self, f: &FnEmit, name: &str) -> bool {
-        !crate::flat::made(name)
-            && !crate::library::is_library_file(&f.file)
-            && self
-                .group_named(name)
-                .first()
-                .is_some_and(|&i| crate::library::is_library_file(&self.program.fns[i].file))
+    fn crosses_into_library(&self, f: &FnEmit, name: &str, n: usize) -> bool {
+        if crate::flat::made(name) || crate::library::is_library_file(&f.file) {
+            return false;
+        }
+        let mut arms = self.decls_named(name).filter(|d| d.params.len() == n).peekable();
+        arms.peek().is_some() && arms.all(|d| crate::library::is_library_file(&d.file))
     }
 
     /// Before a call from the program into the library: the line a death
@@ -924,8 +925,14 @@ impl<'a> Backend<'a> {
     /// call's (ruled on #2099). Answers the saved one, which `left_library`
     /// puts back once the call returns, so a program function the library
     /// calls back leaves the outer line in place when it is done.
-    fn entering_library(&mut self, f: &mut FnEmit, name: &str, span: Span) -> Option<String> {
-        if !self.crosses_into_library(f, name) {
+    fn entering_library(
+        &mut self,
+        f: &mut FnEmit,
+        name: &str,
+        n: usize,
+        span: Span,
+    ) -> Option<String> {
+        if !self.crosses_into_library(f, name, n) {
             return None;
         }
         let (lit, _) = self.intern(&format!("{}:{}\0", f.file, span.line));
@@ -1015,7 +1022,7 @@ impl<'a> Backend<'a> {
                 // (#2099)
                 if self.forwarders.contains(bare, args.len())
                     || self.forwarders.contains(name, args.len())
-                    || self.crosses_into_library(f, name)
+                    || self.crosses_into_library(f, name, args.len())
                 {
                     let value = self.emit_expr(f, expr)?;
                     self.emit_ret(f, &value);

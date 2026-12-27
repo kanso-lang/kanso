@@ -1,0 +1,11 @@
+# `std/debug` exports `see x`. A program's own `see` is an ordinary function,
+# whether it takes as many arguments or not.
+import "std/debug"
+
+fn see n:int
+  "saw {n}"
+
+fn see a b
+  "saw {a} and {b}"
+
+pub play = print "{see 3} {see "a" "b"} {debug/see 4}"
