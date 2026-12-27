@@ -1,0 +1,652 @@
+//! What the fields of a record hold, and whether a write may go into one in
+//! place: `st.out`, and through the records between, `st.box.out`.
+
+use std::borrow::Cow;
+
+use super::*;
+
+impl<'a> Analysis<'a> {
+    /// Which written fields hold a value nothing else holds.
+    ///
+    /// `bag (b.count + 1) (push b.items i)` copies the list on every call
+    /// unless the push may write into it, and a record handed over whole
+    /// says nothing about its fields: `bag 0 xs` twice shares `xs`. The field
+    /// is alone when every record that reaches the parameter was built with
+    /// a unique value there, or passed through from a parameter or a group
+    /// whose records were. That is cyclic in the same way linearity is, so
+    /// it is a greatest fixpoint of its own, run after the first so that
+    /// nothing in the first reads a field fact.
+    pub(super) fn field_fixpoint(&mut self) {
+        let written = written_fields(&self.real);
+        if written.is_empty() {
+            return;
+        }
+        for decl in &self.real {
+            let group = (decl.name.clone(), decl.params.len());
+            for f in &written {
+                self.returns_field.insert((group.0.clone(), group.1, f.clone()));
+            }
+            if !self.returns_unique.contains(&group) {
+                self.records_answered.insert(group);
+            }
+        }
+        // Every call site hands the record over is a greatest fixpoint too: a
+        // loop that hands its record back whole from one arm of an `if`, and a
+        // rebuilt one from the other, hands it over exactly when its own
+        // callers do. It starts from every parameter called by name that
+        // something asks about, and loses those whose call sites refuse under
+        // what is left.
+        self.folders = self.gather_folders();
+        let wanted = self.wanted(&written);
+        let called =
+            wanted.into_iter().filter(|((name, arity, _), _)| self.called_by_name(name, *arity));
+        let named = called.map(|((name, arity, i), want)| (name.to_string(), arity, i, want));
+        let folded = self.folders.keys().map(|name| (name.clone(), 2, 0, Want::Fields));
+        for (name, arity, i, want) in named.chain(folded).collect::<Vec<_>>() {
+            if want == Want::Fields {
+                let fields = written.iter().map(|f| (name.clone(), arity, i, f.clone()));
+                self.field_params.extend(fields);
+            }
+            self.records_handed.insert((name, arity, i));
+        }
+        // An entry goes the moment its check fails, rather than at the end of
+        // the lap, so a refusal that cascades through a chain of calls is
+        // seen by the next entry asked rather than the next lap. Each check
+        // only turns from yes to no as the sets lose entries, so a no read
+        // against a larger set is a no against the fixpoint, and the order
+        // the entries are asked in cannot change what is left.
+        loop {
+            let mut changed = false;
+            let handed: Vec<_> = self.records_handed.iter().cloned().collect();
+            for k in handed {
+                let folded = |ctx: &FnDecl, e: &Expr| self.unique_in(e, ctx, None);
+                // Every caller of a linear parameter hands it over by the facts
+                // the first fixpoint left, and these only add to them.
+                let handed = self.linear_params.contains(&k.0, k.1, k.2)
+                    || self.call_sites_hand_over(&k.0, k.1, k.2);
+                if !handed || !self.folds_hand(&k.0, k.1, folded) {
+                    self.records_handed.remove(&k);
+                    changed = true;
+                }
+            }
+            let answered: Vec<_> = self.records_answered.iter().cloned().collect();
+            for k in answered {
+                if !self.answers_alone(&k.0, k.1) {
+                    self.records_answered.remove(&k);
+                    changed = true;
+                }
+            }
+            let params: Vec<_> = self.field_params.iter().cloned().collect();
+            for k in params {
+                let folded = |ctx: &FnDecl, e: &Expr| self.holds_field_alone(e, &k.3, ctx);
+                if !self.fields_handed_over(&k.0, k.1, k.2, &k.3)
+                    || !self.folds_hand(&k.0, k.1, folded)
+                {
+                    self.field_params.remove(&k);
+                    changed = true;
+                }
+            }
+            let returns: Vec<_> = self.returns_field.iter().cloned().collect();
+            for k in returns {
+                let (name, arity, f) = &k;
+                let held = self.group(name, *arity).all(|d| {
+                    matches!(d.body.last(), Some(Stmt::Expr(e)) if self.holds_field_alone(e, f, d))
+                });
+                if !held {
+                    self.returns_field.remove(&k);
+                    changed = true;
+                }
+            }
+            if !changed {
+                return;
+            }
+        }
+    }
+
+    /// What something asks of each parameter. A written field read off it, an
+    /// answer, a binding or a fold's seed asks about its fields. A write into
+    /// it, a join onto it and a constructor holding it or reading any field of
+    /// it, which may build into its storage, ask only whether every caller
+    /// hands it over. One handed to another parameter is asked what that one
+    /// is. Every other parameter would be checked against each of
+    /// its callers for an answer nobody reads.
+    pub(super) fn wanted(&self, written: &HashSet<String>) -> HashSet<Wanted<'a>> {
+        struct Walk<'w, 'e> {
+            a: &'w Analysis<'e>,
+            written: &'w HashSet<String>,
+            ctx: &'e FnDecl,
+            wanted: HashSet<Wanted<'e>>,
+            /// A parameter, and the one it is handed to.
+            handed: Vec<(Slot<'e>, Slot<'e>)>,
+            /// Inside a constructor's arguments.
+            building: bool,
+        }
+        impl<'e> Walk<'_, 'e> {
+            fn slot(&self, e: &Expr) -> Option<Slot<'e>> {
+                let Expr::Ident(p, _, _) = e else { return None };
+                let params = &self.ctx.params;
+                let i = params.iter().position(|q| q.bound() == Some(p) && !q.is_number())?;
+                Some((self.ctx.name.as_str(), params.len(), i))
+            }
+            fn want(&mut self, e: &Expr, want: Want) {
+                self.wanted.extend(self.slot(e).map(|slot| (slot, want)));
+            }
+            fn see(&mut self, e: &'e Expr) {
+                if let Some((_, f)) = field_read(e) {
+                    let want = match self.written.contains(f) {
+                        true => Want::Fields,
+                        false if self.building => Want::Whole,
+                        false => return,
+                    };
+                    return child_exprs(e).for_each(|p| self.want(p, want));
+                }
+                match e {
+                    Expr::Ident(..) => self.want(e, Want::Fields),
+                    Expr::App { head, args, .. } if !uses::is_if(e) => {
+                        let Expr::Ident(callee, _, _) = head.as_ref() else {
+                            return child_exprs(e).for_each(|c| self.see(c));
+                        };
+                        let folds = self.a.folds.contains(callee.as_str());
+                        let builds = self.a.type_fields.contains_key(callee.as_str());
+                        let outside = self.building;
+                        self.building |= builds;
+                        for (i, arg) in args.iter().enumerate() {
+                            if folds || !matches!(arg, Expr::Ident(..)) {
+                                self.see(arg);
+                            } else if builds || self.a.group(callee, args.len()).next().is_none() {
+                                self.want(arg, Want::Whole);
+                            } else {
+                                let to = (callee.as_str(), args.len(), i);
+                                self.handed.extend(self.slot(arg).map(|from| (from, to)));
+                            }
+                        }
+                        self.building = outside;
+                    }
+                    // an operand and an element's container are read and let
+                    // go, and so is a piece of a template but the first
+                    Expr::BinOp { .. } | Expr::Index { .. } | Expr::Str(..) => {
+                        for (i, c) in child_exprs(e).enumerate() {
+                            match c {
+                                Expr::Ident(..) if i == 0 && matches!(e, Expr::Str(..)) => {
+                                    self.want(c, Want::Whole)
+                                }
+                                Expr::Ident(..) => {}
+                                _ => self.see(c),
+                            }
+                        }
+                    }
+                    _ => child_exprs(e).for_each(|c| self.see(c)),
+                }
+            }
+        }
+        let mut wanted = HashSet::default();
+        let mut handed = Vec::new();
+        for ctx in &self.real {
+            let mut walk = Walk { a: self, written, ctx, wanted, handed, building: false };
+            ctx.body.iter().for_each(|s| walk.see(s.expr()));
+            (wanted, handed) = (walk.wanted, walk.handed);
+        }
+        loop {
+            let before = wanted.len();
+            for (from, to) in &handed {
+                for want in [Want::Fields, Want::Whole] {
+                    if wanted.contains(&(*to, want)) {
+                        wanted.insert((*from, want));
+                    }
+                }
+            }
+            if wanted.len() == before {
+                return wanted;
+            }
+        }
+    }
+
+    /// Every fold given this function as its folder hands it, seed and answers
+    /// alike, a value `ok` takes. A function no fold is given has nothing to
+    /// refuse.
+    pub(super) fn folds_hand(
+        &self,
+        name: &str,
+        arity: usize,
+        ok: impl Fn(&FnDecl, &Expr) -> bool,
+    ) -> bool {
+        let Some(folder) = self.folders.get(name).filter(|_| arity == 2) else { return true };
+        let answers = |d: &FnDecl| matches!(d.body.last(), Some(Stmt::Expr(e)) if ok(d, e));
+        folder.seeds.iter().all(|(ctx, seed)| ok(ctx, seed))
+            && match &folder.lambda {
+                Some(d) => answers(d),
+                None => self.group(name, 2).all(answers),
+            }
+    }
+
+    /// The folders of every fold written outside a lambda. A function named as
+    /// a value anywhere else is called by somebody this cannot see, so it is
+    /// left out.
+    pub(super) fn gather_folders(&self) -> crate::hash::Map<String, Folder<'a>> {
+        fn walk<'a>(
+            a: &Analysis<'a>,
+            ctx: &'a FnDecl,
+            e: &'a Expr,
+            out: &mut crate::hash::Map<String, Folder<'a>>,
+        ) {
+            if matches!(e, Expr::Lambda { .. }) {
+                return;
+            }
+            if let Expr::App { head, args, .. } = e {
+                let folds =
+                    matches!(head.as_ref(), Expr::Ident(n, _, _) if a.folds.contains(n.as_str()));
+                match args.as_slice() {
+                    [_, seed, Expr::Lambda { params, body, span }]
+                        if folds && params.len() == 2 && !a.is_copied(ctx) =>
+                    {
+                        let name = folder_name(ctx, *span);
+                        let lambda = FnDecl {
+                            name: name.clone(),
+                            is_pub: false,
+                            written_pub: false,
+                            span: *span,
+                            params: params
+                                .iter()
+                                .map(|(n, at)| match n.as_str() {
+                                    "_" => Pattern::Wildcard(*at),
+                                    _ => Pattern::Var(crate::name::Name::new(n), *at),
+                                })
+                                .collect(),
+                            body: vec![Stmt::Expr(body.as_ref().clone())],
+                            file: ctx.file.clone(),
+                            synthetic: false,
+                            shades: None,
+                        };
+                        out.insert(name, Folder { seeds: vec![(ctx, seed)], lambda: Some(lambda) });
+                    }
+                    [_, seed, Expr::Ident(n, _, _)]
+                        if folds
+                            && a.group(n, 2).next().is_some()
+                            && builders::only_folded(a, a.program, n) =>
+                    {
+                        out.entry(n.to_string())
+                            .or_insert_with(|| Folder { seeds: Vec::new(), lambda: None })
+                            .seeds
+                            .push((ctx, seed));
+                    }
+                    _ => {}
+                }
+            }
+            for c in child_exprs(e) {
+                walk(a, ctx, c, out);
+            }
+        }
+        let mut out = crate::hash::Map::default();
+        for decl in &self.real {
+            for stmt in &decl.body {
+                walk(self, decl, stmt.expr(), &mut out);
+            }
+        }
+        out
+    }
+
+    /// Every call to the group hands in, at `i`, a record whose field `f` is
+    /// alone. A call under a lambda runs when somebody else decides, so it
+    /// answers no.
+    pub(super) fn fields_handed_over(&self, name: &str, arity: usize, i: usize, f: &str) -> bool {
+        self.mentions.mentioning(name).iter().all(|&d| {
+            let caller = &self.program.fns[d];
+            caller.body.iter().all(|stmt| {
+                let e = stmt.expr();
+                self.field_sites_alone(caller, e, (name, arity, i, f), false)
+            })
+        })
+    }
+
+    pub(super) fn field_sites_alone(
+        &self,
+        ctx: &FnDecl,
+        e: &Expr,
+        q: (&str, usize, usize, &str),
+        under_lambda: bool,
+    ) -> bool {
+        let (name, arity, i, f) = q;
+        if let Expr::App { head, args, .. } = e {
+            if matches!(head.as_ref(), Expr::Ident(n, _, _) if n == name)
+                && args.len() == arity
+                && (under_lambda || !self.holds_field_alone(&args[i], f, ctx))
+            {
+                return false;
+            }
+        }
+        let inner = under_lambda || matches!(e, Expr::Lambda { .. });
+        child_exprs(e).all(|c| self.field_sites_alone(ctx, c, q, inner))
+    }
+
+    /// The record `e` evaluates to holds, in field `f`, a value nothing else
+    /// holds.
+    ///
+    /// `f` may be a path, `box.out`: then the record in `box` is alone, and
+    /// holds `out` alone.
+    pub(super) fn holds_field_alone(&self, e: &Expr, f: &str, ctx: &FnDecl) -> bool {
+        if let Some((p, held)) = field_path(e) {
+            let slot = ctx.params.iter().position(|q| q.bound() == Some(p));
+            return slot.is_some_and(|j| {
+                let path = format!("{held}{PATH}{f}");
+                self.field_params.contains(&(ctx.name.clone(), ctx.params.len(), j, path))
+            });
+        }
+        match e {
+            Expr::App { head, args, .. } => match head.as_ref() {
+                Expr::Ident(n, _, _) if n == "if" && args.len() == 3 => {
+                    self.holds_field_alone(&args[1], f, ctx)
+                        && self.holds_field_alone(&args[2], f, ctx)
+                }
+                Expr::Ident(n, _, _) => match self.type_fields.get(n.as_str()) {
+                    Some(fields) => {
+                        let (first, rest) = match f.split_once(PATH) {
+                            Some((first, rest)) => (first, Some(rest)),
+                            None => (f, None),
+                        };
+                        fields.len() == args.len()
+                            && fields.iter().position(|x| x == first).is_some_and(|k| {
+                                self.unique_in(&args[k], ctx, None)
+                                    && rest.is_none_or(|r| self.holds_field_alone(&args[k], r, ctx))
+                            })
+                    }
+                    None => {
+                        self.returns_field.contains(&(n.to_string(), args.len(), f.to_string()))
+                    }
+                },
+                _ => false,
+            },
+            Expr::Guard { early, rest, .. } => {
+                self.holds_field_alone(early, f, ctx)
+                    && matches!(rest.last(), Some(Stmt::Expr(t)) if self.holds_field_alone(t, f, ctx))
+            }
+            Expr::Ident(n, _, _) => {
+                let arity = ctx.params.len();
+                match ctx.params.iter().position(|p| p.bound() == Some(n.as_str())) {
+                    Some(j) => {
+                        self.field_params.contains(&(ctx.name.clone(), arity, j, f.to_string()))
+                    }
+                    None => {
+                        bound_in(&ctx.body, n).is_some_and(|b| self.holds_field_alone(b, f, ctx))
+                    }
+                }
+            }
+            _ => false,
+        }
+    }
+
+    /// A read of field `f` of parameter `p` that takes the value away: the
+    /// field is alone, every caller hands the record over, and in this arm
+    /// the record is read only through its fields and none of them under a
+    /// lambda. `f` is then counted as a name would be: one use may hold the
+    /// value, and a read that is finished before the write is no use. Writing
+    /// into the field is then the same as writing into a list nobody else
+    /// holds.
+    pub(super) fn field_moves(&self, p: &str, f: &str, ctx: &FnDecl) -> bool {
+        let arity = ctx.params.len();
+        let Some(j) = ctx.params.iter().position(|q| q.bound() == Some(p)) else {
+            return false;
+        };
+        if !self.field_params.contains(&(ctx.name.clone(), arity, j, f.to_string()))
+            || !self.records_handed.contains(&(ctx.name.clone(), arity, j))
+        {
+            return false;
+        }
+        let mut tally = FieldTally::default();
+        for stmt in &ctx.body {
+            let e = stmt.expr();
+            tally.walk(p, f, e, false);
+        }
+        if tally.refused || tally.mentions != tally.field_reads {
+            return false;
+        }
+        // a read of the record that holds `f` holds `f` with it, and only the
+        // reads of `f` itself are counted by path
+        tally.reads_of_f == 1
+            || (tally.reads_above == 0 && effective_uses_of_field(p, f, &ctx.body) == 1)
+    }
+}
+
+/// The parameter and field a read names, spelled `p.f` or as its getter.
+pub(super) fn field_read(e: &Expr) -> Option<(&str, &str)> {
+    match e {
+        Expr::Field { base, name, .. } => match base.as_ref() {
+            Expr::Ident(p, _, _) => Some((p.as_str(), name.as_str())),
+            _ => None,
+        },
+        Expr::App { head, args, .. } if args.len() == 1 => match (head.as_ref(), &args[0]) {
+            (Expr::Ident(g, _, _), Expr::Ident(p, _, _)) => {
+                crate::ast::getter_field(g).map(|f| (p.as_str(), f))
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// What stands between the fields of a path. No field's name contains it.
+pub const PATH: char = '.';
+
+/// How many records deep a path is followed.
+const DEEP: usize = 3;
+
+/// The parameter and the field a read names, through the records between them:
+/// `st.box.out` is `box.out` of `st`.
+pub(super) fn field_path(e: &Expr) -> Option<(&str, Cow<'_, str>)> {
+    let (base, name) = match e {
+        Expr::Field { base, name, .. } => (base.as_ref(), name.as_str()),
+        Expr::App { head, args, .. } if args.len() == 1 => match head.as_ref() {
+            Expr::Ident(g, _, _) => (&args[0], crate::ast::getter_field(g)?),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    if let Expr::Ident(p, _, _) = base {
+        return Some((p, Cow::Borrowed(name)));
+    }
+    let (p, path) = field_path(base)?;
+    Some((p, Cow::Owned(format!("{path}{PATH}{name}"))))
+}
+
+/// The fields some arm writes into: the first argument of a write, the first
+/// piece of a template, or handed to a function that writes into the parameter
+/// it arrives at, or into a field of it. A field of a record in a field is a
+/// path, `box.out`, and the record is written with it.
+pub(super) fn written_fields(real: &[&FnDecl]) -> HashSet<String> {
+    #[derive(Default)]
+    struct Writes<'a> {
+        fields: HashSet<String>,
+        /// What is written of each parameter: the paths of its fields, and
+        /// the empty path for the parameter itself.
+        params: HashMap<Slot<'a>, HashSet<String>>,
+        /// A field read, the parameter that holds it when one does, and the
+        /// parameter it is handed to.
+        given: Vec<(String, Option<Slot<'a>>, Slot<'a>)>,
+        /// A parameter, and the one it is handed to.
+        handed: Vec<(Slot<'a>, Slot<'a>)>,
+    }
+    fn named<'a>(decl: &'a FnDecl, p: &str) -> Option<Slot<'a>> {
+        let i = decl.params.iter().position(|q| q.bound() == Some(p))?;
+        Some((decl.name.as_str(), decl.params.len(), i))
+    }
+    fn slot<'a>(decl: &'a FnDecl, e: &Expr) -> Option<Slot<'a>> {
+        let Expr::Ident(p, _, _) = e else { return None };
+        named(decl, p)
+    }
+    fn walk<'a>(decl: &'a FnDecl, e: &'a Expr, out: &mut Writes<'a>) {
+        let into = match e {
+            Expr::App { head, args, .. } => match head.as_ref() {
+                Expr::Ident(n, _, _)
+                    if matches!(
+                        n.as_str(),
+                        grows_first!() | "put" | "concat" | "list/concat" | "builtin_concat"
+                    ) =>
+                {
+                    args.first()
+                }
+                Expr::Ident(callee, _, _) if crate::ast::getter_field(callee).is_none() => {
+                    for (i, arg) in args.iter().enumerate() {
+                        let to = (callee.as_str(), args.len(), i);
+                        match field_path(arg) {
+                            Some((p, f)) => out.given.push((f.into_owned(), named(decl, p), to)),
+                            None => out.handed.extend(slot(decl, arg).map(|from| (from, to))),
+                        }
+                    }
+                    None
+                }
+                _ => None,
+            },
+            // a template that starts with a field joins onto it
+            Expr::Str(parts, _) if parts.len() > 1 => match parts.first() {
+                Some(TemplatePart::Interp(first)) => Some(first),
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some(into) = into {
+            match field_path(into) {
+                Some((p, f)) => {
+                    let f = f.into_owned();
+                    if let Some(slot) = named(decl, p) {
+                        out.params.entry(slot).or_default().insert(f.clone());
+                    }
+                    out.fields.insert(f);
+                }
+                None => {
+                    if let Some(slot) = slot(decl, into) {
+                        out.params.entry(slot).or_default().insert(String::new());
+                    }
+                }
+            }
+        }
+        for c in child_exprs(e) {
+            walk(decl, c, out);
+        }
+    }
+    let mut out = Writes::default();
+    for decl in real {
+        for stmt in &decl.body {
+            walk(decl, stmt.expr(), &mut out);
+        }
+    }
+    let Writes { mut fields, mut params, given, handed } = out;
+    // what is written of the parameter a value is handed to is written of the
+    // one it came from, until a pass adds nothing
+    let mut grew = true;
+    while std::mem::take(&mut grew) {
+        for (from, to) in &handed {
+            let Some(theirs) = params.get(to).filter(|_| from != to).cloned() else { continue };
+            let ours = params.entry(*from).or_default();
+            for f in theirs {
+                grew |= ours.insert(f);
+            }
+        }
+        for (held, by, to) in &given {
+            for f in params.get(to).cloned().into_iter().flatten() {
+                let path = if f.is_empty() { held.clone() } else { format!("{held}{PATH}{f}") };
+                if path.matches(PATH).count() == DEEP {
+                    continue;
+                }
+                if let Some(slot) = by {
+                    grew |= params.entry(*slot).or_default().insert(path.clone());
+                }
+                fields.insert(path);
+            }
+        }
+    }
+    let holders: Vec<String> = fields
+        .iter()
+        .flat_map(|f| f.match_indices(PATH).map(|(i, _)| f[..i].to_string()))
+        .collect();
+    fields.extend(holders);
+    fields
+}
+
+/// Every mention of a parameter in one arm, counted without the
+/// one-arm-of-an-if discount the use counts give: how often it is named,
+/// how often as the base of a field read, how often that field is `f`, and
+/// whether any mention sits under a lambda.
+#[derive(Default)]
+pub(super) struct FieldTally {
+    mentions: usize,
+    field_reads: usize,
+    reads_of_f: usize,
+    /// The reads of a record on the way to `f`, which are reads of `f` too.
+    reads_above: usize,
+    refused: bool,
+}
+
+/// Whether the field `f` is inside the record at `above`.
+pub(super) fn below_path(f: &str, above: &str) -> bool {
+    f.strip_prefix(above).is_some_and(|rest| rest.starts_with(PATH))
+}
+
+impl FieldTally {
+    fn walk(&mut self, p: &str, f: &str, e: &Expr, under_lambda: bool) {
+        if let Some((base, field)) = field_path(e) {
+            if base == p {
+                self.mentions += 1;
+                self.field_reads += 1;
+                let above = below_path(f, &field);
+                self.reads_above += above as usize;
+                self.reads_of_f += (field == f || above || below_path(&field, f)) as usize;
+                self.refused |= under_lambda;
+                return;
+            }
+        }
+        if matches!(e, Expr::Ident(n, _, _) if n == p) {
+            self.mentions += 1;
+            self.refused |= under_lambda;
+        }
+        // `return st if done` runs instead of the lines below it, never beside
+        // them. When the early answer does not read the field, it hands the
+        // record back on a path where nothing is moved out of it, so its
+        // mentions do not count against the move below. markdown's loop
+        // pushed through `st.events` under such a guard and copied the list
+        // every lap; the same loop written as two arms grew it in place.
+        if let Expr::Guard { cond, early, rest, .. } = e {
+            self.walk(p, f, cond, under_lambda);
+            let mut fired = FieldTally::default();
+            fired.walk(p, f, early, under_lambda);
+            for st in rest.iter() {
+                self.walk(p, f, st.expr(), under_lambda);
+            }
+            self.join(fired);
+            return;
+        }
+        // `if c a b` runs one arm, and an arm that does not read the field
+        // answers on a path where nothing is moved out of the record, as the
+        // guard's early answer does above. `if (k == 0) b (fill (bag (push
+        // b.items k) …))` copied the list every lap on both engines, where the
+        // guard and the two-arm spellings grew it in place.
+        if let Expr::App { head, args, piped: false, .. } = e {
+            if matches!(head.as_ref(), Expr::Ident(n, _, _) if n == "if") && args.len() == 3 {
+                self.walk(p, f, &args[0], under_lambda);
+                for arm in &args[1..] {
+                    let mut taken = FieldTally::default();
+                    taken.walk(p, f, arm, under_lambda);
+                    self.join(taken);
+                }
+                return;
+            }
+        }
+        let inner = under_lambda || matches!(e, Expr::Lambda { .. });
+        for c in child_exprs(e) {
+            self.walk(p, f, c, inner);
+        }
+    }
+
+    /// The tally of one path that runs instead of another. A path that never
+    /// reads the field keeps only its refusal; one that does counts in full.
+    fn join(&mut self, path: FieldTally) {
+        match path.reads_of_f {
+            0 => self.refused |= path.refused,
+            _ => {
+                self.mentions += path.mentions;
+                self.field_reads += path.field_reads;
+                self.reads_of_f += path.reads_of_f;
+                self.reads_above += path.reads_above;
+                self.refused |= path.refused;
+            }
+        }
+    }
+}

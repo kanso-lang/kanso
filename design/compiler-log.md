@@ -1931,3 +1931,12 @@ changes an answer that a golden holds.
 The build with all three changes ran 2,173 programs from thirteen generators
 with none wrong. None of the 60 programs in `bench`, `scripts` and `examples`
 compiles to different code.
+
+## 2026-12-27 — the linearity analysis in its parts (#2693)
+
+`src/linear.rs` had grown to 2,827 lines. What a record's fields hold is in
+`src/linear/fields.rs` now, and what a map's values hold is in
+`src/linear/elements.rs`. Each is a block of `Analysis` methods and the helpers
+only they use, and `linear.rs` is down to 1,820 lines. No line changed but the
+imports, the visibility of what the parent calls and what `rustfmt` wrapped.
+Eleven mutation scripts patch the files their lines moved to.
