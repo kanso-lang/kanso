@@ -34,10 +34,11 @@ pub(super) fn string_builders_with(
         }
     }
     named_folder_joins(analysis, program, &mut sites);
+    let built = joins_onto_a_local(analysis, program, &mut sites);
     // A parameter that forwards the accumulator on is carrying one too, so it
     // joins the set whose callers convert a seed — the conversion moves out to
     // where the value enters the cycle, rather than happening on every hop.
-    let (accs, carried) = carried_args(analysis, program, &sites, accs);
+    let (accs, carried) = carried_args(analysis, program, &sites, &built, accs);
     (sites, accs, carried)
 }
 
@@ -102,7 +103,13 @@ fn field_joined_onto(e: &Expr) -> Option<(&str, &str)> {
 /// a carrying position is carrying one too, on the same terms the accumulator
 /// itself was granted: every caller hands it over, and the arm mentions it
 /// nowhere but that call.
-fn carried_args(a: &Analysis, program: &Program, joins: &Sites, accs: Slots) -> (Slots, Sites) {
+fn carried_args(
+    a: &Analysis,
+    program: &Program,
+    joins: &Sites,
+    built: &Built,
+    accs: Slots,
+) -> (Slots, Sites) {
     let mut carrying = accs;
     // Only an arm that names a carrying group hands a value to one.
     let callers = |carrying: &Slots| {
@@ -151,15 +158,143 @@ fn carried_args(a: &Analysis, program: &Program, joins: &Sites, accs: Slots) -> 
     }
     let mut out = HashSet::default();
     for decl in callers(&carrying) {
-        let built = built_locals(joins, decl);
+        let held = Held { joins, groups: built, locals: built_locals(joins, built, decl) };
         for stmt in &decl.body {
             let e = match stmt {
                 Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
             };
-            collect_carried(&carrying, &built, decl, e, &mut out);
+            collect_carried(&carrying, &held, decl, e, &mut out);
         }
     }
     (carrying, out)
+}
+
+/// The groups that answer a string they joined onto, by name and arity.
+type Built = HashSet<(String, usize)>;
+
+/// Marks the joins onto a local that already holds a joined string. A loop
+/// that appends twice a lap, `a = "{s}x"` and then `"{a}{i}"`, writes both
+/// pieces into the string `s` brought in, and so does one that appends through
+/// a function, `a = emit s "x"`. The second join used to copy the whole string
+/// at every lap.
+///
+/// A local bound to any other string is left alone. `"{name}px"` over a short
+/// fresh `name` is cheaper copied than given a buffer of its own.
+fn joins_onto_a_local(a: &Analysis, program: &Program, sites: &mut Sites) -> Built {
+    fn walk<'e>(e: &'e Expr, decl: &'e FnDecl, out: &mut Vec<(&'e FnDecl, &'e str, &'e Expr)>) {
+        // a lambda runs when somebody else decides
+        if matches!(e, Expr::Lambda { .. }) {
+            return;
+        }
+        if let Expr::Str(parts, _) = e {
+            if let (true, Some(TemplatePart::Interp(Expr::Ident(name, _, _)))) =
+                (parts.len() > 1, parts.first())
+            {
+                if !decl.params.iter().any(|p| p.bound() == Some(name.as_str())) {
+                    out.push((decl, name, e));
+                }
+            }
+        }
+        for c in child_exprs(e) {
+            walk(c, decl, out);
+        }
+    }
+    let mut built = Built::default();
+    if sites.is_empty() {
+        return built;
+    }
+    let mut waiting = Vec::new();
+    for decl in real_fns(program) {
+        for stmt in &decl.body {
+            let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = stmt;
+            walk(expr, decl, &mut waiting);
+        }
+    }
+    // A join found here can make its group one that answers a joined string,
+    // which makes a local bound to that group's answer one to join onto.
+    loop {
+        let before = (sites.len(), built.len());
+        for decl in real_fns(program) {
+            let group = (decl.name.clone(), decl.params.len());
+            if !built.contains(&group) && a.group(&group.0, group.1).all(|d| {
+                d.synthetic
+                    || matches!(d.body.last(), Some(Stmt::Expr(e)) if is_built(sites, &built, d, e))
+            }) {
+                built.insert(group);
+            }
+        }
+        waiting.retain(|&(decl, name, e)| {
+            let grown =
+                bound_once(&decl.body, name).is_some_and(|b| is_built(sites, &built, decl, b));
+            if !grown {
+                return true;
+            }
+            let (inside, everywhere) = uses_around_a_join(name, e, &decl.body);
+            if inside == everywhere
+                && a.unique_in(&Expr::Ident(name.into(), e.span(), Default::default()), decl, None)
+            {
+                sites.insert((decl.file.clone(), e.span().line as usize, e.span().col as usize));
+            }
+            false
+        });
+        if (sites.len(), built.len()) == before {
+            return built;
+        }
+    }
+}
+
+/// What `name` is bound to, where the arm binds it once. A block may bind a
+/// name again, and a join under the second binding is not onto the first.
+fn bound_once<'e>(body: &'e [Stmt], name: &str) -> Option<&'e Expr> {
+    fn in_body(body: &[Stmt], name: &str) -> usize {
+        body.iter()
+            .map(|s| match s {
+                Stmt::Bind { pattern, expr } => {
+                    in_expr(expr, name) + (pattern.bound() == Some(name)) as usize
+                }
+                Stmt::Expr(e) => in_expr(e, name),
+            })
+            .sum()
+    }
+    fn in_expr(e: &Expr, name: &str) -> usize {
+        match e {
+            Expr::Guard { cond, early, rest, .. } => {
+                in_expr(cond, name) + in_expr(early, name) + in_body(rest, name)
+            }
+            Expr::Block(stmts, _) => in_body(stmts, name),
+            _ => child_exprs(e).map(|c| in_expr(c, name)).sum(),
+        }
+    }
+    let found = bound_in(body, name)?;
+    (in_body(body, name) == 1).then_some(found)
+}
+
+/// Whether `e` answers a string something joined onto: a marked join, a call
+/// of a group that answers one, or a name bound to either.
+fn is_built(joins: &Sites, built: &Built, decl: &FnDecl, e: &Expr) -> bool {
+    match e {
+        Expr::Str(_, span) => {
+            joins.contains(&(decl.file.clone(), span.line as usize, span.col as usize))
+        }
+        Expr::App { head, args, .. } => match head.as_ref() {
+            Expr::Ident(n, _, _) if n == "if" && args.len() == 3 => {
+                is_built(joins, built, decl, &args[1]) && is_built(joins, built, decl, &args[2])
+            }
+            Expr::Ident(n, _, _) => built.contains(&(n.to_string(), args.len())),
+            _ => false,
+        },
+        Expr::Ident(n, _, _) => {
+            bound_once(&decl.body, n).is_some_and(|b| is_built(joins, built, decl, b))
+        }
+        _ => false,
+    }
+}
+
+/// What an arm holds that is a builder already.
+struct Held<'a> {
+    joins: &'a Sites,
+    groups: &'a Built,
+    locals: HashSet<String>,
 }
 
 /// Names this arm binds to the join itself — the builder made right here.
@@ -168,35 +303,37 @@ fn carried_args(a: &Analysis, program: &Program, joins: &Sites, accs: Slots) -> 
 /// and a bound branch holds its own block; both are walked. Missing them
 /// re-seeded the builder at the call that handed it on, a copy of the whole
 /// string on every lap.
-fn built_locals(joins: &Sites, decl: &FnDecl) -> HashSet<String> {
-    fn in_stmts(joins: &Sites, decl: &FnDecl, stmts: &[Stmt], out: &mut HashSet<String>) {
+fn built_locals(joins: &Sites, built: &Built, decl: &FnDecl) -> HashSet<String> {
+    type Known<'a> = (&'a Sites, &'a Built);
+    fn in_stmts(known: Known<'_>, decl: &FnDecl, stmts: &[Stmt], out: &mut HashSet<String>) {
         for s in stmts {
             let e = match s {
-                Stmt::Bind { pattern: Pattern::Var(name, _), expr: Expr::Str(_, span) } => {
-                    if joins.contains(&(decl.file.clone(), span.line as usize, span.col as usize)) {
+                Stmt::Bind { pattern: Pattern::Var(name, _), expr } => {
+                    if is_built(known.0, known.1, decl, expr) {
                         out.insert(name.to_string());
+                        continue;
                     }
-                    continue;
+                    expr
                 }
                 Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
             };
-            in_expr(joins, decl, e, out);
+            in_expr(known, decl, e, out);
         }
     }
-    fn in_expr(joins: &Sites, decl: &FnDecl, e: &Expr, out: &mut HashSet<String>) {
+    fn in_expr(known: Known<'_>, decl: &FnDecl, e: &Expr, out: &mut HashSet<String>) {
         match e {
-            Expr::Guard { rest, .. } => in_stmts(joins, decl, rest, out),
-            Expr::Block(stmts, _) => in_stmts(joins, decl, stmts, out),
+            Expr::Guard { rest, .. } => in_stmts(known, decl, rest, out),
+            Expr::Block(stmts, _) => in_stmts(known, decl, stmts, out),
             Expr::Lambda { .. } => {}
             _ => {
                 for c in child_exprs(e) {
-                    in_expr(joins, decl, c, out);
+                    in_expr(known, decl, c, out);
                 }
             }
         }
     }
     let mut out = HashSet::default();
-    in_stmts(joins, decl, &decl.body, &mut out);
+    in_stmts((joins, built), decl, &decl.body, &mut out);
     out
 }
 
@@ -236,21 +373,21 @@ fn walk_forwards(carrying: &Slots, e: &Expr, name: &str, found: &mut bool) {
     }
 }
 
-fn collect_carried(
-    carrying: &Slots,
-    built: &HashSet<String>,
-    decl: &FnDecl,
-    e: &Expr,
-    out: &mut Sites,
-) {
+fn collect_carried(carrying: &Slots, held: &Held<'_>, decl: &FnDecl, e: &Expr, out: &mut Sites) {
     if let Expr::App { head, args, .. } = e {
         if let Expr::Ident(callee, _, _) = head.as_ref() {
             for (i, arg) in args.iter().enumerate() {
                 if !carrying.contains(callee, args.len(), i) {
                     continue;
                 }
+                // a call that answers a joined string hands one on
+                if let Expr::App { span, .. } = arg {
+                    if is_built(held.joins, held.groups, decl, arg) {
+                        out.insert((decl.file.clone(), span.line as usize, span.col as usize));
+                    }
+                }
                 if let Expr::Ident(n, span, _) = arg {
-                    let holds = built.contains(n.as_str())
+                    let holds = held.locals.contains(n.as_str())
                         || param_names(decl).any(|(j, p)| {
                             n == p && carrying.contains(&decl.name, decl.params.len(), j)
                         });
@@ -262,7 +399,7 @@ fn collect_carried(
         }
     }
     for child in child_exprs(e) {
-        collect_carried(carrying, built, decl, child, out);
+        collect_carried(carrying, held, decl, child, out);
     }
 }
 
