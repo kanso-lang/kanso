@@ -1754,7 +1754,7 @@ fn own_types_beat_twin_fns(program: &mut ast::Program) {
 /// names a type still means the import's, so those are given its whole name
 /// before the twin goes.
 fn own_functions_beat_twin_types(program: &mut ast::Program) {
-    let mut twins: crate::hash::Set<&str> = program
+    let twins: crate::hash::Set<&str> = program
         .types
         .iter()
         .filter(|t| t.origin.is_some() && !ast::has_slash(&t.name))
@@ -1763,16 +1763,21 @@ fn own_functions_beat_twin_types(program: &mut ast::Program) {
     if twins.is_empty() {
         return;
     }
-    let taken: crate::hash::Set<&str> =
-        program.fns.iter().map(|f| f.name.as_str()).filter(|n| twins.contains(n)).collect();
+    // every function in the program is asked, and nearly none is a twin's name
+    let slots = infer::type_name_slots(twins.iter().copied());
+    let taken: crate::hash::Set<&str> = program
+        .fns
+        .iter()
+        .map(|f| f.name.as_str())
+        .filter(|n| infer::may_be_type(&slots, n) && twins.contains(n))
+        .collect();
     if taken.is_empty() {
         return;
     }
-    twins.retain(|n| taken.contains(n));
     let beaten: crate::hash::Map<String, String> = program
         .types
         .iter()
-        .filter(|t| twins.contains(t.name.as_str()))
+        .filter(|t| taken.contains(t.name.as_str()))
         .filter_map(|t| t.origin.clone().map(|o| (t.name.clone(), o)))
         .collect();
     name_types(program, &beaten);
