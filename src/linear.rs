@@ -12,6 +12,7 @@
 
 use crate::ast::{Expr, FnDecl, Pattern, Program, Stmt, TemplatePart};
 use crate::hash::{Map as HashMap, Set as HashSet};
+use std::borrow::Cow;
 
 mod builders;
 mod records;
@@ -1666,10 +1667,7 @@ const DEEP: usize = 3;
 
 /// The parameter and the field a read names, through the records between them:
 /// `st.box.out` is `box.out` of `st`.
-fn field_path(e: &Expr) -> Option<(&str, String)> {
-    if let Some((p, f)) = field_read(e) {
-        return Some((p, f.to_string()));
-    }
+fn field_path(e: &Expr) -> Option<(&str, Cow<'_, str>)> {
     let (base, name) = match e {
         Expr::Field { base, name, .. } => (base.as_ref(), name.as_str()),
         Expr::App { head, args, .. } if args.len() == 1 => match head.as_ref() {
@@ -1678,8 +1676,11 @@ fn field_path(e: &Expr) -> Option<(&str, String)> {
         },
         _ => return None,
     };
+    if let Expr::Ident(p, _, _) = base {
+        return Some((p, Cow::Borrowed(name)));
+    }
     let (p, path) = field_path(base)?;
-    Some((p, format!("{path}{PATH}{name}")))
+    Some((p, Cow::Owned(format!("{path}{PATH}{name}"))))
 }
 
 /// The fields some arm writes into: the first argument of a write, the first
@@ -1690,9 +1691,9 @@ fn written_fields(real: &[&FnDecl]) -> HashSet<String> {
     #[derive(Default)]
     struct Writes<'a> {
         fields: HashSet<String>,
-        params: HashSet<Slot<'a>>,
-        /// The fields written of each parameter.
-        below: HashSet<(Slot<'a>, String)>,
+        /// What is written of each parameter: the paths of its fields, and
+        /// the empty path for the parameter itself.
+        params: HashMap<Slot<'a>, HashSet<String>>,
         /// A field read, the parameter that holds it when one does, and the
         /// parameter it is handed to.
         given: Vec<(String, Option<Slot<'a>>, Slot<'a>)>,
@@ -1722,7 +1723,7 @@ fn written_fields(real: &[&FnDecl]) -> HashSet<String> {
                     for (i, arg) in args.iter().enumerate() {
                         let to = (callee.as_str(), args.len(), i);
                         match field_path(arg) {
-                            Some((p, f)) => out.given.push((f, named(decl, p), to)),
+                            Some((p, f)) => out.given.push((f.into_owned(), named(decl, p), to)),
                             None => out.handed.extend(slot(decl, arg).map(|from| (from, to))),
                         }
                     }
@@ -1740,10 +1741,17 @@ fn written_fields(real: &[&FnDecl]) -> HashSet<String> {
         if let Some(into) = into {
             match field_path(into) {
                 Some((p, f)) => {
-                    out.below.extend(named(decl, p).map(|slot| (slot, f.clone())));
+                    let f = f.into_owned();
+                    if let Some(slot) = named(decl, p) {
+                        out.params.entry(slot).or_default().insert(f.clone());
+                    }
                     out.fields.insert(f);
                 }
-                None => out.params.extend(slot(decl, into)),
+                None => {
+                    if let Some(slot) = slot(decl, into) {
+                        out.params.entry(slot).or_default().insert(String::new());
+                    }
+                }
             }
         }
         for c in child_exprs(e) {
@@ -1756,32 +1764,29 @@ fn written_fields(real: &[&FnDecl]) -> HashSet<String> {
             walk(decl, stmt.expr(), &mut out);
         }
     }
-    let Writes { mut fields, mut params, mut below, given, handed } = out;
-    loop {
-        let before = (params.len(), below.len());
+    let Writes { mut fields, mut params, given, handed } = out;
+    // what is written of the parameter a value is handed to is written of the
+    // one it came from, until a pass adds nothing
+    let mut grew = true;
+    while std::mem::take(&mut grew) {
         for (from, to) in &handed {
-            if params.contains(to) {
-                params.insert(*from);
+            let Some(theirs) = params.get(to).filter(|_| from != to).cloned() else { continue };
+            let ours = params.entry(*from).or_default();
+            for f in theirs {
+                grew |= ours.insert(f);
             }
-            let theirs: Vec<_> = below.iter().filter(|(at, _)| at == to).cloned().collect();
-            below.extend(theirs.into_iter().map(|(_, f)| (*from, f)));
         }
         for (held, by, to) in &given {
-            let mut written: Vec<String> =
-                params.contains(to).then(|| held.clone()).into_iter().collect();
-            for (_, f) in below.iter().filter(|(at, _)| at == to) {
-                let path = format!("{held}{PATH}{f}");
-                if path.matches(PATH).count() < DEEP {
-                    written.push(path);
+            for f in params.get(to).cloned().into_iter().flatten() {
+                let path = if f.is_empty() { held.clone() } else { format!("{held}{PATH}{f}") };
+                if path.matches(PATH).count() == DEEP {
+                    continue;
                 }
+                if let Some(slot) = by {
+                    grew |= params.entry(*slot).or_default().insert(path.clone());
+                }
+                fields.insert(path);
             }
-            for f in written {
-                below.extend(by.map(|slot| (slot, f.clone())));
-                fields.insert(f);
-            }
-        }
-        if (params.len(), below.len()) == before {
-            break;
         }
     }
     let holders: Vec<String> = fields

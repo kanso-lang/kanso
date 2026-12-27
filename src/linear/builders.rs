@@ -78,11 +78,10 @@ pub(super) fn joined_fields(a: &Analysis, builders: &Slots) -> FieldHomes {
         if matches!(e, Expr::Lambda { .. }) {
             return;
         }
-        for (p, f) in
-            first_piece(e).and_then(field_path).into_iter().chain(fields_given(builders, e))
-        {
-            if !out.contains(&f) && a.field_moves(p, &f, decl) {
-                out.insert(f);
+        for grown in first_piece(e).into_iter().chain(given_to_a_join(builders, e)) {
+            let Some((p, f)) = field_path(grown) else { continue };
+            if !out.contains(&*f) && a.field_moves(p, &f, decl) {
+                out.insert(f.into_owned());
             }
         }
         for c in child_exprs(e) {
@@ -113,9 +112,8 @@ pub(super) fn joined_fields(a: &Analysis, builders: &Slots) -> FieldHomes {
     homes
 }
 
-/// The parameters and fields a call hands to a function that joins onto what
-/// it is given.
-fn fields_given<'e>(builders: &'e Slots, e: &'e Expr) -> impl Iterator<Item = (&'e str, String)> {
+/// The arguments a call hands to a function that joins onto them.
+fn given_to_a_join<'e>(builders: &'e Slots, e: &'e Expr) -> impl Iterator<Item = &'e Expr> {
     let call = match e {
         Expr::App { head, args, .. } => match head.as_ref() {
             Expr::Ident(callee, _, _) => Some((callee, args)),
@@ -125,9 +123,7 @@ fn fields_given<'e>(builders: &'e Slots, e: &'e Expr) -> impl Iterator<Item = (&
     };
     call.into_iter().flat_map(move |(callee, args)| {
         let given = args.iter().enumerate();
-        given
-            .filter(move |(i, _)| builders.contains(callee, args.len(), *i))
-            .filter_map(|(_, arg)| field_path(arg))
+        given.filter(move |(i, _)| builders.contains(callee, args.len(), *i)).map(|(_, arg)| arg)
     })
 }
 

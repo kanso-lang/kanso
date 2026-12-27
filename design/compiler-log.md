@@ -1848,7 +1848,7 @@ largest rise at 0.17%. The rest are within 0.13%: `work_runbench` 1,006,318,594,
 119,463. `codegen_instructions_dev` is 81,341,323 and
 `codegen_instructions_release` 282,153,837, a few hundred instructions up each.
 
-## 2026-12-27 — a string kept under a map key grows where it stands (#2678)
+## 2026-12-27 — a string kept under a map key grows where it stands, and so does one two records down (#2678, #2691)
 
 A loop that keeps text in a map and adds to it each lap copied the whole
 string every time:
@@ -1860,36 +1860,74 @@ fn go m i:int
   go (put m k "{text_at m[k]}{i};") (i - 1)
 ```
 
-At 4,000 laps it allocated 19,984,368 bytes, and 168,272 now. The version that
-names the old text first, `old = text_at m[k]`, reads the same before and
-after. A loop over 30,000 laps with three keys and some work of its own went
-from 494 MB resident to 53 MB.
+At 4,000 laps it allocated 19,984,368 bytes, and 198,904 now. The version that
+names the old text first, `old = text_at m[k]`, allocates the same before and
+after. A loop of 30,000 laps with three keys and some work of its own went from
+494 MB resident to 53 MB.
 
 **The proof is the one a list under a key already had.** #2645's analysis
 knows when a map holds its elements alone and when an element read out of it
 goes back at the same key. It took a write such as `push` as the way back. A
 template that starts with the element counts now too, and the key may be a
-literal: `put m "log" "{m["log"]}…"` was refused for lists as well, because
-only a name was compared.
+literal. `put m "log" "{m["log"]}…"` was refused for lists as well, because
+only names were compared.
 
-**The string is given room in the header the map holds.** A builder passed as
-an argument gets its storage from the caller, before the loop starts. A map's
-string has no such caller, so the first join that finds it without room makes
-some. The storage is filed under the arena region the header is in and is
-freed with it. A header outside the arena is left alone: a literal's belongs to
-every reader of the literal, and a carry buffer's is written over.
-
-**A name may not share that header.** `"{s}"` has answered with the header of
-`s` since the copy was found to be waste. In a program with one of these joins
-it answers with a header of its own, over the same text. Without that,
-`put m 0 "{s}"` followed by a join at key 0 changed `s`.
+**The join is the one a string builder already had.** The first join that finds
+a string with no room makes a builder of it, with a header of its own, and
+leaves the string it read alone. The map keeps the builder, so later laps find
+it. A first version gave the room to the header the map held. That needed a
+runtime function of its own, a separate header for every `"{s}"` in the program,
+and a check that kept it off the literals in the source, and it saved 30,632
+bytes on the loop above. It is gone, and the join under a key is found with no
+change to the runtime or the emitter.
 
 **Fuzzing.** The first generator ran 182 programs clean and contained none of
-the joins it was written for, which showed only when three bugs were planted
-and it found none of them. Two more generators, written against the emitted
-code, produce the join in 8 and 13 of every 30 programs. They find a literal
-given room, a header shared with a name, and a join written back under another
-key. The real build ran 1,370 programs from the three with none wrong,
-including loops inside loops that reclaim their storage each lap.
+the joins it was written for, which showed only when bugs were planted and it
+found none of them. The generators were rewritten against the emitted code
+until the join was in a quarter to two fifths of their programs.
 
-A string in a record in a record still copies.
+**A string two records down.** This loop allocated 40,016,496 bytes at 4,000
+laps, and 455,496 now:
+
+```kso
+fn go st i:int
+  return st if i < 1
+  go (state (inner "{st.box.out}{i};" st.box.tag) (st.n + 1)) (i - 1)
+```
+
+The proof tracked the fields of a parameter one level down. It follows a path
+now, `box.out`, up to three fields long. The string is alone when the record in
+`box` is alone and holds its `out` alone, and a read of `st.box` counts as a
+read of the string inside it. A helper that is handed `st.box` and joins there
+is followed too: the same loop with the join in a helper went to 199,496 bytes.
+Lists and maps two records down take the same path, and gained less, because a
+`push` that copies nothing was already cheap: 670,288 bytes to 384,048, and to
+128,112 through the helper.
+
+Finding the join was half of it. A string joined inside a loop needs its room
+made before the loop starts, since storage made in a lap is copied out at the
+end of the lap. With the join alone the loop allocated twice what it did before,
+79,828,248 bytes. `k_room_in_path` makes the room on the way in, building new
+records down to the string, so the caller's own record keeps what it had.
+
+**Two constructors took one record's storage (#2691).** The fuzzer written for
+this found a wrong answer already on main, in 19 of its first 92 programs. A
+constructor may build into the storage of a record that is finished with. In
+
+```kso
+go (state (inner "{st.box.out}|" st.box.tag) i) (i - 1)
+```
+
+every read of `st` is inside `inner`, and so inside `state`, and each was given
+`st`'s storage. With both types two fields wide, `state` was written over the
+`inner` it holds, and the native build stopped on a field it could not find. The
+outer constructor takes the storage now, and the ones inside it allocate.
+
+**Two checks that covered for each other.** The first version asked whether the
+inner record was alone in two places. Breaking either one changed no program's
+code, so neither could be shown to matter. One is gone, and breaking the other
+changes an answer that a golden holds.
+
+The build with all three changes ran 2,173 programs from thirteen generators
+with none wrong. None of the 60 programs in `bench`, `scripts` and `examples`
+compiles to different code.
