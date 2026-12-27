@@ -20,27 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — the tab's compare is called, not copied
-
-The nightly ratchet found a blind row. `equal_bcmp` gives the tab's `bcmp` the
-same body as its `memcmp`, and used to turn the browser compile row red: the
-compiler kept one of the two bodies and made `memcmp` a call to it. It keeps
-`memcmp`'s now, so two equal bodies cost nothing and the mutation changed no
-count. Making `bcmp` trap changed none either, since the counted compile never
-calls it.
-
-Writing the call out by hand made the compile lighter, which pointed at the
-real cost. The link had been copying the whole compare into its callers. With
-`memcmp` marked `#[inline(never)]` they call it, `docs/kanso.wasm` goes from
-4,524,948 bytes to 4,405,936, and the compile executes 0.23% fewer
-instructions.
-
-`equal_bcmp`'s mutation now writes the call from `memcmp` to `bcmp` itself,
-and the compile reads 434,135,829. The new row `copied_compare` takes the
-attribute away.
-
-**Rows.** `browser_compile_instructions` goes from 433,542,570 to 432,546,704.
-
 ## 2026-12-23 — an argument that may be an effect is not one thrown away
 
 A call whose every arm ignores a position is refused when it is handed an
@@ -1750,3 +1729,29 @@ No compiler source changed, so no counter moved.
 Clay, asked for the go-ahead to merge a shirabe pull request, which deploys the
 site: "no you do not need my go-ahead to deploy you just deploy". CLAUDE.md
 carries the rule beside the one for merging. No code changed.
+
+## 2026-12-26 — the compiler page says how the compiler works (#2668)
+
+The last instalment of #2668. Every section of docs/compiler.html now says what
+the compiler does and why, with the measurement that supports it, and the
+declined ideas keep a short entry each. The page goes from 720 KB to 381 KB. Its
+history is in this log and in git.
+
+Reading the old text against the compiler found places where the page was wrong:
+
+- Section 6 said a tie allocates into an arena of its own and is freed by one
+  count. It does not: its nodes are ordinary arena values and the beat's rewind
+  takes them.
+- Section 7 said a value that names itself is banned. A constant may name
+  itself, as section 14 says.
+- Section 8 said the lexer copies its names. A name of up to twenty-two bytes
+  is stored in the node.
+- Section 58 said a carrying loop copies at every lap. It waits for a quarter
+  megabyte of garbage.
+- Section 9 said a native build refuses an integer past the machine word.
+
+Sections 212 and 297 had the same id, `reach`, and described the same pass, so
+a link to one opened the other. Section 297 keeps the text. A new spec refuses
+two sections with one id, and it fails on the page as it was.
+
+No compiler source changed, so no counter moved.
