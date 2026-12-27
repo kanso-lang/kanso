@@ -5,10 +5,10 @@
 # through a plain call to the caller that entered it loses its beat and the
 # mem golden for it grows to eleven arena blocks.
 set -e
-line='            frameless_names(guard_stmt_expr(stmt), entry);'
+line='            frameless_names(stmt.expr(), entry);'
 [ "$(grep -cxF "$line" src/beat.rs)" -eq 1 ] || {
   echo "the frameless mention walk moved; this mutation needs rewriting" >&2
   exit 1
 }
-sed -i 's/^            frameless_names(guard_stmt_expr(stmt), entry);$/            collect_names(guard_stmt_expr(stmt), entry);/' src/beat.rs
+sed -i 's/^            frameless_names(stmt.expr(), entry);$/            collect_names(stmt.expr(), entry);/' src/beat.rs
 if grep -qxF "$line" src/beat.rs; then exit 1; fi
