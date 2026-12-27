@@ -1741,9 +1741,36 @@ reading it, and a read after the join. A micro golden prints those four.
 
 The check was a generator of random loops and folds that grow a string, a list
 or a map, with aliases, reads, types, helpers and early returns, run native and
-interpreted against the interpreter told to copy at every write. CASES
-Run against main it finds #2673 in one program out of 376, and none of the
+interpreted against the interpreter told to copy at every write. It ran 7,048
+programs on this branch with no difference. Run against main it finds #2673 in
+one program out of 377, and none of the
 differences it found on this branch survived that fix.
+
+A string that is now joined in place lives in a buffer from malloc, with room
+to grow, where each lap's copy used to come from the arena. That is where these
+rows rose:
+
+- the run corpus: `run_alloc_bytes` 261,288,175 and `run_bytes_malloc` 19,056,
+  with fewer allocations and 1.5% fewer string bytes scanned
+- short pads built and thrown away:
+  `a_loop_near_a_blocks_end_stages_by_what_it_wrote_alloc_bytes` 45,414,880,
+  `a_loop_near_a_blocks_end_stages_by_what_it_wrote_bytes_malloc` 16,000 and
+  `a_loop_near_a_blocks_end_stages_by_what_it_wrote_held_peak_bytes` 8,356,000.
+  The arena peak fell from 14,680,064 to 9,437,184 and the program runs 1.3%
+  fewer instructions
+- one wide pad: `a_wide_padding_doubles_its_fill_alloc_bytes` 255,099,
+  `a_wide_padding_doubles_its_fill_bytes_malloc` 7 and
+  `a_wide_padding_doubles_its_fill_held_peak_bytes` 131,113. The spare
+  megabyte is gone, and so is the one freed cohort,
+  `a_wide_padding_doubles_its_fill_cohort_frees` 0. It runs 24% fewer
+  instructions
+- one decimal printed: `a_column_of_decimals_summed_alloc_bytes` 256,291,
+  `a_column_of_decimals_summed_allocs` 4,008,
+  `a_column_of_decimals_summed_bytes_malloc` 1,
+  `a_column_of_decimals_summed_held_peak_bytes` 43,
+  `a_column_of_decimals_summed_sh_str` 80,
+  `a_column_of_decimals_summed_str_scans` 2 and
+  `a_column_of_decimals_summed_str_scan_bytes` 7
 
 Not taken: a separator read from a record's field, `if (st.out == "") "" ","`,
 still costs the copy.
