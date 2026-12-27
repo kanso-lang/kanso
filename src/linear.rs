@@ -585,8 +585,11 @@ impl<'a> Analysis<'a> {
             let handed: Vec<_> = self.records_handed.iter().cloned().collect();
             for k in handed {
                 let folded = |ctx: &FnDecl, e: &Expr| self.unique_in(e, ctx, None);
-                if !self.call_sites_hand_over(&k.0, k.1, k.2) || !self.folds_hand(&k.0, k.1, folded)
-                {
+                // Every caller of a linear parameter hands it over by the facts
+                // the first fixpoint left, and these only add to them.
+                let handed = self.linear_params.contains(&k.0, k.1, k.2)
+                    || self.call_sites_hand_over(&k.0, k.1, k.2);
+                if !handed || !self.folds_hand(&k.0, k.1, folded) {
                     self.records_handed.remove(&k);
                     changed = true;
                 }
@@ -1641,7 +1644,7 @@ fn field_read(e: &Expr) -> Option<(&str, &str)> {
 /// The fields some arm writes into: the first argument of a write, the first
 /// piece of a template, or handed to a function that writes into the parameter
 /// it arrives at.
-fn written_fields<'a>(real: &[&'a FnDecl]) -> HashSet<String> {
+fn written_fields(real: &[&FnDecl]) -> HashSet<String> {
     #[derive(Default)]
     struct Writes<'a> {
         fields: HashSet<String>,

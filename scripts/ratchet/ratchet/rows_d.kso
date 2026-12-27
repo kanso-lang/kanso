@@ -1538,15 +1538,35 @@ helper_fold = row
   (breaking "a_folds_step_judged_by_the_arm_it_stands_in")
   no_setup
 
+helper_exit = row
+  "a join counted with paths that skip it"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_join_counted_with_paths_that_skip_it")
+  no_setup
+
+helper_count = row
+  "a join counts its own string as it grows"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_join_counts_its_own_string_as_it_grows")
+  no_setup
+
 fold_rows = [fold_joins fold_seed fold_answer fold_silent]
 
 asked_rows = [push_asked build_asked]
 
-helper_rows = [helper_field helper_seed helper_fold]
+helper_rows = [helper_field helper_seed helper_fold helper_exit]
+
+count_rows = [helper_count]
 
 rows_dq36a2 = list/concat rows_dq36b fold_rows
 
-rows_dq36c = list/concat (list/concat rows_dq36a2 asked_rows) helper_rows
+rows_dq36b2 = list/concat (list/concat rows_dq36a2 asked_rows) helper_rows
+
+rows_dq36c = list/concat rows_dq36b2 count_rows
 
 # The browser rows count the wasm instructions a module executes rather than
 # wasmi's fuel, which charges a loop for every arm of a dispatch on every pass

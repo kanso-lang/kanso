@@ -176,12 +176,13 @@ pub(super) fn count_in_expr(var: &str, e: &Expr) -> usize {
     of(var, e, Reads::Conditions.into()).held
 }
 
-/// The uses of `var` in a join that writes onto it and in the whole arm
-/// around that join. They are equal when nothing outside the join holds the
-/// value: a read in a condition, or one bound to a name the join renders, is
-/// finished before the join writes.
+/// The uses of `var` in a join that writes onto it and on the paths that run
+/// the join. They are equal when nothing outside the join holds the value: a
+/// read in a condition, or one bound to a name the join renders, is finished
+/// before the join writes, and `return "{s}|{s}" if done` runs on a call that
+/// never gets to the join.
 pub(super) fn uses_around_a_join(var: &str, join: &Expr, body: &[Stmt]) -> (usize, usize) {
-    (of(var, join, Reads::Bindings.into()).held, of_body(var, body, Reads::Bindings.into()).held)
+    (of(var, join, Reads::Bindings.into()).held, effective_uses_at(var, body, join))
 }
 
 /// Uses of `var` in a body that could still hold its value when the body's

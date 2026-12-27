@@ -459,15 +459,19 @@ KValue k_concat_arr_mut(long long n, const KValue* parts) {
         k_str_count(acc) = carried;
     }
     long long at = acc->len;
+    long long chars = k_str_count(acc);
     for (long long i = 1; i < n; i++) {
         KStr* ps = k_as_str(parts[i]);
         memcpy(acc->data + at, ps->data, (size_t)ps->len);
         /* Each part counts its own characters once and remembers; the sum is
            the whole, because a part is a string and a string is whole
-           characters. Nothing walks what is already in the builder. */
-        k_str_count(acc) += k_str_chars(ps);
+           characters. Nothing walks what is already in the builder. A part may
+           be the builder itself, so its header keeps the length and the count
+           it came with until every part is read. */
+        chars += k_str_chars(ps);
         at += ps->len;
     }
+    k_str_count(acc) = chars;
     acc->data[want] = 0;
     acc->len = (int)want;
     return parts[0];

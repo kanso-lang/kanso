@@ -120796,3 +120796,43 @@ binary's `text` falls by 128 bytes, and `front_end_visits` falls to 6,876.
 
 Two ratchet rows hold the refusal in place: one lets every such value through,
 and one asks for an arm for values the checker cannot name.
+
+## 2026-12-25 — `std/decimal`, exact decimal numbers
+
+Clay approved it on 2026-12-24, from a list of what Roc has that kanso does
+not (#2623).
+
+```
+import "std/decimal"
+
+price = decimal/scaled 1999 2
+print "{price * 3}"
+```
+
+prints `59.97`. A decimal is a record of two ints: the digits, and how many of
+them follow the point. kanso's ints grow past a word, so sums and products are
+exact at any size. The operators are arms the library writes, as a program may
+for a type of its own, between two decimals or a decimal and an int. A float
+has no arm, and with the check above `price + 0.5` is refused when it compiles.
+
+- **One form for one number.** Zeros at the end go when a decimal is built, so
+  `1.50 == 1.5`. `decimal/fixed price 2` writes the places a price wants.
+- **Reading one.** `decimal/of "19.99"` answers a decimal or
+  `decimal/malformed`.
+- **Division is `decimal/divide a b 4`.** The answer may never end, so the
+  caller says how many places it wants. A tie goes to the even digit, and
+  nothing over zero is `divide_by_zero`, as it is for `/`.
+- **It is not a map key.** No record is, so a program that wants to look one up
+  uses the string.
+
+**How it was checked.** The reference came first. A generator wrote random
+arithmetic, and the library's answers were compared with Python's `fractions`
+and `decimal` modules over 13,600,000 cases with no difference. That harness is
+outside the repository, which holds no Python. The one that stays works the
+answers out on exact fractions in `tests/decimal_agrees_with_fractions.rs`: it
+runs 20,000 cases compiled and 1,000 interpreted on every push, and
+`KANSO_DECIMAL_CASES` asks for more. A run of 1,000,000 passed. Rounding ties
+the wrong way turns it red.
+
+`a_column_of_decimals_summed` adds 2,000 prices and makes 4,006 allocations,
+so what a sum costs is watched.

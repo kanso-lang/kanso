@@ -20,46 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-25 — `std/decimal`, exact decimal numbers
-
-Clay approved it on 2026-12-24, from a list of what Roc has that kanso does
-not (#2623).
-
-```
-import "std/decimal"
-
-price = decimal/scaled 1999 2
-print "{price * 3}"
-```
-
-prints `59.97`. A decimal is a record of two ints: the digits, and how many of
-them follow the point. kanso's ints grow past a word, so sums and products are
-exact at any size. The operators are arms the library writes, as a program may
-for a type of its own, between two decimals or a decimal and an int. A float
-has no arm, and with the check above `price + 0.5` is refused when it compiles.
-
-- **One form for one number.** Zeros at the end go when a decimal is built, so
-  `1.50 == 1.5`. `decimal/fixed price 2` writes the places a price wants.
-- **Reading one.** `decimal/of "19.99"` answers a decimal or
-  `decimal/malformed`.
-- **Division is `decimal/divide a b 4`.** The answer may never end, so the
-  caller says how many places it wants. A tie goes to the even digit, and
-  nothing over zero is `divide_by_zero`, as it is for `/`.
-- **It is not a map key.** No record is, so a program that wants to look one up
-  uses the string.
-
-**How it was checked.** The reference came first. A generator wrote random
-arithmetic, and the library's answers were compared with Python's `fractions`
-and `decimal` modules over 13,600,000 cases with no difference. That harness is
-outside the repository, which holds no Python. The one that stays works the
-answers out on exact fractions in `tests/decimal_agrees_with_fractions.rs`: it
-runs 20,000 cases compiled and 1,000 interpreted on every push, and
-`KANSO_DECIMAL_CASES` asks for more. A run of 1,000,000 passed. Rounding ties
-the wrong way turns it red.
-
-`a_column_of_decimals_summed` adds 2,000 prices and makes 4,006 allocations,
-so what a sum costs is watched.
-
 ## 2026-12-25 — a file is imported like a module
 
 Clay approved it on 2026-12-24, from the list of what Roc has that kanso does
@@ -1871,3 +1831,43 @@ isolates the rises further than that.
 The rest of the sweep had nothing to file. No source file is past 3,000 lines,
 every script and asset is named by something or is a page that redirects, and
 every runtime function has a caller.
+
+## 2026-12-27 — a native length that was wrong, and three more loops that copied (#2686, #2688, #2689)
+
+**A native build answered the wrong length (#2688).**
+`go "{acc}{i};{acc}" (i - 1)` joins onto `acc` and reads it a second time. The
+join wrote the right text and the wrong character count: each part added its
+count to the string's own header, so when the last part was that same string,
+it added a count that already held the parts before it. Three laps built 14
+characters and `length` said 28. `s[length s]` answered `none`, and any loop
+that walks to the end would have walked past it. The count is written once now,
+after every part is read.
+
+The fuzzers for writes in place compared printed text, which was right all
+along. They print each value's length beside it now, and a new one writes
+joins that read their own string again. It finds the old runtime wrong in 29
+of 188 programs. The nine together ran 3,274 programs on the fixed build with
+none wrong.
+
+**A string in a record's field, joined by a helper (#2686).**
+`go (box (add b.out i) (b.n + 1)) (i - 1)`, where `add` is `"{s}{x}"`, copied
+the string each lap though the same join written in the loop did not. A field
+counts as written now when a function it is handed to writes that parameter,
+and the call hands over the string as it is. The loop fell from 39,741,392
+bytes to 199,304 at 4,000 laps, which is what the direct version costs. The
+same join inside a fold's step fell from 2,050,112 to 133,565: the call there
+was judged by the arm the lambda is written in, and is judged by the folder
+the lambda belongs to now.
+
+**A way out that reads the string twice (#2689).**
+`return "{acc}|{acc}" if i < 1` above `go "{acc}{i};" (i - 1)` copied the
+string each lap, 22,200,636 bytes at 3,000 laps. The uses around a join were
+counted on every path through the arm, and the way out never reaches the join.
+Only the paths that do are counted, and the loop allocates 186,852 bytes. This
+is the change that exposed the wrong length: the way out joins in place too,
+and reads its string again.
+
+Asking whether every caller hands a parameter over skips the parameters the
+first pass settled. That took the ownership walk over the interpreter's corpus
+from 29.8 million instructions to 26.3 million, with the new questions
+included.

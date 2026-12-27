@@ -1,0 +1,21 @@
+# The way out keeps the string twice, and the caller goes on to join onto each
+# of the two. Neither join shows in the other, nor in the string handed over.
+type pair
+  one
+  two
+
+fn go acc i:int
+  return pair acc acc if i < 1
+  go "{acc}{i};" (i - 1)
+
+fn grow s i:int
+  return s if i < 1
+  grow "{s}[{i}]" (i - 1)
+
+fn shapes start
+  p = go start 3
+  a = grow p.one 2
+  b = grow p.two 1
+  "{start} {p.one} {p.two} {a} {b}"
+
+pub play = print (shapes "s")
