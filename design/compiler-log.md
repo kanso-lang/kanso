@@ -1939,4 +1939,4 @@ compiles to different code.
 `src/linear/elements.rs`. Each is a block of `Analysis` methods and the helpers
 only they use, and `linear.rs` is down to 1,820 lines. No line changed but the
 imports, the visibility of what the parent calls and what `rustfmt` wrapped.
-Eleven mutation scripts patch the files their lines moved to.
+Thirteen mutation scripts patch the files their lines moved to.
