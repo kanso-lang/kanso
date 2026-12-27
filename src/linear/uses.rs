@@ -294,7 +294,7 @@ fn compares(op: &str) -> bool {
     matches!(op, "==" | "!=" | "<" | "<=" | ">" | ">=")
 }
 
-fn is_if(e: &Expr) -> bool {
+pub(super) fn is_if(e: &Expr) -> bool {
     matches!(e, Expr::App { head, args, .. }
         if args.len() == 3 && matches!(head.as_ref(), Expr::Ident(n, _, _) if n == "if"))
 }

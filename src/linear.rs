@@ -204,6 +204,20 @@ struct Folder<'a> {
     lambda: Option<FnDecl>,
 }
 
+/// A parameter: its function's name and arity, and its position.
+type Slot<'a> = (&'a str, usize, usize);
+
+/// What `Analysis::wanted` finds asked of a parameter.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Want {
+    /// Whether every caller hands it over.
+    Whole,
+    /// That, and whether nothing else holds each of its fields.
+    Fields,
+}
+
+type Wanted<'a> = (Slot<'a>, Want);
+
 struct Analysis<'a> {
     program: &'a Program,
     /// The declarations the analysis reasons from: each as it was written, and
@@ -534,36 +548,33 @@ impl<'a> Analysis<'a> {
         if written.is_empty() {
             return;
         }
-        let mut seeds = Vec::new();
         for decl in &self.real {
-            let arity = decl.params.len();
-            let group = (decl.name.clone(), arity);
+            let group = (decl.name.clone(), decl.params.len());
+            for f in &written {
+                self.returns_field.insert((group.0.clone(), group.1, f.clone()));
+            }
             if !self.returns_unique.contains(&group) {
                 self.records_answered.insert(group);
-            }
-            for f in &written {
-                self.returns_field.insert((decl.name.clone(), arity, f.clone()));
-                for i in 0..arity {
-                    seeds.push((decl.name.clone(), arity, i, f.clone()));
-                }
             }
         }
         // Every call site hands the record over is a greatest fixpoint too: a
         // loop that hands its record back whole from one arm of an `if`, and a
         // rebuilt one from the other, hands it over exactly when its own
-        // callers do. It starts from every parameter called by name and loses
-        // those whose call sites refuse under what is left.
+        // callers do. It starts from every parameter called by name that
+        // something asks about, and loses those whose call sites refuse under
+        // what is left.
         self.folders = self.gather_folders();
-        for name in self.folders.keys() {
-            seeds.extend(written.iter().map(|f| (name.clone(), 2, 0, f.clone())));
-        }
-        for (name, arity, i, f) in seeds {
-            let folded = i == 0 && arity == 2 && self.folders.contains_key(&name);
-            if !folded && !self.called_by_name(&name, arity) {
-                continue;
+        let wanted = self.wanted(&written);
+        let called =
+            wanted.into_iter().filter(|((name, arity, _), _)| self.called_by_name(name, *arity));
+        let named = called.map(|((name, arity, i), want)| (name.to_string(), arity, i, want));
+        let folded = self.folders.keys().map(|name| (name.clone(), 2, 0, Want::Fields));
+        for (name, arity, i, want) in named.chain(folded).collect::<Vec<_>>() {
+            if want == Want::Fields {
+                let fields = written.iter().map(|f| (name.clone(), arity, i, f.clone()));
+                self.field_params.extend(fields);
             }
-            self.records_handed.insert((name.clone(), arity, i));
-            self.field_params.insert((name, arity, i, f));
+            self.records_handed.insert((name, arity, i));
         }
         // An entry goes the moment its check fails, rather than at the end of
         // the lap, so a refusal that cascades through a chain of calls is
@@ -612,6 +623,96 @@ impl<'a> Analysis<'a> {
             }
             if !changed {
                 return;
+            }
+        }
+    }
+
+    /// What something asks of each parameter. A written field read off it, an
+    /// answer, a binding or a fold's seed asks about its fields. A write into
+    /// it, a join onto it and a constructor holding it ask only whether every
+    /// caller hands it over. One handed to another parameter is asked what
+    /// that one is. Every other parameter would be checked against each of
+    /// its callers for an answer nobody reads.
+    fn wanted(&self, written: &HashSet<String>) -> HashSet<Wanted<'a>> {
+        struct Walk<'w, 'e> {
+            a: &'w Analysis<'e>,
+            written: &'w HashSet<String>,
+            ctx: &'e FnDecl,
+            wanted: HashSet<Wanted<'e>>,
+            /// A parameter, and the one it is handed to.
+            handed: Vec<(Slot<'e>, Slot<'e>)>,
+        }
+        impl<'e> Walk<'_, 'e> {
+            fn slot(&self, e: &Expr) -> Option<Slot<'e>> {
+                let Expr::Ident(p, _, _) = e else { return None };
+                let params = &self.ctx.params;
+                let i = params.iter().position(|q| q.bound() == Some(p) && !q.is_number())?;
+                Some((self.ctx.name.as_str(), params.len(), i))
+            }
+            fn want(&mut self, e: &Expr, want: Want) {
+                self.wanted.extend(self.slot(e).map(|slot| (slot, want)));
+            }
+            fn see(&mut self, e: &'e Expr) {
+                if let Some((_, f)) = field_read(e) {
+                    if self.written.contains(f) {
+                        child_exprs(e).for_each(|p| self.want(p, Want::Fields));
+                    }
+                    return;
+                }
+                match e {
+                    Expr::Ident(..) => self.want(e, Want::Fields),
+                    Expr::App { head, args, .. } if !uses::is_if(e) => {
+                        let Expr::Ident(callee, _, _) = head.as_ref() else {
+                            return child_exprs(e).for_each(|c| self.see(c));
+                        };
+                        let folds = self.a.folds.contains(callee.as_str());
+                        let builds = self.a.type_fields.contains_key(callee.as_str());
+                        for (i, arg) in args.iter().enumerate() {
+                            if folds || !matches!(arg, Expr::Ident(..)) {
+                                self.see(arg);
+                            } else if builds || self.a.group(callee, args.len()).next().is_none() {
+                                self.want(arg, Want::Whole);
+                            } else {
+                                let to = (callee.as_str(), args.len(), i);
+                                self.handed.extend(self.slot(arg).map(|from| (from, to)));
+                            }
+                        }
+                    }
+                    // an operand and an element's container are read and let
+                    // go, and so is a piece of a template but the first
+                    Expr::BinOp { .. } | Expr::Index { .. } | Expr::Str(..) => {
+                        for (i, c) in child_exprs(e).enumerate() {
+                            match c {
+                                Expr::Ident(..) if i == 0 && matches!(e, Expr::Str(..)) => {
+                                    self.want(c, Want::Whole)
+                                }
+                                Expr::Ident(..) => {}
+                                _ => self.see(c),
+                            }
+                        }
+                    }
+                    _ => child_exprs(e).for_each(|c| self.see(c)),
+                }
+            }
+        }
+        let mut wanted = HashSet::default();
+        let mut handed = Vec::new();
+        for ctx in &self.real {
+            let mut walk = Walk { a: self, written, ctx, wanted, handed };
+            ctx.body.iter().for_each(|s| walk.see(stmt_expr(s)));
+            (wanted, handed) = (walk.wanted, walk.handed);
+        }
+        loop {
+            let before = wanted.len();
+            for (from, to) in &handed {
+                for want in [Want::Fields, Want::Whole] {
+                    if wanted.contains(&(*to, want)) {
+                        wanted.insert((*from, want));
+                    }
+                }
+            }
+            if wanted.len() == before {
+                return wanted;
             }
         }
     }

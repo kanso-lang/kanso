@@ -1,0 +1,18 @@
+# A record's list, pushed onto by the loop on one lap and by a helper on the
+# next. Nothing reads a field of the helper's parameter, and its push is still
+# in place: every caller hands the list over.
+type state
+  out
+  n
+
+fn pushed xs i
+  push xs i
+
+fn go st i:int
+  return st if i < 1
+  return go (state (push st.out i) (st.n + 1)) (i - 1) if i % 2 == 0
+  go (state (pushed st.out i) st.n) (i - 1)
+
+pub play =
+  built = go (state [] 0) 4000
+  print "{built.n} {length built.out} {built.out[1]} {built.out[4000]}"
