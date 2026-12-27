@@ -517,12 +517,15 @@ static __attribute__((noinline, cold)) int k_malloced_home(const void* p) {
 /* Does a container that stood at `p` keep its place through a rewind at depth
    `d`? The arena under the mark does, tenure does until its own depth pops,
    and so do the carry pairs of the loops outside. A frozen constant always
-   does. An address none of them owns is one whose container is gone. */
+   does. An address none of them owns is one whose container is gone. A pop
+   asks of the loop it is closing, so the depths come from `d` and not from the
+   count, which is already one lower. */
 static int k_keeps_place(const void* p, int d) {
     int w = k_where(p, &k_beat_stack[d]);
     if (w != K_WHERE_OUTSIDE) return w == K_WHERE_BELOW;
-    int home = k_malloced_home(p);
-    if (home >= 0) return home < d || k_ten_at_holds(d, p);
+    if (k_ten_at_holds(d, p)) return 1;
+    for (int i = 0; i < d; i++)
+        if (k_ten_at_holds(i, p) || k_carry_at_holds(i, p)) return 1;
     return k_frozen_n && k_frozen_holds(p);
 }
 
@@ -1209,8 +1212,10 @@ static __attribute__((noinline, cold)) int k_pend_settle_lap(int d) {
     if (k_pend_n == k_pend_repairs || k_pend_deepest + leaves <= d) return 1;
     for (long long i = 0; i < k_pend_n; i++) {
         KPend* e = &k_pend[i];
-        if (e->written && e->settled + leaves > d
-            && k_keeps_place((const void*)(intptr_t)e->v.payload, d)) return 0;
+        const void* p = (const void*)(intptr_t)e->v.payload;
+        /* one in this loop's tenure goes with it */
+        if (e->written && e->settled + leaves > d && k_keeps_place(p, d)
+            && !k_ten_at_holds(d, p)) return 0;
     }
     return 1;
 }
