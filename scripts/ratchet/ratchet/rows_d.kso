@@ -1358,7 +1358,36 @@ field_room = row
   (breaking "a_string_field_given_no_room")
   no_setup
 
-rows_dq36a = list/concat rows_dq36 [field_read_first field_room]
+# A name a module and its import both declare (#2681).
+answered_twin = row
+  "an import's arm behind the program's kept"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "an_imports_arm_behind_the_programs_kept")
+  no_setup
+
+shared_name = row
+  "a shared name nobody answers for"
+  true
+  "cargo test --release --test shared_names"
+  "specs (unit, golden, differential)"
+  (breaking "a_shared_name_nobody_answers_for")
+  no_setup
+
+every_copy = row
+  "one name answers for every copy"
+  true
+  "cargo test --release --test shared_names"
+  "specs (unit, golden, differential)"
+  (breaking "one_name_answers_for_every_copy")
+  no_setup
+
+rows_shared = [answered_twin shared_name every_copy]
+
+rows_dq36a0 = list/concat rows_dq36 [field_read_first field_room]
+
+rows_dq36a = list/concat rows_dq36a0 rows_shared
 
 # A string joined twice in a lap, and a record a step hands back on some laps
 # and rebuilds on the others: each is written in place, and each row takes away

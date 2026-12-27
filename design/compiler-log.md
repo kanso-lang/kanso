@@ -20,26 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-24 — the decode row breaks both proofs of a unique accumulator
-
-The nightly at 02b4fbeca passed fifteen shards of sixteen. The other had a
-blind row, "a decode allocation the golden does not know about". Its mutation made `arms_move`
-answer false, which empties `linear_params`. The decode benchmark's code came
-out byte for byte the same.
-
-`is_unique_source_less` grants a parameter on either of two sets. The second,
-`records_handed`, holds the parameters every caller hands over, and it is
-filled only in a program that pushes, puts, concatenates or joins text onto a
-record's field. The decoder's
-accumulators are used once on each path, so the second set grants them as
-well as the first. The night before, at c86148273, the row was red; which change
-in between gave the benchmark a field to write through was not traced.
-
-The mutation now refuses at the question both sets answer. `jsonbench` then
-makes 3,838,971 allocations where it makes 1,125,021, `put_mut_fast` and
-`push_mut_fast` read zero, and the gate is red. No compiler or library code
-changed.
-
 ## 2026-12-24 — gavel: a call contains a crash
 
 Clay ruled on #2581: "seems cool to me. you can proceed with that." With no
@@ -1762,6 +1742,70 @@ the program's against an import's function. The three places that asked for
 themselves no longer need to, and the question is out of them. A place that
 names a type, `fn kind _:capped`, still means the import's: the pass writes
 those out in full first, as `list/capped`.
+
+Asking every function's name against the import's type names is what it
+costs. CI read `compile_instructions` at 26,497,552, `entry_instructions` at
+142,398,508, `library_instructions` at 73,627,922, `compile_allocs` at 13,674,
+`interp_instructions` at 688,366,079 and `browser_compile_instructions` at
+432,520,207. The first build looked each name up in a hash set and rose four
+times as much on `compile_instructions`; the 256-bit filter inference keeps
+for the same question answers nearly every name without a hash. The floor
+drops by what is left, under the rule for making the language work as
+specified.
+
+## 2026-12-27 — a name a module shares with its import (#2681)
+
+A module may declare a function under a name one of its imports exports. The
+two sets of arms form one group, the module's first, and a bare call reaches
+whichever arm takes what it is given. Two things were wrong with that group.
+
+**Native code ran the import's function.** This is a counted loop, named
+`group_by` beside `import "std/list"`:
+
+```
+fn group_by acc 0
+  acc
+
+fn group_by acc i
+  group_by (push acc i) (i - 1)
+```
+
+`group_by [] 3` printed `{}` compiled and `[3 2 1]` interpreted. A group with
+an arm for a literal compiles to a switch, and the switch sent everything else
+to the last arm that takes anything, which was std/list's. The import's arm
+could never have been reached, because the module's takes the same arguments
+and is asked first. The loader now drops such an arm. When the import has no
+other, the module's function has the name to itself.
+
+**Both engines wrote into lists still held.** The group's arms are copies,
+under a spelling no source can write, and the ownership analysis left every
+copy out. It asked who calls the module's function and who calls the import's,
+found no calls to either, and took every write in both as safe:
+
+```
+a = added start 9
+b = added start 8
+```
+
+Both were `[1 9 8]`, and so was `start`, on both engines, whether the arm the
+calls reached was the module's or the import's. The analysis now reasons from
+a copy whenever some call names it. What it grants is keyed by source
+position, which the copies share, so a write is in place only where every copy
+proves it.
+
+`tests/shared_names.rs` pins the second on both engines, and
+`micro/a_function_named_like_an_imported_function_is_the_programs` the first.
+`mem/a_name_shared_with_an_import_still_grows_in_place` pins that a loop under
+a shared name, all of whose callers hand their list over, still pushes in
+place.
+
+Two fuzzers cover it. One renames a function, a type or a local in the micro
+corpus to a name its imports export, and compares the answer with the
+original's: 2,500 renames found the first fault, and 1,646 comparable ones now
+agree. The other takes the generated loop programs of #2675 and gives every
+function an arm of its name in another module, or moves the functions there
+and leaves the arm behind. The old compiler got 8 of 37 wrong, and the new one
+none of 1,753.
 
 ## 2026-12-27 — the inference pass in its parts
 

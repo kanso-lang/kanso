@@ -54,10 +54,10 @@ pub type FieldHomes = HashMap<(String, usize), Vec<(usize, String)>>;
 pub fn for_the_emitter(program: &Program) -> EmitterFacts {
     let analysis = Analysis::new(program);
     (
-        in_place_pushes_with(&analysis, program),
+        in_place_pushes_with(&analysis),
         reusable_records_with(&analysis, program),
         string_builders_with(&analysis, program),
-        builders::joined_fields(&analysis, program),
+        builders::joined_fields(&analysis),
     )
 }
 
@@ -70,22 +70,20 @@ pub fn for_the_interpreter(
     program: &Program,
 ) -> (HashSet<(std::sync::Arc<str>, usize, usize)>, Sites) {
     let analysis = Analysis::new(program);
-    (in_place_pushes_with(&analysis, program), string_builders_with(&analysis, program).0)
+    (in_place_pushes_with(&analysis), string_builders_with(&analysis, program).0)
 }
 
 pub fn in_place_pushes(program: &Program) -> HashSet<(std::sync::Arc<str>, usize, usize)> {
-    in_place_pushes_with(&Analysis::new(program), program)
+    in_place_pushes_with(&Analysis::new(program))
 }
 
 /// The body of `in_place_pushes`, reading an `Analysis` it was handed.
-fn in_place_pushes_with(
-    analysis: &Analysis,
-    program: &Program,
-) -> HashSet<(std::sync::Arc<str>, usize, usize)> {
+fn in_place_pushes_with(analysis: &Analysis) -> HashSet<(std::sync::Arc<str>, usize, usize)> {
     let mut out = HashSet::default();
-    for decl in real_fns(program) {
+    for decl in &analysis.real {
         collect_pushes(analysis, decl, &decl.body, &mut out);
     }
+    analysis.only_agreed(&mut out, |d, out| collect_pushes(analysis, d, &d.body, out));
     out
 }
 
@@ -171,16 +169,12 @@ fn walk_for_moved(decl: &FnDecl, e: &Expr, out: &mut HashSet<(std::sync::Arc<str
     }
 }
 
-/// The declarations an analysis may reason from.
+/// The declarations as they were written, each once.
 ///
-/// Importing a qualified name enrolls a bare-named clone of the same
-/// declaration so both spellings dispatch, and the clone carries the
-/// original's span. Two names for one function is not two functions: the
-/// clone is called by nobody, so every call-site test over it is vacuously
-/// true, and a parameter the real declaration refuses is granted to its
-/// twin. In-place sites are keyed by source position, which the twins share,
-/// so that grant reaches the code the real name emits — an accumulator held
-/// by two owners, written through one of them.
+/// Importing a name enrolls a bare-named clone of the declaration so both
+/// spellings dispatch, and a module that declares a name its import exports
+/// holds a clone of its own arms beside the import's. A question about one
+/// body has one answer for the clone and the original.
 fn real_fns(program: &Program) -> impl Iterator<Item = &FnDecl> {
     program.fns.iter().filter(|d| !d.synthetic)
 }
@@ -212,6 +206,15 @@ struct Folder<'a> {
 
 struct Analysis<'a> {
     program: &'a Program,
+    /// The declarations the analysis reasons from: each as it was written, and
+    /// each clone some call names. A clone nothing names is left out, because
+    /// it answers every question about its call sites yes for free.
+    real: Vec<&'a FnDecl>,
+    /// The declarations in `real` that are one piece of source under several
+    /// names. What the analysis grants is keyed by source position, so a write
+    /// is in place only where every one of them proves it: a call to the clone
+    /// runs the lines the original was asked about.
+    copies: Vec<Vec<&'a FnDecl>>,
     /// Declared type names, so a constructor call can be recognised.
     types: HashSet<String>,
     /// (function name, arity, param index) positions that receive a uniquely
@@ -386,7 +389,55 @@ impl<'a> Mentions<'a> {
     }
 }
 
+/// The groups of declarations that share a source position, where a clone is
+/// one of them.
+fn copies_of<'a>(real: &[&'a FnDecl]) -> Vec<Vec<&'a FnDecl>> {
+    fn at(d: &FnDecl) -> (&str, u32, u32, usize) {
+        (&d.file, d.span.line, d.span.col, d.params.len())
+    }
+    let mut by_site: crate::hash::Map<_, Vec<&'a FnDecl>> =
+        real.iter().filter(|d| d.synthetic).map(|d| (at(d), Vec::new())).collect();
+    if by_site.is_empty() {
+        return Vec::new();
+    }
+    for d in real {
+        if let Some(copies) = by_site.get_mut(&at(d)) {
+            copies.push(d);
+        }
+    }
+    by_site.into_values().filter(|copies| copies.len() > 1).collect()
+}
+
 impl<'a> Analysis<'a> {
+    /// Drops from `sites` each one that some copies of a declaration prove and
+    /// others do not. `prove` adds what one declaration proves.
+    fn only_agreed(&self, sites: &mut Sites, prove: impl Fn(&FnDecl, &mut Sites)) {
+        for copies in &self.copies {
+            let proved: Vec<Sites> = copies
+                .iter()
+                .map(|d| {
+                    let mut out = Sites::default();
+                    prove(d, &mut out);
+                    out
+                })
+                .collect();
+            for site in proved.iter().flatten() {
+                if !proved.iter().all(|p| p.contains(site)) {
+                    sites.remove(site);
+                }
+            }
+        }
+    }
+
+    /// Whether `decl` is one of `real`.
+    fn reasons_from(&self, decl: &FnDecl) -> bool {
+        !decl.synthetic || self.mentions.in_decl.contains_key(decl.name.as_str())
+    }
+
+    fn is_copied(&self, decl: &FnDecl) -> bool {
+        self.copies.iter().flatten().any(|d| std::ptr::eq(*d, decl))
+    }
+
     fn new(program: &'a Program) -> Self {
         // Linearity is cyclically self-supporting (the accumulator's uniqueness
         // rests on the next hop's, which rests back on it), so this is a
@@ -406,8 +457,16 @@ impl<'a> Analysis<'a> {
         for decl in program.fns.iter() {
             groups.entry(decl.name.as_str()).or_default().push(decl);
         }
+        let real: Vec<&FnDecl> = program
+            .fns
+            .iter()
+            .filter(|d| !d.synthetic || mentions.in_decl.contains_key(d.name.as_str()))
+            .collect();
+        let passes = passes_through(&real);
         let mut a = Analysis {
             program,
+            copies: copies_of(&real),
+            real,
             types,
             groups,
             linear_params: Slots::default(),
@@ -421,7 +480,7 @@ impl<'a> Analysis<'a> {
             folders: crate::hash::Map::default(),
             elems_params: HashSet::default(),
             returns_elems: HashSet::default(),
-            passes: passes_through(program),
+            passes,
             type_fields: program
                 .types
                 .iter()
@@ -438,7 +497,7 @@ impl<'a> Analysis<'a> {
         // changes. A greatest fixpoint has one answer whichever order the
         // removals come in, so the set it ends on is the same set.
         let mut seeds = Vec::new();
-        for decl in real_fns(program) {
+        for decl in &a.real {
             a.returns_unique.insert((decl.name.clone(), decl.params.len()));
             for i in 0..decl.params.len() {
                 seeds.push((decl.name.clone(), decl.params.len(), i));
@@ -471,12 +530,12 @@ impl<'a> Analysis<'a> {
     /// it is a greatest fixpoint of its own, run after the first so that
     /// nothing in the first reads a field fact.
     fn field_fixpoint(&mut self) {
-        let written = written_fields(self.program);
+        let written = written_fields(&self.real);
         if written.is_empty() {
             return;
         }
         let mut seeds = Vec::new();
-        for decl in real_fns(self.program) {
+        for decl in &self.real {
             let arity = decl.params.len();
             let group = (decl.name.clone(), arity);
             if !self.returns_unique.contains(&group) {
@@ -588,7 +647,7 @@ impl<'a> Analysis<'a> {
                     matches!(head.as_ref(), Expr::Ident(n, _, _) if a.folds.contains(n.as_str()));
                 match args.as_slice() {
                     [_, seed, Expr::Lambda { params, body, span }]
-                        if folds && params.len() == 2 =>
+                        if folds && params.len() == 2 && !a.is_copied(ctx) =>
                     {
                         // no source name holds a space
                         let name = format!("{} {}:{}", ctx.file, span.line, span.col);
@@ -629,7 +688,7 @@ impl<'a> Analysis<'a> {
             }
         }
         let mut out = crate::hash::Map::default();
-        for decl in real_fns(self.program) {
+        for decl in &self.real {
             for stmt in &decl.body {
                 walk(self, decl, stmt_expr(stmt), &mut out);
             }
@@ -751,12 +810,14 @@ impl<'a> Analysis<'a> {
     /// its map to a helper doing the take can carry the promise, and every
     /// group that answers a map is one too.
     fn seed_elems(&mut self) {
-        let takes = real_fns(self.program)
+        let takes = self
+            .real
+            .iter()
             .any(|d| d.params.iter().any(|p| p.bound().is_some_and(|v| takes_from(v, &d.body))));
         if !takes {
             return;
         }
-        for decl in real_fns(self.program) {
+        for decl in &self.real {
             let arity = decl.params.len();
             if !self.called_by_name(&decl.name, arity) {
                 continue;
@@ -1030,7 +1091,7 @@ impl<'a> Analysis<'a> {
     /// Every call site of this group hands over a uniquely-owned value at `i`.
     ///
     /// This is the caller half of a parameter's linearity. The analysis asks
-    /// its two refusals when it seeds the set (`called_by_name`) and its walk
+    /// its refusals when it seeds the set (`called_by_name`) and its walk
     /// on every round (`call_sites_hand_over`), so the refusals reach the
     /// grant, which is the whole point of them. It is also asked on its own at the reuse sites, without
     /// the other half. That half — used at most once — is deliberately not
@@ -1048,10 +1109,13 @@ impl<'a> Analysis<'a> {
         self.called_by_name(name, arity) && self.call_sites_hand_over(name, arity, i)
     }
 
-    /// The two refusals in front of `callers_hand_over`'s walk. Neither reads
-    /// anything the fixpoint removes, so the seeding asks them once.
+    /// The refusals in front of `callers_hand_over`'s walk: an operator, a
+    /// function named as a value, and a fold's lambda, which the fold calls.
+    /// None reads anything the fixpoint removes, so the seeding asks them once.
     fn called_by_name(&self, name: &str, arity: usize) -> bool {
-        !crate::is_operator(name) && !self.escapes_as_value(name, arity)
+        !crate::is_operator(name)
+            && !self.escapes_as_value(name, arity)
+            && !self.folders.contains_key(name)
     }
 
     /// `callers_hand_over`'s walk over the call sites, without its refusals.
@@ -1457,7 +1521,7 @@ fn field_read(e: &Expr) -> Option<(&str, &str)> {
 
 /// The fields some write takes as its target: the first argument of a push,
 /// a put or a concat, read off a record.
-fn written_fields(program: &Program) -> HashSet<String> {
+fn written_fields(real: &[&FnDecl]) -> HashSet<String> {
     fn walk(e: &Expr, out: &mut HashSet<String>) {
         if let Expr::App { head, args, .. } = e {
             if matches!(head.as_ref(), Expr::Ident(n, _, _) if matches!(n.as_str(),
@@ -1481,7 +1545,7 @@ fn written_fields(program: &Program) -> HashSet<String> {
         }
     }
     let mut out = HashSet::default();
-    for decl in real_fns(program) {
+    for decl in real {
         for stmt in &decl.body {
             let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = stmt;
             walk(expr, &mut out);
@@ -1604,10 +1668,10 @@ fn below(e: &Expr) -> Option<&[Stmt]> {
 
 /// The parameters each group hands back or replaces with a fresh literal,
 /// and does nothing else with.
-fn passes_through(program: &Program) -> crate::hash::Map<String, Vec<(usize, usize)>> {
+fn passes_through(real: &[&FnDecl]) -> crate::hash::Map<String, Vec<(usize, usize)>> {
     let fresh = |e: &Expr| matches!(e, Expr::MapLit(..) | Expr::List(..) | Expr::Str(..));
     let mut groups: crate::hash::Map<(&str, usize), Vec<&FnDecl>> = crate::hash::Map::default();
-    for d in real_fns(program) {
+    for &d in real {
         groups.entry((d.name.as_str(), d.params.len())).or_default().push(d);
     }
     let mut out: crate::hash::Map<String, Vec<(usize, usize)>> = crate::hash::Map::default();
@@ -2246,7 +2310,7 @@ mod one_analysis_answers_what_three_answered {
     /// its own `Analysis`. That is the oracle, and it is the three public
     /// wrappers, unchanged and still exported.
     fn separately(program: &Program) -> EmitterFacts {
-        let fields = builders::joined_fields(&Analysis::new(program), program);
+        let fields = builders::joined_fields(&Analysis::new(program));
         (in_place_pushes(program), reusable_records(program), string_builders(program), fields)
     }
 

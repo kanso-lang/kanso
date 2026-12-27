@@ -418,6 +418,7 @@ pub fn compile_repl(file: &str, source: &str, asked: &str) -> Result<ast::Progra
     own_types_beat_twins(&mut program);
     program.fns.extend(dep_program.fns);
     own_functions_beat_twin_types(&mut program);
+    drop_answered_twins(&mut program, is_enrolled);
     forget_shades(&mut program.fns);
     // AHEAD OF THE CHECK, the third and last of the three paths to take this
     // shape -- kanso#1328 did it on the module path and kanso#1335 on the
@@ -715,6 +716,7 @@ fn compile_library_beside(
     own_types_beat_twins(&mut program);
     program.fns.extend(dep_program.fns);
     own_functions_beat_twin_types(&mut program);
+    drop_answered_twins(&mut program, is_enrolled);
     // A call the check sent to a traveling group is filled from every owner
     // in the program, or refused as unknown. A library leaves both to its
     // importer. A test file has none, and a helper's call to the module's
@@ -1746,6 +1748,46 @@ fn own_types_beat_twin_fns(program: &mut ast::Program) {
     program.fns.retain(|f| !(f.synthetic && beaten.contains(&f.name)));
 }
 
+/// An import's arm that takes what one of the program's own arms takes is never
+/// reached: the program's stand first. It goes, and a name whose import has no
+/// other arm is the program's alone, with no group to share. Kept, it was read
+/// by every pass after this one, and native code ran it in place of the
+/// program's own (#2681).
+fn drop_answered_twins(program: &mut ast::Program, is_twin: impl Fn(&ast::FnDecl) -> bool) {
+    let twins: crate::hash::Set<&str> =
+        program.fns.iter().filter(|f| is_twin(f)).map(|f| f.name.as_str()).collect();
+    if twins.is_empty() {
+        return;
+    }
+    let slots = infer::type_name_slots(twins.iter().copied());
+    let mut own: crate::hash::Map<&str, Vec<&[ast::Pattern]>> = crate::hash::Map::default();
+    for f in program.fns.iter().filter(|f| infer::may_be_type(&slots, &f.name)) {
+        if twins.contains(f.name.as_str()) && !is_twin(f) {
+            own.entry(f.name.as_str()).or_default().push(&f.params);
+        }
+    }
+    if own.is_empty() {
+        return;
+    }
+    let answered = |f: &ast::FnDecl| {
+        own.get(f.name.as_str()).is_some_and(|arms| {
+            arms.iter().any(|arm| {
+                arm.len() == f.params.len()
+                    && arm.iter().zip(&f.params).all(|(mine, theirs)| mine.takes_what(theirs))
+            })
+        })
+    };
+    let keep: Vec<bool> = program.fns.iter().map(|f| !(is_twin(f) && answered(f))).collect();
+    let mut keep = keep.into_iter();
+    program.fns.retain(|_| keep.next().unwrap_or(true));
+}
+
+/// An import's declaration under its short name, before any pass has written a
+/// synthetic function of the program's own.
+fn is_enrolled(f: &ast::FnDecl) -> bool {
+    f.synthetic && !ast::has_slash(&f.name)
+}
+
 /// A function the program declares is called by its name, so an import's type
 /// enrolled under that bare name gives way to it. Both engines called the
 /// function and every analysis read the call as building the type: a program
@@ -1754,7 +1796,7 @@ fn own_types_beat_twin_fns(program: &mut ast::Program) {
 /// names a type still means the import's, so those are given its whole name
 /// before the twin goes.
 fn own_functions_beat_twin_types(program: &mut ast::Program) {
-    let mut twins: crate::hash::Set<&str> = program
+    let twins: crate::hash::Set<&str> = program
         .types
         .iter()
         .filter(|t| t.origin.is_some() && !ast::has_slash(&t.name))
@@ -1763,16 +1805,21 @@ fn own_functions_beat_twin_types(program: &mut ast::Program) {
     if twins.is_empty() {
         return;
     }
-    let taken: crate::hash::Set<&str> =
-        program.fns.iter().map(|f| f.name.as_str()).filter(|n| twins.contains(n)).collect();
+    // every function in the program is asked, and nearly none is a twin's name
+    let slots = infer::type_name_slots(twins.iter().copied());
+    let taken: crate::hash::Set<&str> = program
+        .fns
+        .iter()
+        .map(|f| f.name.as_str())
+        .filter(|n| infer::may_be_type(&slots, n) && twins.contains(n))
+        .collect();
     if taken.is_empty() {
         return;
     }
-    twins.retain(|n| taken.contains(n));
     let beaten: crate::hash::Map<String, String> = program
         .types
         .iter()
-        .filter(|t| twins.contains(t.name.as_str()))
+        .filter(|t| taken.contains(t.name.as_str()))
         .filter_map(|t| t.origin.clone().map(|o| (t.name.clone(), o)))
         .collect();
     name_types(program, &beaten);
@@ -1981,6 +2028,7 @@ fn qualify(
     if !shadowed.is_empty() {
         dep.fns.retain(|f| !(is_twin(f) && !dispatches(f) && shadowed.contains(&f.name)));
     }
+    drop_answered_twins(dep, |f| is_twin(f) && !ast::has_slash(&f.name));
     let mut own_bare: crate::hash::Set<&str> = crate::hash::Set::default();
     let mut twin_bare: crate::hash::Set<&str> = crate::hash::Set::default();
     for f in &dep.fns {

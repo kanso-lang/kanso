@@ -25,12 +25,32 @@ pub(super) fn string_builders_with(
 ) -> (Sites, Slots, Sites) {
     let mut sites = HashSet::default();
     let mut accs = Slots::default();
-    for decl in real_fns(program) {
+    let walk = |decl: &FnDecl, sites: &mut Sites, accs: &mut Slots| {
         for stmt in &decl.body {
             let e = match stmt {
                 Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
             };
-            walk_for_builder(analysis, decl, e, &mut sites, &mut accs);
+            walk_for_builder(analysis, decl, e, sites, accs);
+        }
+    };
+    for decl in analysis.real.iter().filter(|d| !analysis.is_copied(d)) {
+        walk(decl, &mut sites, &mut accs);
+    }
+    // One piece of source under several names joins in place for all of them or
+    // for none, and only then do its callers hand it a builder.
+    for copies in &analysis.copies {
+        let mut joined = Vec::new();
+        let mut theirs = Slots::default();
+        for decl in copies {
+            let mut one = Sites::default();
+            walk(decl, &mut one, &mut theirs);
+            joined.push(one);
+        }
+        if joined.iter().all(|one| *one == joined[0]) {
+            sites.extend(joined.swap_remove(0));
+            for (name, arity, i) in theirs.iter() {
+                accs.insert((name.to_string(), arity, i));
+            }
         }
     }
     // a fold's lambda joins onto a field of the record it is handed
@@ -42,7 +62,7 @@ pub(super) fn string_builders_with(
         }
     }
     named_folder_joins(analysis, program, &mut sites);
-    let built = joins_onto_a_local(analysis, program, &mut sites);
+    let built = joins_onto_a_local(analysis, &mut sites);
     // A parameter that forwards the accumulator on is carrying one too, so it
     // joins the set whose callers convert a seed — the conversion moves out to
     // where the value enters the cycle, rather than happening on every hop.
@@ -55,7 +75,7 @@ pub(super) fn string_builders_with(
 /// gives the field a builder first, as it gives one to a parameter that is the
 /// string, and so does the caller of an outer loop that only hands the record
 /// down.
-pub(super) fn joined_fields(a: &Analysis, program: &Program) -> FieldHomes {
+pub(super) fn joined_fields(a: &Analysis) -> FieldHomes {
     fn walk(a: &Analysis, decl: &FnDecl, e: &Expr, out: &mut HashSet<String>) {
         if matches!(e, Expr::Lambda { .. }) {
             return;
@@ -74,7 +94,7 @@ pub(super) fn joined_fields(a: &Analysis, program: &Program) -> FieldHomes {
         return homes;
     }
     let mut joined = HashSet::default();
-    for decl in real_fns(program) {
+    for decl in &a.real {
         for stmt in &decl.body {
             let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = stmt;
             walk(a, decl, expr, &mut joined);
@@ -127,7 +147,7 @@ fn carried_args(
         }
         at.sort_unstable();
         at.dedup();
-        at.into_iter().map(|d| &program.fns[d]).filter(|d| !d.synthetic)
+        at.into_iter().map(|d| &program.fns[d]).filter(|d| a.reasons_from(d))
     };
     loop {
         let before = carrying.len();
@@ -141,17 +161,14 @@ fn carried_args(
                 // Every arm of the group, not just this one: the set is keyed by
                 // group, so an arm that aliases the parameter or answers it as a
                 // plain string would inherit an exemption it cannot honour.
-                let arms: Vec<&FnDecl> =
-                    a.group(&decl.name, arity).filter(|d| !d.synthetic).collect();
-                let all = arms.iter().all(|d| match d.params.get(j).and_then(Pattern::bound) {
-                    Some(n) => forwards_into(&carrying, d, n),
-                    None => false,
+                let all = a.group(&decl.name, arity).all(|d| {
+                    match d.params.get(j).and_then(Pattern::bound) {
+                        Some(n) => forwards_into(&carrying, d, n),
+                        None => false,
+                    }
                 });
                 // A group nothing calls answers every call-site question yes for
-                // free. An import enrols a bare-named clone that no call site
-                // names, and these sites are keyed by source position, which the
-                // twins share — so a grant made to the clone would reach the code
-                // the real name emits.
+                // free.
                 if all
                     && a.mentions.called_at(&decl.name, arity)
                     && a.callers_hand_over(&decl.name, arity, j)
@@ -164,16 +181,20 @@ fn carried_args(
             break;
         }
     }
-    let mut out = HashSet::default();
-    for decl in callers(&carrying) {
+    let collect = |decl: &FnDecl, out: &mut Sites| {
         let held = Held { joins, groups: built, locals: built_locals(joins, built, decl) };
         for stmt in &decl.body {
             let e = match stmt {
                 Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
             };
-            collect_carried(&carrying, &held, decl, e, &mut out);
+            collect_carried(a, &carrying, &held, decl, e, out);
         }
+    };
+    let mut out = HashSet::default();
+    for decl in callers(&carrying) {
+        collect(decl, &mut out);
     }
+    a.only_agreed(&mut out, collect);
     (carrying, out)
 }
 
@@ -188,7 +209,7 @@ type Built = HashSet<(String, usize)>;
 ///
 /// A local bound to any other string is left alone. `"{name}px"` over a short
 /// fresh `name` is cheaper copied than given a buffer of its own.
-fn joins_onto_a_local(a: &Analysis, program: &Program, sites: &mut Sites) -> Built {
+fn joins_onto_a_local(a: &Analysis, sites: &mut Sites) -> Built {
     /// The arm, the name a template starts with, and the template.
     type Join<'e> = (&'e FnDecl, &'e Expr, &'e Expr);
     fn walk<'e>(e: &'e Expr, decl: &'e FnDecl, out: &mut Vec<Join<'e>>) {
@@ -214,7 +235,9 @@ fn joins_onto_a_local(a: &Analysis, program: &Program, sites: &mut Sites) -> Bui
         return built;
     }
     let mut waiting = Vec::new();
-    for decl in real_fns(program) {
+    // what a local holds alone can rest on who calls the arm, and a copy has
+    // callers of its own
+    for decl in a.real.iter().filter(|d| !a.is_copied(d)) {
         for stmt in &decl.body {
             let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = stmt;
             walk(expr, decl, &mut waiting);
@@ -224,11 +247,10 @@ fn joins_onto_a_local(a: &Analysis, program: &Program, sites: &mut Sites) -> Bui
     // which makes a local bound to that group's answer one to join onto.
     loop {
         let before = (sites.len(), built.len());
-        for decl in real_fns(program) {
+        for decl in &a.real {
             let group = (decl.name.clone(), decl.params.len());
             if !built.contains(&group) && a.group(&group.0, group.1).all(|d| {
-                d.synthetic
-                    || matches!(d.body.last(), Some(Stmt::Expr(e)) if is_built(sites, &built, d, e))
+                matches!(d.body.last(), Some(Stmt::Expr(e)) if is_built(sites, &built, d, e))
             }) {
                 built.insert(group);
             }
@@ -382,7 +404,14 @@ fn walk_forwards(carrying: &Slots, e: &Expr, name: &str, found: &mut bool) {
     }
 }
 
-fn collect_carried(carrying: &Slots, held: &Held<'_>, decl: &FnDecl, e: &Expr, out: &mut Sites) {
+fn collect_carried(
+    a: &Analysis,
+    carrying: &Slots,
+    held: &Held<'_>,
+    decl: &FnDecl,
+    e: &Expr,
+    out: &mut Sites,
+) {
     if let Expr::App { head, args, .. } = e {
         if let Expr::Ident(callee, _, _) = head.as_ref() {
             for (i, arg) in args.iter().enumerate() {
@@ -396,7 +425,9 @@ fn collect_carried(carrying: &Slots, held: &Held<'_>, decl: &FnDecl, e: &Expr, o
                     }
                 }
                 if let Expr::Ident(n, span, _) = arg {
-                    let holds = held.locals.contains(n.as_str())
+                    // a builder something else still reads is copied into one
+                    // of the callee's own, as a plain string is
+                    let holds = (held.locals.contains(n.as_str()) && a.unique_in(arg, decl, None))
                         || param_names(decl).any(|(j, p)| {
                             n == p && carrying.contains(&decl.name, decl.params.len(), j)
                         });
@@ -408,7 +439,7 @@ fn collect_carried(carrying: &Slots, held: &Held<'_>, decl: &FnDecl, e: &Expr, o
         }
     }
     for child in child_exprs(e) {
-        collect_carried(carrying, held, decl, child, out);
+        collect_carried(a, carrying, held, decl, child, out);
     }
 }
 
@@ -534,12 +565,11 @@ fn named_folder_joins(
     program: &Program,
     sites: &mut HashSet<(std::sync::Arc<str>, usize, usize)>,
 ) {
-    for decl in real_fns(program) {
-        if decl.params.len() != 2 || !a.escapes_as_value(&decl.name, 2) {
+    for &decl in &a.real {
+        if decl.params.len() != 2 || a.is_copied(decl) || !a.escapes_as_value(&decl.name, 2) {
             continue;
         }
-        let arms: Vec<&FnDecl> =
-            real_fns(program).filter(|d| d.name == decl.name && d.params.len() == 2).collect();
+        let arms: Vec<&FnDecl> = a.group(&decl.name, 2).collect();
         // each group once, from its first arm
         if !std::ptr::eq(arms[0], decl) {
             continue;

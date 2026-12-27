@@ -120639,3 +120639,23 @@ to 27,951,889 from 27,759,422, `work_deepbench` to 188,492,389,
 5,557,359 over the fourteen. The runtime is a little longer to compile, so
 `codegen_instructions_dev` is 80,676,232 and `codegen_instructions_release` is
 280,460,986. In the tab `browser_run_instructions` is 95,199,906.
+
+## 2026-12-24 — the decode row breaks both proofs of a unique accumulator
+
+The nightly at 02b4fbeca passed fifteen shards of sixteen. The other had a
+blind row, "a decode allocation the golden does not know about". Its mutation made `arms_move`
+answer false, which empties `linear_params`. The decode benchmark's code came
+out byte for byte the same.
+
+`is_unique_source_less` grants a parameter on either of two sets. The second,
+`records_handed`, holds the parameters every caller hands over, and it is
+filled only in a program that pushes, puts, concatenates or joins text onto a
+record's field. The decoder's
+accumulators are used once on each path, so the second set grants them as
+well as the first. The night before, at c86148273, the row was red; which change
+in between gave the benchmark a field to write through was not traced.
+
+The mutation now refuses at the question both sets answer. `jsonbench` then
+makes 3,838,971 allocations where it makes 1,125,021, `put_mut_fast` and
+`push_mut_fast` read zero, and the gate is red. No compiler or library code
+changed.
