@@ -120534,3 +120534,49 @@ carries which outcomes a value can be.
   85,848,749, a release build 280,451,028 where it ran 319,650,704, and
   runbench 1,030,566,318 where it ran 1,064,044,496. The tab compiles in
   415,483,276, from 431,566,053, and runs in 95,198,879, from 100,635,681.
+
+## 2026-12-24 — a wide branch proves its ratchet rows in twelve shards
+
+A pull request proves the ratchet rows its files could have made blind, and it
+did so in four shards. kanso#2605 selected 160 rows. Each shard read its
+baseline in fourteen minutes, then proved forty rows at about 2.4 minutes a
+row, and the four took between 107 and 117 minutes, the last of them ending an
+hour and a half after the specs. kanso#2596 selected 269 rows and took a little
+over three hours. The branch this entry is on selected 441. Its shards took
+between four hours and 48 minutes and five hours and 25, and the fourth was
+cancelled at the six a job is allowed, on row 107 of 110.
+
+The rows are most of that, so more shards shorten it nearly in proportion.
+There are twelve now, 37 rows each for a branch as wide as this one. A branch
+that selects fewer rows than there are shards leaves some of them nothing to
+do, and each of those costs a build of the compiler.
+
+The cancelled shard could not say whether any of its 106 finished rows was
+blind, because the report is written after the last one. A row that proves
+nothing now says so on stderr as soon as it is known.
+
+That run and the one after it found three rows that proved nothing. One mutation keeps every
+definition the prune would strike, and the spec for it asked whether
+std/text's `to_float` was in the module, which this branch no longer leaves
+there. `slice` is what a fused call leaves behind now. The spec walks the
+module from its roots and fails on any dispatcher it does not reach, so it no
+longer depends on which function that is.
+
+Another stops native from forcing a lazy value for an arm it compiled
+without. Its fixture showed which function a failure passed through, and went
+with the error channel. The forcing still matters. A lazy value that stops the
+program, handed to a function whose only reading arm is for a type nothing
+builds, stops the interpreter, and native without the forcing prints its
+answer and exits 0. The new fixture is that program.
+
+The third types `math/round` by all its callers at once, so an int's caller
+inherits the none a float's can be answered and is refused. Its fixture
+rounded the literal 7, and a library call written out in literals is now
+worked out by running it, which never reaches that code. The fixture rounds a
+length instead.
+
+The count was written twice, in the matrix and on the run line, with a spec
+comparing the two. The run line now divides by `strategy.job-total`, as the
+nightly's does, and the spec holds the list to one through its length. It was
+seen red with a shard missing from the middle of the list, and with a number
+put back on the run line.

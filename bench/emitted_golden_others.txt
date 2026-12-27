@@ -23,4 +23,4 @@ scanbench defines=336 calls=2967 branches=2463 lines=23928
 digestbench defines=125 calls=774 branches=795 lines=7241
 readbench defines=33 calls=129 branches=49 lines=1010
 livebench defines=198 calls=1651 branches=1241 lines=14359
-runbench defines=993 calls=9514 branches=7496 lines=70529
+runbench defines=993 calls=9516 branches=7496 lines=70529

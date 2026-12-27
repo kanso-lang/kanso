@@ -20,52 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-24 — a wide branch proves its ratchet rows in twelve shards
-
-A pull request proves the ratchet rows its files could have made blind, and it
-did so in four shards. kanso#2605 selected 160 rows. Each shard read its
-baseline in fourteen minutes, then proved forty rows at about 2.4 minutes a
-row, and the four took between 107 and 117 minutes, the last of them ending an
-hour and a half after the specs. kanso#2596 selected 269 rows and took a little
-over three hours. The branch this entry is on selected 441. Its shards took
-between four hours and 48 minutes and five hours and 25, and the fourth was
-cancelled at the six a job is allowed, on row 107 of 110.
-
-The rows are most of that, so more shards shorten it nearly in proportion.
-There are twelve now, 37 rows each for a branch as wide as this one. A branch
-that selects fewer rows than there are shards leaves some of them nothing to
-do, and each of those costs a build of the compiler.
-
-The cancelled shard could not say whether any of its 106 finished rows was
-blind, because the report is written after the last one. A row that proves
-nothing now says so on stderr as soon as it is known.
-
-That run and the one after it found three rows that proved nothing. One mutation keeps every
-definition the prune would strike, and the spec for it asked whether
-std/text's `to_float` was in the module, which this branch no longer leaves
-there. `slice` is what a fused call leaves behind now. The spec walks the
-module from its roots and fails on any dispatcher it does not reach, so it no
-longer depends on which function that is.
-
-Another stops native from forcing a lazy value for an arm it compiled
-without. Its fixture showed which function a failure passed through, and went
-with the error channel. The forcing still matters. A lazy value that stops the
-program, handed to a function whose only reading arm is for a type nothing
-builds, stops the interpreter, and native without the forcing prints its
-answer and exits 0. The new fixture is that program.
-
-The third types `math/round` by all its callers at once, so an int's caller
-inherits the none a float's can be answered and is refused. Its fixture
-rounded the literal 7, and a library call written out in literals is now
-worked out by running it, which never reaches that code. The fixture rounds a
-length instead.
-
-The count was written twice, in the matrix and on the run line, with a spec
-comparing the two. The run line now divides by `strategy.job-total`, as the
-nightly's does, and the spec holds the list to one through its length. It was
-seen red with a shard missing from the middle of the list, and with a number
-put back on the run line.
-
 ## 2026-12-24 — CI measures on glibc 2.39-0ubuntu8.14, and no row moved
 
 Every golden that names its host refused to compare on kanso#2617. The jobs
@@ -1823,3 +1777,24 @@ function that names such a loop can, so only those are now asked. A parameter
 typed as a number is no longer asked about either. On the interpreter's corpus
 the whole analysis runs 40.5 million instructions where main's runs 41.6
 million.
+
+What CI measured for the three changes together, against main. The run corpus
+runs 1,005,852,240 instructions, 0.25% fewer, and 2,912,233,389 on the dev
+tier. A compile in the browser is 432,395,571, 0.3% fewer, the emitter
+5,538,410, 1.2% fewer, and the interpreter's corpus 688,365,492, 0.2% fewer.
+Welfare goes from 95.57 to 95.58. These rows rose:
+
+- `work_pendbench` 149,227,935, 1.1%, and `work_encodebench` 2,372,146,414:
+  the test for a one-piece template that may need a copy (#2673).
+  `work_oneshot` 8,713,636 rose by 1,106 instructions
+- emitted text, for the new declarations and that test: `emitted_lines`
+  13,317, `emitted_other_lines` 166,226, `emitted_other_calls` 21,054,
+  `emitted_other_branches` 16,177, `emitted_other_defines` 2,506, `lines`
+  1,503, `module_lines` 6,267, `module_calls` 777, `module_branches` 301,
+  `module_defines` 197, `text` 5,681,211 and `codegen_instructions_dev`
+  81,341,034
+- `browser_run_instructions` 89,980,662 and `browser_compile_peak_bytes`
+  897,278, both under 0.1%, and `interp_peak_bytes` 1,509,103
+- by 50 instructions or fewer: `compile_instructions` 26,485,707,
+  `entry_instructions` 142,325,070 and `library_instructions` 73,565,178
+- `run_buf_reuse` 3,456, one fewer
