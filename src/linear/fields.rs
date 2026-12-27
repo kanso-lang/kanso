@@ -429,6 +429,9 @@ pub(super) fn moves_within(p: &str, f: &str, body: &[Stmt]) -> bool {
     if tally.refused || tally.mentions != tally.field_reads {
         return false;
     }
+    if tally.spared && effective_uses_within(p, f, body) > 1 {
+        return false;
+    }
     // a read of the record that holds `f` holds `f` with it, and only the
     // reads of `f` itself are counted by path
     tally.reads_of_f == 1 || (tally.reads_above == 0 && effective_uses_of_field(p, f, body) == 1)
@@ -610,6 +613,10 @@ pub(super) struct FieldTally {
     /// The reads of a record on the way to `f`, which are reads of `f` too.
     reads_above: usize,
     refused: bool,
+    /// An arm that names the record and does not read `f` was let off below. A
+    /// line above the choice may have moved `f` out already, and then the arm
+    /// hands on a record that was written into, so the caller counts by path.
+    spared: bool,
 }
 
 /// Whether the field `f` is inside the record at `above`.
@@ -676,13 +683,17 @@ impl FieldTally {
     /// reads the field keeps only its refusal; one that does counts in full.
     fn join(&mut self, path: FieldTally) {
         match path.reads_of_f {
-            0 => self.refused |= path.refused,
+            0 => {
+                self.refused |= path.refused;
+                self.spared |= path.spared || path.mentions > 0;
+            }
             _ => {
                 self.mentions += path.mentions;
                 self.field_reads += path.field_reads;
                 self.reads_of_f += path.reads_of_f;
                 self.reads_above += path.reads_above;
                 self.refused |= path.refused;
+                self.spared |= path.spared;
             }
         }
     }

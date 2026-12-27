@@ -665,7 +665,10 @@ static int k_ahead_guard(void (*run)(void*), void* arg) {
         k_caf_abandon(building);
         /* the beats the work died inside were never popped; what they held
            died with the work */
-        for (int d = K_BEAT_MAX - 1; d >= depth; d--) k_cellreg_end(d);
+        for (int d = K_BEAT_MAX - 1; d >= depth; d--) {
+            k_cellreg_end(d);
+            k_beat_raised &= ~(1ull << d);
+        }
         k_beat_set_depth(depth);
         k_deep_site = deep_site;
     }

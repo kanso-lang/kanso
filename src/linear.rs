@@ -28,7 +28,8 @@ pub use records::reusable_records;
 use records::reusable_records_with;
 use uses::{
     count_in_expr, count_uses, effective_uses, effective_uses_at, effective_uses_in,
-    effective_uses_of_field, held_by_condition, held_in_body, uses_around_a_join, writes_into,
+    effective_uses_of_field, effective_uses_within, held_by_condition, held_in_body,
+    uses_around_a_join, writes_into,
 };
 
 /// What the emitter asks the linearity analysis for, in one answer.
