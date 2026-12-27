@@ -1772,5 +1772,8 @@ rows rose:
   `a_column_of_decimals_summed_str_scans` 2 and
   `a_column_of_decimals_summed_str_scan_bytes` 7
 
+The book's word counter pads ten lines, so its counts rose by the ten
+buffers: 13,268, 8,522 and 1,046 allocations.
+
 Not taken: a separator read from a record's field, `if (st.out == "") "" ","`,
 still costs the copy (#2676).
