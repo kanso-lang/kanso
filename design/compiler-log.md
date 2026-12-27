@@ -1843,6 +1843,22 @@ The loader's older pass for a function named like an imported type did nothing
 once #2679 dropped those types earlier, so it is gone, with the ratchet row it
 had left blind.
 
+### What it costs
+
+No runtime counter moved. The compiler and the interpreter each do a little
+more, and CI read:
+
+- `library_instructions` 73,781,887, up 0.21%
+- `entry_instructions` 142,522,754, up 0.09%
+- `emit_instructions` 5,539,544, up 0.02%
+- `compile_instructions` 26,498,366, up 814 instructions
+- `interp_instructions` 689,047,519, up 0.10%
+- `interp_allocs` 956,036, up 588
+- `interp_peak_bytes` 1,513,967, up 0.32%
+
+Welfare fell by less than 0.01, and the floor moved with it: a program that
+runs the function it names is what the language promises.
+
 ## 2026-12-27 — the inference pass in its parts
 
 `src/infer.rs` was 4,015 lines, and five things in it were separate already.
