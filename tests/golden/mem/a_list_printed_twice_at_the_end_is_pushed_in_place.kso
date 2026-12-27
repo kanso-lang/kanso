@@ -1,0 +1,9 @@
+# The last arm reads its list twice, both times to print it. A template keeps
+# nothing it reads, so the arm above still pushes in place.
+fn go acc 0
+  "{acc}|{acc}"
+
+fn go acc i
+  go (push acc i) (i - 1)
+
+pub play = print (length (go [] 3000))
