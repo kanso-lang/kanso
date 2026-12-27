@@ -291,9 +291,7 @@ fn uses_of<'p>(decl: &'p FnDecl, name: &str) -> Vec<Use<'p>> {
     }
     let mut out = Vec::new();
     for stmt in &decl.body {
-        match stmt {
-            Stmt::Bind { expr, .. } | Stmt::Expr(expr) => walk(expr, name, &mut out),
-        }
+        walk(stmt.expr(), name, &mut out)
     }
     out
 }
@@ -621,7 +619,7 @@ fn spots(program: &Program, file: &str, source: &str) -> Vec<Spot> {
         let mut locals: HashMap<&str, Set> = HashMap::default();
         let mut local_at: HashMap<&str, Span> = HashMap::default();
         for stmt in &d.body {
-            let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = stmt;
+            let expr = stmt.expr();
             // A line that does IO hands its answer to a function of the lines
             // below it, whose parameter is the name the line bound.
             let mut bound: Vec<(&str, Span, &Expr)> = Vec::new();

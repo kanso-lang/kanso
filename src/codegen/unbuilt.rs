@@ -39,9 +39,7 @@ fn without_unbuilt_arms(program: &Program) -> Option<(Vec<bool>, UnreadPositions
     let mut built: crate::hash::Set<i64> = crate::hash::Set::default();
     built.insert(0);
     fn names_in_stmt<'a>(s: &'a Stmt, out: &mut Vec<&'a str>) {
-        match s {
-            Stmt::Bind { expr, .. } | Stmt::Expr(expr) => names_in(expr, out),
-        }
+        names_in(s.expr(), out)
     }
     fn names_in<'a>(e: &'a Expr, out: &mut Vec<&'a str>) {
         match e {

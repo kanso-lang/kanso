@@ -176,9 +176,7 @@ pub fn apply_wrappers(program: &mut Program, alias: &HashMap<String, HashMap<usi
         // whether an owner's arm joins its group.
         let shades = decl.shades.as_deref();
         for stmt in &mut decl.body {
-            let expr = match stmt {
-                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-            };
+            let expr = stmt.expr_mut();
             match shades {
                 None => rewrite(expr, alias),
                 Some(shades) => rewrite_around(expr, alias, shades),

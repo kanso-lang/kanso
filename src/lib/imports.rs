@@ -449,9 +449,7 @@ fn door_type(ty: &mut String, doors: &crate::hash::Map<String, String>) {
 
 /// `(v):ty` names a type where nothing else in an expression does.
 fn door_stmt(stmt: &mut ast::Stmt, doors: &crate::hash::Map<String, String>) {
-    match stmt {
-        ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr) => door_expr(expr, doors),
-    }
+    door_expr(stmt.expr_mut(), doors)
 }
 
 fn door_expr(e: &mut ast::Expr, doors: &crate::hash::Map<String, String>) {
@@ -539,7 +537,7 @@ fn mark_bare_quals(
         bare: &mut crate::hash::Set<&'a str>,
     ) {
         for stmt in body {
-            let (ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr)) = stmt;
+            let expr = stmt.expr();
             collect(expr, asked, bound, bare);
             if let ast::Stmt::Bind { pattern, .. } = stmt {
                 typed(pattern, asked, bare);
@@ -1115,7 +1113,6 @@ fn private_uses(
         }
     }
     for stmt in &decl.body {
-        let (ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr)) = stmt;
-        walk(expr, exports, diags);
+        walk(stmt.expr(), exports, diags);
     }
 }

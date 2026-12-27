@@ -11,7 +11,6 @@
 /// plain list takes the indexed loop, an iterator keeps the protocol — so
 /// no per-element wrapper records exist for chains consumed in place.
 pub fn fuse_enumerable(program: &mut ast::Program) {
-    use ast::Stmt;
     if std::env::var_os("KANSO_NO_FUSE").is_some() {
         return;
     }
@@ -66,11 +65,7 @@ pub fn fuse_enumerable(program: &mut ast::Program) {
         }
         inline_single_use_chains(&mut decl.body, &shorts);
         for stmt in &mut decl.body {
-            match stmt {
-                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => {
-                    fuse_expr(expr, &shorts, &fold_name, &helpers, &mut counter);
-                }
-            }
+            fuse_expr(stmt.expr_mut(), &shorts, &fold_name, &helpers, &mut counter);
         }
     }
 }
@@ -104,16 +99,10 @@ fn inline_single_use_chains(body: &mut Vec<ast::Stmt>, shorts: &crate::hash::Map
         let name = name.clone();
         let mut uses = 0usize;
         for later in body.iter().skip(idx + 1) {
-            match later {
-                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => {
-                    count_ident_uses(expr, &name, &mut uses);
-                }
-            }
+            count_ident_uses(later.expr(), &name, &mut uses);
         }
         let sole_coll_use = uses == 1
-            && body.iter().skip(idx + 1).any(|later| match later {
-                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => coll_arg_use(expr, &name, shorts),
-            });
+            && body.iter().skip(idx + 1).any(|later| coll_arg_use(later.expr(), &name, shorts));
         if !sole_coll_use {
             idx += 1;
             continue;
@@ -189,11 +178,7 @@ fn fuse_expr(
         Expr::Lambda { body, .. } => fuse_expr(body, shorts, fold_name, helpers, counter),
         Expr::Block(stmts, _) => {
             for stmt in stmts {
-                match stmt {
-                    ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr) => {
-                        fuse_expr(expr, shorts, fold_name, helpers, counter)
-                    }
-                }
+                fuse_expr(stmt.expr_mut(), shorts, fold_name, helpers, counter);
             }
         }
         Expr::Join { lhs: a, rhs: b, .. } => {

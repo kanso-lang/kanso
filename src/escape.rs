@@ -570,9 +570,7 @@ impl<'a> Analysis<'a> {
             | Expr::Ident(..)
             | Expr::Partial(..) => true,
             Expr::Upcast { expr, .. } => self.expr_safe_calls(ty, expr),
-            Expr::Block(stmts, _) => stmts.iter().all(|st| match st {
-                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => self.expr_safe_calls(ty, expr),
-            }),
+            Expr::Block(stmts, _) => stmts.iter().all(|st| self.expr_safe_calls(ty, st.expr())),
             Expr::Field { base, .. } => {
                 !self.produces_ty(ty, base) && self.expr_safe_calls(ty, base)
             }
@@ -603,9 +601,7 @@ impl<'a> Analysis<'a> {
                     && self.expr_safe_calls(ty, cond)
                     && self.expr_safe_calls(ty, early)
                     && rest.iter().all(|s| {
-                        let e = match s {
-                            Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-                        };
+                        let e = s.expr();
                         !self.produces_ty(ty, e) && self.expr_safe_calls(ty, e)
                     })
             }
@@ -741,9 +737,7 @@ impl<'a> Analysis<'a> {
         // Conservative: ty appears anywhere in this (non-tail) expression.
         match e {
             Expr::Ident(name, _, _) | Expr::Partial(name, _) => name == ty,
-            Expr::Block(stmts, _) => stmts.iter().any(|st| match st {
-                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => self.expr_mentions_ty(ty, expr),
-            }),
+            Expr::Block(stmts, _) => stmts.iter().any(|st| self.expr_mentions_ty(ty, st.expr())),
             Expr::Field { base, .. } => self.expr_mentions_ty(ty, base),
             Expr::Upcast { expr, .. } => self.expr_mentions_ty(ty, expr),
             Expr::App { head, args, .. } => {
@@ -759,9 +753,7 @@ impl<'a> Analysis<'a> {
                 self.expr_mentions_ty(ty, cond)
                     || self.expr_mentions_ty(ty, early)
                     || rest.iter().any(|s| {
-                        let e = match s {
-                            Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-                        };
+                        let e = s.expr();
                         self.expr_mentions_ty(ty, e)
                     })
             }

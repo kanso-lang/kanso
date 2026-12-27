@@ -333,9 +333,7 @@ fn check_bare_ambiguity(program: &Program, diags: &mut Vec<Diagnostic>) {
             continue;
         }
         for stmt in &d.body {
-            match stmt {
-                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => walk(expr, &live, diags),
-            }
+            walk(stmt.expr(), &live, diags)
         }
     }
 }

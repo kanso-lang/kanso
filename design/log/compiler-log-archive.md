@@ -120729,3 +120729,110 @@ call that begins building it, so every program emits a line or more fewer.
 
 Welfare falls 0.01, and the floor goes down with it: the feature is ruled, and
 its cost is what CI read.
+
+## 2026-12-25 — a value no arm takes is refused when the program compiles
+
+Clay on 2026-07-24, on #2621: a number that no arm takes passed `kanso check`
+and ended the program at the call. The ruling of 2026-12-22, that a value
+nobody receives is a compile error, already covered it.
+
+```
+fn size 0
+  "none"
+
+fn size 1
+  "one"
+
+print (size (length xs))
+```
+
+The checker now asks `size` for an arm that takes the rest: a name, `_`, `int`,
+or a type above it. The same goes for a string and for a bool, where `true` and
+`false` are an arm each. A value written out in the call is judged by what it
+is, so `size 1` passes and `size 9` is refused. The checker does not follow
+which numbers a value can be, so `size (n % 2)` is asked for a third arm.
+
+**What it found.** Five places across the library, the scripts, the book, kq
+and the test corpus. One was a real bug: `headed` in
+`scripts/diagnostic_coverage` had its `false` arm written with one parameter
+too many, so a diagnostic built from a word and a value would have ended the
+script. json's `string_end` and kq's copy of it had no arm for a byte that
+cannot arrive. Giving kq's an arm made it cheaper: kq#258 banked `path_big`
+at 109,478,044 instructions, from 111,361,376.
+
+**What it cannot see.** A value the checker knows nothing about still reaches
+its call and stops the program there if no arm takes it. A count of those over
+the library, the scripts, kq and senro found none, and one in the test corpus.
+A `pub fn` in a library checked by itself says nothing about its parameters,
+and the program that calls it is where they are checked.
+
+**The same mistake through an operator (#2628).** `price + 0.5`, with arms for
+`price` and `price` alone, was the likeliest way to make it, and no check
+looked. An operator beside a value that is surely a record, or a subtype, is
+held to its arms the same way. To do that without refusing good programs the
+checker learned that a division answers a number once the divisor is shown not
+to be zero. It had said a string, as a division on two unknown values may.
+
+**An arm for `==` took the rest of `==` away (#2627).** `==` answers for any
+two values. Once a type had an arm for it, comparing that type with anything
+the arm did not name ended the program: `money 3 == none` crashed where it had
+been `false`. A pair no arm takes is now compared the way it was before the arm
+was written, on both engines.
+
+**Two false refusals went with it.** An operator arm between a type and an
+`int`, imported from another module, was refused building its own module's
+record, because `int` was counted as one of the importer's types. And
+`doc "a" + "b"` was refused where an arm takes a string on its right.
+
+Asking for the arm costs the compiler a walk over the calls of a program:
+`compile_instructions` is 25,320,747, `library_instructions` 70,987,505,
+`entry_instructions` 134,500,799 and `emit_instructions` 5,467,902. In the tab
+`browser_compile_instructions` is 416,440,804 and `browser_compile_peak_bytes`
+895,904. The arm json's `string_end` gained moves the programs that hold the
+decoder: `emitted_branches` is 1,161 and `emitted_other_branches` 16,222, with
+two calls fewer in each program, and `work_oneshot` is 8,732,522,
+`work_livebench` 921,438,687 and `work_runbench` 1,032,251,477. Every such
+binary's `text` falls by 128 bytes, and `front_end_visits` falls to 6,876.
+
+Two ratchet rows hold the refusal in place: one lets every such value through,
+and one asks for an arm for values the checker cannot name.
+
+## 2026-12-25 — `std/decimal`, exact decimal numbers
+
+Clay approved it on 2026-12-24, from a list of what Roc has that kanso does
+not (#2623).
+
+```
+import "std/decimal"
+
+price = decimal/scaled 1999 2
+print "{price * 3}"
+```
+
+prints `59.97`. A decimal is a record of two ints: the digits, and how many of
+them follow the point. kanso's ints grow past a word, so sums and products are
+exact at any size. The operators are arms the library writes, as a program may
+for a type of its own, between two decimals or a decimal and an int. A float
+has no arm, and with the check above `price + 0.5` is refused when it compiles.
+
+- **One form for one number.** Zeros at the end go when a decimal is built, so
+  `1.50 == 1.5`. `decimal/fixed price 2` writes the places a price wants.
+- **Reading one.** `decimal/of "19.99"` answers a decimal or
+  `decimal/malformed`.
+- **Division is `decimal/divide a b 4`.** The answer may never end, so the
+  caller says how many places it wants. A tie goes to the even digit, and
+  nothing over zero is `divide_by_zero`, as it is for `/`.
+- **It is not a map key.** No record is, so a program that wants to look one up
+  uses the string.
+
+**How it was checked.** The reference came first. A generator wrote random
+arithmetic, and the library's answers were compared with Python's `fractions`
+and `decimal` modules over 13,600,000 cases with no difference. That harness is
+outside the repository, which holds no Python. The one that stays works the
+answers out on exact fractions in `tests/decimal_agrees_with_fractions.rs`: it
+runs 20,000 cases compiled and 1,000 interpreted on every push, and
+`KANSO_DECIMAL_CASES` asks for more. A run of 1,000,000 passed. Rounding ties
+the wrong way turns it red.
+
+`a_column_of_decimals_summed` adds 2,000 prices and makes 4,006 allocations,
+so what a sum costs is watched.

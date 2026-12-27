@@ -121,9 +121,7 @@ pub fn flatten(program: &mut Program) {
     for i in 0..program.fns.len() {
         let mut body = std::mem::take(&mut program.fns[i].body);
         for stmt in &mut body {
-            let expr = match stmt {
-                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-            };
+            let expr = stmt.expr_mut();
             entered(
                 expr, program, &producers, &carriers, &twins, &records, &mut built, &mut extra,
                 &mut count,
@@ -447,9 +445,7 @@ fn rebinds_in(e: &Expr, v: &str) -> bool {
 /// Every top-level expression of a body, the bound ones included.
 fn each_stmt_expr<'a>(stmts: &'a [Stmt], f: &mut impl FnMut(&'a Expr)) {
     for st in stmts {
-        match st {
-            Stmt::Bind { expr, .. } | Stmt::Expr(expr) => f(expr),
-        }
+        f(st.expr())
     }
 }
 
@@ -493,10 +489,7 @@ fn carrier_twin(
         Pattern::Var(v, span) | Pattern::Annotated { name: v, span, .. } => {
             let v = v.to_string();
             for st in &mut twin.body {
-                let expr = match st {
-                    Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-                };
-                carried(expr, &v, carriers, twins, records);
+                carried(st.expr_mut(), &v, carriers, twins, records);
             }
             fields
                 .iter()

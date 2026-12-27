@@ -68,8 +68,7 @@ pub fn fold(fns: &mut [FnDecl], copies: &mut Vec<FnDecl>, from: &[usize], writte
     let wrote = fns.iter_mut().zip(written).filter(|(_, wrote)| **wrote).map(|(f, _)| f);
     for decl in wrote.chain(copies) {
         for s in &mut decl.body {
-            let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = s;
-            renamed(expr, &names);
+            renamed(s.expr_mut(), &names);
         }
     }
 }

@@ -61,9 +61,7 @@ fn ties(program: &Program) -> bool {
             _ => crate::any_child(e, mentions),
         }
     }
-    let stmt = |st: &Stmt| match st {
-        Stmt::Bind { expr, .. } | Stmt::Expr(expr) => mentions(expr),
-    };
+    let stmt = |st: &Stmt| mentions(st.expr());
     program.fns.iter().filter(|d| !d.name.starts_with("list/")).any(|d| d.body.iter().any(stmt))
 }
 
@@ -416,9 +414,7 @@ pub(crate) fn knotted_constants(program: &Program) -> crate::hash::Set<String> {
     for decl in program.fns.iter().filter(|d| d.params.is_empty()) {
         let found = mentions.entry(decl.name.as_str()).or_default();
         for stmt in &decl.body {
-            match stmt {
-                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => names(expr, found),
-            }
+            names(stmt.expr(), found)
         }
     }
     mentions
@@ -1027,11 +1023,6 @@ fn framed_views(
             out.insert(n);
         });
     }
-    fn stmt_expr(st: &Stmt) -> &Expr {
-        match st {
-            Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-        }
-    }
     fn locals_of<'a>(expr: &'a Expr, out: &mut crate::hash::Set<&'a str>) {
         match expr {
             Expr::Lambda { params, .. } => {
@@ -1064,7 +1055,7 @@ fn framed_views(
             if let Stmt::Bind { pattern, .. } = st {
                 pattern_names(pattern, &mut out);
             }
-            locals_of(stmt_expr(st), &mut out);
+            locals_of(st.expr(), &mut out);
         }
         out
     }
@@ -1191,7 +1182,7 @@ fn framed_views(
     for d in &program.fns {
         let from = index[d.name.as_str()];
         for st in &d.body {
-            callees(stmt_expr(st), &index, &mut adj[from]);
+            callees(st.expr(), &index, &mut adj[from]);
         }
     }
     let mut cyclic = vec![false; names.len()];
@@ -1234,7 +1225,7 @@ fn framed_views(
     for (d, i, x, _, _) in &candidates {
         let locals = locals_for(d);
         for st in &d.body[i + 1..] {
-            handed(stmt_expr(st), x, &locals, &user, &mut work);
+            handed(st.expr(), x, &locals, &user, &mut work);
         }
     }
     while let Some(key) = work.pop() {
@@ -1245,7 +1236,7 @@ fn framed_views(
             if let Pattern::Var(p, _) = &c.params[key.2] {
                 let locals = locals_for(c);
                 for st in &c.body {
-                    handed(stmt_expr(st), p, &locals, &user, &mut work);
+                    handed(st.expr(), p, &locals, &user, &mut work);
                 }
             }
         }
@@ -1663,9 +1654,13 @@ impl<'a> Backend<'a> {
         // inside the bracket: converted outside it, the header sits below the
         // mark and the join finds a string that is not a builder.
         let carried = match arg {
-            Some(Expr::Ident(_, span, _) | Expr::App { span, .. }) => self
-                .builder_carried
-                .contains(&(f.file.clone(), span.line as usize, span.col as usize)),
+            Some(Expr::Ident(_, span, _) | Expr::App { span, .. } | Expr::Field { span, .. }) => {
+                self.builder_carried.contains(&(
+                    f.file.clone(),
+                    span.line as usize,
+                    span.col as usize,
+                ))
+            }
             Some(Expr::Str(_, span)) => self.builder_joins.contains(&(
                 f.file.clone(),
                 span.line as usize,
@@ -2896,9 +2891,7 @@ fn collect_idents(expr: &Expr, out: &mut Vec<String>) {
         Expr::Partial(name, _) => out.push(name.as_str().to_string()),
         Expr::Block(stmts, _) => {
             for stmt in stmts {
-                match stmt {
-                    Stmt::Bind { expr, .. } | Stmt::Expr(expr) => collect_idents(expr, out),
-                }
+                collect_idents(stmt.expr(), out)
             }
         }
         Expr::Field { base, .. } => collect_idents(base, out),
@@ -2941,9 +2934,7 @@ fn collect_idents(expr: &Expr, out: &mut Vec<String>) {
             collect_idents(cond, out);
             collect_idents(early, out);
             for stmt in rest.iter() {
-                match stmt {
-                    Stmt::Bind { expr, .. } | Stmt::Expr(expr) => collect_idents(expr, out),
-                }
+                collect_idents(stmt.expr(), out)
             }
         }
     }

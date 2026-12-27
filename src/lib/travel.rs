@@ -45,9 +45,7 @@ fn rename_travels(program: &mut ast::Program, travels: &[check::Travel]) {
 }
 
 fn travel_stmt(stmt: &mut ast::Stmt, at: &crate::hash::Map<(u32, u32), &str>) {
-    match stmt {
-        ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr) => travel_expr(expr, at),
-    }
+    travel_expr(stmt.expr_mut(), at)
 }
 
 fn travel_expr(e: &mut ast::Expr, at: &crate::hash::Map<(u32, u32), &str>) {
@@ -187,9 +185,7 @@ fn traveling_calls(fns: &[ast::FnDecl]) -> Vec<(String, diag::Span, std::sync::A
 /// Hands each traveling call a body spells to `f`: its short name and span.
 /// A name already shaded, or spelled with a module, is not one.
 fn stmt_travels<'a>(stmt: &'a ast::Stmt, f: &mut impl FnMut(&'a str, diag::Span)) {
-    match stmt {
-        ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr) => expr_travels(expr, f),
-    }
+    expr_travels(stmt.expr(), f)
 }
 
 fn expr_travels<'a>(e: &'a ast::Expr, f: &mut impl FnMut(&'a str, diag::Span)) {
@@ -476,9 +472,7 @@ fn name_stmt(
     file: &std::sync::Arc<str>,
     f: &mut impl FnMut(&std::sync::Arc<str>, &mut Name, diag::Span),
 ) {
-    match stmt {
-        ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr) => name_expr(expr, file, f),
-    }
+    name_expr(stmt.expr_mut(), file, f)
 }
 
 fn name_expr(

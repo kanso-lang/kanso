@@ -1,0 +1,7 @@
+# The way out of the loop prints the string twice, on a call that never gets
+# to the join below it, so the join still writes in place.
+fn go acc i:int
+  return "{acc}|{acc}" if i < 1
+  go "{acc}{i};" (i - 1)
+
+pub play = print (length (go "" 3000))

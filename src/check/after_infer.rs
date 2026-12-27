@@ -131,13 +131,7 @@ impl AfterInfer<'_, '_> {
 /// The parameter a declaration reads at `span`, where what is written there is
 /// a bare parameter's name that nothing in the body binds again.
 fn param_written_at(decl: &FnDecl, span: Span) -> Option<usize> {
-    let mut stack: Vec<&Expr> = decl
-        .body
-        .iter()
-        .map(|stmt| match stmt {
-            Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-        })
-        .collect();
+    let mut stack: Vec<&Expr> = decl.body.iter().map(|stmt| stmt.expr()).collect();
     let mut written = None;
     while let Some(e) = stack.pop() {
         match e {
@@ -714,7 +708,7 @@ fn asks<'a>(
         }
         seen.push((i as u32, pos));
         let is_held = |e: &Expr| matches!(e, Expr::Ident(n, ..) if n == held);
-        let mut stack: Vec<&'a Expr> = d.body.iter().rev().map(stmt_expr).collect();
+        let mut stack: Vec<&'a Expr> = d.body.iter().rev().map(Stmt::expr).collect();
         while let Some(e) = stack.pop() {
             match e {
                 Expr::Lambda { .. } => continue,
@@ -1088,9 +1082,7 @@ fn check_after_infer<'p>(
         let shadow = |n: &str| shadows(i, n);
         let marks = (none_diags.len(), unfit.len());
         for stmt in &decl.body {
-            let e = match stmt {
-                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-            };
+            let e = stmt.expr();
             stack.clear();
             stack.push(e);
             while let Some(cur) = stack.pop() {

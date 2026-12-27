@@ -123,21 +123,11 @@ fn hoist_below_guards(e: &mut ast::Expr, counter: &mut usize) {
     }
 }
 
-fn stmt_expr_mut(s: &mut ast::Stmt) -> &mut ast::Expr {
-    match s {
-        ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr) => expr,
-    }
-}
-
 fn hoist_in_body(body: &mut Vec<ast::Stmt>, counter: &mut usize) {
     let mut i = 0;
     while i < body.len() {
         let mut found = Vec::new();
-        match &body[i] {
-            ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr) => {
-                collect_hoistable(expr, &mut found)
-            }
-        }
+        collect_hoistable(body[i].expr(), &mut found);
         let mut seen: crate::hash::Map<String, usize> = crate::hash::Map::default();
         for (shape, _) in &found {
             *seen.entry(shape.clone()).or_default() += 1;
@@ -150,13 +140,13 @@ fn hoist_in_body(body: &mut Vec<ast::Stmt>, counter: &mut usize) {
             }
         }
         if !repeated.is_empty() {
-            let (ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr)) = &body[i];
+            let expr = body[i].expr();
             let mut below = Vec::new();
             bound_below(expr, &mut below);
             repeated.retain(|(_, string)| !reads_any(string, &below));
         }
         if repeated.is_empty() {
-            hoist_below_guards(stmt_expr_mut(&mut body[i]), counter);
+            hoist_below_guards(body[i].expr_mut(), counter);
             i += 1;
             continue;
         }
@@ -178,7 +168,7 @@ fn hoist_in_body(body: &mut Vec<ast::Stmt>, counter: &mut usize) {
             );
             inserted += 1;
         }
-        hoist_below_guards(stmt_expr_mut(&mut body[i + inserted]), counter);
+        hoist_below_guards(body[i + inserted].expr_mut(), counter);
         i += inserted + 1;
     }
 }

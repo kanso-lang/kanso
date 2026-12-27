@@ -1,0 +1,15 @@
+# A join that reads the string it writes onto a second time. The length and the
+# characters after the join are those of the text, so the count each part adds
+# is the one it had before the join began.
+fn twice acc i:int
+  return acc if i < 1
+  twice "{acc}{i}é{acc}" (i - 1)
+
+fn thrice acc i:int
+  return "{acc}|{acc}|{acc}" if i < 1
+  thrice "{acc}{i}é" (i - 1)
+
+fn shown s
+  "{s} {length s} {s[1]} {s[length s]}"
+
+pub play = print "{shown (twice "" 3)} {shown (thrice "" 3)}"

@@ -53,12 +53,9 @@ pub type FieldHomes = HashMap<(String, usize), Vec<(usize, String)>>;
 /// only one is asked.
 pub fn for_the_emitter(program: &Program) -> EmitterFacts {
     let analysis = Analysis::new(program);
-    (
-        in_place_pushes_with(&analysis),
-        reusable_records_with(&analysis, program),
-        string_builders_with(&analysis, program),
-        builders::joined_fields(&analysis),
-    )
+    let builders = string_builders_with(&analysis, program);
+    let fields = builders::joined_fields(&analysis, &builders.1);
+    (in_place_pushes_with(&analysis), reusable_records_with(&analysis, program), builders, fields)
 }
 
 /// Both of the interpreter's questions from one `Analysis`: where a push
@@ -105,9 +102,7 @@ pub fn moved_writes(program: &Program) -> HashSet<(std::sync::Arc<str>, usize, u
     let mut out = HashSet::default();
     for decl in real_fns(program) {
         for stmt in &decl.body {
-            let e = match stmt {
-                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-            };
+            let e = stmt.expr();
             walk_for_moved(decl, e, &mut out);
         }
     }
@@ -218,6 +213,11 @@ enum Want {
 
 type Wanted<'a> = (Slot<'a>, Want);
 
+/// The name a fold's lambda is kept under. No source name holds a space.
+fn folder_name(ctx: &FnDecl, span: crate::diag::Span) -> String {
+    format!("{} {}:{}", ctx.file, span.line, span.col)
+}
+
 struct Analysis<'a> {
     program: &'a Program,
     /// The declarations the analysis reasons from: each as it was written, and
@@ -326,9 +326,7 @@ impl<'a> Mentions<'a> {
         }
         for (d, decl) in program.fns.iter().enumerate() {
             for stmt in &decl.body {
-                let e = match stmt {
-                    Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-                };
+                let e = stmt.expr();
                 m.walk(e, d);
             }
         }
@@ -587,8 +585,11 @@ impl<'a> Analysis<'a> {
             let handed: Vec<_> = self.records_handed.iter().cloned().collect();
             for k in handed {
                 let folded = |ctx: &FnDecl, e: &Expr| self.unique_in(e, ctx, None);
-                if !self.call_sites_hand_over(&k.0, k.1, k.2) || !self.folds_hand(&k.0, k.1, folded)
-                {
+                // Every caller of a linear parameter hands it over by the facts
+                // the first fixpoint left, and these only add to them.
+                let handed = self.linear_params.contains(&k.0, k.1, k.2)
+                    || self.call_sites_hand_over(&k.0, k.1, k.2);
+                if !handed || !self.folds_hand(&k.0, k.1, folded) {
                     self.records_handed.remove(&k);
                     changed = true;
                 }
@@ -707,7 +708,7 @@ impl<'a> Analysis<'a> {
         let mut handed = Vec::new();
         for ctx in &self.real {
             let mut walk = Walk { a: self, written, ctx, wanted, handed, building: false };
-            ctx.body.iter().for_each(|s| walk.see(stmt_expr(s)));
+            ctx.body.iter().for_each(|s| walk.see(s.expr()));
             (wanted, handed) = (walk.wanted, walk.handed);
         }
         loop {
@@ -758,8 +759,7 @@ impl<'a> Analysis<'a> {
                     [_, seed, Expr::Lambda { params, body, span }]
                         if folds && params.len() == 2 && !a.is_copied(ctx) =>
                     {
-                        // no source name holds a space
-                        let name = format!("{} {}:{}", ctx.file, span.line, span.col);
+                        let name = folder_name(ctx, *span);
                         let lambda = FnDecl {
                             name: name.clone(),
                             is_pub: false,
@@ -799,7 +799,7 @@ impl<'a> Analysis<'a> {
         let mut out = crate::hash::Map::default();
         for decl in &self.real {
             for stmt in &decl.body {
-                walk(self, decl, stmt_expr(stmt), &mut out);
+                walk(self, decl, stmt.expr(), &mut out);
             }
         }
         out
@@ -812,9 +812,7 @@ impl<'a> Analysis<'a> {
         self.mentions.mentioning(name).iter().all(|&d| {
             let caller = &self.program.fns[d];
             caller.body.iter().all(|stmt| {
-                let e = match stmt {
-                    Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-                };
+                let e = stmt.expr();
                 self.field_sites_alone(caller, e, (name, arity, i, f), false)
             })
         })
@@ -901,9 +899,7 @@ impl<'a> Analysis<'a> {
         }
         let mut tally = FieldTally::default();
         for stmt in &ctx.body {
-            let e = match stmt {
-                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-            };
+            let e = stmt.expr();
             tally.walk(p, f, e, false);
         }
         if tally.refused || tally.mentions != tally.field_reads {
@@ -991,9 +987,7 @@ impl<'a> Analysis<'a> {
         self.mentions.mentioning(name).iter().all(|&d| {
             let caller = &self.program.fns[d];
             caller.body.iter().all(|stmt| {
-                let e = match stmt {
-                    Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-                };
+                let e = stmt.expr();
                 sites(self, caller, e, (name, arity, j), false)
             })
         })
@@ -1239,10 +1233,7 @@ impl<'a> Analysis<'a> {
         self.mentions.mentioning(name).iter().all(|&d| {
             let caller = &self.program.fns[d];
             caller.body.iter().all(|stmt| {
-                let e = match stmt {
-                    Stmt::Bind { expr, .. } => expr,
-                    Stmt::Expr(e) => e,
-                };
+                let e = stmt.expr();
                 self.callsites_unique(caller, e, name, arity, i)
             })
         })
@@ -1294,6 +1285,19 @@ impl<'a> Analysis<'a> {
             if matches!(head.as_ref(), Expr::Ident(n, _, _) if self.folds.contains(n.as_str()))
                 && args.len() == 3
             {
+                // A folder the fields' facts are kept for answers for its own
+                // body: what it hands over is judged by what every fold gives
+                // it, and a name it captures is none of its parameters.
+                if let Some(folder) = self.folder_at(ctx, &args[2]) {
+                    let own = folder
+                        .body
+                        .iter()
+                        .all(|s| self.callsites_unique_in(folder, s.expr(), q, None, None));
+                    if own {
+                        return self.callsites_unique_in(ctx, &args[0], q, scoped, lambda_bound)
+                            && self.callsites_unique_in(ctx, &args[1], q, scoped, lambda_bound);
+                    }
+                }
                 if let (Expr::Lambda { params, body, .. }, true) =
                     (&args[2], self.fold_owns_accumulator(args, ctx, scoped))
                 {
@@ -1355,6 +1359,15 @@ impl<'a> Analysis<'a> {
         child_exprs(e)
             .into_iter()
             .all(|c| self.callsites_unique_in(ctx, c, q, scoped, lambda_bound))
+    }
+
+    /// The declaration kept for a fold's lambda, `ctx` being where it stands.
+    fn folder_at(&self, ctx: &FnDecl, e: &Expr) -> Option<&FnDecl> {
+        let Expr::Lambda { span, .. } = e else { return None };
+        if self.folders.is_empty() {
+            return None;
+        }
+        self.folders.get(&folder_name(ctx, *span))?.lambda.as_ref()
     }
 
     /// Does `e` evaluate to a freshly-owned list (refcount would be one)?
@@ -1628,39 +1641,84 @@ fn field_read(e: &Expr) -> Option<(&str, &str)> {
     }
 }
 
-/// The fields some write takes as its target: the first argument of a push,
-/// a put or a concat, read off a record.
+/// The fields some arm writes into: the first argument of a write, the first
+/// piece of a template, or handed to a function that writes into the parameter
+/// it arrives at.
 fn written_fields(real: &[&FnDecl]) -> HashSet<String> {
-    fn walk(e: &Expr, out: &mut HashSet<String>) {
-        if let Expr::App { head, args, .. } = e {
-            if matches!(head.as_ref(), Expr::Ident(n, _, _) if matches!(n.as_str(),
-                grows_first!() | "put" | "concat" | "list/concat" | "builtin_concat"))
-            {
-                if let Some((_, f)) = args.first().and_then(field_read) {
-                    out.insert(f.to_string());
+    #[derive(Default)]
+    struct Writes<'a> {
+        fields: HashSet<String>,
+        params: HashSet<Slot<'a>>,
+        /// A field read, and the parameter it is handed to.
+        given: Vec<(&'a str, Slot<'a>)>,
+        /// A parameter, and the one it is handed to.
+        handed: Vec<(Slot<'a>, Slot<'a>)>,
+    }
+    fn slot<'a>(decl: &'a FnDecl, e: &Expr) -> Option<Slot<'a>> {
+        let Expr::Ident(p, _, _) = e else { return None };
+        let i = decl.params.iter().position(|q| q.bound() == Some(p))?;
+        Some((decl.name.as_str(), decl.params.len(), i))
+    }
+    fn walk<'a>(decl: &'a FnDecl, e: &'a Expr, out: &mut Writes<'a>) {
+        let into = match e {
+            Expr::App { head, args, .. } => match head.as_ref() {
+                Expr::Ident(n, _, _)
+                    if matches!(
+                        n.as_str(),
+                        grows_first!() | "put" | "concat" | "list/concat" | "builtin_concat"
+                    ) =>
+                {
+                    args.first()
                 }
-            }
-        }
-        // and a template that starts with a field joins onto it
-        if let Expr::Str(parts, _) = e {
-            if let (true, Some(TemplatePart::Interp(first))) = (parts.len() > 1, parts.first()) {
-                if let Some((_, f)) = field_read(first) {
-                    out.insert(f.to_string());
+                Expr::Ident(callee, _, _) if crate::ast::getter_field(callee).is_none() => {
+                    for (i, arg) in args.iter().enumerate() {
+                        let to = (callee.as_str(), args.len(), i);
+                        match field_read(arg) {
+                            Some((_, f)) => out.given.push((f, to)),
+                            None => out.handed.extend(slot(decl, arg).map(|from| (from, to))),
+                        }
+                    }
+                    None
                 }
+                _ => None,
+            },
+            // a template that starts with a field joins onto it
+            Expr::Str(parts, _) if parts.len() > 1 => match parts.first() {
+                Some(TemplatePart::Interp(first)) => Some(first),
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some(into) = into {
+            match field_read(into) {
+                Some((_, f)) => drop(out.fields.insert(f.to_string())),
+                None => out.params.extend(slot(decl, into)),
             }
         }
         for c in child_exprs(e) {
-            walk(c, out);
+            walk(decl, c, out);
         }
     }
-    let mut out = HashSet::default();
+    let mut out = Writes::default();
     for decl in real {
         for stmt in &decl.body {
-            let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = stmt;
-            walk(expr, &mut out);
+            walk(decl, stmt.expr(), &mut out);
         }
     }
-    out
+    let Writes { mut fields, mut params, given, handed } = out;
+    loop {
+        let before = params.len();
+        for (from, to) in &handed {
+            if params.contains(to) {
+                params.insert(*from);
+            }
+        }
+        if params.len() == before {
+            break;
+        }
+    }
+    fields.extend(given.iter().filter(|(_, to)| params.contains(to)).map(|(f, _)| f.to_string()));
+    fields
 }
 
 /// Every mention of a parameter in one arm, counted without the
@@ -1701,7 +1759,7 @@ impl FieldTally {
             let mut fired = FieldTally::default();
             fired.walk(p, f, early, under_lambda);
             for st in rest.iter() {
-                self.walk(p, f, stmt_expr(st), under_lambda);
+                self.walk(p, f, st.expr(), under_lambda);
             }
             self.join(fired);
             return;
@@ -1827,7 +1885,7 @@ fn used_as_map(p: &str, body: &[Stmt]) -> bool {
         };
         here || crate::any_child(e, |c| uses(p, c))
     }
-    body.iter().any(|stmt| uses(p, stmt_expr(stmt)))
+    body.iter().any(|stmt| uses(p, stmt.expr()))
 }
 
 /// Whether some binding in `body` reads an element of `p`.
@@ -1872,8 +1930,8 @@ fn take_of<'b>(p: &str, read: &Expr, body: &'b [Stmt]) -> Option<&'b str> {
                     return None;
                 }
                 let later = &body[i + 1..];
-                let total: usize = later.iter().map(|s| mentions(v, stmt_expr(s))).sum();
-                let back: usize = later.iter().map(|s| puts_back(p, k, v, stmt_expr(s))).sum();
+                let total: usize = later.iter().map(|s| mentions(v, s.expr())).sum();
+                let back: usize = later.iter().map(|s| puts_back(p, k, v, s.expr())).sum();
                 return (total > 0 && back == total && binds(v) == 1).then_some(v.as_str());
             }
             _ => {}
@@ -1920,10 +1978,7 @@ fn collect_pushes(
     out: &mut HashSet<(std::sync::Arc<str>, usize, usize)>,
 ) {
     for stmt in body {
-        let e = match stmt {
-            Stmt::Bind { expr, .. } => expr,
-            Stmt::Expr(e) => e,
-        };
+        let e = stmt.expr();
         walk_for_push(a, decl, e, out);
     }
 }
@@ -2249,12 +2304,6 @@ enum Kids<'a> {
     Parts(std::slice::Iter<'a, crate::ast::TemplatePart>),
 }
 
-fn stmt_expr(st: &Stmt) -> &Expr {
-    match st {
-        Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-    }
-}
-
 impl<'a> Iterator for Kids<'a> {
     type Item = &'a Expr;
     fn next(&mut self) -> Option<&'a Expr> {
@@ -2262,9 +2311,9 @@ impl<'a> Iterator for Kids<'a> {
             Kids::Two(a, b) => a.take().or_else(|| b.take()),
             Kids::Head(h, rest) => h.take().or_else(|| rest.next()),
             Kids::Guard(c, e, rest) => {
-                c.take().or_else(|| e.take()).or_else(|| rest.next().map(stmt_expr))
+                c.take().or_else(|| e.take()).or_else(|| rest.next().map(Stmt::expr))
             }
-            Kids::Stmts(rest) => rest.next().map(stmt_expr),
+            Kids::Stmts(rest) => rest.next().map(Stmt::expr),
             Kids::Exprs(rest) => rest.next(),
             Kids::Pairs(v, rest) => v.take().or_else(|| {
                 let (k, val) = rest.next()?;
@@ -2419,8 +2468,9 @@ mod one_analysis_answers_what_three_answered {
     /// its own `Analysis`. That is the oracle, and it is the three public
     /// wrappers, unchanged and still exported.
     fn separately(program: &Program) -> EmitterFacts {
-        let fields = builders::joined_fields(&Analysis::new(program));
-        (in_place_pushes(program), reusable_records(program), string_builders(program), fields)
+        let builders = string_builders(program);
+        let fields = builders::joined_fields(&Analysis::new(program), &builders.1);
+        (in_place_pushes(program), reusable_records(program), builders, fields)
     }
 
     fn agrees_over(program: &Program) {
@@ -2502,9 +2552,7 @@ mod tests {
             program.fns.iter().filter(|d| d.name == name).map(|d| d.params.len()).collect();
         program.fns.iter().any(|d| {
             d.body.iter().any(|s| {
-                let e = match s {
-                    Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-                };
+                let e = s.expr();
                 mentioned_as_value(e, name, arity, &declared)
             })
         })

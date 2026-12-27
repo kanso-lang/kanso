@@ -20,113 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-25 — a value no arm takes is refused when the program compiles
-
-Clay on 2026-07-24, on #2621: a number that no arm takes passed `kanso check`
-and ended the program at the call. The ruling of 2026-12-22, that a value
-nobody receives is a compile error, already covered it.
-
-```
-fn size 0
-  "none"
-
-fn size 1
-  "one"
-
-print (size (length xs))
-```
-
-The checker now asks `size` for an arm that takes the rest: a name, `_`, `int`,
-or a type above it. The same goes for a string and for a bool, where `true` and
-`false` are an arm each. A value written out in the call is judged by what it
-is, so `size 1` passes and `size 9` is refused. The checker does not follow
-which numbers a value can be, so `size (n % 2)` is asked for a third arm.
-
-**What it found.** Five places across the library, the scripts, the book, kq
-and the test corpus. One was a real bug: `headed` in
-`scripts/diagnostic_coverage` had its `false` arm written with one parameter
-too many, so a diagnostic built from a word and a value would have ended the
-script. json's `string_end` and kq's copy of it had no arm for a byte that
-cannot arrive. Giving kq's an arm made it cheaper: kq#258 banked `path_big`
-at 109,478,044 instructions, from 111,361,376.
-
-**What it cannot see.** A value the checker knows nothing about still reaches
-its call and stops the program there if no arm takes it. A count of those over
-the library, the scripts, kq and senro found none, and one in the test corpus.
-A `pub fn` in a library checked by itself says nothing about its parameters,
-and the program that calls it is where they are checked.
-
-**The same mistake through an operator (#2628).** `price + 0.5`, with arms for
-`price` and `price` alone, was the likeliest way to make it, and no check
-looked. An operator beside a value that is surely a record, or a subtype, is
-held to its arms the same way. To do that without refusing good programs the
-checker learned that a division answers a number once the divisor is shown not
-to be zero. It had said a string, as a division on two unknown values may.
-
-**An arm for `==` took the rest of `==` away (#2627).** `==` answers for any
-two values. Once a type had an arm for it, comparing that type with anything
-the arm did not name ended the program: `money 3 == none` crashed where it had
-been `false`. A pair no arm takes is now compared the way it was before the arm
-was written, on both engines.
-
-**Two false refusals went with it.** An operator arm between a type and an
-`int`, imported from another module, was refused building its own module's
-record, because `int` was counted as one of the importer's types. And
-`doc "a" + "b"` was refused where an arm takes a string on its right.
-
-Asking for the arm costs the compiler a walk over the calls of a program:
-`compile_instructions` is 25,320,747, `library_instructions` 70,987,505,
-`entry_instructions` 134,500,799 and `emit_instructions` 5,467,902. In the tab
-`browser_compile_instructions` is 416,440,804 and `browser_compile_peak_bytes`
-895,904. The arm json's `string_end` gained moves the programs that hold the
-decoder: `emitted_branches` is 1,161 and `emitted_other_branches` 16,222, with
-two calls fewer in each program, and `work_oneshot` is 8,732,522,
-`work_livebench` 921,438,687 and `work_runbench` 1,032,251,477. Every such
-binary's `text` falls by 128 bytes, and `front_end_visits` falls to 6,876.
-
-Two ratchet rows hold the refusal in place: one lets every such value through,
-and one asks for an arm for values the checker cannot name.
-
-## 2026-12-25 — `std/decimal`, exact decimal numbers
-
-Clay approved it on 2026-12-24, from a list of what Roc has that kanso does
-not (#2623).
-
-```
-import "std/decimal"
-
-price = decimal/scaled 1999 2
-print "{price * 3}"
-```
-
-prints `59.97`. A decimal is a record of two ints: the digits, and how many of
-them follow the point. kanso's ints grow past a word, so sums and products are
-exact at any size. The operators are arms the library writes, as a program may
-for a type of its own, between two decimals or a decimal and an int. A float
-has no arm, and with the check above `price + 0.5` is refused when it compiles.
-
-- **One form for one number.** Zeros at the end go when a decimal is built, so
-  `1.50 == 1.5`. `decimal/fixed price 2` writes the places a price wants.
-- **Reading one.** `decimal/of "19.99"` answers a decimal or
-  `decimal/malformed`.
-- **Division is `decimal/divide a b 4`.** The answer may never end, so the
-  caller says how many places it wants. A tie goes to the even digit, and
-  nothing over zero is `divide_by_zero`, as it is for `/`.
-- **It is not a map key.** No record is, so a program that wants to look one up
-  uses the string.
-
-**How it was checked.** The reference came first. A generator wrote random
-arithmetic, and the library's answers were compared with Python's `fractions`
-and `decimal` modules over 13,600,000 cases with no difference. That harness is
-outside the repository, which holds no Python. The one that stays works the
-answers out on exact fractions in `tests/decimal_agrees_with_fractions.rs`: it
-runs 20,000 cases compiled and 1,000 interpreted on every push, and
-`KANSO_DECIMAL_CASES` asks for more. A run of 1,000,000 passed. Rounding ties
-the wrong way turns it red.
-
-`a_column_of_decimals_summed` adds 2,000 prices and makes 4,006 allocations,
-so what a sum costs is watched.
-
 ## 2026-12-25 — a file is imported like a module
 
 Clay approved it on 2026-12-24, from the list of what Roc has that kanso does
@@ -1916,3 +1809,79 @@ another route now, and CI's ratchet reported the mutation blind.
 
 A string grown under a map key, and one in a record inside a record, still copy
 each lap.
+
+## 2026-12-27 — one way to reach a statement's expression (#2685)
+
+The weekly sweep found one thing to clean in the compiler and one in the
+library. A statement is a binding or an expression, and both hold one
+expression. The compiler wrote out the pattern that reaches it in 38 files,
+and four of them had a helper of their own. `Stmt` has `expr` and `expr_mut`
+now, which took out about 250 lines. `std/list` had a private function,
+`join_parts`, that nothing called, and it is gone.
+
+The compiler writes the same code for 60 programs, every benchmark and example
+among them, once the library's line numbers are masked. Compiling takes a
+little less work: `compile_instructions`, `entry_instructions`,
+`library_instructions` and both codegen rows fell by less than 0.01% each.
+`interp_instructions` rose by 646 to 677,091,959 and
+`browser_compile_instructions` by 18,219 to 417,442,778. The rows count the
+compiler's own instructions, and it is a differently built binary; nothing
+isolates the rises further than that.
+
+The rest of the sweep had nothing to file. No source file is past 3,000 lines,
+every script and asset is named by something or is a page that redirects, and
+every runtime function has a caller.
+
+## 2026-12-27 — a native length that was wrong, and three more loops that copied (#2686, #2688, #2689)
+
+**A native build answered the wrong length (#2688).**
+`go "{acc}{i};{acc}" (i - 1)` joins onto `acc` and reads it a second time. The
+join wrote the right text and the wrong character count: each part added its
+count to the string's own header, so when the last part was that same string,
+it added a count that already held the parts before it. Three laps built 14
+characters and `length` said 28. `s[length s]` answered `none`, and any loop
+that walks to the end would have walked past it. The count is written once now,
+after every part is read.
+
+The fuzzers for writes in place compared printed text, which was right all
+along. They print each value's length beside it now, and a new one writes
+joins that read their own string again. It finds the old runtime wrong in 29
+of 188 programs. The nine together ran 3,274 programs on the fixed build with
+none wrong.
+
+**A string in a record's field, joined by a helper (#2686).**
+`go (box (add b.out i) (b.n + 1)) (i - 1)`, where `add` is `"{s}{x}"`, copied
+the string each lap though the same join written in the loop did not. A field
+counts as written now when a function it is handed to writes that parameter,
+and the call hands over the string as it is. The loop fell from 39,741,392
+bytes to 199,304 at 4,000 laps, which is what the direct version costs. The
+same join inside a fold's step fell from 2,050,112 to 133,565: the call there
+was judged by the arm the lambda is written in, and is judged by the folder
+the lambda belongs to now.
+
+**A way out that reads the string twice (#2689).**
+`return "{acc}|{acc}" if i < 1` above `go "{acc}{i};" (i - 1)` copied the
+string each lap, 22,200,636 bytes at 3,000 laps. The uses around a join were
+counted on every path through the arm, and the way out never reaches the join.
+Only the paths that do are counted, and the loop allocates 186,852 bytes. This
+is the change that exposed the wrong length: the way out joins in place too,
+and reads its string again.
+
+Asking whether every caller hands a parameter over skips the parameters the
+first pass settled. That took the ownership walk over the interpreter's corpus
+from 29.8 million instructions to 26.3 million, with the new questions
+included.
+
+**What it costs.** The interpreter's corpus runs in 674,034,907 instructions,
+3.1 million fewer, and compiling in the browser takes 414,109,924, 3.3 million
+fewer. The emitter asks the new questions too, and `emit_instructions` rose by
+14,924 to 5,561,052. `browser_run_instructions` rose by 9,834 to 89,797,856.
+
+The emitted code of the benchmarks is what it was, so what moved in them is
+the runtime, where the join keeps its count beside it until the last part. `text` grew
+by 32 bytes in each of the 14 benchmarks, to 5,681,675. `work_basket` landed on 17,424,434, the
+largest rise at 0.17%. The rest are within 0.13%: `work_runbench` 1,006,318,594,
+`work_runbench_dev` 2,912,912,282, `work_encodebench` 2,372,146,757,
+`work_livebench` 921,419,281, `work_digestbench` 2,574,150 and `work_scanbench`
+119,463. `codegen_instructions_dev` is 81,341,323 and
+`codegen_instructions_release` 282,153,837, a few hundred instructions up each.

@@ -90,8 +90,8 @@ type Becomes<'a> = &'a dyn Fn(&Name, (&str, Span), Expr) -> Expr;
 fn rewrite(program: &mut Program, becomes: Becomes) {
     let see = spelled(program);
     for d in program.fns.iter_mut().filter(|d| !ours(d)) {
-        for Stmt::Bind { expr, .. } | Stmt::Expr(expr) in &mut d.body {
-            walk(expr, &d.file, &see, becomes);
+        for stmt in &mut d.body {
+            walk(stmt.expr_mut(), &d.file, &see, becomes);
         }
     }
 }

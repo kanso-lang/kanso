@@ -864,8 +864,7 @@ fn named_in(f: &ast::FnDecl, own: &str) -> Vec<String> {
     }
     let mut names = Vec::new();
     for stmt in &f.body {
-        let (ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr)) = stmt;
-        walk(expr, own, &mut names);
+        walk(stmt.expr(), own, &mut names);
     }
     names
 }
@@ -1918,11 +1917,7 @@ fn writes_bare(program: &ast::Program, name: &str) -> bool {
         }
         crate::any_child(e, |c| in_expr(c, name))
     }
-    program.fns.iter().any(|f| {
-        f.body.iter().any(|st| match st {
-            ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr) => in_expr(expr, name),
-        })
-    })
+    program.fns.iter().any(|f| f.body.iter().any(|st| in_expr(st.expr(), name)))
 }
 
 fn hidden_from<'a>(
