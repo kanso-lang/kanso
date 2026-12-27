@@ -234,6 +234,10 @@ struct Analysis<'a> {
     /// The record parameters every caller hands over, read before the field
     /// sets are filled, so asking it never reaches a field read.
     records_handed: HashSet<(String, usize, usize)>,
+    /// `returns_unique` for the groups that answer a record parameter
+    /// `records_handed` names, filled with it: a step that hands its record
+    /// back whole on some laps and rebuilds it from its fields on the others.
+    records_answered: HashSet<(String, usize)>,
     /// Each record type's fields in the order its constructor takes them.
     type_fields: crate::hash::Map<String, Vec<String>>,
     /// (function, arity, parameter): every call hands in, at that parameter,
@@ -399,6 +403,7 @@ impl<'a> Analysis<'a> {
             field_params: HashSet::default(),
             returns_field: HashSet::default(),
             records_handed: HashSet::default(),
+            records_answered: HashSet::default(),
             elems_params: HashSet::default(),
             returns_elems: HashSet::default(),
             passes: passes_through(program),
@@ -458,6 +463,10 @@ impl<'a> Analysis<'a> {
         let mut seeds = Vec::new();
         for decl in real_fns(self.program) {
             let arity = decl.params.len();
+            let group = (decl.name.clone(), arity);
+            if !self.returns_unique.contains(&group) {
+                self.records_answered.insert(group);
+            }
             for f in &written {
                 self.returns_field.insert((decl.name.clone(), arity, f.clone()));
                 for i in 0..arity {
@@ -489,6 +498,13 @@ impl<'a> Analysis<'a> {
             for k in handed {
                 if !self.call_sites_hand_over(&k.0, k.1, k.2) {
                     self.records_handed.remove(&k);
+                    changed = true;
+                }
+            }
+            let answered: Vec<_> = self.records_answered.iter().cloned().collect();
+            for k in answered {
+                if !self.answers_alone(&k.0, k.1) {
+                    self.records_answered.remove(&k);
                     changed = true;
                 }
             }
@@ -852,11 +868,7 @@ impl<'a> Analysis<'a> {
             }
             let groups: Vec<_> = self.returns_unique.iter().cloned().collect();
             for k in groups {
-                let (name, arity) = &k;
-                let unique = self.group(name, *arity).all(
-                    |d| matches!(d.body.last(), Some(Stmt::Expr(e)) if self.unique_list(e, d)),
-                );
-                if !unique {
+                if !self.answers_alone(&k.0, k.1) {
                     self.returns_unique.remove(&k);
                     changed = true;
                 }
@@ -865,6 +877,12 @@ impl<'a> Analysis<'a> {
                 return;
             }
         }
+    }
+
+    /// Every arm of the group answers a value nothing else holds.
+    fn answers_alone(&self, name: &str, arity: usize) -> bool {
+        self.group(name, arity)
+            .all(|d| matches!(d.body.last(), Some(Stmt::Expr(e)) if self.unique_list(e, d)))
     }
 
     /// A group's declarations, read out of the index rather than scanned for.
@@ -1248,7 +1266,9 @@ impl<'a> Analysis<'a> {
                 // `returns_unique` is built from declarations
                 Expr::Ident(n, _, _) if self.types.contains(n.as_str()) => true,
                 Expr::Ident(n, _, _) => {
-                    self.returns_unique.contains(&(n.to_string(), args.len()))
+                    let group = (n.to_string(), args.len());
+                    self.returns_unique.contains(&group)
+                        || self.records_answered.contains(&group)
                         || self.passes.get(n.as_str()).is_some_and(|ps| {
                             ps.iter().any(|&(arity, i)| {
                                 arity == args.len()
