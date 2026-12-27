@@ -26,27 +26,21 @@ use uses::{
     effective_uses_of_field, held_by_condition, held_in_body, uses_around_a_join, writes_into,
 };
 
+/// Push call sites, keyed `(file, line, col)`, whose list argument is uniquely
+/// owned and may be extended in place.
 /// What the emitter asks the linearity analysis for, in one answer.
-pub struct EmitterFacts {
-    /// Push call sites, keyed `(file, line, col)`, whose list argument is
-    /// uniquely owned and may be extended in place.
-    pub pushes: Sites,
-    /// Record constructions that may write into the record they read, with the
-    /// name that holds it.
-    pub records: HashMap<(std::sync::Arc<str>, usize, usize), String>,
-    /// String builders: where they are joined onto, the parameters that hold
-    /// them, and the calls that carry one.
-    pub builders: (Sites, Slots, Sites),
-    pub fields: FieldHomes,
-    /// Joins onto a string a map holds alone.
-    pub elements: Sites,
-}
+pub type EmitterFacts = (
+    HashSet<(std::sync::Arc<str>, usize, usize)>,
+    HashMap<(std::sync::Arc<str>, usize, usize), String>,
+    (Sites, Slots, Sites),
+    FieldHomes,
+);
 
 /// The fields a loop joins onto, by the group and position of each parameter
 /// whose record holds one.
 pub type FieldHomes = HashMap<(String, usize), Vec<(usize, String)>>;
 
-/// The linearity answers the emitter needs, from ONE `Analysis`.
+/// The three linearity answers the emitter needs, from ONE `Analysis`.
 ///
 /// `in_place_pushes`, `reusable_records` and `string_builders` each built their
 /// own, and `codegen::emit_ir` calls all three on consecutive lines. So the
@@ -61,13 +55,7 @@ pub fn for_the_emitter(program: &Program) -> EmitterFacts {
     let analysis = Analysis::new(program);
     let builders = string_builders_with(&analysis, program);
     let fields = builders::joined_fields(&analysis, &builders.1);
-    EmitterFacts {
-        pushes: in_place_pushes_with(&analysis),
-        records: reusable_records_with(&analysis, program),
-        elements: builders::joins_onto_an_element(&analysis),
-        builders,
-        fields,
-    }
+    (in_place_pushes_with(&analysis), reusable_records_with(&analysis, program), builders, fields)
 }
 
 /// Both of the interpreter's questions from one `Analysis`: where a push
@@ -82,7 +70,6 @@ pub fn for_the_interpreter(
     (in_place_pushes_with(&analysis), string_builders_with(&analysis, program).0)
 }
 
-/// [`EmitterFacts::pushes`], from an analysis of its own.
 pub fn in_place_pushes(program: &Program) -> HashSet<(std::sync::Arc<str>, usize, usize)> {
     in_place_pushes_with(&Analysis::new(program))
 }
@@ -2544,25 +2531,20 @@ mod one_analysis_answers_what_three_answered {
     fn separately(program: &Program) -> EmitterFacts {
         let builders = string_builders(program);
         let fields = builders::joined_fields(&Analysis::new(program), &builders.1);
-        EmitterFacts {
-            pushes: in_place_pushes(program),
-            records: reusable_records(program),
-            elements: builders::joins_onto_an_element(&Analysis::new(program)),
-            builders,
-            fields,
-        }
+        (in_place_pushes(program), reusable_records(program), builders, fields)
     }
 
     fn agrees_over(program: &Program) {
-        let want = separately(program);
-        let got = for_the_emitter(program);
-        assert_eq!(want.pushes, got.pushes, "in_place_pushes differs when shared");
-        assert_eq!(want.records, got.records, "reusable_records differs when shared");
-        assert_eq!(want.builders.0, got.builders.0, "builder joins differ when shared");
-        assert_eq!(want.builders.1, got.builders.1, "builder params differ when shared");
-        assert_eq!(want.builders.2, got.builders.2, "builders carried differ when shared");
-        assert_eq!(want.fields, got.fields, "joined fields differ when shared");
-        assert_eq!(want.elements, got.elements, "joined elements differ when shared");
+        let (want_push, want_rec, (want_join, want_slot, want_carry), want_fields) =
+            separately(program);
+        let (got_push, got_rec, (got_join, got_slot, got_carry), got_fields) =
+            for_the_emitter(program);
+        assert_eq!(want_push, got_push, "in_place_pushes differs when the Analysis is shared");
+        assert_eq!(want_rec, got_rec, "reusable_records differs when the Analysis is shared");
+        assert_eq!(want_join, got_join, "builder joins differ when the Analysis is shared");
+        assert_eq!(want_slot, got_slot, "builder params differ when the Analysis is shared");
+        assert_eq!(want_carry, got_carry, "builder carried differs when the Analysis is shared");
+        assert_eq!(want_fields, got_fields, "joined fields differ when the Analysis is shared");
     }
 
     #[test]
@@ -2590,9 +2572,9 @@ mod one_analysis_answers_what_three_answered {
         // Two of the three must actually answer, or this is three empty
         // answers agreeing with each other and it would pass with the sharing
         // removed, with it wrong, or with the functions gutted.
-        let facts = for_the_emitter(&program);
-        assert!(!facts.pushes.is_empty(), "the sample was meant to push into a unique list");
-        assert!(!facts.builders.0.is_empty(), "the sample was meant to carry a string accumulator");
+        let (pushes, _, (joins, _, _), _) = for_the_emitter(&program);
+        assert!(!pushes.is_empty(), "the sample was meant to push into a unique list");
+        assert!(!joins.is_empty(), "the sample was meant to carry a string accumulator");
         agrees_over(&program);
     }
 }

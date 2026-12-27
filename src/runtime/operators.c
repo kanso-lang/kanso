@@ -360,7 +360,6 @@ KValue k_render(KValue v, long long quote) {
         case K_STR:
             if (!quote) return v;
             if (quote == 2) return k_own_piece(v);
-            if (quote == 3) return k_piece_apart(v);
             return k_concat(k_concat(k_str("\""), v), k_str("\""));
         case K_REC:
             if (k_as_rec(v)->nfields == 0) return k_str(k_type_shown(k_as_rec(v)->type_id));

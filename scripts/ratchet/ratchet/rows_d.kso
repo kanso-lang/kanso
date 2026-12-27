@@ -1570,22 +1570,6 @@ keyed_other = row
   (breaking "a_map_string_joined_under_another_key")
   no_setup
 
-keyed_header = row
-  "a map string that shares its header"
-  true
-  "cargo test --release --test golden micro_corpus_agrees_across_engines"
-  "specs (unit, golden, differential)"
-  (breaking "a_map_string_that_shares_its_header")
-  no_setup
-
-keyed_literal = row
-  "a literal given room to grow"
-  true
-  "cargo test --release --test golden micro_corpus_agrees_across_engines"
-  "specs (unit, golden, differential)"
-  (breaking "a_literal_given_room_to_grow")
-  no_setup
-
 fold_rows = [fold_joins fold_seed fold_answer fold_silent]
 
 asked_rows = [push_asked build_asked]
@@ -1594,7 +1578,7 @@ helper_rows = [helper_field helper_seed helper_fold helper_exit]
 
 count_rows = [helper_count]
 
-keyed_rows = [keyed_copy keyed_other keyed_header keyed_literal]
+keyed_rows = [keyed_copy keyed_other]
 
 rows_dq36a2 = list/concat rows_dq36b fold_rows
 
