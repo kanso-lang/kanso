@@ -241,10 +241,7 @@ fn reads_around(entry: &Program, deps: &Program) -> Vec<Diagnostic> {
         for f in deps.fns.iter().filter(|f| !f.synthetic && files.contains(&&f.file)) {
             let mut named = Vec::new();
             for stmt in &f.body {
-                let e = match stmt {
-                    Stmt::Bind { expr, .. } => expr,
-                    Stmt::Expr(e) => e,
-                };
+                let e = stmt.expr();
                 names_in(e, &mut named);
             }
             for (name, span) in named {
@@ -360,10 +357,7 @@ fn calls_in(deps: &Program, name: &str) -> Vec<Value> {
 
 fn calls_of(decl: &FnDecl, module: &str, caller: &str, calls: &mut Vec<Value>) {
     for stmt in &decl.body {
-        let e = match stmt {
-            Stmt::Bind { expr, .. } => expr,
-            Stmt::Expr(e) => e,
-        };
+        let e = stmt.expr();
         calls_from(e, module, caller, calls);
     }
 }

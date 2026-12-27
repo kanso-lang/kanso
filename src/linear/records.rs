@@ -26,9 +26,7 @@ pub(super) fn reusable_records_with(
     let mut out = HashMap::default();
     let walk = |decl: &FnDecl, out: &mut HashMap<_, _>| {
         for stmt in &decl.body {
-            let e = match stmt {
-                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-            };
+            let e = stmt.expr();
             walk_for_reuse(analysis, decl, e, &types, out);
         }
     };

@@ -226,9 +226,7 @@ fn use_targets(expr: &Expr, name: &str, out: &mut Vec<(String, usize, usize)>) {
             use_targets(cond, name, out);
             use_targets(early, name, out);
             for st in rest.iter() {
-                match st {
-                    Stmt::Bind { expr, .. } | Stmt::Expr(expr) => use_targets(expr, name, out),
-                }
+                use_targets(st.expr(), name, out)
             }
         }
         Expr::App { head, args, .. } => {
@@ -248,9 +246,7 @@ fn use_targets(expr: &Expr, name: &str, out: &mut Vec<(String, usize, usize)>) {
         }
         Expr::Block(stmts, _) => {
             for stmt in stmts {
-                match stmt {
-                    Stmt::Bind { expr, .. } | Stmt::Expr(expr) => use_targets(expr, name, out),
-                }
+                use_targets(stmt.expr(), name, out)
             }
         }
         Expr::MapLit(entries, _) => {
@@ -332,20 +328,12 @@ fn collect_uses(
             collect_uses(cond, name, discard, uses);
             collect_uses(early, name, discard, uses);
             for st in rest.iter() {
-                match st {
-                    Stmt::Bind { expr, .. } | Stmt::Expr(expr) => {
-                        collect_uses(expr, name, discard, uses)
-                    }
-                }
+                collect_uses(st.expr(), name, discard, uses);
             }
         }
         Expr::Block(stmts, _) => {
             for stmt in stmts {
-                match stmt {
-                    Stmt::Bind { expr, .. } | Stmt::Expr(expr) => {
-                        collect_uses(expr, name, discard, uses)
-                    }
-                }
+                collect_uses(stmt.expr(), name, discard, uses);
             }
         }
         Expr::App { head, args, .. } => {
@@ -416,13 +404,9 @@ fn expensive(expr: &Expr, fns: &HashSet<&str>) -> bool {
         Expr::Guard { cond, early, rest, .. } => {
             expensive(cond, fns)
                 || expensive(early, fns)
-                || rest.iter().any(|st| match st {
-                    Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expensive(expr, fns),
-                })
+                || rest.iter().any(|st| expensive(st.expr(), fns))
         }
-        Expr::Block(stmts, _) => stmts.iter().any(|st| match st {
-            Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expensive(expr, fns),
-        }),
+        Expr::Block(stmts, _) => stmts.iter().any(|st| expensive(st.expr(), fns)),
         Expr::App { head, args, .. } => {
             if let Expr::Ident(callee, _, _) = head.as_ref() {
                 if fns.contains(callee.as_str()) {
@@ -487,9 +471,7 @@ pub fn analyze<'a>(program: &'a Program) -> DemandInfo<'a> {
             });
             let mut uses = Uses::default();
             for later in &f.body[i + 1..] {
-                let e = match later {
-                    Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-                };
+                let e = later.expr();
                 collect_uses(e, name, &discard, &mut uses);
             }
             let Stmt::Bind { expr, .. } = stmt else { unreachable!() };
@@ -531,9 +513,7 @@ pub fn analyze<'a>(program: &'a Program) -> DemandInfo<'a> {
             let mut targets = Vec::new();
             let mut kept = false;
             for later in &decl.body[i + 1..] {
-                let e = match later {
-                    Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-                };
+                let e = later.expr();
                 use_targets(e, name, &mut targets);
                 kept |= captured(e, name);
             }

@@ -53,7 +53,7 @@ impl<'a> Reach<'a> {
     fn lines(&mut self, stmts: &[Stmt], held: &mut Held) -> bool {
         let floor = held.len();
         let found = stmts.iter().any(|s| {
-            let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = s;
+            let expr = s.expr();
             if self.runs(expr, held) {
                 return true;
             }

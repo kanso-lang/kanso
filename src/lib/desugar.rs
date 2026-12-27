@@ -57,8 +57,7 @@ pub fn take_records_apart(program: &mut ast::Program) {
             let (name, ty, span) = (name.clone(), ty.clone(), *span);
             let field = |f: &str| Name::new(&format!("{name}.{f}"));
             for stmt in &mut decl.body {
-                let (ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr)) = stmt;
-                name_the_fields(expr, &name, &field);
+                name_the_fields(stmt.expr_mut(), &name, &field);
             }
             let taken = has.iter().zip(read).map(|(f, read)| match read {
                 true => ast::Pattern::Var(field(f), span),
@@ -95,8 +94,7 @@ fn only_fields_of(name: &Name, has: &[Name], stmt: &ast::Stmt, read: &mut [bool]
         for_each_child(e, |child| all = all && only(child, name, has, read));
         all
     }
-    let (ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr)) = stmt;
-    only(expr, name, has, read)
+    only(stmt.expr(), name, has, read)
 }
 
 /// Each field read of `name`, as the name its field was taken by.
@@ -151,9 +149,7 @@ fn desugar_merges(program: &mut ast::Program) {
         let owner = ast::split_qual(&decl.name).map(|(o, _)| o.to_string()).unwrap_or_default();
         let mut at = |e: &mut ast::Expr| merge_expr(e, &owner, &records, &mut made, &mut arms);
         for stmt in &mut decl.body {
-            match stmt {
-                ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr) => at(expr),
-            }
+            at(stmt.expr_mut())
         }
     }
     program.fns.extend(arms);
@@ -258,9 +254,7 @@ fn head_of(e: &mut ast::Expr) -> &mut ast::Expr {
 }
 
 fn desugar_stmt(stmt: &mut ast::Stmt) {
-    match stmt {
-        ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr) => desugar_expr(expr),
-    }
+    desugar_expr(stmt.expr_mut())
 }
 
 /// A type says equality once. Where a module arms `==`, `a != b` becomes the
@@ -280,9 +274,7 @@ pub fn desugar_inequality(program: &mut ast::Program) {
 }
 
 fn deny_stmt(stmt: &mut ast::Stmt) {
-    match stmt {
-        ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr) => deny_expr(expr),
-    }
+    deny_expr(stmt.expr_mut())
 }
 
 fn deny_expr(e: &mut ast::Expr) {

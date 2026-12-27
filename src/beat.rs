@@ -1624,7 +1624,7 @@ fn region_sites<'a>(
         let from = index[d.name.as_str()];
         let mut called = Vec::new();
         for st in &d.body {
-            heads(guard_stmt_expr(st), &mut called);
+            heads(st.expr(), &mut called);
         }
         adj[from].extend(called.iter().filter_map(|n| index.get(n).copied()));
     }
@@ -1697,7 +1697,7 @@ fn region_sites<'a>(
         };
         let mut calls = Vec::new();
         for st in &d.body {
-            descents(guard_stmt_expr(st), &mut calls);
+            descents(st.expr(), &mut calls);
         }
         let own_tail = tail_cycle[index[d.name.as_str()]];
         for (callee, args, span) in calls {
@@ -1854,10 +1854,7 @@ fn stmt_allocates(
     seed_pass: bool,
     site: &Site,
 ) -> bool {
-    let e = match stmt {
-        Stmt::Bind { expr, .. } => expr,
-        Stmt::Expr(e) => e,
-    };
+    let e = stmt.expr();
     expr_allocates(e, fn_names, allocating, seed_pass, site)
 }
 
@@ -1913,11 +1910,9 @@ fn expr_allocates(
         | Expr::Lambda { .. }
         | Expr::Partial(..)
         | Expr::Bytes(..) => true,
-        Expr::Block(stmts, _) => stmts.iter().any(|st| match st {
-            Stmt::Bind { expr, .. } | Stmt::Expr(expr) => {
-                expr_allocates(expr, fn_names, allocating, seed_pass, site)
-            }
-        }),
+        Expr::Block(stmts, _) => {
+            stmts.iter().any(|st| expr_allocates(st.expr(), fn_names, allocating, seed_pass, site))
+        }
         Expr::Str(parts, _) => parts.iter().any(|p| matches!(p, TemplatePart::Interp(_))),
         Expr::App { span, .. } if site.region(span) => false,
         Expr::App { head, args, span, .. } if site.grows_itself(head, args, span) => {
@@ -1982,9 +1977,9 @@ fn expr_allocates(
         Expr::Guard { cond, early, rest, .. } => {
             expr_allocates(cond, fn_names, allocating, seed_pass, site)
                 || expr_allocates(early, fn_names, allocating, seed_pass, site)
-                || rest.iter().any(|s| {
-                    expr_allocates(guard_stmt_expr(s), fn_names, allocating, seed_pass, site)
-                })
+                || rest
+                    .iter()
+                    .any(|s| expr_allocates(s.expr(), fn_names, allocating, seed_pass, site))
         }
         Expr::Ident(..) | Expr::Int(..) | Expr::Float(..) => false,
     }
@@ -2036,12 +2031,6 @@ fn marked_tails<'a>(
         }
     }
     out.push((e, under));
-}
-
-fn guard_stmt_expr(s: &Stmt) -> &Expr {
-    match s {
-        Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-    }
 }
 
 fn expand_tail<'a>(e: &'a Expr, out: &mut Vec<&'a Expr>) {
@@ -2410,7 +2399,7 @@ fn mention_map(program: &Program) -> HashMap<&str, HashSet<&str>> {
     for decl in &program.fns {
         let entry = mentions.entry(decl.name.as_str()).or_default();
         for stmt in &decl.body {
-            frameless_names(guard_stmt_expr(stmt), entry);
+            frameless_names(stmt.expr(), entry);
         }
         if let Some(Stmt::Expr(last)) = decl.body.last() {
             let mut tails = Vec::new();
@@ -2442,7 +2431,7 @@ fn frameless_names<'a>(e: &'a Expr, out: &mut HashSet<&'a str>) {
         }
         Expr::Block(stmts, _) => {
             for st in stmts {
-                frameless_names(guard_stmt_expr(st), out);
+                frameless_names(st.expr(), out);
             }
         }
         Expr::App { head, args, .. } => {
@@ -2467,7 +2456,7 @@ fn frameless_names<'a>(e: &'a Expr, out: &mut HashSet<&'a str>) {
             frameless_names(cond, out);
             frameless_names(early, out);
             for s in rest.iter() {
-                frameless_names(guard_stmt_expr(s), out);
+                frameless_names(s.expr(), out);
             }
         }
         Expr::List(items, _) => {
@@ -2520,7 +2509,7 @@ fn collect_names<'a>(e: &'a Expr, out: &mut HashSet<&'a str>) {
         }
         Expr::Block(stmts, _) => {
             for st in stmts {
-                collect_names(guard_stmt_expr(st), out);
+                collect_names(st.expr(), out);
             }
         }
         Expr::App { head, args, .. } => {
@@ -2543,7 +2532,7 @@ fn collect_names<'a>(e: &'a Expr, out: &mut HashSet<&'a str>) {
             collect_names(cond, out);
             collect_names(early, out);
             for s in rest.iter() {
-                collect_names(guard_stmt_expr(s), out);
+                collect_names(s.expr(), out);
             }
         }
         Expr::Lambda { body, .. } => collect_names(body, out),
@@ -2592,8 +2581,7 @@ impl<'a> ValueUses<'a> {
         let mut names = crate::hash::Set::default();
         for decl in &program.fns {
             for stmt in &decl.body {
-                let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = stmt;
-                collect_value_uses(expr, &mut names);
+                collect_value_uses(stmt.expr(), &mut names);
             }
         }
         Self { names }
@@ -2613,8 +2601,7 @@ fn collect_value_uses<'a>(e: &'a Expr, out: &mut crate::hash::Set<&'a str>) {
         }
         Expr::Block(stmts, _) => {
             for st in stmts {
-                let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = st;
-                collect_value_uses(expr, out);
+                collect_value_uses(st.expr(), out);
             }
         }
         Expr::App { head, args, .. } => {
@@ -2639,7 +2626,7 @@ fn collect_value_uses<'a>(e: &'a Expr, out: &mut crate::hash::Set<&'a str>) {
             collect_value_uses(cond, out);
             collect_value_uses(early, out);
             for s in rest.iter() {
-                collect_value_uses(guard_stmt_expr(s), out);
+                collect_value_uses(s.expr(), out);
             }
         }
         Expr::Lambda { body, .. } => collect_value_uses(body, out),

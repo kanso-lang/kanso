@@ -272,7 +272,7 @@ fn body_calls<'a>(d: &'a FnDecl, call: Call<'a, '_>) {
 fn stmts_call<'a>(stmts: &'a [Stmt], bound: &mut Vec<&'a str>, call: Call<'a, '_>) {
     let outside = bound.len();
     for stmt in stmts {
-        let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = stmt;
+        let expr = stmt.expr();
         calls(expr, bound, call);
         if let Stmt::Bind { pattern, .. } = stmt {
             for_each_param_name(pattern, &mut |name| bound.push(name));

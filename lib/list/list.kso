@@ -334,9 +334,6 @@ pub fn yield elem rest
 pub fn iterate seed stretch
   grown seed stretch
 
-fn join_parts before x after
-  fold after (push before x) (acc y -> push acc y)
-
 # The last element, or none when there are no elements.
 pub fn last xs:[]some
   xs[length xs]

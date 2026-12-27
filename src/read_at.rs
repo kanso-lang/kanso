@@ -12,7 +12,7 @@
 //! collection and the index written alike in both places, and when nothing
 //! names the group except as the head of such a call: a partial, a piped
 //! call or a bare mention lets a caller pass anything.
-use crate::ast::{Expr, Program, Stmt};
+use crate::ast::{Expr, Program};
 use crate::hash::{Map as HashMap, Set as HashSet};
 
 /// Three parameters of a group: a collection, a value read out of it, and
@@ -35,11 +35,7 @@ pub fn links(program: &Program) -> Links {
     let mut refused: HashSet<String> = HashSet::default();
     for f in &program.fns {
         for st in &f.body {
-            match st {
-                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => {
-                    walk(expr, &groups, &mut found, &mut refused)
-                }
-            }
+            walk(st.expr(), &groups, &mut found, &mut refused);
         }
     }
     found.retain(|(name, _), links| !refused.contains(name) && !links.is_empty());

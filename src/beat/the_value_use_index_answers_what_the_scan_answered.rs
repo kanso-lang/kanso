@@ -5,12 +5,7 @@ use super::*;
 /// What `used_as_value` did before the index existed, kept as the oracle.
 /// `value_use` beside it is the original walk, untouched.
 fn scanned(program: &Program, name: &str) -> bool {
-    program.fns.iter().any(|d| {
-        d.body.iter().any(|stmt| {
-            let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = stmt;
-            value_use(expr, name)
-        })
-    })
+    program.fns.iter().any(|d| d.body.iter().any(|stmt| value_use(stmt.expr(), name)))
 }
 
 /// Both ways, over every name the program writes anywhere plus a name it
@@ -25,8 +20,7 @@ fn agrees_over(src: &str) {
     for decl in &program.fns {
         every.insert(decl.name.as_str());
         for stmt in &decl.body {
-            let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = stmt;
-            collect_names_borrowed(expr, &mut every);
+            collect_names_borrowed(stmt.expr(), &mut every);
         }
     }
     every.insert("a name nothing writes");
@@ -61,8 +55,7 @@ fn collect_names_borrowed<'a>(e: &'a Expr, out: &mut crate::hash::Set<&'a str>) 
         }
         Expr::Block(stmts, _) => {
             for st in stmts {
-                let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = st;
-                collect_names_borrowed(expr, out);
+                collect_names_borrowed(st.expr(), out);
             }
         }
         _ => {}
@@ -117,9 +110,7 @@ fn over_the_library_the_compiler_carries() {
 fn value_use(e: &Expr, name: &str) -> bool {
     match e {
         Expr::Ident(n, _, _) | Expr::Partial(n, _) => n == name,
-        Expr::Block(stmts, _) => stmts.iter().any(|st| match st {
-            Stmt::Bind { expr, .. } | Stmt::Expr(expr) => value_use(expr, name),
-        }),
+        Expr::Block(stmts, _) => stmts.iter().any(|st| value_use(st.expr(), name)),
         Expr::App { head, args, .. } => {
             let head_is_plain_name = matches!(head.as_ref(), Expr::Ident(..));
             (!head_is_plain_name && value_use(head, name))
@@ -134,7 +125,7 @@ fn value_use(e: &Expr, name: &str) -> bool {
         Expr::Guard { cond, early, rest, .. } => {
             value_use(cond, name)
                 || value_use(early, name)
-                || rest.iter().any(|s| value_use(guard_stmt_expr(s), name))
+                || rest.iter().any(|s| value_use(s.expr(), name))
         }
         Expr::Lambda { body, .. } => value_use(body, name),
         Expr::List(items, _) => items.iter().any(|i| value_use(i, name)),

@@ -25,7 +25,7 @@ fn check_tie_references(program: &Program, diags: &mut Vec<Diagnostic>) {
     let mut sites: Vec<(&Expr, &std::sync::Arc<str>)> = Vec::new();
     for d in program.fns.iter().filter(|d| !d.file.starts_with("std/")) {
         for st in &d.body {
-            tie_calls(stmt_expr(st), &d.file, &mut sites);
+            tie_calls(st.expr(), &d.file, &mut sites);
         }
     }
     if sites.is_empty() {
@@ -55,7 +55,7 @@ fn check_tie_references(program: &Program, diags: &mut Vec<Diagnostic>) {
             let Some(Pattern::Var(r, _)) = arm.params.get(at) else { continue };
             let first = tie.diags.len();
             for st in &arm.body {
-                tie.reads(stmt_expr(st), r.as_str(), None, false);
+                tie.reads(st.expr(), r.as_str(), None, false);
             }
             if !arm.file.is_empty() {
                 place_in(&mut tie.diags[first..], &arm.file);
@@ -78,12 +78,6 @@ fn tie_calls<'a>(
         }
     }
     crate::for_each_child(e, |c| tie_calls(c, file, sites));
-}
-
-fn stmt_expr(st: &Stmt) -> &Expr {
-    match st {
-        Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-    }
 }
 
 struct TieCheck<'a> {

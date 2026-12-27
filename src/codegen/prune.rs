@@ -342,11 +342,9 @@ fn call_graph(program: &Program) -> (Vec<&str>, Vec<Vec<usize>>) {
     for decl in &program.fns {
         let from = index[decl.name.as_str()];
         for stmt in &decl.body {
-            match stmt {
-                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => {
+            { let expr = stmt.expr();
                     name_mentions(expr, &index, &mut adj[from])
                 }
-            }
         }
     }
     (names, adj)
@@ -367,9 +365,7 @@ fn kept_out(program: &Program) -> crate::hash::Set<&str> {
     fn decl_mentions(decl: &FnDecl, index: &HashMap<&str, usize>) -> Vec<usize> {
         let mut out = Vec::new();
         for stmt in &decl.body {
-            match stmt {
-                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => name_mentions(expr, index, &mut out),
-            }
+            name_mentions(stmt.expr(), index, &mut out)
         }
         out
     }

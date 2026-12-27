@@ -379,9 +379,7 @@ fn a_locally_bound_name_is_never_rewritten() {
 }
 
 fn collect_idents(stmt: &crate::ast::Stmt, out: &mut crate::hash::Set<String>) {
-    let e = match stmt {
-        crate::ast::Stmt::Bind { expr, .. } | crate::ast::Stmt::Expr(expr) => expr,
-    };
+    let e = stmt.expr();
     idents_in(e, out);
 }
 

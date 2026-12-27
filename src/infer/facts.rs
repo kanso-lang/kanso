@@ -336,10 +336,7 @@ pub(super) fn handed_lengths<'p>(
     }
     let mentioned = |i: usize| &mentions[starts[i] as usize..starts[i + 1] as usize];
     let in_body = |d: &crate::ast::FnDecl, test: fn(&Expr, &crate::ast::FnDecl) -> bool| {
-        d.body.iter().any(|stmt| {
-            let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = stmt;
-            test(expr, d)
-        })
+        d.body.iter().any(|stmt| test(stmt.expr(), d))
     };
     let candidates: crate::hash::Set<&str> = program
         .fns
@@ -435,8 +432,7 @@ pub(super) fn handed_lengths<'p>(
     for &i in &readers {
         let d = &program.fns[i];
         for stmt in &d.body {
-            let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = stmt;
-            visit(expr, d, &mut w);
+            visit(stmt.expr(), d, &mut w);
         }
     }
     program
@@ -517,11 +513,7 @@ pub(super) fn counter_floors<'p>(
         .enumerate()
         .filter(|(_, d)| !(d.is_pub || d.written_pub) && !d.params.is_empty())
         .filter(|&(i, d)| {
-            mentioned(i).contains(&i)
-                && d.body.iter().any(|stmt| {
-                    let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = stmt;
-                    raises_own(expr, d)
-                })
+            mentioned(i).contains(&i) && d.body.iter().any(|stmt| raises_own(stmt.expr(), d))
         })
         .map(|(_, d)| d.name.as_str())
         .collect();
@@ -619,8 +611,7 @@ pub(super) fn counter_floors<'p>(
         let d = &program.fns[i];
         w.at = i;
         for stmt in &d.body {
-            let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = stmt;
-            visit(expr, d, &mut w);
+            visit(stmt.expr(), d, &mut w);
         }
     }
     // An arm that passes its parameter on raised but also rebinds it passes

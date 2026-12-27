@@ -991,9 +991,7 @@ fn wants_prelude(program: &ast::Program) -> bool {
         }
     }
     fn in_stmt(s: &ast::Stmt) -> bool {
-        match s {
-            ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr) => in_expr(expr),
-        }
+        in_expr(s.expr())
     }
     program.types.iter().any(|t| t.parent.as_deref() == Some(MATH_FAILURE))
         || program.fns.iter().any(|f| f.params.iter().any(in_pattern) || f.body.iter().any(in_stmt))
@@ -1050,9 +1048,7 @@ fn measured_slices_are_slices(program: &mut ast::Program) {
     }
     for f in &mut program.fns {
         for stmt in &mut f.body {
-            match stmt {
-                ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr) => renamed(expr),
-            }
+            renamed(stmt.expr_mut())
         }
     }
 }
@@ -1631,9 +1627,7 @@ impl Aliasing<'_> {
 }
 
 fn alias_stmt(stmt: &mut ast::Stmt, aliases: &Aliasing<'_>, wrote: &mut Rewrites) {
-    match stmt {
-        ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr) => alias_expr(expr, aliases, wrote),
-    }
+    alias_expr(stmt.expr_mut(), aliases, wrote)
 }
 
 fn alias_expr(e: &mut ast::Expr, aliases: &Aliasing<'_>, wrote: &mut Rewrites) {
@@ -2337,9 +2331,7 @@ fn entry_readers(program: &mut ast::Program, wanted: [bool; 2]) {
 }
 
 fn mentions_in_stmt<'a>(stmt: &'a ast::Stmt, out: &mut crate::hash::Set<&'a str>) {
-    match stmt {
-        ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr) => mentions_in_expr(expr, out),
-    }
+    mentions_in_expr(stmt.expr(), out)
 }
 
 fn mentions_in_expr<'a>(e: &'a ast::Expr, out: &mut crate::hash::Set<&'a str>) {
@@ -2773,12 +2765,12 @@ pub fn for_each_child_mut<F: FnMut(&mut ast::Expr)>(e: &mut ast::Expr, f: &mut F
             f(cond);
             f(early);
             for stmt in rest.iter_mut() {
-                f(stmt_expr_mut(stmt));
+                f(stmt.expr_mut());
             }
         }
         Expr::Block(stmts, _) => {
             for stmt in stmts {
-                f(stmt_expr_mut(stmt));
+                f(stmt.expr_mut());
             }
         }
         _ => {}
@@ -2801,9 +2793,6 @@ pub fn any_child<'a>(e: &'a ast::Expr, mut p: impl FnMut(&'a ast::Expr) -> bool)
 
 /// Every direct sub-expression, in source order, until `f` answers false.
 fn walk_children<'a, F: FnMut(&'a ast::Expr) -> bool>(e: &'a ast::Expr, f: &mut F) {
-    let stmt_expr = |st: &'a ast::Stmt| match st {
-        ast::Stmt::Bind { expr, .. } | ast::Stmt::Expr(expr) => expr,
-    };
     match e {
         ast::Expr::Partial(..)
         | ast::Expr::Int(..)
@@ -2818,14 +2807,14 @@ fn walk_children<'a, F: FnMut(&'a ast::Expr) -> bool>(e: &'a ast::Expr, f: &mut 
                 return;
             }
             for st in rest.iter() {
-                if !f(stmt_expr(st)) {
+                if !f(st.expr()) {
                     return;
                 }
             }
         }
         ast::Expr::Block(stmts, _) => {
             for st in stmts {
-                if !f(stmt_expr(st)) {
+                if !f(st.expr()) {
                     return;
                 }
             }

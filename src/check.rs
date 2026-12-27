@@ -526,9 +526,7 @@ fn check_per_node(
         }
         let flags = Flags { decidable: true, certain: true };
         for stmt in &decl.body {
-            let expr = match stmt {
-                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-            };
+            let expr = stmt.expr();
             per_node_walk(expr, &tables, &mut state, flags, diags);
             field_reads_after(stmt, &tables.scan, &mut state.open, state.params, diags);
             // Statements are walked in order, so a rebinding of the same name
@@ -607,9 +605,7 @@ fn per_node_walk<'a>(
         // walked in order with the arm's flags.
         Expr::Block(stmts, _) => {
             for stmt in stmts {
-                let inner = match stmt {
-                    Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-                };
+                let inner = stmt.expr();
                 per_node_walk(inner, tables, state, flags, diags);
             }
             return;
@@ -641,9 +637,7 @@ fn per_node_walk<'a>(
             per_node_walk(cond, tables, state, flags, diags);
             per_node_walk(early, tables, state, taken, diags);
             for stmt in rest.iter() {
-                let inner = match stmt {
-                    Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-                };
+                let inner = stmt.expr();
                 per_node_walk(inner, tables, state, taken, diags);
             }
             return;
@@ -866,10 +860,7 @@ fn field_supply(program: &Program) -> HashMap<(&str, &str), Vec<(&'static str, S
     for decl in &program.fns {
         stack.clear();
         for stmt in &decl.body {
-            let expr = match stmt {
-                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-            };
-            stack.push(expr);
+            stack.push(stmt.expr());
         }
         while let Some(cur) = stack.pop() {
             if let Expr::App { head, args, .. } = cur {
@@ -925,10 +916,7 @@ fn check_field_conflicts(program: &Program, diags: &mut Vec<Diagnostic>) {
         }
         stack.clear();
         for stmt in &decl.body {
-            let expr = match stmt {
-                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-            };
-            stack.push(expr);
+            stack.push(stmt.expr());
         }
         while let Some(cur) = stack.pop() {
             if let Expr::App { head, args, .. } = cur {
@@ -1049,10 +1037,7 @@ pub fn resolve_markers(program: &mut Program, markers: &HashSet<String>) -> Vec<
             resolve_marker_pattern(param, markers, &mut diags);
         }
         for stmt in &mut decl.body {
-            match stmt {
-                Stmt::Bind { expr, .. } => check_marker_calls(expr, markers, &mut diags),
-                Stmt::Expr(expr) => check_marker_calls(expr, markers, &mut diags),
-            }
+            check_marker_calls(stmt.expr(), markers, &mut diags)
         }
     }
     diags
@@ -1089,11 +1074,7 @@ fn check_marker_calls(expr: &Expr, markers: &HashSet<String>, diags: &mut Vec<Di
         }
         Expr::Block(stmts, _) => {
             for stmt in stmts {
-                match stmt {
-                    Stmt::Bind { expr, .. } | Stmt::Expr(expr) => {
-                        check_marker_calls(expr, markers, diags)
-                    }
-                }
+                check_marker_calls(stmt.expr(), markers, diags);
             }
         }
         Expr::MapLit(pairs, _) => {
@@ -1144,11 +1125,7 @@ fn check_marker_calls(expr: &Expr, markers: &HashSet<String>, diags: &mut Vec<Di
             check_marker_calls(cond, markers, diags);
             check_marker_calls(early, markers, diags);
             for stmt in rest.iter() {
-                match stmt {
-                    Stmt::Bind { expr, .. } | Stmt::Expr(expr) => {
-                        check_marker_calls(expr, markers, diags)
-                    }
-                }
+                check_marker_calls(stmt.expr(), markers, diags);
             }
         }
     }
@@ -2371,10 +2348,7 @@ fn check_constant_cycles(
     for decl in &constants {
         let out = refs.entry(decl.name.as_str()).or_default();
         for stmt in &decl.body {
-            let expr = match stmt {
-                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-            };
-            demanded_refs(expr, &names, types, out);
+            demanded_refs(stmt.expr(), &names, types, out);
         }
     }
     for decl in &constants {

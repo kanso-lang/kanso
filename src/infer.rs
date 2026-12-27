@@ -613,10 +613,7 @@ pub fn infer(program: &Program) -> Inference {
             }
             crate::any_child(expr, |c| mentions(c, name))
         }
-        d.params.is_empty()
-            && d.body.iter().any(|stmt| match stmt {
-                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => mentions(expr, &d.name),
-            })
+        d.params.is_empty() && d.body.iter().any(|stmt| mentions(stmt.expr(), &d.name))
     };
     let cells_in_containers = demand.lazy_bind_count() != 0 || program.fns.iter().any(names_itself);
     let owed = crate::phase::watched("infer/owed", || {
@@ -897,9 +894,7 @@ fn callee_first(program: &Program) -> (Vec<usize>, Vec<usize>, Vec<u32>) {
     for decl in &program.fns {
         names.clear();
         for stmt in &decl.body {
-            match stmt {
-                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => gather(expr, &mut names),
-            }
+            gather(stmt.expr(), &mut names)
         }
         // A mention is deduplicated by the range it names, not by its own
         // bytes. Sorting the names meant a string comparison per step of an

@@ -334,6 +334,21 @@ pub enum Stmt {
     Expr(Expr),
 }
 
+impl Stmt {
+    /// The expression a statement runs, bound to a name or not.
+    pub fn expr(&self) -> &Expr {
+        match self {
+            Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
+        }
+    }
+
+    pub fn expr_mut(&mut self) -> &mut Expr {
+        match self {
+            Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
+        }
+    }
+}
+
 /// The binder inside a synthesised field getter. Source identifiers are
 /// lowercase, so this collides with nothing a program can write.
 pub const GETTER_BINDER: &str = "Read";

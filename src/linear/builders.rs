@@ -27,9 +27,7 @@ pub(super) fn string_builders_with(
     let mut accs = Slots::default();
     let walk = |decl: &FnDecl, sites: &mut Sites, accs: &mut Slots| {
         for stmt in &decl.body {
-            let e = match stmt {
-                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-            };
+            let e = stmt.expr();
             walk_for_builder(analysis, decl, e, sites, accs);
         }
     };
@@ -57,7 +55,7 @@ pub(super) fn string_builders_with(
     for folder in analysis.folders.values() {
         if let Some(decl) = &folder.lambda {
             for stmt in &decl.body {
-                walk_for_builder(analysis, decl, stmt_expr(stmt), &mut sites, &mut accs);
+                walk_for_builder(analysis, decl, stmt.expr(), &mut sites, &mut accs);
             }
         }
     }
@@ -96,8 +94,7 @@ pub(super) fn joined_fields(a: &Analysis) -> FieldHomes {
     let mut joined = HashSet::default();
     for decl in &a.real {
         for stmt in &decl.body {
-            let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = stmt;
-            walk(a, decl, expr, &mut joined);
+            walk(a, decl, stmt.expr(), &mut joined);
         }
     }
     for (name, arity, i, f) in &a.field_params {
@@ -184,9 +181,7 @@ fn carried_args(
     let collect = |decl: &FnDecl, out: &mut Sites| {
         let held = Held { joins, groups: built, locals: built_locals(joins, built, decl) };
         for stmt in &decl.body {
-            let e = match stmt {
-                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-            };
+            let e = stmt.expr();
             collect_carried(&carrying, &held, decl, e, out);
         }
     };
@@ -239,8 +234,7 @@ fn joins_onto_a_local(a: &Analysis, sites: &mut Sites) -> Built {
     // callers of its own
     for decl in a.real.iter().filter(|d| !a.is_copied(d)) {
         for stmt in &decl.body {
-            let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = stmt;
-            walk(expr, decl, &mut waiting);
+            walk(stmt.expr(), decl, &mut waiting);
         }
     }
     // A join found here can make its group one that answers a joined string,
@@ -379,9 +373,7 @@ fn param_names(decl: &FnDecl) -> impl Iterator<Item = (usize, &str)> {
 fn forwards_into(carrying: &Slots, decl: &FnDecl, name: &str) -> bool {
     let mut found = false;
     for stmt in &decl.body {
-        let e = match stmt {
-            Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-        };
+        let e = stmt.expr();
         walk_forwards(carrying, e, name, &mut found);
     }
     found && count_uses(name, &decl.body) == 1
@@ -497,9 +489,7 @@ pub(super) fn only_rendered(name: &str, body: &[Stmt]) -> bool {
             _ => child_exprs(e).all(|c| ok(name, c)),
         }
     }
-    body.iter().all(|s| match s {
-        Stmt::Bind { expr, .. } | Stmt::Expr(expr) => ok(name, expr),
-    })
+    body.iter().all(|s| ok(name, s.expr()))
 }
 
 /// Is `e` a template that starts with `acc` and mentions it nowhere else?
@@ -623,9 +613,7 @@ pub(super) fn only_folded(a: &Analysis, program: &Program, name: &str) -> bool {
     for &d in a.mentions.mentioning(name) {
         let decl = &program.fns[d];
         for stmt in &decl.body {
-            let e = match stmt {
-                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-            };
+            let e = stmt.expr();
             walk(a, decl, e, name, &mut ok);
         }
     }

@@ -142,9 +142,7 @@ pub fn spelled(program: &Program, (decl, span): (usize, Span)) -> String {
 fn walk_body<'a>(body: &'a [Stmt], tail: bool, found: &mut impl FnMut(&'a str, usize, Span, bool)) {
     let last = body.len().saturating_sub(1);
     for (k, stmt) in body.iter().enumerate() {
-        let e = match stmt {
-            Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
-        };
+        let e = stmt.expr();
         walk(e, tail && k == last && matches!(stmt, Stmt::Expr(_)), found);
     }
 }

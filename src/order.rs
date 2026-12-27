@@ -1004,9 +1004,7 @@ fn unasked(name: Name, e: Expr) -> Stmt {
 /// `else` with a `()` at the place its first line starts, and a line under one
 /// of those may be the answer somebody meant it to give.
 fn told_unread(stmts: &[Stmt]) -> fn(Span) -> Diagnostic {
-    let written = |s: &Stmt| match s {
-        Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr.span().line,
-    };
+    let written = |s: &Stmt| s.expr().span().line;
     match stmts {
         [first, .., Stmt::Expr(Expr::Ident(n, at, _))]
             if n.as_str() == "done" && at.line <= written(first) =>
@@ -1467,7 +1465,7 @@ impl Writer<'_> {
         let floor = env.len();
         let unread = told_unread(stmts);
         for (i, s) in stmts.iter().enumerate() {
-            let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = s;
+            let expr = s.expr();
             self.unread_within(expr, env);
             let at = match s {
                 Stmt::Bind { pattern: Pattern::Wildcard(at), .. } => *at,
@@ -1487,14 +1485,14 @@ impl Writer<'_> {
     fn name_unread(&mut self, stmts: &mut [Stmt]) {
         let last = stmts.len().saturating_sub(1);
         for (i, s) in stmts.iter_mut().enumerate() {
-            let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = &mut *s;
+            let expr = s.expr_mut();
             self.name_unread_within(expr);
             let named =
                 matches!(s, Stmt::Bind { pattern, .. } if !matches!(pattern, Pattern::Wildcard(_)));
             if named || i == last {
                 continue;
             }
-            let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = &mut *s;
+            let expr = s.expr_mut();
             let e = std::mem::replace(expr, Expr::Block(Vec::new(), Span::at(0, 0)));
             *s = unasked(self.fresh(), e);
         }

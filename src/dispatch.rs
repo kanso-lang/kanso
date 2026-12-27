@@ -13,7 +13,7 @@
 //! past `int | none`. Together they force every container to be bytes, hence
 //! every value to be a byte or none. Anything less certain leaves it boxed.
 
-use crate::ast::{Expr, FnDecl, Pattern, Program, Stmt};
+use crate::ast::{Expr, FnDecl, Pattern, Program};
 use crate::hash::Set as HashSet;
 use crate::infer::{Inference, Set, INT, NONE};
 
@@ -110,10 +110,7 @@ fn all_calls_feed_at(program: &Program, name: &str, arity: usize, disc: usize) -
     let mut ok = true;
     for decl in &program.fns {
         for stmt in &decl.body {
-            match stmt {
-                Stmt::Bind { expr, .. } => walk(expr, name, arity, disc, &mut ok),
-                Stmt::Expr(e) => walk(e, name, arity, disc, &mut ok),
-            }
+            walk(stmt.expr(), name, arity, disc, &mut ok)
         }
     }
     ok

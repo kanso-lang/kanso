@@ -183,9 +183,7 @@ fn move_into_park(entry: &mut Vec<Stmt>, user: &Arities) -> Vec<Expr> {
         park -= 1;
         let constant = Name::new(&format!("{MOVED}{}", moved.len()));
         for s in entry[at..].iter_mut() {
-            match s {
-                Stmt::Bind { expr, .. } | Stmt::Expr(expr) => reads_to(expr, &name, &constant),
-            }
+            reads_to(s.expr_mut(), &name, &constant)
         }
         moved.push(expr);
     }
@@ -389,10 +387,7 @@ fn pools(program: &Program) -> bool {
     program.fns.iter().any(|f| poolable(program, f))
         || can_sleep(program)
             && program.fns.iter().any(|f| {
-                !f.name.starts_with(PREFIX)
-                    && f.body.iter().any(|s| match s {
-                        Stmt::Bind { expr, .. } | Stmt::Expr(expr) => holds_parking_lambda(expr),
-                    })
+                !f.name.starts_with(PREFIX) && f.body.iter().any(|s| holds_parking_lambda(s.expr()))
             })
 }
 

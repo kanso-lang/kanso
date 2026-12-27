@@ -115,7 +115,7 @@ impl Arm<'_> {
         }
         match self {
             Arm::Of(e) => holds(e, at),
-            Arm::Below(stmts) => stmts.iter().any(|s| holds(stmt_expr(s), at)),
+            Arm::Below(stmts) => stmts.iter().any(|s| holds(s.expr(), at)),
         }
     }
 }
@@ -151,8 +151,7 @@ pub(super) fn effective_uses_of_field(p: &str, f: &str, body: &[Stmt]) -> usize 
     let ident = crate::name::Name::from(name.as_str());
     let mut body = body.to_vec();
     for stmt in &mut body {
-        let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = stmt;
-        named(expr, p, f, &ident);
+        named(stmt.expr_mut(), p, f, &ident);
     }
     effective_uses(&name, &body)
 }
@@ -352,8 +351,8 @@ fn binding<'e>(var: &str, body: &'e [Stmt], at: usize) -> Binding<'e> {
         return Binding::Placed(reads);
     }
     let later = &body[at + 1..];
-    let total: usize = later.iter().map(|s| mentions(v, stmt_expr(s))).sum();
-    let fed = later.iter().try_fold(0, |n, s| fed_to_consumer(var, v, stmt_expr(s)).map(|k| n + k));
+    let total: usize = later.iter().map(|s| mentions(v, s.expr())).sum();
+    let fed = later.iter().try_fold(0, |n, s| fed_to_consumer(var, v, s.expr()).map(|k| n + k));
     match total > 0 && fed == Some(total) {
         true => Binding::Fed,
         false => held,
