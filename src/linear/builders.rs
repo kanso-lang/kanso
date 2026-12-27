@@ -33,6 +33,14 @@ pub(super) fn string_builders_with(
             walk_for_builder(analysis, decl, e, &mut sites, &mut accs);
         }
     }
+    // a fold's lambda joins onto a field of the record it is handed
+    for folder in analysis.folders.values() {
+        if let Some(decl) = &folder.lambda {
+            for stmt in &decl.body {
+                walk_for_builder(analysis, decl, stmt_expr(stmt), &mut sites, &mut accs);
+            }
+        }
+    }
     named_folder_joins(analysis, program, &mut sites);
     let built = joins_onto_a_local(analysis, program, &mut sites);
     // A parameter that forwards the accumulator on is carrying one too, so it
@@ -558,7 +566,7 @@ fn named_folder_joins(
 
 /// Is every mention of `name` that is not the head of a call the folder of
 /// a fold whose seed nothing else holds?
-fn only_folded(a: &Analysis, program: &Program, name: &str) -> bool {
+pub(super) fn only_folded(a: &Analysis, program: &Program, name: &str) -> bool {
     fn walk(a: &Analysis, ctx: &FnDecl, e: &Expr, name: &str, ok: &mut bool) {
         if !*ok {
             return;

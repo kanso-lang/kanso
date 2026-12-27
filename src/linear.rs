@@ -199,6 +199,17 @@ pub fn fold_spellings(program: &Program) -> HashSet<String> {
         .collect()
 }
 
+/// A function some fold is given, `list/fold xs (state "" 0) (st x -> ...)`.
+/// The fold calls it once an element with the last answer, so what reaches its
+/// first parameter is a seed or an answer of its own.
+struct Folder<'a> {
+    /// What each fold starts from, and the declaration that writes the fold.
+    seeds: Vec<(&'a FnDecl, &'a Expr)>,
+    /// A lambda, as a declaration of its own. A folder with a name is the
+    /// group of that name.
+    lambda: Option<FnDecl>,
+}
+
 struct Analysis<'a> {
     program: &'a Program,
     /// Declared type names, so a constructor call can be recognised.
@@ -238,6 +249,9 @@ struct Analysis<'a> {
     /// `records_handed` names, filled with it: a step that hands its record
     /// back whole on some laps and rebuilds it from its fields on the others.
     records_answered: HashSet<(String, usize)>,
+    /// The functions folds are given, by the name `field_fixpoint` asks for
+    /// each under.
+    folders: crate::hash::Map<String, Folder<'a>>,
     /// Each record type's fields in the order its constructor takes them.
     type_fields: crate::hash::Map<String, Vec<String>>,
     /// (function, arity, parameter): every call hands in, at that parameter,
@@ -404,6 +418,7 @@ impl<'a> Analysis<'a> {
             returns_field: HashSet::default(),
             records_handed: HashSet::default(),
             records_answered: HashSet::default(),
+            folders: crate::hash::Map::default(),
             elems_params: HashSet::default(),
             returns_elems: HashSet::default(),
             passes: passes_through(program),
@@ -479,8 +494,13 @@ impl<'a> Analysis<'a> {
         // rebuilt one from the other, hands it over exactly when its own
         // callers do. It starts from every parameter called by name and loses
         // those whose call sites refuse under what is left.
+        self.folders = self.gather_folders();
+        for name in self.folders.keys() {
+            seeds.extend(written.iter().map(|f| (name.clone(), 2, 0, f.clone())));
+        }
         for (name, arity, i, f) in seeds {
-            if !self.called_by_name(&name, arity) {
+            let folded = i == 0 && arity == 2 && self.folders.contains_key(&name);
+            if !folded && !self.called_by_name(&name, arity) {
                 continue;
             }
             self.records_handed.insert((name.clone(), arity, i));
@@ -496,7 +516,9 @@ impl<'a> Analysis<'a> {
             let mut changed = false;
             let handed: Vec<_> = self.records_handed.iter().cloned().collect();
             for k in handed {
-                if !self.call_sites_hand_over(&k.0, k.1, k.2) {
+                let folded = |ctx: &FnDecl, e: &Expr| self.unique_in(e, ctx, None);
+                if !self.call_sites_hand_over(&k.0, k.1, k.2) || !self.folds_hand(&k.0, k.1, folded)
+                {
                     self.records_handed.remove(&k);
                     changed = true;
                 }
@@ -510,7 +532,10 @@ impl<'a> Analysis<'a> {
             }
             let params: Vec<_> = self.field_params.iter().cloned().collect();
             for k in params {
-                if !self.fields_handed_over(&k.0, k.1, k.2, &k.3) {
+                let folded = |ctx: &FnDecl, e: &Expr| self.holds_field_alone(e, &k.3, ctx);
+                if !self.fields_handed_over(&k.0, k.1, k.2, &k.3)
+                    || !self.folds_hand(&k.0, k.1, folded)
+                {
                     self.field_params.remove(&k);
                     changed = true;
                 }
@@ -530,6 +555,86 @@ impl<'a> Analysis<'a> {
                 return;
             }
         }
+    }
+
+    /// Every fold given this function as its folder hands it, seed and answers
+    /// alike, a value `ok` takes. A function no fold is given has nothing to
+    /// refuse.
+    fn folds_hand(&self, name: &str, arity: usize, ok: impl Fn(&FnDecl, &Expr) -> bool) -> bool {
+        let Some(folder) = self.folders.get(name).filter(|_| arity == 2) else { return true };
+        let answers = |d: &FnDecl| matches!(d.body.last(), Some(Stmt::Expr(e)) if ok(d, e));
+        folder.seeds.iter().all(|(ctx, seed)| ok(ctx, seed))
+            && match &folder.lambda {
+                Some(d) => answers(d),
+                None => self.group(name, 2).all(answers),
+            }
+    }
+
+    /// The folders of every fold written outside a lambda. A function named as
+    /// a value anywhere else is called by somebody this cannot see, so it is
+    /// left out.
+    fn gather_folders(&self) -> crate::hash::Map<String, Folder<'a>> {
+        fn walk<'a>(
+            a: &Analysis<'a>,
+            ctx: &'a FnDecl,
+            e: &'a Expr,
+            out: &mut crate::hash::Map<String, Folder<'a>>,
+        ) {
+            if matches!(e, Expr::Lambda { .. }) {
+                return;
+            }
+            if let Expr::App { head, args, .. } = e {
+                let folds =
+                    matches!(head.as_ref(), Expr::Ident(n, _, _) if a.folds.contains(n.as_str()));
+                match args.as_slice() {
+                    [_, seed, Expr::Lambda { params, body, span }]
+                        if folds && params.len() == 2 =>
+                    {
+                        // no source name holds a space
+                        let name = format!("{} {}:{}", ctx.file, span.line, span.col);
+                        let lambda = FnDecl {
+                            name: name.clone(),
+                            is_pub: false,
+                            written_pub: false,
+                            span: *span,
+                            params: params
+                                .iter()
+                                .map(|(n, at)| match n.as_str() {
+                                    "_" => Pattern::Wildcard(*at),
+                                    _ => Pattern::Var(crate::name::Name::new(n), *at),
+                                })
+                                .collect(),
+                            body: vec![Stmt::Expr(body.as_ref().clone())],
+                            file: ctx.file.clone(),
+                            synthetic: false,
+                            shades: None,
+                        };
+                        out.insert(name, Folder { seeds: vec![(ctx, seed)], lambda: Some(lambda) });
+                    }
+                    [_, seed, Expr::Ident(n, _, _)]
+                        if folds
+                            && a.group(n, 2).next().is_some()
+                            && builders::only_folded(a, a.program, n) =>
+                    {
+                        out.entry(n.to_string())
+                            .or_insert_with(|| Folder { seeds: Vec::new(), lambda: None })
+                            .seeds
+                            .push((ctx, seed));
+                    }
+                    _ => {}
+                }
+            }
+            for c in child_exprs(e) {
+                walk(a, ctx, c, out);
+            }
+        }
+        let mut out = crate::hash::Map::default();
+        for decl in real_fns(self.program) {
+            for stmt in &decl.body {
+                walk(self, decl, stmt_expr(stmt), &mut out);
+            }
+        }
+        out
     }
 
     /// Every call to the group hands in, at `i`, a record whose field `f` is
