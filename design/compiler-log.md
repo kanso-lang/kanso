@@ -1875,6 +1875,17 @@ more, and CI read:
 - `interp_instructions` 689,047,519, up 0.10%
 - `interp_allocs` 956,036, up 588
 - `interp_peak_bytes` 1,513,967, up 0.32%
+- `browser_compile_instructions` 433,069,367, up 0.13%
+
+In the tab, `browser_run_instructions` fell 0.21% to 89,788,022 and
+`browser_compile_peak_bytes` fell 0.26% to 894,953.
+
+The browser rows run on wasmi, and wasmi 1.1.0 panicked while translating this
+branch's `kanso.wasm`: "failed to create cmp+branch fallback instruction". A
+branch further than a 16-bit offset reaches needs a long form, and that version
+had none for a branch on a bitwise and. The rows run on wasmi 2.0.6 now. The
+count comes from counters written into the module, so wasmi's version is not
+part of it, and main's `kanso.wasm` reads its golden to the instruction on both.
 
 Welfare fell by less than 0.01, and the floor moved with it: a program that
 runs the function it names is what the language promises.
