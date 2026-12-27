@@ -1,0 +1,19 @@
+# `"{s}"` goes into the map and grows there. `s` keeps the text it had.
+fn text_at none
+  ""
+
+fn text_at v
+  v
+
+fn go m s i:int
+  return m if i < 1
+  return go (put m 0 "{s}") s (i - 1) if m[0] == none
+  go (put m 0 "{text_at m[0]}{i}") s (i - 1)
+
+fn start n:int
+  s = "{n}"
+  m = go {} s 6
+  one = text_at m[0]
+  "{s} {length s} {one} {length one}"
+
+pub play = print (start 1234)

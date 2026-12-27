@@ -415,6 +415,11 @@ impl<'a> Backend<'a> {
                     span.line as usize,
                     span.col as usize,
                 ));
+                let joins_element = self.element_joins.contains(&(
+                    f.file.clone(),
+                    span.line as usize,
+                    span.col as usize,
+                ));
                 let mut acc: Option<Vec<String>> = None;
                 for part in parts {
                     let piece = match part {
@@ -449,9 +454,10 @@ impl<'a> Backend<'a> {
                             f.line_fmt(format_args!("store %KValue {p}, ptr {slot}"));
                         }
                         let t = f.tmp();
-                        let sym = match joins_builder {
-                            true => "k_concat_arr_mut",
-                            false => "k_concat_arr",
+                        let sym = match (joins_builder, joins_element) {
+                            (true, _) => "k_concat_arr_mut",
+                            (false, true) => "k_concat_arr_kept",
+                            (false, false) => "k_concat_arr",
                         };
                         f.line_fmt(format_args!(
                             "{t} = call %KValue @{sym}(i64 {}, ptr {arr})",

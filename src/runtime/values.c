@@ -357,25 +357,13 @@ long long k_check_bool(KValue v) { return v.tag == K_TRUE || v.tag == K_FALSE; }
    ABIs when the caller is emitted IR. */
 KValue k_concat_arr(long long n, const KValue* parts);
 
-/* The seed of a string builder, made where `text/bytes ""` is made: its own
-   header, outside the loop that will grow it, with malloc'd storage the
-   arena's rewinds cannot reach. Every later join writes into this same header,
-   which is what lets the fold-state shelf carry it across a beat by identity
-   instead of copying it. */
 KValue k_sub_base(KValue v);
 
-/* A seed that is not a string stays what it is. `"{p}!"` renders whatever `p`
-   holds, so the group is a builder whatever its callers hand in, and a seed of
-   `id 13` is legal; answered unjoined by a base arm, it has to come back as
-   `id 13`. The first join finds no room in what it renders and makes the
-   builder there, in `k_concat_arr_mut`. A subtype of string builds from the
-   string it wraps. */
 static __attribute__((noinline, cold, preserve_most)) void k_permreg_add(const void* header, KValue** slot);
 
-KValue k_b_str_builder(KValue sv) {
-    KValue wrapped = sv.tag == K_SUB ? k_sub_base(sv) : sv;
-    if (wrapped.tag != K_STR) return sv;
-    KStr* src = k_as_str(wrapped);
+/* Makes `out` a builder holding the text of `src`, which may be `out` itself. */
+static void k_str_give_room(KStr* out, const KStr* src) {
+    long long chars = k_str_chars((KStr*)src);
     long long cap = (long long)src->len * 2 + 32;
     char* base = malloc((size_t)(K_STR_HEAD + cap + 1));
     if (!base) { fputs("out of memory\n", stderr); exit(1); }
@@ -384,23 +372,40 @@ KValue k_b_str_builder(KValue sv) {
         if (K_COUNTING) k_stat_allocs++;
         k_stat_alloc_bytes += cap + 1;
         if (K_COUNTING) k_stat_bytes_malloc++;
-        k_stat_sh_str += (long long)sizeof(KStr);
         /* held storage, as a byte builder's buffer is (#2532) */
         k_stat_held_live += K_STR_HEAD + cap + 1;
         if (k_stat_held_live > k_stat_held_peak) k_stat_held_peak = k_stat_held_live;
     }
     memcpy(room, src->data, (size_t)src->len);
     room[src->len] = 0;
-    KStr* out = k_alloc(sizeof(KStr));
     out->len = src->len;
     out->data = room;
     out->cap = (int)cap;
-    k_str_count(out) = k_str_chars(src);
+    k_str_count(out) = chars;
     k_permreg_add(out, (KValue**)((uintptr_t)out | K_PERM_STR));
+}
+
+/* The seed of a string builder, made where `text/bytes ""` is made: its own
+   header, outside the loop that will grow it, with malloc'd storage the
+   arena's rewinds cannot reach. Every later join writes into this same header,
+   which is what lets the fold-state shelf carry it across a beat by identity
+   instead of copying it. */
+
+/* A seed that is not a string stays what it is. `"{p}!"` renders whatever `p`
+   holds, so the group is a builder whatever its callers hand in, and a seed of
+   `id 13` is legal; answered unjoined by a base arm, it has to come back as
+   `id 13`. The first join finds no room in what it renders and makes the
+   builder there, in `k_concat_arr_mut`. A subtype of string builds from the
+   string it wraps. */
+KValue k_b_str_builder(KValue sv) {
+    KValue wrapped = sv.tag == K_SUB ? k_sub_base(sv) : sv;
+    if (wrapped.tag != K_STR) return sv;
+    KStr* out = k_alloc(sizeof(KStr));
+    if (__builtin_expect(K_COUNTING && k_stats_on > 0, 0)) k_stat_sh_str += (long long)sizeof(KStr);
+    k_str_give_room(out, k_as_str(wrapped));
     KValue v; v.tag = K_STR; v.payload = k_ptr(out);
     return v;
 }
-
 
 /* A record on its way into a loop that joins onto the string in its field `at`.
    The string gets its room here, below the loop's mark, for the reason a
@@ -477,6 +482,19 @@ KValue k_concat_arr_mut(long long n, const KValue* parts) {
     return parts[0];
 }
 
+/* Joining onto a string that a map holds alone and is about to get back. The
+   map keeps the header between laps, so the string is given room in it. The
+   room goes when the arena under the header does, so the header has to be in
+   the arena: a literal's is every reader's, and a carry buffer's is written
+   over with the buffer. */
+KValue k_concat_arr_kept(long long n, const KValue* parts) {
+    KStr* acc = k_as_str(parts[0]);
+    if (acc->cap > 0) return k_concat_arr_mut(n, parts);
+    if (!k_survives(acc, NULL)) return k_concat_arr(n, parts);
+    k_str_give_room(acc, acc);
+    return k_concat_arr_mut(n, parts);
+}
+
 KValue k_concat_arr(long long n, const KValue* parts) {
     long long total = 0;
     for (long long i = 0; i < n; i++) {
@@ -506,6 +524,18 @@ static __attribute__((noinline, cold, preserve_most)) KValue k_piece_copy(KValue
 KValue k_own_piece(KValue piece) {
     if (__builtin_expect(k_as_str(piece)->cap > 0, 0)) return k_piece_copy(piece);
     return piece;
+}
+
+/* The same, in a program where a map's string is given room where it stands.
+   The piece's header may be one a map will hold, so the template's answer gets
+   a header of its own. The text is shared: giving room leaves it as it was. */
+KValue k_piece_apart(KValue piece) {
+    KStr* s = k_as_str(piece);
+    if (s->cap > 0) return k_piece_copy(piece);
+    KStr* own = k_alloc(sizeof(KStr));
+    if (__builtin_expect(K_COUNTING && k_stats_on > 0, 0)) k_stat_sh_str += (long long)sizeof(KStr);
+    *own = *s;
+    KValue v; v.tag = K_STR; v.payload = k_ptr(own); return v;
 }
 
 KValue k_concat(KValue a, KValue b) {

@@ -68,6 +68,58 @@ pub(super) fn string_builders_with(
     (sites, accs, carried)
 }
 
+/// The joins onto a string a map holds alone and gets back: `put m k "{m[k]}x"`,
+/// and the same by way of a name, `v = text_at m[k]` and then `put m k "{v}x"`.
+/// The map keeps the string between laps, so no caller can hand it a builder.
+/// The first join that finds the string outlasting the lap gives it room where
+/// it stands.
+pub(super) fn joins_onto_an_element(a: &Analysis) -> Sites {
+    fn takes(a: &Analysis, decl: &FnDecl, e: &Expr) -> bool {
+        match e {
+            Expr::Index { base, .. } => match base.as_ref() {
+                Expr::Ident(p, _, _) => a.element_moves(p, e, decl),
+                _ => false,
+            },
+            Expr::App { args, .. } if args.len() == 1 => takes(a, decl, &args[0]),
+            _ => false,
+        }
+    }
+    fn walk(a: &Analysis, decl: &FnDecl, e: &Expr, out: &mut Sites) {
+        if matches!(e, Expr::Lambda { .. }) {
+            return;
+        }
+        if let Some(first) = first_piece(e) {
+            let taken = match first {
+                Expr::Ident(v, _, _) => {
+                    bound_once(&decl.body, v).is_some_and(|b| takes(a, decl, b))
+                }
+                _ => takes(a, decl, first),
+            };
+            if taken && a.unique_in(first, decl, None) {
+                let span = e.span();
+                out.insert((decl.file.clone(), span.line as usize, span.col as usize));
+            }
+        }
+        for c in child_exprs(e) {
+            walk(a, decl, c, out);
+        }
+    }
+    let mut out = Sites::default();
+    if a.elems_params.is_empty() {
+        return out;
+    }
+    let collect = |decl: &FnDecl, out: &mut Sites| {
+        for stmt in &decl.body {
+            walk(a, decl, stmt.expr(), out);
+        }
+    };
+    for decl in &a.real {
+        collect(decl, &mut out);
+    }
+    a.only_agreed(&mut out, collect);
+    out
+}
+
 /// The parameters whose record holds, alone, a string some loop joins onto:
 /// `go st = go (state "{st.out}x" st.n)`. A caller that enters a loop there
 /// gives the field a builder first, as it gives one to a parameter that is the

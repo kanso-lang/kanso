@@ -1,0 +1,18 @@
+# The first join under each key starts from the literal in the source, which the
+# next key starts from too.
+fn text_at none
+  "none yet:"
+
+fn text_at v
+  v
+
+fn go m i:int
+  return m if i < 1
+  k = i % 3
+  go (put m k "{text_at m[k]} {i}") (i - 1)
+
+fn start n:int
+  m = go { 0:"zero:" } n
+  "{text_at m[0]}, {text_at m[1]}, {text_at m[2]}, {text_at m[3]}"
+
+pub play = print "{start 9}; {start 0}"

@@ -781,6 +781,7 @@ fn emit_with(
         reusable_records,
         (builder_joins, builder_params, builder_carried),
         joined_fields,
+        element_joins,
     ) = crate::linear::for_the_emitter(program);
     // Beat loops rewind the arena between iterations. Groups returning the
     // by-value %parsed are excluded: k_beat_pop judges heap-ness from the
@@ -815,6 +816,7 @@ fn emit_with(
         in_place_pushes,
         reusable_records,
         builder_joins,
+        element_joins,
         builder_params,
         builder_carried,
         joined_fields,
@@ -903,6 +905,8 @@ struct Backend<'a> {
     in_place_pushes: crate::hash::Set<(std::sync::Arc<str>, usize, usize)>,
     reusable_records: crate::hash::Map<(std::sync::Arc<str>, usize, usize), String>,
     builder_joins: crate::hash::Set<(std::sync::Arc<str>, usize, usize)>,
+    /// Joins onto a string a map holds, which grows where it stands.
+    element_joins: crate::hash::Set<(std::sync::Arc<str>, usize, usize)>,
     builder_params: crate::linear::Slots,
     /// Argument positions already carrying the builder, so no seed is needed.
     builder_carried: crate::hash::Set<(std::sync::Arc<str>, usize, usize)>,
@@ -2033,10 +2037,20 @@ impl<'a> Backend<'a> {
                 return piece;
             }
             let t = f.tmp();
-            f.line_fmt(format_args!("{t} = call %KValue @k_own_piece_fast(%KValue {piece})"));
+            let own = match self.element_joins.is_empty() {
+                true => "k_own_piece_fast",
+                false => "k_piece_apart",
+            };
+            f.line_fmt(format_args!("{t} = call %KValue @{own}(%KValue {piece})"));
             return t.to_string();
         }
-        let how = if alone { 2 } else { 0 };
+        // a string a map holds may be given room where it stands, so no name
+        // may share its header
+        let how = match (alone, self.element_joins.is_empty()) {
+            (false, _) => 0,
+            (true, true) => 2,
+            (true, false) => 3,
+        };
         let t = f.tmp();
         f.line_fmt(format_args!("{t} = call %KValue @k_render(%KValue {value}, i64 {how})"));
         t.to_string()

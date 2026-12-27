@@ -34,6 +34,7 @@ pub type EmitterFacts = (
     HashMap<(std::sync::Arc<str>, usize, usize), String>,
     (Sites, Slots, Sites),
     FieldHomes,
+    Sites,
 );
 
 /// The fields a loop joins onto, by the group and position of each parameter
@@ -55,7 +56,10 @@ pub fn for_the_emitter(program: &Program) -> EmitterFacts {
     let analysis = Analysis::new(program);
     let builders = string_builders_with(&analysis, program);
     let fields = builders::joined_fields(&analysis, &builders.1);
-    (in_place_pushes_with(&analysis), reusable_records_with(&analysis, program), builders, fields)
+    let pushes = in_place_pushes_with(&analysis);
+    let records = reusable_records_with(&analysis, program);
+    let elements = builders::joins_onto_an_element(&analysis);
+    (pushes, records, builders, fields, elements)
 }
 
 /// Both of the interpreter's questions from one `Analysis`: where a push
@@ -1042,7 +1046,7 @@ impl<'a> Analysis<'a> {
         match e {
             Expr::Ident(n, _, _) if n == p => kept == Kept::Answer,
             Expr::Index { base, index, .. } if named(base) => {
-                (kept == Kept::Read || take_of(p, e, &ctx.body).is_some())
+                (kept == Kept::Read || goes_back(p, e, &ctx.body))
                     && self.elems_stay(p, index, ctx, Kept::Read)
             }
             Expr::Index { base, index, .. } => {
@@ -1116,7 +1120,7 @@ impl<'a> Analysis<'a> {
         // the outer write is in place too
         self.elems_params.contains(&(ctx.name.clone(), arity, j))
             && self.linear_params.contains(&ctx.name, arity, j)
-            && take_of(p, read, &ctx.body).is_some()
+            && goes_back(p, read, &ctx.body)
     }
 
     /// Drops each entry the moment its check fails, as `field_fixpoint` does
@@ -1888,26 +1892,82 @@ fn used_as_map(p: &str, body: &[Stmt]) -> bool {
     body.iter().any(|stmt| uses(p, stmt.expr()))
 }
 
-/// Whether some binding in `body` reads an element of `p`.
+/// Whether some binding in `body` reads an element of `p`, or some template
+/// starts with one.
 fn takes_from(p: &str, body: &[Stmt]) -> bool {
     fn reads(p: &str, e: &Expr) -> bool {
         matches!(e, Expr::Index { base, .. } if matches!(base.as_ref(), Expr::Ident(n, _, _) if n == p))
             || crate::any_child(e, |c| reads(p, c))
     }
+    fn starts_with(p: &str, e: &Expr) -> bool {
+        first_piece(e).is_some_and(|first| reads(p, first))
+            || crate::any_child(e, |c| starts_with(p, c))
+    }
     body.iter().any(|stmt| match stmt {
         Stmt::Bind { expr, .. } => reads(p, expr),
-        Stmt::Expr(e) => below(e).is_some_and(|rest| takes_from(p, rest)),
+        Stmt::Expr(e) => starts_with(p, e) || below(e).is_some_and(|rest| takes_from(p, rest)),
     })
+}
+
+/// Whether the element `read` takes out of `p` goes back in at its key, by way
+/// of a name or straight into the write: `put p k "{f p[k]}…"`.
+fn goes_back(p: &str, read: &Expr, body: &[Stmt]) -> bool {
+    take_of(p, read, body).is_some() || body.iter().any(|s| joined_back(p, read, s.expr()))
+}
+
+/// `put p k "{p[k]}…"` or `put p k "{f p[k]}…"` somewhere in `e`, where the
+/// element read is `read` itself.
+fn joined_back(p: &str, read: &Expr, e: &Expr) -> bool {
+    let is = |x: &Expr, n: &str| matches!(x, Expr::Ident(m, _, _) if m == n);
+    if matches!(e, Expr::Lambda { .. }) {
+        return false;
+    }
+    if let (Expr::App { head, args, .. }, Expr::Index { index, .. }) = (e, read) {
+        if is(head, "put") && args.len() == 3 && is(&args[0], p) && same_key(&args[1], index) {
+            return first_piece(&args[2]).is_some_and(|first| match first {
+                Expr::App { args, .. } => args.len() == 1 && std::ptr::eq(&args[0], read),
+                _ => std::ptr::eq(first, read),
+            });
+        }
+    }
+    crate::any_child(e, |c| joined_back(p, read, c))
+}
+
+/// Whether two keys are written the same: one name, or one literal.
+fn same_key(a: &Expr, b: &Expr) -> bool {
+    match (a, b) {
+        (Expr::Ident(a, _, _), Expr::Ident(b, _, _)) => a == b,
+        (Expr::Int(a, _), Expr::Int(b, _)) => a == b,
+        (Expr::Str(a, _), Expr::Str(b, _)) => match (a.as_slice(), b.as_slice()) {
+            ([TemplatePart::Lit(a)], [TemplatePart::Lit(b)]) => a == b,
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+/// What a template of several pieces starts with, when that is a value.
+fn first_piece(e: &Expr) -> Option<&Expr> {
+    match e {
+        Expr::Str(parts, _) if parts.len() > 1 => match parts.first() {
+            Some(TemplatePart::Interp(first)) => Some(first),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 /// The name a take binds, when `read` is `p[k]` in `v = f p[k]` (or `v =
 /// p[k]`) and every later mention of `v` is in the one write `put p k (w v
 /// …)` that puts it back at the same key: `w` is a builtin write into `v`
-/// whose other arguments only read it. Neither `p` nor `k` is bound again in
-/// the block, and `p` is read nowhere else in the binding.
+/// whose other arguments only read it, or a template that starts with it.
+/// Neither `p` nor `k` is bound again in the block, and `p` is read nowhere
+/// else in the binding.
 fn take_of<'b>(p: &str, read: &Expr, body: &'b [Stmt]) -> Option<&'b str> {
     let Expr::Index { index, .. } = read else { return None };
-    let Expr::Ident(k, _, _) = index.as_ref() else { return None };
+    if !same_key(index, index) {
+        return None;
+    }
     for (i, stmt) in body.iter().enumerate() {
         match stmt {
             Stmt::Expr(e) => {
@@ -1926,12 +1986,13 @@ fn take_of<'b>(p: &str, read: &Expr, body: &'b [Stmt]) -> Option<&'b str> {
                         .count()
                 };
                 // `p` is a parameter and `k` and `v` are each bound once
-                if !wrapped || mentions(p, expr) != 1 || binds(p) > 0 || binds(k) > 1 {
+                let key_moves = matches!(index.as_ref(), Expr::Ident(k, _, _) if binds(k) > 1);
+                if !wrapped || mentions(p, expr) != 1 || binds(p) > 0 || key_moves {
                     return None;
                 }
                 let later = &body[i + 1..];
                 let total: usize = later.iter().map(|s| mentions(v, s.expr())).sum();
-                let back: usize = later.iter().map(|s| puts_back(p, k, v, s.expr())).sum();
+                let back: usize = later.iter().map(|s| puts_back(p, index, v, s.expr())).sum();
                 return (total > 0 && back == total && binds(v) == 1).then_some(v.as_str());
             }
             _ => {}
@@ -1942,10 +2003,14 @@ fn take_of<'b>(p: &str, read: &Expr, body: &'b [Stmt]) -> Option<&'b str> {
 
 /// Mentions of `v` inside writes `put p k (w v …)` in `e`, where `w` writes
 /// into `v` and its other arguments only read `v`.
-fn puts_back(p: &str, k: &str, v: &str, e: &Expr) -> usize {
+fn puts_back(p: &str, k: &Expr, v: &str, e: &Expr) -> usize {
     let is = |x: &Expr, n: &str| matches!(x, Expr::Ident(m, _, _) if m == n);
     if let Expr::App { head, args, .. } = e {
-        if is(head, "put") && args.len() == 3 && is(&args[0], p) && is(&args[1], k) {
+        if is(head, "put") && args.len() == 3 && is(&args[0], p) && same_key(&args[1], k) {
+            // a template reads every piece before it joins
+            if first_piece(&args[2]).is_some_and(|first| is(first, v)) {
+                return mentions(v, &args[2]);
+            }
             if let Expr::App { head: wh, args: wargs, .. } = &args[2] {
                 let writes = matches!(wh.as_ref(), Expr::Ident(h, _, _)
                     if matches!(h.as_str(), "put" | grows_first!()));

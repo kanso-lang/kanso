@@ -1,0 +1,23 @@
+# The map holds each string between laps and is written back at the same key,
+# so the join adds to the text where it stands. One loop names the old text
+# first and the other reads it inside the template.
+fn text_at none
+  ""
+
+fn text_at v
+  v
+
+fn direct m i:int
+  return m if i < 1
+  k = i % 2
+  direct (put m k "{text_at m[k]}{i};") (i - 1)
+
+fn named m i:int
+  return m if i < 1
+  old = text_at m["log"]
+  named (put m "log" "{old}{i};") (i - 1)
+
+fn sizes a b
+  "{length (text_at a[0])} {length (text_at a[1])} {length (text_at b["log"])}"
+
+pub play = print (sizes (direct {} 3000) (named {} 3000))
