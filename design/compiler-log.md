@@ -20,57 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-24 — sizing a cohort's answer skips the token store
-
-kq's rows rose when it took kanso 8fbadd66: 41.2% on a path query into a
-188 KB document, 10.6% on printing it whole. Building kq against the commits
-either side of kanso#2591 puts the rise there. That change gave the text
-`os/read_file` hands over its type, so `decode text` is now a call with a
-string argument crossing into a nested module, and it gets a cohort bracket.
-The end of a cohort sizes the answer to decide whether to copy it out. A
-decoded document is about half of what its decode allocated, the walk stops at
-half, and the document stays where it is.
-
-No row here rose with it, because `oneshot` has had a kept cohort around its
-decode all along. The walk was 26% of `oneshot`'s instructions.
-
-58% of the values the walk visited there were strings in the token store,
-which holds one copy of each short word: a document's keys, mostly. No rewind
-reaches one, and nothing in one is sized, but each cost a call, a walk of the
-arena's blocks and a second call. `k_worth_sizing` now turns them away before
-the first call. The verdicts and every allocation counter are what they were.
-In one container `oneshot` goes from 9,967,831 instructions to 9,013,530, and
-kq's path query from 15,516,299 to 14,034,489. `chain_finds` counts the
-questions once the arena is past eight blocks, and the new mem fixture reads
-6,576 of them where it read 42,692.
-
-**Declined.**
-
-- Reading the verdict off a sample, one value in nine at the first level of
-  the answer wide enough. It took a further 5 to 9% off kq on a 1.9 MB
-  document and nothing off the small one, where the answer is close enough to
-  half that no sample settles it. The walk stops at 2 MB, so its share falls
-  as documents grow.
-- Keeping an answer past a quarter of the growth, where the rule is half. It
-  took kq's path query to 12,211,433, and no golden moved. A call whose answer
-  is a third of what it allocated would then keep the other two thirds, and
-  nothing in the corpus measures that program.
-- The same skip in `k_slots_survive`, which moved nothing.
-
-**What CI measured.** `oneshot` 9,685,423 to 8,731,122, `livebench`
-922,391,420 to 921,437,301, runbench 1,030,566,318 to 1,029,489,729, and
-2,941,168,988 to 2,939,901,646 on its dev build.
-
-A string that is not in the store pays for the question. `work_widebench` goes
-to 27,951,889 from 27,759,422, `work_deepbench` to 188,492,389,
-`work_pendbench` to 144,282,329, `work_digestbench` to 2,596,252,
-`work_jsonbench` to 547,290,707, `work_readbench` to 4,433,892,
-`work_scanbench` to 124,127, `work_basket` to 17,521,260 and
-`work_escapebench` to 40,160,040. Every binary's `text` grows 496 bytes, to
-5,557,359 over the fourteen. The runtime is a little longer to compile, so
-`codegen_instructions_dev` is 80,676,232 and `codegen_instructions_release` is
-280,460,986. In the tab `browser_run_instructions` is 95,199,906.
-
 ## 2026-12-24 — the decode row breaks both proofs of a unique accumulator
 
 The nightly at 02b4fbeca passed fifteen shards of sixteen. The other had a
@@ -1790,6 +1739,29 @@ Welfare goes from 95.57 to 95.58. These rows rose:
 - by 50 instructions or fewer: `compile_instructions` 26,485,707,
   `entry_instructions` 142,325,070 and `library_instructions` 73,565,178
 - `run_buf_reuse` 3,456, one fewer
+
+## 2026-12-27 — a function named like an imported type is the program's own (#2679)
+
+`std/list` declares types named `step`, `capped`, `sorted` and about fifteen
+more, and an import puts each within reach under its short name. A program that
+imports it and declares its own `capped` called its own function, on both
+engines, because each of them asked whether the program declared one before
+building a record. Inference asked too. The ownership analysis, the record
+reuse and the check of a field read did not, and took the call for a record
+just built.
+
+A record just built is held by nobody, so a list the function handed back was
+written into while its owner still had it. `push (capped xs 1) 9` followed by
+`push (capped xs 1) 8` printed `[1 2 3 9 8]` for both answers and for `xs`. The
+field check refused a good program: "`step` has no field `out`". The fuzzer for
+folds found it, by naming a folder `step`.
+
+The import's type now loses the short name when the program has a function
+under it, in the pass beside the one that settles the opposite case, a type of
+the program's against an import's function. The three places that asked for
+themselves no longer need to, and the question is out of them. A place that
+names a type, `fn kind _:capped`, still means the import's: the pass writes
+those out in full first, as `list/capped`.
 
 ## 2026-12-27 — the inference pass in its parts
 

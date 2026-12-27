@@ -34,4 +34,4 @@ fn both x
   print (listed x 3)
   print x
 
-both (made "0123456789" 5)
+pub play = both (made "0123456789" 5)

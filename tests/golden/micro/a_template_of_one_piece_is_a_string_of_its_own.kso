@@ -18,5 +18,6 @@ fn made s i
   return s if i < 1
   made "{s}yz" (i - 1)
 
-print (grow "" 4 (made "0123456789" 4))
-print (helped "" 4 (made "0123456789" 4))
+pub play =
+  print (grow "" 4 (made "0123456789" 4))
+  print (helped "" 4 (made "0123456789" 4))
