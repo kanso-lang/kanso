@@ -20,96 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-24 — the decode row breaks both proofs of a unique accumulator
-
-The nightly at 02b4fbeca passed fifteen shards of sixteen. The other had a
-blind row, "a decode allocation the golden does not know about". Its mutation made `arms_move`
-answer false, which empties `linear_params`. The decode benchmark's code came
-out byte for byte the same.
-
-`is_unique_source_less` grants a parameter on either of two sets. The second,
-`records_handed`, holds the parameters every caller hands over, and it is
-filled only in a program that pushes, puts, concatenates or joins text onto a
-record's field. The decoder's
-accumulators are used once on each path, so the second set grants them as
-well as the first. The night before, at c86148273, the row was red; which change
-in between gave the benchmark a field to write through was not traced.
-
-The mutation now refuses at the question both sets answer. `jsonbench` then
-makes 3,838,971 allocations where it makes 1,125,021, `put_mut_fast` and
-`push_mut_fast` read zero, and the gate is red. No compiler or library code
-changed.
-
-## 2026-12-24 — gavel: a call contains a crash
-
-Clay ruled on #2581: "seems cool to me. you can proceed with that." With no
-error channel left, a crash is a bug the checker could not see, and it ended
-the program with every request in flight. `fiber/contain work` runs the work
-and answers what the work answered, or `fiber/crashed why`. The checker asks
-the caller for the `crashed` arm as it asks for any other.
-
-What the committee settled, on the issue:
-
-- **The name.** `alone` said the work ran by itself, which is what a lock does.
-  `crash/contain` answering `crash/crashed` said the word three times.
-- **The work is a function**, so nothing in it has begun when the watching
-  starts. Anything else is refused.
-- **Everything the work starts is inside.** When one of its fibers crashes the
-  others stop, and what follows the work is handed `crashed` once. With one
-  contained call around another, the nearest answers.
-- **The answer is finished before it leaves.** A lazy field that crashes when
-  it is read crashes inside. What a function holds is left alone, since nothing
-  in the finishing calls it.
-- **What still ends the program:** out of stack, out of memory, `os/exit`, and
-  every fiber parked on a pool.
-- **A value given to a pool is as lazy as it was.** Finishing it at the give
-  would charge every pool for the few that share a crashing value, so the crash
-  belongs to whoever reads it. A value taken inside and not given back goes
-  with the work; a caller takes it outside and lends it.
-- **A page is refused it.** The runtime built for wasm32 has no way back out of
-  a crash, so `kanso build --wasm` says so where the call is written.
-
-**How it works.** A contained step runs under `setjmp`, and a crash inside one
-jumps back. The dead frames released nothing, so the catch does it: the beats
-they opened close and hand up what they hold, a constant half built goes back
-to unbuilt, and the lazy bindings born since the step began go to the beat the
-work ran in. The scheduler then drops every fiber under the nearest contained
-join and puts what follows the work in the first one's place.
-`contained_crashes_leave_nothing_behind` crashes 400 times with a list built
-and a binding pending each time, and ends with nothing live:
-`crashes_contained=400`, `thunk_frees=400`, `thunk_live_exit=0`.
-
-**Every crash goes through one function now**, `k_crash`. The deaths that must
-not be caught say so by name: `k_out_of_memory`, and `k_broken` for a runtime
-that disagrees with itself.
-
-**A bug this found.** `effect 4 .> (&told "a")` printed `a was told <io>` from
-a compiled program and `a was told 4` from the interpreter. A partial and the
-arguments finishing it lower to one call, and the pipe's value counted as an
-argument while it was still an effect. A piped partial goes to the bind as the
-callback it is. `a_partial_piped_into_waits_for_the_answer` pins it, and four
-new ratchet rows cover it and the containment.
-
-**What CI measured.** A program that contains nothing carries the new runtime
-code and seldom runs it. Every binary's `text` grows about 7 KB, to 5,657,592
-over the fourteen, and there is more runtime to compile:
-`codegen_instructions_dev` is 80,820,363 and `codegen_instructions_release` is
-281,335,829. `work_runbench` goes to 1,032,251,008, up 0.27%, and
-`work_runbench_dev` to 2,942,450,756. Which of the additions on the ordinary
-path that is was not isolated. The other benchmarks move by hundreds:
-`work_basket` 17,521,559, `work_deepbench` 188,492,664, `work_digestbench`
-2,596,609, `work_escapebench` 40,160,375, `work_indexbench` 1,739,032,
-`work_jsonbench` 547,290,964, `work_livebench` 921,437,819, `work_oneshot`
-8,731,745, `work_pendbench` 144,282,800, `work_readbench` 4,434,122,
-`work_scanbench` 124,426 and `work_widebench` 27,952,120. In the front end
-`compile_instructions` is 25,135,659 and `entry_instructions` 133,781,013. In
-the tab `browser_compile_instructions` is 415,498,382 and
-`browser_run_instructions` 95,940,295. A constant's cell is marked ready by the
-call that begins building it, so every program emits a line or more fewer.
-
-Welfare falls 0.01, and the floor goes down with it: the feature is ruled, and
-its cost is what CI read.
-
 ## 2026-12-25 — a value no arm takes is refused when the program compiles
 
 Clay on 2026-07-24, on #2621: a number that no arm takes passed `kanso check`
@@ -1889,3 +1799,120 @@ part of it, and main's `kanso.wasm` reads its golden to the instruction on both.
 
 Welfare fell by less than 0.01, and the floor moved with it: a program that
 runs the function it names is what the language promises.
+
+## 2026-12-27 — the inference pass in its parts
+
+`src/infer.rs` was 4,015 lines, and five things in it were separate already.
+They are files of their own now, under `src/infer/`:
+
+- `set.rs`, the set of kinds a value may be, and the bounds on an int
+- `facts.rs`, what a condition proves about the expression below it, and what a
+  loop's callers prove about its parameters
+- `numbers.rs`, that a number is not zero, is spelled out, or has a floor
+- `notes.rs`, what the pass writes down for the checker to refuse
+- `builtins.rs`, what each builtin takes and answers
+
+The pass itself, 2,400 lines, stays where it was. No line of code changed. The
+move puts functions in other places in the compiler's binary, which can move
+the compile rows by a few instructions.
+
+## 2026-12-27 — five more loops that copied each lap (#2677, #2678)
+
+A loop that builds a string or a list writes into it where nothing else holds
+it. Five ordinary ways to write one still copied the whole thing every lap.
+Bytes allocated over 10,000 laps:
+
+| the lap | before | after |
+|---|---|---|
+| `a = "{s}a"`, then `go "{a}{i}\n" (i - 1)` | 899,597,782 | 466,783 |
+| `a = emit s "a"`, then `go (emit a i) (i - 1)` | 499,841,975 | 462,711 |
+| `return go st (i - 1) if i % 3 == 0`, then a push onto `st.out` | 317,155,056 | 259,008 |
+| `go (step st i) (i - 1)`, where `step` answers `st` on some laps | 317,155,056 | 259,008 |
+| `list/fold xs (state "" 0) (st i -> state "{st.out}{i}" (st.n + 1))` | 52,007,056 | 1,289,477 |
+
+The fold's row walks a list of 1,000, and the figure includes building that
+list.
+
+**Two joins in a lap.** Only a join onto a parameter was marked. A join onto a
+local is marked too, now, when the local holds a string some marked join made
+and nothing reads it afterwards. A group whose every arm answers such a string
+passes that on to whoever calls it, which is the second row. A local bound to
+any other string is left alone: `"{name}px"` over a short fresh `name` is
+cheaper copied than given a buffer of its own.
+
+**A record handed on whole by one path.** The count of who holds a value added
+up the paths of a body. `return go st ...` hands `st` on once and the lines
+below it read two of its fields, so `st` counted three. No call runs both, so
+the count is now taken along the paths that lead to the write.
+
+**A fold over a record.** A fold's folder runs once per element, on the value
+the fold owns, and a fold over a string or a list already wrote into it. A
+folder is now asked the same questions about a field of a record: that the seed
+is held by nobody else, and that every answer of the folder is.
+
+### A wrong write, found before it landed
+
+A fold's lambda has no call the ownership walk can find. The first version of
+this asked who calls it, found nobody, and took that as leave to write:
+
+```
+base = list/fold nums "" (acc n -> "{acc}[{n}]")
+down = list/fold [6] base (acc n -> "{acc}-{n}")
+"{base} {down}"
+```
+
+In a program that also imports `std/io`, this printed `[1][2][3]-6` twice. An existing golden,
+`micro/a_fold_joins_onto_its_own_accumulator`, caught it. The fuzzers had not,
+because none of them held a fold's string and started another fold from it. A
+new one does, and got 9 of its first 40 programs wrong on that compiler. The
+walk now refuses a function no call names whether it is an operator, a function
+handed on as a value, or a fold's lambda.
+
+### Asking only about the parameters something reads
+
+The first build of this raised the interpreter's rows by 0.6%, because the
+interpreter runs the same ownership walk when it starts. The walk was checking
+every parameter of the program against each of its callers, for each field any
+loop writes. Most of those answers are never read.
+
+It now collects the parameters something asks about first. A written field read
+off a parameter, an answer, a binding or a fold's seed asks about its fields. A
+write into it, a join onto it, and a constructor that holds it or reads its
+fields ask only whether every caller hands it over. A parameter handed on to
+another is asked what that one is. On `bench/interp_corpus` the whole ownership
+walk went from 45.1 million instructions to 29.3 million; it was 41.1 million
+before this change.
+
+The first version of that list left out the constructor that reads a
+parameter's fields, which may build into its storage. 631 corpus programs and
+570 generated ones compiled to the same code without it, and
+`bench/runbench` allocated 28 more records, which its cost golden caught. A
+mem golden holds that shape in 40 lines now. The final version compiles 1,258
+programs, every benchmark and example among them, to the same code as the walk
+that asks about everything.
+
+A string in a record's field still copies each lap when a helper does the
+joining, which is #2686.
+
+### What it costs
+
+The interpreter's rows are all lower than main's: `interp_instructions`
+677,091,313, `interp_allocs` 931,891 and `interp_peak_bytes` 1,122,328, the
+last down by a quarter. `browser_compile_instructions` fell 3.6% to
+417,424,559.
+
+- `emit_instructions` rose to 5,546,128, 0.12%.
+- `work_runbench` rose to 1,006,252,020 and `work_runbench_dev` to
+  2,912,833,386, 0.04% and 0.02%, and `text` by 16 bytes to 5,681,227. One
+  constructor in the benchmark's virtual machine now asks whether it may build
+  into the record it replaces. A loop carries that record from lap to lap, so
+  the answer is no each time and the benchmark pays for the question.
+
+Six mem goldens pin the byte counts, two micro goldens print what each shape
+must leave alone, and each rule has a mutation watched red. The sixth guards an
+older rule: a template keeps nothing it reads. The golden that used to guard it
+no longer depends on it, because the string there is found to be alone by
+another route now, and CI's ratchet reported the mutation blind.
+
+A string grown under a map key, and one in a record inside a record, still copy
+each lap.

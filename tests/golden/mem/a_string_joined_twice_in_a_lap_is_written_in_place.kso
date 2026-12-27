@@ -1,0 +1,16 @@
+# A lap that appends twice, once under a name of its own and once through a
+# function. Both pieces go into the string the loop carries.
+fn emit s x
+  "{s}{x}\n"
+
+fn plain s i:int
+  return s if i < 1
+  a = "{s}a"
+  plain "{a}{i}" (i - 1)
+
+fn helped s i:int
+  return s if i < 1
+  a = emit s "a"
+  helped (emit a i) (i - 1)
+
+pub play = print "{length (plain "" 10000)} {length (helped "" 10000)}"

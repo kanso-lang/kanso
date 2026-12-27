@@ -22,6 +22,10 @@
 //! Watched red by deleting `net_read`'s arm: `these builtins answer a
 //! description and desc_yield does not say what they yield: ["net_read"]`.
 
+/// The inference pass, and the part of it that holds the builtins.
+const SOURCE: &str =
+    concat!(include_str!("../src/infer.rs"), include_str!("../src/infer/builtins.rs"));
+
 /// The names whose call answers a description: `builtin_set`'s arm answers it for
 /// every name `is_effect_builtin` matches, so the list is read off that
 /// function's body. The checker asks the same function when it decides
@@ -72,7 +76,7 @@ fn the_yield_table(source: &str) -> &str {
 
 #[test]
 fn a_builtin_that_answers_a_description_says_what_it_yields() {
-    let source = include_str!("../src/infer.rs");
+    let source = SOURCE;
     let table = the_yield_table(source);
     let named: Vec<String> = literals(table);
     let missing: Vec<String> = answer_a_description(source)
@@ -89,7 +93,7 @@ fn a_builtin_that_answers_a_description_says_what_it_yields() {
 /// And the reading is not vacuous: every effect builtin's name is found.
 #[test]
 fn the_reading_finds_every_effect_builtin() {
-    let source = include_str!("../src/infer.rs");
+    let source = SOURCE;
     let found = answer_a_description(source);
     assert_eq!(
         found,

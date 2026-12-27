@@ -22,8 +22,8 @@ use builders::{joins_onto, only_rendered, string_builders_with};
 pub use records::reusable_records;
 use records::reusable_records_with;
 use uses::{
-    count_in_expr, count_uses, effective_uses, effective_uses_in, effective_uses_of_field,
-    held_by_condition, held_in_body, uses_around_a_join, writes_into,
+    count_in_expr, count_uses, effective_uses, effective_uses_at, effective_uses_in,
+    effective_uses_of_field, held_by_condition, held_in_body, uses_around_a_join, writes_into,
 };
 
 /// Push call sites, keyed `(file, line, col)`, whose list argument is uniquely
@@ -193,6 +193,31 @@ pub fn fold_spellings(program: &Program) -> HashSet<String> {
         .collect()
 }
 
+/// A function some fold is given, `list/fold xs (state "" 0) (st x -> ...)`.
+/// The fold calls it once an element with the last answer, so what reaches its
+/// first parameter is a seed or an answer of its own.
+struct Folder<'a> {
+    /// What each fold starts from, and the declaration that writes the fold.
+    seeds: Vec<(&'a FnDecl, &'a Expr)>,
+    /// A lambda, as a declaration of its own. A folder with a name is the
+    /// group of that name.
+    lambda: Option<FnDecl>,
+}
+
+/// A parameter: its function's name and arity, and its position.
+type Slot<'a> = (&'a str, usize, usize);
+
+/// What `Analysis::wanted` finds asked of a parameter.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Want {
+    /// Whether every caller hands it over.
+    Whole,
+    /// That, and whether nothing else holds each of its fields.
+    Fields,
+}
+
+type Wanted<'a> = (Slot<'a>, Want);
+
 struct Analysis<'a> {
     program: &'a Program,
     /// The declarations the analysis reasons from: each as it was written, and
@@ -237,6 +262,13 @@ struct Analysis<'a> {
     /// The record parameters every caller hands over, read before the field
     /// sets are filled, so asking it never reaches a field read.
     records_handed: HashSet<(String, usize, usize)>,
+    /// `returns_unique` for the groups that answer a record parameter
+    /// `records_handed` names, filled with it: a step that hands its record
+    /// back whole on some laps and rebuilds it from its fields on the others.
+    records_answered: HashSet<(String, usize)>,
+    /// The functions folds are given, by the name `field_fixpoint` asks for
+    /// each under.
+    folders: crate::hash::Map<String, Folder<'a>>,
     /// Each record type's fields in the order its constructor takes them.
     type_fields: crate::hash::Map<String, Vec<String>>,
     /// (function, arity, parameter): every call hands in, at that parameter,
@@ -458,6 +490,8 @@ impl<'a> Analysis<'a> {
             field_params: HashSet::default(),
             returns_field: HashSet::default(),
             records_handed: HashSet::default(),
+            records_answered: HashSet::default(),
+            folders: crate::hash::Map::default(),
             elems_params: HashSet::default(),
             returns_elems: HashSet::default(),
             passes,
@@ -514,27 +548,33 @@ impl<'a> Analysis<'a> {
         if written.is_empty() {
             return;
         }
-        let mut seeds = Vec::new();
         for decl in &self.real {
-            let arity = decl.params.len();
+            let group = (decl.name.clone(), decl.params.len());
             for f in &written {
-                self.returns_field.insert((decl.name.clone(), arity, f.clone()));
-                for i in 0..arity {
-                    seeds.push((decl.name.clone(), arity, i, f.clone()));
-                }
+                self.returns_field.insert((group.0.clone(), group.1, f.clone()));
+            }
+            if !self.returns_unique.contains(&group) {
+                self.records_answered.insert(group);
             }
         }
         // Every call site hands the record over is a greatest fixpoint too: a
         // loop that hands its record back whole from one arm of an `if`, and a
         // rebuilt one from the other, hands it over exactly when its own
-        // callers do. It starts from every parameter called by name and loses
-        // those whose call sites refuse under what is left.
-        for (name, arity, i, f) in seeds {
-            if !self.called_by_name(&name, arity) {
-                continue;
+        // callers do. It starts from every parameter called by name that
+        // something asks about, and loses those whose call sites refuse under
+        // what is left.
+        self.folders = self.gather_folders();
+        let wanted = self.wanted(&written);
+        let called =
+            wanted.into_iter().filter(|((name, arity, _), _)| self.called_by_name(name, *arity));
+        let named = called.map(|((name, arity, i), want)| (name.to_string(), arity, i, want));
+        let folded = self.folders.keys().map(|name| (name.clone(), 2, 0, Want::Fields));
+        for (name, arity, i, want) in named.chain(folded).collect::<Vec<_>>() {
+            if want == Want::Fields {
+                let fields = written.iter().map(|f| (name.clone(), arity, i, f.clone()));
+                self.field_params.extend(fields);
             }
-            self.records_handed.insert((name.clone(), arity, i));
-            self.field_params.insert((name, arity, i, f));
+            self.records_handed.insert((name, arity, i));
         }
         // An entry goes the moment its check fails, rather than at the end of
         // the lap, so a refusal that cascades through a chain of calls is
@@ -546,14 +586,26 @@ impl<'a> Analysis<'a> {
             let mut changed = false;
             let handed: Vec<_> = self.records_handed.iter().cloned().collect();
             for k in handed {
-                if !self.call_sites_hand_over(&k.0, k.1, k.2) {
+                let folded = |ctx: &FnDecl, e: &Expr| self.unique_in(e, ctx, None);
+                if !self.call_sites_hand_over(&k.0, k.1, k.2) || !self.folds_hand(&k.0, k.1, folded)
+                {
                     self.records_handed.remove(&k);
+                    changed = true;
+                }
+            }
+            let answered: Vec<_> = self.records_answered.iter().cloned().collect();
+            for k in answered {
+                if !self.answers_alone(&k.0, k.1) {
+                    self.records_answered.remove(&k);
                     changed = true;
                 }
             }
             let params: Vec<_> = self.field_params.iter().cloned().collect();
             for k in params {
-                if !self.fields_handed_over(&k.0, k.1, k.2, &k.3) {
+                let folded = |ctx: &FnDecl, e: &Expr| self.holds_field_alone(e, &k.3, ctx);
+                if !self.fields_handed_over(&k.0, k.1, k.2, &k.3)
+                    || !self.folds_hand(&k.0, k.1, folded)
+                {
                     self.field_params.remove(&k);
                     changed = true;
                 }
@@ -573,6 +625,184 @@ impl<'a> Analysis<'a> {
                 return;
             }
         }
+    }
+
+    /// What something asks of each parameter. A written field read off it, an
+    /// answer, a binding or a fold's seed asks about its fields. A write into
+    /// it, a join onto it and a constructor holding it or reading any field of
+    /// it, which may build into its storage, ask only whether every caller
+    /// hands it over. One handed to another parameter is asked what that one
+    /// is. Every other parameter would be checked against each of
+    /// its callers for an answer nobody reads.
+    fn wanted(&self, written: &HashSet<String>) -> HashSet<Wanted<'a>> {
+        struct Walk<'w, 'e> {
+            a: &'w Analysis<'e>,
+            written: &'w HashSet<String>,
+            ctx: &'e FnDecl,
+            wanted: HashSet<Wanted<'e>>,
+            /// A parameter, and the one it is handed to.
+            handed: Vec<(Slot<'e>, Slot<'e>)>,
+            /// Inside a constructor's arguments.
+            building: bool,
+        }
+        impl<'e> Walk<'_, 'e> {
+            fn slot(&self, e: &Expr) -> Option<Slot<'e>> {
+                let Expr::Ident(p, _, _) = e else { return None };
+                let params = &self.ctx.params;
+                let i = params.iter().position(|q| q.bound() == Some(p) && !q.is_number())?;
+                Some((self.ctx.name.as_str(), params.len(), i))
+            }
+            fn want(&mut self, e: &Expr, want: Want) {
+                self.wanted.extend(self.slot(e).map(|slot| (slot, want)));
+            }
+            fn see(&mut self, e: &'e Expr) {
+                if let Some((_, f)) = field_read(e) {
+                    let want = match self.written.contains(f) {
+                        true => Want::Fields,
+                        false if self.building => Want::Whole,
+                        false => return,
+                    };
+                    return child_exprs(e).for_each(|p| self.want(p, want));
+                }
+                match e {
+                    Expr::Ident(..) => self.want(e, Want::Fields),
+                    Expr::App { head, args, .. } if !uses::is_if(e) => {
+                        let Expr::Ident(callee, _, _) = head.as_ref() else {
+                            return child_exprs(e).for_each(|c| self.see(c));
+                        };
+                        let folds = self.a.folds.contains(callee.as_str());
+                        let builds = self.a.type_fields.contains_key(callee.as_str());
+                        let outside = self.building;
+                        self.building |= builds;
+                        for (i, arg) in args.iter().enumerate() {
+                            if folds || !matches!(arg, Expr::Ident(..)) {
+                                self.see(arg);
+                            } else if builds || self.a.group(callee, args.len()).next().is_none() {
+                                self.want(arg, Want::Whole);
+                            } else {
+                                let to = (callee.as_str(), args.len(), i);
+                                self.handed.extend(self.slot(arg).map(|from| (from, to)));
+                            }
+                        }
+                        self.building = outside;
+                    }
+                    // an operand and an element's container are read and let
+                    // go, and so is a piece of a template but the first
+                    Expr::BinOp { .. } | Expr::Index { .. } | Expr::Str(..) => {
+                        for (i, c) in child_exprs(e).enumerate() {
+                            match c {
+                                Expr::Ident(..) if i == 0 && matches!(e, Expr::Str(..)) => {
+                                    self.want(c, Want::Whole)
+                                }
+                                Expr::Ident(..) => {}
+                                _ => self.see(c),
+                            }
+                        }
+                    }
+                    _ => child_exprs(e).for_each(|c| self.see(c)),
+                }
+            }
+        }
+        let mut wanted = HashSet::default();
+        let mut handed = Vec::new();
+        for ctx in &self.real {
+            let mut walk = Walk { a: self, written, ctx, wanted, handed, building: false };
+            ctx.body.iter().for_each(|s| walk.see(stmt_expr(s)));
+            (wanted, handed) = (walk.wanted, walk.handed);
+        }
+        loop {
+            let before = wanted.len();
+            for (from, to) in &handed {
+                for want in [Want::Fields, Want::Whole] {
+                    if wanted.contains(&(*to, want)) {
+                        wanted.insert((*from, want));
+                    }
+                }
+            }
+            if wanted.len() == before {
+                return wanted;
+            }
+        }
+    }
+
+    /// Every fold given this function as its folder hands it, seed and answers
+    /// alike, a value `ok` takes. A function no fold is given has nothing to
+    /// refuse.
+    fn folds_hand(&self, name: &str, arity: usize, ok: impl Fn(&FnDecl, &Expr) -> bool) -> bool {
+        let Some(folder) = self.folders.get(name).filter(|_| arity == 2) else { return true };
+        let answers = |d: &FnDecl| matches!(d.body.last(), Some(Stmt::Expr(e)) if ok(d, e));
+        folder.seeds.iter().all(|(ctx, seed)| ok(ctx, seed))
+            && match &folder.lambda {
+                Some(d) => answers(d),
+                None => self.group(name, 2).all(answers),
+            }
+    }
+
+    /// The folders of every fold written outside a lambda. A function named as
+    /// a value anywhere else is called by somebody this cannot see, so it is
+    /// left out.
+    fn gather_folders(&self) -> crate::hash::Map<String, Folder<'a>> {
+        fn walk<'a>(
+            a: &Analysis<'a>,
+            ctx: &'a FnDecl,
+            e: &'a Expr,
+            out: &mut crate::hash::Map<String, Folder<'a>>,
+        ) {
+            if matches!(e, Expr::Lambda { .. }) {
+                return;
+            }
+            if let Expr::App { head, args, .. } = e {
+                let folds =
+                    matches!(head.as_ref(), Expr::Ident(n, _, _) if a.folds.contains(n.as_str()));
+                match args.as_slice() {
+                    [_, seed, Expr::Lambda { params, body, span }]
+                        if folds && params.len() == 2 && !a.is_copied(ctx) =>
+                    {
+                        // no source name holds a space
+                        let name = format!("{} {}:{}", ctx.file, span.line, span.col);
+                        let lambda = FnDecl {
+                            name: name.clone(),
+                            is_pub: false,
+                            written_pub: false,
+                            span: *span,
+                            params: params
+                                .iter()
+                                .map(|(n, at)| match n.as_str() {
+                                    "_" => Pattern::Wildcard(*at),
+                                    _ => Pattern::Var(crate::name::Name::new(n), *at),
+                                })
+                                .collect(),
+                            body: vec![Stmt::Expr(body.as_ref().clone())],
+                            file: ctx.file.clone(),
+                            synthetic: false,
+                            shades: None,
+                        };
+                        out.insert(name, Folder { seeds: vec![(ctx, seed)], lambda: Some(lambda) });
+                    }
+                    [_, seed, Expr::Ident(n, _, _)]
+                        if folds
+                            && a.group(n, 2).next().is_some()
+                            && builders::only_folded(a, a.program, n) =>
+                    {
+                        out.entry(n.to_string())
+                            .or_insert_with(|| Folder { seeds: Vec::new(), lambda: None })
+                            .seeds
+                            .push((ctx, seed));
+                    }
+                    _ => {}
+                }
+            }
+            for c in child_exprs(e) {
+                walk(a, ctx, c, out);
+            }
+        }
+        let mut out = crate::hash::Map::default();
+        for decl in &self.real {
+            for stmt in &decl.body {
+                walk(self, decl, stmt_expr(stmt), &mut out);
+            }
+        }
+        out
     }
 
     /// Every call to the group hands in, at `i`, a record whose field `f` is
@@ -913,11 +1143,7 @@ impl<'a> Analysis<'a> {
             }
             let groups: Vec<_> = self.returns_unique.iter().cloned().collect();
             for k in groups {
-                let (name, arity) = &k;
-                let unique = self.group(name, *arity).all(
-                    |d| matches!(d.body.last(), Some(Stmt::Expr(e)) if self.unique_list(e, d)),
-                );
-                if !unique {
+                if !self.answers_alone(&k.0, k.1) {
                     self.returns_unique.remove(&k);
                     changed = true;
                 }
@@ -926,6 +1152,12 @@ impl<'a> Analysis<'a> {
                 return;
             }
         }
+    }
+
+    /// Every arm of the group answers a value nothing else holds.
+    fn answers_alone(&self, name: &str, arity: usize) -> bool {
+        self.group(name, arity)
+            .all(|d| matches!(d.body.last(), Some(Stmt::Expr(e)) if self.unique_list(e, d)))
     }
 
     /// A group's declarations, read out of the index rather than scanned for.
@@ -968,14 +1200,14 @@ impl<'a> Analysis<'a> {
     /// Every call site of this group hands over a uniquely-owned value at `i`.
     ///
     /// This is the caller half of a parameter's linearity. The analysis asks
-    /// its two refusals when it seeds the set (`called_by_name`) and its walk
+    /// its refusals when it seeds the set (`called_by_name`) and its walk
     /// on every round (`call_sites_hand_over`), so the refusals reach the
-    /// grant, which is the whole point of them. It is also asked on its own at the reuse sites, without
-    /// the other half. That half — used at most once — is deliberately not
-    /// asked there, because a record read twice for its fields is used twice
-    /// and is still finished afterwards; the reuse site replaces it with a
-    /// stricter local test: every mention of the parameter anywhere in the arm
-    /// is inside the one expression that consumes it.
+    /// grant, which is the whole point of them. It is also asked on its own at
+    /// the reuse sites, without the other half. That half — used at most once
+    /// — is deliberately not asked there, because a record read twice for its
+    /// fields is used twice and is still finished afterwards; the reuse site
+    /// replaces it with a stricter local test: every mention of the parameter
+    /// anywhere in the arm is inside the one expression that consumes it.
     fn callers_hand_over(&self, name: &str, arity: usize, i: usize) -> bool {
         // An operator is called by syntax, so its calls are `a * b` rather
         // than a named call this walk can find — the same blindness
@@ -986,10 +1218,13 @@ impl<'a> Analysis<'a> {
         self.called_by_name(name, arity) && self.call_sites_hand_over(name, arity, i)
     }
 
-    /// The two refusals in front of `callers_hand_over`'s walk. Neither reads
-    /// anything the fixpoint removes, so the seeding asks them once.
+    /// The refusals in front of `callers_hand_over`'s walk: an operator, a
+    /// function named as a value, and a fold's lambda, which the fold calls.
+    /// None reads anything the fixpoint removes, so the seeding asks them once.
     fn called_by_name(&self, name: &str, arity: usize) -> bool {
-        !crate::is_operator(name) && !self.escapes_as_value(name, arity)
+        !crate::is_operator(name)
+            && !self.escapes_as_value(name, arity)
+            && !self.folders.contains_key(name)
     }
 
     /// `callers_hand_over`'s walk over the call sites, without its refusals.
@@ -1271,8 +1506,8 @@ impl<'a> Analysis<'a> {
                 if matches!(head.as_ref(), Expr::Ident(n, _, _) if n == "if")
                     && args.len() == 3 =>
             {
-                self.arm_unique(&args[1], &args[2], ctx, scoped, write)
-                    && self.arm_unique(&args[2], &args[1], ctx, scoped, write)
+                self.unique_in_with(&args[1], ctx, scoped, write)
+                    && self.unique_in_with(&args[2], ctx, scoped, write)
             }
             Expr::Guard { early, rest, .. } => {
                 let tail = matches!(rest.last(), Some(Stmt::Expr(e))
@@ -1309,7 +1544,9 @@ impl<'a> Analysis<'a> {
                 // `returns_unique` is built from declarations
                 Expr::Ident(n, _, _) if self.types.contains(n.as_str()) => true,
                 Expr::Ident(n, _, _) => {
-                    self.returns_unique.contains(&(n.to_string(), args.len()))
+                    let group = (n.to_string(), args.len());
+                    self.returns_unique.contains(&group)
+                        || self.records_answered.contains(&group)
                         || self.passes.get(n.as_str()).is_some_and(|ps| {
                             ps.iter().any(|&(arity, i)| {
                                 arity == args.len()
@@ -1319,55 +1556,23 @@ impl<'a> Analysis<'a> {
                 }
                 _ => false,
             },
-            Expr::Ident(name, _, _) => self.is_unique_source(name, ctx, scoped, write),
+            Expr::Ident(name, _, _) => self.is_unique_source(name, e, ctx, scoped, write),
             _ => false,
         }
     }
 
     /// A variable holding a uniquely-owned list: a linear parameter, or a local
-    /// bound to a unique list — in either case used at most once in the body, so
-    /// no alias outlives the move.
-    /// One arm of an `if`, which runs instead of `other`. An arm that answers
-    /// a name whole, `if c (state (put st.seen x true) st.out) st`, is judged
-    /// on its own path: the other arm's mentions never run beside it. The
-    /// body's count takes the busier arm, so the path through this one uses
-    /// the name at most that count less however many more times the other
-    /// arm does. Counting both arms against it kept a record's field from
-    /// moving under any `if` that hands the record back unchanged.
-    fn arm_unique(
-        &self,
-        arm: &Expr,
-        other: &Expr,
-        ctx: &FnDecl,
-        scoped: Option<&str>,
-        write: Option<&Expr>,
-    ) -> bool {
-        match arm {
-            Expr::Ident(var, _, _) => {
-                let less = effective_uses_in(var, other).saturating_sub(1);
-                self.is_unique_source_less(var, ctx, scoped, write, less)
-            }
-            _ => self.unique_in_with(arm, ctx, scoped, write),
-        }
-    }
-
+    /// bound to a unique list, in either case used at most once on the paths
+    /// that run `at`, so no alias outlives the move. An `if` hands a record
+    /// back whole from one arm, `if c (state (put st.seen x true) st.out) st`,
+    /// and reads it twice for its fields in the other, and no call does both.
     fn is_unique_source(
         &self,
         var: &str,
+        at: &Expr,
         ctx: &FnDecl,
         scoped: Option<&str>,
         write: Option<&Expr>,
-    ) -> bool {
-        self.is_unique_source_less(var, ctx, scoped, write, 0)
-    }
-
-    fn is_unique_source_less(
-        &self,
-        var: &str,
-        ctx: &FnDecl,
-        scoped: Option<&str>,
-        write: Option<&Expr>,
-        less: usize,
     ) -> bool {
         // a folding lambda's parameter: the fold hands it a uniquely-owned
         // accumulator on every call, and the lambda was checked before this
@@ -1384,7 +1589,9 @@ impl<'a> Analysis<'a> {
             }
             _ => 0,
         };
-        if effective_uses(var, &ctx.body).saturating_sub(less + finished) > 1 {
+        if effective_uses(var, &ctx.body).saturating_sub(finished) > 1
+            && effective_uses_at(var, &ctx.body, at).saturating_sub(finished) > 1
+        {
             return false;
         }
         if let Some(idx) = ctx.params.iter().position(|p| p.bound() == Some(var)) {

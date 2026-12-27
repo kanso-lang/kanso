@@ -2074,6 +2074,8 @@ second = (list/fold [10] seed put_step)["k"]
 
 <p>A loop such as <code>go (state "{st.out}{i}" st.n) (i - 1)</code> gets that string into a buffer with room to grow before its first lap. The end of a lap copies out what the lap made and the next one still needs, and a buffer that was there when the loop started is not part of it. The call that enters the loop makes the buffer, once for a loop and every loop inside it.</p>
 
+<p>A fold over a record is the same loop. In <code>list/fold xs (state "" 0) (st i -&gt; state "{st.out}{i}" (st.n + 1))</code> the folder runs once per element on the record the fold carries, so its join writes into the field when nothing else holds the record the fold started from and every answer of the folder is new or is that record. A fold started from a string that is read again afterwards copies it.</p>
+
 <p>Seven other leads were measured and declined. Having the number scan leave each number's value for the converters cost the scan more than it saved them, because both already read a number's digits a word at a time. Testing whether a float is whole with a cast instead of a call to <code>floor</code> cost as much as the call. Counting a number's digits from its bit length lost to the chain of compares it replaced, which stops after a few steps for the short numbers the run program prints. And giving a decoded document's unused slots back when each array or object closes brought the document and its input into one 1 MiB block, which lowers the counted peak by a block, but the memory term is so near its ceiling that a block is worth almost nothing, and the extra work at each close cost about 4.5% of the run. Reading an object's scalar values inside the object's loop, as an array's already are, made LLVM split that loop into several functions and cost 7.5%. Telling LLVM that a list's slots and its header never overlap changed nothing, because each loop that pushes also holds the call that grows the list. Choosing by hand which of the JSON library's functions LLVM inlines found single changes worth 0.3% each, but they did not add: the best pair saved 0.7% and all six together cost 2%, so a set chosen that way would only fit today's tree.</p>
 
 <h2 id="tabcount"><span class="sec-num">241</span>the tab's compile, counted</h2>
@@ -2129,6 +2131,10 @@ second = (list/fold [10] seed put_step)["k"]
 <p>A comparison answers a bool and <code>length</code> answers an int, so a condition that reads a value either way is finished with it. <code>return s if length s &gt;= n</code> leaves the join below it in place, and so does <code>sep = if (s == "") "" ","</code> above <code>"{s}{sep}{i}"</code>, because the join renders <code>sep</code> before it writes. A map filled until <code>length m &gt;= n</code> is read the same way. A folder's bindings and conditions are weighed by the same rules as a function's.</p>
 
 <p>A name bound to the string itself, a list holding it, or a lambda that reads it still holds it when the join runs, and the join copies. A parameter that says its type is weighed as one that does not.</p>
+
+<p>A lap may join more than once. After <code>a = "{s}a"</code>, the join <code>"{a}{i}"</code> writes into the same string, because <code>a</code> holds one a join in place made and nothing reads it later. The same holds when the first join is inside a function the lap calls. A name bound to any other string is copied by its join, which for a short string costs less than a buffer of its own.</p>
+
+<p>Uses are counted along the paths that lead to the write. <code>return go st (i - 1) if skip</code> hands the record on whole and the lines below it read its fields, and since no call does both, the write below stays in place.</p>
 
 <p>When a put cannot write in place it copies the map. The copy starts from the sorted view when that view is current and shorter than the append log, so a small map overwritten once a lap does not copy every earlier overwrite.</p>
 
@@ -2413,7 +2419,7 @@ second = (list/fold [10] seed put_step)["k"]
 
 <p>A name is numbered the first time a run resolves it, and the number travels with the reference. The table of callees is a vector indexed by it. A declaration needs no number of its own, because every declaration the interpreter enters is an element of one vector in the program, and its distance from the first is its index. Neither table has a fixed size, and no two entries share a slot. Slots taken from addresses would depend on everything allocated before them, and a change to the front end alone would move how often the tables missed.</p>
 
-<p>The interpreter&#39;s corpus costs <strong data-golden="compile.interp_instructions">689,047,519</strong> instructions, with one lookup by name for each name the corpus calls. Keying the frame table by the line and column a declaration was written at was measured and declined, because declarations at the same line of different files share a slot.</p>
+<p>The interpreter&#39;s corpus costs <strong data-golden="compile.interp_instructions">677,091,313</strong> instructions, with one lookup by name for each name the corpus calls. Keying the frame table by the line and column a declaration was written at was measured and declined, because declarations at the same line of different files share a slot.</p>
 
 <h2 id="watched"><span class="sec-num">300</span>what a row reads</h2>
 

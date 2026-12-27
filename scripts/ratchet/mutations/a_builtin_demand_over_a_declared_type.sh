@@ -9,7 +9,7 @@
 # a_type_named_like_a_builtin_is_the_files_own sees the refusal.
 set -e
 f=src/infer.rs
-grep -q 'fn builtin_takes(' src/infer.rs
+grep -q 'fn builtin_takes(' src/infer/builtins.rs
 line='    if let Some(&idx) = may_be_type(&ctx.type_name_slots, name.as_str())'
 [ "$(grep -cxF "$line" "$f")" -eq 1 ] || {
   echo "the constructor's own reading moved; this mutation needs rewriting" >&2

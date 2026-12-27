@@ -1,0 +1,26 @@
+# Every third lap hands the record back as it was, once from a function that
+# makes the step and once from a guard in the loop. The other laps read two of
+# its fields and push onto one of them, in place.
+type state
+  out
+  n
+
+fn guarded st i:int
+  return st if i < 1
+  return guarded st (i - 1) if i % 3 == 0
+  guarded (state (push st.out i) (st.n + 1)) (i - 1)
+
+fn stepped st i:int
+  return st if i < 1
+  stepped (step st i) (i - 1)
+
+fn step st i
+  return st if i % 3 == 0
+  state (push st.out i) (st.n + 1)
+
+fn sizes _
+  a = guarded (state [] 0) 10000
+  b = stepped (state [] 0) 10000
+  "{length a.out} {length b.out}"
+
+pub play = print (sizes 0)

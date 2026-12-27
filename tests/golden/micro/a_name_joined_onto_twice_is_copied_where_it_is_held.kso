@@ -1,0 +1,60 @@
+# Each lap names a string it joined and joins onto that name again. Where the
+# first string can still be read, the second join writes a new one.
+type state
+  out
+  n
+
+fn both_read s i:int
+  return s if i < 1
+  a = "{s}a"
+  b = "{a}{i}"
+  both_read "{b}|{a}" (i - 1)
+
+fn listed s i:int seen
+  return "{s} {seen}" if i < 1
+  a = "{s}a"
+  listed "{a}{i}" (i - 1) (push seen a)
+
+fn emit s x
+  "{s}{x}"
+
+fn helped s i:int
+  return s if i < 1
+  a = emit s "a"
+  b = emit a i
+  helped "{b}{length a}" (i - 1)
+
+fn kept s i:int
+  a = "{s}a"
+  read = (_ -> a)
+  b = "{a}{i}"
+  return "{read 0}|{b}" if i < 1
+  kept b (i - 1)
+
+fn step st i
+  return st if i % 2 == 0
+  state "{st.out}{i}" (st.n + 1)
+
+fn twice st
+  a = step st 3
+  b = step a 4
+  c = step b 5
+  d = step b 7
+  "{st.out} {a.out} {b.out} {c.out} {d.out}"
+
+fn stepped st i:int
+  return st if i < 1
+  stepped (step st i) (i - 1)
+
+fn outer st
+  a = stepped st 4
+  b = stepped st 5
+  "{a.out} {b.out} {st.out}"
+
+pub play =
+  print (both_read "s" 3)
+  print (listed "s" 3 [])
+  print (helped "s" 3)
+  print (kept "s" 3)
+  print (twice (state "s" 0))
+  print (outer (stepped (state "s" 0) 3))
