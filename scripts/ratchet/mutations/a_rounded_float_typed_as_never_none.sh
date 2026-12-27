@@ -4,7 +4,7 @@
 # the error corpus goes red.
 set -e
 old='            true => ANY_INT | MISSING,'
-[ "$(grep -cxF "$old" src/infer.rs)" -eq 1 ]
-sed -i.bak 's#^            true => ANY_INT | MISSING,$#            true => ANY_INT,#' src/infer.rs
-rm -f src/infer.rs.bak
-! grep -qxF "$old" src/infer.rs
+[ "$(grep -cxF "$old" src/infer/builtins.rs)" -eq 1 ]
+sed -i.bak 's#^            true => ANY_INT | MISSING,$#            true => ANY_INT,#' src/infer/builtins.rs
+rm -f src/infer/builtins.rs.bak
+! grep -qxF "$old" src/infer/builtins.rs

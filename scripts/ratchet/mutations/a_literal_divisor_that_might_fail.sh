@@ -11,7 +11,7 @@
 # remainder meets an operator, so the benchmarks would not build.
 set -e
 f=src/infer.rs
-grep -q "fn never_zero(ctx: &Ctx<" src/infer.rs
+grep -q "fn never_zero(ctx: &Ctx<" src/infer/numbers.rs
 was='"/" | "%" if never_zero(ctx, rhs, env) => numeric_result(op, a, b),'
 now='"/" | "%" if never_zero(ctx, rhs, env) => BIG | numeric_result(op, a, b),'
 [ "$(grep -cF "$was" "$f")" -eq 1 ] || {
