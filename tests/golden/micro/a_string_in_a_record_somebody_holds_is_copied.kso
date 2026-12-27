@@ -46,12 +46,13 @@ fn outer st 0
 fn outer st i
   outer (go (state "{st.out};" st.n) 2) (i - 1)
 
-print (twice (state "s" 0))
-print (twice (go (state "t" 0) 2))
-print "{twice empty} {twice empty}"
-print (shared "u")
-print (shared "{shared "v"}w")
-print (kept (state "" 0) 3 [])
-print (counted (state "k" 0) 4).n
-print (doubled (state "ab" 0) 3)
-print (outer (state "o" 0) 3).out
+pub play =
+  print (twice (state "s" 0))
+  print (twice (go (state "t" 0) 2))
+  print "{twice empty} {twice empty}"
+  print (shared "u")
+  print (shared "{shared "v"}w")
+  print (kept (state "" 0) 3 [])
+  print (counted (state "k" 0) 4).n
+  print (doubled (state "ab" 0) 3)
+  print (outer (state "o" 0) 3).out
