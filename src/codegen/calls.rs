@@ -959,29 +959,15 @@ impl<'a> Backend<'a> {
             if f.set_of(&emitted[i]) & REC == 0 || !args_ir[i].starts_with("%KValue ") {
                 continue;
             }
-            // a string in a record in a field: `box.out`
+            // `box.out` is a string in the record in field `box`
             let deep = field.split(crate::linear::PATH).count();
-            if deep > 1 {
-                let names = field.replace(crate::linear::PATH, "\0") + "\0";
-                let (names, _) = self.intern(&names);
-                let room = f.tmp();
-                f.line_fmt(format_args!(
-                    "{room} = call %KValue @k_room_in_path({}, ptr @{names}, i64 {deep})",
-                    args_ir[i],
-                ));
-                args_ir[i] = format!("%KValue {room}");
-                continue;
-            }
-            for ty in self.program.types.iter().filter(|ty| ty.origin.is_none()) {
-                let Some(at) = ty.fields.iter().position(|(x, _, _)| *x == field) else { continue };
-                let room = f.tmp();
-                f.line_fmt(format_args!(
-                    "{room} = call %KValue @k_room_in_field({}, i64 {}, i64 {at})",
-                    args_ir[i],
-                    self.type_ids[ty.name.as_str()],
-                ));
-                args_ir[i] = format!("%KValue {room}");
-            }
+            let (path, _) = self.intern(&(field.replace(crate::linear::PATH, "\0") + "\0"));
+            let room = f.tmp();
+            f.line_fmt(format_args!(
+                "{room} = call %KValue @k_room_in_field({}, ptr @{path}, i64 {deep})",
+                args_ir[i],
+            ));
+            args_ir[i] = format!("%KValue {room}");
         }
     }
 
