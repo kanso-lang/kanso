@@ -276,20 +276,16 @@ struct Analysis<'a> {
     folders: crate::hash::Map<String, Folder<'a>>,
     /// Each record type's fields in the order its constructor takes them.
     type_fields: crate::hash::Map<String, Vec<String>>,
-    /// (function, arity, parameter): every call hands in, at that parameter,
-    /// a map whose values nothing but the map holds, and no arm keeps one.
-    /// Seeded only with the parameters some arm takes an element out of.
-    elems_params: HashSet<(String, usize, usize)>,
-    /// (function, arity): every arm answers a map whose values nothing but
-    /// the map holds, so a helper that takes an element out and puts it back
-    /// hands its loop the same promise.
-    returns_elems: HashSet<(String, usize)>,
     /// By function, the (arity, parameter) pairs where every arm answers
     /// that parameter, mentioned nowhere else, or a fresh literal, so the
     /// result is unique wherever the argument is. `fn or_map none` answers
     /// `{}` and `fn or_map m` answers `m`. Asked per call, so one caller
     /// handing in a shared value costs only that call.
     passes: crate::hash::Map<String, Vec<(usize, usize)>>,
+    /// The functions of one argument that answer it or a value built from
+    /// literals alone, so what is inside the answer is as unshared as what is
+    /// inside the argument. `fn acct_at none` answers `acct "" 0`.
+    hands_back: HashSet<String>,
 }
 
 /// Where a name occurs, gathered once, so `escapes_as_value` stops re-walking
@@ -479,7 +475,7 @@ impl<'a> Analysis<'a> {
             .iter()
             .filter(|d| !d.synthetic || mentions.in_decl.contains_key(d.name.as_str()))
             .collect();
-        let passes = passes_through(&real);
+        let (passes, hands_back) = passes_through(&real, &types);
         let mut a = Analysis {
             program,
             copies: copies_of(&real),
@@ -495,9 +491,8 @@ impl<'a> Analysis<'a> {
             records_handed: HashSet::default(),
             records_answered: HashSet::default(),
             folders: crate::hash::Map::default(),
-            elems_params: HashSet::default(),
-            returns_elems: HashSet::default(),
             passes,
+            hands_back,
             type_fields: program
                 .types
                 .iter()
@@ -525,13 +520,7 @@ impl<'a> Analysis<'a> {
                 a.linear_params.insert((name, arity, i));
             }
         }
-        a.seed_elems();
         a.fixpoint();
-        // a dropped map parameter can take back a take the fixpoint granted,
-        // and a dropped list parameter a call site the map one relied on
-        while a.drop_elems() {
-            a.fixpoint();
-        }
         a.field_fixpoint();
         a
     }
@@ -903,12 +892,10 @@ impl<'a> Analysis<'a> {
         write: Option<&Expr>,
     ) -> bool {
         if let Some((p, f)) = field_path(e) {
-            return self.field_moves(p, &f, ctx);
+            return self.field_moves(p, &f, ctx) || self.taken_out(e, ctx);
         }
-        if let Expr::Index { base, .. } = e {
-            if let Expr::Ident(p, _, _) = base.as_ref() {
-                return self.element_moves(p, e, ctx);
-            }
+        if let Expr::Index { .. } = e {
+            return self.taken_out(e, ctx);
         }
         match e {
             // a literal is interned or freshly written and an interpolation
@@ -1076,15 +1063,34 @@ fn below(e: &Expr) -> Option<&[Stmt]> {
     }
 }
 
-/// The parameters each group hands back or replaces with a fresh literal,
-/// and does nothing else with.
-fn passes_through(real: &[&FnDecl]) -> crate::hash::Map<String, Vec<(usize, usize)>> {
-    let fresh = |e: &Expr| matches!(e, Expr::MapLit(..) | Expr::List(..) | Expr::Str(..));
+/// A value written with literals and nothing else, records of them included.
+fn literal(e: &Expr, types: &HashSet<String>) -> bool {
+    match e {
+        Expr::Ident(..) | Expr::Lambda { .. } | Expr::Guard { .. } | Expr::Block(..) => false,
+        Expr::App { head, args, .. } => {
+            matches!(head.as_ref(), Expr::Ident(n, _, _) if types.contains(n.as_str()))
+                && args.iter().all(|a| literal(a, types))
+        }
+        _ => child_exprs(e).all(|c| literal(c, types)),
+    }
+}
+
+/// The parameters each group hands back or replaces with a fresh literal, and
+/// does nothing else with. Then the groups `hands_back` names.
+fn passes_through(
+    real: &[&FnDecl],
+    types: &HashSet<String>,
+) -> (crate::hash::Map<String, Vec<(usize, usize)>>, HashSet<String>) {
+    let fresh = |e: &Expr| {
+        matches!(e, Expr::MapLit(..) | Expr::List(..) | Expr::Str(..))
+            || (matches!(e, Expr::App { .. }) && literal(e, types))
+    };
     let mut groups: crate::hash::Map<(&str, usize), Vec<&FnDecl>> = crate::hash::Map::default();
     for &d in real {
         groups.entry((d.name.as_str(), d.params.len())).or_default().push(d);
     }
     let mut out: crate::hash::Map<String, Vec<(usize, usize)>> = crate::hash::Map::default();
+    let mut hands_back = HashSet::default();
     for ((name, arity), arms) in groups {
         for i in 0..arity {
             let ok = arms.iter().all(|d| {
@@ -1101,15 +1107,17 @@ fn passes_through(real: &[&FnDecl]) -> crate::hash::Map<String, Vec<(usize, usiz
             });
             if ok {
                 out.entry(name.to_string()).or_default().push((arity, i));
+                let tail = |d: &FnDecl| match d.body.last() {
+                    Some(Stmt::Expr(e)) => matches!(e, Expr::Ident(..)) || literal(e, types),
+                    _ => false,
+                };
+                if arity == 1 && arms.iter().all(|d| tail(d)) {
+                    hands_back.insert(name.to_string());
+                }
             }
         }
     }
-    out
-}
-
-/// Whether `target` is `e` or sits somewhere inside it.
-fn contains(e: &Expr, target: &Expr) -> bool {
-    std::ptr::eq(e, target) || crate::any_child(e, |c| contains(c, target))
+    (out, hands_back)
 }
 
 /// Collect in-place push sites in `body`: a `push` whose list argument is a

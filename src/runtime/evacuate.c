@@ -25,7 +25,57 @@ typedef struct {
        held cell it reaches is kept for good (K_CELL_KEPT). */
     int keeps;
     KMark* fresh;
+    /* Set where the rewind is this copy's own, so a builder may move. */
+    int moves;
 } KCopy;
+
+/* A string builder leaving a lap takes its storage with it. The storage is
+   malloc'd, so no rewind reaches it, and only the header has to be written
+   somewhere that lasts. Copying the bytes into the arena instead left a plain
+   string, and the next lap's join made a new builder and copied all of it
+   again: a string kept in a map in a loop's state cost the square of its
+   length. A short string is copied as any other is, since a builder's room
+   can be many times what it holds. */
+#define K_MOVE_MIN 256
+
+static inline int k_str_moves(const KStr* s) { return s->cap > 0 && s->len >= K_MOVE_MIN; }
+
+static int k_size_moves = 0;
+
+/* The headers moved since the last rewind. Each is given its owner once the
+   rewind is over and the header is where it will stay. */
+static KStr** k_moved = NULL;
+static long long k_moved_n = 0, k_moved_cap = 0;
+
+/* A header that lands in the arena stays there, whether or not anything joins
+   onto it again, so it keeps no more room than it uses. The next join makes
+   more. The old header is written too, since a carried slot may hold it. */
+static __attribute__((noinline, cold)) void k_str_trim(KStr* s) {
+    char* base = realloc(s->data - K_STR_HEAD, (size_t)(K_STR_HEAD + s->len + 1));
+    if (!base) return;
+    if (K_COUNTING && k_stats_on > 0) k_stat_held_live -= (long long)s->cap - s->len;
+    s->data = base + K_STR_HEAD;
+    s->cap = (int)s->len;
+}
+
+static __attribute__((noinline, cold)) void k_moved_note(KStr* s) {
+    if (k_moved_n == k_moved_cap) {
+        k_moved_cap = k_moved_cap ? k_moved_cap * 2 : 64;
+        k_moved = realloc(k_moved, sizeof(KStr*) * (size_t)k_moved_cap);
+        if (!k_moved) { fputs("out of memory\n", stderr); exit(1); }
+    }
+    k_moved[k_moved_n++] = s;
+}
+
+static __attribute__((noinline, cold, preserve_most)) void k_permreg_add(const void* header, KValue** slot);
+
+static __attribute__((noinline, cold)) void k_moved_own(void) {
+    for (long long i = 0; i < k_moved_n; i++) {
+        KStr* s = k_moved[i];
+        if (s->cap > 0) k_permreg_add(s, (KValue**)((uintptr_t)s | K_PERM_STR));
+    }
+    k_moved_n = 0;
+}
 
 static void* k_copy_alloc(KCopy* cp, size_t n) {
     n = (n + 15) & ~(size_t)15;
@@ -205,7 +255,8 @@ static size_t k_copy_size(KValue v, KMark* m) {
                and the header was just found not to survive; only a string
                whose bytes live elsewhere -- a slice's, a builder's -- needs
                the walk asked again of its data. */
-            if (s->data == (char*)(s + 1) || !k_survives_x(s->data, m))
+            if (s->data == (char*)(s + 1)
+                || (!(k_size_moves && k_str_moves(s)) && !k_survives_x(s->data, m)))
                 n += k_copy_size_ptr(s->data, (size_t)s->len + 1, m);
             break;
         }
@@ -602,7 +653,13 @@ static KValue k_deep_copy(KValue v, KCopy* cp) {
                string, which is the quadratic the count exists to remove. A
                builder's positive cap does not travel: the copy owns no room. */
             ns->cap = s->cap < 0 ? s->cap : 0;
-            if (k_survives_x(s->data, cp->mark)) {
+            if (cp->moves && !cp->in_ten && k_str_moves(s)) {
+                if (cp->to_arena) k_str_trim(s);
+                ns->data = s->data;
+                ns->cap = s->cap;
+                s->cap = 0;
+                k_moved_note(ns);
+            } else if (k_survives_x(s->data, cp->mark)) {
                 ns->data = s->data;
             } else {
                 ns->data = k_copy_alloc(cp, (size_t)s->len + 1);
@@ -844,7 +901,7 @@ static void k_repair_interior(KValue v, void* p, KCopy* cp) {
    instead of repaired again. */
 static void k_repaired_settle(KMark* m) {
     if (!k_repaired_n) return;
-    KCopy back = { NULL, m, 1 };
+    KCopy back = { NULL, m, 1, .moves = 1 };
     k_ptrmap_begin(&k_copy_map);
     k_copy_map_live = 0;
     for (long long i = 0; i < k_repaired_n; i++) {
@@ -1009,7 +1066,7 @@ static __attribute__((noinline)) KValue k_beat_pop_slow(KValue r, long long d,
                the mark. */
             KMark* m = &k_beat_stack[d];
             KMark* fresh = k_arena == m->ptr && k_blocks == m->block ? NULL : m;
-            KCopy cp = { NULL, NULL, 1, 0, 0, fresh };
+            KCopy cp = { NULL, NULL, 1, 0, 0, fresh, 1 };
             k_ptrmap_begin(&k_copy_map);
             k_copy_map_live = 0;
             k_repaired_n = 0;
@@ -1019,6 +1076,7 @@ static __attribute__((noinline)) KValue k_beat_pop_slow(KValue r, long long d,
             k_chunkreg_migrate((int)d);
             k_viewreg_migrate_carried((int)d);
             k_permreg_migrate_carried((int)d);
+            if (k_moved_n) k_moved_own();
         } else {
             k_chunkreg_migrate((int)d);
             k_viewreg_migrate((int)d);

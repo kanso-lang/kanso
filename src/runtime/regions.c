@@ -253,12 +253,14 @@ __attribute__((noinline)) void k_beat_iter_carry(void) {
     k_ten_on = 1;
     k_from_window(1);
     k_size_in_ten = 0;
+    k_size_moves = 1;
     k_ptrmap_begin(&k_copy_seen);
     k_copy_seen_live = 0;
     for (long long i = 0; i < k_carry_n; i++)
         if (!k_carry_kept[i]) need += k_copy_size(k_carry_slots[i], m);
     for (long long i = 0; i < k_pend_n; i++)
         if (k_pend_below(k_pend[i].v, m)) need += k_copy_size(k_pend[i].v, m);
+    k_size_moves = 0;
     if (c->to.cap < need) {
         free(c->to.data);
         c->to.data = malloc(need ? need : 16);
@@ -267,7 +269,7 @@ __attribute__((noinline)) void k_beat_iter_carry(void) {
     }
     c->to.used = 0;
     k_repair_walked = 0;
-    KCopy cp = { &c->to, m, 0, 0 };
+    KCopy cp = { &c->to, m, 0, 0, .moves = 1 };
     k_size_in_ten = 0;
     k_ptrmap_begin(&k_copy_map);
     k_copy_map_live = 0;
@@ -278,6 +280,7 @@ __attribute__((noinline)) void k_beat_iter_carry(void) {
     k_pend_keep_repaired(k_beat_depth - 1);
     k_beat_rewind(m);
     k_repaired_settle(m);
+    if (k_moved_n) k_moved_own();
     c->last_copy = c->to.used + sizeof(KValue) * k_repair_walked;
     KCarryBuf swap = c->from;
     c->from = c->to;

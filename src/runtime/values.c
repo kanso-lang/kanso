@@ -370,8 +370,6 @@ KValue k_sub_base(KValue v);
    `id 13`. The first join finds no room in what it renders and makes the
    builder there, in `k_concat_arr_mut`. A subtype of string builds from the
    string it wraps. */
-static __attribute__((noinline, cold, preserve_most)) void k_permreg_add(const void* header, KValue** slot);
-
 KValue k_b_str_builder(KValue sv) {
     KValue wrapped = sv.tag == K_SUB ? k_sub_base(sv) : sv;
     if (wrapped.tag != K_STR) return sv;
