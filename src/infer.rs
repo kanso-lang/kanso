@@ -423,19 +423,13 @@ impl<'a> Ctx<'a> {
 }
 
 /// Each type by the names it is written under. The loader enrolls an import's
-/// types under their short names too, so `step` is `list/step`, and a function
-/// the program declares under such a name is what the name means.
-fn type_names<'a>(
-    program: &'a Program,
-    groups: &HashMap<(&'a str, usize), (u32, u32, u32)>,
-) -> HashMap<&'a str, usize> {
+/// types under their short names too, so `step` is `list/step`.
+fn type_names(program: &Program) -> HashMap<&str, usize> {
     let mut names: HashMap<&str, usize> =
         program.types.iter().enumerate().map(|(i, t)| (t.name.as_str(), i)).collect();
     for t in program.types.iter().filter(|t| t.synthetic && !crate::ast::has_slash(&t.name)) {
         let Some(origin) = &t.origin else { continue };
-        if (0..12).any(|arity| groups.contains_key(&(t.name.as_str(), arity))) {
-            names.remove(t.name.as_str());
-        } else if let Some(&at) = names.get(origin.as_str()) {
+        if let Some(&at) = names.get(origin.as_str()) {
             names.insert(t.name.as_str(), at);
         }
     }
@@ -965,7 +959,7 @@ pub fn infer(program: &Program) -> Inference {
                 params.iter().all(|p| matches!(p, Pattern::Var(..) | Pattern::Wildcard(_)));
         }
     }
-    let type_names = type_names(program, &groups);
+    let type_names = type_names(program);
     let type_name_slots = type_name_slots(type_names.keys().copied());
     let outcomes = crate::outcomes::Outcomes::of(program, &type_names, &groups, &group_members);
     let field_readers = field_readers(program, &type_names);

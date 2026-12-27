@@ -1781,6 +1781,7 @@ fn compile_module_loaded(
     }
     merged.fns.extend(held);
     own_types_beat_twins(&mut merged);
+    own_functions_beat_twin_types(&mut merged);
     if require_entry {
         enroll_travelers(&mut merged)?;
     }

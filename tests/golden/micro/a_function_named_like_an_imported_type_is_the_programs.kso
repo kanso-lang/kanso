@@ -1,0 +1,45 @@
+# `capped` and `sorted` are types std/list declares, and functions here. A call
+# to one is a call to ours, so what it hands back is still held by whoever gave
+# it. Where a type is named, the name is still the library's.
+import "std/list"
+
+type keep
+  held
+  tail
+
+fn capped xs _
+  xs
+
+fn sorted a:int b:int
+  a * 10 + b
+
+fn kind _:capped
+  "a capped sequence"
+
+fn kind _
+  "something else"
+
+fn grow xs i:int
+  return xs if i < 1
+  grow (push xs i) (i - 1)
+
+fn lists xs
+  a = grow (capped xs 1) 3
+  b = push (capped xs 1) 9
+  "{a} {b} {xs}"
+
+fn maps m
+  a = put (capped m 1) "a" 1
+  b = put (capped m 1) "b" 2
+  "{a} {b} {m}"
+
+fn fields k
+  a = capped k 0
+  "{a.held} {a.tail}"
+
+pub play =
+  print (lists (push [1 2] 3))
+  print (maps (put { "z":0 } "y" 1))
+  print (fields (keep "abc" 0))
+  print (sorted 4 2 + 1)
+  print "{kind (list/take list/naturals 3)}, {kind [1]}"
