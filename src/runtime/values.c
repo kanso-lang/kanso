@@ -389,9 +389,9 @@ static void k_str_give_room(KStr* out, const KStr* src) {
    header, outside the loop that will grow it, with malloc'd storage the
    arena's rewinds cannot reach. Every later join writes into this same header,
    which is what lets the fold-state shelf carry it across a beat by identity
-   instead of copying it. */
+   instead of copying it.
 
-/* A seed that is not a string stays what it is. `"{p}!"` renders whatever `p`
+   A seed that is not a string stays what it is. `"{p}!"` renders whatever `p`
    holds, so the group is a builder whatever its callers hand in, and a seed of
    `id 13` is legal; answered unjoined by a base arm, it has to come back as
    `id 13`. The first join finds no room in what it renders and makes the

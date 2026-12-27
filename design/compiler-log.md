@@ -20,44 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-25 — a file is imported like a module
-
-Clay approved it on 2026-12-24, from the list of what Roc has that kanso does
-not (#2624).
-
-```
-import "./words.txt"
-
-print "{length words/text} characters"
-```
-
-An import whose path ends in an extension other than `.kso` brings in the file
-as a module of two constants, `text` and `bytes`. It is read while the program
-compiles, and the binary holds it once whichever of the two is used. Aliases,
-renames, re-exports, the unused-import check and `kanso test` work on it as
-they do on any module, because it is one: the loader builds a program of two
-declarations and hands it to the code that loads modules.
-
-- **A file that is not UTF-8 has `bytes` alone.** Asking for `text` is an
-  unknown name, and the message says why it is missing.
-- **Two files of one name are refused.** `index.html` and `index.css` are both
-  `index`, so the message asks for a word for one of them and shows the line.
-- **A file belongs to the module that imports it.** A module is known by the
-  last word of its path everywhere in a program, so two called `sub` in
-  different folders cannot meet in one. Files called `index.html` in two
-  folders are too ordinary for that rule. Each module's file names get the
-  module's own in front as they leave it, with a mark no source can write.
-- **A folder is not imported.** The first program that wants one can say what
-  shape it wants the names and contents in.
-
-The bytes are a new kind of literal in the syntax tree that no source spells,
-since a string there must be UTF-8. Compiled code
-copies them into memory once, the first time a program reads them, as it does
-a string literal.
-
-`Import::qual` now answers what an import's names are written after. Eleven
-places worked it out for themselves.
-
 ## 2026-12-25 — `debug/see` writes a value and answers it
 
 Clay approved it on 2026-12-24, from the list of what Roc has that kanso does
@@ -1885,3 +1847,49 @@ largest rise at 0.17%. The rest are within 0.13%: `work_runbench` 1,006,318,594,
 `work_livebench` 921,419,281, `work_digestbench` 2,574,150 and `work_scanbench`
 119,463. `codegen_instructions_dev` is 81,341,323 and
 `codegen_instructions_release` 282,153,837, a few hundred instructions up each.
+
+## 2026-12-27 — a string kept under a map key grows where it stands (#2678)
+
+A loop that keeps text in a map and adds to it each lap copied the whole
+string every time:
+
+```
+fn go m i:int
+  return m if i < 1
+  k = i % 2
+  go (put m k "{text_at m[k]}{i};") (i - 1)
+```
+
+At 4,000 laps it allocated 19,984,368 bytes, and 168,272 now. The version that
+names the old text first, `old = text_at m[k]`, reads the same before and
+after. A loop over 30,000 laps with three keys and some work of its own went
+from 494 MB resident to 53 MB.
+
+**The proof is the one a list under a key already had.** #2645's analysis
+knows when a map holds its elements alone and when an element read out of it
+goes back at the same key. It took a write such as `push` as the way back. A
+template that starts with the element counts now too, and the key may be a
+literal: `put m "log" "{m["log"]}…"` was refused for lists as well, because
+only a name was compared.
+
+**The string is given room in the header the map holds.** A builder passed as
+an argument gets its storage from the caller, before the loop starts. A map's
+string has no such caller, so the first join that finds it without room makes
+some. The storage is filed under the arena region the header is in and is
+freed with it. A header outside the arena is left alone: a literal's belongs to
+every reader of the literal, and a carry buffer's is written over.
+
+**A name may not share that header.** `"{s}"` has answered with the header of
+`s` since the copy was found to be waste. In a program with one of these joins
+it answers with a header of its own, over the same text. Without that,
+`put m 0 "{s}"` followed by a join at key 0 changed `s`.
+
+**Fuzzing.** The first generator ran 182 programs clean and contained none of
+the joins it was written for, which showed only when three bugs were planted
+and it found none of them. Two more generators, written against the emitted
+code, produce the join in 8 and 13 of every 30 programs. They find a literal
+given room, a header shared with a name, and a join written back under another
+key. The real build ran 1,370 programs from the three with none wrong,
+including loops inside loops that reclaim their storage each lap.
+
+A string in a record in a record still copies.

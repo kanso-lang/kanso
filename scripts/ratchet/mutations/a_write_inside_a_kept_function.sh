@@ -3,7 +3,7 @@
 # every call goes on from what the call before it wrote.
 set -e
 line='    if matches!(e, Expr::Lambda { .. }) {'
-[ "$(grep -cxF "$line" src/linear.rs)" -eq 2 ] || {
+[ "$(grep -cxF "$line" src/linear.rs)" -eq 3 ] || {
   echo "the walks that skip a function moved; this mutation needs rewriting" >&2
   exit 1
 }

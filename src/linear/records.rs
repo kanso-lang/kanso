@@ -1,5 +1,5 @@
 //! Constructor sites that may build into a record that is finished: the second
-//! of the three answers `for_the_emitter` gives, read off the shared `Analysis`.
+//! of the answers `for_the_emitter` gives, read off the shared `Analysis`.
 
 use super::*;
 

@@ -774,15 +774,15 @@ fn emit_with(
     let packable: crate::hash::Set<String> = escape.field_count.keys().cloned().collect();
     escape.keep_types(|ty| packable.contains(ty));
     let byte_disc = ByteDiscs::from(crate::dispatch::byte_dispatched(program, &inference));
-    // One `Analysis` for all three, rather than one each: see
+    // One `Analysis` for all of them, rather than one each: see
     // `linear::for_the_emitter`.
-    let (
-        in_place_pushes,
-        reusable_records,
-        (builder_joins, builder_params, builder_carried),
-        joined_fields,
-        element_joins,
-    ) = crate::linear::for_the_emitter(program);
+    let crate::linear::EmitterFacts {
+        pushes: in_place_pushes,
+        records: reusable_records,
+        builders: (builder_joins, builder_params, builder_carried),
+        fields: joined_fields,
+        elements: element_joins,
+    } = crate::linear::for_the_emitter(program);
     // Beat loops rewind the arena between iterations. Groups returning the
     // by-value %parsed are excluded: k_beat_pop judges heap-ness from the
     // returned tag word, and the packed representation would mislead it.
