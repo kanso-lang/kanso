@@ -1841,8 +1841,11 @@ last down by a quarter. `browser_compile_instructions` fell 3.6% to
   into the record it replaces. A loop carries that record from lap to lap, so
   the answer is no each time and the benchmark pays for the question.
 
-Five mem goldens pin the byte counts, two micro goldens print what each shape
-must leave alone, and each rule has a mutation watched red.
+Six mem goldens pin the byte counts, two micro goldens print what each shape
+must leave alone, and each rule has a mutation watched red. The sixth guards an
+older rule: a template keeps nothing it reads. The golden that used to guard it
+no longer depends on it, because the string there is found to be alone by
+another route now, and CI's ratchet reported the mutation blind.
 
 A string grown under a map key, and one in a record inside a record, still copy
 each lap.

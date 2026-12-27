@@ -1514,16 +1514,11 @@ build_asked = row
   (breaking "a_field_read_by_a_constructor_asked_nothing")
   no_setup
 
-fold_rows = [
-  fold_joins
-  fold_seed
-  fold_answer
-  fold_silent
-  push_asked
-  build_asked
-]
+fold_rows = [fold_joins fold_seed fold_answer fold_silent]
 
-rows_dq36c = list/concat rows_dq36b fold_rows
+asked_rows = [push_asked build_asked]
+
+rows_dq36c = list/concat (list/concat rows_dq36b fold_rows) asked_rows
 
 # The browser rows count the wasm instructions a module executes rather than
 # wasmi's fuel, which charges a loop for every arm of a dispatch on every pass
