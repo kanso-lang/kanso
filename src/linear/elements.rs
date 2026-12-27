@@ -11,10 +11,7 @@ impl<'a> Analysis<'a> {
     /// its map to a helper doing the take can carry the promise, and every
     /// group that answers a map is one too.
     pub(super) fn seed_elems(&mut self) {
-        let takes = self
-            .real
-            .iter()
-            .any(|d| d.params.iter().any(|p| p.bound().is_some_and(|v| takes_from(v, &d.body))));
+        let takes = self.real.iter().any(|d| takes_an_element(d));
         if !takes {
             return;
         }
@@ -246,21 +243,27 @@ pub(super) fn used_as_map(p: &str, body: &[Stmt]) -> bool {
     body.iter().any(|stmt| uses(p, stmt.expr()))
 }
 
-/// Whether some binding in `body` reads an element of `p`, or some template
-/// starts with one.
-pub(super) fn takes_from(p: &str, body: &[Stmt]) -> bool {
-    fn reads(p: &str, e: &Expr) -> bool {
-        matches!(e, Expr::Index { base, .. } if matches!(base.as_ref(), Expr::Ident(n, _, _) if n == p))
-            || crate::any_child(e, |c| reads(p, c))
+/// Whether some binding in `decl` reads an element of a parameter, or some
+/// template starts with one.
+pub(super) fn takes_an_element(decl: &FnDecl) -> bool {
+    fn reads(decl: &FnDecl, e: &Expr) -> bool {
+        matches!(e, Expr::Index { base, .. } if matches!(base.as_ref(), Expr::Ident(n, _, _)
+            if decl.params.iter().any(|p| p.bound() == Some(n))))
+            || crate::any_child(e, |c| reads(decl, c))
     }
-    fn starts_with(p: &str, e: &Expr) -> bool {
-        first_piece(e).is_some_and(|first| reads(p, first))
-            || crate::any_child(e, |c| starts_with(p, c))
+    fn starts_with(decl: &FnDecl, e: &Expr) -> bool {
+        first_piece(e).is_some_and(|first| reads(decl, first))
+            || crate::any_child(e, |c| starts_with(decl, c))
     }
-    body.iter().any(|stmt| match stmt {
-        Stmt::Bind { expr, .. } => reads(p, expr),
-        Stmt::Expr(e) => starts_with(p, e) || below(e).is_some_and(|rest| takes_from(p, rest)),
-    })
+    fn binds(decl: &FnDecl, body: &[Stmt]) -> bool {
+        body.iter().any(|stmt| match stmt {
+            Stmt::Bind { expr, .. } => reads(decl, expr),
+            Stmt::Expr(e) => below(e).is_some_and(|rest| binds(decl, rest)),
+        })
+    }
+    // most functions read no element at all, and one walk says so
+    decl.body.iter().any(|s| reads(decl, s.expr()))
+        && (binds(decl, &decl.body) || decl.body.iter().any(|s| starts_with(decl, s.expr())))
 }
 
 /// Whether the element `read` takes out of `p` goes back in at its key, by way
