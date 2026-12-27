@@ -66,9 +66,9 @@ fn carried_args(a: &Analysis, program: &Program, joins: &Sites, accs: Slots) -> 
                 // plain string would inherit an exemption it cannot honour.
                 let arms: Vec<&FnDecl> =
                     a.group(&decl.name, arity).filter(|d| !d.synthetic).collect();
-                let all = arms.iter().all(|d| match d.params.get(j) {
-                    Some(Pattern::Var(n, _)) => forwards_into(&carrying, d, n),
-                    _ => false,
+                let all = arms.iter().all(|d| match d.params.get(j).and_then(Pattern::bound) {
+                    Some(n) => forwards_into(&carrying, d, n),
+                    None => false,
                 });
                 // A group nothing calls answers every call-site question yes for
                 // free. An import enrols a bare-named clone that no call site
@@ -139,14 +139,7 @@ fn built_locals(joins: &Sites, decl: &FnDecl) -> HashSet<String> {
 }
 
 fn param_names(decl: &FnDecl) -> Vec<(usize, String)> {
-    decl.params
-        .iter()
-        .enumerate()
-        .filter_map(|(j, p)| match p {
-            Pattern::Var(n, _) => Some((j, n.to_string())),
-            _ => None,
-        })
-        .collect()
+    decl.params.iter().enumerate().filter_map(|(j, p)| Some((j, p.bound()?.to_string()))).collect()
 }
 
 /// Does this arm hand `name` on into a carrying position, and mention it
@@ -315,6 +308,11 @@ fn mark_folder_joins(
             }
             _ => {}
         },
+        Expr::Block(stmts, _) => {
+            if let Some(Stmt::Expr(last)) = stmts.last() {
+                mark_folder_joins(decl, last, acc, sites);
+            }
+        }
         _ => {}
     }
 }
@@ -344,7 +342,7 @@ fn named_folder_joins(
         let joins: Option<Vec<&Expr>> = arms
             .iter()
             .map(|d| {
-                let Some(Pattern::Var(acc, _)) = d.params.first() else { return None };
+                let acc = d.params.first().and_then(Pattern::bound)?;
                 let [Stmt::Expr(last)] = d.body.as_slice() else { return None };
                 joins_onto(last, acc).then_some(last)
             })
@@ -412,9 +410,8 @@ fn only_folded(a: &Analysis, program: &Program, name: &str) -> bool {
 /// expression holds every mention of it in the arm.
 fn builder_param(a: &Analysis, decl: &FnDecl, name: &str, here: &Expr) -> Option<usize> {
     let arity = decl.params.len();
-    let i = decl.params.iter().position(|p| matches!(p, Pattern::Var(n, _) if n == name))?;
-    let inside = count_in_expr(name, here);
-    let everywhere = count_uses(name, &decl.body);
+    let i = decl.params.iter().position(|p| p.bound() == Some(name))?;
+    let (inside, everywhere) = uses_around_a_join(name, here, &decl.body);
     match inside == everywhere && a.callers_hand_over(&decl.name, arity, i) {
         true => Some(i),
         false => None,
