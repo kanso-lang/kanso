@@ -514,15 +514,29 @@ static __attribute__((noinline, cold)) int k_malloced_home(const void* p) {
     return -1;
 }
 
-/* Does a container at `p` keep its place through a rewind at depth `d`? The
-   arena under the mark does, tenure does until its own depth pops, and so do
-   the carry pairs of the loops outside. A frozen constant always does. */
+/* Does a container that stood at `p` keep its place through a rewind at depth
+   `d`? The arena under the mark does, tenure does until its own depth pops,
+   and so do the carry pairs of the loops outside. A frozen constant always
+   does. An address none of them owns is one whose container is gone. */
 static int k_keeps_place(const void* p, int d) {
     int w = k_where(p, &k_beat_stack[d]);
     if (w != K_WHERE_OUTSIDE) return w == K_WHERE_BELOW;
     int home = k_malloced_home(p);
     if (home >= 0) return home < d || k_ten_at_holds(d, p);
     return k_frozen_n && k_frozen_holds(p);
+}
+
+/* The same of a container the program has in hand, so that only what this
+   loop's pair and the loops inside it own needs ruling out: a loop's tenure
+   is a walk. */
+static int k_live_keeps_place(const void* p, int d) {
+    int w = k_where(p, &k_beat_stack[d]);
+    if (w != K_WHERE_OUTSIDE) return w == K_WHERE_BELOW;
+    if (k_carry_at_holds(d, p)) return 0;
+    int top = k_beat_depth < K_BEAT_MAX ? k_beat_depth : K_BEAT_MAX;
+    for (int i = d + 1; i < top; i++)
+        if (k_carry_at_holds(i, p) || k_ten_at_holds(i, p)) return 0;
+    return 1;
 }
 
 /* Is what stands at `p` gone, or liable to go, after a rewind at depth `d`? */
@@ -547,11 +561,6 @@ static void k_isv_forget(const void* p) {
 __attribute__((noinline, cold)) void k_wrote_old(KValue holder, KValue v) {
     int top = k_beat_depth < K_BEAT_MAX ? k_beat_depth : K_BEAT_MAX;
     if (top <= 0) return;
-    /* The block the arena is in, when the innermost mark lies in another, is
-       the lap's from its start. */
-    const char* at = (const char*)(intptr_t)holder.payload;
-    if (k_beat_depth <= K_BEAT_MAX && k_beat_stack[top - 1].block != k_blocks
-        && at >= (const char*)(k_blocks + 1) && at < k_arena) return;
     if (holder.tag == K_LIST) k_isv_forget((const void*)(intptr_t)holder.payload);
     if (k_pend_n) {
         KPend* last = &k_pend[k_pend_n - 1];
@@ -560,7 +569,7 @@ __attribute__((noinline, cold)) void k_wrote_old(KValue holder, KValue v) {
     const void* p = (const void*)(intptr_t)v.payload;
     for (int d = top - 1; d >= 0; d--) {
         if (v.tag != K_THUNK && !k_leaves_with(p, d)) continue;
-        if (k_keeps_place((const void*)(intptr_t)holder.payload, d)) k_pend_push(holder, d + 1, 1);
+        if (k_live_keeps_place((const void*)(intptr_t)holder.payload, d)) k_pend_push(holder, d + 1, 1);
         return;
     }
 }
@@ -1064,6 +1073,7 @@ static void k_repaired_settle(KMark* m) {
     m->ptr = k_arena;
     m->left = k_arena_left;
     m->block = k_blocks;
+    k_lap_from = k_arena;
     m->bytes = k_live_block_bytes;
 }
 

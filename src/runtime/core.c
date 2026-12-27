@@ -777,6 +777,14 @@ static void k_map_close_gone(KMap* m);
    sixteen-byte boundary. */
 typedef struct KBlock { struct KBlock* next; size_t cap; struct KBlock* host; size_t pad; } KBlock;
 KBlock* k_blocks = NULL;
+extern int k_beat_depth;
+
+/* Where the innermost mark's lap begins in the block the arena is in: at the
+   mark, or at the block's start once the lap has opened one. Too high is safe
+   and too low is not, so a depth with no mark
+   of its own says the bump pointer. NULL outside every loop. */
+const char* k_lap_from = NULL;
+
 static KBlock* k_spare = NULL;
 
 /* The live chain sorted by address, for the survival questions once the chain
@@ -1062,6 +1070,7 @@ static void k_arena_push(size_t need) {
     }
     b->next = k_blocks;
     k_blocks = b;
+    if (k_beat_depth) k_lap_from = (const char*)(b + 1);
     k_bidx_link(b);
     k_live_block_bytes += (long long)b->cap;
     if (K_COUNTING && k_live_block_bytes > k_stat_peak_block_bytes) {
@@ -1141,6 +1150,7 @@ static __attribute__((noinline)) void* k_alloc_oversize(size_t n) {
     t->host = host;
     t->next = k_blocks;
     k_blocks = t;
+    if (k_beat_depth) k_lap_from = (const char*)(t + 1);
     k_bidx_link(t);
     k_arena = (char*)(t + 1);
     k_arena_left = t->cap;
@@ -1195,9 +1205,7 @@ static int k_is_heap(long long tag);
    turn it back into a depth to index that array -- a subtract and a shift on
    the hot path, once an iteration -- and reading it off the mark costs one
    displacement instead. */
-/* `ptr` comes first because the emitted `k_wrote` reads it, and at offset zero
-   it is in the same place on every target. */
-typedef struct { char* ptr; KBlock* block; size_t left; long long bytes;
+typedef struct { KBlock* block; char* ptr; size_t left; long long bytes;
                  int reg_any; } KMark;
 #define K_BEAT_MAX 64
 KMark k_beat_stack[K_BEAT_MAX];
@@ -1224,21 +1232,17 @@ KMark* k_beat_top = &k_beat_none;
    that now holds something the lap built is remembered: the walk before a
    rewind stops at a survivor whose own slots survive, so a container two
    levels under what the loop carries is one it would never open. The usual
-   container is the lap's own, and the inline test answers for it: its header
-   lies between the innermost mark and the bump pointer, which says so only
-   while the two are in one block: a lap that opened another is measured out of
-   line. The emitter writes the same test beside the pushes and puts it
-   inlines. */
+   container is the lap's own, and one compare answers for it. The emitter
+   writes the same compare beside the pushes and puts it inlines. */
 void k_wrote_old(KValue holder, KValue v);
 
 static inline int k_lap_built(const void* p) {
-    const char* lo = k_beat_top->ptr;
-    return k_beat_top->block == k_blocks && (uintptr_t)p - (uintptr_t)lo < (uintptr_t)k_arena - (uintptr_t)lo;
+    return (uintptr_t)p - (uintptr_t)k_lap_from < (uintptr_t)k_arena - (uintptr_t)k_lap_from;
 }
 
 static inline void k_wrote(KValue holder, KValue v) {
-    if ((k_is_heap(v.tag) || v.tag == K_THUNK)
-        && !k_lap_built((const void*)(intptr_t)holder.payload)) k_wrote_old(holder, v);
+    if (!k_lap_built((const void*)(intptr_t)holder.payload)
+        && (k_is_heap(v.tag) || v.tag == K_THUNK)) k_wrote_old(holder, v);
 }
 
 /* The same for a buffer cut from the lap and given to a container that grew. */
@@ -1276,9 +1280,15 @@ static inline void k_beat_set_depth(int d) {
     k_beat_depth = d;
     /* `d > 0 && d <= K_BEAT_MAX` as one unsigned compare: a depth of zero
        wraps to a huge index and fails the same test a depth past the top
-       does. Two compares and two branches become one compare and a cmov. */
-    k_beat_top = ((unsigned)(d - 1) < (unsigned)K_BEAT_MAX)
-               ? &k_beat_stack[d - 1] : &k_beat_none;
+       does. */
+    if (__builtin_expect((unsigned)(d - 1) < (unsigned)K_BEAT_MAX, 1)) {
+        KMark* m = &k_beat_stack[d - 1];
+        k_beat_top = m;
+        k_lap_from = m->block == k_blocks ? m->ptr : (const char*)(k_blocks + 1);
+        return;
+    }
+    k_beat_top = &k_beat_none;
+    k_lap_from = d ? k_arena : NULL;
 }
 
 /* Whether anything is on the buffer shelf. The shelf is twelve pointers and
@@ -1684,6 +1694,7 @@ void k_beat_rewind_slow(KMark* m) {
     K_SCRUB(m->ptr, m->left);
     k_arena = m->ptr;
     k_arena_left = m->left;
+    k_lap_from = m->ptr;
     /* Every address above the mark is free to be handed out again, so the
        string the seek cursor names may not be there any more. One store. */
     k_seek_str = NULL;
@@ -1911,6 +1922,7 @@ __attribute__((always_inline)) void k_beat_push(void) {
            and the general setter's range test would be dead code. */
         k_beat_depth++;
         k_beat_top = m;
+        k_lap_from = m->ptr;
         return;
     }
     k_beat_push_deep();

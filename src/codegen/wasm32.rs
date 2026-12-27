@@ -21,7 +21,7 @@
 /// rather than matching something else. tests/native_layout_on_wasm32.rs reads
 /// the emitter for each left-hand side and fails when one is missing, and
 /// runs the micro corpus through this pass against its goldens.
-pub const WASM32_LINES: [(&str, &str); 11] = [
+pub const WASM32_LINES: [(&str, &str); 10] = [
     ("%slenp = getelementptr i8, ptr %sp, i64 8", "%slenp = getelementptr i8, ptr %sp, i64 4"),
     ("%lenp = getelementptr i8, ptr %s, i64 8", "%lenp = getelementptr i8, ptr %s, i64 4"),
     ("%cp = getelementptr i8, ptr %sptr, i64 12", "%cp = getelementptr i8, ptr %sptr, i64 8"),
@@ -32,7 +32,6 @@ pub const WASM32_LINES: [(&str, &str); 11] = [
     ("%intok = icmp ult i64 %off, 98304", "%intok = icmp ult i64 %off, 81920"),
     ("%slot = udiv i64 %off, 24", "%slot = udiv i64 %off, 20"),
     ("%nmp = getelementptr i8, ptr %m, i64 24", "%nmp = getelementptr i8, ptr %m, i64 16"),
-    ("%mbp = getelementptr i8, ptr %top, i64 8", "%mbp = getelementptr i8, ptr %top, i64 4"),
 ];
 
 /// An emitted module, rewritten for wasm32 so that clang can build it against

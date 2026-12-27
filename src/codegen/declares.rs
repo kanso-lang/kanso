@@ -26,8 +26,7 @@ done:
   ret %KValue %v
 }
 @k_arena = external global ptr
-@k_blocks = external global ptr
-@k_beat_top = external global ptr
+@k_lap_from = external global ptr
 @k_site = external global ptr
 @k_site_id = external global i32
 @k_deep_site = external global ptr
@@ -1475,36 +1474,20 @@ eslow:
   %er = call %KValue @k_b_push_mut(%KValue %lv, %KValue %item)
   ret %KValue %er
 }
-; `k_wrote` in core.c: an in-place write into a container the lap did not build
-; is remembered when what it wrote is on the heap. 192480 is the set of heap
-; tags and the cell's.
-define internal void @k_wrote(%KValue %holder, %KValue %v) alwaysinline {
-  %vt = extractvalue %KValue %v, 0
-  %vs = lshr i64 192480, %vt
-  %vh = trunc i64 %vs to i1
-  br i1 %vh, label %where, label %done
-where:
+; `k_lap_built` in core.c: whether the lap the loop is on built the container.
+; The writes below go in place themselves when it did. One into an older
+; container is remembered when what it wrote is on the heap, and the slow path
+; does that. 192480 is the set of heap tags and the cell's.
+define internal i1 @k_lap_built(%KValue %holder) alwaysinline {
   %hp = extractvalue %KValue %holder, 1
-  %top = load ptr, ptr @k_beat_top
-  %lop = load ptr, ptr %top
+  %lop = load ptr, ptr @k_lap_from
   %lo = ptrtoint ptr %lop to i64
   %arenap = load ptr, ptr @k_arena
   %arena = ptrtoint ptr %arenap to i64
   %off = sub i64 %hp, %lo
   %span = sub i64 %arena, %lo
   %built = icmp ult i64 %off, %span
-  br i1 %built, label %block, label %old
-block:
-  %mbp = getelementptr i8, ptr %top, i64 8
-  %mb = load ptr, ptr %mbp
-  %nb = load ptr, ptr @k_blocks
-  %same = icmp eq ptr %mb, %nb
-  br i1 %same, label %done, label %old
-old:
-  call void @k_wrote_old(%KValue %holder, %KValue %v)
-  br label %done
-done:
-  ret void
+  ret i1 %built
 }
 define internal %KValue @k_b_push_mut_known(%KValue %lv, %KValue %item, ptr %site) alwaysinline {
   %ltag = extractvalue %KValue %lv, 0
@@ -1530,14 +1513,21 @@ lroom:
   %llen2 = shl i64 %llen, 1
   %lneed = add i64 %llen2, 2
   %lfits = icmp sle i64 %lneed, %lcap
-  br i1 %lfits, label %lwrite, label %lslow
+  br i1 %lfits, label %lfit, label %lslow
+lfit:
+  %built = call i1 @k_lap_built(%KValue %lv)
+  br i1 %built, label %lwrite, label %lolder
+lolder:
+  %it = extractvalue %KValue %item, 0
+  %is = lshr i64 192480, %it
+  %iheap = trunc i64 %is to i1
+  br i1 %iheap, label %lslow, label %lwrite
 lwrite:
   %lslot = getelementptr %KValue, ptr %items, i64 %llen
   store %KValue %item, ptr %lslot
   %llen1 = add i64 %llen, 1
   store i64 %llen1, ptr %lusedp
   store i64 %llen1, ptr %l
-  call void @k_wrote(%KValue %lv, %KValue %item)
   ret %KValue %lv
 lslow:
   store ptr %site, ptr @k_site
@@ -1595,7 +1585,10 @@ pfit:
   %pneed = add i64 %mlen2, 2
   %pneed2 = shl i64 %pneed, 1
   %pfits = icmp sle i64 %pneed2, %pcap
-  br i1 %pfits, label %pwrite, label %pslow
+  br i1 %pfits, label %pfits2, label %pslow
+pfits2:
+  %built = call i1 @k_lap_built(%KValue %mv)
+  br i1 %built, label %pwrite, label %pslow
 pwrite:
   %kslot = getelementptr %KValue, ptr %pairs, i64 %mlen2
   store %KValue %k, ptr %kslot
@@ -1605,8 +1598,6 @@ pwrite:
   store i64 %pneed, ptr %pusedp
   %mlen1 = add i64 %mlen, 1
   store i64 %mlen1, ptr %m
-  call void @k_wrote(%KValue %mv, %KValue %k)
-  call void @k_wrote(%KValue %mv, %KValue %v)
   ret %KValue %mv
 pslow:
   store ptr %site, ptr @k_site
@@ -1864,7 +1855,6 @@ declare %KValue @k_b_length(%KValue)
 declare %KValue @k_b_map(%KValue, %KValue)
 declare %KValue @k_b_push(%KValue, %KValue)
 declare %KValue @k_b_push_mut(%KValue, %KValue)
-declare void @k_wrote_old(%KValue, %KValue)
 declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)
 declare %KValue @k_b_append_mut(%KValue, %KValue)
 declare %KValue @k_b_append_word_slow(%KValue, ptr, i64, ptr)

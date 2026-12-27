@@ -241,6 +241,7 @@ const DECLARES_CONTEXT_CALLS: &[&str] = &[
     "k_force_fast",
     "k_int",
     "k_json_escaped",
+    "k_lap_built",
     "k_none",
     "k_own_piece",
     "k_own_piece_fast",
@@ -249,8 +250,6 @@ const DECLARES_CONTEXT_CALLS: &[&str] = &[
     "k_truthy",
     "k_truthy_bad",
     "k_truthy_w",
-    "k_wrote",
-    "k_wrote_old",
     "llvm.assume",
     "llvm.memcpy.p0.p0.i64",
 ];
