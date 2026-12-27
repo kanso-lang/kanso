@@ -131,11 +131,7 @@ impl AfterInfer<'_, '_> {
 /// The parameter a declaration reads at `span`, where what is written there is
 /// a bare parameter's name that nothing in the body binds again.
 fn param_written_at(decl: &FnDecl, span: Span) -> Option<usize> {
-    let mut stack: Vec<&Expr> = decl
-        .body
-        .iter()
-        .map(|stmt| stmt.expr())
-        .collect();
+    let mut stack: Vec<&Expr> = decl.body.iter().map(|stmt| stmt.expr()).collect();
     let mut written = None;
     while let Some(e) = stack.pop() {
         match e {

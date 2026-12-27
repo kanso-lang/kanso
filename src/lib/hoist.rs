@@ -127,9 +127,7 @@ fn hoist_in_body(body: &mut Vec<ast::Stmt>, counter: &mut usize) {
     let mut i = 0;
     while i < body.len() {
         let mut found = Vec::new();
-        { let expr = body[i].expr();
-                collect_hoistable(expr, &mut found)
-            }
+        collect_hoistable(body[i].expr(), &mut found);
         let mut seen: crate::hash::Map<String, usize> = crate::hash::Map::default();
         for (shape, _) in &found {
             *seen.entry(shape.clone()).or_default() += 1;

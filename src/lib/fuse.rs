@@ -65,9 +65,7 @@ pub fn fuse_enumerable(program: &mut ast::Program) {
         }
         inline_single_use_chains(&mut decl.body, &shorts);
         for stmt in &mut decl.body {
-            { let expr = stmt.expr_mut();
-                    fuse_expr(expr, &shorts, &fold_name, &helpers, &mut counter);
-                }
+            fuse_expr(stmt.expr_mut(), &shorts, &fold_name, &helpers, &mut counter);
         }
     }
 }
@@ -101,9 +99,7 @@ fn inline_single_use_chains(body: &mut Vec<ast::Stmt>, shorts: &crate::hash::Map
         let name = name.clone();
         let mut uses = 0usize;
         for later in body.iter().skip(idx + 1) {
-            { let expr = later.expr();
-                    count_ident_uses(expr, &name, &mut uses);
-                }
+            count_ident_uses(later.expr(), &name, &mut uses);
         }
         let sole_coll_use = uses == 1
             && body.iter().skip(idx + 1).any(|later| coll_arg_use(later.expr(), &name, shorts));
@@ -182,9 +178,7 @@ fn fuse_expr(
         Expr::Lambda { body, .. } => fuse_expr(body, shorts, fold_name, helpers, counter),
         Expr::Block(stmts, _) => {
             for stmt in stmts {
-                { let expr = stmt.expr_mut();
-                        fuse_expr(expr, shorts, fold_name, helpers, counter)
-                    }
+                fuse_expr(stmt.expr_mut(), shorts, fold_name, helpers, counter);
             }
         }
         Expr::Join { lhs: a, rhs: b, .. } => {

@@ -1542,7 +1542,11 @@ fold_rows = [fold_joins fold_seed fold_answer fold_silent]
 
 asked_rows = [push_asked build_asked]
 
-rows_dq36c = list/concat (list/concat rows_dq36b fold_rows) asked_rows
+helper_rows = [helper_field helper_seed helper_fold]
+
+rows_dq36a2 = list/concat rows_dq36b fold_rows
+
+rows_dq36c = list/concat (list/concat rows_dq36a2 asked_rows) helper_rows
 
 # The browser rows count the wasm instructions a module executes rather than
 # wasmi's fuel, which charges a loop for every arm of a dispatch on every pass
