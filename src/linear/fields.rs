@@ -55,48 +55,42 @@ impl<'a> Analysis<'a> {
         // only turns from yes to no as the sets lose entries, so a no read
         // against a larger set is a no against the fixpoint, and the order
         // the entries are asked in cannot change what is left.
+        let mut handed: Vec<_> = self.records_handed.iter().cloned().collect();
+        let mut answered: Vec<_> = self.records_answered.iter().cloned().collect();
+        let mut params: Vec<_> = self.field_params.iter().cloned().collect();
+        let mut returns: Vec<_> = self.returns_field.iter().cloned().collect();
         loop {
             let mut changed = false;
-            let handed: Vec<_> = self.records_handed.iter().cloned().collect();
-            for k in handed {
+            handed.retain(|k| {
                 let folded = |ctx: &FnDecl, e: &Expr| self.unique_in(e, ctx, None);
                 // Every caller of a linear parameter hands it over by the facts
                 // the first fixpoint left, and these only add to them.
-                let handed = self.linear_params.contains(&k.0, k.1, k.2)
-                    || self.call_sites_hand_over(&k.0, k.1, k.2);
-                if !handed || !self.folds_hand(&k.0, k.1, folded) {
-                    self.records_handed.remove(&k);
-                    changed = true;
-                }
-            }
-            let answered: Vec<_> = self.records_answered.iter().cloned().collect();
-            for k in answered {
-                if !self.answers_alone(&k.0, k.1) {
-                    self.records_answered.remove(&k);
-                    changed = true;
-                }
-            }
-            let params: Vec<_> = self.field_params.iter().cloned().collect();
-            for k in params {
+                let holds = (self.linear_params.contains(&k.0, k.1, k.2)
+                    || self.call_sites_hand_over(&k.0, k.1, k.2))
+                    && self.folds_hand(&k.0, k.1, folded);
+                changed |= !holds && self.records_handed.remove(k);
+                holds
+            });
+            answered.retain(|k| {
+                let holds = self.answers_alone(&k.0, k.1);
+                changed |= !holds && self.records_answered.remove(k);
+                holds
+            });
+            params.retain(|k| {
                 let folded = |ctx: &FnDecl, e: &Expr| self.holds_field_alone(e, &k.3, ctx);
-                if !self.fields_handed_over(&k.0, k.1, k.2, &k.3)
-                    || !self.folds_hand(&k.0, k.1, folded)
-                {
-                    self.field_params.remove(&k);
-                    changed = true;
-                }
-            }
-            let returns: Vec<_> = self.returns_field.iter().cloned().collect();
-            for k in returns {
-                let (name, arity, f) = &k;
-                let held = self.group(name, *arity).all(|d| {
+                let holds = self.fields_handed_over(&k.0, k.1, k.2, &k.3)
+                    && self.folds_hand(&k.0, k.1, folded);
+                changed |= !holds && self.field_params.remove(k);
+                holds
+            });
+            returns.retain(|k| {
+                let (name, arity, f) = k;
+                let holds = self.group(name, *arity).all(|d| {
                     matches!(d.body.last(), Some(Stmt::Expr(e)) if self.holds_field_alone(e, f, d))
                 });
-                if !held {
-                    self.returns_field.remove(&k);
-                    changed = true;
-                }
-            }
+                changed |= !holds && self.returns_field.remove(k);
+                holds
+            });
             if !changed {
                 return;
             }

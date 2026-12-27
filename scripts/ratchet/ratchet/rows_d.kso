@@ -1594,6 +1594,14 @@ deep_twice = row
   (breaking "an_inner_record_given_twice")
   no_setup
 
+deep_looped = row
+  "a record written over the one it holds, in a loop nobody wrote"
+  true
+  "cargo test --release --test a_write_in_place_is_a_copy_nobody_sees a_loop"
+  "specs (unit, golden, differential)"
+  (breaking "a_record_inside_another_takes_its_storage")
+  no_setup
+
 keyed_other = row
   "a map string joined under another key"
   true
@@ -1612,7 +1620,7 @@ count_rows = [helper_count]
 
 keyed_rows = [keyed_copy keyed_other]
 
-deep_rows = [deep_storage deep_copy deep_held deep_twice]
+deep_rows = [deep_storage deep_copy deep_held deep_twice deep_looped]
 
 rows_dq36a2 = list/concat rows_dq36b fold_rows
 

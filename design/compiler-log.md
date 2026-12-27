@@ -20,36 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-25 — `debug/see` writes a value and answers it
-
-Clay approved it on 2026-12-24, from the list of what Roc has that kanso does
-not (#2622). `debug/see x` writes `total.kso:4  350` to standard error and
-answers `x`. It is the one function that acts without being an effect, and
-nothing a program computes can tell that it ran.
-
-- **It never changes what compiles.** The first build was an ordinary library
-  function, and the checks held it to a function's rules: a none handed to it
-  was refused for want of an arm, on the line a person would most want to look
-  at. The whole-program check now reads a copy of the program with each
-  `debug/see x` replaced by `x`. A program without `std/debug` makes no copy.
-- **The place is written in by the compiler.** After the checks each call
-  becomes one of a function that takes the place as its first argument. An
-  alias, a renamed `see` and a `see` handed to `list/fold` all name the line
-  they are written on.
-- **Work is not moved past it.** The work-ahead pass runs pure calls during a
-  sleep because running them early cannot be seen. A line written early can,
-  so a program that holds `std/debug` is left as it was written.
-- **A release build refuses it**, by the walk that refuses a socket in a
-  browser build, and says how the program reaches it.
-
-The interpreter and compiled code write the same lines in the same order for
-every program in the corpus. The order is the one values are worked out in,
-which is nobody's promise: a binding nothing reads writes nothing.
-
-`docs/book-play.js` said its list of what a tab cannot replay was a copy of one
-in `scripts/browser_differential_run`. That script reads the list from the page
-now, and the comment says so.
-
 ## 2026-12-25 — an operand its operator never takes is refused when the program compiles
 
 `one "a" < 2`, where `one` answers a record, passed check and ended the program
@@ -1925,14 +1895,37 @@ every read of `st` is inside `inner`, and so inside `state`, and each was given
 `inner` it holds, and the native build stopped on a field it could not find. The
 outer constructor takes the storage now, and the ones inside it allocate.
 
+**The generated programs have records in them now (#2694).**
+`tests/a_write_in_place_is_a_copy_nobody_sees.rs` compares generated programs
+with an interpreter that copies at every write. Its functions held what they
+wrote into in a parameter, so it could not have found #2691. A second test in
+the file writes loops that hold a string, a list or a map up to three records
+down or under a map key. It runs 480 loops in seven seconds. On the build
+before this change it stops at its fourth file on #2691, and it finds both bugs
+planted in the path analysis. A run of 12,000 loops was clean.
+
 **Two checks that covered for each other.** The first version asked whether the
 inner record was alone in two places. Breaking either one changed no program's
 code, so neither could be shown to matter. One is gone, and breaking the other
 changes an answer that a golden holds.
 
-The build with all three changes ran 2,173 programs from thirteen generators
-with none wrong. None of the 60 programs in `bench`, `scripts` and `examples`
-compiles to different code.
+The build with all three changes ran 2,200 programs from thirteen generators,
+and 884 aimed at records built from records, with none wrong. Of the 60
+programs in `bench`, `scripts` and `examples`, the ones that join onto a
+record's string enter the loop with one call where they had one for each type
+with a field of that name. The rest compile to the code they had.
+
+**What it costs.** The analysis asks more, and pays for it when compiling.
+`emit_instructions` rose by 21,350 to 5,582,402, `browser_compile_instructions`
+by 676,454 to 414,786,378, which is 0.16%, and `interp_instructions` by 302,061
+to 674,336,968, with `interp_allocs` at 931,773. `codegen_instructions_dev` is
+81,343,750 and `codegen_instructions_release` 282,156,099, about 2,400 up each.
+The first version kept the old function for one level and added another for
+deeper ones. That put 848 bytes of `text` in every binary, and the one function
+that replaced both puts 64, for 5,682,555 in all. The benchmarks moved by a few
+hundred instructions at most in a billion: `work_runbench` is 1,006,319,977,
+`work_runbench_dev` 2,912,913,115, `work_encodebench` 2,372,146,925 and
+`work_oneshot` 8,713,090.
 
 ## 2026-12-27 — the linearity analysis in its parts (#2693)
 

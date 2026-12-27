@@ -1010,6 +1010,25 @@ impl<'a> Analysis<'a> {
         if scoped == Some(var) {
             return true;
         }
+        // Every caller hands over a linear parameter's value, and
+        // `records_handed` says so of one that some path reads twice for its
+        // fields. Asked before the uses, which walk the whole body.
+        let param = ctx.params.iter().position(|p| p.bound() == Some(var));
+        let source = match param {
+            Some(i) => {
+                let arity = ctx.params.len();
+                self.linear_params.contains(&ctx.name, arity, i)
+                    || self.records_handed.contains(&(ctx.name.clone(), arity, i))
+            }
+            // a local binding `var = e`, read through the guards above it: the
+            // lines under a `return x if c` are the guard's `rest`, one arm of
+            // the same body, so a name bound there is a binding like any other
+            None => bound_in(&ctx.body, var)
+                .is_some_and(|bound| self.unique_in_with(bound, ctx, scoped, write)),
+        };
+        if !source {
+            return false;
+        }
         // The write's other arguments are finished before it writes, whoever
         // they read. A write into `var` by name had its own discounted where
         // the uses were counted.
@@ -1019,25 +1038,9 @@ impl<'a> Analysis<'a> {
             }
             _ => 0,
         };
-        if effective_uses(var, &ctx.body).saturating_sub(finished) > 1
-            && effective_uses_at(var, &ctx.body, at).saturating_sub(finished) > 1
-        {
-            return false;
-        }
-        if let Some(idx) = ctx.params.iter().position(|p| p.bound() == Some(var)) {
-            // used at most once on this path, so what remains is that every
-            // caller hands the value over, which `records_handed` says of a
-            // parameter some other path reads twice for its fields
-            return self.linear_params.contains(&ctx.name, ctx.params.len(), idx)
-                || self.records_handed.contains(&(ctx.name.clone(), ctx.params.len(), idx));
-        }
-        // a local binding `var = e`, read through the guards above it: the
-        // lines under a `return x if c` are the guard's `rest`, one arm of
-        // the same body, so a name bound there is a binding like any other
-        match bound_in(&ctx.body, var) {
-            Some(expr) => self.unique_in_with(expr, ctx, scoped, write),
-            None => false,
-        }
+        // used at most once on this path, so no alias outlives the move
+        effective_uses(var, &ctx.body).saturating_sub(finished) <= 1
+            || effective_uses_at(var, &ctx.body, at).saturating_sub(finished) <= 1
     }
 }
 
