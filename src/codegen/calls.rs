@@ -948,27 +948,26 @@ impl<'a> Backend<'a> {
     /// of the lap copies such a string and drops its room, so every lap copied
     /// the whole of it (#2676). Made here it lies below the loop's mark.
     fn room_in_fields(
-        &self,
+        &mut self,
         f: &mut FnEmit,
         name: &str,
         emitted: &[String],
         args_ir: &mut [String],
     ) {
         let key = (name.to_string(), args_ir.len());
-        for (i, field) in self.joined_fields.get(&key).into_iter().flatten() {
-            if f.set_of(&emitted[*i]) & REC == 0 || !args_ir[*i].starts_with("%KValue ") {
+        for (i, field) in self.joined_fields.get(&key).cloned().unwrap_or_default() {
+            if f.set_of(&emitted[i]) & REC == 0 || !args_ir[i].starts_with("%KValue ") {
                 continue;
             }
-            for ty in self.program.types.iter().filter(|ty| ty.origin.is_none()) {
-                let Some(at) = ty.fields.iter().position(|(x, _, _)| x == field) else { continue };
-                let room = f.tmp();
-                f.line_fmt(format_args!(
-                    "{room} = call %KValue @k_room_in_field({}, i64 {}, i64 {at})",
-                    args_ir[*i],
-                    self.type_ids[ty.name.as_str()],
-                ));
-                args_ir[*i] = format!("%KValue {room}");
-            }
+            // `box.out` is a string in the record in field `box`
+            let deep = field.split(crate::linear::PATH).count();
+            let (path, _) = self.intern(&(field.replace(crate::linear::PATH, "\0") + "\0"));
+            let room = f.tmp();
+            f.line_fmt(format_args!(
+                "{room} = call %KValue @k_room_in_field({}, ptr @{path}, i64 {deep})",
+                args_ir[i],
+            ));
+            args_ir[i] = format!("%KValue {room}");
         }
     }
 

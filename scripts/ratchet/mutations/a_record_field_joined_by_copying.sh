@@ -6,10 +6,10 @@
 # allocates a copy a pass, and the run program's restate phase does the same
 # work as before.
 set -e
-line='            if field_joined_onto(e).is_some_and(|(p, f)| a.field_moves(p, f, decl)) {'
-grep -qxF "$line" src/linear/builders.rs || {
+line='            if first_piece(e).and_then(field_path).is_some_and(|(p, f)| a.field_moves(p, &f, decl))'
+[ "$(grep -cxF "$line" src/linear/builders.rs)" -eq 1 ] || {
   echo "the field join's test moved; this mutation needs rewriting" >&2
   exit 1
 }
-sed -i 's/^            if field_joined_onto(e).is_some_and(/            if false \&\& field_joined_onto(e).is_some_and(/' src/linear/builders.rs
+sed -i 's/^            if first_piece(e)\.and_then(field_path)/            if false \&\& first_piece(e).and_then(field_path)/' src/linear/builders.rs
 if grep -qxF "$line" src/linear/builders.rs; then exit 1; fi

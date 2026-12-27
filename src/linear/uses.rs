@@ -141,7 +141,7 @@ pub(super) fn effective_uses_at(var: &str, body: &[Stmt], at: &Expr) -> usize {
 /// The caller has checked that no lambda reads `p`, so no scope hides it.
 pub(super) fn effective_uses_of_field(p: &str, f: &str, body: &[Stmt]) -> usize {
     fn named(e: &mut Expr, p: &str, f: &str, name: &crate::name::Name) {
-        if field_read(e) == Some((p, f)) {
+        if field_path(e).is_some_and(|(base, path)| base == p && path == f) {
             *e = Expr::Ident(name.clone(), e.span(), Default::default());
             return;
         }

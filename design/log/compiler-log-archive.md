@@ -120836,3 +120836,41 @@ the wrong way turns it red.
 
 `a_column_of_decimals_summed` adds 2,000 prices and makes 4,006 allocations,
 so what a sum costs is watched.
+
+## 2026-12-25 — a file is imported like a module
+
+Clay approved it on 2026-12-24, from the list of what Roc has that kanso does
+not (#2624).
+
+```
+import "./words.txt"
+
+print "{length words/text} characters"
+```
+
+An import whose path ends in an extension other than `.kso` brings in the file
+as a module of two constants, `text` and `bytes`. It is read while the program
+compiles, and the binary holds it once whichever of the two is used. Aliases,
+renames, re-exports, the unused-import check and `kanso test` work on it as
+they do on any module, because it is one: the loader builds a program of two
+declarations and hands it to the code that loads modules.
+
+- **A file that is not UTF-8 has `bytes` alone.** Asking for `text` is an
+  unknown name, and the message says why it is missing.
+- **Two files of one name are refused.** `index.html` and `index.css` are both
+  `index`, so the message asks for a word for one of them and shows the line.
+- **A file belongs to the module that imports it.** A module is known by the
+  last word of its path everywhere in a program, so two called `sub` in
+  different folders cannot meet in one. Files called `index.html` in two
+  folders are too ordinary for that rule. Each module's file names get the
+  module's own in front as they leave it, with a mark no source can write.
+- **A folder is not imported.** The first program that wants one can say what
+  shape it wants the names and contents in.
+
+The bytes are a new kind of literal in the syntax tree that no source spells,
+since a string there must be UTF-8. Compiled code
+copies them into memory once, the first time a program reads them, as it does
+a string literal.
+
+`Import::qual` now answers what an import's names are written after. Eleven
+places worked it out for themselves.

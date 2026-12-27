@@ -20,44 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-25 — a file is imported like a module
-
-Clay approved it on 2026-12-24, from the list of what Roc has that kanso does
-not (#2624).
-
-```
-import "./words.txt"
-
-print "{length words/text} characters"
-```
-
-An import whose path ends in an extension other than `.kso` brings in the file
-as a module of two constants, `text` and `bytes`. It is read while the program
-compiles, and the binary holds it once whichever of the two is used. Aliases,
-renames, re-exports, the unused-import check and `kanso test` work on it as
-they do on any module, because it is one: the loader builds a program of two
-declarations and hands it to the code that loads modules.
-
-- **A file that is not UTF-8 has `bytes` alone.** Asking for `text` is an
-  unknown name, and the message says why it is missing.
-- **Two files of one name are refused.** `index.html` and `index.css` are both
-  `index`, so the message asks for a word for one of them and shows the line.
-- **A file belongs to the module that imports it.** A module is known by the
-  last word of its path everywhere in a program, so two called `sub` in
-  different folders cannot meet in one. Files called `index.html` in two
-  folders are too ordinary for that rule. Each module's file names get the
-  module's own in front as they leave it, with a mark no source can write.
-- **A folder is not imported.** The first program that wants one can say what
-  shape it wants the names and contents in.
-
-The bytes are a new kind of literal in the syntax tree that no source spells,
-since a string there must be UTF-8. Compiled code
-copies them into memory once, the first time a program reads them, as it does
-a string literal.
-
-`Import::qual` now answers what an import's names are written after. Eleven
-places worked it out for themselves.
-
 ## 2026-12-25 — `debug/see` writes a value and answers it
 
 Clay approved it on 2026-12-24, from the list of what Roc has that kanso does
@@ -1885,3 +1847,120 @@ largest rise at 0.17%. The rest are within 0.13%: `work_runbench` 1,006,318,594,
 `work_livebench` 921,419,281, `work_digestbench` 2,574,150 and `work_scanbench`
 119,463. `codegen_instructions_dev` is 81,341,323 and
 `codegen_instructions_release` 282,153,837, a few hundred instructions up each.
+
+## 2026-12-27 — a string kept under a map key grows where it stands, and so does one two records down (#2678, #2691)
+
+A loop that keeps text in a map and adds to it each lap copied the whole
+string every time:
+
+```
+fn go m i:int
+  return m if i < 1
+  k = i % 2
+  go (put m k "{text_at m[k]}{i};") (i - 1)
+```
+
+At 4,000 laps it allocated 19,984,368 bytes, and 198,904 now. The version that
+names the old text first, `old = text_at m[k]`, allocates the same before and
+after. A loop of 30,000 laps with three keys and some work of its own went from
+494 MB resident to 53 MB.
+
+**The proof is the one a list under a key already had.** #2645's analysis
+knows when a map holds its elements alone and when an element read out of it
+goes back at the same key. It took a write such as `push` as the way back. A
+template that starts with the element counts now too, and the key may be a
+literal. `put m "log" "{m["log"]}…"` was refused for lists as well, because
+only names were compared.
+
+**The join is the one a string builder already had.** The first join that finds
+a string with no room makes a builder of it, with a header of its own, and
+leaves the string it read alone. The map keeps the builder, so later laps find
+it. A first version gave the room to the header the map held. That needed a
+runtime function of its own, a separate header for every `"{s}"` in the program,
+and a check that kept it off the literals in the source, and it saved 30,632
+bytes on the loop above. It is gone, and the join under a key is found with no
+change to the runtime or the emitter.
+
+**Fuzzing.** The first generator ran 182 programs clean and contained none of
+the joins it was written for, which showed only when bugs were planted and it
+found none of them. The generators were rewritten against the emitted code
+until the join was in a quarter to two fifths of their programs.
+
+**A string two records down.** This loop allocated 40,016,496 bytes at 4,000
+laps, and 455,496 now:
+
+```kso
+fn go st i:int
+  return st if i < 1
+  go (state (inner "{st.box.out}{i};" st.box.tag) (st.n + 1)) (i - 1)
+```
+
+The proof tracked the fields of a parameter one level down. It follows a path
+now, `box.out`, up to three fields long. The string is alone when the record in
+`box` is alone and holds its `out` alone, and a read of `st.box` counts as a
+read of the string inside it. A helper that is handed `st.box` and joins there
+is followed too: the same loop with the join in a helper went to 199,496 bytes.
+Lists and maps two records down take the same path, and gained less, because a
+`push` that copies nothing was already cheap: 670,288 bytes to 384,048, and to
+128,112 through the helper.
+
+Finding the join was half of it. A string joined inside a loop needs its room
+made before the loop starts, since storage made in a lap is copied out at the
+end of the lap. With the join alone the loop allocated twice what it did before,
+79,828,248 bytes. `k_room_in_field` made room for a string one level down, given
+a type and a position. It takes the names of the fields on the way down now, and
+builds new records down to the string, so the caller's own record keeps what it
+had.
+
+**Two constructors took one record's storage (#2691).** The fuzzer written for
+this found a wrong answer already on main, in 19 of its first 92 programs. A
+constructor may build into the storage of a record that is finished with. In
+
+```kso
+go (state (inner "{st.box.out}|" st.box.tag) i) (i - 1)
+```
+
+every read of `st` is inside `inner`, and so inside `state`, and each was given
+`st`'s storage. With both types two fields wide, `state` was written over the
+`inner` it holds, and the native build stopped on a field it could not find. The
+outer constructor takes the storage now, and the ones inside it allocate.
+
+**The generated programs have records in them now (#2694).**
+`tests/a_write_in_place_is_a_copy_nobody_sees.rs` compares generated programs
+with an interpreter that copies at every write. Its functions held what they
+wrote into in a parameter, so it could not have found #2691. A second test in
+the file writes loops that hold a string, a list or a map up to three records
+down or under a map key. It runs 480 loops in seven seconds. On the build
+before this change it stops at its fourth file on #2691, and it finds both bugs
+planted in the path analysis. A run of 12,000 loops was clean.
+
+**Two checks that covered for each other.** The first version asked whether the
+inner record was alone in two places. Breaking either one changed no program's
+code, so neither could be shown to matter. One is gone, and breaking the other
+changes an answer that a golden holds.
+
+The build with all three changes ran 2,200 programs from thirteen generators,
+and 884 aimed at records built from records, with none wrong. Of the 60
+programs in `bench`, `scripts` and `examples`, the ones that join onto a
+record's string enter the loop with one call where they had one for each type
+with a field of that name. The rest compile to the code they had.
+
+**Ask the cheap half first.** Whether a write may go into a name rests on two
+facts: every caller hands the value over, and no other use of the name can still
+hold it. The first is a lookup in a set and the second walks the whole body, and
+the walk came first. The lookup goes first now. The pass that looks for an
+element read out of a parameter walked each body once for every parameter, and
+walks it once. `browser_compile_instructions` fell from 414,109,924 to
+413,250,936 with the new questions included. The 60 programs and 215 generated
+ones compile to the code they had.
+
+**What it costs.** `emit_instructions` rose by 2,076 to 5,563,128, with
+`codegen_instructions_dev` at 81,343,750 and `codegen_instructions_release` at
+282,156,099, about 2,400 up each. An interpreted run is 592,031 instructions
+cheaper and makes 451 more allocations, `interp_allocs` at 931,939. The first
+version kept the old runtime function for one level and added another for deeper
+ones, which put 848 bytes of `text` in every binary. The one function that
+replaced both puts 64, for 5,682,555 in all. The benchmarks moved by a few
+hundred instructions: `work_runbench` is 1,006,319,977, `work_runbench_dev`
+2,912,913,115, `work_encodebench` 2,372,146,925 and `work_oneshot` 8,713,090.
+

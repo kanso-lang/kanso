@@ -1554,6 +1554,62 @@ helper_count = row
   (breaking "a_join_counts_its_own_string_as_it_grows")
   no_setup
 
+keyed_copy = row
+  "a map string joined by copy"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_map_string_joined_by_copy")
+  no_setup
+
+deep_storage = row
+  "a record built over the one it holds"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_record_inside_another_takes_its_storage")
+  no_setup
+
+deep_copy = row
+  "a string two records deep joined by copy"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_string_two_records_deep_joined_by_copy")
+  no_setup
+
+deep_held = row
+  "a string joined under a list that keeps it"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "an_inner_record_held_while_its_string_grows")
+  no_setup
+
+deep_twice = row
+  "a string joined in a record read again"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "an_inner_record_given_twice")
+  no_setup
+
+deep_looped = row
+  "a record written over the one it holds, in a loop nobody wrote"
+  true
+  "cargo test --release --test a_write_in_place_is_a_copy_nobody_sees a_loop"
+  "specs (unit, golden, differential)"
+  (breaking "a_record_inside_another_takes_its_storage")
+  no_setup
+
+keyed_other = row
+  "a map string joined under another key"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_map_string_joined_under_another_key")
+  no_setup
+
 fold_rows = [fold_joins fold_seed fold_answer fold_silent]
 
 asked_rows = [push_asked build_asked]
@@ -1562,11 +1618,17 @@ helper_rows = [helper_field helper_seed helper_fold helper_exit]
 
 count_rows = [helper_count]
 
+keyed_rows = [keyed_copy keyed_other]
+
+deep_rows = [deep_storage deep_copy deep_held deep_twice deep_looped]
+
 rows_dq36a2 = list/concat rows_dq36b fold_rows
 
 rows_dq36b2 = list/concat (list/concat rows_dq36a2 asked_rows) helper_rows
 
-rows_dq36c = list/concat rows_dq36b2 count_rows
+rows_dq36c2 = list/concat (list/concat rows_dq36b2 count_rows) keyed_rows
+
+rows_dq36c = list/concat rows_dq36c2 deep_rows
 
 # The browser rows count the wasm instructions a module executes rather than
 # wasmi's fuel, which charges a loop for every arm of a dispatch on every pass

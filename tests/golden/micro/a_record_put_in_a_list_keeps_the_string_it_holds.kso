@@ -1,0 +1,19 @@
+# Each lap keeps the inner record whole as well as joining onto its string, so
+# the join copies. The two laps in `kept` answer what they were given.
+type inner
+  out
+  tag
+
+type state
+  box
+  kept
+
+fn go st i:int
+  return st if i < 1
+  next = inner "{st.box.out}{i};" st.box.tag
+  go (state next (push st.kept st.box)) (i - 1)
+
+fn texts st
+  "{st.box.out} {st.kept}"
+
+pub play = print (texts (go (state (inner "a" "t") []) 4))

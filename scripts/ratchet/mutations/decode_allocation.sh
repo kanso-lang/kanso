@@ -10,11 +10,13 @@
 # less. A counter wired to nothing — reading a constant, or a length that has
 # no relation to the work — passes an edited golden and stays green under this.
 set -e
-[ "$(grep -c 'return self.linear_params.contains(&ctx.name, ctx.params.len(), idx)$' src/linear.rs)" -eq 1 ]
-[ "$(grep -c '|| self.records_handed.contains(&(ctx.name.clone(), ctx.params.len(), idx));$' src/linear.rs)" -eq 1 ]
+linear='                self.linear_params.contains(&ctx.name, arity, i)'
+handed='                    || self.records_handed.contains(&(ctx.name.clone(), arity, i))'
+[ "$(grep -cxF "$linear" src/linear.rs)" -eq 1 ]
+[ "$(grep -cxF "$handed" src/linear.rs)" -eq 1 ]
 sed -i.bak \
-  -e 's/return self.linear_params.contains(&ctx.name, ctx.params.len(), idx)$/return false/' \
-  -e 's/|| self.records_handed.contains(&(ctx.name.clone(), ctx.params.len(), idx));$/;/' \
+  -e 's/^                self\.linear_params\.contains(&ctx\.name, arity, i)$/                false/' \
+  -e 's/^                    || self\.records_handed\.contains(&(ctx\.name\.clone(), arity, i))$//' \
   src/linear.rs
 rm -f src/linear.rs.bak
-[ "$(grep -c 'records_handed.contains(&(ctx.name.clone(), ctx.params.len(), idx))' src/linear.rs)" -eq 0 ]
+if grep -qxF "$linear" src/linear.rs || grep -qxF "$handed" src/linear.rs; then exit 1; fi

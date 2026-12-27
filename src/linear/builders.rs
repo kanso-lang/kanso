@@ -78,9 +78,10 @@ pub(super) fn joined_fields(a: &Analysis, builders: &Slots) -> FieldHomes {
         if matches!(e, Expr::Lambda { .. }) {
             return;
         }
-        for (p, f) in field_joined_onto(e).into_iter().chain(fields_given(builders, e)) {
-            if !out.contains(f) && a.field_moves(p, f, decl) {
-                out.insert(f.to_string());
+        for grown in first_piece(e).into_iter().chain(given_to_a_join(builders, e)) {
+            let Some((p, f)) = field_path(grown) else { continue };
+            if !out.contains(&*f) && a.field_moves(p, &f, decl) {
+                out.insert(f.into_owned());
             }
         }
         for c in child_exprs(e) {
@@ -97,8 +98,13 @@ pub(super) fn joined_fields(a: &Analysis, builders: &Slots) -> FieldHomes {
             walk(a, builders, decl, stmt.expr(), &mut joined);
         }
     }
+    // a helper joins onto `out` of the record it is given, which is `box.out`
+    // of the loop's
+    let joins = |f: &str| {
+        joined.contains(f) || f.match_indices(PATH).any(|(at, _)| joined.contains(&f[at + 1..]))
+    };
     for (name, arity, i, f) in &a.field_params {
-        if joined.contains(f) && a.records_handed.contains(&(name.clone(), *arity, *i)) {
+        if joins(f) && a.records_handed.contains(&(name.clone(), *arity, *i)) {
             homes.entry((name.to_string(), *arity)).or_default().push((*i, f.clone()));
         }
     }
@@ -106,9 +112,8 @@ pub(super) fn joined_fields(a: &Analysis, builders: &Slots) -> FieldHomes {
     homes
 }
 
-/// The parameters and fields a call hands to a function that joins onto what
-/// it is given.
-fn fields_given<'e>(builders: &'e Slots, e: &'e Expr) -> impl Iterator<Item = (&'e str, &'e str)> {
+/// The arguments a call hands to a function that joins onto them.
+fn given_to_a_join<'e>(builders: &'e Slots, e: &'e Expr) -> impl Iterator<Item = &'e Expr> {
     let call = match e {
         Expr::App { head, args, .. } => match head.as_ref() {
             Expr::Ident(callee, _, _) => Some((callee, args)),
@@ -118,22 +123,8 @@ fn fields_given<'e>(builders: &'e Slots, e: &'e Expr) -> impl Iterator<Item = (&
     };
     call.into_iter().flat_map(move |(callee, args)| {
         let given = args.iter().enumerate();
-        given
-            .filter(move |(i, _)| builders.contains(callee, args.len(), *i))
-            .filter_map(|(_, arg)| field_read(arg))
+        given.filter(move |(i, _)| builders.contains(callee, args.len(), *i)).map(|(_, arg)| arg)
     })
-}
-
-/// The parameter and field a template joins onto, when its first piece is a
-/// field read and more pieces follow.
-fn field_joined_onto(e: &Expr) -> Option<(&str, &str)> {
-    match e {
-        Expr::Str(parts, _) if parts.len() > 1 => match parts.first() {
-            Some(TemplatePart::Interp(first)) => field_read(first),
-            _ => None,
-        },
-        _ => None,
-    }
 }
 
 /// Where a call argument is already carrying the builder, so converting a seed
@@ -497,7 +488,9 @@ fn walk_for_builder(
             // `body` nothing else holds, every mention of `st` reads a field,
             // and `body` is read here alone: the string is finished with by
             // the time the join runs, as a builder parameter's is.
-            if field_joined_onto(e).is_some_and(|(p, f)| a.field_moves(p, f, decl)) {
+            if first_piece(e).and_then(field_path).is_some_and(|(p, f)| a.field_moves(p, &f, decl))
+                || joins_onto_an_element(a, decl, e)
+            {
                 sites.insert((decl.file.clone(), span.line as usize, span.col as usize));
             }
         }
@@ -505,6 +498,30 @@ fn walk_for_builder(
     for child in child_exprs(e) {
         walk_for_builder(a, decl, child, sites, accs);
     }
+}
+
+/// Whether the template `e` starts with a string that a map holds alone and
+/// gets back: `put m k "{m[k]}x"`, and the same by way of a name, `v = f m[k]`
+/// and then `put m k "{v}x"`.
+fn joins_onto_an_element(a: &Analysis, decl: &FnDecl, e: &Expr) -> bool {
+    fn takes(a: &Analysis, decl: &FnDecl, e: &Expr) -> bool {
+        match e {
+            Expr::Index { base, .. } => {
+                matches!(base.as_ref(), Expr::Ident(p, _, _) if a.element_moves(p, e, decl))
+            }
+            Expr::App { args, .. } if args.len() == 1 => takes(a, decl, &args[0]),
+            _ => false,
+        }
+    }
+    if a.elems_params.is_empty() {
+        return false;
+    }
+    let Some(first) = first_piece(e) else { return false };
+    let taken = match first {
+        Expr::Ident(v, _, _) => bound_once(&decl.body, v).is_some_and(|b| takes(a, decl, b)),
+        _ => takes(a, decl, first),
+    };
+    taken && a.unique_in(first, decl, None)
 }
 
 /// Whether every mention of `name` in an arm is a piece of a template. A

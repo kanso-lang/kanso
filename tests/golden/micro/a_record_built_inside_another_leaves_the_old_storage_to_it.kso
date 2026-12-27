@@ -1,0 +1,19 @@
+# Both constructors hold every read of `st`, whose storage only one of them may
+# have. The two types have the same number of fields.
+type inner
+  out
+  tag
+
+type state
+  box
+  n
+
+fn go st i:int
+  return st if i < 1
+  go (state (inner "{st.box.out}|" st.box.tag) i) (i - 1)
+
+fn start n:int
+  x = go (state (inner "a" "t") 0) n
+  "{x.box.out} {x.box.tag} {x.n}"
+
+pub play = print (start 3)

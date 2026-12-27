@@ -12,6 +12,7 @@
 
 use crate::ast::{Expr, FnDecl, Pattern, Program, Stmt, TemplatePart};
 use crate::hash::{Map as HashMap, Set as HashSet};
+use std::borrow::Cow;
 
 mod builders;
 mod records;
@@ -840,7 +841,17 @@ impl<'a> Analysis<'a> {
 
     /// The record `e` evaluates to holds, in field `f`, a value nothing else
     /// holds.
+    ///
+    /// `f` may be a path, `box.out`: then the record in `box` is alone, and
+    /// holds `out` alone.
     fn holds_field_alone(&self, e: &Expr, f: &str, ctx: &FnDecl) -> bool {
+        if let Some((p, held)) = field_path(e) {
+            let slot = ctx.params.iter().position(|q| q.bound() == Some(p));
+            return slot.is_some_and(|j| {
+                let path = format!("{held}{PATH}{f}");
+                self.field_params.contains(&(ctx.name.clone(), ctx.params.len(), j, path))
+            });
+        }
         match e {
             Expr::App { head, args, .. } => match head.as_ref() {
                 Expr::Ident(n, _, _) if n == "if" && args.len() == 3 => {
@@ -849,11 +860,15 @@ impl<'a> Analysis<'a> {
                 }
                 Expr::Ident(n, _, _) => match self.type_fields.get(n.as_str()) {
                     Some(fields) => {
+                        let (first, rest) = match f.split_once(PATH) {
+                            Some((first, rest)) => (first, Some(rest)),
+                            None => (f, None),
+                        };
                         fields.len() == args.len()
-                            && fields
-                                .iter()
-                                .position(|x| x == f)
-                                .is_some_and(|k| self.unique_in(&args[k], ctx, None))
+                            && fields.iter().position(|x| x == first).is_some_and(|k| {
+                                self.unique_in(&args[k], ctx, None)
+                                    && rest.is_none_or(|r| self.holds_field_alone(&args[k], r, ctx))
+                            })
                     }
                     None => {
                         self.returns_field.contains(&(n.to_string(), args.len(), f.to_string()))
@@ -905,7 +920,10 @@ impl<'a> Analysis<'a> {
         if tally.refused || tally.mentions != tally.field_reads {
             return false;
         }
-        tally.reads_of_f == 1 || effective_uses_of_field(p, f, &ctx.body) == 1
+        // a read of the record that holds `f` holds `f` with it, and only the
+        // reads of `f` itself are counted by path
+        tally.reads_of_f == 1
+            || (tally.reads_above == 0 && effective_uses_of_field(p, f, &ctx.body) == 1)
     }
 
     /// The candidates for `elems_params` and `returns_elems`, and none in a
@@ -915,10 +933,7 @@ impl<'a> Analysis<'a> {
     /// its map to a helper doing the take can carry the promise, and every
     /// group that answers a map is one too.
     fn seed_elems(&mut self) {
-        let takes = self
-            .real
-            .iter()
-            .any(|d| d.params.iter().any(|p| p.bound().is_some_and(|v| takes_from(v, &d.body))));
+        let takes = self.real.iter().any(|d| takes_an_element(d));
         if !takes {
             return;
         }
@@ -1042,7 +1057,7 @@ impl<'a> Analysis<'a> {
         match e {
             Expr::Ident(n, _, _) if n == p => kept == Kept::Answer,
             Expr::Index { base, index, .. } if named(base) => {
-                (kept == Kept::Read || take_of(p, e, &ctx.body).is_some())
+                (kept == Kept::Read || goes_back(p, e, &ctx.body))
                     && self.elems_stay(p, index, ctx, Kept::Read)
             }
             Expr::Index { base, index, .. } => {
@@ -1116,7 +1131,7 @@ impl<'a> Analysis<'a> {
         // the outer write is in place too
         self.elems_params.contains(&(ctx.name.clone(), arity, j))
             && self.linear_params.contains(&ctx.name, arity, j)
-            && take_of(p, read, &ctx.body).is_some()
+            && goes_back(p, read, &ctx.body)
     }
 
     /// Drops each entry the moment its check fails, as `field_fixpoint` does
@@ -1485,8 +1500,8 @@ impl<'a> Analysis<'a> {
         scoped: Option<&str>,
         write: Option<&Expr>,
     ) -> bool {
-        if let Some((p, f)) = field_read(e) {
-            return self.field_moves(p, f, ctx);
+        if let Some((p, f)) = field_path(e) {
+            return self.field_moves(p, &f, ctx);
         }
         if let Expr::Index { base, .. } = e {
             if let Expr::Ident(p, _, _) = base.as_ref() {
@@ -1593,6 +1608,25 @@ impl<'a> Analysis<'a> {
         if scoped == Some(var) {
             return true;
         }
+        // Every caller hands over a linear parameter's value, and
+        // `records_handed` says so of one that some path reads twice for its
+        // fields. Asked before the uses, which walk the whole body.
+        let param = ctx.params.iter().position(|p| p.bound() == Some(var));
+        let source = match param {
+            Some(i) => {
+                let arity = ctx.params.len();
+                self.linear_params.contains(&ctx.name, arity, i)
+                    || self.records_handed.contains(&(ctx.name.clone(), arity, i))
+            }
+            // a local binding `var = e`, read through the guards above it: the
+            // lines under a `return x if c` are the guard's `rest`, one arm of
+            // the same body, so a name bound there is a binding like any other
+            None => bound_in(&ctx.body, var)
+                .is_some_and(|bound| self.unique_in_with(bound, ctx, scoped, write)),
+        };
+        if !source {
+            return false;
+        }
         // The write's other arguments are finished before it writes, whoever
         // they read. A write into `var` by name had its own discounted where
         // the uses were counted.
@@ -1602,25 +1636,9 @@ impl<'a> Analysis<'a> {
             }
             _ => 0,
         };
-        if effective_uses(var, &ctx.body).saturating_sub(finished) > 1
-            && effective_uses_at(var, &ctx.body, at).saturating_sub(finished) > 1
-        {
-            return false;
-        }
-        if let Some(idx) = ctx.params.iter().position(|p| p.bound() == Some(var)) {
-            // used at most once on this path, so what remains is that every
-            // caller hands the value over, which `records_handed` says of a
-            // parameter some other path reads twice for its fields
-            return self.linear_params.contains(&ctx.name, ctx.params.len(), idx)
-                || self.records_handed.contains(&(ctx.name.clone(), ctx.params.len(), idx));
-        }
-        // a local binding `var = e`, read through the guards above it: the
-        // lines under a `return x if c` are the guard's `rest`, one arm of
-        // the same body, so a name bound there is a binding like any other
-        match bound_in(&ctx.body, var) {
-            Some(expr) => self.unique_in_with(expr, ctx, scoped, write),
-            None => false,
-        }
+        // used at most once on this path, so no alias outlives the move
+        effective_uses(var, &ctx.body).saturating_sub(finished) <= 1
+            || effective_uses_at(var, &ctx.body, at).saturating_sub(finished) <= 1
     }
 }
 
@@ -1641,23 +1659,54 @@ fn field_read(e: &Expr) -> Option<(&str, &str)> {
     }
 }
 
+/// What stands between the fields of a path. No field's name contains it.
+pub const PATH: char = '.';
+
+/// How many records deep a path is followed.
+const DEEP: usize = 3;
+
+/// The parameter and the field a read names, through the records between them:
+/// `st.box.out` is `box.out` of `st`.
+fn field_path(e: &Expr) -> Option<(&str, Cow<'_, str>)> {
+    let (base, name) = match e {
+        Expr::Field { base, name, .. } => (base.as_ref(), name.as_str()),
+        Expr::App { head, args, .. } if args.len() == 1 => match head.as_ref() {
+            Expr::Ident(g, _, _) => (&args[0], crate::ast::getter_field(g)?),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    if let Expr::Ident(p, _, _) = base {
+        return Some((p, Cow::Borrowed(name)));
+    }
+    let (p, path) = field_path(base)?;
+    Some((p, Cow::Owned(format!("{path}{PATH}{name}"))))
+}
+
 /// The fields some arm writes into: the first argument of a write, the first
 /// piece of a template, or handed to a function that writes into the parameter
-/// it arrives at.
+/// it arrives at, or into a field of it. A field of a record in a field is a
+/// path, `box.out`, and the record is written with it.
 fn written_fields(real: &[&FnDecl]) -> HashSet<String> {
     #[derive(Default)]
     struct Writes<'a> {
         fields: HashSet<String>,
-        params: HashSet<Slot<'a>>,
-        /// A field read, and the parameter it is handed to.
-        given: Vec<(&'a str, Slot<'a>)>,
+        /// What is written of each parameter: the paths of its fields, and
+        /// the empty path for the parameter itself.
+        params: HashMap<Slot<'a>, HashSet<String>>,
+        /// A field read, the parameter that holds it when one does, and the
+        /// parameter it is handed to.
+        given: Vec<(String, Option<Slot<'a>>, Slot<'a>)>,
         /// A parameter, and the one it is handed to.
         handed: Vec<(Slot<'a>, Slot<'a>)>,
     }
-    fn slot<'a>(decl: &'a FnDecl, e: &Expr) -> Option<Slot<'a>> {
-        let Expr::Ident(p, _, _) = e else { return None };
+    fn named<'a>(decl: &'a FnDecl, p: &str) -> Option<Slot<'a>> {
         let i = decl.params.iter().position(|q| q.bound() == Some(p))?;
         Some((decl.name.as_str(), decl.params.len(), i))
+    }
+    fn slot<'a>(decl: &'a FnDecl, e: &Expr) -> Option<Slot<'a>> {
+        let Expr::Ident(p, _, _) = e else { return None };
+        named(decl, p)
     }
     fn walk<'a>(decl: &'a FnDecl, e: &'a Expr, out: &mut Writes<'a>) {
         let into = match e {
@@ -1673,8 +1722,8 @@ fn written_fields(real: &[&FnDecl]) -> HashSet<String> {
                 Expr::Ident(callee, _, _) if crate::ast::getter_field(callee).is_none() => {
                     for (i, arg) in args.iter().enumerate() {
                         let to = (callee.as_str(), args.len(), i);
-                        match field_read(arg) {
-                            Some((_, f)) => out.given.push((f, to)),
+                        match field_path(arg) {
+                            Some((p, f)) => out.given.push((f.into_owned(), named(decl, p), to)),
                             None => out.handed.extend(slot(decl, arg).map(|from| (from, to))),
                         }
                     }
@@ -1690,9 +1739,19 @@ fn written_fields(real: &[&FnDecl]) -> HashSet<String> {
             _ => None,
         };
         if let Some(into) = into {
-            match field_read(into) {
-                Some((_, f)) => drop(out.fields.insert(f.to_string())),
-                None => out.params.extend(slot(decl, into)),
+            match field_path(into) {
+                Some((p, f)) => {
+                    let f = f.into_owned();
+                    if let Some(slot) = named(decl, p) {
+                        out.params.entry(slot).or_default().insert(f.clone());
+                    }
+                    out.fields.insert(f);
+                }
+                None => {
+                    if let Some(slot) = slot(decl, into) {
+                        out.params.entry(slot).or_default().insert(String::new());
+                    }
+                }
             }
         }
         for c in child_exprs(e) {
@@ -1706,18 +1765,35 @@ fn written_fields(real: &[&FnDecl]) -> HashSet<String> {
         }
     }
     let Writes { mut fields, mut params, given, handed } = out;
-    loop {
-        let before = params.len();
+    // what is written of the parameter a value is handed to is written of the
+    // one it came from, until a pass adds nothing
+    let mut grew = true;
+    while std::mem::take(&mut grew) {
         for (from, to) in &handed {
-            if params.contains(to) {
-                params.insert(*from);
+            let Some(theirs) = params.get(to).filter(|_| from != to).cloned() else { continue };
+            let ours = params.entry(*from).or_default();
+            for f in theirs {
+                grew |= ours.insert(f);
             }
         }
-        if params.len() == before {
-            break;
+        for (held, by, to) in &given {
+            for f in params.get(to).cloned().into_iter().flatten() {
+                let path = if f.is_empty() { held.clone() } else { format!("{held}{PATH}{f}") };
+                if path.matches(PATH).count() == DEEP {
+                    continue;
+                }
+                if let Some(slot) = by {
+                    grew |= params.entry(*slot).or_default().insert(path.clone());
+                }
+                fields.insert(path);
+            }
         }
     }
-    fields.extend(given.iter().filter(|(_, to)| params.contains(to)).map(|(f, _)| f.to_string()));
+    let holders: Vec<String> = fields
+        .iter()
+        .flat_map(|f| f.match_indices(PATH).map(|(i, _)| f[..i].to_string()))
+        .collect();
+    fields.extend(holders);
     fields
 }
 
@@ -1730,16 +1806,25 @@ struct FieldTally {
     mentions: usize,
     field_reads: usize,
     reads_of_f: usize,
+    /// The reads of a record on the way to `f`, which are reads of `f` too.
+    reads_above: usize,
     refused: bool,
+}
+
+/// Whether the field `f` is inside the record at `above`.
+fn below_path(f: &str, above: &str) -> bool {
+    f.strip_prefix(above).is_some_and(|rest| rest.starts_with(PATH))
 }
 
 impl FieldTally {
     fn walk(&mut self, p: &str, f: &str, e: &Expr, under_lambda: bool) {
-        if let Some((base, field)) = field_read(e) {
+        if let Some((base, field)) = field_path(e) {
             if base == p {
                 self.mentions += 1;
                 self.field_reads += 1;
-                self.reads_of_f += (field == f) as usize;
+                let above = below_path(f, &field);
+                self.reads_above += above as usize;
+                self.reads_of_f += (field == f || above || below_path(&field, f)) as usize;
                 self.refused |= under_lambda;
                 return;
             }
@@ -1795,6 +1880,7 @@ impl FieldTally {
                 self.mentions += path.mentions;
                 self.field_reads += path.field_reads;
                 self.reads_of_f += path.reads_of_f;
+                self.reads_above += path.reads_above;
                 self.refused |= path.refused;
             }
         }
@@ -1888,26 +1974,88 @@ fn used_as_map(p: &str, body: &[Stmt]) -> bool {
     body.iter().any(|stmt| uses(p, stmt.expr()))
 }
 
-/// Whether some binding in `body` reads an element of `p`.
-fn takes_from(p: &str, body: &[Stmt]) -> bool {
-    fn reads(p: &str, e: &Expr) -> bool {
-        matches!(e, Expr::Index { base, .. } if matches!(base.as_ref(), Expr::Ident(n, _, _) if n == p))
-            || crate::any_child(e, |c| reads(p, c))
+/// Whether some binding in `decl` reads an element of a parameter, or some
+/// template starts with one.
+fn takes_an_element(decl: &FnDecl) -> bool {
+    fn reads(decl: &FnDecl, e: &Expr) -> bool {
+        matches!(e, Expr::Index { base, .. } if matches!(base.as_ref(), Expr::Ident(n, _, _)
+            if decl.params.iter().any(|p| p.bound() == Some(n))))
+            || crate::any_child(e, |c| reads(decl, c))
     }
-    body.iter().any(|stmt| match stmt {
-        Stmt::Bind { expr, .. } => reads(p, expr),
-        Stmt::Expr(e) => below(e).is_some_and(|rest| takes_from(p, rest)),
-    })
+    fn starts_with(decl: &FnDecl, e: &Expr) -> bool {
+        first_piece(e).is_some_and(|first| reads(decl, first))
+            || crate::any_child(e, |c| starts_with(decl, c))
+    }
+    fn binds(decl: &FnDecl, body: &[Stmt]) -> bool {
+        body.iter().any(|stmt| match stmt {
+            Stmt::Bind { expr, .. } => reads(decl, expr),
+            Stmt::Expr(e) => below(e).is_some_and(|rest| binds(decl, rest)),
+        })
+    }
+    // most functions read no element at all, and one walk says so
+    decl.body.iter().any(|s| reads(decl, s.expr()))
+        && (binds(decl, &decl.body) || decl.body.iter().any(|s| starts_with(decl, s.expr())))
+}
+
+/// Whether the element `read` takes out of `p` goes back in at its key, by way
+/// of a name or straight into the write: `put p k "{f p[k]}…"`.
+fn goes_back(p: &str, read: &Expr, body: &[Stmt]) -> bool {
+    take_of(p, read, body).is_some() || body.iter().any(|s| joined_back(p, read, s.expr()))
+}
+
+/// `put p k "{p[k]}…"` or `put p k "{f p[k]}…"` somewhere in `e`, where the
+/// element read is `read` itself.
+fn joined_back(p: &str, read: &Expr, e: &Expr) -> bool {
+    let is = |x: &Expr, n: &str| matches!(x, Expr::Ident(m, _, _) if m == n);
+    if matches!(e, Expr::Lambda { .. }) {
+        return false;
+    }
+    if let (Expr::App { head, args, .. }, Expr::Index { index, .. }) = (e, read) {
+        if is(head, "put") && args.len() == 3 && is(&args[0], p) && same_key(&args[1], index) {
+            return first_piece(&args[2]).is_some_and(|first| match first {
+                Expr::App { args, .. } => args.len() == 1 && std::ptr::eq(&args[0], read),
+                _ => std::ptr::eq(first, read),
+            });
+        }
+    }
+    crate::any_child(e, |c| joined_back(p, read, c))
+}
+
+/// Whether two keys are written the same: one name, or one literal.
+fn same_key(a: &Expr, b: &Expr) -> bool {
+    match (a, b) {
+        (Expr::Ident(a, _, _), Expr::Ident(b, _, _)) => a == b,
+        (Expr::Int(a, _), Expr::Int(b, _)) => a == b,
+        (Expr::Str(a, _), Expr::Str(b, _)) => match (a.as_slice(), b.as_slice()) {
+            ([TemplatePart::Lit(a)], [TemplatePart::Lit(b)]) => a == b,
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+/// What a template of several pieces starts with, when that is a value.
+fn first_piece(e: &Expr) -> Option<&Expr> {
+    match e {
+        Expr::Str(parts, _) if parts.len() > 1 => match parts.first() {
+            Some(TemplatePart::Interp(first)) => Some(first),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 /// The name a take binds, when `read` is `p[k]` in `v = f p[k]` (or `v =
 /// p[k]`) and every later mention of `v` is in the one write `put p k (w v
 /// …)` that puts it back at the same key: `w` is a builtin write into `v`
-/// whose other arguments only read it. Neither `p` nor `k` is bound again in
-/// the block, and `p` is read nowhere else in the binding.
+/// whose other arguments only read it, or a template that starts with it.
+/// Neither `p` nor `k` is bound again in the block, and `p` is read nowhere
+/// else in the binding.
 fn take_of<'b>(p: &str, read: &Expr, body: &'b [Stmt]) -> Option<&'b str> {
     let Expr::Index { index, .. } = read else { return None };
-    let Expr::Ident(k, _, _) = index.as_ref() else { return None };
+    if !same_key(index, index) {
+        return None;
+    }
     for (i, stmt) in body.iter().enumerate() {
         match stmt {
             Stmt::Expr(e) => {
@@ -1926,12 +2074,13 @@ fn take_of<'b>(p: &str, read: &Expr, body: &'b [Stmt]) -> Option<&'b str> {
                         .count()
                 };
                 // `p` is a parameter and `k` and `v` are each bound once
-                if !wrapped || mentions(p, expr) != 1 || binds(p) > 0 || binds(k) > 1 {
+                let key_moves = matches!(index.as_ref(), Expr::Ident(k, _, _) if binds(k) > 1);
+                if !wrapped || mentions(p, expr) != 1 || binds(p) > 0 || key_moves {
                     return None;
                 }
                 let later = &body[i + 1..];
                 let total: usize = later.iter().map(|s| mentions(v, s.expr())).sum();
-                let back: usize = later.iter().map(|s| puts_back(p, k, v, s.expr())).sum();
+                let back: usize = later.iter().map(|s| puts_back(p, index, v, s.expr())).sum();
                 return (total > 0 && back == total && binds(v) == 1).then_some(v.as_str());
             }
             _ => {}
@@ -1942,10 +2091,14 @@ fn take_of<'b>(p: &str, read: &Expr, body: &'b [Stmt]) -> Option<&'b str> {
 
 /// Mentions of `v` inside writes `put p k (w v …)` in `e`, where `w` writes
 /// into `v` and its other arguments only read `v`.
-fn puts_back(p: &str, k: &str, v: &str, e: &Expr) -> usize {
+fn puts_back(p: &str, k: &Expr, v: &str, e: &Expr) -> usize {
     let is = |x: &Expr, n: &str| matches!(x, Expr::Ident(m, _, _) if m == n);
     if let Expr::App { head, args, .. } = e {
-        if is(head, "put") && args.len() == 3 && is(&args[0], p) && is(&args[1], k) {
+        if is(head, "put") && args.len() == 3 && is(&args[0], p) && same_key(&args[1], k) {
+            // a template reads every piece before it joins
+            if first_piece(&args[2]).is_some_and(|first| is(first, v)) {
+                return mentions(v, &args[2]);
+            }
             if let Expr::App { head: wh, args: wargs, .. } = &args[2] {
                 let writes = matches!(wh.as_ref(), Expr::Ident(h, _, _)
                     if matches!(h.as_str(), "put" | grows_first!()));
