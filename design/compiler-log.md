@@ -20,27 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-23 — the tab's compare is called, not copied
-
-The nightly ratchet found a blind row. `equal_bcmp` gives the tab's `bcmp` the
-same body as its `memcmp`, and used to turn the browser compile row red: the
-compiler kept one of the two bodies and made `memcmp` a call to it. It keeps
-`memcmp`'s now, so two equal bodies cost nothing and the mutation changed no
-count. Making `bcmp` trap changed none either, since the counted compile never
-calls it.
-
-Writing the call out by hand made the compile lighter, which pointed at the
-real cost. The link had been copying the whole compare into its callers. With
-`memcmp` marked `#[inline(never)]` they call it, `docs/kanso.wasm` goes from
-4,524,948 bytes to 4,405,936, and the compile executes 0.23% fewer
-instructions.
-
-`equal_bcmp`'s mutation now writes the call from `memcmp` to `bcmp` itself,
-and the compile reads 434,135,829. The new row `copied_compare` takes the
-attribute away.
-
-**Rows.** `browser_compile_instructions` goes from 433,542,570 to 432,546,704.
-
 ## 2026-12-23 — an argument that may be an effect is not one thrown away
 
 A call whose every arm ignores a position is refused when it is handed an
@@ -1750,3 +1729,21 @@ No compiler source changed, so no counter moved.
 Clay, asked for the go-ahead to merge a shirabe pull request, which deploys the
 site: "no you do not need my go-ahead to deploy you just deploy". CLAUDE.md
 carries the rule beside the one for merging. No code changed.
+
+## 2026-12-27 — a template of one piece is a string of its own (#2673)
+
+`"{x}"` answered `x` itself when `x` was a string, the same header. The
+linearity analysis takes every template for a string nothing else holds, so a
+loop handed `"{x}"` as the string it grows was licensed to join onto it. When
+`x` had been built by joining, it had room, and the join wrote into it: a
+native build printed the caller's `x` with the loop's pieces on its end. The
+interpreter copies a string another name shares and was right.
+
+A caller outside the loop converts the seed it hands in, which copies it, so
+the wrong answer needed the loop to hand `"{x}"` to itself, directly or through
+a helper that answers it.
+
+The runtime's `k_own_piece` copies the piece when it is a builder, which is the
+only string with room. A string with none is copied by the first join, as
+before, and a piece inference knows is a number skips the call. No cost golden
+moved. The micro golden prints both shapes and failed on native before the fix.

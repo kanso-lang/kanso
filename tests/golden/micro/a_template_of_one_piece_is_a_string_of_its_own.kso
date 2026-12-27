@@ -1,0 +1,22 @@
+# `"{x}"` answers a string of its own. A loop that joins onto what it was
+# handed writes into it, so a template that answered `x` itself let the loop
+# write into the string the caller still holds.
+fn grow s i x
+  return "{x}|{s}" if i < 1
+  return grow "{x}" (i - 1) x if i == 4
+  grow "{s}ab" (i - 1) x
+
+fn helped s i x
+  return "{x}|{s}" if i < 1
+  return helped (same x) (i - 1) x if i == 4
+  helped "{s}cd" (i - 1) x
+
+fn same x
+  "{x}"
+
+fn made s i
+  return s if i < 1
+  made "{s}yz" (i - 1)
+
+print (grow "" 4 (made "0123456789" 4))
+print (helped "" 4 (made "0123456789" 4))

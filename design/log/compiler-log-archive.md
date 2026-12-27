@@ -120418,3 +120418,24 @@ string that stays inside its page. AddressSanitizer stops a program at its
 first report, so whatever that program did next went unread. The guard on that
 load now asks the sanitizer whether the bytes are readable, in a sanitized
 build only, and the sweep expects no report at all.
+
+## 2026-12-23 — the tab's compare is called, not copied
+
+The nightly ratchet found a blind row. `equal_bcmp` gives the tab's `bcmp` the
+same body as its `memcmp`, and used to turn the browser compile row red: the
+compiler kept one of the two bodies and made `memcmp` a call to it. It keeps
+`memcmp`'s now, so two equal bodies cost nothing and the mutation changed no
+count. Making `bcmp` trap changed none either, since the counted compile never
+calls it.
+
+Writing the call out by hand made the compile lighter, which pointed at the
+real cost. The link had been copying the whole compare into its callers. With
+`memcmp` marked `#[inline(never)]` they call it, `docs/kanso.wasm` goes from
+4,524,948 bytes to 4,405,936, and the compile executes 0.23% fewer
+instructions.
+
+`equal_bcmp`'s mutation now writes the call from `memcmp` to `bcmp` itself,
+and the compile reads 434,135,829. The new row `copied_compare` takes the
+attribute away.
+
+**Rows.** `browser_compile_instructions` goes from 433,542,570 to 432,546,704.
