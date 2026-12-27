@@ -1871,3 +1871,17 @@ Asking whether every caller hands a parameter over skips the parameters the
 first pass settled. That took the ownership walk over the interpreter's corpus
 from 29.8 million instructions to 26.3 million, with the new questions
 included.
+
+**What it costs.** The interpreter's corpus runs in 674,034,907 instructions,
+3.1 million fewer, and compiling in the browser takes 414,109,924, 3.3 million
+fewer. The emitter asks the new questions too, and `emit_instructions` rose by
+14,924 to 5,561,052. `browser_run_instructions` rose by 9,834 to 89,797,856.
+
+The emitted code of the benchmarks is what it was, so what moved in them is
+the runtime, where the join keeps its count beside it until the last part. `text` grew
+by 32 bytes in each of the 14 benchmarks, to 5,681,675. `work_basket` landed on 17,424,434, the
+largest rise at 0.17%. The rest are within 0.13%: `work_runbench` 1,006,318,594,
+`work_runbench_dev` 2,912,912,282, `work_encodebench` 2,372,146,757,
+`work_livebench` 921,419,281, `work_digestbench` 2,574,150 and `work_scanbench`
+119,463. `codegen_instructions_dev` is 81,341,323 and
+`codegen_instructions_release` 282,153,837, a few hundred instructions up each.
