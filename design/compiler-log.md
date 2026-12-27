@@ -1945,14 +1945,12 @@ programs in `bench`, `scripts` and `examples`, the ones that join onto a
 record's string enter the loop with one call where they had one for each type
 with a field of that name. The rest compile to the code they had.
 
-**What it costs.** The analysis asks more, and pays for it when compiling.
-`emit_instructions` rose by 21,350 to 5,582,402, `browser_compile_instructions`
-by 676,454 to 414,786,378, which is 0.16%, and `interp_instructions` by 302,061
-to 674,336,968, with `interp_allocs` at 931,773. `codegen_instructions_dev` is
-81,343,750 and `codegen_instructions_release` 282,156,099, about 2,400 up each.
-The first version kept the old function for one level and added another for
-deeper ones. That put 848 bytes of `text` in every binary, and the one function
-that replaced both puts 64, for 5,682,555 in all. The benchmarks moved by a few
-hundred instructions at most in a billion: `work_runbench` is 1,006,319,977,
-`work_runbench_dev` 2,912,913,115, `work_encodebench` 2,372,146,925 and
-`work_oneshot` 8,713,090.
+**Ask the cheap half first.** Whether a write may go into a name rests on two
+facts: every caller hands the value over, and no other use of the name can still
+hold it. The first is a lookup in a set and the second walks the whole body, and
+the walk came first. The lookup goes first now. The pass that looks for an
+element read out of a parameter walked each body once for every parameter, and
+walks it once. `browser_compile_instructions` fell from 414,109,924 to
+413,250,936 with the new questions included. The 60 programs and 215 generated
+ones compile to the code they had.
+
