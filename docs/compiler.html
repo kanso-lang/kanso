@@ -2419,7 +2419,7 @@ second = (list/fold [10] seed put_step)["k"]
 
 <p>A name is numbered the first time a run resolves it, and the number travels with the reference. The table of callees is a vector indexed by it. A declaration needs no number of its own, because every declaration the interpreter enters is an element of one vector in the program, and its distance from the first is its index. Neither table has a fixed size, and no two entries share a slot. Slots taken from addresses would depend on everything allocated before them, and a change to the front end alone would move how often the tables missed.</p>
 
-<p>The interpreter&#39;s corpus costs <strong data-golden="compile.interp_instructions">689,047,519</strong> instructions, with one lookup by name for each name the corpus calls. Keying the frame table by the line and column a declaration was written at was measured and declined, because declarations at the same line of different files share a slot.</p>
+<p>The interpreter&#39;s corpus costs <strong data-golden="compile.interp_instructions">677,091,313</strong> instructions, with one lookup by name for each name the corpus calls. Keying the frame table by the line and column a declaration was written at was measured and declined, because declarations at the same line of different files share a slot.</p>
 
 <h2 id="watched"><span class="sec-num">300</span>what a row reads</h2>
 

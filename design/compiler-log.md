@@ -1827,6 +1827,20 @@ that asks about everything.
 A string in a record's field still copies each lap when a helper does the
 joining, which is #2686.
 
+### What it costs
+
+The interpreter's rows are all lower than main's: `interp_instructions`
+677,091,313, `interp_allocs` 931,891 and `interp_peak_bytes` 1,122,328, the
+last down by a quarter. `browser_compile_instructions` fell 3.6% to
+417,424,559.
+
+- `emit_instructions` rose to 5,546,128, 0.12%.
+- `work_runbench` rose to 1,006,252,020 and `work_runbench_dev` to
+  2,912,833,386, 0.04% and 0.02%, and `text` by 16 bytes to 5,681,227. One
+  constructor in the benchmark's virtual machine now asks whether it may build
+  into the record it replaces. A loop carries that record from lap to lap, so
+  the answer is no each time and the benchmark pays for the question.
+
 Five mem goldens pin the byte counts, two micro goldens print what each shape
 must leave alone, and each rule has a mutation watched red.
 
