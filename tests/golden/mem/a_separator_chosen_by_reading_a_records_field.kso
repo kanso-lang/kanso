@@ -1,0 +1,12 @@
+# The field is read to choose the separator, and the read is over before the
+# join writes.
+type state
+  out
+  n
+
+fn go st i:int
+  return st if i < 1
+  sep = if (st.out == "") "" ","
+  go (state "{st.out}{sep}{i}" (st.n + 1)) (i - 1)
+
+pub play = print "{length (go (state "" 0) 10000).out}"

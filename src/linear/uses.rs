@@ -84,6 +84,30 @@ pub(super) fn effective_uses(var: &str, body: &[Stmt]) -> usize {
     }
 }
 
+/// `effective_uses`, of the field `f` of `p`, with `p.f` standing for a name.
+/// The caller has checked that no lambda reads `p`, so no scope hides it.
+pub(super) fn effective_uses_of_field(p: &str, f: &str, body: &[Stmt]) -> usize {
+    fn named(e: &mut Expr, p: &str, f: &str, name: &crate::name::Name) {
+        if field_read(e) == Some((p, f)) {
+            *e = Expr::Ident(name.clone(), e.span(), Default::default());
+            return;
+        }
+        crate::for_each_child_mut(e, &mut |c| named(c, p, f, name));
+    }
+    let name = format!("{p}{FIELD}{f}");
+    let ident = crate::name::Name::from(name.as_str());
+    let mut body = body.to_vec();
+    for stmt in &mut body {
+        let (Stmt::Bind { expr, .. } | Stmt::Expr(expr)) = stmt;
+        named(expr, p, f, &ident);
+    }
+    effective_uses(&name, &body)
+}
+
+/// What joins a record and its field in the name `effective_uses_of_field`
+/// counts. No name a program writes contains it.
+const FIELD: char = '.';
+
 /// `effective_uses`, of one expression.
 pub(super) fn effective_uses_in(var: &str, e: &Expr) -> usize {
     of(var, e, Reads::Bindings).held
@@ -260,8 +284,12 @@ fn binding<'e>(var: &str, body: &'e [Stmt], at: usize) -> Binding<'e> {
     // bind with no call and no comparison strict on every engine), so the
     // name holds the element before anything below it runs, wherever the name
     // goes next. toml's `seen = m[key]` handed to `counted` inside the put
-    // copied the map every time.
-    if strict_read(var, expr) && !v.as_str().starts_with(crate::ahead::POOLED) {
+    // copied the map every time. A read off a record's field is a call to its getter and may
+    // be deferred.
+    if strict_read(var, expr)
+        && !v.as_str().starts_with(crate::ahead::POOLED)
+        && !var.contains(FIELD)
+    {
         return Binding::Placed(reads);
     }
     let later = &body[at + 1..];

@@ -943,6 +943,35 @@ impl<'a> Backend<'a> {
         Ok(None)
     }
 
+    /// Room for the strings a loop will join onto inside the records it is
+    /// handed. The join's own header would be made inside the lap, and the end
+    /// of the lap copies such a string and drops its room, so every lap copied
+    /// the whole of it (#2676). Made here it lies below the loop's mark.
+    fn room_in_fields(
+        &self,
+        f: &mut FnEmit,
+        name: &str,
+        emitted: &[String],
+        args_ir: &mut [String],
+    ) {
+        let key = (name.to_string(), args_ir.len());
+        for (i, field) in self.joined_fields.get(&key).into_iter().flatten() {
+            if f.set_of(&emitted[*i]) & REC == 0 || !args_ir[*i].starts_with("%KValue ") {
+                continue;
+            }
+            for ty in self.program.types.iter().filter(|ty| ty.origin.is_none()) {
+                let Some(at) = ty.fields.iter().position(|(x, _, _)| x == field) else { continue };
+                let room = f.tmp();
+                f.line_fmt(format_args!(
+                    "{room} = call %KValue @k_room_in_field({}, i64 {}, i64 {at})",
+                    args_ir[*i],
+                    self.type_ids[ty.name.as_str()],
+                ));
+                args_ir[*i] = format!("%KValue {room}");
+            }
+        }
+    }
+
     /// A call to a group the program declares at this arity: its arguments
     /// passed as the callee takes them, the bracket that frees what it leaves
     /// behind, and what inference says about the value it returns.
@@ -967,6 +996,9 @@ impl<'a> Backend<'a> {
                 f.line_fmt(format_args!("{home} = call %KValue @k_home({})", args_ir[i]));
                 args_ir[i] = format!("%KValue {home}");
             }
+        }
+        if self.beat.ids.contains_key(&(name.to_string(), n)) {
+            self.room_in_fields(f, name, emitted, &mut args_ir);
         }
         let callee_ret = self.ret_ty(name, n);
         // A register-returned record comes back as three raw field words,

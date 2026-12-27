@@ -259,6 +259,12 @@ impl Pattern {
             _ => None,
         }
     }
+
+    /// Whether the pattern says the argument is a number, which nothing can
+    /// grow or write into.
+    pub fn is_number(&self) -> bool {
+        matches!(self, Pattern::Annotated { ty, .. } if matches!(ty.as_str(), "int" | "float64"))
+    }
 }
 
 #[derive(Clone, Debug)]

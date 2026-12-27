@@ -1,0 +1,27 @@
+# A map in a record, read into a name and then overwritten once a lap. The put
+# adds the name it was read into, so the read is over before the put writes and
+# the map is written in place.
+import "std/list"
+
+type machine
+  memory
+  pc
+
+fn boot size
+  pairs = list/map (list/take list/naturals size) (n -> [n 0])
+  machine (list/to_h (list/to_list pairs)) 1
+
+fn run m 0
+  m.memory[1]
+
+fn run m n
+  seen = or_zero m.memory[(m.pc * 7) % 16 + 1]
+  run (machine (put m.memory m.pc (n + seen)) (m.pc % 16 + 1)) (n - 1)
+
+fn or_zero none
+  0
+
+fn or_zero x
+  x
+
+pub play = print "{run (boot 16) 2000}"

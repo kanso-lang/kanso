@@ -1750,8 +1750,8 @@ A string that is now joined in place lives in a buffer from malloc, with room
 to grow, where each lap's copy used to come from the arena. That is where these
 rows rose:
 
-- the run corpus: `run_alloc_bytes` 261,288,175 and `run_bytes_malloc` 19,056,
-  with fewer allocations and 1.5% fewer string bytes scanned
+- the run corpus: `run_bytes_malloc` 19,056, with fewer allocations and 1.5%
+  fewer string bytes scanned
 - short pads built and thrown away:
   `a_loop_near_a_blocks_end_stages_by_what_it_wrote_alloc_bytes` 45,414,880,
   `a_loop_near_a_blocks_end_stages_by_what_it_wrote_bytes_malloc` 16,000 and
@@ -1775,5 +1775,51 @@ rows rose:
 The book's word counter pads ten lines, so its counts rose by the ten
 buffers: 13,268, 8,522 and 1,046 allocations.
 
-Not taken: a separator read from a record's field, `if (st.out == "") "" ","`,
-still costs the copy (#2676).
+## 2026-12-27 — a string in a record's field is given room before the loop (#2676)
+
+A loop that carries a record and grows the string in one of its fields copied
+the string at every lap. `go (state "{st.out}{i}" st.n) (i - 1)` was licensed
+to join in place and joined nothing in place, because the string never had
+room. A caller of a loop that grows a string parameter converts the string to a
+buffer with room before the first lap. A string inside a record was not a
+parameter, so nobody converted it. The first join made the buffer on the lap,
+and the end of the lap copied it out without its room.
+
+The compiler now lists the fields a loop joins onto, for each parameter whose
+record holds one, and the call that enters such a loop gives the field its
+room. A loop inside that loop finds the room already there.
+
+A read of the field was also counted more strictly than a read of a name. The
+field is now counted by the walk that counts names, so a separator chosen by
+reading it, or a guard on its length, is finished before the join. One
+difference is kept: a binding that reads a field may run late, so it is
+finished only where the join itself forces it.
+
+Bytes allocated over 10,000 laps, before and after:
+
+- the plain join: 400,462,054 to 458,855
+- with a separator chosen by reading the field: 250,725,792 to 1,102,819
+- with a guard on the field's length: 100,920,240 to 709,502
+
+A map in a record gains from the second half. A machine that reads an address
+and then writes one, `run (machine (put m.memory m.pc (n + seen)) next)`,
+copied its map at every step, 2,323,568 bytes over 2,000 steps, and allocates
+130,880. `a_map_overwritten_each_lap_is_copied_without_its_dead_entries` was
+that program and existed to watch a map being copied. It now reads the map
+beside the write, so it still copies and its counts are as they were. The
+program it held is a golden of its own.
+
+A generator of random loops over a record that holds a string, a list or a map
+ran 5,727 programs native and interpreted against the interpreter told to copy
+at every write, with no difference.
+
+Three ratchet mutations patched lines these changes rewrote and were repaired,
+and two new ones take away the two halves above.
+
+The first build of this work cost a compile in the browser 6.3 million
+instructions, 1.5%. Most of it was one search: for every parameter of every
+function, does the function hand it on to a string-growing loop? Only a
+function that names such a loop can, so only those are now asked. A parameter
+typed as a number is no longer asked about either. On the interpreter's corpus
+the whole analysis runs 40.5 million instructions where main's runs 41.6
+million.

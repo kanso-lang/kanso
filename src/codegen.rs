@@ -780,8 +780,12 @@ fn emit_with(
     let byte_disc = ByteDiscs::from(crate::dispatch::byte_dispatched(program, &inference));
     // One `Analysis` for all three, rather than one each: see
     // `linear::for_the_emitter`.
-    let (in_place_pushes, reusable_records, (builder_joins, builder_params, builder_carried)) =
-        crate::linear::for_the_emitter(program);
+    let (
+        in_place_pushes,
+        reusable_records,
+        (builder_joins, builder_params, builder_carried),
+        joined_fields,
+    ) = crate::linear::for_the_emitter(program);
     // Beat loops rewind the arena between iterations. Groups returning the
     // by-value %parsed are excluded: k_beat_pop judges heap-ness from the
     // returned tag word, and the packed representation would mislead it.
@@ -817,6 +821,7 @@ fn emit_with(
         builder_joins,
         builder_params,
         builder_carried,
+        joined_fields,
         beat,
         type_ids,
         strings: Vec::new(),
@@ -905,6 +910,8 @@ struct Backend<'a> {
     builder_params: crate::linear::Slots,
     /// Argument positions already carrying the builder, so no seed is needed.
     builder_carried: crate::hash::Set<(std::sync::Arc<str>, usize, usize)>,
+    /// See `linear::FieldHomes`.
+    joined_fields: crate::linear::FieldHomes,
     beat: crate::beat::Beats,
     type_ids: HashMap<&'a str, i64>,
     strings: Vec<(String, Vec<u8>)>,
