@@ -187,7 +187,7 @@ fn carried_args(
             let e = match stmt {
                 Stmt::Bind { expr, .. } | Stmt::Expr(expr) => expr,
             };
-            collect_carried(a, &carrying, &held, decl, e, out);
+            collect_carried(&carrying, &held, decl, e, out);
         }
     };
     let mut out = HashSet::default();
@@ -404,14 +404,7 @@ fn walk_forwards(carrying: &Slots, e: &Expr, name: &str, found: &mut bool) {
     }
 }
 
-fn collect_carried(
-    a: &Analysis,
-    carrying: &Slots,
-    held: &Held<'_>,
-    decl: &FnDecl,
-    e: &Expr,
-    out: &mut Sites,
-) {
+fn collect_carried(carrying: &Slots, held: &Held<'_>, decl: &FnDecl, e: &Expr, out: &mut Sites) {
     if let Expr::App { head, args, .. } = e {
         if let Expr::Ident(callee, _, _) = head.as_ref() {
             for (i, arg) in args.iter().enumerate() {
@@ -425,9 +418,7 @@ fn collect_carried(
                     }
                 }
                 if let Expr::Ident(n, span, _) = arg {
-                    // a builder something else still reads is copied into one
-                    // of the callee's own, as a plain string is
-                    let holds = (held.locals.contains(n.as_str()) && a.unique_in(arg, decl, None))
+                    let holds = held.locals.contains(n.as_str())
                         || param_names(decl).any(|(j, p)| {
                             n == p && carrying.contains(&decl.name, decl.params.len(), j)
                         });
@@ -439,7 +430,7 @@ fn collect_carried(
         }
     }
     for child in child_exprs(e) {
-        collect_carried(a, carrying, held, decl, child, out);
+        collect_carried(carrying, held, decl, child, out);
     }
 }
 
