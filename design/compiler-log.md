@@ -2010,23 +2010,23 @@ beside each push and put, costs 2.45%.
 
 **What it costs, as CI counts it.** The runtime rows pay for remembering what a
 write strands, which is what stops #2699. They landed on `work_jsonbench`
-560,683,922, `work_encodebench` 2,396,534,119, `work_oneshot` 8,802,831,
-`work_basket` 17,657,777, `work_widebench` 27,041,555, `work_deepbench`
-211,105,849, `work_pendbench` 152,479,481, `work_digestbench` 2,685,085,
-`work_runbench` 1,023,113,812 and `work_runbench_dev` 2,981,811,301. The largest
+560,684,018, `work_encodebench` 2,396,533,476, `work_oneshot` 8,802,329,
+`work_basket` 17,657,777, `work_widebench` 27,042,196, `work_deepbench`
+211,130,956, `work_pendbench` 152,491,805, `work_digestbench` 2,685,334,
+`work_runbench` 1,023,123,455 and `work_runbench_dev` 2,981,820,685. The largest
 rise is deepbench's, at 5.7%; the rest are under 4.4%. `work_escapebench` at
-40,173,858, `work_indexbench` at 1,731,774, `work_livebench` at 921,509,155,
-`work_readbench` at 4,428,631 and `work_scanbench` at 120,300 moved by less than
+40,173,858, `work_indexbench` at 1,731,945, `work_livebench` at 921,508,989,
+`work_readbench` at 4,428,727 and `work_scanbench` at 120,536 moved by less than
 one percent.
 
-The compiler does more too. `codegen_instructions_dev` is 82,763,399,
-`codegen_instructions_release` 291,236,476, `emit_instructions` 5,598,162,
+The compiler does more too. `codegen_instructions_dev` is 82,763,958,
+`codegen_instructions_release` 291,236,533, `emit_instructions` 5,598,162,
 `entry_instructions` 142,518,470, `library_instructions` 73,780,373,
 `browser_compile_instructions` 415,753,234 and `browser_run_instructions`
-91,428,222. The interpreter's rows fell: `interp_instructions` to 670,988,187,
+91,428,924. The interpreter's rows fell: `interp_instructions` to 670,988,187,
 `interp_allocs` to 923,365 and `interp_peak_bytes` to 1,090,916. The programs it
 writes are longer:
-`text`, the fourteen binaries added up, is 5,930,081, `emitted_lines` 13,343,
+`text`, the fourteen binaries added up, is 5,930,529, `emitted_lines` 13,343,
 `emitted_calls` 1,521, `emitted_branches` 1,164, `emitted_defines` 180,
 `emitted_other_lines` 166,506, `emitted_other_calls` 21,070,
 `emitted_other_branches` 16,205 and `emitted_other_defines` 2,517. The
