@@ -2214,12 +2214,13 @@ rows_dq69 = list/concat rows_dq68 [freed_read]
 # against the micro gate, on the fixture named in its comment.
 #
 # A concat of a list literal crosses a rewind in place only when its items
-# are scalars. The mutation admits any literal, and the strings the fixture
-# makes on the lap are read back from reclaimed memory.
+# are scalars. The mutation admits any literal; k_wrote keeps the strings safe
+# by settling every lap, which doubles evac_bytes and survive_slots in the mem
+# corpus.
 concat_strings = row
   "a concat of strings carried across the rewind"
   true
-  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "cargo test --release --test golden mem_corpus"
   "specs (unit, golden, differential)"
   (breaking "a_concat_of_strings_crosses_the_rewind")
   release
@@ -2807,10 +2808,10 @@ kept_work = row
 lined_beat = row
   "a loop that steps line by line given a beat"
   true
-  "cargo test --release --test golden mem_corpus"
-  "specs (unit, golden, differential)"
+  (gating "emitted_code")
+  "cost goldens (deterministic ratchet, no clocks)"
   (breaking "a_beat_round_a_loop_of_lines")
-  release
+  benchmarks
 
 short_storage = row
   "a short list's storage sized for a long one"

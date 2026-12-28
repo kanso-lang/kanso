@@ -1,0 +1,14 @@
+import "std/list"
+
+# A loop that concatenates a fresh string list onto its accumulator carries
+# the accumulator rather than crossing a plain rewind, so the loop stages in
+# batches instead of settling on every lap.
+fn names acc 0
+  acc
+
+fn names acc i
+  names (list/concat acc ["n{i}"]) (i - 1)
+
+pub play =
+  ws = names [] 4000
+  print "{length ws} {ws[1]} {ws[4000]}"
