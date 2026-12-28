@@ -1199,6 +1199,7 @@ static __attribute__((noinline)) KValue k_list_put(KValue lv, KValue at, KValue 
     }
     val = k_big_kept(val, l);
     l->items[i - 1] = val;
+    k_isv_clamp(l, i - 1);
     k_wrote(lv, val);
     return lv;
 }

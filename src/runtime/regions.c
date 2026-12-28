@@ -316,6 +316,7 @@ __attribute__((noinline)) void k_beat_iter_carry(void) {
     }
     c->to.used = 0;
     k_repair_walked = 0;
+    k_repair_copied = 0;
     KCopy cp = { &c->to, m, 0, over, .moves = 1 };
     k_size_in_ten = 0;
     k_ptrmap_begin(&k_copy_map);
@@ -329,8 +330,10 @@ __attribute__((noinline)) void k_beat_iter_carry(void) {
     k_beat_rewind(m);
     k_repaired_settle(m);
     if (k_moved_n) k_moved_own();
-    c->last_copy = c->to.used;
-    c->last_read = sizeof(KValue) * k_repair_walked;
+    /* Bytes copied only to settle repaired containers leave the pair right
+       after the rewind, so they do not weigh down the carry pair. */
+    c->last_copy = c->to.used > k_repair_copied ? c->to.used - k_repair_copied : 0;
+    c->last_read = over ? 0 : sizeof(KValue) * k_repair_walked;
     KCarryBuf swap = c->from;
     c->from = c->to;
     c->to = swap;
@@ -339,7 +342,6 @@ __attribute__((noinline)) void k_beat_iter_carry(void) {
         k_ten_free(tenure);
         long long held = k_loop_bytes(d);
         lp->due = (held > 0 ? 2 * held : 0) + K_LOOP_MIN;
-        c->last_copy += k_ten_bytes[d];
     }
     k_ten_on = 0;
     k_from_window(0);

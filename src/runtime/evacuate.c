@@ -112,6 +112,75 @@ static size_t k_copy_size(KValue v, KMark* m);
    when its own interior is a survivor too; otherwise it is copied, and the
    copy walks the field that left. Only the immediate interior is asked
    about, which keeps the walk pruning at everything that has not left. */
+/* For a long list that outlives beat `d` (which has staged, so it always exits
+   through `k_beat_pop_slow` or `k_beat_abandon`), remember how many leading
+   slots already survive `k_beat_stack[d]` and hold no thunk. Appending via
+   `push` leaves that prefix valid; `put` clamps it at the written index; and
+   popping, abandoning, restarting or freeing tenure clears the table. */
+static int k_mark_depth(const KMark* m) {
+    if (!m) return -1;
+    long long d = m - k_beat_stack;
+    return (d >= 0 && d < K_BEAT_MAX) ? (int)d : -1;
+}
+
+static long long k_isv_clean_get(const void* p, const KMark* m) {
+    int d = k_mark_depth(m);
+    if (d < 0 || !k_isv_live || !k_isv_list.slots) return 0;
+    KPtrSlot* memo = k_ptrmap_at(&k_isv_list, p, &k_isv_live);
+    if (memo->gen == k_isv_list.gen && memo->key == p && memo->val) {
+        uintptr_t v = (uintptr_t)memo->val;
+        int ed = (int)(v & 63);
+        if (ed <= d) return (long long)(v >> 6);
+    }
+    return 0;
+}
+
+static void k_isv_clean_set(const void* p, const KMark* m, long long clean) {
+    if (clean <= 0) return;
+    int d = k_mark_depth(m);
+    if (d < 0 || (d > 0 && !k_carries[d].used_flag)) return;
+    if (!k_isv_list.slots) {
+        k_ptrmap_begin(&k_isv_list);
+        k_isv_live = 0;
+        k_isv_max_d = 0;
+    }
+    KPtrSlot* memo = k_ptrmap_at(&k_isv_list, p, &k_isv_live);
+    if (memo->gen == k_isv_list.gen && memo->key == p && memo->val) {
+        uintptr_t ov = (uintptr_t)memo->val;
+        int od = (int)(ov & 63);
+        long long oc = (long long)(ov >> 6);
+        if (od <= d && oc >= clean) return;
+    } else {
+        k_isv_live++;
+    }
+    memo->gen = k_isv_list.gen;
+    memo->key = p;
+    memo->val = (void*)(((uintptr_t)clean << 6) | (uintptr_t)d);
+    if (d > k_isv_max_d) k_isv_max_d = d;
+}
+
+static void k_isv_clamp(const void* p, long long idx) {
+    if (!k_isv_live || !k_isv_list.slots) return;
+    KPtrSlot* memo = k_ptrmap_at(&k_isv_list, p, &k_isv_live);
+    if (memo->gen == k_isv_list.gen && memo->key == p && memo->val) {
+        uintptr_t ov = (uintptr_t)memo->val;
+        long long oc = (long long)(ov >> 6);
+        if (idx < oc) memo->val = idx > 0 ? (void*)(((uintptr_t)idx << 6) | (ov & 63)) : NULL;
+    }
+}
+
+static long long k_slots_survive_from(const KValue* slots, long long start, long long n, KMark* m) {
+    for (long long i = start; i < n; i++) {
+        if (__builtin_expect(K_COUNTING && k_stats_on > 0, 0)) k_stat_survive_slots++;
+        /* the cell survives, but what it captured may not — only the copy
+           walk can answer that, so a thunk slot is never shareable as-is */
+        if (slots[i].tag == K_THUNK) return i;
+        if (!k_is_heap(slots[i].tag)) continue;
+        if (!k_survives_x((const void*)(intptr_t)slots[i].payload, m)) return i;
+    }
+    return n;
+}
+
 static int k_slots_survive(const KValue* slots, long long n, KMark* m) {
     for (long long i = 0; i < n; i++) {
         if (__builtin_expect(K_COUNTING && k_stats_on > 0, 0)) k_stat_survive_slots++;
@@ -143,28 +212,12 @@ static int k_interior_survives(KValue v, const void* p, KMark* m) {
         case K_LIST: {
             KList* l = (KList*)p;
             if (!k_survives_x(l->items, m)) return 0;
-            if (k_beat_depth > 0 && l->len >= K_ISV_MIN) {
-                KMark* outer = &k_beat_stack[0];
-                /* The table starts empty and so does `k_isv_base`, and an
-                   outermost mark taken before the arena held anything has a
-                   NULL position too. Comparing the two alone left the table
-                   unopened, and its first lookup grew zero slots to zero and
-                   probed with a mask of all ones. */
-                if (!k_isv_list.slots || k_isv_base != outer->ptr) {
-                    k_ptrmap_begin(&k_isv_list);
-                    k_isv_live = 0;
-                    k_isv_base = outer->ptr;
-                }
-                KPtrSlot* memo = k_ptrmap_at(&k_isv_list, p, &k_isv_live);
-                if (memo->gen == k_isv_list.gen && memo->key == p)
-                    return memo->val != NULL ? 1 : k_slots_survive(l->items, l->len, m);
-                int deep = k_survives_x(l->items, outer)
-                        && k_slots_survive(l->items, l->len, outer);
-                k_isv_live++;
-                memo->gen = k_isv_list.gen;
-                memo->key = p;
-                memo->val = deep ? (void*)1 : NULL;
-                if (deep) return 1;
+            if (l->len >= K_ISV_MIN && k_mark_depth(m) >= 0) {
+                long long clean = k_isv_clean_get(p, m);
+                if (clean > l->len) clean = 0;
+                long long hit = k_slots_survive_from(l->items, clean, l->len, m);
+                if (hit > clean) k_isv_clean_set(p, m, hit);
+                return hit == l->len;
             }
             return k_slots_survive(l->items, l->len, m);
         }
@@ -208,8 +261,10 @@ static size_t k_copy_size_ptr(const void* p, size_t n, KMark* m) {
 
 static size_t k_repair_size(KValue v, const void* p, KMark* m);
 
-/* The slots of the lists and maps a stage repaired where they stand. */
+/* The slots of the lists and maps a stage repaired where they stand, and the
+   bytes copied into the carry buffer to settle them. */
 static size_t k_repair_walked = 0;
+static size_t k_repair_copied = 0;
 
 /* `k_copy_size` returns zero for an immediate and for nothing else without
    looking at it, so a caller walking a container can skip the call entirely.
@@ -361,8 +416,10 @@ static size_t k_repair_size(KValue v, const void* p, KMark* m) {
                no part of what the copy will take. */
             if (!k_survives_x(l->items, m) && !k_buf_malloced(k_buf_of(l->items)))
                 n += k_copy_size_ptr(l->items, sizeof(KBuf) + sizeof(KValue) * (size_t)(l->len ? l->len : 1), m);
-            if (K_COUNTING) k_stat_survive_slots += l->len;
-            for (long long i = 0; i < l->len; i++)
+            long long start = l->len >= K_ISV_MIN ? k_isv_clean_get(p, m) : 0;
+            if (start > l->len) start = 0;
+            if (K_COUNTING) k_stat_survive_slots += l->len - start;
+            for (long long i = start; i < l->len; i++)
                 if (k_worth_sizing(l->items[i])) n += k_copy_size(l->items[i], m);
             break;
         }
@@ -786,13 +843,6 @@ static __attribute__((noinline, cold)) KTenBlock* k_loop_start_over(int d) {
     return held;
 }
 
-/* A list written in place may no longer deserve its verdict. */
-static void k_isv_forget(const void* p) {
-    if (!k_isv_base || !k_isv_list.slots) return;
-    KPtrSlot* memo = k_ptrmap_at(&k_isv_list, p, &k_isv_live);
-    if (memo->gen == k_isv_list.gen && memo->key == p) memo->val = NULL;
-}
-
 /* `v` went into the list or map `holder` where it stood, and `k_wrote` could
    not say the lap built the holder. The innermost depth at which `v` is the
    younger of the two is the one whose rewind would strand it first, and every
@@ -801,7 +851,6 @@ static void k_isv_forget(const void* p) {
 __attribute__((noinline, cold)) void k_wrote_old(KValue holder, KValue v) {
     int top = k_beat_depth < K_BEAT_MAX ? k_beat_depth : K_BEAT_MAX;
     if (top <= 0) return;
-    if (holder.tag == K_LIST) k_isv_forget((const void*)(intptr_t)holder.payload);
     if (k_pend_n) {
         /* The innermost loop built what went in then, so every loop outside it
            was told of this container too. */
@@ -916,7 +965,9 @@ static void k_pend_walk(KValue v, KMark* m, KCopy* cp) {
         k_copy_map_put(p, p);
     }
     k_repaired_note(v);
+    size_t b0 = cp->buf ? cp->buf->used : 0;
     k_repair_interior(v, p, cp);
+    if (cp->buf && v.tag == K_LIST) k_repair_copied += cp->buf->used - b0;
 }
 
 /* The slots of each cell this walk met from the pair, as it found them: the
@@ -1020,7 +1071,9 @@ static KValue k_deep_copy(KValue v, KCopy* cp) {
         }
         k_copy_map_put(p, p);
         k_repaired_note(v);
+        size_t b0 = cp->buf ? cp->buf->used : 0;
         k_repair_interior(v, p, cp);
+        if (cp->buf && v.tag == K_LIST) k_repair_copied += cp->buf->used - b0;
         return v;
     }
     {
@@ -1218,8 +1271,10 @@ static void k_repair_interior(KValue v, void* p, KCopy* cp) {
                 memcpy(nb + 1, l->items, sizeof(KValue) * (size_t)l->len);
                 l->items = (KValue*)(nb + 1);
             }
-            k_repair_walked += (size_t)l->len;
-            for (long long i = 0; i < l->len; i++) l->items[i] = k_deep_copy(l->items[i], cp);
+            long long start = (l->len >= K_ISV_MIN && !cp->fresh) ? k_isv_clean_get(p, cp->mark) : 0;
+            if (start > l->len) start = 0;
+            k_repair_walked += (size_t)(l->len - start);
+            for (long long i = start; i < l->len; i++) l->items[i] = k_deep_copy(l->items[i], cp);
             break;
         }
         case K_MAP: {
@@ -1315,11 +1370,23 @@ static void k_repaired_settle(KMark* m) {
         KValue v = k_repaired[i];
         k_repair_interior(v, (void*)(intptr_t)v.payload, &back);
     }
-    k_repaired_n = 0;
     k_loops_raised = 1;
     m->ptr = k_arena;
     m->left = k_arena_left;
     m->block = k_blocks;
+    for (long long i = 0; i < k_repaired_n; i++) {
+        if (k_repaired[i].tag == K_LIST) {
+            KList* l = (KList*)(intptr_t)k_repaired[i].payload;
+            if (l->len >= K_ISV_MIN) {
+                long long start = k_isv_clean_get(l, m);
+                if (start > l->len) start = 0;
+                long long hit = start;
+                while (hit < l->len && l->items[hit].tag != K_THUNK) hit++;
+                if (hit > start) k_isv_clean_set(l, m, hit);
+            }
+        }
+    }
+    k_repaired_n = 0;
     k_lap_at(k_arena, k_arena_left);
     m->bytes = k_live_block_bytes;
 }
@@ -1552,6 +1619,7 @@ static __attribute__((noinline)) KValue k_beat_pop_slow(KValue r, long long d,
     }
     if (rewound) { k_ten_release(d); k_cellreg_end((int)d); }
     else k_ten_hand_up(d);
+    if (k_isv_live && k_isv_max_d >= d) k_isv_forget_all();
     c->used_flag = 0;
     return r;
 }
@@ -1593,6 +1661,7 @@ static void k_pend_forget_written(int d) {
    what nothing reached. A header that sat in a beat's carry pair is freed
    here, because the next loop at that depth writes over it. */
 static __attribute__((noinline, cold)) void k_beat_abandon(int depth) {
+    if (k_isv_live) k_isv_forget_all();
     while (k_beat_depth > depth) {
         int d = k_beat_depth - 1;
         k_beat_set_depth(d);

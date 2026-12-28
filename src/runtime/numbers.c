@@ -239,6 +239,7 @@ static __attribute__((cold, optnone, noinline)) void k_tie_resolve_slots(KValue*
     for (long long i = from; i < n; i += step) {
         if (k_tie_filled(items[i])) {
             items[i] = ((KThunk*)(intptr_t)items[i].payload)->result;
+            k_isv_forget_all();
             continue;
         }
         k_tie_resolve(items[i]);
