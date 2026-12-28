@@ -1,7 +1,8 @@
 import "std/io"
 
 # Lap 2 files a fresh list into an older inner map held inside an older outer
-# map; later laps grow `pad` past the stress restart threshold. Carried-slot
+# map; later laps grow `pad` past the stress restart threshold with wide
+# strings so the fixture stays fast under the debug interpreter. Carried-slot
 # evacuation prunes at `outer`, so starting over must revisit the inner map
 # from `given` (kanso#2698).
 fn map_at none
@@ -10,17 +11,24 @@ fn map_at none
 fn map_at m
   m
 
-fn step outer pad _ 0
+fn wide s 0
+  s
+
+fn wide s n
+  wide "{s}{s}" (n - 1)
+
+fn step outer pad _ _ 0
   print "{outer[1]} {length pad}"
 
-fn step outer pad i left
+fn step outer pad chunk i left
   io/write ""
   s = push [] "lap-{i}-abcdefghijabcdefghij"
   u = if (i == 2) (put outer 1 (put (map_at outer[1]) 2 s)) outer
-  p = "pad-{i}-abcdefghijabcdefghijabcdefghij"
-  step u (if (i == 2) pad (push pad p)) (i + 1) (left - 1)
+  p = "p{i}-{chunk}"
+  step u (if (i == 2) pad (push pad p)) chunk (i + 1) (left - 1)
 
 pub play =
   outer = put {} 1 (put {} 0 ["seed"])
   pad = push [] "p0"
-  step outer pad 1 4000
+  chunk = wide "0123456789abcdef" 6
+  step outer pad chunk 1 180
