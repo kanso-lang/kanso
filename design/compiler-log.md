@@ -1990,7 +1990,7 @@ filed as one that might answer a record. When an element is not alone, nothing
 inside it is asked about. The facts hold each function's name once for all its
 paths, where each path had a copy. Compiling and running the interpreter's
 corpus took 5,126,487 more instructions than on main and takes 2,572,660 fewer,
-and its peak is 1,090,964 bytes against main's 1,122,376. The code written for
+and its peak is 1,090,916 bytes on CI against main's 1,122,328. The code written for
 662 programs of the two corpora is the same byte for byte.
 
 **Declined.** Asking of every write whether the container is older cost
@@ -2010,17 +2010,24 @@ rise is deepbench's, at 5.7%; the rest are under 4.4%. `work_escapebench` at
 one percent.
 
 The compiler does more too. `codegen_instructions_dev` is 82,763,399,
-`codegen_instructions_release` 291,236,476, `emit_instructions` 5,598,169,
+`codegen_instructions_release` 291,236,476, `emit_instructions` 5,598,162,
 `entry_instructions` 142,518,470, `library_instructions` 73,780,373,
-`interp_instructions` 678,837,964, `interp_allocs` 936,739, `interp_peak_bytes`
-1,145,014, `browser_compile_instructions` 425,321,726 and
-`browser_run_instructions` 91,428,222. The programs it writes are longer:
+`browser_compile_instructions` 415,753,234 and `browser_run_instructions`
+91,428,222. The interpreter's rows fell: `interp_instructions` to 670,988,187,
+`interp_allocs` to 923,365 and `interp_peak_bytes` to 1,090,916. The programs it
+writes are longer:
 `text`, the fourteen binaries added up, is 5,930,081, `emitted_lines` 13,343,
 `emitted_calls` 1,521, `emitted_branches` 1,164, `emitted_defines` 180,
 `emitted_other_lines` 166,506, `emitted_other_calls` 21,070,
 `emitted_other_branches` 16,205 and `emitted_other_defines` 2,517. The
 modules the compile corpus reads are at `lines` 1,527, `module_lines` 6,354,
 `module_calls` 780, `module_branches` 307 and `module_defines` 200.
+
+The floor falls from 95.62 to 95.58, and the crash fix is what it pays for. The
+compiler built just before that fix runs runbench in 1,006,285,113 instructions
+where main takes 1,006,321,177, and its codegen is within 0.1% of main's in both
+tiers. The analysis on its own scores a small gain, because what the interpreter
+saves is worth more than what the browser's compile adds.
 
 In the run program `run_evac_bytes` is 4,589,968, `run_evac_allocs` 1,838,
 `run_survive_slots` 6,787, `run_bytes_malloc` 19,138, `run_buf_reuse` 3,415 and
