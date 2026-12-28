@@ -2035,11 +2035,10 @@ AddressSanitizer (plain and `-DKANSO_STRESS`), alongside the full sanitizer
 sweep and golden suite.
 
 **Measurements.** On `bench/runbench` (including `refilled`), `work_runbench`
-falls from 1,068,127,785 to 1,045,432,351 (-2.12%), `work_runbench_dev` falls
-from 3,031,322,746 to 3,007,778,125, `run_evac_allocs` falls from 23,203 to
+falls from 1,068,127,785 to 1,045,432,674 (-2.12%), `work_runbench_dev` falls
+from 3,031,322,746 to 3,007,778,453, `run_evac_allocs` falls from 23,203 to
 12,983, `run_survive_slots` falls from 608,395 to 158,111 and `run_peak_bytes`
-falls from 8,036,376 to 8,003,928 (welfare rises from 95.58 to 95.62; CI's rows
-replace the local callgrind readings below).
+falls from 8,036,376 to 8,003,928 (welfare rises from 95.58 to 95.62).
 
 Worsened rows accounted for:
 - Run and wide counters: `run_allocs` 2,347,705, `run_push_mut_fast` 1,241,471
@@ -2047,12 +2046,15 @@ Worsened rows accounted for:
   `wide_arena_blocks` 2 and `wide_arena_peak_bytes` 2,097,152 from
   `K_CHAIN_WAIT` waiting longer between stages (fewer stages, `beat_iters` 15
   to 14, and `work_widebench` falls to 26,979,667).
-- Instruction rows (local readings before CI): `work_jsonbench` 560,830,463,
-  `work_oneshot` 8,806,463, `work_pendbench` 152,570,166, `work_indexbench`
-  1,733,835, `work_scanbench` 121,655, `work_digestbench` 2,685,590,
-  `work_readbench` 4,428,921 and `work_livebench` 921,512,365.
-- Machine code: `text` rises to 6,059,731 (+8.6 KiB per binary for `KLoop` and
-  `k_loop_start_over`).
+- Instruction rows: `work_jsonbench` 560,830,463, `work_oneshot` 8,806,463,
+  `work_pendbench` 152,570,166, `work_indexbench` 1,733,835, `work_scanbench`
+  121,655, `work_digestbench` 2,685,590, `work_readbench` 4,428,921,
+  `work_livebench` 921,512,365 and `browser_run_instructions` 91,678,861
+  (+0.27%, from `k_loop_open`, `k_loop_due` and `k_loop_wrote` in the shared
+  runtime).
+- Codegen and machine code: `codegen_instructions_dev` 82,818,181 (+0.07%),
+  `codegen_instructions_release` 291,426,015 (+0.07%) and `text` 6,059,731
+  (+8.6 KiB per binary for `KLoop` and `k_loop_start_over`).
 - Mem fixtures: `a_decoded_key_is_not_sized_by_a_walk_chain_finds` 14,101;
   `a_map_only_overwritten_keeps_its_log_short_carry_dedup` 20 and
   `a_map_only_overwritten_keeps_its_log_short_put_mut_fast` 4,217 (while its
