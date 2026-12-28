@@ -20,42 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-25 — gavel: a byte written as the character it stands for
-
-Clay: "yeah you can build the byte characters." `','` is the int 44. #1889
-ruled hex, binary and exponent numbers on 2026-10-13 and left the byte literal
-open (#2638).
-
-- **One ascii character in single quotes, or an escape**: `\n`, `\r`, `\t`,
-  `\\` and `\'`. A brace takes no backslash, since nothing interpolates there.
-- **It is an int token**, so nothing past the lexer knows how it was spelled:
-  a pattern, a map key and an operand all read it as they read 44.
-- **Six refusals, each with a golden.** `'hello'` is told to use double
-  quotes, `'é'` that it is two bytes, and `''`, `'''`, an unknown escape and a
-  literal nobody closed each have their own.
-- **`'"'` opens no string and `'#'` no comment.** Six scans walk a line's
-  bytes tracking quotes, for text blocks, lists that span lines and what a
-  shipped module must keep, and an interpolation counts its braces. All of
-  them step over a byte literal with one function, `past_apostrophe`.
-- **The shipped library is written this way.** lib/json matches `'{'` where it
-  matched 123, with a comment above it that said which number was which. The
-  comments went. `47 < c and c < 58` is now `c >= '0' and c <= '9'`.
-
-The book's json chapter quotes that library, so its panels and their prose
-moved with it. `book_quotes` and `book_panels` read kanso with a pattern for
-strings, and both learned the byte first: `'"'` in `string_end` hid the next
-line from the first of them. The editor grammar and the playground's
-highlighter paint it.
-
-CI counts the shipped library at its new spelling. `compile_instructions`
-fell to 26,757,547 (-100,785), `library_instructions` to 75,614,339
-(-248,056), `entry_instructions` to 142,622,965 (-485,329) and
-`browser_compile_instructions` to 426,941,693 (-562,284).
-`interp_instructions` rose to 715,470,334 (+228,276). The interpreter runs the
-same int patterns it ran before, and this branch isolates no cause for the
-rise. Three memory rows rose by one each: `compile_allocs` to 14,349,
-`compile_peak_bytes` to 644,305 and `interp_allocs` to 1,067,432.
-
 ## 2026-12-25 — the literal check asks about print and nothing else a builtin takes
 
 #2637 gave a call to a builtin its own check on what the arguments are, and the
