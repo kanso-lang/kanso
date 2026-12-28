@@ -142,6 +142,17 @@ impl<'a> Analysis<'a> {
         })
     }
 
+    /// Whether no arm of the group reads an element or holds a lambda, which are
+    /// all an arm could keep an element with.
+    pub(super) fn arms_read_no_element(&self, name: &str, arity: usize) -> bool {
+        fn reads(e: &Expr) -> bool {
+            matches!(e, Expr::Index { .. } | Expr::Lambda { .. }) || crate::any_child(e, reads)
+        }
+        let folder = self.folders.get(name).and_then(|f| f.lambda.as_ref());
+        let mut arms = self.group(name, arity).chain(folder);
+        !arms.any(|d| d.body.iter().any(|stmt| reads(stmt.expr())))
+    }
+
     fn lets_go_below(&self, p: &str, path: &str, stmts: &[Stmt], ctx: &FnDecl, kept: bool) -> bool {
         stmts.iter().enumerate().all(|(n, stmt)| match stmt {
             Stmt::Expr(t) if n + 1 == stmts.len() => self.lets_go(p, path, t, ctx, kept),

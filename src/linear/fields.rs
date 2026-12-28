@@ -5,6 +5,16 @@ use std::borrow::Cow;
 
 use super::*;
 
+/// A parameter asked about, and where `field_fixpoint` keeps its group.
+type Asked = ((String, usize, usize), usize);
+
+/// A call, and whether it stands under a lambda.
+struct Site<'a> {
+    ctx: &'a FnDecl,
+    args: &'a [Expr],
+    lambda: bool,
+}
+
 impl<'a> Analysis<'a> {
     /// Which written fields hold a value nothing else holds.
     ///
@@ -24,8 +34,11 @@ impl<'a> Analysis<'a> {
         }
         for decl in &self.real {
             let group = (decl.name.clone(), decl.params.len());
+            let last = decl.body.last().map(Stmt::expr);
             for f in &written {
-                self.returns_field.entry(f.clone()).or_default().insert(group.clone());
+                if last.is_some_and(|e| self.could_hold(e, f)) {
+                    self.returns_field.entry(f.clone()).or_default().insert(group.clone());
+                }
             }
             if !self.returns_unique.contains(&group) {
                 self.records_answered.insert(group);
@@ -56,14 +69,17 @@ impl<'a> Analysis<'a> {
         for path in &through {
             let folded = self.folders.keys().map(|name| (name.clone(), 2, 0));
             self.field_params.insert(path, folded);
-            for decl in &self.real {
-                let arity = decl.params.len();
-                for (j, param) in decl.params.iter().enumerate() {
-                    let holds = param.bound().is_some_and(|p| may_hold(p, path, &decl.body));
-                    if holds && self.called_by_name(&decl.name, arity) {
-                        let slot = (decl.name.clone(), arity, j);
-                        self.field_params.insert(path, std::iter::once(slot));
-                    }
+        }
+        for decl in self.real.iter().filter(|_| !through.is_empty()) {
+            let arity = decl.params.len();
+            if !self.called_by_name(&decl.name, arity) {
+                continue;
+            }
+            for (j, param) in decl.params.iter().enumerate() {
+                let Some(p) = param.bound() else { continue };
+                for path in through.iter().filter(|path| may_hold(p, path, &decl.body)) {
+                    let slot = (decl.name.clone(), arity, j);
+                    self.field_params.insert(path, std::iter::once(slot));
                 }
             }
         }
@@ -73,6 +89,22 @@ impl<'a> Analysis<'a> {
         // only turns from yes to no as the sets lose entries, so a no read
         // against a larger set is a no against the fixpoint, and the order
         // the entries are asked in cannot change what is left.
+        // What the laps ask of a group and no lap changes: its call sites, and
+        // whether its arms read an element at all.
+        let mut groups: Vec<(Vec<Site<'a>>, bool)> = Vec::new();
+        let mut group_at: crate::hash::Map<(String, usize), usize> = Default::default();
+        let mut asked: Vec<(String, Vec<Asked>)> = Vec::new();
+        for (path, slots) in &self.field_params.by_path {
+            let of_group = |(name, arity, i): (&str, usize, usize)| {
+                let at = *group_at.entry((name.to_string(), arity)).or_insert_with(|| {
+                    let quiet = self.arms_read_no_element(name, arity);
+                    groups.push((self.call_sites(name, arity), quiet));
+                    groups.len() - 1
+                });
+                ((name.to_string(), arity, i), at)
+            };
+            asked.push((path.clone(), slots.iter().map(of_group).collect()));
+        }
         loop {
             let mut changed = false;
             let handed: Vec<_> = self.records_handed.iter().cloned().collect();
@@ -94,20 +126,20 @@ impl<'a> Analysis<'a> {
                     changed = true;
                 }
             }
-            let paths: Vec<_> = self.field_params.by_path.keys().cloned().collect();
-            for path in &paths {
-                let slots = self.field_params.by_path[path].iter();
-                let slots: Vec<_> = slots.map(|(n, arity, i)| (n.to_string(), arity, i)).collect();
-                for k in slots {
+            for (path, slots) in &mut asked {
+                let through = path.contains(ELEMENT);
+                slots.retain(|(k, group)| {
+                    let (sites, quiet) = &groups[*group];
                     let folded = |ctx: &FnDecl, e: &Expr| self.holds_field_alone(e, path, ctx);
-                    if !self.fields_handed_over(&k.0, k.1, k.2, path)
-                        || !self.folds_hand(&k.0, k.1, folded)
-                        || (path.contains(ELEMENT) && !self.arms_let_go(&k.0, k.1, k.2, path))
-                    {
-                        self.field_params.remove(&k, path);
+                    let kept = self.fields_handed_over(sites, k.2, path)
+                        && self.folds_hand(&k.0, k.1, folded)
+                        && (!through || *quiet || self.arms_let_go(&k.0, k.1, k.2, path));
+                    if !kept {
+                        self.field_params.remove(k, path);
                         changed = true;
                     }
-                }
+                    kept
+                });
             }
             let paths: Vec<_> = self.returns_field.keys().cloned().collect();
             for path in &paths {
@@ -313,37 +345,64 @@ impl<'a> Analysis<'a> {
         out
     }
 
-    /// Every call to the group hands in, at `i`, a record whose field `f` is
-    /// alone. A call under a lambda runs when somebody else decides, so it
-    /// answers no.
-    pub(super) fn fields_handed_over(&self, name: &str, arity: usize, i: usize, f: &str) -> bool {
-        self.mentions.mentioning(name).iter().all(|&d| {
-            let caller = &self.program.fns[d];
-            caller.body.iter().all(|stmt| {
-                let e = stmt.expr();
-                self.field_sites_alone(caller, e, (name, arity, i, f), false)
-            })
-        })
-    }
-
-    pub(super) fn field_sites_alone(
-        &self,
-        ctx: &FnDecl,
-        e: &Expr,
-        q: (&str, usize, usize, &str),
-        under_lambda: bool,
-    ) -> bool {
-        let (name, arity, i, f) = q;
-        if let Expr::App { head, args, .. } = e {
-            if matches!(head.as_ref(), Expr::Ident(n, _, _) if n == name)
-                && args.len() == arity
-                && (under_lambda || !self.holds_field_alone(&args[i], f, ctx))
-            {
-                return false;
+    /// Every call to the group. The fixpoint asks about the same calls once for
+    /// each path of each parameter on each lap, and no lap changes them, so the
+    /// bodies are walked once.
+    fn call_sites(&self, name: &str, arity: usize) -> Vec<Site<'a>> {
+        fn walk<'a>(
+            ctx: &'a FnDecl,
+            e: &'a Expr,
+            group: (&str, usize),
+            lambda: bool,
+            out: &mut Vec<Site<'a>>,
+        ) {
+            if let Expr::App { head, args, .. } = e {
+                let named = matches!(head.as_ref(), Expr::Ident(n, _, _) if n == group.0);
+                if named && args.len() == group.1 {
+                    out.push(Site { ctx, args, lambda });
+                }
+            }
+            let lambda = lambda || matches!(e, Expr::Lambda { .. });
+            child_exprs(e).for_each(|c| walk(ctx, c, group, lambda, out));
+        }
+        let mut out = Vec::new();
+        for &d in self.mentions.mentioning(name) {
+            let ctx = &self.program.fns[d];
+            for stmt in &ctx.body {
+                walk(ctx, stmt.expr(), (name, arity), false, &mut out);
             }
         }
-        let inner = under_lambda || matches!(e, Expr::Lambda { .. });
-        child_exprs(e).all(|c| self.field_sites_alone(ctx, c, q, inner))
+        out
+    }
+
+    /// Every call hands in, at `i`, a record whose field `f` is alone. A call
+    /// under a lambda runs when somebody else decides, so it answers no.
+    fn fields_handed_over(&self, sites: &[Site], i: usize, f: &str) -> bool {
+        sites.iter().all(|s| !s.lambda && self.holds_field_alone(&s.args[i], f, s.ctx))
+    }
+
+    /// Whether `holds_field_alone` could answer yes of `e` under any facts at
+    /// all. It is asked before a group is filed as one that might, since most
+    /// answer a string or a number.
+    fn could_hold(&self, e: &Expr, f: &str) -> bool {
+        let first = f.split(PATH).next().unwrap_or(f);
+        match e {
+            Expr::App { head, args, .. } => match head.as_ref() {
+                Expr::Ident(n, _, _) => match self.type_fields.get(n.as_str()) {
+                    Some(fields) => fields.iter().any(|x| x == first),
+                    None => {
+                        matches!(n.as_str(), "if" | "put" | "delete")
+                            || self.hands_back.contains(n.as_str())
+                            || crate::ast::getter_field(n).is_some()
+                            || self.group(n, args.len()).next().is_some()
+                    }
+                },
+                _ => false,
+            },
+            Expr::MapLit(..) => first == ELEMENT,
+            Expr::Guard { .. } | Expr::Ident(..) | Expr::Field { .. } | Expr::Index { .. } => true,
+            _ => false,
+        }
     }
 
     /// The record `e` evaluates to holds, in field `f`, a value nothing else

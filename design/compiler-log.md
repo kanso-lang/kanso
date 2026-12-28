@@ -1981,7 +1981,72 @@ set the interpreter's peak: `interp_peak_bytes` rose from 1,122,328 to 1,305,561
 on the first run of this branch. A path is now held once, over the parameters it
 is asked of, and most of the rise is gone.
 
+**What the analysis asks twice.** Each lap of the fixpoint walked the bodies of
+every caller again for each path of each parameter, to find the same calls. The
+calls are gathered once now. A group whose arms read no element and hold no
+lambda is passed without a walk, and a group whose last line answers a string or
+a number is never filed as one that might answer a record. Compiling and running
+the interpreter's corpus took 5,126,487 more instructions than on main and takes
+127,945 fewer. The code written for 662 programs of the two corpora is the same
+byte for byte.
+
 **Declined.** Asking of every write whether the container is older cost
 `work_jsonbench` 16.4% when the runtime worked it out from the loop's marks. One
 subtract and compare against where the lap begins, written into the program
 beside each push and put, costs 2.45%.
+
+**What it costs, as CI counts it.** The runtime rows pay for remembering what a
+write strands, which is what stops #2699. They landed on `work_jsonbench`
+560,683,922, `work_encodebench` 2,396,534,119, `work_oneshot` 8,802,831,
+`work_basket` 17,657,777, `work_widebench` 27,041,555, `work_deepbench`
+211,105,849, `work_pendbench` 152,479,481, `work_digestbench` 2,685,085,
+`work_runbench` 1,023,113,812 and `work_runbench_dev` 2,981,811,301. The largest
+rise is deepbench's, at 5.7%; the rest are under 4.4%. `work_escapebench` at
+40,173,858, `work_indexbench` at 1,731,774, `work_livebench` at 921,509,155,
+`work_readbench` at 4,428,631 and `work_scanbench` at 120,300 moved by less than
+one percent.
+
+The compiler does more too. `codegen_instructions_dev` is 82,763,399,
+`codegen_instructions_release` 291,236,476, `emit_instructions` 5,598,169,
+`entry_instructions` 142,518,470, `library_instructions` 73,780,373,
+`interp_instructions` 678,837,964, `interp_allocs` 936,739, `interp_peak_bytes`
+1,145,014, `browser_compile_instructions` 425,321,726 and
+`browser_run_instructions` 91,428,222. The programs it writes are longer:
+`text`, the fourteen binaries added up, is 5,930,081, `emitted_lines` 13,343,
+`emitted_calls` 1,521, `emitted_branches` 1,164, `emitted_defines` 180,
+`emitted_other_lines` 166,506, `emitted_other_calls` 21,070,
+`emitted_other_branches` 16,205 and `emitted_other_defines` 2,517. The
+modules the compile corpus reads are at `lines` 1,527, `module_lines` 6,354,
+`module_calls` 780, `module_branches` 307 and `module_defines` 200.
+
+In the run program `run_evac_bytes` is 4,589,968, `run_evac_allocs` 1,838,
+`run_survive_slots` 6,787, `run_bytes_malloc` 19,138, `run_buf_reuse` 3,415 and
+`run_carry_dedup` 1. `pend_carry_dedup` is 0.
+
+Four fixtures now grow in malloc'd storage what they used to copy at every
+stage, so they hold more of it. For `a_value_too_large_to_stage_leaves_the_carry`
+that is `a_value_too_large_to_stage_leaves_the_carry_perm_peak_bytes` 11,653,280
+and `a_value_too_large_to_stage_leaves_the_carry_perm_live_bytes` 9,031,760, with
+its arena down from 69,206,016 bytes to 5,242,880. Its
+`a_value_too_large_to_stage_leaves_the_carry_bytes_malloc` is 143,
+`a_value_too_large_to_stage_leaves_the_carry_put_mut_grow` 251,
+`a_value_too_large_to_stage_leaves_the_carry_carry_dedup` 5 and
+`a_value_too_large_to_stage_leaves_the_carry_chain_finds` 0. The second is
+`a_value_grown_below_a_line_grows_in_place_perm_peak_bytes` 2,146,672 with
+`a_value_grown_below_a_line_grows_in_place_perm_live_bytes` 1,491,232,
+`a_value_grown_below_a_line_grows_in_place_bytes_malloc` 37,
+`a_value_grown_below_a_line_grows_in_place_put_mut_grow` 77,
+`a_value_grown_below_a_line_grows_in_place_ten_blocks` 3,
+`a_value_grown_below_a_line_grows_in_place_ten_handups` 0 and
+`a_value_grown_below_a_line_grows_in_place_chain_finds` 0. The third is
+`a_short_list_grown_a_line_at_a_time_alloc_bytes` 2,176,080,
+`a_short_list_grown_a_line_at_a_time_bytes_malloc` 1,000 and
+`a_short_list_grown_a_line_at_a_time_perm_peak_bytes` 85,008. The fourth is
+`a_map_of_records_files_in_place_push_mut_slow` 80. The nodes looked at again
+show in `a_carried_value_written_into_an_older_node_survive_slots` 4,230,
+`a_carried_value_written_into_an_older_node_carry_dedup` 593,
+`a_repaired_node_below_the_mark_holds_tenure_carry_dedup` 80 and
+`a_settled_node_is_walked_once_by_a_loop_survive_slots` 1,977.
+
+The welfare floor falls by what this measures. A loop that reads freed memory is
+a language that does not work, and nothing cheaper found so far stops it.
