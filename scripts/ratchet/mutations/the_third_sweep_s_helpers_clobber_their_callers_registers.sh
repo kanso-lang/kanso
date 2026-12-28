@@ -19,7 +19,7 @@ grep -q "preserve_most)) [^(]* k_str_chars_scan(" src/runtime/text.c
 grep -q "preserve_most)) [^(]* k_map_sort_build(" src/runtime/collections.c
 grep -q "preserve_most)) [^(]* k_ten_block_open(" src/runtime/core.c
 for at in text:k_str_chars_scan collections:k_map_sort_build \
-          collections:k_buf_perm collections:k_permreg_add text:k_buf_release \
+          collections:k_buf_perm collections:k_permreg_add core:k_buf_release \
           text:k_bytes_buf_malloc text:k_bytes_buf_release core:k_ten_block_open; do
   f=src/runtime/${at%%:*}.c n=${at#*:}
   grep -q "preserve_most)) [^(]* $n(" "$f" || {

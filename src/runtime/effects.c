@@ -1127,6 +1127,51 @@ static __attribute__((noinline, cold)) KValue k_settled_answer(KValue v) {
     return k_force(v);
 }
 
+/* A floor leaves the step's garbage under the next mark. From the first floor
+   on, the chain runs inside a beat of its own that every later one leaves it
+   in, and when that beat holds a good deal more than it last found live it
+   starts over (`k_loop_start_over`). `chain` is that beat's depth, or -1. */
+static __attribute__((noinline, cold)) KValue k_chain_floor(KValue next, int* chain) {
+    KValue cur = k_beat_pop(next);
+    if (*chain < 0 && k_beat_depth < K_BEAT_MAX - 1) {
+        k_beat_push();
+        *chain = k_beat_depth - 1;
+        k_loop_open(*chain);
+        k_carries[*chain].used_flag = K_CHAIN;
+    } else if (*chain >= 0 && k_loop_due(*chain)) {
+        k_carry_reset();
+        k_carry_stage(cur);
+        k_beat_iter_carry();
+        cur = k_carry_take(0);
+    }
+    k_beat_push();
+    return cur;
+}
+
+/* `k_lap_in_a_new_block` for a chain: whether it has drifted no further than
+   `wait`, and if so the place it measures from moves into this block. A stage
+   rewinds the arena to where the mark stood, so a chain whose mark was near a
+   block's end, or was taken before there was a block, opens one at every step.
+   Taking that for drift staged every step. */
+static __attribute__((noinline)) int k_chain_in_a_new_block(KCarry* kc, size_t wait) {
+    size_t n = k_drift_since(kc->at_arena, kc->at_blocks);
+    if (n >= wait) return 0;
+    kc->at_arena = k_arena - n;
+    kc->at_blocks = (const void*)k_blocks;
+    return 1;
+}
+
+static __attribute__((noinline, cold)) KValue k_chain_pop(KValue v, int chain) {
+    if (k_is_heap(v.tag) || v.tag == K_THUNK) k_loop_given_pends(chain);
+    else k_loop_given_outlast(chain);
+    return k_beat_pop(v);
+}
+
+static inline KValue k_chain_end(KValue v, int chain) {
+    v = k_beat_pop(v);
+    return __builtin_expect(chain < 0, 1) ? v : k_chain_pop(v, chain);
+}
+
 static __attribute__((noinline)) KValue k_exec_unmarked(KDesc* d) {
     k_beat_push();
     KValue cur;
@@ -1621,17 +1666,18 @@ static KValue k_exec(KDesc* d) {
             cur.payload = k_ptr(d);
             size_t wait = K_DRIFT_MIN;
             int floored = 0;
+            int chain = -1;
             for (;;) {
                 KDesc* dd = k_as_desc(cur);
                 if (dd->dtag != 6) {
-                    return k_beat_pop(k_exec(dd));
+                    return k_chain_end(k_exec(dd), chain);
                 }
                 KValue yielded = k_exec(k_as_desc(dd->x));
                 KValue next = k_call1(dd->y, yielded);
                 if (next.tag != K_DESC) {
-                    if (__builtin_expect(next.tag != K_THUNK, 1)) return k_beat_pop(next);
+                    if (__builtin_expect(next.tag != K_THUNK, 1)) return k_chain_end(next, chain);
                     next = k_settled_answer(next);
-                    if (next.tag != K_DESC) return k_beat_pop(next);
+                    if (next.tag != K_DESC) return k_chain_end(next, chain);
                 }
                 /* A step whose region has not drifted far since the last
                    stage leaves its value where it is, and it decides that
@@ -1653,8 +1699,8 @@ static KValue k_exec(KDesc* d) {
                    once a drift instead of once a step. */
                 KCarry* kc = &k_carries[k_beat_depth - 1];
                 if (kc->at_blocks == (const void*)k_blocks
-                    && kc->at_arena
-                    && (size_t)(k_arena - kc->at_arena) < wait) {
+                    ? (size_t)(k_arena - kc->at_arena) < wait
+                    : k_chain_in_a_new_block(kc, wait)) {
                     cur = next;
                     continue;
                 }
@@ -1679,18 +1725,14 @@ static KValue k_exec(KDesc* d) {
                        pair back into the arena. Left there it was below no
                        mark, so every later step measured it whole and floored
                        again, and the next stage wrote over it. */
-                    cur = k_beat_pop(next);
-                    k_beat_push();
+                    cur = k_chain_floor(next, &chain);
+                    kc = &k_carries[k_beat_depth - 1];
                     /* The step after a floor is measured at once, and stages
                        what little it made. One that measures large again is a
                        step that rebuilds a large value, a map answered with
                        one key more, so the next measuring waits until as many
                        bytes again have gone by as four times this one read. */
-                    if (floored) {
-                        wait = K_FLOOR_WAIT(k_copy_size_spent);
-                    } else {
-                        k_carries[k_beat_depth - 1].at_arena = NULL;
-                    }
+                    wait = floored ? K_FLOOR_WAIT(k_copy_size_spent) : 0;
                     floored = 1;
                 } else {
                     /* The drift test above already said no, so a value that

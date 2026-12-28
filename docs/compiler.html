@@ -2629,6 +2629,12 @@ second = (list/fold [10] seed put_step)["k"]
 
 <p>A function may answer a value nobody has worked out yet. Such a value is worked out before a builtin reads it, wherever it was kept, and before a function called through another name chooses its arm. The interpreter and native code agree on the 9,768 programs of the last random run that compile.</p>
 
+<h2 id="starts-over"><span class="sec-num">324</span>a printing loop starts over</h2>
+
+<p>A loop that prints or waits on every step runs as a bind chain. When a step carries a large list or map, copying it through the carry pair on every step would be quadratic, so the chain floors the arena and takes its next mark above the live value. Anything the loop later drops below that mark, along with tenured blocks and malloc'd buffers belonging to it, stayed alive until the loop returned. A server loop never returns.</p>
+
+<p>From the first floor on, the chain runs inside a beat of its own. The runtime tracks how many un-rewound bytes the loop holds across arena blocks, tenure and malloc'd buffers. Once that total reaches twice what the loop last found live plus one megabyte, the next stage resets the mark back to where the loop began, copies what the chain still carries into fresh tenure, walks any older containers the loop wrote into, and frees the rest. Peak memory stays flat whether a loop runs for a million steps or a hundred million.</p>
+
 <h2 id="coda"><span class="sec-num">coda</span>the mushroom test</h2>
 
 <p>every proposal on this page passed the same two filters before it earned a section. the first is the house rule you've met everywhere else on this site: polymorphism over conditionals—if the design answer is "the user writes an if," the design is wrong, because dispatch makes the arms checkable and the conditional unwritable. the second is the mushroom test. a mushroom looks like a new organism; dig, and it's the fruiting body of a mycelium that was already there. that's the question every ruling faces: does this add a concept, or reveal that an existing one already covers it? zero-field types looked like a feature and turned out to be record types with nothing left to remove. enums looked like a feature and turned out to be typesets of markers. the integer tiers looked like machinery and turned out to be one case of speculation under purity. proposals that add a concept wait; proposals that reveal one land.</p>

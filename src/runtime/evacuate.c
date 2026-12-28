@@ -424,10 +424,13 @@ static void k_repaired_settle(KMark* m);
    The second pass moves those slots into the arena and moves the mark up over
    them, which is what makes the repair stick: the survivor region absorbs what
    a survivor still points at. */
+static void k_loop_repaired(KValue v);
+
 static KValue* k_repaired = NULL;
 static long long k_repaired_n = 0, k_repaired_cap = 0;
 
 static void k_repaired_note(KValue v) {
+    k_loop_repaired(v);
     if (k_repaired_n == k_repaired_cap) {
         k_repaired_cap = k_repaired_cap ? k_repaired_cap * 2 : 64;
         k_repaired = realloc(k_repaired, sizeof(KValue) * (size_t)k_repaired_cap);
@@ -542,11 +545,245 @@ static int k_live_keeps_place(const void* p, int d) {
     return 1;
 }
 
+/* A bind chain's own beat, inside which its steps run. It rewinds only when it
+   starts over and when it ends, and both go by the list of what the chain was
+   given (`k_loop_given_pends`), so nothing waits on `k_pend` for it: an entry
+   would be walked by every rewind of every loop the chain runs. */
+#define K_CHAIN 2
+static int k_pend_outside(long long d) {
+    do d--; while (d >= 0 && k_carries[d].used_flag == K_CHAIN);
+    return (int)d;
+}
+
 /* Is what stands at `p` gone, or liable to go, after a rewind at depth `d`? */
 static int k_leaves_with(const void* p, int d) {
     int w = k_where(p, &k_beat_stack[d]);
     if (w != K_WHERE_OUTSIDE) return w == K_WHERE_ABOVE;
     return k_ten_at_holds(d, p) || k_carry_at_holds(d, p);
+}
+
+/* A LOOP THAT RUNS FOR LONG STARTS OVER. What a stage tenures, and what it
+   settles under a raised mark, stays until the loop ends, and so does the
+   malloc'd storage of a container tenured or settled there. A loop that fills a
+   list, drops it and fills another kept every one, and a server is such a loop
+   (kanso#2698). So once a loop holds a good deal more than it last found live,
+   its next stage takes the mark back to where the loop began. Tenure stops
+   counting as safe, everything the loop carries is copied out, and the rest
+   goes: that stage is the loop's first again.
+
+   What is older than the loop may point into what it holds, and the stage has
+   to find those pointers too. `given` lists every older container the loop
+   wrote into or repaired, and starting over walks each one again. The first
+   list a loop is handed is usually among them. An older cell has no place on
+   that list, since it may be freed while the loop runs, so evacuating one pins
+   the loop, and a pinned loop keeps all it holds until it ends. */
+/* Stress uses 128 KiB rather than 0 so small stress fixtures still exercise
+   carry pairs and raised marks, while loops that grow past a block still
+   restart. */
+#ifdef KANSO_STRESS
+#define K_LOOP_MIN (128ll << 10)
+#else
+#define K_LOOP_MIN (1ll << 20)
+#endif
+/* `how` is K_GIVEN_WRITE, K_GIVEN_REPAIR or both. */
+typedef struct { KValue v; int how; } KGiven;
+#define K_GIVEN_WRITE 1
+#define K_GIVEN_REPAIR 2
+typedef struct {
+    KMark began;
+    long long perm;
+    long long due;
+    int pinned;
+    /* What it tenured in the block of the depth outside, which goes with that
+       one. A loop that has started over keeps to blocks of its own. */
+    int own;
+    long long lodged;
+    KGiven* given;
+    long long given_n, given_cap;
+} KLoop;
+static KLoop k_loops[K_BEAT_MAX];
+
+/* Is `p` storage the loop at depth `d` has built? Only a loop that has staged
+   can tell. */
+static __attribute__((noinline, cold)) int k_loop_holds(int d, const void* p) {
+    if (!k_carries[d].used_flag) return 0;
+    int w = k_where(p, &k_loops[d].began);
+    if (w != K_WHERE_OUTSIDE) return w == K_WHERE_ABOVE;
+    return k_malloced_home(p) >= d;
+}
+
+static void k_loop_pin(long long d) { k_loops[d].pinned = 1; }
+
+/* May the loop at depth `d` tenure `n` more bytes in the block outside? */
+static int k_loop_lodges(long long d, size_t n) {
+    if (k_loops[d].own) return 0;
+    k_loops[d].lodged += (long long)n;
+    return 1;
+}
+
+static int k_by_address(const void* a, const void* b) {
+    long long x = ((const KGiven*)a)->v.payload, y = ((const KGiven*)b)->v.payload;
+    return (x > y) - (x < y);
+}
+
+/* The list has each container once after this, so it grows only while a loop
+   finds older containers it had not written into before. */
+static void k_loop_given_once(KLoop* lp) {
+    if (!lp->given_n) return;
+    qsort(lp->given, (size_t)lp->given_n, sizeof(KGiven), k_by_address);
+    long long w = 1;
+    for (long long i = 1; i < lp->given_n; i++) {
+        KGiven* last = &lp->given[w - 1];
+        if (lp->given[i].v.payload == last->v.payload) last->how |= lp->given[i].how;
+        else lp->given[w++] = lp->given[i];
+    }
+    lp->given_n = w;
+}
+
+static void k_loop_note(KLoop* lp, KValue v, int how) {
+    if (lp->given_n) {
+        KGiven* last = &lp->given[lp->given_n - 1];
+        if (last->v.payload == v.payload) { last->how |= how; return; }
+    }
+    if (lp->given_n == lp->given_cap) {
+        k_loop_given_once(lp);
+        if (lp->given_n * 2 >= lp->given_cap) {
+            lp->given_cap = lp->given_cap ? lp->given_cap * 2 : 16;
+            lp->given = realloc(lp->given, sizeof(KGiven) * (size_t)lp->given_cap);
+            if (!lp->given) { fputs("out of memory\n", stderr); exit(1); }
+        }
+    }
+    lp->given[lp->given_n++] = (KGiven){ v, how };
+}
+
+/* The older containers a loop at depth `d` was given something by, on the list
+   again with everything to settle. */
+static void k_loop_given_pends(int d) {
+    k_loop_given_once(&k_loops[d]);
+    for (long long i = 0; i < k_loops[d].given_n; i++) k_pend_push(k_loops[d].given[i].v, d + 1, 1);
+}
+
+/* The ones of them a rewind of the loop outside leaves standing. The steps of a
+   chain that answers with a scalar have freed what they built by the time it
+   ends, except what these hold: they were on the list through every step, and
+   the last one's pop kept its lap for them. The rest are dead. */
+static void k_loop_given_outlast(int d) {
+    int out = k_pend_outside(d);
+    if (out < 0) return;
+    k_loop_given_once(&k_loops[d]);
+    for (long long i = 0; i < k_loops[d].given_n; i++) {
+        KGiven g = k_loops[d].given[i];
+        if (((g.how & K_GIVEN_WRITE) && k_keeps_place((const void*)(intptr_t)g.v.payload, out))
+            || ((g.how & K_GIVEN_REPAIR) && k_pend_below(g.v, &k_beat_stack[out])))
+            k_pend_push(g.v, d + 1, 1);
+    }
+}
+
+/* `v` was repaired. Any loop it is older than may have built what it was
+   given. */
+static __attribute__((noinline, cold)) void k_loop_repaired(KValue v) {
+    int top = k_beat_depth < K_BEAT_MAX ? k_beat_depth : K_BEAT_MAX;
+    for (int d = 0; d < top; d++)
+        if (k_carries[d].used_flag && !k_loop_holds(d, (const void*)(intptr_t)v.payload))
+            k_loop_note(&k_loops[d], v, K_GIVEN_REPAIR);
+}
+
+/* `v` went into the older container `holder`. */
+static void k_loop_wrote(KValue holder, KValue v) {
+    int top = k_beat_depth < K_BEAT_MAX ? k_beat_depth : K_BEAT_MAX;
+    for (int d = 0; d < top; d++)
+        if (k_carries[d].used_flag && !k_loop_holds(d, (const void*)(intptr_t)holder.payload)
+            && (v.tag == K_THUNK || k_loop_holds(d, (const void*)(intptr_t)v.payload)))
+            k_loop_note(&k_loops[d], holder, K_GIVEN_WRITE);
+}
+
+/* A cell's slots were moved. One this beat does not list may be older than the
+   loop, and so may one no beat lists. */
+static __attribute__((noinline, cold)) void k_loop_cell(const KThunk* t) {
+    int home = (t->held >> K_CELL_DEPTH) - 1;
+    int top = k_beat_depth < K_BEAT_MAX ? k_beat_depth : K_BEAT_MAX;
+    for (int d = home + 1; d < top; d++) k_loop_pin(d);
+}
+
+static size_t k_drift_to(const void* at, const void* block, const char* end, const KBlock* top);
+
+/* What the loop at depth `d` holds that a plain stage will not rewind: for a
+   bind chain, everything written since it began; for a tail loop, what settled
+   under its raised mark; plus what it tenured and what it took from malloc. A
+   block counts for what is in it. One from the spare list may be far larger
+   than what it was opened for, and a loop that counted it whole started over
+   at every step that opened it. */
+static long long k_loop_bytes(int d) {
+    const KMark* m = &k_loops[d].began;
+    const char* end = k_carries[d].used_flag == K_CHAIN ? k_arena : k_beat_stack[d].ptr;
+    const KBlock* top = k_carries[d].used_flag == K_CHAIN ? k_blocks : k_beat_stack[d].block;
+    size_t written = top == m->block ? (size_t)(end - m->ptr) : k_drift_to(m->ptr, m->block, end, top);
+    return (long long)written + (long long)k_ten_bytes[d] + k_loops[d].lodged + k_perm_live - k_loops[d].perm;
+}
+
+static void k_loop_open(int d) {
+    KLoop* lp = &k_loops[d];
+    lp->began = k_beat_stack[d];
+    lp->perm = k_perm_live;
+    lp->due = K_LOOP_MIN;
+    lp->pinned = 0;
+    lp->given_n = 0;
+    lp->own = 0;
+    lp->lodged = 0;
+    k_carries[d].used_flag = 1;
+}
+
+/* Whether this stage starts the loop over. */
+static __attribute__((noinline)) int k_loop_due(int d) {
+    KLoop* lp = &k_loops[d];
+    return !lp->pinned && k_loop_bytes(d) >= lp->due;
+}
+
+/* Take the mark back to where the loop began. What the loop holds is
+   registered at its own depth again, so the rewind frees it, and the tenure is
+   handed to the caller, to free once everything live is out of it. A lazy
+   answer that lay under the raised mark is counted as gone. */
+static __attribute__((noinline, cold)) KTenBlock* k_loop_start_over(int d) {
+    int from = d > 0 ? d - 1 : K_BEAT_MAX;
+    long long w = 0, n = k_permreg_n[from];
+    for (long long i = 0; i < n; i++) {
+        KValue** slot = k_permreg[from][i];
+        if (k_loop_holds(d, k_permreg_header(slot))) k_permreg_push(d, slot);
+        else k_permreg[from][w++] = slot;
+    }
+    k_permreg_n[from] = w;
+    w = 0;
+    n = k_viewreg_n[from];
+    for (long long i = 0; i < n; i++) {
+        KMap* m = k_viewreg[from][i];
+        if (k_loop_holds(d, m)) k_viewreg_push(d, m);
+        else k_viewreg[from][w++] = m;
+    }
+    k_viewreg_n[from] = w;
+    for (long long i = 0; i < k_cellreg_n[d]; i++) k_cellreg[d][i]->held &= ~K_CELL_TENURED;
+    for (int i = 0; i <= d; i++) k_memo_lapped[i] = ++k_memo_laps;
+    /* The loop's own containers are reached from what it carries or not at all.
+       The older ones are written containers again, with everything to settle. */
+    long long n_pend = k_pend_n;
+    k_pend_restart();
+    for (long long i = 0; i < n_pend; i++) {
+        KPend e = k_pend[i];
+        if (!k_loop_holds(d, (const void*)(intptr_t)e.v.payload)) k_pend_push(e.v, e.settled, e.written);
+    }
+    k_loop_given_pends(d);
+    int reg = k_beat_stack[d].reg_any;
+    k_beat_stack[d] = k_loops[d].began;
+    k_beat_stack[d].reg_any = reg;
+    k_loops[d].own = 1;
+    k_loops[d].lodged = 0;
+    KTenBlock* held = k_ten_blocks[d];
+    k_ten_blocks[d] = NULL;
+    k_ten_bytes[d] = 0;
+    k_ten_mask &= ~(1ull << d);
+    k_ten_any = k_ten_mask != 0;
+    k_isv_forget_all();
+    k_seek_str = NULL;
+    return held;
 }
 
 /* A list written in place may no longer deserve its verdict. */
@@ -566,12 +803,15 @@ __attribute__((noinline, cold)) void k_wrote_old(KValue holder, KValue v) {
     if (top <= 0) return;
     if (holder.tag == K_LIST) k_isv_forget((const void*)(intptr_t)holder.payload);
     if (k_pend_n) {
+        /* The innermost loop built what went in then, so every loop outside it
+           was told of this container too. */
         KPend* last = &k_pend[k_pend_n - 1];
         if (last->written && last->settled == top && last->v.payload == holder.payload) return;
     }
+    k_loop_wrote(holder, v);
     const void* p = (const void*)(intptr_t)v.payload;
     for (int d = top - 1; d >= 0; d--) {
-        if (v.tag != K_THUNK && !k_leaves_with(p, d)) continue;
+        if (k_carries[d].used_flag == K_CHAIN || (v.tag != K_THUNK && !k_leaves_with(p, d))) continue;
         if (k_live_keeps_place((const void*)(intptr_t)holder.payload, d)) k_pend_push(holder, d + 1, 1);
         return;
     }
@@ -639,11 +879,13 @@ static size_t k_pend_size(KValue v, KMark* m) {
     return k_repair_size(v, p, m);
 }
 
-/* Keep the nodes this walk repaired that the rewind of depth `d - 1` could
+/* Keep the nodes this walk repaired that the next rewind outside depth `d` could
    still strand: the ones below its mark. */
 static __attribute__((noinline)) void k_pend_keep_repaired(long long d) {
     if (d <= 0 || d > K_BEAT_MAX) return;
-    KMark* outer = &k_beat_stack[d - 1];
+    int out = k_pend_outside(d);
+    if (out < 0) return;
+    KMark* outer = &k_beat_stack[out];
     for (long long i = 0; i < k_repaired_n; i++) {
         if (!k_pend_below(k_repaired[i], outer)) continue;
         if (k_pend_n > k_pend_repairs) {
@@ -751,7 +993,11 @@ static KValue k_deep_copy(KValue v, KCopy* cp) {
         k_copy_map_put(t, cp->in_ten ? (void*)t
                                      : (void*)(uintptr_t)(2 * k_cellsave_put(t) + 1));
         k_memo_copy(t, t->result, cp);
-        for (int i = 0; i < t->argc; i++) t->args[i] = k_deep_copy(t->args[i], cp);
+        for (int i = 0; i < t->argc; i++) {
+            KValue was = t->args[i];
+            t->args[i] = k_deep_copy(was, cp);
+            if (t->args[i].payload != was.payload) k_loop_cell(t);
+        }
         return v;
     }
     if (!k_is_heap(v.tag)) return v;
@@ -1057,6 +1303,9 @@ static void k_repair_interior(KValue v, void* p, KCopy* cp) {
    reachable from a node that already survives, so they are live by definition,
    and being below the mark is what lets the node be shared at the next carry
    instead of repaired again. */
+/* Whether any loop has moved its mark up. */
+static int k_loops_raised = 0;
+
 static void k_repaired_settle(KMark* m) {
     if (!k_repaired_n) return;
     KCopy back = { NULL, m, 1, .moves = 1 };
@@ -1067,6 +1316,7 @@ static void k_repaired_settle(KMark* m) {
         k_repair_interior(v, (void*)(intptr_t)v.payload, &back);
     }
     k_repaired_n = 0;
+    k_loops_raised = 1;
     m->ptr = k_arena;
     m->left = k_arena_left;
     m->block = k_blocks;
@@ -1090,13 +1340,18 @@ static int k_memo_top(void) {
     return k_beat_depth < K_BEAT_MAX ? k_beat_depth : K_BEAT_MAX;
 }
 
+/* The mark a loop may yet rewind to. */
+static KMark* k_loop_mark(int d) {
+    return k_carries[d].used_flag ? &k_loops[d].began : &k_beat_stack[d];
+}
+
 static int k_memo_outlives(KValue result) {
     if (!k_is_heap(result.tag)) return 1;
     int d = k_memo_top();
     if (d == 0) return 1;
     const void* p = (const void*)(intptr_t)result.payload;
-    if (!k_survives(p, &k_beat_stack[d - 1])) return 0;
-    return !k_memo_met || k_survives(p, &k_beat_stack[0]);
+    if (!k_survives(p, k_loop_mark(d - 1))) return 0;
+    return (!k_memo_met && !k_loops_raised) || k_survives(p, k_loop_mark(0));
 }
 
 /* The answer is at risk, from the innermost beat it lies above. One outside
@@ -1134,6 +1389,7 @@ static int k_memo_walked(KThunk* t, KMark* m) {
 static void k_memo_copy(KThunk* t, KValue was, KCopy* cp) {
     if (!k_memo_walked(t, cp->mark)) { t->forced = K_MEMO_NONE; return; }
     t->result = k_deep_copy(was, cp);
+    if (t->result.payload != was.payload) k_loop_cell(t);
     if (t->forced == K_MEMO_AT_RISK) k_memo_note(t);
 }
 
@@ -1188,9 +1444,7 @@ static void k_permreg_migrate_carried(int d) {
         if (!*slot) continue;
         KBuf* b = k_buf_of(*slot);
         if (!k_buf_malloced(b)) continue;
-        if (__builtin_expect(K_COUNTING && k_stats_on > 0, 0)) k_stat_bytes_freed++;
-        k_perm_live -= (long long)(sizeof(KBuf) + sizeof(KValue) * (size_t)k_buf_cap(b));
-        free(b);
+        k_buf_drop(b);
         *slot = NULL;
     }
     k_permreg_n[d] = 0;
@@ -1234,6 +1488,15 @@ static __attribute__((noinline, cold)) void k_pend_leave_pair(int d, KCopy* cp) 
         const void* p = (const void*)(intptr_t)e->v.payload;
         KPtrSlot* slot = k_ptrmap_at(&k_copy_map, p, &k_copy_map_live);
         if (slot->gen == k_copy_map.gen && slot->key == p) slot->val = &k_pend_kept;
+    }
+    /* The result has left the pair, so a container still in it is gone. A loop
+       opened one deeper would take the pair for one a loop outside is using. */
+    long long n = k_pend_n;
+    k_pend_restart();
+    for (long long i = 0; i < n; i++) {
+        KPend e = k_pend[i];
+        if (e.written && k_carry_at_holds(d, (const void*)(intptr_t)e.v.payload)) continue;
+        k_pend_push(e.v, e.settled, e.written);
     }
 }
 
@@ -1336,6 +1599,9 @@ static __attribute__((noinline, cold)) void k_beat_abandon(int depth) {
         if (d >= K_BEAT_MAX) continue;
         KCarry* c = &k_carries[d];
         k_chunkreg_migrate(d);
+        if (c->used_flag == K_CHAIN)
+            for (long long i = 0; i < k_loops[d].given_n; i++)
+                if (k_loops[d].given[i].how & K_GIVEN_REPAIR) k_pend_push(k_loops[d].given[i].v, d, 0);
         if (c->used_flag) {
             k_viewreg_migrate_carried(d);
             k_permreg_migrate_carried(d);

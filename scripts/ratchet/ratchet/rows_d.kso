@@ -3114,4 +3114,71 @@ log_unread = row
 
 rows_dq94 = list/concat rows_dq93 [log_unread]
 
-rows_d = list/concat rows_dq94 [itself run_cache removal_note]
+# A printing loop that starts over (kanso#2698).
+loop_never_restarts = row
+  "a printing loop that never starts over"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_printing_loop_never_starts_over")
+  release
+
+loop_no_chain_beat = row
+  "a chain floor that never opens its own beat"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_chain_floor_never_opens_its_own_beat")
+  release
+
+loop_keeps_dropped = row
+  "a restarted loop that keeps its dropped buffers"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_restarted_loop_keeps_its_dropped_buffers")
+  release
+
+loop_transient_arena = row
+  "a regular loop that starts over on transient arena bytes"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_regular_loop_starts_over_on_transient_arena_bytes")
+  release
+
+loop_chain_new_block = row
+  "a chain in a new block that always stages"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_chain_in_a_new_block_always_stages")
+  release
+
+loop_map_buf_drop = row
+  "a map grow that drops its old buffer uncounted"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_map_grow_drops_its_old_buffer_uncounted")
+  release
+
+loop_given_forgotten = row
+  "a restarted loop that forgets what it wrote into older containers"
+  true
+  "sh scripts/asan/sweep.sh stress a_restarted_loop_updates_an_older_map"
+  "sanitizer sweep (the corpus under AddressSanitizer)"
+  (breaking "a_restarted_loop_forgets_what_it_wrote_into_older_containers")
+  release
+
+loop_restart_a = [loop_never_restarts loop_no_chain_beat]
+
+loop_restart_b = [loop_keeps_dropped loop_transient_arena]
+
+loop_restart_c = [loop_chain_new_block loop_map_buf_drop loop_given_forgotten]
+
+rows_dq95 = list/concat rows_dq94 (list/concat loop_restart_a loop_restart_b)
+
+rows_dq96 = list/concat rows_dq95 loop_restart_c
+
+rows_d = list/concat rows_dq96 [itself run_cache removal_note]

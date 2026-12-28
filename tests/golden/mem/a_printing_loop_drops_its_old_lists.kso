@@ -1,0 +1,15 @@
+# A loop that writes a line on every step, fills a list and starts a new one
+# when it is full (#2698). Without starting over, every dropped list's malloc'd
+# buffer stays alive until the loop ends; with it, perm_peak_bytes stays flat
+# across batches.
+import "std/io"
+
+fn go xs n _ 0
+  n + length xs
+
+fn go xs n i left
+  io/write ""
+  return go [] (n + length xs) (i + 1) (left - 1) if length xs == 20000
+  go (push xs i) n (i + 1) (left - 1)
+
+pub play = print "{go [] 0 0 160000}"
