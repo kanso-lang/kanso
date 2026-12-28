@@ -222,7 +222,7 @@ void k_carry_stage_kept(KValue v) {
    keep the old entries the outer rewind could still strand. An entry this walk
    repaired is left off here, because `k_pend_keep_repaired` adds it back from
    the repaired list. */
-static void k_pend_revisit(KMark* m, KCopy* cp) {
+static __attribute__((noinline)) void k_pend_revisit(KMark* m, KCopy* cp) {
     long long d = k_beat_depth - 1;
     KMark* outer = d > 0 ? &k_beat_stack[d - 1] : NULL;
     long long n = k_pend_n;

@@ -481,7 +481,7 @@ static long long k_pend_n = 0, k_pend_cap = 0;
 static int k_pend_deepest = 0;
 static long long k_pend_repairs = 0;
 
-static void k_pend_push(KValue v, int settled, int written) {
+static __attribute__((noinline)) void k_pend_push(KValue v, int settled, int written) {
     if (k_pend_n == k_pend_cap) {
         k_pend_cap = k_pend_cap ? k_pend_cap * 2 : 64;
         k_pend = realloc(k_pend, sizeof(KPend) * (size_t)k_pend_cap);
@@ -641,7 +641,7 @@ static size_t k_pend_size(KValue v, KMark* m) {
 
 /* Keep the nodes this walk repaired that the rewind of depth `d - 1` could
    still strand: the ones below its mark. */
-static void k_pend_keep_repaired(long long d) {
+static __attribute__((noinline)) void k_pend_keep_repaired(long long d) {
     if (d <= 0 || d > K_BEAT_MAX) return;
     KMark* outer = &k_beat_stack[d - 1];
     for (long long i = 0; i < k_repaired_n; i++) {
