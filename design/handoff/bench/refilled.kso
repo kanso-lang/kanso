@@ -1,0 +1,23 @@
+# A loop that waits on the world, gathers what it hears into a batch, hands the
+# batch on when it is full and starts another. Nothing reads a batch once it is
+# handed on.
+import "std/time"
+
+fn gathered _ sent 0
+  sent
+
+fn gathered batch sent left
+  time/sleep 0
+  gathered (kept batch left (length batch == 4000)) (sent + 1) (left - 1)
+
+fn kept _ n true
+  [(row n)]
+
+fn kept batch n false
+  push batch (row n)
+
+fn row n
+  [n (n + 1) (n + 2) (n + 3) (n + 4) (n + 5) (n + 6) (n + 7)]
+
+pub fn total n
+  gathered [] 0 n

@@ -1,0 +1,1 @@
+cd $S/twofn; cargo build --release 2>&1 | grep -E "^(warning|error)" -A9 | head -40; sh scripts/build_wasm.sh 2>&1 | tail -1; cargo test --release --test browser_cost 2>&1 | grep -E "left:|test result"

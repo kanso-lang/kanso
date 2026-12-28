@@ -1,0 +1,8 @@
+import "std/io"
+
+fn go xs i
+  io/write ""
+  return length xs if i == 100000
+  go (push xs "a value numbered {i}") (i + 1)
+
+pub play = print "{go [] 0}"
