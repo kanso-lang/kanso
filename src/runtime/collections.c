@@ -118,7 +118,11 @@ static inline int k_outlives_beat(const void* p) {
         if (q >= (const char*)(k_blocks + 1) && q < k_arena)
             return k_blocks == inner->block && q < (const char*)inner->ptr;
     }
-    return k_survives(p, NULL) && k_survives(p, inner);
+    if (k_survives(p, NULL)) return k_survives(p, inner);
+    /* Tenure outlasts the lap, and so does an outer loop's carry pair. A
+       buffer cut from the lap would go with it while the header stayed. */
+    int home = k_malloced_home(p);
+    return home >= 0 && (home < k_beat_depth - 1 || k_ten_at_holds(home, p));
 }
 
 /* An accumulator on its way into the loop that grows it. The loop rewinds the
@@ -204,8 +208,11 @@ static KBuf* k_buf_of(KValue* items) { return ((KBuf*)items) - 1; }
    copied out onto the arena, or a second registration of the same field got
    here first — is passed over. */
 static void k_permreg_flush_held(int d) {
+    long long w = 0;
     for (long long i = 0; i < k_permreg_n[d]; i++) {
         KValue** slot = k_permreg[d][i];
+        /* a tenured header is there after the rewind, and its storage with it */
+        if (k_ten_any && k_ten_holds_outside(k_permreg_header(slot))) { k_permreg[d][w++] = slot; continue; }
         if (k_permreg_is_str(slot)) { k_permreg_free_str(slot); continue; }
         if (!*slot) continue;
         KBuf* b = k_buf_of(*slot);
@@ -215,12 +222,15 @@ static void k_permreg_flush_held(int d) {
         free(b);
         *slot = NULL;
     }
-    k_permreg_n[d] = 0;
+    k_permreg_n[d] = w;
 }
 
 /* The beat whose rewind reclaims this header, or -1 for a header older than
    every live mark. */
 static __attribute__((noinline, cold, preserve_most)) void k_permreg_add(const void* header, KValue** slot) {
+    /* the arena is asked first, being one index probe where tenure is a walk */
+    int home = k_survives(header, NULL) ? -1 : k_malloced_home(header);
+    if (home >= 0) { k_permreg_push(home, slot); return; }
     for (int d = k_beat_depth - 1; d >= 0; d--) {
         if (d >= K_BEAT_MAX) continue;
         if (!k_survives(header, &k_beat_stack[d])) { k_permreg_push(d, slot); return; }
@@ -1190,7 +1200,50 @@ static __attribute__((noinline)) KValue k_list_put(KValue lv, KValue at, KValue 
     }
     val = k_big_kept(val, l);
     l->items[i - 1] = val;
+    k_wrote(lv, val);
     return lv;
+}
+
+/* A map nothing has read has no view to say which of its pairs are current,
+   and a loop that only overwrites would keep every write it ever made. So a
+   log about to outgrow its room is looked over for repeats, at 64 pairs and
+   then each time it is four times as long. */
+static inline int k_map_unsearched(KMap* m) {
+    long long cap = k_buf_cap(k_buf_of(m->pairs));
+    return !m->sorted && !k_map_has_gone(m) && cap >= 128
+        && (__builtin_clzll((unsigned long long)cap) & 1) == 0;
+}
+
+/* Whether at least half the log is keys written again. The key this put
+   brings is looked for first, since a loop that overwrites most likely brings
+   one it has brought before, and a map of new keys is not sorted for nothing.
+   The sort then counts the keys. If the log is mostly repeats its view stays
+   and takes the put, whose slot is the answer, and the restart copies it.
+   Otherwise the map goes back to having no view, which spares each later put
+   a search, and there is no slot. */
+static __attribute__((noinline, cold)) KValue* k_map_repeats(KMap* m, KValue key, KValue val) {
+    long long i = m->len - 1, live;
+    if (key.tag == K_STR) {
+        KStr* want = k_as_str(key);
+        for (; i >= 0; i--) {
+            KStr* s = k_as_str(m->pairs[i * 2]);
+            if (m->pairs[i * 2].tag == K_STR && s->len == want->len
+                && memcmp(s->data, want->data, (size_t)s->len) == 0) break;
+        }
+    } else {
+        while (i >= 0 && (m->pairs[i * 2].tag != key.tag || k_key_cmp(m->pairs[i * 2], key) != 0)) i--;
+    }
+    if (i < 0) return NULL;
+    KValue* view = k_map_sorted(m, &live);
+    if (live * 2 <= m->len) {
+        KValue* slot = k_map_find(m, key);
+        *slot = val;
+        return slot;
+    }
+    if (view != m->pairs) k_map_view_free(view);
+    m->sorted = NULL;
+    m->sorted_len = 0;
+    return NULL;
 }
 
 KValue k_b_put_mut(KValue mv, KValue key, KValue val) {
@@ -1199,6 +1252,8 @@ KValue k_b_put_mut(KValue mv, KValue key, KValue val) {
     k_check_map_key(key);
     KMap* m = k_as_map(mv);
     val = k_big_kept(val, m);
+    k_wrote(mv, val);
+    k_wrote(mv, key);
     KValue* held = k_map_replace(m, key, val);
     if (held && m->sorted == m->pairs) {
         /* a view that is the pairs was set in the log itself */
@@ -1225,6 +1280,7 @@ KValue k_b_put_mut(KValue mv, KValue key, KValue val) {
            keys again: a key out of order gives the map its own view back, and
            the overwrites after it append, so the next restart is that many
            puts away. */
+        if (k_map_unsearched(m)) held = k_map_repeats(m, key, val);
         KValue* from = m->pairs;
         long long n = m->len, room = 1;
         if (m->sorted && m->sorted != m->pairs) {
@@ -1263,6 +1319,7 @@ KValue k_b_put_mut(KValue mv, KValue key, KValue val) {
         m->pairs = np;
         m->len = n;
         if (perm) k_permreg_add(m, &m->pairs);
+        else k_wrote_buf(mv, np);
         if (!held) k_map_view_insert(m, key, val);
         return mv;
     }

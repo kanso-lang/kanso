@@ -140,18 +140,36 @@ pub(super) fn effective_uses_at(var: &str, body: &[Stmt], at: &Expr) -> usize {
 /// `effective_uses`, of the field `f` of `p`, with `p.f` standing for a name.
 /// The caller has checked that no lambda reads `p`, so no scope hides it.
 pub(super) fn effective_uses_of_field(p: &str, f: &str, body: &[Stmt]) -> usize {
-    fn named(e: &mut Expr, p: &str, f: &str, name: &crate::name::Name) {
-        if field_path(e).is_some_and(|(base, path)| base == p && path == f) {
+    uses_named(p, f, body, &|e| field_path(e).is_some_and(|(base, path)| base == p && path == f))
+}
+
+/// `effective_uses_of_field`, where a use of what `f` stands in, the record or
+/// one on the way to `f`, is a use of `f` too.
+pub(super) fn effective_uses_within(p: &str, f: &str, body: &[Stmt]) -> usize {
+    uses_named(p, f, body, &|e| match field_path(e) {
+        Some((base, path)) => base == p && (path == f || below_path(f, &path)),
+        None => matches!(e, Expr::Ident(n, _, _) if n == p),
+    })
+}
+
+/// The uses of `p.f`, with every expression `is` picks standing for it.
+fn uses_named(p: &str, f: &str, body: &[Stmt], is: &dyn Fn(&Expr) -> bool) -> usize {
+    fn named(e: &mut Expr, p: &str, f: &str, is: &dyn Fn(&Expr) -> bool, name: &crate::name::Name) {
+        if is(e) {
             *e = Expr::Ident(name.clone(), e.span(), Default::default());
             return;
         }
-        crate::for_each_child_mut(e, &mut |c| named(c, p, f, name));
+        // `p.g` names `p` and is no use of `p.f`; `p.f.g` holds one
+        if field_path(e).is_some_and(|(base, path)| base == p && !below_path(&path, f)) {
+            return;
+        }
+        crate::for_each_child_mut(e, &mut |c| named(c, p, f, is, name));
     }
     let name = format!("{p}{FIELD}{f}");
     let ident = crate::name::Name::from(name.as_str());
     let mut body = body.to_vec();
     for stmt in &mut body {
-        named(stmt.expr_mut(), p, f, &ident);
+        named(stmt.expr_mut(), p, f, is, &ident);
     }
     effective_uses(&name, &body)
 }
@@ -290,7 +308,7 @@ fn in_condition(var: &str, cond: &Expr, ask: Ask<'_>) -> Uses {
     }
 }
 
-fn compares(op: &str) -> bool {
+pub(super) fn compares(op: &str) -> bool {
     matches!(op, "==" | "!=" | "<" | "<=" | ">" | ">=")
 }
 

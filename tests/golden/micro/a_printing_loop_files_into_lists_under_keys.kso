@@ -1,0 +1,24 @@
+import "std/io"
+
+# A loop that does IO grows a list and files it under a key, and the map is
+# older than the lap that wrote it. What the lap put there has to be carried
+# out before the lap is freed (kanso#2699). This ran out of stack, in a program
+# that never recurses.
+fn listed none
+  []
+
+fn listed xs
+  xs
+
+fn filed m i
+  w = "w{i}"
+  put m w (push (listed m[w]) i)
+
+fn go m _ 0
+  print "{length m} {m["w1"]} {m["w500"]} {m["w1000"]}"
+
+fn go m i left
+  io/write ""
+  go (filed m i) (i + 1) (left - 1)
+
+pub play = go {} 1 1000

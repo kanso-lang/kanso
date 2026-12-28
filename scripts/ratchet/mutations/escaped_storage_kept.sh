@@ -5,14 +5,14 @@
 # becomes 0. This is the leak that took vse's peak from flat to doubling with
 # its trial count.
 #
-# It removes the registration rather than editing the golden because the golden
-# is what an edit would prove nothing about. A counter reading a constant, or
-# one wired to a pool nobody allocates from, survives an edited golden and dies
-# here.
+# The test stays, because the next line is its `else`. The mutation removes the
+# registration rather than editing the golden because the golden is what an edit
+# would prove nothing about. A counter reading a constant, or one wired to a pool
+# nobody allocates from, survives an edited golden and dies here.
 set -e
 A='        if (perm) k_permreg_add(l, &l->items);' \
 awk '
-  !hit && $0 == ENVIRON["A"] { hit = 1; next }
+  !hit && $0 == ENVIRON["A"] { hit = 1; print "        if (perm) ;"; next }
   { print }
   END { if (!hit) exit 3 }
 ' src/runtime/text.c > src/runtime/text.c.mut || {

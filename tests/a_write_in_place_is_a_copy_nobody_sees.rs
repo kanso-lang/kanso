@@ -8,8 +8,9 @@
 //! and random programs have to print what it prints.
 //!
 //! The functions of the first test hold what they write into in a parameter.
-//! The loops of the second hold it in a record, in a record in a record, or
-//! under a map key, and build each lap's record from the last one's fields.
+//! The loops of the second hold it in a record, in a record in a record,
+//! under a map key, or in a record under a map key, and build each lap's
+//! record from the last one's fields.
 //!
 //! `KANSO_COPIED=5000` runs that many files; eight functions stand in each.
 
@@ -248,8 +249,15 @@ fn reads(text: &str, name: &str) -> bool {
     text.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').any(|word| word == name)
 }
 
+/// `text` as an argument: in parentheses when a space stands outside every
+/// bracket it already has.
 fn arg(text: &str) -> String {
-    match text.contains(' ') && !text.starts_with('"') {
+    let mut depth = 0;
+    let bare = |c: char| {
+        depth += "([{".contains(c) as i32 - ")]}".contains(c) as i32;
+        c == ' ' && depth == 0
+    };
+    match text.contains(bare) && !text.starts_with('"') {
         true => format!("({text})"),
         false => text.to_string(),
     }
@@ -304,6 +312,8 @@ fn map_at m
 struct Home {
     depth: Option<usize>,
     key: Option<&'static str>,
+    /// The key holds a record, and the value is in its first field.
+    cell: bool,
 }
 
 /// A loop `go`, the record types and helpers it needs, and a function `start`
@@ -332,6 +342,9 @@ impl Loop {
             let kept = if at == 0 && self.keeps { "  kept\n" } else { "" };
             text += &format!("type {name}\n  {held}\n  n\n{kept}\n");
         }
+        if self.home.cell {
+            text += &format!("type cell{}\n  log\n  n\n\n", self.k);
+        }
         text
     }
 
@@ -348,16 +361,31 @@ impl Loop {
         }
     }
 
+    /// What the map holds under `key`, or an empty one.
+    fn element(&self, st: &str, key: &str) -> String {
+        let at = match self.kind {
+            _ if self.home.cell => format!("cell_at{}", self.k),
+            's' => "text_at".to_string(),
+            'l' => "list_at".to_string(),
+            _ => "map_at".to_string(),
+        };
+        format!("{at} {}[{key}]", self.field(st))
+    }
+
     /// A read of the value.
     fn value(&self, st: &str) -> String {
-        let at = match self.kind {
-            's' => "text_at",
-            'l' => "list_at",
-            _ => "map_at",
-        };
         match self.home.key {
-            Some(key) => format!("{at} {}[{key}]", self.field(st)),
+            Some(key) if self.home.cell => format!("({}).log", self.element(st, key)),
+            Some(key) => self.element(st, key),
             None => self.field(st),
+        }
+    }
+
+    /// `held` as the map keeps it.
+    fn kept_as(&self, held: &str, n: &str) -> String {
+        match self.home.cell {
+            true => format!("cell{} {} {n}", self.k, arg(held)),
+            false => held.to_string(),
         }
     }
 }
@@ -384,6 +412,7 @@ impl Written {
             'l' => self.one_of(&["[]", "push [] w"]),
             _ => self.one_of(&["{}", "put {} 0 w"]),
         };
+        let value = of.kept_as(&value, "0");
         match of.home.key {
             Some("(i % 2)") => format!("put {{}} 1 {}", arg(&value)),
             Some(key) => format!("put {{}} {key} {}", arg(&value)),
@@ -429,6 +458,16 @@ impl Written {
             held = format!("add{} {} w i", of.k, arg(&x));
         }
         if let Some(key) = of.home.key {
+            if of.home.cell {
+                // the count is asked of the record taken out, of the one under
+                // another key, or of neither
+                let n = match self.below(4) {
+                    0 => format!("(({}).n + 1)", of.element("st", key)),
+                    1 => format!("(length ({}).log)", of.element("st", "1")),
+                    _ => "i".to_string(),
+                };
+                held = of.kept_as(&held, &n);
+            }
             // at times under another key, so both hold what was read
             let to = if self.below(5) == 0 { "2" } else { key };
             held = format!("put {} {to} {}", of.field("st"), arg(&held));
@@ -445,7 +484,7 @@ impl Written {
             let inner = Loop {
                 k: of.k,
                 kind: of.kind,
-                home: Home { depth: Some(1), key: None },
+                home: Home { depth: Some(1), key: None, cell: false },
                 keeps: false,
             };
             let last = of.chain().pop().expect("a record");
@@ -468,6 +507,25 @@ impl Written {
         (lines, next)
     }
 
+    /// A lap that grows nothing. It keeps what one key holds under another, or
+    /// in a list the same map holds.
+    fn aside(&mut self, of: &Loop) -> Option<String> {
+        of.home.key?;
+        let keys = ["1", "2", "\"log\"", "(i % 2)"];
+        let [from, to] = [0, 1].map(|_| keys[self.below(4)]);
+        let one = of.element("st", from);
+        let kept = match (of.kind, of.home.cell) {
+            ('l', false) => format!("push ({}) ({one})", of.element("st", to)),
+            ('l', true) => {
+                let list = format!("push ({}).log ({one}).log", of.element("st", to));
+                of.kept_as(&list, "i")
+            }
+            _ => one,
+        };
+        let held = format!("put {} {to} {}", of.field("st"), arg(&kept));
+        Some(self.built(of, &held, Some("st"), "st.kept"))
+    }
+
     /// The types of one loop, and its functions.
     fn looped(&mut self, k: usize) -> (String, String) {
         let depth = [None, Some(1), Some(2), Some(2), Some(2), Some(3)][self.below(6)];
@@ -478,14 +536,26 @@ impl Written {
         let of = Loop {
             k,
             kind: ['s', 's', 'l', 'm'][self.below(4)],
-            home: Home { depth, key },
+            home: Home { depth, key, cell: key.is_some() && self.below(2) == 0 },
             keeps: depth.is_some() && self.below(3) == 0,
         };
         let mut helpers = String::new();
+        if of.home.cell {
+            let none = match of.kind {
+                's' => "\"\"",
+                'l' => "[]",
+                _ => "{}",
+            };
+            helpers += &format!("fn cell_at{k} none\n  cell{k} {none} 0\n\n");
+            helpers += &format!("fn cell_at{k} c\n  c\n\n");
+        }
         let (lines, next) = self.lap(&of, &mut helpers);
         let mut text = format!("{helpers}fn go{k} st w i:int\n  return st if i < 1\n");
         if self.below(4) == 0 {
             text += &format!("  return go{k} st w (i - 1) if i % 3 == 0\n");
+        }
+        if let Some(aside) = self.aside(&of).filter(|_| self.below(3) == 0) {
+            text += &format!("  return go{k} {} w (i - 1) if i % 3 == 2\n", arg(&aside));
         }
         text += &format!("{lines}  go{k} {} w (i - 1)\n\n", arg(&next));
 

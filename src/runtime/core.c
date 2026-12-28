@@ -777,6 +777,16 @@ static void k_map_close_gone(KMap* m);
    sixteen-byte boundary. */
 typedef struct KBlock { struct KBlock* next; size_t cap; struct KBlock* host; size_t pad; } KBlock;
 KBlock* k_blocks = NULL;
+extern int k_beat_depth;
+
+/* Where the innermost mark's lap begins in the block the arena is in, and the
+   bytes from there to the block's end: at the mark, or at the block's start
+   once the lap has opened one. Too high is safe and too low is not, so a depth
+   with no mark of its own says the bump pointer. Outside every loop it is the
+   whole address space. */
+const char* k_lap_from = NULL;
+unsigned long long k_lap_room = ~0ull;
+
 static KBlock* k_spare = NULL;
 
 /* The live chain sorted by address, for the survival questions once the chain
@@ -855,6 +865,11 @@ long long k_seek_char = 0;
 long k_seek_byte = 0;
 
 char* k_arena = NULL;
+
+static inline void k_lap_at(const char* from, unsigned long long room) {
+    k_lap_from = from;
+    k_lap_room = room;
+}
 /* The emitted IR reads and writes this as an i64, which is size_t on a 64-bit
    host and twice it on wasm32. The native declaration stays size_t: spelled
    `unsigned long long`, the same width under another name, it took 16 bytes
@@ -1069,6 +1084,7 @@ static void k_arena_push(size_t need) {
     }
     k_arena = (char*)(b + 1);
     k_arena_left = b->cap;
+    if (k_beat_depth) k_lap_at(k_arena, k_arena_left);
 }
 
 int k_stats_on = -1;
@@ -1144,6 +1160,7 @@ static __attribute__((noinline)) void* k_alloc_oversize(size_t n) {
     k_bidx_link(t);
     k_arena = (char*)(t + 1);
     k_arena_left = t->cap;
+    if (k_beat_depth) k_lap_at(k_arena, k_arena_left);
     return p;
 }
 
@@ -1218,6 +1235,29 @@ int k_beat_depth = 0;
 KMark k_beat_none = { .reg_any = 1 };
 KMark* k_beat_top = &k_beat_none;
 
+/* An in-place write put `v` into a list or map. A container older than the lap
+   that now holds something the lap built is remembered: the walk before a
+   rewind stops at a survivor whose own slots survive, so a container two
+   levels under what the loop carries is one it would never open. The usual
+   container is the lap's own, and one compare answers for it. The emitter
+   writes the same compare beside the pushes and puts it inlines. */
+void k_wrote_old(KValue holder, KValue v);
+
+static inline int k_lap_built(const void* p) {
+    return (uintptr_t)p - (uintptr_t)k_lap_from < k_lap_room;
+}
+
+static inline void k_wrote(KValue holder, KValue v) {
+    if (!k_lap_built((const void*)(intptr_t)holder.payload)
+        && (k_is_heap(v.tag) || v.tag == K_THUNK)) k_wrote_old(holder, v);
+}
+
+/* The same for a buffer cut from the lap and given to a container that grew. */
+static inline void k_wrote_buf(KValue holder, const KValue* buf) {
+    KValue v = { K_LIST, (long long)(intptr_t)buf };
+    k_wrote(holder, v);
+}
+
 /* The innermost mark the seek cursor's string lies under: allocated before
    that mark was pushed, so a rewind to it or to any mark pushed later cannot
    hand the string's address back. A rewind to an outer mark can, and forgets
@@ -1247,9 +1287,17 @@ static inline void k_beat_set_depth(int d) {
     k_beat_depth = d;
     /* `d > 0 && d <= K_BEAT_MAX` as one unsigned compare: a depth of zero
        wraps to a huge index and fails the same test a depth past the top
-       does. Two compares and two branches become one compare and a cmov. */
-    k_beat_top = ((unsigned)(d - 1) < (unsigned)K_BEAT_MAX)
-               ? &k_beat_stack[d - 1] : &k_beat_none;
+       does. */
+    if (__builtin_expect((unsigned)(d - 1) < (unsigned)K_BEAT_MAX, 1)) {
+        KMark* m = &k_beat_stack[d - 1];
+        k_beat_top = m;
+        if (__builtin_expect(m->block == k_blocks, 1)) k_lap_at(m->ptr, m->left);
+        else k_lap_at((const char*)(k_blocks + 1), k_blocks->cap);
+        return;
+    }
+    k_beat_top = &k_beat_none;
+    if (d) k_lap_at(k_arena, k_arena_left);
+    else k_lap_at(NULL, ~0ull);
 }
 
 /* Whether anything is on the buffer shelf. The shelf is twelve pointers and
@@ -1633,7 +1681,7 @@ void k_beat_rewind_slow(KMark* m) {
         k_viewreg_flush((int)d);
         k_permreg_flush((int)d);
         k_memo_lap((int)d);
-        k_reg_any_at(d) = 0;
+        k_reg_any_at(d) = k_permreg_n[d] ? K_REG_PERM : 0;
         if (k_cellreg_n[d]) k_cellreg_lap((int)d);
     }
     while (k_blocks != m->block) {
@@ -1655,6 +1703,7 @@ void k_beat_rewind_slow(KMark* m) {
     K_SCRUB(m->ptr, m->left);
     k_arena = m->ptr;
     k_arena_left = m->left;
+    k_lap_at(m->ptr, m->left);
     /* Every address above the mark is free to be handed out again, so the
        string the seek cursor names may not be there any more. One store. */
     k_seek_str = NULL;
@@ -1882,6 +1931,7 @@ __attribute__((always_inline)) void k_beat_push(void) {
            and the general setter's range test would be dead code. */
         k_beat_depth++;
         k_beat_top = m;
+        k_lap_at(m->ptr, m->left);
         return;
     }
     k_beat_push_deep();
@@ -2126,6 +2176,10 @@ static KPtrMap k_isv_list;
 static size_t k_isv_live;
 static const char* k_isv_base;
 
+/* A verdict counts a tenured slot as safe, so tenure that is freed takes every
+   verdict with it. */
+static inline void k_isv_forget_all(void) { k_isv_base = NULL; }
+
 static KPtrMap k_copy_seen;   /* size pass: key visited, val unused */
 static KPtrMap k_copy_map;    /* copy pass: old node -> its one copy */
 
@@ -2228,6 +2282,14 @@ static const char* k_from_hi = NULL;
 static int k_carry_holds(const void* p) {
     const char* q = (const char*)p;
     return q >= k_from_lo && q < k_from_hi;
+}
+
+/* The tenure of one depth. */
+static int k_ten_at_holds(long long d, const void* p) {
+    const char* q = (const char*)p;
+    for (KTenBlock* b = k_ten_blocks[d]; b; b = b->next)
+        if (q >= b->data && q < b->data + b->used) return 1;
+    return 0;
 }
 
 static void k_from_window(int on) {
@@ -2368,6 +2430,7 @@ static void k_ten_release(long long d) {
        have changed here, so a depth that held nothing leaves the summary
        exactly as it was. Every beat pop used to pay the walk. */
     if (!head) return;
+    k_isv_forget_all();
     for (KTenBlock* b = head; b; ) {
         KTenBlock* next = b->next;
         free(b->data);

@@ -26,6 +26,8 @@ done:
   ret %KValue %v
 }
 @k_arena = external global ptr
+@k_lap_from = external global ptr
+@k_lap_room = external global i64
 @k_site = external global ptr
 @k_site_id = external global i32
 @k_deep_site = external global ptr
@@ -1473,6 +1475,19 @@ eslow:
   %er = call %KValue @k_b_push_mut(%KValue %lv, %KValue %item)
   ret %KValue %er
 }
+; `k_lap_built` in core.c: whether the lap the loop is on built the container.
+; The writes below go in place themselves when it did. One into an older
+; container is remembered when what it wrote is on the heap, and the slow path
+; does that. 192480 is the set of heap tags and the cell's.
+define internal i1 @k_lap_built(%KValue %holder) alwaysinline {
+  %hp = extractvalue %KValue %holder, 1
+  %lop = load ptr, ptr @k_lap_from
+  %lo = ptrtoint ptr %lop to i64
+  %off = sub i64 %hp, %lo
+  %room = load i64, ptr @k_lap_room
+  %built = icmp ult i64 %off, %room
+  ret i1 %built
+}
 define internal %KValue @k_b_push_mut_known(%KValue %lv, %KValue %item, ptr %site) alwaysinline {
   %ltag = extractvalue %KValue %lv, 0
   %islist = icmp eq i64 %ltag, 9
@@ -1497,7 +1512,15 @@ lroom:
   %llen2 = shl i64 %llen, 1
   %lneed = add i64 %llen2, 2
   %lfits = icmp sle i64 %lneed, %lcap
-  br i1 %lfits, label %lwrite, label %lslow
+  br i1 %lfits, label %lfit, label %lslow
+lfit:
+  %built = call i1 @k_lap_built(%KValue %lv)
+  br i1 %built, label %lwrite, label %lolder
+lolder:
+  %it = extractvalue %KValue %item, 0
+  %is = lshr i64 192480, %it
+  %iheap = trunc i64 %is to i1
+  br i1 %iheap, label %lslow, label %lwrite
 lwrite:
   %lslot = getelementptr %KValue, ptr %items, i64 %llen
   store %KValue %item, ptr %lslot
@@ -1561,7 +1584,10 @@ pfit:
   %pneed = add i64 %mlen2, 2
   %pneed2 = shl i64 %pneed, 1
   %pfits = icmp sle i64 %pneed2, %pcap
-  br i1 %pfits, label %pwrite, label %pslow
+  br i1 %pfits, label %pfits2, label %pslow
+pfits2:
+  %built = call i1 @k_lap_built(%KValue %mv)
+  br i1 %built, label %pwrite, label %pslow
 pwrite:
   %kslot = getelementptr %KValue, ptr %pairs, i64 %mlen2
   store %KValue %k, ptr %kslot

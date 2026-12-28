@@ -103,9 +103,14 @@ pub(super) fn joined_fields(a: &Analysis, builders: &Slots) -> FieldHomes {
     let joins = |f: &str| {
         joined.contains(f) || f.match_indices(PATH).any(|(at, _)| joined.contains(&f[at + 1..]))
     };
-    for (name, arity, i, f) in &a.field_params {
-        if joins(f) && a.records_handed.contains(&(name.clone(), *arity, *i)) {
-            homes.entry((name.to_string(), *arity)).or_default().push((*i, f.clone()));
+    for (f, name, arity, i) in a.field_params.iter() {
+        // the runtime makes the room in a record, and a map's elements get
+        // theirs from the first join
+        if f.contains(ELEMENT) || !joins(f) {
+            continue;
+        }
+        if a.records_handed.contains(&(name.to_string(), arity, i)) {
+            homes.entry((name.to_string(), arity)).or_default().push((i, f.to_string()));
         }
     }
     homes.values_mut().for_each(|slots| slots.sort());
@@ -489,7 +494,7 @@ fn walk_for_builder(
             // and `body` is read here alone: the string is finished with by
             // the time the join runs, as a builder parameter's is.
             if first_piece(e).and_then(field_path).is_some_and(|(p, f)| a.field_moves(p, &f, decl))
-                || joins_onto_an_element(a, decl, e)
+                || first_piece(e).is_some_and(|first| a.taken_out(first, decl))
             {
                 sites.insert((decl.file.clone(), span.line as usize, span.col as usize));
             }
@@ -498,30 +503,6 @@ fn walk_for_builder(
     for child in child_exprs(e) {
         walk_for_builder(a, decl, child, sites, accs);
     }
-}
-
-/// Whether the template `e` starts with a string that a map holds alone and
-/// gets back: `put m k "{m[k]}x"`, and the same by way of a name, `v = f m[k]`
-/// and then `put m k "{v}x"`.
-fn joins_onto_an_element(a: &Analysis, decl: &FnDecl, e: &Expr) -> bool {
-    fn takes(a: &Analysis, decl: &FnDecl, e: &Expr) -> bool {
-        match e {
-            Expr::Index { base, .. } => {
-                matches!(base.as_ref(), Expr::Ident(p, _, _) if a.element_moves(p, e, decl))
-            }
-            Expr::App { args, .. } if args.len() == 1 => takes(a, decl, &args[0]),
-            _ => false,
-        }
-    }
-    if a.elems_params.is_empty() {
-        return false;
-    }
-    let Some(first) = first_piece(e) else { return false };
-    let taken = match first {
-        Expr::Ident(v, _, _) => bound_once(&decl.body, v).is_some_and(|b| takes(a, decl, b)),
-        _ => takes(a, decl, first),
-    };
-    taken && a.unique_in(first, decl, None)
 }
 
 /// Whether every mention of `name` in an arm is a piece of a template. A

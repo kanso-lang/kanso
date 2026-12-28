@@ -1271,6 +1271,7 @@ static KValue k_b_push_grow(KValue lv, KList* l, KValue item, int mutate) {
         l->items = items;
         l->len++;
         if (perm) k_permreg_add(l, &l->items);
+        else k_wrote_buf(lv, items);
         return lv;
     }
     KList* out = k_alloc(sizeof(KList));
@@ -1304,6 +1305,7 @@ KValue k_b_push_mut(KValue lv, KValue item) {
     if (lv.tag != K_LIST) k_die_push_takes(lv);
     KList* l = k_as_list(lv);
     item = k_big_kept(item, l);
+    k_wrote(lv, item);
     KBuf* buf = k_buf_of(l->items);
     if (buf->used == l->len && l->len < k_buf_cap(buf)) {
         if (__builtin_expect(K_COUNTING && k_stats_on > 0, 0)) {

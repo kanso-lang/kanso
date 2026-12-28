@@ -5,29 +5,15 @@ here, and delete this file in the pull request that finishes the last of it.
 
 ## In order
 
-### 1. #2701, if it is still open
+### 1. #2701 is done
 
-Branch `claude/values-kept-by-path`. It fixes #2695, #2697, #2699 and #2700. Two
-of them give wrong results in programs people can write: a printing loop that
-files into lists under keys can crash, and a name bound before an early return
-can change the value the return uses.
-
-The last push repaired three ratchet rows that had proved nothing. CI has to run
-again on it:
-
-- Wait for the nine required checks and the twelve `ratchet's rows` shards.
-- Read each shard's log for `BLIND`, `STALE`, `BROKE` and `UNBUILT`. A shard goes
-  red when a mutation it applied was not noticed, and that is work on this branch.
-- If the `cost goldens` job names rows that moved, copy its values into the
-  goldens, then `kanso run scripts/welfare -- --set "<why>"`, then
-  `kanso run scripts/golden_prose -- --write`, in that order.
-- Squash-merge on green. Check the content on origin/main, and that the four
-  issues closed.
+It merged with this line, and fixed #2695, #2697, #2699 and #2700.
 
 ### 2. Move the compiler pins
 
-Each repository builds the kanso its `.kanso-version` names. All four predate
-#2701:
+Each repository builds the kanso its `.kanso-version` names. Those below predate
+#2701, and a pin already moved is done. A branch named `claude/kanso-with-2701`
+in kq, vse and shirabe holds an `AGENTS.md` that goes in with the pin:
 
 | repository | pin | after the bump |
 |---|---|---|

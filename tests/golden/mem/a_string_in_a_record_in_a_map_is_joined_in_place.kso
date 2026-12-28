@@ -1,0 +1,40 @@
+# A map holds records, and each record holds a string that grows and a count.
+# One loop names the record it takes out, one reads it where it is wanted and
+# one hands it to a helper. The string grows where it stands in all three.
+type acct
+  log
+  n
+
+fn acct_at none
+  acct "" 0
+
+fn acct_at a
+  a
+
+fn named m i:int
+  return m if i < 1
+  a = acct_at m[(i % 2)]
+  named (put m (i % 2) (acct "{a.log}{i};" (a.n + 1))) (i - 1)
+
+fn direct m i:int
+  return m if i < 1
+  k = i % 2
+  direct (put m k (acct "{(acct_at m[k]).log}{i};" i)) (i - 1)
+
+fn more a i
+  acct "{a.log}{i};" (a.n + 1)
+
+fn helped m i:int
+  return m if i < 1
+  k = i % 2
+  helped (put m k (more (acct_at m[k]) i)) (i - 1)
+
+fn told m
+  a = acct_at m[0]
+  b = acct_at m[1]
+  "{length a.log} {length b.log} {a.n} {b.n}"
+
+fn all n:int
+  "{told (named {} n)} {told (direct {} n)} {told (helped {} n)}"
+
+pub play = print (all 2000)

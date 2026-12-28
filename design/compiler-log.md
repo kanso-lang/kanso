@@ -20,37 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-25 — an operand its operator never takes is refused when the program compiles
-
-`one "a" < 2`, where `one` answers a record, passed check and ended the program
-(#2629). So did `true + 2` and `"a" < 2`. The check that refused `"x" * 2` read
-literals and left everything else to the run. Clay's ruling of 2026-12-22, that
-a value nothing receives is a compile error, covers these.
-
-Inference already knows what each side of an operator can be, so it now notes a
-side that can be nothing the operator takes. Arithmetic takes numbers, the
-bitwise three take whole numbers, and an ordering takes two numbers or two
-strings. A side that may be the right kind still goes to the run. The check on
-literals is deleted, since inference knows a literal too.
-
-- **The report points at the call.** In `fn twice n = n * 2`, called as
-  `twice "x"`, the mistake is the call. The entry on #2633 below says how a
-  call is held to what the function does.
-- **A library's own line is never the answer.** Where the value came to a
-  library's operator some other way, such as out of a list, the run still stops
-  there and its report names the program's line that called in (#2099).
-- **A record is refused only where it cannot be a number.** A type may be built
-  on `int` or `string`, and its values work as one. Inference calls both
-  records, so a program that declares such a type keeps the old behaviour for a
-  record beside an operator with no arm.
-- **An effect and a named outcome are left to the checks that already refuse
-  them**, whose messages say what to do.
-
-Nothing in the library, the scripts, kq or senro's 190 directories had to
-change. Five programs in the run-time corpus did. Each pinned what an operator
-says when it stops a run, with a value the compiler can now see. Their values
-come out of a list that holds a number too.
-
 ## 2026-12-25 — a builtin handed a kind it never takes is refused when the program compiles
 
 The operators' rule now covers the builtins (#2631). `length (measured 0)`,
@@ -1942,3 +1911,171 @@ hundred instructions: `work_runbench` is 1,006,319,977, `work_runbench_dev`
 only they use, and `linear.rs` is down to 1,823 lines. No line changed but the
 imports, the visibility of what the parent calls and what `rustfmt` wrapped.
 Thirteen mutation scripts patch the files their lines moved to.
+
+## 2026-12-28 — a list kept under a key in a record grows where it stands (#2695, #2697, #2699, #2700)
+
+A loop that files into `st.users[k]`, or into `m[k].log`, copied the list or the
+string on every lap. The linearity analysis kept one set of facts for a record's
+fields and another for a map's elements, and neither could name a value reached
+through both. There is one set now, about paths: `users.[]` is what a key of the
+map in `users` leads to, and `[].log` a field of the record under a key. Bytes
+allocated, natively:
+
+| laps | `st.users[k]`, a list | `st.users[k]`, a string | `m[k].log`, a string |
+|---|---|---|---|
+| 4,000 | 239,712 to 175,712 | 20,981,920 to 219,006 | 20,240,496 to 455,032 |
+| 8,000 | 476,601,504 to 175,712 | 88,231,280 to 462,056 | 80,732,496 to 910,638 |
+| 16,000 | 3,311,901,312 to 831,264 | 436,153,808 to 861,900 | 360,727,040 to 1,830,058 |
+
+A fold's lambda is judged as a function's arm is, so a fold that files each item
+into a list under a key writes in place as well. A string that has storage of
+its own takes the storage along when its loop rewinds, where the rewind used to
+copy it.
+
+**A write in place can strand what it wrote (#2699).** On main a loop that
+prints and files into lists under keys read freed memory after a few dozen laps.
+The list was older than the lap, the item was the lap's, and the rewind took the
+item back with the list still pointing at it. The runtime knew to look only at
+the values the loop carries. It now remembers each container written in place
+that is older than what went into it, copies the new part out before a rewind or
+a loop's end, and repairs the slot.
+
+**A read above an early return counts (#2700).** A lap that returns early was let
+off every read its other lines make. A line above the return has run by then.
+Main wrote into a record that a name bound above the return still held, and both
+engines printed the wrong record.
+
+**A map nothing reads kept every write (#2697).** A `put` appends a pair to the
+map's log, and only a sorted view says which pairs are current. A loop that
+writes ten keys over and over never builds a view, so its log held every write
+and each stage walked all of it. The log is now looked over when it is about to
+outgrow its room, at 64 pairs and then each time it is four times as long. The
+key being put is looked for first. If the log has it, the log is sorted, and
+where at least half of it is repeats it restarts with each key once. The issue's
+loop at 1,600,000 steps took 308 seconds and takes 0.1.
+
+**How it was checked.** A generator writes loops that keep, file, drop and start
+over lists, maps, strings and records at every depth, and each program is
+compared with an interpreter that copies at every write. Main gets 11 of 245
+wrong when every lap is rewound. This build got none wrong in about 3,000 under
+AddressSanitizer with a check that walks everything reachable after each stage.
+One timed out there. An earlier one that did takes 163 seconds, is as slow on
+main, and prints the right answer. A second generator writes loops that only
+overwrite maps, and 260 of its programs agree.
+
+**Two maps that share a buffer.** A `put` that adds a key to a map still in use
+appends to the map's own buffer, so the two maps share it. A stage that repairs
+one of them where it stands writes its new addresses into the slots the other
+reads. When the stage came to the other map it copied those copies again, and
+the check on the buffer's room stopped the program: "a carry copied more than its
+sizing walk counted". Main does not repair such a map there and runs it. The
+walk now leaves a value alone when it is already in this stage's buffer. The map
+generator found it after 260 programs had agreed, in a run of 800 more, and
+`two_maps_that_share_a_buffer_are_carried` is the golden.
+
+**Each part of the runtime's half is shown to matter.** Seventeen mutations each
+break one part, and for each a program was reduced until only that break showed.
+They make six micro goldens, and `sweep.sh stress NAME` runs one of them. One
+part survived every program, a second mark kept for where a loop began. A
+container in the loop's own tenure is walked itself now, which covers what the
+mark was for, and it is gone.
+
+**Two rows the nightly found blind.** The loader drops an imported type when the
+program declares a function of that name, so the interpreter's own question
+about it could never be answered yes. The question and its row are gone. The
+stress pass's row needed a second golden taken away before it could see.
+
+**What the analysis holds.** The facts about paths were a set of (function,
+arity, parameter, path), with both names spelled out in every entry, and they
+set the interpreter's peak: `interp_peak_bytes` rose from 1,122,328 to 1,305,561
+on the first run of this branch. A path is now held once, over the parameters it
+is asked of, and most of the rise is gone.
+
+**What the analysis asks twice.** Each lap of the fixpoint walked the bodies of
+every caller again for each path of each parameter, to find the same calls. The
+calls are gathered once now. A group whose arms read no element and hold no
+lambda is passed without a walk, a group called under a lambda is refused
+without one, and a group whose last line answers a string or a number is never
+filed as one that might answer a record. When an element is not alone, nothing
+inside it is asked about. The facts hold each function's name once for all its
+paths, where each path had a copy. Compiling and running the interpreter's
+corpus took 5,126,487 more instructions than on main and takes 2,572,660 fewer,
+and its peak is 1,090,916 bytes on CI against main's 1,122,328. The code written for
+662 programs of the two corpora is the same byte for byte.
+
+**Declined.** Asking of every write whether the container is older cost
+`work_jsonbench` 16.4% when the runtime worked it out from the loop's marks. One
+subtract and compare against where the lap begins, written into the program
+beside each push and put, costs 2.45%.
+
+**What it costs, as CI counts it.** The runtime rows pay for remembering what a
+write strands, which is what stops #2699. They landed on `work_jsonbench`
+560,684,018, `work_encodebench` 2,396,533,476, `work_oneshot` 8,802,329,
+`work_basket` 17,657,777, `work_widebench` 27,042,196, `work_deepbench`
+211,130,956, `work_pendbench` 152,491,805, `work_digestbench` 2,685,334,
+`work_runbench` 1,023,123,455 and `work_runbench_dev` 2,981,820,685. The largest
+rise is deepbench's, at 5.7%; the rest are under 4.4%. `work_escapebench` at
+40,173,858, `work_indexbench` at 1,731,945, `work_livebench` at 921,508,989,
+`work_readbench` at 4,428,727 and `work_scanbench` at 120,536 moved by less than
+one percent.
+
+The compiler does more too. `codegen_instructions_dev` is 82,763,958,
+`codegen_instructions_release` 291,236,533, `emit_instructions` 5,598,162,
+`entry_instructions` 142,518,470, `library_instructions` 73,780,373,
+`browser_compile_instructions` 415,753,234 and `browser_run_instructions`
+91,428,924. The interpreter's rows fell: `interp_instructions` to 670,988,187,
+`interp_allocs` to 923,365 and `interp_peak_bytes` to 1,090,916. The programs it
+writes are longer:
+`text`, the fourteen binaries added up, is 5,930,529, `emitted_lines` 13,343,
+`emitted_calls` 1,521, `emitted_branches` 1,164, `emitted_defines` 180,
+`emitted_other_lines` 166,506, `emitted_other_calls` 21,070,
+`emitted_other_branches` 16,205 and `emitted_other_defines` 2,517. The
+modules the compile corpus reads are at `lines` 1,527, `module_lines` 6,354,
+`module_calls` 780, `module_branches` 307 and `module_defines` 200.
+
+The floor falls from 95.62 to 95.58, and the crash fix is what it pays for. The
+compiler built just before that fix runs runbench in 1,006,285,113 instructions
+where main takes 1,006,321,177, and its codegen is within 0.1% of main's in both
+tiers. The analysis on its own scores a small gain, because what the interpreter
+saves is worth more than what the browser's compile adds.
+
+In the run program `run_evac_bytes` is 4,589,968, `run_evac_allocs` 1,838,
+`run_survive_slots` 6,787, `run_bytes_malloc` 19,138, `run_buf_reuse` 3,415 and
+`run_carry_dedup` 1. `pend_carry_dedup` is 0.
+
+Four fixtures now grow in malloc'd storage what they used to copy at every
+stage, so they hold more of it. For `a_value_too_large_to_stage_leaves_the_carry`
+that is `a_value_too_large_to_stage_leaves_the_carry_perm_peak_bytes` 11,653,280
+and `a_value_too_large_to_stage_leaves_the_carry_perm_live_bytes` 9,031,760, with
+its arena down from 69,206,016 bytes to 5,242,880. Its
+`a_value_too_large_to_stage_leaves_the_carry_bytes_malloc` is 143,
+`a_value_too_large_to_stage_leaves_the_carry_put_mut_grow` 251,
+`a_value_too_large_to_stage_leaves_the_carry_carry_dedup` 5 and
+`a_value_too_large_to_stage_leaves_the_carry_chain_finds` 0. The second is
+`a_value_grown_below_a_line_grows_in_place_perm_peak_bytes` 2,146,672 with
+`a_value_grown_below_a_line_grows_in_place_perm_live_bytes` 1,491,232,
+`a_value_grown_below_a_line_grows_in_place_bytes_malloc` 37,
+`a_value_grown_below_a_line_grows_in_place_put_mut_grow` 77,
+`a_value_grown_below_a_line_grows_in_place_ten_blocks` 3,
+`a_value_grown_below_a_line_grows_in_place_ten_handups` 0 and
+`a_value_grown_below_a_line_grows_in_place_chain_finds` 0. The third is
+`a_short_list_grown_a_line_at_a_time_alloc_bytes` 2,176,080,
+`a_short_list_grown_a_line_at_a_time_bytes_malloc` 1,000 and
+`a_short_list_grown_a_line_at_a_time_perm_peak_bytes` 85,008. The fourth is
+`a_map_of_records_files_in_place_push_mut_slow` 80. The nodes looked at again
+show in `a_carried_value_written_into_an_older_node_survive_slots` 4,230,
+`a_carried_value_written_into_an_older_node_carry_dedup` 593,
+`a_repaired_node_below_the_mark_holds_tenure_carry_dedup` 80 and
+`a_settled_node_is_walked_once_by_a_loop_survive_slots` 1,977.
+
+Three ratchet rows proved nothing once this was in, because the shape each one
+breaks now has more than one safeguard. `a_carried_pop_that_prunes_at_a_survivor`
+takes the pop's walk of written containers along with its prune, and
+`an_accumulator_left_in_the_carry` takes all three things that keep a moved
+list's buffer. `an_inner_record_held_while_its_string_grows` was caught by the
+count an early return asks for, so a second program ends its loop in an arm:
+`a_record_put_in_a_list_keeps_the_string_it_holds_in_an_arm`. Whether the older
+safeguards still earn their place has not been measured.
+
+The welfare floor falls by what this measures. A loop that reads freed memory is
+a language that does not work, and nothing cheaper found so far stops it.

@@ -1,0 +1,24 @@
+import "std/list"
+
+# Grouping with a fold: the map holds a list for each key, and each item is
+# pushed onto its list where it stands. One folder is a lambda and the other a
+# function with a name.
+fn list_at none
+  []
+
+fn list_at xs
+  xs
+
+fn by_thirds xs
+  list/fold xs {} (m i -> put m (i % 3) (push (list_at m[i % 3]) i))
+
+fn file m i
+  put m (i % 2) (push (list_at m[i % 2]) i)
+
+fn sizes m
+  "{length (list_at m[0])} {length (list_at m[1])} {length (list_at m[2])}"
+
+pub play =
+  xs = list/to_list (list/take (list/iterate 1 (i -> i + 1)) 3000)
+  print (sizes (by_thirds xs))
+  print (sizes (list/fold xs {} file))

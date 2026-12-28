@@ -120904,3 +120904,34 @@ which is nobody's promise: a binding nothing reads writes nothing.
 `docs/book-play.js` said its list of what a tab cannot replay was a copy of one
 in `scripts/browser_differential_run`. That script reads the list from the page
 now, and the comment says so.
+
+## 2026-12-25 — an operand its operator never takes is refused when the program compiles
+
+`one "a" < 2`, where `one` answers a record, passed check and ended the program
+(#2629). So did `true + 2` and `"a" < 2`. The check that refused `"x" * 2` read
+literals and left everything else to the run. Clay's ruling of 2026-12-22, that
+a value nothing receives is a compile error, covers these.
+
+Inference already knows what each side of an operator can be, so it now notes a
+side that can be nothing the operator takes. Arithmetic takes numbers, the
+bitwise three take whole numbers, and an ordering takes two numbers or two
+strings. A side that may be the right kind still goes to the run. The check on
+literals is deleted, since inference knows a literal too.
+
+- **The report points at the call.** In `fn twice n = n * 2`, called as
+  `twice "x"`, the mistake is the call. The entry on #2633 below says how a
+  call is held to what the function does.
+- **A library's own line is never the answer.** Where the value came to a
+  library's operator some other way, such as out of a list, the run still stops
+  there and its report names the program's line that called in (#2099).
+- **A record is refused only where it cannot be a number.** A type may be built
+  on `int` or `string`, and its values work as one. Inference calls both
+  records, so a program that declares such a type keeps the old behaviour for a
+  record beside an operator with no arm.
+- **An effect and a named outcome are left to the checks that already refuse
+  them**, whose messages say what to do.
+
+Nothing in the library, the scripts, kq or senro's 190 directories had to
+change. Five programs in the run-time corpus did. Each pinned what an operator
+says when it stops a run, with a value the compiler can now see. Their values
+come out of a list that holds a number too.

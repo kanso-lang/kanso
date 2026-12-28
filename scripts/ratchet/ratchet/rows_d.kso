@@ -938,14 +938,6 @@ play_name_taken = row
   (breaking "an_import_takes_a_play_files_name")
   no_setup
 
-play_name_misread = row
-  "an import's type answering for a play file's function when it is run"
-  true
-  "cargo test --release --test a_name_of_its_own a_play"
-  "specs (unit, golden, differential)"
-  (breaking "an_import_answers_for_a_play_files_function")
-  no_setup
-
 module_by_word = row
   "a module known by the word its importer wrote"
   true
@@ -1006,7 +998,7 @@ of_operands = [operand_unchecked argument_unchecked]
 
 of_calls = [bad_call_hidden path_not_taken arm_not_reached]
 
-own_names = [module_name_taken play_name_taken play_name_misread]
+own_names = [module_name_taken play_name_taken]
 
 of_places = [module_by_word library_name_taken numbered_for_derive]
 
@@ -2893,4 +2885,233 @@ removal_note = row
   (breaking "a_page_notes_what_was_removed")
   release
 
-rows_d = list/concat rows_dq92 [itself run_cache removal_note]
+# What a map holds is written in place only while the map alone holds it
+# (kanso#2695). Five mutations each let one other holder through, and the last
+# two put back a copy the loops no longer make.
+path_late = row
+  "an element counted after the write into it"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "an_element_read_after_the_write_counted_as_before")
+  release
+
+path_other = row
+  "an element kept on another path, written in place"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "an_element_kept_on_another_path_written_in_place")
+  release
+
+path_caught = row
+  "an element a lambda captured, written in place"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "an_element_a_lambda_captured_written_in_place")
+  release
+
+path_folded = row
+  "an element a fold's lambda keeps, written in place"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "an_element_a_folds_lambda_keeps_written_in_place")
+  release
+
+path_constant = row
+  "a constant handed back as if it were fresh"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_constant_handed_back_taken_as_fresh")
+  release
+
+fold_copy = row
+  "a push in a fold's lambda that copies"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_folds_lambda_pushes_by_copy")
+  release
+
+moved_copy = row
+  "a growing string copied at every rewind"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_growing_string_copied_at_every_rewind")
+  release
+
+path_early = row
+  "a write the lines above an early return hide"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "an_early_returns_earlier_read_let_off")
+  release
+
+# What a loop writes into containers older than its lap (kanso#2695). Each row
+# breaks one part of keeping it, and names the program that shows the break.
+kept_forgotten = row
+  "a write into an older container nobody remembers"
+  true
+  "sh scripts/asan/sweep.sh stress a_loop_writes_into_older_containers"
+  "sanitizer sweep (the corpus under AddressSanitizer)"
+  (breaking "a_write_into_an_older_container_forgotten")
+  release
+
+kept_scalar = row
+  "a loop's last lap rewound under what it wrote"
+  true
+  "sh scripts/asan/sweep.sh stress a_loop_writes_into_older_containers"
+  "sanitizer sweep (the corpus under AddressSanitizer)"
+  (breaking "a_loops_last_lap_rewound_under_what_it_wrote")
+  release
+
+kept_tenure = row
+  "a loop's tenure freed under what it wrote"
+  true
+  "sh scripts/asan/sweep.sh stress a_loop_writes_into_older_containers"
+  "sanitizer sweep (the corpus under AddressSanitizer)"
+  (breaking "a_loops_tenure_freed_under_what_it_wrote")
+  release
+
+kept_pair = row
+  "a closing loop's buffer left in a container"
+  true
+  "sh scripts/asan/sweep.sh stress a_loop_ends_holding_what_it_filed"
+  "sanitizer sweep (the corpus under AddressSanitizer)"
+  (breaking "a_closing_loops_pair_left_in_a_container")
+  release
+
+kept_view = row
+  "half of a repaired map's view freed"
+  true
+  "sh scripts/asan/sweep.sh stress an_inner_loop_writes_into_older_containers"
+  "sanitizer sweep (the corpus under AddressSanitizer)"
+  (breaking "a_repaired_maps_view_freed_without_its_side")
+  release
+
+kept_mark = row
+  "a raised mark left out of the lap's start"
+  true
+  "sh scripts/asan/sweep.sh stress a_loop_writes_into_older_containers"
+  "sanitizer sweep (the corpus under AddressSanitizer)"
+  (breaking "a_raised_mark_left_out_of_the_laps_start")
+  release
+
+kept_twice = row
+  "a container written twice and settled once"
+  true
+  "sh scripts/asan/sweep.sh stress an_inner_loop_writes_into_older_containers"
+  "sanitizer sweep (the corpus under AddressSanitizer)"
+  (breaking "a_twice_written_container_settled_once")
+  release
+
+kept_reused = row
+  "a container at a reused address left alone"
+  true
+  "sh scripts/asan/sweep.sh stress a_list_started_over_takes_the_old_ones_room"
+  "sanitizer sweep (the corpus under AddressSanitizer)"
+  (breaking "a_container_at_a_reused_address_left_alone")
+  release
+
+kept_own = row
+  "a loop's own tenure taken as gone"
+  true
+  "sh scripts/asan/sweep.sh stress a_loop_writes_into_older_containers"
+  "sanitizer sweep (the corpus under AddressSanitizer)"
+  (breaking "a_loops_own_tenure_taken_as_gone")
+  release
+
+kept_put = row
+  "a value put into an older map and forgotten"
+  true
+  "sh scripts/asan/sweep.sh stress a_loop_writes_into_older_containers"
+  "sanitizer sweep (the corpus under AddressSanitizer)"
+  (breaking "a_put_into_an_older_map_forgotten")
+  release
+
+kept_key = row
+  "a key put into an older map and forgotten"
+  true
+  "sh scripts/asan/sweep.sh stress an_inner_loop_writes_into_older_containers"
+  "sanitizer sweep (the corpus under AddressSanitizer)"
+  (breaking "a_key_put_into_an_older_map_forgotten")
+  release
+
+kept_verdict = row
+  "a written list's old verdict kept"
+  true
+  "sh scripts/asan/sweep.sh stress a_long_list_written_after_quiet_laps"
+  "sanitizer sweep (the corpus under AddressSanitizer)"
+  (breaking "a_written_lists_verdict_kept")
+  release
+
+kept_storage = row
+  "a tenured container's storage freed at a rewind"
+  true
+  "sh scripts/asan/sweep.sh stress a_loop_writes_into_older_containers"
+  "sanitizer sweep (the corpus under AddressSanitizer)"
+  (breaking "a_tenured_containers_storage_freed_at_a_rewind")
+  release
+
+kept_home = row
+  "grown storage registered at the innermost loop"
+  true
+  "sh scripts/asan/sweep.sh stress an_inner_loop_writes_into_older_containers"
+  "sanitizer sweep (the corpus under AddressSanitizer)"
+  (breaking "grown_storage_registered_at_the_innermost_loop")
+  release
+
+kept_sized = row
+  "what a written container holds left unsized"
+  true
+  "sh scripts/asan/sweep.sh stress a_loop_writes_into_older_containers"
+  "sanitizer sweep (the corpus under AddressSanitizer)"
+  (breaking "what_a_written_container_holds_left_unsized")
+  release
+
+kept_last = row
+  "a container written in two loops taken as one"
+  true
+  "sh scripts/asan/sweep.sh stress a_loop_writes_into_older_containers"
+  "sanitizer sweep (the corpus under AddressSanitizer)"
+  (breaking "a_container_written_in_two_loops_taken_as_one")
+  release
+
+kept_shared = row
+  "a shared buffer's copies copied again"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_shared_buffers_copies_copied_again")
+  release
+
+path_seen = [path_late path_other path_caught path_folded path_constant]
+
+path_rows = list/concat path_seen [path_early fold_copy moved_copy]
+
+kept_a = [kept_forgotten kept_scalar kept_tenure kept_pair kept_view kept_mark]
+
+kept_b = [kept_twice kept_reused kept_own kept_put kept_key kept_verdict]
+
+kept_c = [kept_storage kept_home kept_sized kept_last kept_shared]
+
+kept_rows = list/concat kept_a (list/concat kept_b kept_c)
+
+rows_dq93 = list/concat rows_dq92 (list/concat path_rows kept_rows)
+
+log_unread = row
+  "a map only overwritten that keeps every write"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "an_unread_log_never_looked_over")
+  release
+
+rows_dq94 = list/concat rows_dq93 [log_unread]
+
+rows_d = list/concat rows_dq94 [itself run_cache removal_note]

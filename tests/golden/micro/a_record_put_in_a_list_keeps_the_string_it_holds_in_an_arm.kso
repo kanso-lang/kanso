@@ -1,0 +1,22 @@
+# Each lap keeps the inner record whole as well as joining onto its string, so
+# the join copies. The loop ends in an arm of its own: an early return would
+# have the uses of the string counted a second time, by path.
+type inner
+  out
+  tag
+
+type state
+  box
+  kept
+
+fn go st 0
+  st
+
+fn go st i
+  next = inner "{st.box.out}{i};" st.box.tag
+  go (state next (push st.kept st.box)) (i - 1)
+
+fn texts st
+  "{st.box.out} {st.kept}"
+
+pub play = print (texts (go (state (inner "a" "t") []) 4))
