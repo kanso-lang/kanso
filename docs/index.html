@@ -374,7 +374,33 @@ description: "kanso (簡素): a language where the compiler knows what does i/o,
       </tbody>
     </table>
     <p class="board-note">m-series mac, sat 2026-08-07: seven rounds, four lanes interleaved, per-decode cpu slopes from 150 and 450 decodes of one 188&nbsp;kb document so startup and file i/o cancel. re-sat by hand at release.</p>
-    <p>the same runtime drives <a href="https://github.com/kanso-lang/kq">kq</a>, a json query cli whose output is byte-identical to <code>jq&nbsp;-S</code> (checked with <code>diff</code> before timing). across path queries and full pretty-printing on 188&nbsp;kb and 1.9&nbsp;mb documents (apple m4 max, 2026-08-14, interleaved runs), kq finishes 1.7&times;&ndash;2.6&times; faster in wall clock and retires 1.92&times;&ndash;3.07&times; fewer instructions than <code>jq&nbsp;1.7.1</code>.</p>
+    <p>the lead holds across the four standard <code>simdjson-data</code> corpora when each language builds an ordinary value tree (linux x86_64 xeon 2.30&nbsp;ghz, 2026-12-28, interleaved abba rounds, <code>go</code> with <code>gomaxprocs=1</code>):</p>
+    <table class="bench-table">
+      <thead>
+        <tr><th>corpus</th><th class="num">kanso</th><th class="num">serde_json</th><th class="num">go json</th><th class="num">kanso peak</th></tr>
+      </thead>
+      <tbody>
+        <tr class="win">
+          <td>canada.json <span style="color:var(--muted)">(2.2&nbsp;mb &times; 20)</span></td>
+          <td class="num">215 ms</td><td class="num">432 ms</td><td class="num">1,275 ms</td><td class="num">12.9 mb</td>
+        </tr>
+        <tr class="win">
+          <td>citm_catalog.json <span style="color:var(--muted)">(1.7&nbsp;mb &times; 30)</span></td>
+          <td class="num">211 ms</td><td class="num">317 ms</td><td class="num">935 ms</td><td class="num">8.6 mb</td>
+        </tr>
+        <tr class="win">
+          <td>gsoc-2018.json <span style="color:var(--muted)">(3.3&nbsp;mb &times; 20)</span></td>
+          <td class="num">93 ms</td><td class="num">221 ms</td><td class="num">754 ms</td><td class="num">11.9 mb</td>
+        </tr>
+        <tr class="win">
+          <td>twitter.json <span style="color:var(--muted)">(632&nbsp;kb &times; 80)</span></td>
+          <td class="num">134 ms</td><td class="num">465 ms</td><td class="num">891 ms</td><td class="num">4.8 mb</td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="board-note">kanso reaches 683&nbsp;mb/s on <code>gsoc-2018.json</code> and finishes 1.5&times;&ndash;3.5&times; ahead of <code>serde_json::Value</code> and 4.4&times;&ndash;8.1&times; ahead of go <code>encoding/json</code>; peak rss stays under <code>serde_json</code> on three of the four corpora and roughly half of go's across all four.</p>
+    <p>the toolchain stays small alongside it. on the same linux host, one 9.6&nbsp;mb compiler binary checks <code>examples/hello.kso</code> in 3.3&nbsp;ms (23&nbsp;ms for the full <code>kq</code> module), builds a native binary in 63&nbsp;ms, and emits a browser wasm module in 7.3&nbsp;ms. the release <code>kq</code> cli strips to 523&nbsp;kb.</p>
+    <p>the same runtime drives <a href="https://github.com/kanso-lang/kq">kq</a>, a json query cli whose output is byte-identical to <code>jq&nbsp;-S</code> (checked with <code>diff</code> before timing). across path queries and full pretty-printing on 188&nbsp;kb and 1.9&nbsp;mb documents (apple m4 max, 2026-08-14, interleaved runs), kq finishes 1.7&times;&ndash;2.6&times; faster in wall clock and retires 1.92&times;&ndash;3.07&times; fewer instructions than <code>jq&nbsp;1.7.1</code>; on a 15&nbsp;mb array of 100,000 objects on linux, kq stays 2.9&times;&ndash;3.1&times; ahead of <code>jq&nbsp;1.7</code>.</p>
     <p>the speed is also a <em>golden file</em>. the gauntlet performs exactly <strong data-golden="decode.allocs">1,125,021</strong> allocations—the same count on every run, on every machine, on both architectures—and ci diffs it like program output. <strong data-golden="decode.arena_blocks">2</strong> arena blocks across 150 decodes is the flat-memory guarantee as a constant; <strong data-golden="decode.beat_iters">150</strong> beat iterations are on the record beside them. in a deterministic language a performance regression shows up as a failing diff in the pull request that caused it. and the counters now count laziness too: kanso computes a value when it's demanded, or never, and on a workload where one value in twenty is used, the counters read <code>thunk_allocs=100000, thunk_evals=5000</code>—95% of the work never born, the clear form running at hand-tuned-rust speed. the mechanics, with the harness to reproduce them, are on the compiler page beside <a href="compiler.html#c04">both scoreboards</a>.</p>
   </div>
 </section>
