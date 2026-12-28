@@ -20,37 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-25 — an operand its operator never takes is refused when the program compiles
-
-`one "a" < 2`, where `one` answers a record, passed check and ended the program
-(#2629). So did `true + 2` and `"a" < 2`. The check that refused `"x" * 2` read
-literals and left everything else to the run. Clay's ruling of 2026-12-22, that
-a value nothing receives is a compile error, covers these.
-
-Inference already knows what each side of an operator can be, so it now notes a
-side that can be nothing the operator takes. Arithmetic takes numbers, the
-bitwise three take whole numbers, and an ordering takes two numbers or two
-strings. A side that may be the right kind still goes to the run. The check on
-literals is deleted, since inference knows a literal too.
-
-- **The report points at the call.** In `fn twice n = n * 2`, called as
-  `twice "x"`, the mistake is the call. The entry on #2633 below says how a
-  call is held to what the function does.
-- **A library's own line is never the answer.** Where the value came to a
-  library's operator some other way, such as out of a list, the run still stops
-  there and its report names the program's line that called in (#2099).
-- **A record is refused only where it cannot be a number.** A type may be built
-  on `int` or `string`, and its values work as one. Inference calls both
-  records, so a program that declares such a type keeps the old behaviour for a
-  record beside an operator with no arm.
-- **An effect and a named outcome are left to the checks that already refuse
-  them**, whose messages say what to do.
-
-Nothing in the library, the scripts, kq or senro's 190 directories had to
-change. Five programs in the run-time corpus did. Each pinned what an operator
-says when it stops a run, with a value the compiler can now see. Their values
-come out of a list that holds a number too.
-
 ## 2026-12-25 — a builtin handed a kind it never takes is refused when the program compiles
 
 The operators' rule now covers the builtins (#2631). `length (measured 0)`,
@@ -1942,3 +1911,61 @@ hundred instructions: `work_runbench` is 1,006,319,977, `work_runbench_dev`
 only they use, and `linear.rs` is down to 1,823 lines. No line changed but the
 imports, the visibility of what the parent calls and what `rustfmt` wrapped.
 Thirteen mutation scripts patch the files their lines moved to.
+
+## 2026-12-28 — a list kept under a key in a record grows where it stands (#2695, #2699, #2700)
+
+A loop that files into `st.users[k]`, or into `m[k].log`, copied the list or the
+string on every lap. The linearity analysis kept one set of facts for a record's
+fields and another for a map's elements, and neither could name a value reached
+through both. There is one set now, about paths: `users.[]` is what a key of the
+map in `users` leads to, and `[].log` a field of the record under a key. Bytes
+allocated, natively:
+
+| laps | `st.users[k]`, a list | `st.users[k]`, a string | `m[k].log`, a string |
+|---|---|---|---|
+| 4,000 | 239,712 to 175,712 | 20,981,920 to 219,006 | 20,240,496 to 455,032 |
+| 8,000 | 476,601,504 to 175,712 | 88,231,280 to 462,056 | 80,732,496 to 910,638 |
+| 16,000 | 3,311,901,312 to 831,264 | 436,153,808 to 861,900 | 360,727,040 to 1,830,058 |
+
+A fold's lambda is judged as a function's arm is, so a fold that files each item
+into a list under a key writes in place as well. A string that has storage of
+its own takes the storage along when its loop rewinds, where the rewind used to
+copy it.
+
+**A write in place can strand what it wrote (#2699).** On main a loop that
+prints and files into lists under keys read freed memory after a few dozen laps.
+The list was older than the lap, the item was the lap's, and the rewind took the
+item back with the list still pointing at it. The runtime knew to look only at
+the values the loop carries. It now remembers each container written in place
+that is older than what went into it, copies the new part out before a rewind or
+a loop's end, and repairs the slot.
+
+**A read above an early return counts (#2700).** A lap that returns early was let
+off every read its other lines make. A line above the return has run by then.
+Main wrote into a record that a name bound above the return still held, and both
+engines printed the wrong record.
+
+**How it was checked.** A generator writes loops that keep, file, drop and start
+over lists, maps, strings and records at every depth, and each program is
+compared with an interpreter that copies at every write. Main gets 11 of 245
+wrong when every lap is rewound. This build got none wrong in about 3,000 under
+AddressSanitizer with a check that walks everything reachable after each stage.
+One timed out there. An earlier one that did takes 163 seconds, is as slow on
+main, and prints the right answer.
+
+**Each part of the runtime's half is shown to matter.** Sixteen mutations each
+break one part, and for each a program was reduced until only that break showed.
+They make five micro goldens, and `sweep.sh stress NAME` runs one of them. One
+part survived every program, a second mark kept for where a loop began. A
+container in the loop's own tenure is walked itself now, which covers what the
+mark was for, and it is gone.
+
+**Two rows the nightly found blind.** The loader drops an imported type when the
+program declares a function of that name, so the interpreter's own question
+about it could never be answered yes. The question and its row are gone. The
+stress pass's row needed a second golden taken away before it could see.
+
+**Declined.** Asking of every write whether the container is older cost
+`work_jsonbench` 16.4% when the runtime worked it out from the loop's marks. One
+subtract and compare against where the lap begins, written into the program
+beside each push and put, costs 2.45%.
