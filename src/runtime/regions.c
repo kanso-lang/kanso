@@ -71,15 +71,21 @@ void k_beat_iter_carry(void);
    garbage: a loop then stages on every pass that opens one, and a cohort
    evacuates on every call. A block the chain no longer
    holds was rewound past, which is as far as a lap can go. */
-static __attribute__((noinline)) size_t k_drift_since(const void* at, const void* block) {
-    size_t n = (size_t)(k_arena - (const char*)(k_blocks + 1));
-    for (const KBlock* b = k_blocks->next; b; b = b->next) {
+static __attribute__((noinline)) size_t k_drift_to(const void* at, const void* block,
+                                                   const char* end, const KBlock* top) {
+    if ((const void*)top == block) return (size_t)(end - (const char*)at);
+    size_t n = top ? (size_t)(end - (const char*)(top + 1)) : 0;
+    for (const KBlock* b = top ? top->next : NULL; b; b = b->next) {
         if ((const void*)b == block)
             return n + (size_t)((const char*)(b + 1) + b->cap - b->unused - (const char*)at);
         n += b->cap - b->unused;
     }
     /* With no block to find, the count began before the arena had one. */
     return block ? (size_t)-1 : n;
+}
+
+static __attribute__((noinline)) size_t k_drift_since(const void* at, const void* block) {
+    return k_drift_to(at, block, k_arena, k_blocks);
 }
 
 /* A construction cohort ends here: the call built a value, and everything
@@ -331,7 +337,8 @@ __attribute__((noinline)) void k_beat_iter_carry(void) {
     K_SCRUB(swap.data, swap.cap);
     if (over) {
         k_ten_free(tenure);
-        lp->due = 2 * k_loop_bytes(d) + K_LOOP_MIN;
+        long long held = k_loop_bytes(d);
+        lp->due = (held > 0 ? 2 * held : 0) + K_LOOP_MIN;
         c->last_copy += k_ten_bytes[d];
     }
     k_ten_on = 0;

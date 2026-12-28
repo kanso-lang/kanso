@@ -702,15 +702,19 @@ static __attribute__((noinline, cold)) void k_loop_cell(const KThunk* t) {
     for (int d = home + 1; d < top; d++) k_loop_pin(d);
 }
 
-static size_t k_drift_since(const void* at, const void* block);
+static size_t k_drift_to(const void* at, const void* block, const char* end, const KBlock* top);
 
-/* What the loop at depth `d` holds: what it has written to the arena, what it
-   tenured and what it took from malloc. A block counts for what is in it. One
-   from the spare list may be far larger than what it was opened for, and a
-   loop that counted it whole started over at every step that opened it. */
+/* What the loop at depth `d` holds that a plain stage will not rewind: for a
+   bind chain, everything written since it began; for a tail loop, what settled
+   under its raised mark; plus what it tenured and what it took from malloc. A
+   block counts for what is in it. One from the spare list may be far larger
+   than what it was opened for, and a loop that counted it whole started over
+   at every step that opened it. */
 static long long k_loop_bytes(int d) {
     const KMark* m = &k_loops[d].began;
-    size_t written = k_blocks == m->block ? (size_t)(k_arena - m->ptr) : k_drift_since(m->ptr, m->block);
+    const char* end = k_carries[d].used_flag == K_CHAIN ? k_arena : k_beat_stack[d].ptr;
+    const KBlock* top = k_carries[d].used_flag == K_CHAIN ? k_blocks : k_beat_stack[d].block;
+    size_t written = top == m->block ? (size_t)(end - m->ptr) : k_drift_to(m->ptr, m->block, end, top);
     return (long long)written + (long long)k_ten_bytes[d] + k_loops[d].lodged + k_perm_live - k_loops[d].perm;
 }
 
