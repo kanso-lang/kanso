@@ -1073,7 +1073,7 @@ static KValue k_deep_copy(KValue v, KCopy* cp) {
     if (k_carry_holds((const void*)(intptr_t)v.payload)) cp->in_ten = 1;
     void* p = (void*)(intptr_t)v.payload;
     if (k_survives_x(p, cp->mark)) {
-        if (!(cp->fresh && k_where(p, cp->fresh) == K_WHERE_ABOVE)
+        if (!(__builtin_expect(cp->fresh != NULL, 0) && k_where(p, cp->fresh) == K_WHERE_ABOVE)
             && k_interior_survives(v, p, cp->mark)) return v;
         /* A constant from k_alloc_const is never written after it is built,
            so what it points at is as permanent as it is, and repairing it

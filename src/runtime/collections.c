@@ -191,10 +191,12 @@ static void k_permreg_flush_held(int d) {
 /* The beat whose rewind reclaims this header, or -1 for a header older than
    every live mark. */
 static __attribute__((noinline, cold, preserve_most)) void k_permreg_add(const void* header, KValue** slot) {
-    if (k_frozen_n && k_frozen_holds(header)) return;
     /* the arena is asked first, being one index probe where tenure is a walk */
-    int home = k_survives(header, NULL) ? -1 : k_malloced_home(header);
-    if (home >= 0) { k_permreg_push(home, slot); return; }
+    if (!k_survives(header, NULL)) {
+        int home = k_malloced_home(header);
+        if (home >= 0) { k_permreg_push(home, slot); return; }
+        if (k_frozen_n && k_frozen_holds(header)) return;
+    }
     for (int d = k_beat_depth - 1; d >= 0; d--) {
         if (d >= K_BEAT_MAX) continue;
         if (!k_survives(header, &k_beat_stack[d])) { k_permreg_push(d, slot); return; }
