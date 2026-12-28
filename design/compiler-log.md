@@ -20,36 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-25 — a builtin handed a kind it never takes is refused when the program compiles
-
-The operators' rule now covers the builtins (#2631). `length (measured 0)`,
-where `measured` answers 5, passed check and ended the program, because the
-check read an argument only where it was written out as a literal. Inference
-notes an argument that can be nothing the builtin's row of `BUILTIN_TAKES`
-allows.
-
-Three narrower checks are gone: the literal check for every builtin but
-`print`, the one for a string handed to `list/concat`, whose advice moved to
-the new message, and the one for a list handed to `put` and its kin.
-
-Every program in the library, the scripts, kq and senro compiles as it did.
-One benchmark did not. `bench/compile_corpus` handed `text/append` a string,
-which it has never taken. The compile gates only check that package and never
-run it, so nobody saw. It turns its text into bytes now, and the rows measured
-on it are re-based on the corrected program.
-
-Fifty-four programs in the run-time corpus pin what a builtin says when it
-stops a run. Each hands over its wrong value through a function passed in as an
-argument, whose answer the check cannot know, and each message is unchanged.
-
-Two ratchet rows had to move with the check, and CI found both. A type named
-like a builtin was protected by the literal check, and inference protects it
-now, so `a_builtin_demand_over_a_declared_type` breaks inference's reading. The
-mutation that lets a remainder by a literal be a string or a record no longer
-builds the benchmarks, because the operators' check refuses them.
-`a_literal_divisor_that_might_fail` lets a big integer in instead, and the
-emitted code moves.
-
 ## 2026-12-25 — a call is held to what the function does with it
 
 What a parameter holds is joined over every call, so a call with a number hid
@@ -2079,3 +2049,28 @@ safeguards still earn their place has not been measured.
 
 The welfare floor falls by what this measures. A loop that reads freed memory is
 a language that does not work, and nothing cheaper found so far stops it.
+
+## 2026-12-28 — A waiting loop that refills batches joins the run program (#2698)
+
+Corpus first, before #2698's fix lands. A printing or waiting loop that gathers
+rows into a batch and starts a new batch when one is full kept the dropped
+batches in memory until the loop ended, and no phase in `bench/runbench` had
+that shape.
+
+`bench/runbench/runbench/refilled/refilled.kso` runs 10,000 steps of that loop
+at 4,000 eight-number rows a batch, right after `tally` so no heap value from
+the earlier phases rides in its continuation. On main at #2701 it adds
+45,004,194 instructions on this container (1,023,277,920 to 1,068,282,114),
+4.21% of the program.
+
+`run_instructions` and `dev_run_instructions` baselines in
+`bench/welfare_floor.json` are scaled by the new reading over the old to hold
+the welfare score at 95.58: `work_runbench` 1,068,127,785 and
+`work_runbench_dev` 3,031,322,746. In `bench/cost_golden_run.txt`, `run_allocs` is 2,347,690,
+`run_alloc_bytes` 266,079,151, `run_beat_iters` 619,760, `run_evac_allocs`
+23,203, `run_evac_bytes` 6,854,320, `run_survive_slots` 608,395,
+`run_ten_blocks` 3, `run_ten_frees` 3 and `run_sh_buf` 98,303,312; the peak
+memory rows are unchanged. `text` rises to 5,939,201, `emitted_other_defines`
+to 2,529, `emitted_other_calls` to 21,145, `emitted_other_branches` to 16,268
+and `emitted_other_lines` to 167,015.
+

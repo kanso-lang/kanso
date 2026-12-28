@@ -401,6 +401,16 @@
 # apostrophe, and seven values with nothing to rewrite, so 4,000 rows run
 # the split and the join 28,000 times and 20,000 of those find something to
 # rewrite. The phase adds 263,919 allocations, 66 a row.
+# One more joined on 2026-12-28, measured on main at kanso#2701 before
+# kanso#2698's fix. Its column is the whole program with it, 1,068,282,114,
+# less the whole without, 1,023,277,920, and its share is of the former.
+#
+#   refilled  10,000 steps refilling a 4,000-row batch  45,004,194  4.21%
+#
+# `refilled` is a waiting loop that gathers eight-number rows into a batch of
+# 4,000 and starts a new batch when one is full. On main, each dropped batch
+# stays tenured until the loop ends, and the loop stages twice as often as it
+# needs to.
 import "./admitted"
 import "./appended"
 import "./bag"
@@ -427,6 +437,7 @@ import "./overwrite"
 import "./padded"
 import "./pend"
 import "./reentered"
+import "./refilled"
 import "./relayed"
 import "./replaced"
 import "./restate"
@@ -526,6 +537,8 @@ taken_passes = 1500
 
 replaced_rows = 4000
 
+refilled_steps = 10000
+
 fn decoded _ 0 sofar
   sofar
 
@@ -598,7 +611,12 @@ fn shaped raw doc a
   insisted raw doc a b
 
 fn insisted raw doc a b
-  io/write "runbench {tally raw doc a (b + insist/total insist_laps)}\n"
+  sum = tally raw doc a (b + insist/total insist_laps)
+  refilled_then sum
+
+fn refilled_then sum
+  r = refilled/total refilled_steps
+  io/write "runbench {sum + r}\n"
 
 pub fn run raw
   on = (doc ->
