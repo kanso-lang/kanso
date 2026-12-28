@@ -335,8 +335,13 @@ fn interpreter_counters() -> String {
     )
 }
 
-const VERBS: [&str; 11] = [
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "main/guide.rs"]
+mod guide;
+
+const VERBS: [&str; 12] = [
     "run", "play", "check", "derived", "test", "build", "install", "list", "update", "repl", "lsp",
+    "guide",
 ];
 
 const USAGE: &str = "usage: kanso <verb> [arguments]
@@ -357,6 +362,8 @@ const USAGE: &str = "usage: kanso <verb> [arguments]
   repl                               evaluate expressions as you type them
   lsp                                serve an editor the language server
                                      protocol on stdin and stdout
+  guide [topic]                      print the language reference, or one section
+                                     (--topics lists sections)
 
   install <dir> [--from owner/repo@branch]
                                      resolve the imports, fetch them, write
@@ -392,6 +399,10 @@ fn driven() -> ExitCode {
     // takes no file: the editor names each buffer as it opens it.
     if args.first().map(String::as_str) == Some("lsp") {
         return ExitCode::from(kanso::lsp::serve_stdio() as u8);
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    if args.first().map(String::as_str) == Some("guide") {
+        return guide::run(&args[1..]);
     }
     // Asking for help is not a mistake, so it answers on stdout and exits
     // clean — `kanso --help | less` showed nothing when it did neither.
