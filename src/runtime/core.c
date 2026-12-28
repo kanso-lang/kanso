@@ -219,6 +219,7 @@ typedef struct KThunk {
 #define K_CELL_KEPT    8 /* copied into storage no beat owns: kept for good */
 #define K_CELL_LISTED 16 /* passed once by a walk of the born list, below */
 #define K_CELL_COUNTED 32 /* and what it holds counted */
+#define K_CELL_DEPTH   8 /* above the flags, one more than the beat that has it */
 static void k_cell_hold(KThunk* t);
 
 /* The cells a step of contained work has made, while one is running. A frame
@@ -1089,6 +1090,18 @@ static void k_arena_push(size_t need) {
 
 int k_stats_on = -1;
 
+static inline void k_buf_drop(KBuf* b) {
+    if (__builtin_expect(K_COUNTING && k_stats_on > 0, 0)) k_stat_bytes_freed++;
+    k_perm_live -= (long long)(sizeof(KBuf) + sizeof(KValue) * (size_t)k_buf_cap(b));
+    free(b);
+}
+
+/* The outgrown buffer of an accumulator came from malloc, and its release
+   is the rare arm of a grow: one call in sixteen on the run program. */
+static __attribute__((noinline, cold, preserve_most)) void k_buf_release(KBuf* b) {
+    k_buf_drop(b);
+}
+
 /* The counter switch is read once, before main and before anything a program
    does can consult it.
 
@@ -1343,9 +1356,9 @@ static void k_buf_flush(void);
 #define K_REG_PERM  4
 #define k_reg_any_at(d) (k_beat_stack[d].reg_any)
 
-static KMap** k_viewreg[K_BEAT_MAX];
-static long long k_viewreg_n[K_BEAT_MAX];
-static long long k_viewreg_cap[K_BEAT_MAX];
+static KMap** k_viewreg[K_BEAT_MAX + 1];
+static long long k_viewreg_n[K_BEAT_MAX + 1];
+static long long k_viewreg_cap[K_BEAT_MAX + 1];
 static void k_view_free(KValue* view);
 static void k_map_view_free(KValue* view);
 
@@ -1358,7 +1371,7 @@ static void k_viewreg_push(int d, KMap* m) {
         k_viewreg_cap[d] = grown;
     }
     k_viewreg[d][k_viewreg_n[d]++] = m;
-    k_reg_any_at(d) |= K_REG_VIEW;
+    if (d < K_BEAT_MAX) k_reg_any_at(d) |= K_REG_VIEW;
 }
 
 static void k_viewreg_flush(int d) {
@@ -1420,6 +1433,7 @@ static void k_cellreg_push(int d, KThunk* t) {
         k_cellreg_cap[d] = grown;
     }
     k_cellreg[d][k_cellreg_n[d]++] = t;
+    t->held = (t->held & ((1 << K_CELL_DEPTH) - 1)) | ((d + 1) << K_CELL_DEPTH);
     k_reg_any_at(d) |= K_REG_CELL;
 }
 
@@ -1433,6 +1447,9 @@ static __attribute__((noinline)) void k_cell_hold(KThunk* t) {
     k_cellreg_push(d, t);
 }
 
+/* No beat lists the cell any more, so any loop may be younger than it. */
+static void k_cell_unlisted(KThunk* t) { t->held &= (1 << K_CELL_DEPTH) - 1; }
+
 static void k_cell_let_go(KThunk* t) {
     t->held = 0;
     k_thunk_release_cell(t);
@@ -1445,7 +1462,7 @@ static __attribute__((noinline)) void k_cellreg_lap(int d) {
     long long w = 0;
     for (long long i = 0; i < k_cellreg_n[d]; i++) {
         KThunk* t = k_cellreg[d][i];
-        if (t->held & K_CELL_KEPT) continue;
+        if (t->held & K_CELL_KEPT) { k_cell_unlisted(t); continue; }
         if (t->held & (K_CELL_SEEN | K_CELL_TENURED)) {
             t->held &= ~K_CELL_SEEN;
             k_cellreg[d][w++] = t;
@@ -1481,8 +1498,8 @@ static inline __attribute__((always_inline)) void k_cellreg_end(int d) {
 static __attribute__((noinline)) void k_cellreg_migrate_held(int d) {
     for (long long i = 0; i < k_cellreg_n[d]; i++) {
         KThunk* t = k_cellreg[d][i];
-        if (t->held & K_CELL_KEPT) continue;
-        if (d > 0) k_cellreg_push(d - 1, t);
+        if (d > 0 && !(t->held & K_CELL_KEPT)) k_cellreg_push(d - 1, t);
+        else k_cell_unlisted(t);
     }
     k_cellreg_n[d] = 0;
     if (d > 0) k_reg_any_at(d - 1) |= k_reg_any_at(d) & K_REG_MEMO;
@@ -1495,6 +1512,7 @@ static inline __attribute__((always_inline)) void k_cellreg_migrate(int d) {
 }
 
 static int k_born_this_beat(const void* p);
+static int k_loop_holds(int d, const void* p);
 
 static int k_frozen_holds(const void* p);
 static int k_survives(const void* p, KMark* m);
@@ -1518,6 +1536,7 @@ static __attribute__((noinline)) void k_viewreg_own(KMap* m) {
             return;
         }
     }
+    if (k_loop_holds(0, m)) k_viewreg_push(K_BEAT_MAX, m);
 }
 
 /* An accumulator whose storage was pushed outside the arena had, until now,
@@ -1537,9 +1556,9 @@ static __attribute__((noinline)) void k_viewreg_own(KMap* m) {
    can reach the storage any more. A header that predates every live mark
    belongs to no beat and finds no depth; it is left alone, and leaks as it
    always did. */
-static KValue*** k_permreg[K_BEAT_MAX];
-static long long k_permreg_n[K_BEAT_MAX];
-static long long k_permreg_cap[K_BEAT_MAX];
+static KValue*** k_permreg[K_BEAT_MAX + 1];
+static long long k_permreg_n[K_BEAT_MAX + 1];
+static long long k_permreg_cap[K_BEAT_MAX + 1];
 /* Every rewind and every pop asks whether there is anything here, and for most
    programs the answer is no forever — a decode registers nothing at all and
    still pops 632,550 times. Two tests rather than one: `any` is a single hot
@@ -1576,7 +1595,7 @@ static void k_permreg_push(int d, KValue** slot) {
     }
     k_permreg_any = 1;
     k_permreg[d][k_permreg_n[d]++] = slot;
-    k_reg_any_at(d) |= K_REG_PERM;
+    if (d < K_BEAT_MAX) k_reg_any_at(d) |= K_REG_PERM;
 }
 
 /* A string builder's storage is malloc'd for the reason a list's escaped
@@ -2327,6 +2346,8 @@ static __attribute__((noinline, cold, preserve_most)) KTenBlock* k_ten_block_ope
     return nb;
 }
 
+static int k_loop_lodges(long long d, size_t n);
+
 static void* k_ten_alloc(size_t n) {
     long long d = k_beat_depth - 1;
     KTenBlock* b = k_ten_blocks[d];
@@ -2340,7 +2361,8 @@ static void* k_ten_alloc(size_t n) {
            freed with it, which is where a handed-up block's bytes went
            anyway; the licence check is the outer depth's too. */
         KTenBlock* pb = k_ten_blocks[d - 1];
-        if (pb && pb->cap - pb->used >= n && k_ten_bytes[d - 1] <= K_TEN_CAP) {
+        if (pb && pb->cap - pb->used >= n && k_ten_bytes[d - 1] <= K_TEN_CAP
+            && k_loop_lodges(d, n)) {
             void* out = pb->data + pb->used;
             pb->used += n;
             k_ten_bytes[d - 1] += n;
@@ -2423,6 +2445,16 @@ static void k_ten_hand_up(long long d) {
     k_ten_mask = (k_ten_mask & ~(1ull << d)) | (1ull << (d - 1));
 }
 
+static void k_ten_free(KTenBlock* b) {
+    while (b) {
+        KTenBlock* next = b->next;
+        free(b->data);
+        free(b);
+        b = next;
+        if (__builtin_expect(K_COUNTING && k_stats_on > 0, 0)) k_stat_ten_frees++;
+    }
+}
+
 static void k_ten_release(long long d) {
     KTenBlock* head = k_ten_blocks[d];
     /* `k_ten_any` summarises whether ANY of the sixty-four depths holds a
@@ -2431,13 +2463,7 @@ static void k_ten_release(long long d) {
        exactly as it was. Every beat pop used to pay the walk. */
     if (!head) return;
     k_isv_forget_all();
-    for (KTenBlock* b = head; b; ) {
-        KTenBlock* next = b->next;
-        free(b->data);
-        free(b);
-        b = next;
-        if (__builtin_expect(K_COUNTING && k_stats_on > 0, 0)) k_stat_ten_frees++;
-    }
+    k_ten_free(head);
     k_ten_blocks[d] = NULL;
     k_ten_bytes[d] = 0;
     k_ten_mask &= ~(1ull << d);

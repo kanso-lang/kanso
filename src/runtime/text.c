@@ -1203,14 +1203,6 @@ static KValue k_b_push_into_proven(KValue lv, KValue item, int mutate, int prove
    copied over, the item after them. Reached from the general push once the
    frontier test has failed, and from the in-place push directly, which has
    already asked the same question and does not ask it twice. */
-/* The outgrown buffer of an accumulator came from malloc, and its release
-   is the rare arm of a grow: one call in sixteen on the run program. */
-static __attribute__((noinline, cold, preserve_most)) void k_buf_release(KBuf* ob) {
-    if (__builtin_expect(K_COUNTING && k_stats_on > 0, 0)) k_stat_bytes_freed++;
-    k_perm_live -= (long long)(sizeof(KBuf) + sizeof(KValue) * (size_t)k_buf_cap(ob));
-    free(ob);
-}
-
 static KValue k_b_push_grow(KValue lv, KList* l, KValue item, int mutate) {
     /* The smallest power of two that holds the new element, doubled again
        past sixteen, so the steps run 4, 8, 16, 64, 256 and a long

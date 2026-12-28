@@ -182,6 +182,16 @@ void k_carry_stage(KValue v) {
 
 KValue k_carry_take(long long i) { return k_carry_slots[i]; }
 
+static KStr* k_str_promote(KStr* h) {
+    KStr* out = malloc(sizeof(KStr));
+    if (!out) { fputs("out of memory\n", stderr); exit(1); }
+    *out = *h;
+    /* The arena header dies at this rewind, and its registration would free the
+       storage the promoted one now writes into. */
+    h->cap = 0;
+    return out;
+}
+
 /* Stage a slot the compiler proved is this cycle's own builder, and move its
    header off the arena if the rewind about to happen would reclaim it. A seed is
    an arena bump like every other allocation, which is what seeds want; the one
@@ -203,15 +213,7 @@ void k_carry_stage_kept(KValue v) {
     if (k_beat_depth > 0 && k_beat_depth <= K_BEAT_MAX) {
         KStr* h = (KStr*)(intptr_t)v.payload;
         KMark* m = &k_beat_stack[k_beat_depth - 1];
-        if (!k_survives(h, m)) {
-            KStr* out = malloc(sizeof(KStr));
-            if (!out) { fputs("out of memory\n", stderr); exit(1); }
-            *out = *h;
-            /* The arena header dies at this rewind, and its registration
-               would free the storage the promoted one now writes into. */
-            h->cap = 0;
-            v.payload = k_ptr(out);
-        }
+        if (!k_survives(h, m)) v.payload = k_ptr(k_str_promote(h));
     }
     k_carry_stage(v);
 }
@@ -224,7 +226,8 @@ void k_carry_stage_kept(KValue v) {
    the repaired list. */
 static __attribute__((noinline)) void k_pend_revisit(KMark* m, KCopy* cp) {
     long long d = k_beat_depth - 1;
-    KMark* outer = d > 0 ? &k_beat_stack[d - 1] : NULL;
+    int out = k_pend_outside(d);
+    KMark* outer = out >= 0 ? &k_beat_stack[out] : NULL;
     long long n = k_pend_n;
     for (long long i = 0; i < n; i++) {
         KPend* e = &k_pend[i];
@@ -239,7 +242,7 @@ static __attribute__((noinline)) void k_pend_revisit(KMark* m, KCopy* cp) {
     for (long long i = 0; i < n; i++) {
         KPend e = k_pend[i];
         const void* p = (const void*)(intptr_t)e.v.payload;
-        if (e.written ? !k_keeps_place(p, (int)d - 1) : !k_pend_below(e.v, outer)) continue;
+        if (e.written ? !k_keeps_place(p, out) : !k_pend_below(e.v, outer)) continue;
         KPtrSlot* slot = k_ptrmap_at(&k_copy_map, p, &k_copy_map_live);
         if (slot->gen == k_copy_map.gen && slot->key == p) {
             /* A node on the list twice is kept once, at the depth this walk
@@ -261,16 +264,33 @@ __attribute__((noinline)) void k_beat_iter_carry(void) {
     if (k_beat_depth <= 0 || k_beat_depth > K_BEAT_MAX) return;
     KMark* m = &k_beat_stack[k_beat_depth - 1];
     KCarry* c = &k_carries[k_beat_depth - 1];
+    int d = k_beat_depth - 1;
+    KLoop* lp = &k_loops[d];
+    KTenBlock* tenure = NULL;
+    int over = c->used_flag && k_loop_due(d);
+    if (!c->used_flag) k_loop_open(d);
+    if (over) {
+        tenure = k_loop_start_over(d);
+        /* a kept builder may lie where the mark had moved past it */
+        for (long long i = 0; i < k_carry_n; i++) {
+            KStr* h = (KStr*)(intptr_t)k_carry_slots[i].payload;
+            if (k_carry_kept[i] && k_where(h, m) == K_WHERE_ABOVE)
+                k_carry_slots[i].payload = k_ptr(k_str_promote(h));
+        }
+    }
     size_t need = 0;
     k_pend_staging = 1;
     k_ten_on = 1;
-    k_from_window(1);
-    k_size_in_ten = 0;
+    k_from_window(!over);
+    /* starting over puts what the loop carries straight into new tenure, where
+       the stages after it leave it alone */
+    k_size_in_ten = over;
     k_size_moves = 1;
     k_ptrmap_begin(&k_copy_seen);
     k_copy_seen_live = 0;
     for (long long i = 0; i < k_carry_n; i++)
         if (!k_carry_kept[i]) need += k_copy_size(k_carry_slots[i], m);
+    if (over) k_size_in_ten = 0;
     for (long long i = 0; i < k_pend_n; i++) {
         KPend* e = &k_pend[i];
         if (e->written) {
@@ -288,13 +308,14 @@ __attribute__((noinline)) void k_beat_iter_carry(void) {
     }
     c->to.used = 0;
     k_repair_walked = 0;
-    KCopy cp = { &c->to, m, 0, 0, .moves = 1 };
+    KCopy cp = { &c->to, m, 0, over, .moves = 1 };
     k_size_in_ten = 0;
     k_ptrmap_begin(&k_copy_map);
     k_copy_map_live = 0;
     k_repaired_n = 0;
     for (long long i = 0; i < k_carry_n; i++)
         if (!k_carry_kept[i]) k_carry_slots[i] = k_deep_copy(k_carry_slots[i], &cp);
+    cp.in_ten = 0;
     if (k_pend_n) k_pend_revisit(m, &cp);
     k_pend_keep_repaired(k_beat_depth - 1);
     k_beat_rewind(m);
@@ -305,7 +326,10 @@ __attribute__((noinline)) void k_beat_iter_carry(void) {
     c->from = c->to;
     c->to = swap;
     K_SCRUB(swap.data, swap.cap);
-    c->used_flag = 1;
+    if (over) {
+        k_ten_free(tenure);
+        lp->due = 2 * k_loop_bytes(d) + K_LOOP_MIN;
+    }
     k_ten_on = 0;
     k_from_window(0);
     k_pend_staging = 0;

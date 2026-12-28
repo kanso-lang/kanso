@@ -217,9 +217,7 @@ static void k_permreg_flush_held(int d) {
         if (!*slot) continue;
         KBuf* b = k_buf_of(*slot);
         if (!k_buf_malloced(b)) continue;
-        if (__builtin_expect(K_COUNTING && k_stats_on > 0, 0)) k_stat_bytes_freed++;
-        k_perm_live -= (long long)(sizeof(KBuf) + sizeof(KValue) * (size_t)k_buf_cap(b));
-        free(b);
+        k_buf_drop(b);
         *slot = NULL;
     }
     k_permreg_n[d] = w;
@@ -235,6 +233,7 @@ static __attribute__((noinline, cold, preserve_most)) void k_permreg_add(const v
         if (d >= K_BEAT_MAX) continue;
         if (!k_survives(header, &k_beat_stack[d])) { k_permreg_push(d, slot); return; }
     }
+    if (k_loop_holds(0, header)) k_permreg_push(K_BEAT_MAX, slot);
 }
 
 /* Take ownership of an already-filled k_buf-backed item buffer as a list, with
@@ -1312,7 +1311,7 @@ KValue k_b_put_mut(KValue mv, KValue key, KValue val) {
         }
         k_buf_of(np)->used = n * 2;
         if (k_buf_malloced(k_buf_of(m->pairs))) {
-            free(k_buf_of(m->pairs));
+            k_buf_release(k_buf_of(m->pairs));
         } else {
             k_buf_donate(m->pairs);
         }
@@ -1415,7 +1414,7 @@ static KValue* k_delete_restart(KMap* m, KValue key) {
         hit = np + (hit - s);
         if (s != m->pairs) k_map_view_free(m->sorted);
         if (k_buf_malloced(k_buf_of(m->pairs))) {
-            free(k_buf_of(m->pairs));
+            k_buf_release(k_buf_of(m->pairs));
         } else {
             k_buf_donate(m->pairs);
         }
