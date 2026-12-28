@@ -120935,3 +120935,33 @@ Nothing in the library, the scripts, kq or senro's 190 directories had to
 change. Five programs in the run-time corpus did. Each pinned what an operator
 says when it stops a run, with a value the compiler can now see. Their values
 come out of a list that holds a number too.
+
+## 2026-12-25 — a builtin handed a kind it never takes is refused when the program compiles
+
+The operators' rule now covers the builtins (#2631). `length (measured 0)`,
+where `measured` answers 5, passed check and ended the program, because the
+check read an argument only where it was written out as a literal. Inference
+notes an argument that can be nothing the builtin's row of `BUILTIN_TAKES`
+allows.
+
+Three narrower checks are gone: the literal check for every builtin but
+`print`, the one for a string handed to `list/concat`, whose advice moved to
+the new message, and the one for a list handed to `put` and its kin.
+
+Every program in the library, the scripts, kq and senro compiles as it did.
+One benchmark did not. `bench/compile_corpus` handed `text/append` a string,
+which it has never taken. The compile gates only check that package and never
+run it, so nobody saw. It turns its text into bytes now, and the rows measured
+on it are re-based on the corrected program.
+
+Fifty-four programs in the run-time corpus pin what a builtin says when it
+stops a run. Each hands over its wrong value through a function passed in as an
+argument, whose answer the check cannot know, and each message is unchanged.
+
+Two ratchet rows had to move with the check, and CI found both. A type named
+like a builtin was protected by the literal check, and inference protects it
+now, so `a_builtin_demand_over_a_declared_type` breaks inference's reading. The
+mutation that lets a remainder by a literal be a string or a record no longer
+builds the benchmarks, because the operators' check refuses them.
+`a_literal_divisor_that_might_fail` lets a big integer in instead, and the
+emitted code moves.
