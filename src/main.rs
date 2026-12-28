@@ -498,7 +498,6 @@ fn driven() -> ExitCode {
     // statements, the tests live in the library beside it. The descent only
     // happens when it is unambiguous — no root library files and exactly
     // one module directory.
-    let test_target = file.clone();
     let file = match command == "test" && entry_inside.is_file() {
         true => {
             let dir = std::path::Path::new(&file);
@@ -535,7 +534,7 @@ fn driven() -> ExitCode {
     // 2026-10-12 gavel): each one compiles on its own as an importer of that
     // module, and testing the directory runs every one of them.
     if command == "test" {
-        return test(&file, &test_target, seed);
+        return test(&file, &args[1], seed);
     }
     let path = std::path::Path::new(&file);
     let program = match path.is_dir() {
