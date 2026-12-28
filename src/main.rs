@@ -400,10 +400,6 @@ fn driven() -> ExitCode {
     if args.first().map(String::as_str) == Some("lsp") {
         return ExitCode::from(kanso::lsp::serve_stdio() as u8);
     }
-    #[cfg(not(target_arch = "wasm32"))]
-    if args.first().map(String::as_str) == Some("guide") {
-        return guide::run(&args[1..]);
-    }
     // Asking for help is not a mistake, so it answers on stdout and exits
     // clean — `kanso --help | less` showed nothing when it did neither.
     if matches!(args.first().map(String::as_str), Some("help" | "--help" | "-h")) {
@@ -413,6 +409,10 @@ fn driven() -> ExitCode {
     let (command, file, release, interp) = match parse_args(&args) {
         Some(parsed) => parsed,
         None => {
+            #[cfg(not(target_arch = "wasm32"))]
+            if args.first().map(String::as_str) == Some("guide") {
+                return guide::run(&args[1..]);
+            }
             // What was wrong comes before what to do about it: a bare usage
             // dump makes the reader diff it against what they typed.
             match args.first() {
