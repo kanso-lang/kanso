@@ -2068,5 +2068,14 @@ show in `a_carried_value_written_into_an_older_node_survive_slots` 4,230,
 `a_repaired_node_below_the_mark_holds_tenure_carry_dedup` 80 and
 `a_settled_node_is_walked_once_by_a_loop_survive_slots` 1,977.
 
+Three ratchet rows proved nothing once this was in, because the shape each one
+breaks now has more than one safeguard. `a_carried_pop_that_prunes_at_a_survivor`
+takes the pop's walk of written containers along with its prune, and
+`an_accumulator_left_in_the_carry` takes all three things that keep a moved
+list's buffer. `an_inner_record_held_while_its_string_grows` was caught by the
+count an early return asks for, so a second program ends its loop in an arm:
+`a_record_put_in_a_list_keeps_the_string_it_holds_in_an_arm`. Whether the older
+safeguards still earn their place has not been measured.
+
 The welfare floor falls by what this measures. A loop that reads freed memory is
 a language that does not work, and nothing cheaper found so far stops it.
