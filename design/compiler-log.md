@@ -1984,11 +1984,14 @@ is asked of, and most of the rise is gone.
 **What the analysis asks twice.** Each lap of the fixpoint walked the bodies of
 every caller again for each path of each parameter, to find the same calls. The
 calls are gathered once now. A group whose arms read no element and hold no
-lambda is passed without a walk, and a group whose last line answers a string or
-a number is never filed as one that might answer a record. Compiling and running
-the interpreter's corpus took 5,126,487 more instructions than on main and takes
-127,945 fewer. The code written for 662 programs of the two corpora is the same
-byte for byte.
+lambda is passed without a walk, a group called under a lambda is refused
+without one, and a group whose last line answers a string or a number is never
+filed as one that might answer a record. When an element is not alone, nothing
+inside it is asked about. The facts hold each function's name once for all its
+paths, where each path had a copy. Compiling and running the interpreter's
+corpus took 5,126,487 more instructions than on main and takes 2,572,660 fewer,
+and its peak is 1,090,964 bytes against main's 1,122,376. The code written for
+662 programs of the two corpora is the same byte for byte.
 
 **Declined.** Asking of every write whether the container is older cost
 `work_jsonbench` 16.4% when the runtime worked it out from the loop's marks. One

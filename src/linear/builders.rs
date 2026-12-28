@@ -103,16 +103,14 @@ pub(super) fn joined_fields(a: &Analysis, builders: &Slots) -> FieldHomes {
     let joins = |f: &str| {
         joined.contains(f) || f.match_indices(PATH).any(|(at, _)| joined.contains(&f[at + 1..]))
     };
-    for (f, slots) in &a.field_params.by_path {
+    for (f, name, arity, i) in a.field_params.iter() {
         // the runtime makes the room in a record, and a map's elements get
         // theirs from the first join
         if f.contains(ELEMENT) || !joins(f) {
             continue;
         }
-        for (name, arity, i) in slots.iter() {
-            if a.records_handed.contains(&(name.to_string(), arity, i)) {
-                homes.entry((name.to_string(), arity)).or_default().push((i, f.clone()));
-            }
+        if a.records_handed.contains(&(name.to_string(), arity, i)) {
+            homes.entry((name.to_string(), arity)).or_default().push((i, f.to_string()));
         }
     }
     homes.values_mut().for_each(|slots| slots.sort());

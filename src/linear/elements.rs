@@ -129,14 +129,19 @@ impl<'a> Analysis<'a> {
         moves_within(TAKEN, inside, &take.arm(true)) && effective_uses(TAKEN, &take.arm(false)) == 0
     }
 
+    /// The group's arms, and the lambda of the fold it is when it is one.
+    fn arms_and_folder(&self, name: &str, arity: usize) -> impl Iterator<Item = &FnDecl> {
+        let folder = self.folders.get(name).and_then(|f| f.lambda.as_ref());
+        self.group(name, arity).chain(folder)
+    }
+
     /// No arm of the group keeps an element that the parameter at `j` holds at
     /// `path`. A field moves when its record is finished with, but a map goes
     /// on after an element is read, so every read of one has to let it go or
     /// put it back. The map itself is counted as any value is, and an arm that
     /// answers an element is finished with the map.
     pub(super) fn arms_let_go(&self, name: &str, arity: usize, j: usize, path: &str) -> bool {
-        let folder = self.folders.get(name).and_then(|f| f.lambda.as_ref());
-        self.group(name, arity).chain(folder).all(|d| match d.params[j].bound() {
+        self.arms_and_folder(name, arity).all(|d| match d.params[j].bound() {
             Some(p) => self.lets_go_below(p, path, &d.body, d, false),
             None => true,
         })
@@ -148,9 +153,7 @@ impl<'a> Analysis<'a> {
         fn reads(e: &Expr) -> bool {
             matches!(e, Expr::Index { .. } | Expr::Lambda { .. }) || crate::any_child(e, reads)
         }
-        let folder = self.folders.get(name).and_then(|f| f.lambda.as_ref());
-        let mut arms = self.group(name, arity).chain(folder);
-        !arms.any(|d| d.body.iter().any(|stmt| reads(stmt.expr())))
+        !self.arms_and_folder(name, arity).any(|d| d.body.iter().any(|stmt| reads(stmt.expr())))
     }
 
     fn lets_go_below(&self, p: &str, path: &str, stmts: &[Stmt], ctx: &FnDecl, kept: bool) -> bool {
@@ -341,8 +344,9 @@ impl<'t> Take<'t, '_> {
     }
 }
 
-/// Whether `body` hands `p` to a call or reads the first step of `path` off it.
-pub(super) fn may_hold(p: &str, path: &str, body: &[Stmt]) -> bool {
+/// Whether `body` hands `p` to a call or reads `step`, the first of a path, off
+/// it.
+pub(super) fn may_hold(p: &str, step: &str, body: &[Stmt]) -> bool {
     fn uses(p: &str, step: &str, e: &Expr) -> bool {
         let named = |x: &Expr| matches!(x, Expr::Ident(n, _, _) if n == p);
         let here = match e {
@@ -361,7 +365,6 @@ pub(super) fn may_hold(p: &str, path: &str, body: &[Stmt]) -> bool {
         };
         here || crate::any_child(e, |c| uses(p, step, c))
     }
-    let step = path.split(PATH).next().unwrap_or(path);
     body.iter().any(|stmt| uses(p, step, stmt.expr()))
 }
 
