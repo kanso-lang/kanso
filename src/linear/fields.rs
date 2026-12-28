@@ -25,7 +25,7 @@ impl<'a> Analysis<'a> {
         for decl in &self.real {
             let group = (decl.name.clone(), decl.params.len());
             for f in &written {
-                self.returns_field.insert((group.0.clone(), group.1, f.clone()));
+                self.returns_field.entry(f.clone()).or_default().insert(group.clone());
             }
             if !self.returns_unique.contains(&group) {
                 self.records_answered.insert(group);
@@ -47,21 +47,22 @@ impl<'a> Analysis<'a> {
         let through: Vec<String> = written.extract_if(|f| f.contains(ELEMENT)).collect();
         for (name, arity, i, want) in named.chain(folded).collect::<Vec<_>>() {
             if want == Want::Fields {
-                let fields = written.iter().map(|f| (name.clone(), arity, i, f.clone()));
-                self.field_params.extend(fields);
+                for f in &written {
+                    self.field_params.insert(f, std::iter::once((name.clone(), arity, i)));
+                }
             }
             self.records_handed.insert((name, arity, i));
         }
         for path in &through {
-            for name in self.folders.keys() {
-                self.field_params.insert((name.clone(), 2, 0, path.clone()));
-            }
+            let folded = self.folders.keys().map(|name| (name.clone(), 2, 0));
+            self.field_params.insert(path, folded);
             for decl in &self.real {
                 let arity = decl.params.len();
                 for (j, param) in decl.params.iter().enumerate() {
                     let holds = param.bound().is_some_and(|p| may_hold(p, path, &decl.body));
                     if holds && self.called_by_name(&decl.name, arity) {
-                        self.field_params.insert((decl.name.clone(), arity, j, path.clone()));
+                        let slot = (decl.name.clone(), arity, j);
+                        self.field_params.insert(path, std::iter::once(slot));
                     }
                 }
             }
@@ -93,26 +94,32 @@ impl<'a> Analysis<'a> {
                     changed = true;
                 }
             }
-            let params: Vec<_> = self.field_params.iter().cloned().collect();
-            for k in params {
-                let folded = |ctx: &FnDecl, e: &Expr| self.holds_field_alone(e, &k.3, ctx);
-                if !self.fields_handed_over(&k.0, k.1, k.2, &k.3)
-                    || !self.folds_hand(&k.0, k.1, folded)
-                    || (k.3.contains(ELEMENT) && !self.arms_let_go(&k.0, k.1, k.2, &k.3))
-                {
-                    self.field_params.remove(&k);
-                    changed = true;
+            let paths: Vec<_> = self.field_params.by_path.keys().cloned().collect();
+            for path in &paths {
+                let slots = self.field_params.by_path[path].iter();
+                let slots: Vec<_> = slots.map(|(n, arity, i)| (n.to_string(), arity, i)).collect();
+                for k in slots {
+                    let folded = |ctx: &FnDecl, e: &Expr| self.holds_field_alone(e, path, ctx);
+                    if !self.fields_handed_over(&k.0, k.1, k.2, path)
+                        || !self.folds_hand(&k.0, k.1, folded)
+                        || (path.contains(ELEMENT) && !self.arms_let_go(&k.0, k.1, k.2, path))
+                    {
+                        self.field_params.remove(&k, path);
+                        changed = true;
+                    }
                 }
             }
-            let returns: Vec<_> = self.returns_field.iter().cloned().collect();
-            for k in returns {
-                let (name, arity, f) = &k;
-                let held = self.group(name, *arity).all(|d| {
-                    matches!(d.body.last(), Some(Stmt::Expr(e)) if self.holds_field_alone(e, f, d))
-                });
-                if !held {
-                    self.returns_field.remove(&k);
-                    changed = true;
+            let paths: Vec<_> = self.returns_field.keys().cloned().collect();
+            for path in &paths {
+                let groups: Vec<_> = self.returns_field[path].iter().cloned().collect();
+                for k in groups {
+                    let held = self.group(&k.0, k.1).all(|d| {
+                        matches!(d.body.last(), Some(Stmt::Expr(e)) if self.holds_field_alone(e, path, d))
+                    });
+                    if !held {
+                        self.returns_field.get_mut(path).map(|groups| groups.remove(&k));
+                        changed = true;
+                    }
                 }
             }
             if !changed {
@@ -378,7 +385,8 @@ impl<'a> Analysis<'a> {
                                 .is_some_and(|k| alone(&args[k]))
                     }
                     None => {
-                        self.returns_field.contains(&(n.to_string(), args.len(), f.to_string()))
+                        let groups = self.returns_field.get(f);
+                        groups.is_some_and(|g| g.contains(&(n.to_string(), args.len())))
                     }
                 },
                 _ => false,
@@ -407,7 +415,7 @@ impl<'a> Analysis<'a> {
         let Some(j) = ctx.params.iter().position(|q| q.bound() == Some(p)) else {
             return false;
         };
-        if !self.field_params.contains(&(ctx.name.clone(), arity, j, f.to_string()))
+        if !self.field_params.contains(&ctx.name, arity, j, f)
             || !self.records_handed.contains(&(ctx.name.clone(), arity, j))
         {
             return false;

@@ -86,16 +86,14 @@ impl<'a> Analysis<'a> {
 
     /// Whether the fields' facts say the parameter at a place holds the value
     /// at `path` alone.
-    fn held_alone(&self, param: &str, path: String, ctx: &FnDecl) -> bool {
+    fn held_alone(&self, param: &str, path: &str, ctx: &FnDecl) -> bool {
         let slot = ctx.params.iter().position(|q| q.bound() == Some(param));
-        slot.is_some_and(|j| {
-            self.field_params.contains(&(ctx.name.clone(), ctx.params.len(), j, path))
-        })
+        slot.is_some_and(|j| self.field_params.contains(&ctx.name, ctx.params.len(), j, path))
     }
 
     /// Whether the value at `path` below the place is alone.
     pub(super) fn place_holds_alone(&self, at: &Place, path: &str, ctx: &FnDecl) -> bool {
-        self.held_alone(at.param, joined(&at.path, path), ctx)
+        self.held_alone(at.param, &joined(&at.path, path), ctx)
     }
 
     /// Whether `e` reads an element, or something inside one, and takes it.
@@ -114,7 +112,7 @@ impl<'a> Analysis<'a> {
         else {
             return false;
         };
-        if !self.held_alone(at.param, at.path.clone(), ctx) {
+        if !self.held_alone(at.param, &at.path, ctx) {
             return false;
         }
         let take = Take { a: self, param: at.param, map, key: index, ctx };

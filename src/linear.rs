@@ -265,10 +265,10 @@ struct Analysis<'a> {
     /// (function, arity, parameter, field): every call hands in, at that
     /// parameter, a record whose field holds a value nothing else holds.
     /// Seeded only with the fields some push, put or concat writes through.
-    field_params: HashSet<(String, usize, usize, String)>,
+    field_params: Fields,
     /// (function, arity, field): every arm returns a record whose field
     /// holds a value nothing else holds.
-    returns_field: HashSet<(String, usize, String)>,
+    returns_field: crate::hash::Map<String, HashSet<(String, usize)>>,
     /// The record parameters every caller hands over, read before the field
     /// sets are filled, so asking it never reaches a field read.
     records_handed: HashSet<(String, usize, usize)>,
@@ -491,8 +491,8 @@ impl<'a> Analysis<'a> {
             returns_unique: HashSet::default(),
             folds,
             mentions,
-            field_params: HashSet::default(),
-            returns_field: HashSet::default(),
+            field_params: Fields::default(),
+            returns_field: Default::default(),
             records_handed: HashSet::default(),
             records_answered: HashSet::default(),
             folders: crate::hash::Map::default(),
@@ -1608,6 +1608,36 @@ impl Slots {
         self.0
             .iter()
             .flat_map(|(name, slots)| slots.iter().map(move |&(a, i)| (name.as_str(), a, i)))
+    }
+}
+
+/// Parameters by the field asked of each. A program writes a few fields and has
+/// many parameters to ask about each, so a field's name is held once.
+#[derive(Default)]
+struct Fields {
+    by_path: crate::hash::Map<String, Slots>,
+    held: usize,
+}
+
+impl Fields {
+    fn contains(&self, name: &str, arity: usize, i: usize, path: &str) -> bool {
+        self.by_path.get(path).is_some_and(|slots| slots.contains(name, arity, i))
+    }
+
+    fn insert(&mut self, path: &str, slots: impl Iterator<Item = (String, usize, usize)>) {
+        let at = self.by_path.entry(path.to_string()).or_default();
+        self.held += slots.filter(|slot| at.insert(slot.clone())).count();
+    }
+
+    fn remove(&mut self, (name, arity, i): &(String, usize, usize), path: &str) {
+        if let Some(slots) = self.by_path.get_mut(path) {
+            slots.remove(name, *arity, *i);
+            self.held -= 1;
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.held == 0
     }
 }
 
