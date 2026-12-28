@@ -2065,9 +2065,8 @@ the earlier phases rides in its continuation. On main at #2701 it adds
 
 `run_instructions` and `dev_run_instructions` baselines in
 `bench/welfare_floor.json` are scaled by the new reading over the old to hold
-the welfare score at 95.58: `work_runbench` 1,068,127,649 and
-`work_runbench_dev` 3,031,477,772 (projected from this container; CI's rows
-replace them). In `bench/cost_golden_run.txt`, `run_allocs` is 2,347,690,
+the welfare score at 95.58: `work_runbench` 1,068,127,785 and
+`work_runbench_dev` 3,031,322,746. In `bench/cost_golden_run.txt`, `run_allocs` is 2,347,690,
 `run_alloc_bytes` 266,079,151, `run_beat_iters` 619,760, `run_evac_allocs`
 23,203, `run_evac_bytes` 6,854,320, `run_survive_slots` 608,395,
 `run_ten_blocks` 3, `run_ten_frees` 3 and `run_sh_buf` 98,303,312; the peak
