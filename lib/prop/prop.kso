@@ -1,0 +1,480 @@
+# Property-based testing with integrated shrinking. A generator produces a
+# value together with a lazy tree of smaller candidates, so a failing input is
+# reduced automatically while passing trials pay nothing for shrink trees.
+#
+#     import "std/list"
+#     import "std/prop"
+#
+#     test_reverse =
+#       gen = prop/list_of prop/int
+#       prop/for_all gen (xs -> list/reverse (list/reverse xs) == xs)
+#
+# `for_all` reads `KANSO_SEED` when set and falls back to `math/random`, so
+# `kanso test --replay <seed>` repeats any failing run. `check` takes an
+# explicit `config` and stays pure.
+
+import "std/bits"
+import "std/list"
+import "std/math"
+import "std/os"
+import "std/text"
+
+# Settings for a pure `check` run: the starting `seed` and how many `trials`
+# to run.
+pub type settings
+  seed
+  trials
+
+# What `check` and `for_all` answer when a property fails: the `seed` that
+# produced the run, which `trials` number failed, how many `shrinks` reduced
+# it, the smallest failing `input`, and what the property answered as `got`.
+pub type falsified
+  seed
+  trials
+  shrinks
+  input
+  got
+
+type gen
+  run
+
+type rng_split
+  left
+  right
+
+type rng_step
+  word
+  next_state
+
+type rose
+  value
+  children
+
+type shrink_result
+  shrinks
+  input
+  got
+
+type shrink_pick
+  found
+  tree
+  got
+
+# Builds a `settings` for `check` with the given `seed` and `trials` count.
+pub fn config seed trials
+  settings seed trials
+
+fn to_string f:falsified
+  stats = "{f.trials} trials, {f.shrinks} shrinks, seed {f.seed}"
+  "falsified after {stats}: input {f.input}, got {f.got}"
+
+# Constants for pure SplitMix64 arithmetic. Kanso integers grow past 64 bits,
+# so sums and products wrap explicitly modulo 2^64, and values are moved into
+# signed 64-bit range before calling `std/bits`.
+pow64 = 18446744073709551616
+
+pow63 = 9223372036854775808
+
+gamma = 11400714819323198485
+
+mul1 = 13787848793156543929
+
+mul2 = 10723151780598845931
+
+mask34 = 17179869183
+
+mask37 = 137438953471
+
+mask33 = 8589934591
+
+fn wrap64 n
+  m = n % pow64
+  if (m < 0) (m + pow64) m
+
+fn to_s64 u
+  if (u >= pow63) (u - pow64) u
+
+fn to_u64 s
+  if (s < 0) (s + pow64) s
+
+fn mix64 u
+  s0 = to_s64 u
+  x0 = bits/xor s0 (bits/shr s0 30 & mask34)
+  s1 = to_s64 (wrap64 (to_u64 x0 * mul1))
+  x1 = bits/xor s1 (bits/shr s1 27 & mask37)
+  s2 = to_s64 (wrap64 (to_u64 x1 * mul2))
+  to_u64 (bits/xor s2 (bits/shr s2 31 & mask33))
+
+fn rng_next state
+  s = wrap64 (state + gamma)
+  rng_step (mix64 s) s
+
+fn split_rng state
+  s1 = wrap64 (state + gamma)
+  s2 = wrap64 (s1 + gamma)
+  rng_split (mix64 s1) s2
+
+fn rng_range state lo hi
+  span = hi - lo + 1
+  return lo if span <= 0
+  step = rng_next state
+  lo + step.word % span
+
+fn run_gen (gen f) state size
+  f state size
+
+fn kids (rose _ make)
+  make ()
+
+fn rose_value (rose v _)
+  v
+
+fn rose_map (rose v make) f
+  rose (f v) (_ -> list/to_list (list/map (make ()) (c -> rose_map c f)))
+
+fn rose_map2 ra rb f
+  v = f (rose_value ra) (rose_value rb)
+  rose v (_ -> map2_children ra rb f)
+
+fn map2_children ra rb f
+  left = list/to_list (list/map (kids ra) (ca -> rose_map2 ca rb f))
+  right = list/to_list (list/map (kids rb) (cb -> rose_map2 ra cb f))
+  list/concat left right
+
+fn rose_map3 ra rb rc f
+  v = f (rose_value ra) (rose_value rb) (rose_value rc)
+  rose v (_ -> map3_children ra rb rc f)
+
+fn map3_children ra rb rc f
+  first = list/to_list (list/map (kids ra) (ca -> rose_map3 ca rb rc f))
+  second = list/to_list (list/map (kids rb) (cb -> rose_map3 ra cb rc f))
+  third = list/to_list (list/map (kids rc) (cc -> rose_map3 ra rb cc f))
+  list/concat (list/concat first second) third
+
+fn rose_filter (rose v make) pred
+  rose v (_ -> filter_children (make ()) pred)
+
+fn filter_children cs pred
+  kept = list/select cs (c -> pred (rose_value c))
+  list/to_list (list/map kept (c -> rose_filter c pred))
+
+fn rose_bind (rose a make_a) f
+  rb = f a
+  rose (rose_value rb) (_ -> bind_children (make_a ()) rb f)
+
+fn bind_children ca rb f
+  outer = list/to_list (list/map ca (c -> rose_bind c f))
+  list/concat outer (kids rb)
+
+# Integer shrinking moves straight to `origin`, mirrors a negative value to its
+# positive counterpart when in bounds, and then steps by halves from `origin`
+# up toward `n` so binary search finds the exact boundary in O(log |n|) steps.
+fn int_rose origin lo hi n
+  rose n (_ -> int_children origin lo hi n)
+
+fn int_children origin lo hi n
+  return [] if n == origin
+  base = [origin]
+  mirrored = if (origin == 0 and n < 0 and 0 - n <= hi) (push base (0 - n)) base
+  vals = append_halves mirrored n origin ((n - origin) / 2)
+  list/to_list (list/map vals (c -> int_rose origin lo hi c))
+
+fn append_halves acc _ _ 0
+  acc
+
+fn append_halves acc n origin step
+  cand = n - step
+  next = if (cand == origin or cand == n) acc (push acc cand)
+  append_halves next n origin (step / 2)
+
+fn make_int state size
+  bound = if (size < 1) 1 (size * size + size)
+  n = rng_range state (0 - bound) bound
+  int_rose 0 (0 - bound) bound n
+
+# Signed integers whose range grows with trial size, shrinking toward 0.
+pub int = gen make_int
+
+# Whole numbers in `[lo, hi]` inclusive, shrinking toward 0 when 0 lies in the
+# range and toward `lo` otherwise.
+pub fn int_between lo hi
+  low = if (lo <= hi) lo hi
+  high = if (lo <= hi) hi lo
+  origin = if (low <= 0 and 0 <= high) 0 low
+  gen (state _ -> int_rose origin low high (rng_range state low high))
+
+fn make_bool state _
+  step = rng_next state
+  b = step.word % 2 == 1
+  bool_rose b
+
+fn bool_rose true
+  rose true (_ -> [(rose false (_ -> []))])
+
+fn bool_rose false
+  rose false (_ -> [])
+
+# Booleans, shrinking `true` to `false`.
+pub bool = gen make_bool
+
+fn code_to_char code
+  unwrap_char (text/from_code code)
+
+fn unwrap_char none
+  "a"
+
+fn unwrap_char c
+  c
+
+# Printable ASCII codes 32 (" ") through 126 ("~"). `'a'` (97) is the bottom of
+# the shrink order; `' '` (32) shrinks to `'a'`, and every other code tries
+# `'a'`, `' '`, and halves strictly closer to its target so the order is
+# acyclic.
+fn char_rose code
+  rose (code_to_char code) (_ -> char_children code)
+
+fn char_children 97
+  []
+
+fn char_children 32
+  [(char_rose 97)]
+
+fn char_children code
+  base = [97 32]
+  target = if (code > 97) 97 32
+  vals = append_halves base code target ((code - target) / 2)
+  list/to_list (list/map vals char_rose)
+
+fn make_char state _
+  char_rose (rng_range state 32 126)
+
+# Printable ASCII single-character strings, shrinking toward `"a"` and `" "`.
+pub char = gen make_char
+
+# Always produces `v`, with no shrink candidates.
+pub fn constant v
+  gen (_ _ -> rose v (_ -> []))
+
+# Transforms every generated value and every shrink candidate through `f`.
+pub fn map g f
+  gen (state size -> rose_map (run_gen g state size) f)
+
+# Combines two generators with `f`, shrinking each input independently.
+pub fn map2 ga gb f
+  gen (state size -> gen_map2 ga gb f state size)
+
+fn gen_map2 ga gb f state size
+  sp = split_rng state
+  rose_map2 (run_gen ga sp.left size) (run_gen gb sp.right size) f
+
+# Combines three generators with `f`, shrinking each input independently.
+pub fn map3 ga gb gc f
+  gen (state size -> gen_map3 ga gb gc f state size)
+
+fn gen_map3 ga gb gc f state size
+  sp1 = split_rng state
+  sp2 = split_rng sp1.right
+  ra = run_gen ga sp1.left size
+  rb = run_gen gb sp2.left size
+  rc = run_gen gc sp2.right size
+  rose_map3 ra rb rc f
+
+# Keeps only generated values and shrink candidates that satisfy `pred`.
+# Retries up to 100 times per trial so a sparse predicate does not hang.
+pub fn such_that g pred
+  gen (state size -> retry_such_that g pred state size 100)
+
+fn retry_such_that g pred state size left
+  sp = split_rng state
+  r = run_gen g sp.left size
+  return rose_filter r pred if pred (rose_value r)
+  return rose (rose_value r) (_ -> []) if left <= 1
+  retry_such_that g pred sp.right size (left - 1)
+
+# Builds a dependent generator where `f` chooses the next generator from the
+# first value. Shrinks the first value first, then the dependent value.
+pub fn and_then g f
+  gen (state size -> gen_and_then g f state size)
+
+fn gen_and_then g f state size
+  sp = split_rng state
+  ra = run_gen g sp.left size
+  rose_bind ra (a -> run_gen (f a) sp.right size)
+
+# Lists of length 0 up to the current trial size, shrinking by removing chunks
+# and elements before shrinking the remaining elements.
+pub fn list_of g
+  gen (state size -> gen_list g state size)
+
+fn gen_list g state size
+  limit = if (size < 0) 0 size
+  sp = split_rng state
+  n = rng_range sp.left 0 limit
+  rs = build_roses g sp.right size n []
+  sequence_roses rs
+
+fn build_roses _ _ _ 0 acc
+  acc
+
+fn build_roses g state size left acc
+  sp = split_rng state
+  r = run_gen g sp.left size
+  build_roses g sp.right size (left - 1) (push acc r)
+
+fn sequence_roses rs
+  vals = list/to_list (list/map rs rose_value)
+  rose vals (_ -> list_children rs)
+
+fn list_children rs
+  n = length rs
+  return [] if n == 0
+  shorter = list_length_shrinks rs n
+  inner = list_elem_shrinks rs 1 n []
+  list/concat shorter inner
+
+fn list_length_shrinks rs n
+  base = [(sequence_roses [])]
+  return base if n <= 1
+  chunk_shrinks rs n (n / 2) base
+
+fn chunk_shrinks _ _ 0 acc
+  acc
+
+fn chunk_shrinks rs n k acc
+  next = remove_chunks rs n k 1 acc
+  chunk_shrinks rs n (k / 2) next
+
+fn remove_chunks rs n k at acc
+  return acc if at > n
+  end = at + k - 1
+  cut = without_span rs at end
+  next = if (length cut == 0) acc (push acc (sequence_roses cut))
+  remove_chunks rs n k (at + k) next
+
+fn without_span rs from to
+  copy_outside rs 1 (length rs) from to []
+
+fn copy_outside rs i n from to acc
+  return acc if i > n or i < 1 or length rs < i
+  kept = if (from <= i and i <= to) acc (push acc rs[i])
+  copy_outside rs (i + 1) n from to kept
+
+fn list_elem_shrinks rs i n acc
+  return acc if i > n or i < 1 or length rs < i
+  cs = kids rs[i]
+  next = list/fold cs acc (a c -> push a (sequence_roses (replace_at rs i c)))
+  list_elem_shrinks rs (i + 1) n next
+
+fn replace_at rs idx val
+  copy_replaced rs 1 (length rs) idx val []
+
+fn copy_replaced rs i n idx val acc
+  return acc if i > n or i < 1 or length rs < i
+  item = if (i == idx) val rs[i]
+  copy_replaced rs (i + 1) n idx val (push acc item)
+
+# Printable ASCII strings of length 0 up to the current trial size, shrinking
+# length first and then characters.
+pub ascii = map (list_of char) (cs -> text/join cs "")
+
+# Alias for `ascii`: printable ASCII strings shrinking length and characters.
+pub text = ascii
+
+# Picks uniformly from a non-empty list of generators, shrinking toward earlier
+# generators in the list and within the chosen generator.
+pub fn one_of gens
+  gen (state size -> gen_one_of gens state size)
+
+fn gen_one_of gens state size
+  n = length gens
+  return rose none (_ -> []) if n == 0
+  sp = split_rng state
+  idx = rng_range sp.left 1 n
+  one_of_rose gens idx sp.right size
+
+fn one_of_rose gens idx state size
+  return rose none (_ -> []) if idx < 1 or length gens < idx
+  r = run_gen gens[idx] state size
+  rose (rose_value r) (_ -> one_of_children gens idx state size r)
+
+fn one_of_children gens idx state size r
+  earlier = earlier_gens gens 1 (idx - 1) state size []
+  list/concat earlier (kids r)
+
+fn earlier_gens gens i stop state size acc
+  return acc if i > stop
+  sp = split_rng state
+  c = one_of_rose gens i sp.left size
+  earlier_gens gens (i + 1) stop sp.right size (push acc c)
+
+fn pass? true
+  true
+
+fn pass? none
+  false
+
+fn pass? _
+  false
+
+fn min_int a b
+  if (a < b) a b
+
+fn shrink_rose best best_got prop steps left
+  return shrink_result steps (rose_value best) best_got if left < 1
+  pick = first_failing (kids best) prop
+  advance_shrink best best_got prop steps left pick
+
+fn advance_shrink best best_got _ steps _ (shrink_pick false _ _)
+  shrink_result steps (rose_value best) best_got
+
+fn advance_shrink _ _ prop steps left (shrink_pick true next_tree next_got)
+  shrink_rose next_tree next_got prop (steps + 1) (left - 1)
+
+fn first_failing cs prop
+  scan_children cs 1 (length cs) prop
+
+fn scan_children cs i n prop
+  return shrink_pick false none none if i > n or i < 1 or length cs < i
+  c = cs[i]
+  got = prop (rose_value c)
+  return shrink_pick true c got if not pass? got
+  scan_children cs (i + 1) n prop
+
+# Runs `prop` purely for `cfg.trials` inputs drawn from `cfg.seed`. Answers
+# `true` when every trial answers `true`, or a `falsified` holding the smallest
+# failing input found.
+pub fn check cfg:settings g prop
+  limit = if (cfg.trials < 0) 0 cfg.trials
+  run_trials cfg.seed limit 1 (wrap64 cfg.seed) g prop
+
+fn run_trials seed total trial state g prop
+  return true if trial > total
+  size = min_int 50 (trial - 1)
+  sp = split_rng state
+  r = run_gen g sp.left size
+  got = prop (rose_value r)
+  return run_trials seed total (trial + 1) sp.right g prop if pass? got
+  res = shrink_rose r got prop 0 200
+  falsified seed trial res.shrinks res.input res.got
+
+# Tests `prop` on 100 generated inputs, reading `KANSO_SEED` when set and
+# falling back to `math/random`. Answers `true` or a `falsified` record.
+pub fn for_all g prop
+  for_all_n 100 g prop
+
+# Like `for_all`, with an explicit `trials` count.
+pub fn for_all_n trials g prop
+  seed = resolved_seed (os/env "KANSO_SEED")
+  check (config seed trials) g prop
+
+fn resolved_seed none
+  math/random 1000000000
+
+fn resolved_seed s:string
+  seed_or_random (text/to_int s)
+
+fn seed_or_random none
+  math/random 1000000000
+
+fn seed_or_random n
+  n

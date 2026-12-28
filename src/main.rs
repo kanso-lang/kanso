@@ -347,8 +347,10 @@ const USAGE: &str = "usage: kanso <verb> [arguments]
   check <file|dir>                   report what run would refuse, and stop
   derived <file|dir>                 print what the entry's `derive` lines
                                      declared, then stop
-  test <file|dir>                    run the `test_*` constants in each
-                                     `*_test.kso` file, which sees only pub names
+  test <file|dir> [--seed <n>|--replay <n>]
+                                     run the `test_*` constants in each
+                                     `*_test.kso` file, which sees only pub names;
+                                     --seed and --replay pin the random seed
   build <file|dir> [--release|--counters|--wasm]
                                      write a native binary here, named for
                                      the program; --counters builds one that
@@ -399,9 +401,14 @@ fn driven() -> ExitCode {
         print!("{USAGE}");
         return ExitCode::SUCCESS;
     }
-    let (command, file, release, interp) = match parse_args(&args) {
-        Some(parsed) => parsed,
-        None => {
+    let ParsedArgs { command, file, release, interp, seed } = match parse_args(&args) {
+        Ok(parsed) => parsed,
+        Err(ArgError::BadSeed(message)) => {
+            eprintln!("{message}");
+            eprint!("{USAGE}");
+            return ExitCode::from(2);
+        }
+        Err(ArgError::Usage) => {
             // What was wrong comes before what to do about it: a bare usage
             // dump makes the reader diff it against what they typed.
             match args.first() {
@@ -491,6 +498,7 @@ fn driven() -> ExitCode {
     // statements, the tests live in the library beside it. The descent only
     // happens when it is unambiguous — no root library files and exactly
     // one module directory.
+    let test_target = file.clone();
     let file = match command == "test" && entry_inside.is_file() {
         true => {
             let dir = std::path::Path::new(&file);
@@ -527,7 +535,7 @@ fn driven() -> ExitCode {
     // 2026-10-12 gavel): each one compiles on its own as an importer of that
     // module, and testing the directory runs every one of them.
     if command == "test" {
-        return test(&file);
+        return test(&file, &test_target, seed);
     }
     let path = std::path::Path::new(&file);
     let program = match path.is_dir() {
@@ -602,8 +610,21 @@ fn hako_overrides() -> Vec<String> {
     args.windows(2).filter(|pair| pair[0] == "--from").map(|pair| pair[1].clone()).collect()
 }
 
-fn parse_args(args: &[String]) -> Option<(String, String, bool, bool)> {
-    let command = args.first()?.clone();
+struct ParsedArgs {
+    command: String,
+    file: String,
+    release: bool,
+    interp: bool,
+    seed: Option<u64>,
+}
+
+enum ArgError {
+    Usage,
+    BadSeed(String),
+}
+
+fn parse_args(args: &[String]) -> Result<ParsedArgs, ArgError> {
+    let command = args.first().ok_or(ArgError::Usage)?.clone();
     if command != "run"
         && command != "check"
         && command != "derived"
@@ -614,14 +635,15 @@ fn parse_args(args: &[String]) -> Option<(String, String, bool, bool)> {
         && command != "update"
         && command != "play"
     {
-        return None;
+        return Err(ArgError::Usage);
     }
-    let file = args.get(1)?.clone();
+    let file = args.get(1).ok_or(ArgError::Usage)?.clone();
     // `update` names a hako after its directory; every other verb takes flags
     let mut rest = args.iter().skip(2 + usize::from(command == "update"));
     let mut release = false;
     let mut interp = false;
     let mut counters = false;
+    let mut seed = None;
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--release" => {
@@ -631,7 +653,18 @@ fn parse_args(args: &[String]) -> Option<(String, String, bool, bool)> {
             "--interp" => interp = true,
             // an interim pin's spelling; hako_overrides reads the values
             "--from" if command == "install" => {
-                rest.next()?;
+                rest.next().ok_or(ArgError::Usage)?;
+            }
+            "--seed" | "--replay" if command == "test" => {
+                let raw = rest.next().ok_or_else(|| {
+                    ArgError::BadSeed(format!("kanso: `{arg}` wants a non-negative integer seed"))
+                })?;
+                let parsed = raw.parse::<u64>().map_err(|_| {
+                    ArgError::BadSeed(format!(
+                        "kanso: `{arg}` wants a non-negative integer seed, got `{raw}`"
+                    ))
+                })?;
+                seed = Some(parsed);
             }
             // worst-case measurement: thunk nothing, force everything. The
             // env var carries it to every stage (demand runs in infer,
@@ -653,17 +686,17 @@ fn parse_args(args: &[String]) -> Option<(String, String, bool, bool)> {
                 kanso::target::build_for(kanso::target::Target::Browser);
             }
             "--" => break,
-            _ => return None,
+            _ => return Err(ArgError::Usage),
         }
     }
     if interp && command != "run" && command != "play" {
-        return None;
+        return Err(ArgError::Usage);
     }
     if release && command != "build" {
-        return None;
+        return Err(ArgError::Usage);
     }
     if counters && command != "build" {
-        return None;
+        return Err(ArgError::Usage);
     }
     // Carried by an env var for the same reason `--strict` is: codegen sits
     // three stages from this parse, and threading a sixth bool through every
@@ -671,7 +704,7 @@ fn parse_args(args: &[String]) -> Option<(String, String, bool, bool)> {
     if counters {
         std::env::set_var("KANSO_COUNTERS_BUILD", "1");
     }
-    Some((command, file, release, interp))
+    Ok(ParsedArgs { command, file, release, interp, seed })
 }
 
 /// Execute `main` on the reference interpreter — the semantics oracle. `run`
@@ -729,7 +762,7 @@ fn run_interpreted_on_stack(program: &ast::Program, args: Vec<String>) -> ExitCo
     };
     match value {
         eval::Value::Desc(desc) => {
-            let mut executor = eval::RealExecutor { program_args: args, rng: eval::Rng::seeded() };
+            let mut executor = eval::RealExecutor::new(args, eval::Rng::seeded());
             match interp.execute(&desc, &mut executor) {
                 Ok(_) => ExitCode::SUCCESS,
                 Err(e) => {
@@ -773,7 +806,7 @@ fn repl() -> ExitCode {
         let _ = editor.load_history(path);
     }
     let mut session = kanso::repl::Session::new();
-    let mut executor = eval::RealExecutor { program_args: Vec::new(), rng: eval::Rng::seeded() };
+    let mut executor = eval::RealExecutor::new(Vec::new(), eval::Rng::seeded());
     let mut buffer = String::new();
     loop {
         let prompt = match buffer.is_empty() {
@@ -1040,7 +1073,7 @@ include!("main/clang.rs");
 /// `kanso test <target>`: a test file, or a directory whose test files all
 /// run. Each test file is compiled alone, as an importer of the module it
 /// sits beside, so one test file never sees another's helpers.
-fn test(target: &str) -> ExitCode {
+fn test(target: &str, typed_target: &str, seed: Option<u64>) -> ExitCode {
     let path = std::path::Path::new(target);
     let files: Vec<String> = match path.is_dir() {
         true => {
@@ -1096,27 +1129,39 @@ fn test(target: &str) -> ExitCode {
             }
         }
     }
-    run_tests(target, &suites)
+    let run_seed = seed.unwrap_or_else(eval::Rng::default_seed);
+    run_tests(target, typed_target, &suites, run_seed)
 }
 
 /// The tests run on the interpreter's deep stack, as `run --interp` does. On
 /// the main thread's stack a test that recursed too far overflowed Rust's
 /// stack before the interpreter's depth limit could report it, and the abort
 /// took every other test's result with it.
-fn run_tests(target: &str, suites: &[(ast::Program, String, String)]) -> ExitCode {
+fn run_tests(
+    target: &str,
+    typed_target: &str,
+    suites: &[(ast::Program, String, String)],
+    run_seed: u64,
+) -> ExitCode {
     std::thread::scope(|scope| {
         std::thread::Builder::new()
             .stack_size(1 << 30)
-            .spawn_scoped(scope, || run_tests_on_stack(target, suites))
+            .spawn_scoped(scope, || run_tests_on_stack(target, typed_target, suites, run_seed))
             .expect("spawns")
             .join()
             .expect("test thread completes")
     })
 }
 
-fn run_tests_on_stack(target: &str, suites: &[(ast::Program, String, String)]) -> ExitCode {
+fn run_tests_on_stack(
+    target: &str,
+    typed_target: &str,
+    suites: &[(ast::Program, String, String)],
+    run_seed: u64,
+) -> ExitCode {
     let mut ran = 0;
     let mut failed = 0;
+    let mut replay_needed = false;
     for (program, file, source) in suites {
         let interp = eval::Interp::new(program);
         // the module's own pub names come along with the import, and a
@@ -1136,11 +1181,13 @@ fn run_tests_on_stack(target: &str, suites: &[(ast::Program, String, String)]) -
             // A test whose value is an effect has not said true or false
             // yet: it is performed, and what it yields is judged below as
             // any test's value is (#2458).
+            let mut test_used_seed = false;
             let outcome = match outcome {
                 Ok(eval::Value::Desc(desc)) => {
-                    let mut executor =
-                        eval::RealExecutor { program_args: Vec::new(), rng: eval::Rng::seeded() };
-                    interp.execute(&desc, &mut executor)
+                    let mut executor = eval::RealExecutor::with_seed(Vec::new(), run_seed);
+                    let result = interp.execute(&desc, &mut executor);
+                    test_used_seed = executor.used_seed;
+                    result
                 }
                 other => other,
             };
@@ -1148,6 +1195,7 @@ fn run_tests_on_stack(target: &str, suites: &[(ast::Program, String, String)]) -
                 Ok(eval::Value::True) => println!("{name} ... ok"),
                 Ok(other) => {
                     failed += 1;
+                    replay_needed |= test_used_seed;
                     println!(
                         "{name} ... FAILED (returned {})",
                         eval::render(&interp, &other, true)
@@ -1156,6 +1204,7 @@ fn run_tests_on_stack(target: &str, suites: &[(ast::Program, String, String)]) -
                 // The program under test ended itself, so it never said true.
                 Err(runtime) if interp.exited().is_some() => {
                     failed += 1;
+                    replay_needed |= test_used_seed;
                     println!("{name} ... FAILED ({})", runtime.message);
                 }
                 // A failure that knows its place names it as `run` does. Its
@@ -1164,11 +1213,13 @@ fn run_tests_on_stack(target: &str, suites: &[(ast::Program, String, String)]) -
                 // number under the test file's path.
                 Err(runtime) if runtime.at.is_some() => {
                     failed += 1;
+                    replay_needed |= test_used_seed;
                     println!("{name} ... FAILED");
                     eprint!("error[runtime]: {}\n{}", runtime.message, runtime.place());
                 }
                 Err(runtime) => {
                     failed += 1;
+                    replay_needed |= test_used_seed;
                     let d = diag::Diagnostic::new("runtime", runtime.message, runtime.span);
                     println!("{name} ... FAILED");
                     eprint!("{}", diag::paint(&diag::render(&[d], file, source)));
@@ -1181,6 +1232,9 @@ fn run_tests_on_stack(target: &str, suites: &[(ast::Program, String, String)]) -
         return ExitCode::from(2);
     }
     println!("{} passed, {failed} failed", ran - failed);
+    if failed > 0 && replay_needed {
+        println!("replay with: kanso test {typed_target} --replay {run_seed}");
+    }
     match failed {
         0 => ExitCode::SUCCESS,
         _ => ExitCode::FAILURE,

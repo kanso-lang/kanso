@@ -1,0 +1,142 @@
+import "std/expect"
+import "std/list"
+import "std/text"
+
+type pair
+  a
+  b
+
+type triple
+  a
+  b
+  c
+
+# Passing properties across the built-in generators and combinators.
+test_reverse_involution =
+  gen = list_of int
+  for_all gen (xs -> list/reverse (list/reverse xs) == xs)
+
+test_addition_commutative =
+  gen = map2 int int pair
+  for_all gen (p -> p.a + p.b == p.b + p.a)
+
+test_text_length_non_negative = for_all text (s -> length s >= 0)
+
+test_ascii_length_non_negative = for_all ascii (s -> length s >= 0)
+
+test_int_between_stays_in_bounds =
+  gen = int_between -5 12
+  for_all gen (n -> -5 <= n and n <= 12)
+
+test_bool_values = for_all bool (b -> b or not b)
+
+test_char_printable = for_all char printable_char?
+
+fn printable_char? c
+  code = text/char_code c
+  length c == 1 and 32 <= code and code <= 126
+
+test_constant_always_matches = for_all (constant 42) (n -> n == 42)
+
+test_map3_record_round_trip =
+  gen = map3 (int_between 0 20) (int_between 0 20) (int_between 0 20) triple
+  for_all gen (t -> t.a + t.b + t.c == t.c + t.b + t.a)
+
+test_such_that_preserves_invariant =
+  evens = such_that (int_between -50 50) (n -> n != 0 and n % 2 == 0)
+  for_all evens (n -> n != 0 and n % 2 == 0)
+
+test_one_of_membership =
+  gen = one_of [(constant "a") (constant "b") (constant "c")]
+  for_all gen (s -> s == "a" or s == "b" or s == "c")
+
+test_and_then_dependent_range =
+  gen = and_then (int_between 0 20) (lo -> pair_above lo 10)
+  for_all gen (p -> p.a <= p.b and p.b <= p.a + 10)
+
+fn pair_above lo span
+  prop/map (int_between lo (lo + span)) (hi -> pair lo hi)
+
+test_for_all_n_custom_trials =
+  gen = int_between 1 10
+  for_all_n 25 gen (n -> n >= 1 and n <= 10)
+
+# Failing properties shrink to minimal counterexamples.
+test_shrink_int_between_to_boundary =
+  res = check (config 42 100) (int_between 0 1000) (n -> n < 10)
+  falsified_input? res 42 10 false
+
+test_shrink_negative_int_toward_zero =
+  res = check (config 42 100) (int_between -1000 0) (n -> n > -10)
+  falsified_input? res 42 -10 false
+
+test_shrink_list_to_minimal_zeros =
+  gen = list_of (int_between 0 100)
+  res = check (config 42 100) gen (xs -> length xs < 3)
+  falsified_input? res 42 [0 0 0] false
+
+test_shrink_ascii_to_minimal_a =
+  res = check (config 42 100) ascii (s -> length s < 3)
+  falsified_input? res 42 "aaa" false
+
+test_shrink_map2_record =
+  gen = map2 (int_between 0 50) (int_between 0 50) pair
+  res = check (config 42 100) gen (p -> p.a + p.b < 15)
+  minimal_pair_sum? res 15
+
+test_shrink_such_that_keeps_predicate =
+  evens = such_that (int_between 0 1000) (n -> n % 2 == 0)
+  res = check (config 42 100) evens (n -> n < 10)
+  falsified_input? res 42 10 false
+
+test_shrink_one_of_prefers_earlier =
+  gen = one_of [(constant "first") (constant "second") (constant "third")]
+  res = check (config 42 100) gen (s -> s == "never")
+  falsified_input? res 42 "first" false
+
+test_shrink_and_then_dependent =
+  gen = and_then (int_between 0 100) (lo -> pair_above lo 100)
+  res = check (config 42 100) gen (p -> p.b < 10)
+  falsified_input? res 42 (pair 0 10) false
+
+test_works_with_expect_matchers =
+  prop = (n -> expect/expect (n * 2) . expect/to (expect/equal (n + 1)))
+  res = check (config 42 100) (int_between 0 100) prop
+  falsified_with_expect? res 0
+
+test_deterministic_same_seed =
+  gen = list_of (int_between 0 100)
+  a = check (config 42 100) gen (xs -> length xs < 4)
+  b = check (config 42 100) gen (xs -> length xs < 4)
+  a == b
+
+test_falsified_renders_cleanly =
+  res = check (config 42 100) (int_between 0 1000) (n -> n < 10)
+  shown = "{res}"
+  has_head = text/starts_with? shown "falsified after "
+  has_seed = length (text/split shown "seed 42") > 1
+  has_input = length (text/split shown "input 10") > 1
+  has_head and has_seed and has_input
+
+fn falsified_input? (falsified seed trials shrinks input got) ws wi wg
+  ok_seed = seed == ws and trials >= 1 and shrinks >= 0
+  ok_seed and input == wi and got == wg
+
+fn falsified_input? _ _ _ _
+  false
+
+fn minimal_pair_sum? (falsified _ trials shrinks (pair a b) false) want_sum
+  trials >= 1 and shrinks > 0 and a + b == want_sum
+
+fn minimal_pair_sum? _ _
+  false
+
+fn falsified_with_expect? (falsified _ trials _ input got) want_input
+  trials >= 1 and input == want_input and mismatch_one_zero? got
+
+fn falsified_with_expect? _ _
+  false
+
+fn mismatch_one_zero? got
+  want = expect/expect 0 . expect/to (expect/equal 1)
+  got == want
