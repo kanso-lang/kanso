@@ -793,6 +793,11 @@ static KValue k_deep_copy(KValue v, KCopy* cp) {
             out.payload = k_ptr(slot->val);
             return out;
         }
+        /* Two maps, or two lists, may share one buffer. When this walk has
+           repaired one of them where it stands, the slots the other reads
+           already name copies in the pair. */
+        if (cp->buf && !cp->in_ten
+            && (size_t)((char*)p - cp->buf->data) < cp->buf->used) return v;
     }
     KValue out = v;
     switch (v.tag) {

@@ -3082,6 +3082,14 @@ kept_last = row
   (breaking "a_container_written_in_two_loops_taken_as_one")
   release
 
+kept_shared = row
+  "a shared buffer's copies copied again"
+  true
+  "cargo test --release --test golden micro_corpus_agrees_across_engines"
+  "specs (unit, golden, differential)"
+  (breaking "a_shared_buffers_copies_copied_again")
+  release
+
 path_seen = [path_late path_other path_caught path_folded path_constant]
 
 path_rows = list/concat path_seen [path_early fold_copy moved_copy]
@@ -3090,7 +3098,7 @@ kept_a = [kept_forgotten kept_scalar kept_tenure kept_pair kept_view kept_mark]
 
 kept_b = [kept_twice kept_reused kept_own kept_put kept_key kept_verdict]
 
-kept_c = [kept_storage kept_home kept_sized kept_last]
+kept_c = [kept_storage kept_home kept_sized kept_last kept_shared]
 
 kept_rows = list/concat kept_a (list/concat kept_b kept_c)
 

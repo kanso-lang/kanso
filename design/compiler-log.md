@@ -1963,9 +1963,19 @@ One timed out there. An earlier one that did takes 163 seconds, is as slow on
 main, and prints the right answer. A second generator writes loops that only
 overwrite maps, and 260 of its programs agree.
 
-**Each part of the runtime's half is shown to matter.** Sixteen mutations each
+**Two maps that share a buffer.** A `put` that adds a key to a map still in use
+appends to the map's own buffer, so the two maps share it. A stage that repairs
+one of them where it stands writes its new addresses into the slots the other
+reads. When the stage came to the other map it copied those copies again, and
+the check on the buffer's room stopped the program: "a carry copied more than its
+sizing walk counted". Main does not repair such a map there and runs it. The
+walk now leaves a value alone when it is already in this stage's buffer. The map
+generator found it after 260 programs had agreed, in a run of 800 more, and
+`two_maps_that_share_a_buffer_are_carried` is the golden.
+
+**Each part of the runtime's half is shown to matter.** Seventeen mutations each
 break one part, and for each a program was reduced until only that break showed.
-They make five micro goldens, and `sweep.sh stress NAME` runs one of them. One
+They make six micro goldens, and `sweep.sh stress NAME` runs one of them. One
 part survived every program, a second mark kept for where a loop began. A
 container in the loop's own tenure is walked itself now, which covers what the
 mark was for, and it is gone.
