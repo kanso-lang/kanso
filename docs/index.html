@@ -7,9 +7,11 @@ description: "kanso (簡素): a language where the compiler knows what does i/o,
 /* the hero sample is a real editor: a transparent textarea over a highlighted
    mirror, sharing the code panel's own type and padding so it reads as the
    same object it replaced */
-.hero-edit { min-height: 8.5rem; position: relative; }
+.hero-edit { max-height: 22rem; min-height: 8.5rem; position: relative; }
 .hero-edit textarea,
-.hero-edit pre {
+.hero-edit pre,
+.panel-edit textarea,
+.panel-edit pre {
   bottom: 0;
   font-family: var(--font-mono);
   font-size: 0.875rem;
@@ -23,11 +25,14 @@ description: "kanso (簡素): a language where the compiler knows what does i/o,
   top: 0;
   white-space: pre;
 }
-.hero-edit pre { pointer-events: none; }
+.hero-edit pre,
+.panel-edit pre { pointer-events: none; }
 /* the mirror must share the textarea's exact metrics or the highlight drifts
    from the caret; the UA `code { font-family: monospace }` rule would win */
-.hero-edit pre code { color: var(--code-ink); font: inherit; }
-.hero-edit textarea {
+.hero-edit pre code,
+.panel-edit pre code { color: var(--code-ink); font: inherit; }
+.hero-edit textarea,
+.panel-edit textarea {
   background: transparent;
   border: none;
   caret-color: var(--accent);
@@ -35,7 +40,8 @@ description: "kanso (簡素): a language where the compiler knows what does i/o,
   outline: none;
   resize: none;
 }
-.hero-edit textarea::selection { background: rgba(240, 58, 0, 0.25); }
+.hero-edit textarea::selection,
+.panel-edit textarea::selection { background: rgba(240, 58, 0, 0.25); }
 .hero-run {
   background: var(--accent);
   border: none;
@@ -53,6 +59,34 @@ description: "kanso (簡素): a language where the compiler knows what does i/o,
 }
 .hero-run:hover { background: var(--accent-hover); }
 .hero-run:disabled { cursor: default; opacity: 0.55; }
+.hero-presets {
+  border-bottom: 1px solid var(--code-border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0.55rem 1.1rem;
+}
+.hero-chip {
+  background: transparent;
+  border: 1px solid var(--code-border);
+  border-radius: 4px;
+  color: var(--code-muted);
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  padding: 0.22rem 0.55rem;
+  transition: border-color 0.12s ease, color 0.12s ease, background 0.12s ease;
+}
+.hero-chip:hover {
+  border-color: var(--code-muted);
+  color: var(--code-ink);
+}
+.hero-chip[aria-pressed="true"] {
+  background: rgba(240, 58, 0, 0.14);
+  border-color: var(--accent);
+  color: var(--code-ink);
+}
 .hero-open {
   color: var(--code-muted);
   display: inline-block;
@@ -64,6 +98,160 @@ description: "kanso (簡素): a language where the compiler knows what does i/o,
 }
 .hero-open:hover { color: var(--accent); }
 .play-error { color: var(--tok-kw); }
+
+/* upgraded showcase panels in #programs */
+.panel-edit { max-height: 28rem; min-height: 5.5rem; position: relative; }
+.code-panel-title.has-controls {
+  align-items: center;
+  display: flex;
+  gap: 0.75rem;
+  justify-content: space-between;
+}
+.panel-actions {
+  align-items: center;
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 0.45rem;
+}
+.panel-run,
+.panel-reset {
+  border-radius: 5px;
+  cursor: pointer;
+  font-family: var(--font-display);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.panel-run {
+  background: var(--accent);
+  border: none;
+  color: #fff;
+  padding: 0.26rem 0.75rem;
+}
+.panel-run:hover { background: var(--accent-hover); }
+.panel-run:disabled { cursor: default; opacity: 0.55; }
+.panel-reset {
+  background: transparent;
+  border: 1px solid var(--code-border);
+  color: var(--code-muted);
+  padding: 0.22rem 0.6rem;
+}
+.panel-reset:hover:not(:disabled) {
+  border-color: var(--code-muted);
+  color: var(--code-ink);
+}
+.panel-reset:disabled { cursor: default; opacity: 0.35; }
+.panel-ran .code-output .code-panel-title::after {
+  color: var(--accent);
+  content: " — your run";
+}
+
+/* receipts scoreboard table (matches compiler.html) */
+.bench-table {
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  margin: 0 0 0.85rem;
+  width: 100%;
+}
+.bench-table th {
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.66rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  text-transform: uppercase;
+}
+.bench-table td {
+  border-bottom: 1px solid var(--line);
+  padding: 0.7rem 0.75rem;
+  vertical-align: middle;
+}
+.bench-table .num {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.bench-table tr.win td { color: var(--accent); font-weight: 700; }
+.bench-table tr.win .bar-fill { background: var(--accent); }
+.bench-table .bar {
+  background: var(--accent-soft);
+  border-radius: 3px;
+  display: block;
+  height: 0.8rem;
+  min-width: 2px;
+  overflow: hidden;
+  width: 100%;
+}
+.bench-table .bar-fill {
+  background: var(--line);
+  display: block;
+  height: 100%;
+}
+.bench-table .bar-cell { width: 38%; }
+.board-note {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.55;
+  margin: 0 0 1.5rem;
+}
+
+/* quickstart shell / agent tabs */
+.qs-head {
+  align-items: center;
+  display: flex;
+  gap: 0.75rem;
+  justify-content: space-between;
+  padding-bottom: 0.45rem;
+  padding-top: 0.45rem;
+}
+.qs-tabs {
+  display: inline-flex;
+  gap: 0.35rem;
+}
+.qs-tab {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--code-muted);
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.16em;
+  padding: 0.2rem 0.55rem;
+  text-transform: uppercase;
+}
+.qs-tab:hover { color: var(--code-ink); }
+.qs-tab[aria-selected="true"] {
+  background: rgba(240, 58, 0, 0.14);
+  border-color: var(--accent);
+  color: var(--code-ink);
+}
+.qs-copy {
+  background: transparent;
+  border: 1px solid var(--code-border);
+  border-radius: 5px;
+  color: var(--code-muted);
+  cursor: pointer;
+  font-family: var(--font-display);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  padding: 0.22rem 0.65rem;
+  text-transform: uppercase;
+}
+.qs-copy:hover {
+  border-color: var(--code-muted);
+  color: var(--code-ink);
+}
+.qs-prompt code { white-space: pre-wrap; }
+
+@media (max-width: 40rem) {
+  .bench-table .bar-cell { display: none; }
+}
 </style>
 
 <section class="hero">
@@ -145,7 +333,7 @@ description: "kanso (簡素): a language where the compiler knows what does i/o,
       <div class="feature">
         <span class="feature-num">06</span>
         <h3>memory without gc or borrow checker</h3>
-        <p>values are immutable, so the heap is a dag, so reference counting is complete. perceus-style, after koka, lean 4, and roc—kanso's no-shadowing and nothing-wasted rules make the same analyses more complete. no annotations, no rejected programs, no memory syntax in source; where uniqueness can't be proven, a reuse site pays one predictable branch (closeable per-function by opt-in fip).</p>
+        <p>values are immutable, and source code has no lifetimes or memory syntax. the runtime splits allocation into two tiers without a garbage collector: strict values live on rewinding arenas that reset between loop iterations in a single pointer move, and deferred values live in refcounted cells created only where demand analysis proves laziness pays. values with a single proven owner update in place.</p>
       </div>
     </div>
   </div>
@@ -158,13 +346,61 @@ description: "kanso (簡素): a language where the compiler knows what does i/o,
       <h2 class="section-title">purity is not a tax</h2>
       <p class="lede">the same discipline that deletes the footguns hands the compiler everything rust asks the programmer to manage. on the json gauntlet—one 188&nbsp;kb document, decoded 150 times—the pure language outruns the parser rust hand-tunes:</p>
     </div>
-    <div class="code-panel">
-      <div class="code-panel-title">ms of cpu per decode—m-series mac, interleaved per-decode slopes, sat 2026-08-07, recipe in the repo</div>
-      <pre><code><span class="c"># kanso vs serde_json: the live board is on the compiler page,</span>
-<span class="c"># and the decoder has moved since this sitting. no lifetimes, no gc.</span>
-<span class="c"># reasonably-written rust   1.04</span>
-<span class="c"># go encoding/json          2.05</span></code></pre>
-    </div>
+    <table class="bench-table">
+      <thead>
+        <tr><th>decoder</th><th class="bar-cell"></th><th class="num">ms/decode</th><th class="num">peak mem</th></tr>
+      </thead>
+      <tbody>
+        <tr class="win">
+          <td>kanso + arenas</td>
+          <td class="bar-cell"><span class="bar"><span class="bar-fill" style="width:42%"></span></span></td>
+          <td class="num">0.87</td><td class="num">4.2 mb</td>
+        </tr>
+        <tr>
+          <td>serde_json <span style="color:var(--muted)">(rust, hand-tuned)</span></td>
+          <td class="bar-cell"><span class="bar"><span class="bar-fill" style="width:44%"></span></span></td>
+          <td class="num">0.90</td><td class="num">6.8 mb</td>
+        </tr>
+        <tr>
+          <td>reasonably-written rust</td>
+          <td class="bar-cell"><span class="bar"><span class="bar-fill" style="width:51%"></span></span></td>
+          <td class="num">1.04</td><td class="num">6.9 mb</td>
+        </tr>
+        <tr>
+          <td>go encoding/json</td>
+          <td class="bar-cell"><span class="bar"><span class="bar-fill" style="width:100%"></span></span></td>
+          <td class="num">2.05</td><td class="num">11.8 mb</td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="board-note">m-series mac, sat 2026-08-07: seven rounds, four lanes interleaved, per-decode cpu slopes from 150 and 450 decodes of one 188&nbsp;kb document so startup and file i/o cancel. re-sat by hand at release.</p>
+    <p>the lead holds across the four standard <code>simdjson-data</code> corpora when each language builds an ordinary value tree (linux x86_64 xeon 2.30&nbsp;ghz, 2026-12-28, interleaved abba rounds, <code>go</code> with <code>gomaxprocs=1</code>):</p>
+    <table class="bench-table">
+      <thead>
+        <tr><th>corpus</th><th class="num">kanso</th><th class="num">serde_json</th><th class="num">go json</th><th class="num">kanso peak</th></tr>
+      </thead>
+      <tbody>
+        <tr class="win">
+          <td>canada.json <span style="color:var(--muted)">(2.2&nbsp;mb &times; 20)</span></td>
+          <td class="num">215 ms</td><td class="num">432 ms</td><td class="num">1,275 ms</td><td class="num">12.9 mb</td>
+        </tr>
+        <tr class="win">
+          <td>citm_catalog.json <span style="color:var(--muted)">(1.7&nbsp;mb &times; 30)</span></td>
+          <td class="num">211 ms</td><td class="num">317 ms</td><td class="num">935 ms</td><td class="num">8.6 mb</td>
+        </tr>
+        <tr class="win">
+          <td>gsoc-2018.json <span style="color:var(--muted)">(3.3&nbsp;mb &times; 20)</span></td>
+          <td class="num">93 ms</td><td class="num">221 ms</td><td class="num">754 ms</td><td class="num">11.9 mb</td>
+        </tr>
+        <tr class="win">
+          <td>twitter.json <span style="color:var(--muted)">(632&nbsp;kb &times; 80)</span></td>
+          <td class="num">134 ms</td><td class="num">465 ms</td><td class="num">891 ms</td><td class="num">4.8 mb</td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="board-note">kanso reaches 683&nbsp;mb/s on <code>gsoc-2018.json</code> and finishes 1.5&times;&ndash;3.5&times; ahead of <code>serde_json::Value</code> and 4.4&times;&ndash;8.1&times; ahead of go <code>encoding/json</code>; peak rss stays under <code>serde_json</code> on three of the four corpora and roughly half of go's across all four.</p>
+    <p>the toolchain stays small alongside it. on the same linux host, one 9.6&nbsp;mb compiler binary checks <code>examples/hello.kso</code> in 3.3&nbsp;ms (23&nbsp;ms for the full <code>kq</code> module), builds a native binary in 63&nbsp;ms, and emits a browser wasm module in 7.3&nbsp;ms. the release <code>kq</code> cli strips to 523&nbsp;kb.</p>
+    <p>the same runtime drives <a href="https://github.com/kanso-lang/kq">kq</a>, a json query cli whose output is byte-identical to <code>jq&nbsp;-S</code> (checked with <code>diff</code> before timing). across path queries and full pretty-printing on 188&nbsp;kb and 1.9&nbsp;mb documents (apple m4 max, 2026-08-14, interleaved runs), kq finishes 1.7&times;&ndash;2.6&times; faster in wall clock and retires 1.92&times;&ndash;3.07&times; fewer instructions than <code>jq&nbsp;1.7.1</code>; on a 15&nbsp;mb array of 100,000 objects on linux, kq stays 2.9&times;&ndash;3.1&times; ahead of <code>jq&nbsp;1.7</code>.</p>
     <p>the speed is also a <em>golden file</em>. the gauntlet performs exactly <strong data-golden="decode.allocs">1,125,021</strong> allocations—the same count on every run, on every machine, on both architectures—and ci diffs it like program output. <strong data-golden="decode.arena_blocks">2</strong> arena blocks across 150 decodes is the flat-memory guarantee as a constant; <strong data-golden="decode.beat_iters">150</strong> beat iterations are on the record beside them. in a deterministic language a performance regression shows up as a failing diff in the pull request that caused it. and the counters now count laziness too: kanso computes a value when it's demanded, or never, and on a workload where one value in twenty is used, the counters read <code>thunk_allocs=100000, thunk_evals=5000</code>—95% of the work never born, the clear form running at hand-tuned-rust speed. the mechanics, with the harness to reproduce them, are on the compiler page beside <a href="compiler.html#c04">both scoreboards</a>.</p>
   </div>
 </section>
@@ -174,7 +410,7 @@ description: "kanso (簡素): a language where the compiler knows what does i/o,
     <div class="section-head">
       <span class="eyebrow">real programs</span>
       <h2 class="section-title">see it run</h2>
-      <p class="lede">every sample below is verbatim from <code>examples/</code> in the repository.</p>
+      <p class="lede">every sample below is verbatim from <code>examples/</code> in the repository. edit any of them and press run to execute it in your browser.</p>
     </div>
 
     <div class="showcase-featured">
@@ -367,8 +603,10 @@ price <span class="o">=</span> <span class="f">money</span> <span class="n">350<
         <span class="badge">real software</span>
         <h3>libraries and tools exist</h3>
         <ul>
+          <li><a href="senro/index.html">senro</a>—a web framework in kanso whose routes, schema, and browser views are checked while the app compiles</li>
+          <li><a href="https://shirabe.xyz">shirabe.xyz</a>—a live music web app built on senro, serving postgres-backed pages and wasm views in production</li>
           <li><a href="https://github.com/kanso-lang/kanso-json">kanso-json</a>—the decoder that edges serde_json, at the smallest footprint on the board</li>
-          <li><strong>kq</strong>—a jq-style query cli, byte-identical to <code>jq&nbsp;-S</code> on the 188&nbsp;KB benchmark document, 1.7× jq on path extraction (25/25 interleaved heats)</li>
+          <li><a href="https://github.com/kanso-lang/kq">kq</a>—a jq-style query cli, byte-identical to <code>jq&nbsp;-S</code>, 1.7&times;&ndash;2.6&times; faster than <code>jq&nbsp;1.7.1</code> (3&times; fewer instructions on 1.9&nbsp;mb pretty-print)</li>
           <li><a href="book/index.html">the book</a>—every sample executed before it was printed</li>
           <li>a repl (<code>kanso repl</code>) with <code>it0</code>-history, in your terminal and on the <a href="playground.html">playground</a></li>
         </ul>
@@ -384,13 +622,24 @@ price <span class="o">=</span> <span class="f">money</span> <span class="n">350<
       <h2 class="section-title">run it</h2>
       <p class="lede">clone, build, run. one binary carries the whole toolchain—interpreter, native compiler, test runner, package manager—and <a href="book/hello.html">chapter 01 of the book</a> starts here.</p>
     </div>
-    <div class="code-panel">
-      <div class="code-panel-title">shell</div>
-      <pre><code><span class="prompt">$ </span>git clone https://github.com/kanso-lang/kanso
+    <div class="code-panel" id="qs-panel">
+      <div class="code-panel-title qs-head">
+        <div class="qs-tabs" role="tablist" aria-label="quickstart mode">
+          <button type="button" class="qs-tab" role="tab" id="qs-tab-shell" aria-selected="true" aria-controls="qs-shell" data-qs-tab="shell">shell</button>
+          <button type="button" class="qs-tab" role="tab" id="qs-tab-agent" aria-selected="false" aria-controls="qs-agent" data-qs-tab="agent">agent</button>
+        </div>
+        <button type="button" class="qs-copy" id="qs-copy">copy</button>
+      </div>
+      <pre id="qs-shell" role="tabpanel" aria-labelledby="qs-tab-shell"><code><span class="prompt">$ </span>git clone https://github.com/kanso-lang/kanso
 <span class="prompt">$ </span>cd kanso
 <span class="prompt">$ </span>cargo build --release
 <span class="prompt">$ </span>./target/release/kanso run examples/hello.kso
 <span class="s">hello, world</span></code></pre>
+      <pre id="qs-agent" class="qs-prompt" role="tabpanel" aria-labelledby="qs-tab-agent" hidden><code>Clone https://github.com/kanso-lang/kanso and build it with
+`cargo build --release`. Read `SKILL.md` or run
+`./target/release/kanso guide` for the language rules, then
+write a `.kso` program and verify it with `kanso check` and
+`kanso run`.</code></pre>
     </div>
     <p class="quickstart-note">editors: one <a href="https://github.com/kanso-lang/kanso/tree/main/editors">textmate bundle</a> highlights <code>.kso</code> in jetbrains ides and vs code—the grammar itself is <a href="https://github.com/kanso-lang/kanso/blob/main/editors/kanso/syntaxes/kanso.tmLanguage.json">kanso.tmLanguage.json</a>.</p>
   </div>
