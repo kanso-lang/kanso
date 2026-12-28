@@ -2206,11 +2206,18 @@ typedef struct { KPtrSlot* slots; size_t cap; unsigned long long gen; } KPtrMap;
 #define K_ISV_MIN 64
 static KPtrMap k_isv_list;
 static size_t k_isv_live;
-static const char* k_isv_base;
+static int k_isv_max_d = -1;
 
-/* A verdict counts a tenured slot as safe, so tenure that is freed takes every
-   verdict with it. */
-static inline void k_isv_forget_all(void) { k_isv_base = NULL; }
+/* A verdict counts a tenured or settled slot as safe, so freeing tenure or
+   closing the beat that recorded it invalidates every verdict. */
+static __attribute__((noinline, cold)) void k_isv_forget_all_slow(void) {
+    k_isv_max_d = -1;
+    if (k_isv_list.slots) { k_isv_list.gen++; k_isv_live = 0; }
+}
+
+static inline void k_isv_forget_all(void) {
+    if (__builtin_expect(k_isv_max_d >= 0, 0)) k_isv_forget_all_slow();
+}
 
 static KPtrMap k_copy_seen;   /* size pass: key visited, val unused */
 static KPtrMap k_copy_map;    /* copy pass: old node -> its one copy */

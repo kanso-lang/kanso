@@ -16,11 +16,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// What a program takes beyond its golden, where that is more than the line:
 /// blocks, then bytes.
-const TAKES: [(&str, i64, i64); 9] = [
+const TAKES: [(&str, i64, i64); 10] = [
     ("a_fold_files_each_item_in_place", 11, 11504),
     ("a_lazy_binding_under_two_holders_outlives_the_first", 8, 87616),
     ("a_map_only_overwritten_keeps_its_log_short", 42, 108480),
-    ("a_printing_loop_drops_its_old_lists", 7, 611376),
+    ("a_printing_loop_drops_its_old_lists", 3, 279536),
+    ("a_printing_loop_grows_a_list_of_strings", 6220, 1721584),
     ("a_value_too_large_to_stage_leaves_the_carry", -1, 51952),
     ("an_unasked_equality_stays_a_cell", 6, 256),
     ("fresh_builder", 2, 324),

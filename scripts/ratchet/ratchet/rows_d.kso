@@ -3181,4 +3181,33 @@ rows_dq95 = list/concat rows_dq94 (list/concat loop_restart_a loop_restart_b)
 
 rows_dq96 = list/concat rows_dq95 loop_restart_c
 
-rows_d = list/concat rows_dq96 [itself run_cache removal_note]
+# A printing loop growing a list of strings settles each slot once (kanso#2702).
+list_prefix_get = row
+  "a growing list that forgets its clean prefix"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_growing_list_forgets_its_clean_prefix")
+  release
+
+list_prefix_settle = row
+  "a settled list that drops its clean prefix"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_settled_list_drops_its_clean_prefix")
+  release
+
+list_prefix_carry = row
+  "a settled list whose copied bytes still weigh the carry"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "a_settled_list_still_weighs_the_carry")
+  release
+
+list_prefix_rows = [list_prefix_get list_prefix_settle list_prefix_carry]
+
+rows_dq97 = list/concat rows_dq96 list_prefix_rows
+
+rows_d = list/concat rows_dq97 [itself run_cache removal_note]

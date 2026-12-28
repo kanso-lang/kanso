@@ -20,47 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-25 — a module's own name wins over a type an import brings
-
-senro's Postgres client has a function `signed_in`. Moving half of the client
-into a module with a type of that name got the function refused: "`signed_in`
-takes no fields; its bare mention is its value" (#2635). The names of every
-type with no fields, a module's own and its imports', went into one set, and a
-call to any name in it was refused. A type with a field raised no complaint, so
-a library that added a type with none broke importers that never named it.
-
-A name the module declares for itself is now left out of what its imports
-bring. Two places gather these names, one for a module and one for a file a
-person plays, and each has a ratchet row.
-
-With that mended the two engines disagreed about a play file. Native code
-called the file's function and the interpreter read the name as the import's
-type. The interpreter already held that a declared name wins over what an
-import brought, for every kind of thing but this one.
-
-A parameter spelled like an imported type with no fields still matches that
-type and nothing else. An import's `pub` names arrive bare, so that is what the
-spelling says, and the refusal at the call names the type.
-
-**`merge` stays a copy (#2625).** Clay asked whether a value copied to be
-changed could be changed where it stands when nobody reads the original again.
-Lists, maps and strings do that already, and `merge` on a record does not. A
-million merges into one record of three fields, counted by callgrind in a
-release build:
-
-| the loop | instructions | allocations |
-|---|---|---|
-| `merge p { "x":(p.x + 1) }` | 151,648,923 | 1,000,005 |
-| the constructor, with every field written out | 141,648,935 | 1,000,005 |
-| `put` on a list of three, in place | 100,354,378 | 6 |
-| the three fields handed on as parameters | 948,564 | 2 |
-
-Writing into the record would cost about what the list does, a third less. No
-program calls `merge` in the library, the scripts, the benchmarks, the
-examples, kq, senro or shirabe, so nothing would run faster. The memory does
-not grow: each lap gives its record back. A program that merges in a loop is
-the reason to look again.
-
 ## 2026-12-25 — a module is known by where it lives
 
 Two folders called `sub`, each imported by another module, were one module
@@ -2083,3 +2042,92 @@ Worsened rows accounted for:
   `an_inner_beat_opens_its_tenure_in_the_block_outside_ten_blocks` 2.
 
 
+## 2026-12-28 — A growing list settles only its new tail (#2702)
+
+A printing loop that appends freshly built strings to a list held below its
+mark used to walk the entire list on every stage. `k_interior_survives` cached
+only a binary verdict for lists surviving the outermost beat, so a list whose
+newest slots sat above the current mark missed the cache and re-checked every
+slot from index zero; `k_repair_walk` and `k_repaired_settle` also walked from
+index zero and charged the settled bytes to `c->last_copy`, which made the
+bind-chain wait back off exponentially.
+
+`k_isv_list` now stores a clean prefix length and beat depth `(clean << 6) | d`
+for each long list (`>= 64` slots). `k_interior_survives`, `k_repair_walk`, and
+`k_repaired_settle` start at that prefix and advance it after settling the new
+tail. On a miss inside an inner beat, `k_interior_survives` checks the
+outermost mark first so long lists that live outside the outer beat cache at
+depth 0. `put` clamps the prefix via `k_isv_clamp(l, i - 1)`, and
+`k_isv_max_d = -1` keeps the prefix helpers `noinline, cold` off the scalar
+pop and small-list paths. Bytes copied to settle a repaired list
+(`k_repair_copied`, lists only) are excluded from `c->last_copy` because they
+leave the carry pair on rewind, and `c->last_read` reflects only the walked
+tail (`sizeof(KValue) * k_repair_walked`, zero after a floor).
+
+**Verification.** `tests/golden/mem/a_printing_loop_grows_a_list_of_strings.kso`
+grows a list to 50,000 strings inside a printing loop: `survive_slots` drops
+from 536,382 to 115,289 (~2.3 slots per step, flat through 200,000 steps) and
+`arena_peak_bytes` halves from 6 MiB to 3 MiB. `tests/a_line_above_costs_only_itself.rs`
+pins the new fixture at `(6220, 1721584)` and tightens
+`a_printing_loop_drops_its_old_lists` from `(7, 611376)` to `(3, 279536)`.
+Three new ratchet rows cover `k_isv_clean_get`, `k_repaired_settle`'s prefix
+advance, and `c->last_copy`'s repair exclusion, and `a_written_lists_verdict_kept`
+now mutates `k_isv_clamp` in `src/runtime/collections.c`.
+
+**Measurements.** `work_pendbench` falls from 152,570,166 to 146,531,059
+(-3.96%, with `pend_survive_slots` 98,012 to 10,912), `work_runbench` falls
+from 1,045,432,674 to 1,044,999,452 (-433,222), `work_runbench_dev` falls from
+3,007,778,453 to 3,007,469,240, `work_deepbench` falls from 210,224,996 to
+209,799,503, `work_jsonbench` falls from 560,830,463 to 560,774,665, and
+`work_widebench` falls from 26,979,667 to 26,934,855. Welfare rises within
+95.62 and is banked.
+
+Worsened rows accounted for:
+- Instruction rows: `work_basket` 17,645,994 (+4), `work_escapebench`
+  40,173,850 (+2), `work_indexbench` 1,733,909 (+74), `work_readbench`
+  4,428,923 (+2), `work_scanbench` 121,682 (+27), and
+  `browser_run_instructions` 91,739,741 (+0.07%, from the prefix guard in the
+  wasm runtime).
+- Codegen and machine code: `codegen_instructions_dev` 82,848,311 (+0.04%),
+  `codegen_instructions_release` 291,447,442 (+0.01%), and `text` 6,086,163
+  (+1.8 KiB per binary for the cold prefix helpers and `k_slots_survive_from`).
+- Mem fixtures:
+  - `a_carried_value_written_into_an_older_node` and
+    `a_repaired_node_below_the_mark_holds_tenure` walk fewer already-clean
+    slots (`survive_slots` 3,593 to 1,252 and 3,618 to 1,250), so `stepped`
+    stages 8 times instead of 7 and leaves < 256 KiB drift at depth 0 during
+    `read_back`, handing depth 0's tenure up on exit instead of staging once
+    more: `a_carried_value_written_into_an_older_node_alloc_bytes` 2,461,744,
+    `a_carried_value_written_into_an_older_node_buf_reuse` 785,
+    `a_carried_value_written_into_an_older_node_carry_dedup` 647,
+    `a_carried_value_written_into_an_older_node_evac_bytes` 107,440,
+    `a_carried_value_written_into_an_older_node_sh_buf` 566,848,
+    `a_carried_value_written_into_an_older_node_ten_frees` 0;
+    `a_repaired_node_below_the_mark_holds_tenure_buf_reuse` 785,
+    `a_repaired_node_below_the_mark_holds_tenure_sh_buf` 485,280,
+    `a_repaired_node_below_the_mark_holds_tenure_ten_frees` 0.
+  - `a_long_chain_answers_survival_from_its_index_chain_finds` 95,587 (-1).
+  - `a_printing_loop_drops_its_old_lists` stages more frequently now that
+    settled list bytes do not inflate `last_copy`, cutting `arena_peak_bytes`
+    from 3,145,728 to 2,097,152, `evac_bytes` from 1,298,368 to 911,776, and
+    `survive_slots` from 597,887 to 412,360, while moving
+    `a_printing_loop_drops_its_old_lists_allocs` 640,102,
+    `a_printing_loop_drops_its_old_lists_beat_iters` 78,
+    `a_printing_loop_drops_its_old_lists_bytes_malloc` 41,
+    `a_printing_loop_drops_its_old_lists_evac_allocs` 346,
+    `a_printing_loop_drops_its_old_lists_perm_live_bytes` 1,048,608,
+    `a_printing_loop_drops_its_old_lists_perm_peak_bytes` 2,228,304,
+    `a_printing_loop_drops_its_old_lists_push_mut_fast` 18,664,
+    `a_printing_loop_drops_its_old_lists_push_mut_slow` 141,329, and
+    `a_printing_loop_drops_its_old_lists_ten_frees` 4.
+  - `a_value_grown_below_a_line_grows_in_place` and
+    `a_value_too_large_to_stage_leaves_the_carry` take 3 extra stages without
+    `k_ten_bytes[d]` added to `last_copy` on a floor:
+    `a_value_grown_below_a_line_grows_in_place_beat_iters` 20,027,
+    `a_value_grown_below_a_line_grows_in_place_evac_allocs` 142,
+    `a_value_grown_below_a_line_grows_in_place_evac_bytes` 838,720,
+    `a_value_grown_below_a_line_grows_in_place_survive_slots` 199,240;
+    `a_value_too_large_to_stage_leaves_the_carry_beat_iters` 150,060,
+    `a_value_too_large_to_stage_leaves_the_carry_evac_allocs` 413,
+    `a_value_too_large_to_stage_leaves_the_carry_evac_bytes` 8,036,160,
+    `a_value_too_large_to_stage_leaves_the_carry_survive_slots` 1,583,296.
