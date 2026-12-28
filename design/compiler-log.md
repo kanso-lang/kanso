@@ -20,47 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-25 — a module's own name wins over a type an import brings
-
-senro's Postgres client has a function `signed_in`. Moving half of the client
-into a module with a type of that name got the function refused: "`signed_in`
-takes no fields; its bare mention is its value" (#2635). The names of every
-type with no fields, a module's own and its imports', went into one set, and a
-call to any name in it was refused. A type with a field raised no complaint, so
-a library that added a type with none broke importers that never named it.
-
-A name the module declares for itself is now left out of what its imports
-bring. Two places gather these names, one for a module and one for a file a
-person plays, and each has a ratchet row.
-
-With that mended the two engines disagreed about a play file. Native code
-called the file's function and the interpreter read the name as the import's
-type. The interpreter already held that a declared name wins over what an
-import brought, for every kind of thing but this one.
-
-A parameter spelled like an imported type with no fields still matches that
-type and nothing else. An import's `pub` names arrive bare, so that is what the
-spelling says, and the refusal at the call names the type.
-
-**`merge` stays a copy (#2625).** Clay asked whether a value copied to be
-changed could be changed where it stands when nobody reads the original again.
-Lists, maps and strings do that already, and `merge` on a record does not. A
-million merges into one record of three fields, counted by callgrind in a
-release build:
-
-| the loop | instructions | allocations |
-|---|---|---|
-| `merge p { "x":(p.x + 1) }` | 151,648,923 | 1,000,005 |
-| the constructor, with every field written out | 141,648,935 | 1,000,005 |
-| `put` on a list of three, in place | 100,354,378 | 6 |
-| the three fields handed on as parameters | 948,564 | 2 |
-
-Writing into the record would cost about what the list does, a third less. No
-program calls `merge` in the library, the scripts, the benchmarks, the
-examples, kq, senro or shirabe, so nothing would run faster. The memory does
-not grow: each lap gives its record back. A program that merges in a loop is
-the reason to look again.
-
 ## 2026-12-25 — a module is known by where it lives
 
 Two folders called `sub`, each imported by another module, were one module
