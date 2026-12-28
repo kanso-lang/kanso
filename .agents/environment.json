@@ -1,0 +1,3 @@
+{
+  "install": "sh .agents/setup.sh"
+}
