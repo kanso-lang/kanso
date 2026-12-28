@@ -1,0 +1,30 @@
+import "std/io"
+import "std/text"
+
+# A chain that floors once, stages a small value into the next depth's carry
+# pair, and floors again at that depth must copy the carry value out when the
+# second floor closes its beat (kanso#2698).
+fn junk 0 acc
+  acc
+
+fn junk n acc
+  s = text/replace "{n}abcdefghijabcdefghijabcdefghij" "a" "xxxxx"
+  junk (n - 1) (acc + length s)
+
+fn biglist 0 acc
+  acc
+
+fn biglist n acc
+  biglist (n - 1) (push acc "item-{n}-abcdefghijabcdefghij")
+
+fn step kept hold i
+  io/write ""
+  return print "{length hold} {kept}" if i == 6
+  return step kept (biglist 6000 []) (i + 1) if i == 0
+  return step ["saved-{i}" (junk 2000 0)] hold (i + 1) if i == 1
+  return step kept (biglist 6000 []) (i + 1) if i == 2
+  return step kept (push [] (junk 2000 0)) (i + 1) if i == 3
+  return step kept (push [] (junk 2000 0)) (i + 1) if i == 4
+  step kept hold (i + 1)
+
+pub play = step [] [] 0

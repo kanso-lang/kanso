@@ -577,8 +577,11 @@ static int k_leaves_with(const void* p, int d) {
    list a loop is handed is usually among them. An older cell has no place on
    that list, since it may be freed while the loop runs, so evacuating one pins
    the loop, and a pinned loop keeps all it holds until it ends. */
+/* Stress uses 128 KiB rather than 0 so small stress fixtures still exercise
+   carry pairs and raised marks, while loops that grow past a block still
+   restart. */
 #ifdef KANSO_STRESS
-#define K_LOOP_MIN 0
+#define K_LOOP_MIN (128ll << 10)
 #else
 #define K_LOOP_MIN (1ll << 20)
 #endif

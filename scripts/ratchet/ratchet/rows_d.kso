@@ -3166,7 +3166,7 @@ loop_map_buf_drop = row
 loop_given_forgotten = row
   "a restarted loop that forgets what it wrote into older containers"
   true
-  "sh scripts/asan/sweep.sh stress a_loop_writes_into_older_containers"
+  "sh scripts/asan/sweep.sh stress a_restarted_loop_updates_an_older_map"
   "sanitizer sweep (the corpus under AddressSanitizer)"
   (breaking "a_restarted_loop_forgets_what_it_wrote_into_older_containers")
   release
