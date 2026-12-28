@@ -2115,3 +2115,21 @@ Worsened rows accounted for:
   3,007,520,118 (+50,878), `work_scanbench` 121,767 (+85), and `work_widebench`
   26,966,961 (+32,106, from `k_deep_copy` codegen layout after dropping the
   `cp->fresh` ternary).
+
+## 2026-12-28 — `kanso guide [topic]` and `SKILL.md` (#2709)
+
+**DONE.** Added a single-source-of-truth language and stdlib reference at
+`SKILL.md` and a native-only `kanso guide [topic]` CLI subcommand
+(`src/main/guide.rs`, gated `#[cfg(not(target_arch = "wasm32"))]`), with
+`tests/guide.rs` checking every fenced `kanso` block against `kanso check` and
+`kanso play` and verifying every module under `lib/` appears in `## stdlib`.
+Dispatch lives inside the `parse_args == None` cold branch so `kanso check`
+adds no runtime work on the hot path.
+
+**Measurements.** `entry_instructions` fell from 142,518,134 to 142,518,132
+(-2) and `library_instructions` fell from 73,780,031 to 73,780,029 (-2).
+Welfare stays at 95.62 (re-set for the +1 startup layout instruction).
+
+Worsened rows accounted for:
+- Compile and start-up layout drift from adding the `guide` verb in `src/main.rs`:
+  `compile_instructions` 26,497,494 (+2) and `startup_instructions` 54,063 (+1).
