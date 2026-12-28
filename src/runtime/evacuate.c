@@ -123,9 +123,7 @@ static int k_mark_depth(const KMark* m) {
     return (d >= 0 && d < K_BEAT_MAX) ? (int)d : -1;
 }
 
-static long long k_isv_clean_get(const void* p, const KMark* m) {
-    int d = k_mark_depth(m);
-    if (d < 0 || !k_isv_live || !k_isv_list.slots) return 0;
+static __attribute__((noinline)) long long k_isv_clean_get_slow(const void* p, int d) {
     KPtrSlot* memo = k_ptrmap_at(&k_isv_list, p, &k_isv_live);
     if (memo->gen == k_isv_list.gen && memo->key == p && memo->val) {
         uintptr_t v = (uintptr_t)memo->val;
@@ -135,14 +133,21 @@ static long long k_isv_clean_get(const void* p, const KMark* m) {
     return 0;
 }
 
-static void k_isv_clean_set(const void* p, const KMark* m, long long clean) {
+static inline long long k_isv_clean_get(const void* p, const KMark* m) {
+    if (__builtin_expect(k_isv_max_d < 0, 1)) return 0;
+    int d = k_mark_depth(m);
+    if (d < 0) return 0;
+    return k_isv_clean_get_slow(p, d);
+}
+
+static __attribute__((noinline, cold)) void k_isv_clean_set(const void* p, const KMark* m, long long clean) {
     if (clean <= 0) return;
     int d = k_mark_depth(m);
     if (d < 0 || (d > 0 && !k_carries[d].used_flag)) return;
     if (!k_isv_list.slots) {
         k_ptrmap_begin(&k_isv_list);
         k_isv_live = 0;
-        k_isv_max_d = 0;
+        k_isv_max_d = -1;
     }
     KPtrSlot* memo = k_ptrmap_at(&k_isv_list, p, &k_isv_live);
     if (memo->gen == k_isv_list.gen && memo->key == p && memo->val) {
@@ -159,14 +164,17 @@ static void k_isv_clean_set(const void* p, const KMark* m, long long clean) {
     if (d > k_isv_max_d) k_isv_max_d = d;
 }
 
-static void k_isv_clamp(const void* p, long long idx) {
-    if (!k_isv_live || !k_isv_list.slots) return;
+static __attribute__((noinline, cold)) void k_isv_clamp_slow(const void* p, long long idx) {
     KPtrSlot* memo = k_ptrmap_at(&k_isv_list, p, &k_isv_live);
     if (memo->gen == k_isv_list.gen && memo->key == p && memo->val) {
         uintptr_t ov = (uintptr_t)memo->val;
         long long oc = (long long)(ov >> 6);
         if (idx < oc) memo->val = idx > 0 ? (void*)(((uintptr_t)idx << 6) | (ov & 63)) : NULL;
     }
+}
+
+static inline void k_isv_clamp(const void* p, long long idx) {
+    if (__builtin_expect(k_isv_max_d >= 0, 0)) k_isv_clamp_slow(p, idx);
 }
 
 static long long k_slots_survive_from(const KValue* slots, long long start, long long n, KMark* m) {
@@ -212,9 +220,19 @@ static int k_interior_survives(KValue v, const void* p, KMark* m) {
         case K_LIST: {
             KList* l = (KList*)p;
             if (!k_survives_x(l->items, m)) return 0;
-            if (l->len >= K_ISV_MIN && k_mark_depth(m) >= 0) {
+            if (__builtin_expect(l->len >= K_ISV_MIN, 0) && k_mark_depth(m) >= 0) {
                 long long clean = k_isv_clean_get(p, m);
                 if (clean > l->len) clean = 0;
+                if (clean == 0 && m != &k_beat_stack[0] && k_beat_depth > 0
+                    && k_survives_x(p, &k_beat_stack[0])
+                    && k_survives_x(l->items, &k_beat_stack[0])) {
+                    long long hit0 = k_slots_survive_from(l->items, 0, l->len, &k_beat_stack[0]);
+                    if (hit0 > 0) {
+                        k_isv_clean_set(p, &k_beat_stack[0], hit0);
+                        if (hit0 == l->len) return 1;
+                        clean = hit0;
+                    }
+                }
                 long long hit = k_slots_survive_from(l->items, clean, l->len, m);
                 if (hit > clean) k_isv_clean_set(p, m, hit);
                 return hit == l->len;
@@ -1619,7 +1637,7 @@ static __attribute__((noinline)) KValue k_beat_pop_slow(KValue r, long long d,
     }
     if (rewound) { k_ten_release(d); k_cellreg_end((int)d); }
     else k_ten_hand_up(d);
-    if (k_isv_live && k_isv_max_d >= d) k_isv_forget_all();
+    if (__builtin_expect(k_isv_max_d >= (int)d, 0)) k_isv_forget_all_slow();
     c->used_flag = 0;
     return r;
 }
@@ -1661,7 +1679,7 @@ static void k_pend_forget_written(int d) {
    what nothing reached. A header that sat in a beat's carry pair is freed
    here, because the next loop at that depth writes over it. */
 static __attribute__((noinline, cold)) void k_beat_abandon(int depth) {
-    if (k_isv_live) k_isv_forget_all();
+    k_isv_forget_all();
     while (k_beat_depth > depth) {
         int d = k_beat_depth - 1;
         k_beat_set_depth(d);
