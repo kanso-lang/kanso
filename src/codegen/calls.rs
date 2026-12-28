@@ -989,13 +989,6 @@ impl<'a> Backend<'a> {
             .enumerate()
             .map(|(i, e)| self.call_arg(f, name, n, i, e, args.get(i)))
             .collect();
-        for &i in self.beat.grown.get(&(name.to_string(), n)).into_iter().flatten() {
-            if args_ir[i].starts_with("%KValue ") {
-                let home = f.tmp();
-                f.line_fmt(format_args!("{home} = call %KValue @k_home({})", args_ir[i]));
-                args_ir[i] = format!("%KValue {home}");
-            }
-        }
         if self.beat.ids.contains_key(&(name.to_string(), n)) {
             self.room_in_fields(f, name, emitted, &mut args_ir);
         }

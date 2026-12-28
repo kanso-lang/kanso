@@ -1074,7 +1074,7 @@ static KValue k_deep_copy(KValue v, KCopy* cp) {
     void* p = (void*)(intptr_t)v.payload;
     if (k_survives_x(p, cp->mark)) {
         if (!(cp->fresh && k_where(p, cp->fresh) == K_WHERE_ABOVE)
-            && k_interior_survives(v, p, cp->fresh ? cp->fresh : cp->mark)) return v;
+            && k_interior_survives(v, p, cp->mark)) return v;
         /* A constant from k_alloc_const is never written after it is built,
            so what it points at is as permanent as it is, and repairing it
            would write into a constant -- a marker record's NULL field array
@@ -1615,7 +1615,6 @@ static __attribute__((noinline)) KValue k_beat_pop_slow(KValue r, long long d,
             KMark* m = &k_beat_stack[d];
             KMark* fresh = k_arena == m->ptr && k_blocks == m->block ? NULL : m;
             int written = k_pend_n > k_pend_repairs;
-            if (written && k_ten_blocks[d]) fresh = m;
             KCopy cp = { NULL, NULL, 1, 0, 0, fresh, 1 };
             k_ptrmap_begin(&k_copy_map);
             k_copy_map_live = 0;

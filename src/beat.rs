@@ -41,9 +41,9 @@ pub type Group = (String, usize);
 struct Cluster {
     members: Vec<Group>,
     carried: HashMap<Group, Vec<usize>>,
-    /// Each member's list and map positions the cluster grows in place and
-    /// hands round by identity, which an entry homes as `Beats::grown` says.
-    grown: HashMap<Group, Vec<usize>>,
+    /// Whether any member has a list or map slot grown in place and handed
+    /// round by identity.
+    has_grown: bool,
     entries: Vec<(Group, Group)>,
     /// The tail edges between members, in declaration order.
     internal: Vec<(Group, Group)>,
@@ -137,11 +137,6 @@ pub struct Beats {
     pub regions: RegionSites,
     /// The groups whose evaluation may allocate, by name: see `alloc_groups`.
     pub allocating: HashSet<String>,
-    /// The parameters a loop grows in place and hands itself by identity: the
-    /// lists and maps `arg_ok` licensed as chains. The licence reads "the
-    /// header is below the mark", so an entry that brings one whose header is
-    /// outside the arena moves the header in first (`k_home`).
-    pub grown: HashMap<Group, Vec<usize>>,
     /// Loops that allocate nothing but the bignum an int argument can become:
     /// see `widens`. Their word twin, which carries words only, skips the
     /// rewind; the general body, which a bignum reaches, rewinds.
@@ -177,11 +172,10 @@ pub fn beat_loops(program: &Program, inference: &infer::Inference, mut_sites: &M
     let mut demoted = HashSet::default();
     let mut cluster_edges: Vec<(usize, Vec<(Group, Group)>)> = Vec::new();
     let mut rewind: HashSet<(Group, Group)> = HashSet::default();
-    let mut round: HashMap<Group, Vec<usize>> = HashMap::default();
     for cluster in eligible_clusters(program, inference, mut_sites, &chains, &allocating) {
         // Nothing for a rewind to take back, and a bracket would cost each lap
         // the test that finds that out.
-        if !cluster.grown.is_empty()
+        if cluster.has_grown
             && cluster.carried.is_empty()
             && grows_only_itself(program, mut_sites, &regions, &allocating, &cluster.members)
         {
@@ -201,7 +195,6 @@ pub fn beat_loops(program: &Program, inference: &infer::Inference, mut_sites: &M
             }
         }
         next += 1;
-        round.extend(cluster.grown);
         for (group, positions) in cluster.carried {
             carried.insert(group, positions);
         }
@@ -310,53 +303,7 @@ pub fn beat_loops(program: &Program, inference: &infer::Inference, mut_sites: &M
             )
     });
     let allocating = allocating.into_iter().map(str::to_string).collect();
-    let mut grown = grown_in_place(program, inference, &ids, &carried);
-    grown.extend(round.into_iter().filter(|(g, _)| ids.contains_key(g)));
-    Beats { ids, demoted, carried, rewind, regions, allocating, grown, widening }
-}
-
-/// Each loop's list and map slots that take something other than a bare
-/// parameter round and are not carried. `arg_ok` lets such an argument cross
-/// the rewind only as a chain of in-place writes to the slot's own value.
-fn grown_in_place(
-    program: &Program,
-    inference: &infer::Inference,
-    ids: &HashMap<Group, usize>,
-    carried: &HashMap<Group, Vec<usize>>,
-) -> HashMap<Group, Vec<usize>> {
-    let mut grown: HashMap<Group, Vec<usize>> = HashMap::default();
-    for decl in &program.fns {
-        let group = (decl.name.clone(), decl.params.len());
-        if !ids.contains_key(&group) {
-            continue;
-        }
-        for tail in tail_exprs(decl.body.last()) {
-            let Expr::App { head, args, piped: false, .. } = tail else { continue };
-            let Expr::Ident(callee, _, _) = head.as_ref() else { continue };
-            if *callee != group.0 || args.len() != group.1 {
-                continue;
-            }
-            for (i, arg) in args.iter().enumerate() {
-                let set = group_param_set(program, inference, callee, args.len(), i);
-                if set == 0
-                    || (set & !LIST != 0 && set & !MAP != 0)
-                    || matches!(arg, Expr::Ident(n, _, _) if names_a_param(decl, n))
-                    || carried.get(&group).is_some_and(|at| at.contains(&i))
-                {
-                    continue;
-                }
-                let slots = grown.entry(group.clone()).or_default();
-                if !slots.contains(&i) {
-                    slots.push(i);
-                }
-            }
-        }
-    }
-    grown
-}
-
-fn names_a_param(decl: &crate::ast::FnDecl, name: &str) -> bool {
-    decl.params.iter().any(|p| p.bound() == Some(name))
+    Beats { ids, demoted, carried, rewind, regions, allocating, widening }
 }
 
 /// The loops that hand themselves an int that can leave the word. Arithmetic
@@ -869,7 +816,7 @@ fn eligible_clusters(
         if !scc.iter().any(|&g| allocating.contains(groups[g].0.as_str())) {
             continue;
         }
-        if let Some((carried, grown)) =
+        if let Some((carried, has_grown)) =
             cluster_edges_ok(program, inference, mut_sites, chains, &groups, &members, &edges)
         {
             // A cluster reached by a tail call carries its slots like any
@@ -886,7 +833,7 @@ fn eligible_clusters(
             // the lambda runs from `k_exec` after `onward` has returned, and
             // carrying across it freed a string the chain still held: the
             // gate died in `k_concat_arr`.
-            if (!carried.is_empty() || !grown.is_empty())
+            if (!carried.is_empty() || has_grown)
                 && through_lambda.iter().any(|(f, t)| members.contains(f) && members.contains(t))
             {
                 continue;
@@ -894,7 +841,7 @@ fn eligible_clusters(
             out.push(Cluster {
                 members: scc.iter().map(|&g| groups[g].clone()).collect(),
                 carried,
-                grown,
+                has_grown,
                 entries: entries
                     .into_iter()
                     .map(|(from, to)| (groups[from].clone(), groups[to].clone()))
@@ -923,7 +870,7 @@ fn cluster_edges_ok(
     groups: &[(String, usize)],
     members: &HashSet<usize>,
     edges: &[(usize, usize, usize, &Vec<Expr>)],
-) -> Option<(GroupSlots, GroupSlots)> {
+) -> Option<(GroupSlots, bool)> {
     let inner: Vec<&(usize, usize, usize, &Vec<Expr>)> = edges
         .iter()
         .filter(|(from, to, _, _)| members.contains(from) && members.contains(to))
@@ -1110,14 +1057,7 @@ fn cluster_edges_ok(
             return None;
         }
     }
-    let mut round: HashMap<Group, Vec<usize>> = HashMap::default();
-    for (g, i) in grown {
-        round.entry(groups[g].clone()).or_default().push(i);
-    }
-    for slots in round.values_mut() {
-        slots.sort_unstable();
-    }
-    Some((carried, round))
+    Some((carried, !grown.is_empty()))
 }
 
 /// Strongly connected components of the tail-call graph, returned only for

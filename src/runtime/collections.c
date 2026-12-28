@@ -119,47 +119,12 @@ static inline int k_outlives_beat(const void* p) {
             return k_blocks == inner->block && q < (const char*)inner->ptr;
     }
     if (k_survives(p, NULL)) return k_survives(p, inner);
-    /* Tenure outlasts the lap, and so does an outer loop's carry pair. A
-       buffer cut from the lap would go with it while the header stayed. */
+    /* Tenure outlasts the lap, and so do an outer loop's carry pair and a
+       frozen CAF. A buffer cut from the lap would go with it while the header
+       stayed. */
     int home = k_malloced_home(p);
-    return home >= 0 && (home < k_beat_depth - 1 || k_ten_at_holds(home, p));
-}
-
-/* An accumulator on its way into the loop that grows it. The loop rewinds the
-   arena under it, which is sound while its header lies below the loop's mark:
-   what it outgrows then goes outside the arena, and the beat that reclaims the
-   header frees it. A header a stage has moved into a carry pair or a tenure
-   block lies below no mark, so its next buffer would be cut from the lap and go
-   with it. The header is copied into the arena before the mark is taken.
-   Nothing else holds the old one, or the loop could not write in place. */
-static __attribute__((noinline, cold)) KValue k_home_moved(KValue v) {
-    const void* p = (const void*)(intptr_t)v.payload;
-    if (k_survives(p, NULL)) return v;
-    if (v.tag == K_LIST) {
-        KList* l = k_alloc(sizeof(KList));
-        *l = *(const KList*)p;
-        v.payload = k_ptr(l);
-        return v;
-    }
-    KMap* from = (KMap*)p;
-    if (k_map_has_gone(from)) k_map_close_gone(from);
-    KMap* m = k_alloc(sizeof(KMap));
-    *m = *from;
-    /* a view on storage of its own stays registered to the old header, which
-       frees it */
-    if (m->sorted != m->pairs) {
-        m->sorted = NULL;
-        m->sorted_len = 0;
-    }
-    v.payload = k_ptr(m);
-    return v;
-}
-
-KValue k_home(KValue v) {
-    if (v.tag != K_LIST && v.tag != K_MAP) return v;
-    const char* q = (const char*)(intptr_t)v.payload;
-    if (k_blocks && q >= (const char*)(k_blocks + 1) && q < k_arena) return v;
-    return k_home_moved(v);
+    return (home >= 0 && (home < k_beat_depth - 1 || k_ten_at_holds(home, p)))
+        || (k_frozen_n && k_frozen_holds(p));
 }
 
 /* A bignum written in place into a list or map that predates the beat. The
@@ -226,6 +191,7 @@ static void k_permreg_flush_held(int d) {
 /* The beat whose rewind reclaims this header, or -1 for a header older than
    every live mark. */
 static __attribute__((noinline, cold, preserve_most)) void k_permreg_add(const void* header, KValue** slot) {
+    if (k_frozen_n && k_frozen_holds(header)) return;
     /* the arena is asked first, being one index probe where tenure is a walk */
     int home = k_survives(header, NULL) ? -1 : k_malloced_home(header);
     if (home >= 0) { k_permreg_push(home, slot); return; }
