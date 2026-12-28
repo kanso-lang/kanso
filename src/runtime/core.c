@@ -50,10 +50,14 @@
 #define K_SCRUB(at, n) do { if (n) memset((at), 0xA5, (size_t)(n)); } while (0)
 #else
 #define K_DRIFT_MIN ((size_t)1 << 18)
-#define K_DRIFT_WAIT(kc) (2 * (kc)->last_copy > K_DRIFT_MIN ? 2 * (kc)->last_copy : K_DRIFT_MIN)
-/* A list copied to fit takes up to four times its bytes when it next grows,
-   and a chain that waited for less would copy it again for that growth alone. */
-#define K_CHAIN_WAIT(kc) (4 * (kc)->last_copy > K_DRIFT_MIN ? 4 * (kc)->last_copy : K_DRIFT_MIN)
+#define K_LAST(kc) ((kc)->last_copy + (kc)->last_read)
+#define K_DRIFT_WAIT(kc) (2 * K_LAST(kc) > K_DRIFT_MIN ? 2 * K_LAST(kc) : K_DRIFT_MIN)
+/* A list copied to fit takes up to four times its bytes when it next grows.
+   A chain that waited for that much and no more copied the list again a few
+   steps after it grew, so the wait has room for the growth and for the quarter
+   megabyte any chain waits. What a stage read where it stands is not copied and
+   grows in place, and waiting for as much again pays for the reading. */
+#define K_CHAIN_WAIT(kc) (4 * (kc)->last_copy + 2 * (kc)->last_read + K_DRIFT_MIN)
 /* A chain step whose value would copy more than this leaves it in the arena
    and takes its next mark above it. */
 #define K_FLOOR_MIN ((size_t)1 << 18)
@@ -774,9 +778,10 @@ static void k_map_close_gone(KMap* m);
    boundary is ever signalled the arena only grows, exactly as before. */
 /* `host` is set on a tail: the unused end of a block, split off to stay the
    bump region when an oversize allocation is given a block of its own. Real
-   blocks leave it null. The pad keeps the arena that follows the header on a
-   sixteen-byte boundary. */
-typedef struct KBlock { struct KBlock* next; size_t cap; struct KBlock* host; size_t pad; } KBlock;
+   blocks leave it null. `below` counts the blocks under this one. `unused` is
+   what was left of the block when a newer one was opened, and says nothing
+   while it is the newest. */
+typedef struct KBlock { struct KBlock* next; size_t cap; struct KBlock* host; unsigned below, unused; } KBlock;
 KBlock* k_blocks = NULL;
 extern int k_beat_depth;
 
@@ -803,7 +808,7 @@ static KBlock** k_bidx = NULL;
 static long long k_bidx_n = 0, k_bidx_cap = 0;
 
 static void k_bidx_link(KBlock* b) {
-    b->pad = b->next ? b->next->pad + 1 : 0;
+    b->below = b->next ? b->next->below + 1 : 0;
     if (k_bidx_n == k_bidx_cap) {
         k_bidx_cap = k_bidx_cap ? 2 * k_bidx_cap : 64;
         k_bidx = realloc(k_bidx, sizeof(KBlock*) * (size_t)k_bidx_cap);
@@ -838,7 +843,7 @@ static __attribute__((noinline)) KBlock* k_bidx_find(const char* q) {
 }
 
 static inline int k_chain_long(void) {
-    return k_blocks && k_blocks->pad >= K_BIDX_WALK;
+    return k_blocks && k_blocks->below >= K_BIDX_WALK;
 }
 /* bytes held by the live chain, and the most it ever held: the process's
    deterministic peak, the number the one-shot welfare term watches */
@@ -1061,6 +1066,11 @@ static __attribute__((noinline, cold)) void k_spare_drop_short(size_t need) {
     }
 }
 
+/* A newer block is about to be opened on top of the newest. */
+static inline void k_block_leave(size_t left) {
+    k_blocks->unused = left < ~0u ? (unsigned)left : ~0u;
+}
+
 static void k_arena_push(size_t need) {
     KBlock** link = &k_spare;
     while (*link && (*link)->cap < need) link = &(*link)->next;
@@ -1076,6 +1086,7 @@ static void k_arena_push(size_t need) {
         b->host = NULL;
         if (K_COUNTING) k_stat_blocks++;
     }
+    if (k_blocks) k_block_leave(k_arena_left);
     b->next = k_blocks;
     k_blocks = b;
     k_bidx_link(b);
@@ -1164,7 +1175,9 @@ static __attribute__((noinline)) void* k_alloc_oversize(size_t n) {
        and all, so the split leaves the live total where it was. */
     host->cap = (size_t)(tail - (char*)(host + 1));
     k_arena_push(n);
+    host->unused = 0;
     void* p = k_arena;
+    k_block_leave(k_arena_left - n);
     KBlock* t = (KBlock*)tail;
     t->cap = left - sizeof(KBlock);
     t->host = host;
@@ -1899,13 +1912,13 @@ typedef struct { char* data; size_t cap; size_t used; } KCarryBuf;
    they were one pair of globals shared by every depth until 2026-09-07, and
    an inner chain read the outer chain's last stage as its own.
 
-   last_copy is what the last stage at this depth copied, with the slots of the
-   lists and maps it read through where they stand, kept across loops:
-   k_beat_lap_carry sizes its wait by it. */
+   last_copy is what the last stage at this depth copied and last_read the slots
+   of the lists and maps it read through where they stand, both kept across
+   loops: k_beat_lap_carry sizes its wait by them. */
 typedef struct {
     KCarryBuf from; KCarryBuf to; int used_flag;
     const char* at_arena; const void* at_blocks;
-    size_t last_copy;
+    size_t last_copy, last_read;
 } KCarry;
 KCarry k_carries[K_BEAT_MAX];
 
@@ -2009,7 +2022,7 @@ static int k_survives(const void* p, KMark* m) {
         const char* start = (const char*)(b + 1);
         if (q >= start && q < frontier) return 1;
         KBlock* at = k_bidx_find(q);
-        return at && at != b && at->pad < b->pad;
+        return at && at != b && at->below < b->below;
     }
     for (; b; b = b->next) {
         const char* start = (const char*)(b + 1);
@@ -2083,7 +2096,7 @@ static int k_where(const void* p, KMark* m) {
     if (__builtin_expect(k_chain_long(), 0)) {
         KBlock* at = k_bidx_find(q);
         if (!at) return K_WHERE_OUTSIDE;
-        return mb && at->pad < mb->pad ? K_WHERE_BELOW : K_WHERE_ABOVE;
+        return mb && at->below < mb->below ? K_WHERE_BELOW : K_WHERE_ABOVE;
     }
     for (KBlock* b = k_blocks; b != mb; b = b->next) {
         const char* start = (const char*)(b + 1);

@@ -580,7 +580,7 @@ static int k_leaves_with(const void* p, int d) {
 #ifdef KANSO_STRESS
 #define K_LOOP_MIN 0
 #else
-#define K_LOOP_MIN (8ll << 20)
+#define K_LOOP_MIN (1ll << 20)
 #endif
 /* `how` is K_GIVEN_WRITE, K_GIVEN_REPAIR or both. */
 typedef struct { KValue v; int how; } KGiven;
@@ -702,9 +702,16 @@ static __attribute__((noinline, cold)) void k_loop_cell(const KThunk* t) {
     for (int d = home + 1; d < top; d++) k_loop_pin(d);
 }
 
+static size_t k_drift_since(const void* at, const void* block);
+
+/* What the loop at depth `d` holds: what it has written to the arena, what it
+   tenured and what it took from malloc. A block counts for what is in it. One
+   from the spare list may be far larger than what it was opened for, and a
+   loop that counted it whole started over at every step that opened it. */
 static long long k_loop_bytes(int d) {
-    return k_live_block_bytes - k_loops[d].began.bytes + (long long)k_ten_bytes[d]
-        + k_loops[d].lodged + k_perm_live - k_loops[d].perm;
+    const KMark* m = &k_loops[d].began;
+    size_t written = k_blocks == m->block ? (size_t)(k_arena - m->ptr) : k_drift_since(m->ptr, m->block);
+    return (long long)written + (long long)k_ten_bytes[d] + k_loops[d].lodged + k_perm_live - k_loops[d].perm;
 }
 
 static void k_loop_open(int d) {

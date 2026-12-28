@@ -1148,6 +1148,19 @@ static __attribute__((noinline, cold)) KValue k_chain_floor(KValue next, int* ch
     return cur;
 }
 
+/* `k_lap_in_a_new_block` for a chain: whether it has drifted no further than
+   `wait`, and if so the place it measures from moves into this block. A stage
+   rewinds the arena to where the mark stood, so a chain whose mark was near a
+   block's end, or was taken before there was a block, opens one at every step.
+   Taking that for drift staged every step. */
+static __attribute__((noinline)) int k_chain_in_a_new_block(KCarry* kc, size_t wait) {
+    size_t n = k_drift_since(kc->at_arena, kc->at_blocks);
+    if (n >= wait) return 0;
+    kc->at_arena = k_arena - n;
+    kc->at_blocks = (const void*)k_blocks;
+    return 1;
+}
+
 static __attribute__((noinline, cold)) KValue k_chain_pop(KValue v, int chain) {
     if (k_is_heap(v.tag) || v.tag == K_THUNK) k_loop_given_pends(chain);
     else k_loop_given_outlast(chain);
@@ -1686,8 +1699,8 @@ static KValue k_exec(KDesc* d) {
                    once a drift instead of once a step. */
                 KCarry* kc = &k_carries[k_beat_depth - 1];
                 if (kc->at_blocks == (const void*)k_blocks
-                    && kc->at_arena
-                    && (size_t)(k_arena - kc->at_arena) < wait) {
+                    ? (size_t)(k_arena - kc->at_arena) < wait
+                    : k_chain_in_a_new_block(kc, wait)) {
                     cur = next;
                     continue;
                 }
@@ -1719,11 +1732,7 @@ static KValue k_exec(KDesc* d) {
                        step that rebuilds a large value, a map answered with
                        one key more, so the next measuring waits until as many
                        bytes again have gone by as four times this one read. */
-                    if (floored) {
-                        wait = K_FLOOR_WAIT(k_copy_size_spent);
-                    } else {
-                        k_carries[k_beat_depth - 1].at_arena = NULL;
-                    }
+                    wait = floored ? K_FLOOR_WAIT(k_copy_size_spent) : 0;
                     floored = 1;
                 } else {
                     /* The drift test above already said no, so a value that

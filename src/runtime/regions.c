@@ -64,20 +64,22 @@ void k_carry_stage(KValue v);
 KValue k_carry_take(long long i);
 void k_beat_iter_carry(void);
 
-/* How far the arena has moved since it stood at `at` in an older block: the
-   rest of that block, every block opened since, and what the newest holds.
-   Counting the newest at its full size takes a block opened near the end of
-   the last for a megabyte of garbage: a loop then stages on every pass that
-   opens one, and a cohort evacuates on every call. A block the chain no longer
+/* What has been written since the arena stood at `at` in an older block: the
+   rest of that block, every block opened since, and what the newest holds, less
+   the end of each that was left when the next was opened. Counting an end
+   nobody wrote takes a block opened near the end of the last for a megabyte of
+   garbage: a loop then stages on every pass that opens one, and a cohort
+   evacuates on every call. A block the chain no longer
    holds was rewound past, which is as far as a lap can go. */
 static __attribute__((noinline)) size_t k_drift_since(const void* at, const void* block) {
     size_t n = (size_t)(k_arena - (const char*)(k_blocks + 1));
     for (const KBlock* b = k_blocks->next; b; b = b->next) {
         if ((const void*)b == block)
-            return n + (size_t)((const char*)(b + 1) + b->cap - (const char*)at);
-        n += b->cap;
+            return n + (size_t)((const char*)(b + 1) + b->cap - b->unused - (const char*)at);
+        n += b->cap - b->unused;
     }
-    return (size_t)-1;
+    /* With no block to find, the count began before the arena had one. */
+    return block ? (size_t)-1 : n;
 }
 
 /* A construction cohort ends here: the call built a value, and everything
@@ -321,7 +323,8 @@ __attribute__((noinline)) void k_beat_iter_carry(void) {
     k_beat_rewind(m);
     k_repaired_settle(m);
     if (k_moved_n) k_moved_own();
-    c->last_copy = c->to.used + sizeof(KValue) * k_repair_walked;
+    c->last_copy = c->to.used;
+    c->last_read = sizeof(KValue) * k_repair_walked;
     KCarryBuf swap = c->from;
     c->from = c->to;
     c->to = swap;
@@ -329,6 +332,7 @@ __attribute__((noinline)) void k_beat_iter_carry(void) {
     if (over) {
         k_ten_free(tenure);
         lp->due = 2 * k_loop_bytes(d) + K_LOOP_MIN;
+        c->last_copy += k_ten_bytes[d];
     }
     k_ten_on = 0;
     k_from_window(0);
