@@ -121084,3 +121084,78 @@ program calls `merge` in the library, the scripts, the benchmarks, the
 examples, kq, senro or shirabe, so nothing would run faster. The memory does
 not grow: each lap gives its record back. A program that merges in a loop is
 the reason to look again.
+
+## 2026-12-25 — a module is known by where it lives
+
+Two folders called `sub`, each imported by another module, were one module
+(#2636). `qualify` spelled a dependency's names after the word its importer
+wrote, so both groups were `sub/made`. Where the arms overlapped the program
+was refused, with neither module at fault and, between two packages, nobody
+able to rename. Where they did not overlap it compiled: `two/asked 1` answered
+`anything, says b` alone and `one, says a` once the program imported `one` as
+well, on both engines. A folder called `json` beside `std/json` met the same
+way.
+
+An alias split what a name had joined. `import b "../box"` in one file and
+`import "../box"` in another loaded `b/box` and `box/box`, two types for one
+declaration, and `taker/took (maker/made 4)` answered "something else".
+
+- **The loader names each module once per program**, by the folder or file it
+  resolves to (`Places` in src/lib/imports.rs). The first of a name keeps it,
+  and later ones are numbered with the mark no source can write, `sub~2~`.
+  `ast::spoken` takes the number off, so a printed record, a refusal and a
+  trace all say `sub`.
+- **A shipped module's name is its own** whether or not the program imports
+  it. Fusion, interpolation and the interpreter find `list/`, `text/` and
+  `render/` by name, and a program's own folder called `list` was read as the
+  library's.
+- **Each file's words are read once its imports are loaded**
+  (`speak_as_loaded`), so every pass after that compares one name for one
+  module. Complaints about the file are put back in its words
+  (`in_the_files_words`): `import b "../box"` and `b/nope` is refused as
+  `b/nope`.
+- **One word for two modules in one file is refused**, with an alias to write.
+  Two files of one module may each use the word for their own import.
+- **A derivation is shown the app in the entry's words.** It writes kanso from
+  the names it is handed, and `text~2~/shout` is not kanso. An app's `text`
+  folder can be described and derived into beside `std/text`, which was
+  refused before as reading the app around the description.
+- **Each file of a module keeps the names it gave an import.** Two files that
+  import one folder, one of them renaming a function, had the first file's
+  import stand for both, and the other's words were unknown.
+- **A test file calls the module beside it by its folder's name**, though it
+  wrote no import for it. The library's own `lib/json` and `lib/net/http`
+  suites found this: beside the shipped `json`, the folder is `json~2~`, and
+  their arms for `json/parse_failure` named nothing.
+- **An imported file is named the same way**, so `own_files_names`, which
+  renamed two folders' `index.html` apart (#2624), is gone.
+
+Eight mutations were each seen red, `two_files_of_one_name_meet` among them,
+rewritten for its new home.
+
+**`strlen` joins the preloaded functions.** #2632's entry row read 143,041,382
+in one run and 143,041,389 in the next, from the same source. The profiles
+differ in one function under `main`: glibc's `strlen` costs an eight-byte name
+20 instructions in the middle of a page and 29 where it ends one, and 22 where
+it starts near the end, so a name crossing over costs seven more. The entry
+corpus derives, so its directory is listed, and the disk's own order puts one
+name or another there. The first guess, that the stack had moved, was wrong:
+the strings on it cost the same at every offset tried. The counted runs load a
+`strlen` that takes a byte a step, and `address_blind.sh` refuses to start
+unless a name costs the same at both places. It refused with the function left
+out.
+
+**What it cost**, on CI, over #2632's rows. The compiler does more at each
+import, and the longest rises are where the most is imported.
+`entry_instructions` lands on 143,108,294 (+66,912), `library_instructions` on
+75,862,395 (+9,506), `compile_instructions` on 26,858,332 (+4,447),
+`emit_instructions` on 5,570,445 (+13,097), `interp_instructions` on
+715,242,058 (+93,548) and `browser_compile_instructions` on 427,503,977
+(+163,066). In memory, `interp_allocs` is 1,067,431 (+10), `interp_peak_bytes`
+1,508,718 (+435), `compile_peak_bytes` 644,304 (+96) and
+`browser_compile_peak_bytes` 896,127 (+223).
+
+`startup_instructions` reads 54,062, up 3,555, and that one is the new
+`strlen`: one binary counted under both sets of preloaded functions differs by
+3,687 here. The same comparison puts 5,490 of the entry row's rise and 316 of
+the compile row's down to it.
