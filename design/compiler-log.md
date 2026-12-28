@@ -1912,7 +1912,7 @@ only they use, and `linear.rs` is down to 1,823 lines. No line changed but the
 imports, the visibility of what the parent calls and what `rustfmt` wrapped.
 Thirteen mutation scripts patch the files their lines moved to.
 
-## 2026-12-28 — a list kept under a key in a record grows where it stands (#2695, #2699, #2700)
+## 2026-12-28 — a list kept under a key in a record grows where it stands (#2695, #2697, #2699, #2700)
 
 A loop that files into `st.users[k]`, or into `m[k].log`, copied the list or the
 string on every lap. The linearity analysis kept one set of facts for a record's
@@ -1945,13 +1945,23 @@ off every read its other lines make. A line above the return has run by then.
 Main wrote into a record that a name bound above the return still held, and both
 engines printed the wrong record.
 
+**A map nothing reads kept every write (#2697).** A `put` appends a pair to the
+map's log, and only a sorted view says which pairs are current. A loop that
+writes ten keys over and over never builds a view, so its log held every write
+and each stage walked all of it. The log is now looked over when it is about to
+outgrow its room, at 64 pairs and then each time it is four times as long. The
+key being put is looked for first. If the log has it, the log is sorted, and
+where at least half of it is repeats it restarts with each key once. The issue's
+loop at 1,600,000 steps took 308 seconds and takes 0.1.
+
 **How it was checked.** A generator writes loops that keep, file, drop and start
 over lists, maps, strings and records at every depth, and each program is
 compared with an interpreter that copies at every write. Main gets 11 of 245
 wrong when every lap is rewound. This build got none wrong in about 3,000 under
 AddressSanitizer with a check that walks everything reachable after each stage.
 One timed out there. An earlier one that did takes 163 seconds, is as slow on
-main, and prints the right answer.
+main, and prints the right answer. A second generator writes loops that only
+overwrite maps, and 260 of its programs agree.
 
 **Each part of the runtime's half is shown to matter.** Sixteen mutations each
 break one part, and for each a program was reduced until only that break showed.
@@ -1964,6 +1974,12 @@ mark was for, and it is gone.
 program declares a function of that name, so the interpreter's own question
 about it could never be answered yes. The question and its row are gone. The
 stress pass's row needed a second golden taken away before it could see.
+
+**What the analysis holds.** The facts about paths were a set of (function,
+arity, parameter, path), with both names spelled out in every entry, and they
+set the interpreter's peak: `interp_peak_bytes` rose from 1,122,328 to 1,305,561
+on the first run of this branch. A path is now held once, over the parameters it
+is asked of, and most of the rise is gone.
 
 **Declined.** Asking of every write whether the container is older cost
 `work_jsonbench` 16.4% when the runtime worked it out from the loop's marks. One
