@@ -3171,15 +3171,14 @@ loop_given_forgotten = row
   (breaking "a_restarted_loop_forgets_what_it_wrote_into_older_containers")
   release
 
-loop_restart_a = [
-  loop_never_restarts
-  loop_no_chain_beat
-  loop_keeps_dropped
-  loop_transient_arena
-]
+loop_restart_a = [loop_never_restarts loop_no_chain_beat]
 
-loop_restart_b = [loop_chain_new_block loop_map_buf_drop loop_given_forgotten]
+loop_restart_b = [loop_keeps_dropped loop_transient_arena]
+
+loop_restart_c = [loop_chain_new_block loop_map_buf_drop loop_given_forgotten]
 
 rows_dq95 = list/concat rows_dq94 (list/concat loop_restart_a loop_restart_b)
 
-rows_d = list/concat rows_dq95 [itself run_cache removal_note]
+rows_dq96 = list/concat rows_dq95 loop_restart_c
+
+rows_d = list/concat rows_dq96 [itself run_cache removal_note]
