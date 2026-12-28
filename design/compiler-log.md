@@ -20,84 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-25 — a call is held to what the function does with it
-
-What a parameter holds is joined over every call, so a call with a number hid
-another with a string (#2633):
-
-```
-fn row n
-  text/pad_start "{n}" 4 " "
-
-print (row 7)
-print (text/pad_start "a" "4" " ")
-```
-
-`src/owed.rs` now reads the bodies and works out what each parameter owes: the
-kinds that get past everything the function does with it. An operand of `-` has
-to be a number. A parameter handed to another function owes what that one asks.
-Every call is held to the answer, whatever the other calls hand over, and the
-last line above is refused where it stands.
-
-**The committee's question was which paths count.** Two readings were on the
-table for `fn shown n more? = if more? (n + 1) n`, called as `shown "a" false`.
-One refuses it, because a branch of the function cannot work with a string. The
-other lets it through, because this call never takes that branch. The committee
-chose the second: a call is refused when every path through the function stops
-on it. The program runs, and a check that refuses a program that runs is wrong
-about it. So the two branches of an `if` are joined, and what stands in a
-lambda or a lazy binding is left out, since it may never run.
-
-- **An arm no longer answers for calls that never reach it.** The first form of
-  #2631 refused `expect s . to (contain 8)` where `s` is a list. `contain` has
-  an arm for text, which splits it at the 8, and one for lists. The arm for
-  text saw only numbers, so it was refused, though no list reaches it. A
-  parameter is now never refused where the body reads it.
-- **Two parameters may be ordered.** `before? 1 "b"` is refused, since `<`
-  compares the two and neither is wrong alone.
-- **Two special cases went.** A function that only renames a builtin needed its
-  own check at each call, and a refusal used to infer the program a second
-  time to find who called. Both follow from the general rule.
-- **What it leaves.** A call that is wrong on one path of two still ends the
-  run when it takes that one, and so does a value that comes out of a list.
-
-The analysis is one more walk over the bodies. `kanso check` of
-`scripts/ratchet` goes from 195,171,689 instructions to 198,061,061, and of
-`bench/entry_corpus` from 138,289,073 to 145,364,768, both counted by callgrind
-in this container.
-
-**What the five changes of this branch cost**, on CI's machine. The checks run
-on every program, so the front end pays for them:
-
-| row | was | is |
-|---|---|---|
-| `compile_instructions` | 25,320,747 | 26,853,885 |
-| `entry_instructions` | 134,500,799 | 143,041,382 |
-| `library_instructions` | 70,987,505 | 75,852,889 |
-| `browser_compile_instructions` | 416,440,804 | 427,340,911 |
-| `emit_instructions` | 5,467,902 | 5,557,348 |
-| `compile_allocs` | 14,242 | 14,348 |
-| `compile_peak_bytes` | 632,421 | 644,208 |
-| `front_end_visits` | 6,876 | 6,885 |
-| `interp_instructions` | 714,284,934 | 715,148,510 |
-| `interp_allocs` | 1,067,155 | 1,067,421 |
-| `codegen_instructions_dev` | 80,820,363 | 80,828,290 |
-| `codegen_instructions_release` | 281,335,829 | 281,365,092 |
-| `text` | 5,657,080 | 5,657,976 |
-
-Before each call was held by itself, `bench/entry_corpus` cost 194,236,022
-here, so the analysis is also the cheaper of the two ways to refuse a builtin's
-argument. The runtime gained the function that writes what `debug/see` saw, and
-each of the fourteen binaries `text` adds up is 64 bytes larger.
-
-The programs themselves run as they did. `work_encodebench` lands on
-2,372,134,013, 336 more, `work_runbench` on 1,032,251,491, 14 more, and
-`work_runbench_dev` on 2,942,451,156, 400 more. `work_oneshot` and
-`work_livebench` fell by 595 and 350.
-
-The welfare floor goes down by what this costs. It is the price of refusing
-these programs when they compile, which the language owes.
-
 ## 2026-12-25 — a module's own name wins over a type an import brings
 
 senro's Postgres client has a function `signed_in`. Moving half of the client
@@ -2073,4 +1995,89 @@ the welfare score at 95.58: `work_runbench` 1,068,127,785 and
 memory rows are unchanged. `text` rises to 5,939,201, `emitted_other_defines`
 to 2,529, `emitted_other_calls` to 21,145, `emitted_other_branches` to 16,268
 and `emitted_other_lines` to 167,015.
+
+## 2026-12-28 — A printing loop starts over when what it holds has grown (#2698)
+
+A loop that writes or waits on every step runs as a bind chain. When a step's
+live value is large, the chain floors the arena and takes its next mark above
+it, so lists the loop later drops stay in memory until the loop ends. A server
+never ends.
+
+Now the chain runs inside a beat of its own (`K_CHAIN`) from the first floor
+on, and any long-running loop tracks what it holds in un-rewound storage
+(`k_loop_bytes` in `src/runtime/evacuate.c`): for a bind chain, everything
+written to the arena since it began; for a tail loop, what settled under its
+raised mark; plus tenure and malloc'd buffer growth. Measuring only what a plain
+stage will not rewind keeps regular rewinding loops such as
+`a_string_that_grows_each_pass_reuses_its_block` from tenuring transient arena
+blocks on every pass. Once what a loop holds passes twice what it last found
+live plus `K_LOOP_MIN` (1 MiB), `k_loop_start_over` pulls the loop's registered
+buffers and views back to its own depth, puts every older container the loop
+wrote into or repaired (`given`) back on `k_pend`, resets the mark to where the
+loop began, copies what is still live into fresh tenure, and frees the rest.
+
+`KBlock` records `unused` bytes left when a newer block is opened so
+`k_drift_to` counts only bytes actually written, and `k_chain_in_a_new_block`
+avoids staging on every step that crosses a block boundary. Map buffer grows and
+restarts in `src/runtime/collections.c` now free through `k_buf_release` so
+`k_perm_live` stays accurate.
+
+**Verification.** `tests/golden/mem/a_printing_loop_drops_its_old_lists.kso`
+fills and drops 20,000-element lists across 160,000 printing steps: on main
+`perm_peak_bytes` reaches 4,194,432 with `perm_live_bytes` 4,194,432; with this
+fix `perm_peak_bytes` stays flat at 2,097,216 and `perm_live_bytes` drops to
+524,304. Seven new ratchet rows cover `k_loop_due`, `k_chain_floor`,
+`k_loop_start_over`'s permreg pull and `given` revisit, `k_loop_bytes`'s
+non-chain mark bound, `k_chain_in_a_new_block` and `k_buf_release` on maps;
+four older mutations that moved were updated. 166 generated loop programs and
+200 generated map programs match the interpreter and run clean under
+AddressSanitizer (plain and `-DKANSO_STRESS`), alongside the full sanitizer
+sweep and golden suite.
+
+**Measurements.** On `bench/runbench` (including `refilled`), `work_runbench`
+falls from 1,068,127,785 to 1,045,432,351 (-2.12%), `work_runbench_dev` falls
+from 3,031,322,746 to 3,007,778,125, `run_evac_allocs` falls from 23,203 to
+12,983, `run_survive_slots` falls from 608,395 to 158,111 and `run_peak_bytes`
+falls from 8,036,376 to 8,003,928 (welfare rises from 95.58 to 95.62; CI's rows
+replace the local callgrind readings below).
+
+Worsened rows accounted for:
+- Run and wide counters: `run_allocs` 2,347,705, `run_push_mut_fast` 1,241,471
+  and `run_push_mut_slow` 1,708,548 from changed stage cadence;
+  `wide_arena_blocks` 2 and `wide_arena_peak_bytes` 2,097,152 from
+  `K_CHAIN_WAIT` waiting longer between stages (fewer stages, `beat_iters` 15
+  to 14, and `work_widebench` falls to 26,979,667).
+- Instruction rows (local readings before CI): `work_jsonbench` 560,830,463,
+  `work_oneshot` 8,806,463, `work_pendbench` 152,570,166, `work_indexbench`
+  1,733,835, `work_scanbench` 121,655, `work_digestbench` 2,685,590,
+  `work_readbench` 4,428,921 and `work_livebench` 921,512,365.
+- Machine code: `text` rises to 6,059,731 (+8.6 KiB per binary for `KLoop` and
+  `k_loop_start_over`).
+- Mem fixtures: `a_decoded_key_is_not_sized_by_a_walk_chain_finds` 14,101;
+  `a_map_only_overwritten_keeps_its_log_short_carry_dedup` 20 and
+  `a_map_only_overwritten_keeps_its_log_short_put_mut_fast` 4,217 (while its
+  `perm_peak_bytes` falls from 201,744 to 133,168);
+  `a_value_grown_below_a_line_grows_in_place_alloc_bytes` 17,630,896,
+  `a_value_grown_below_a_line_grows_in_place_evac_bytes` 838,240,
+  `a_value_grown_below_a_line_grows_in_place_sh_buf` 719,600 and
+  `a_value_grown_below_a_line_grows_in_place_ten_blocks` 5 (while its
+  `perm_peak_bytes` falls from 2,146,672 to 1,572,896 and `perm_live_bytes`
+  falls to 0);
+  `a_value_too_large_to_stage_leaves_the_carry_alloc_bytes` 50,986,032,
+  `a_value_too_large_to_stage_leaves_the_carry_allocs` 600,391,
+  `a_value_too_large_to_stage_leaves_the_carry_arena_blocks` 8,
+  `a_value_too_large_to_stage_leaves_the_carry_arena_peak_bytes` 8,388,608,
+  `a_value_too_large_to_stage_leaves_the_carry_evac_bytes` 8,035,584,
+  `a_value_too_large_to_stage_leaves_the_carry_put_mut_fast` 149,762,
+  `a_value_too_large_to_stage_leaves_the_carry_put_mut_grow` 274,
+  `a_value_too_large_to_stage_leaves_the_carry_sh_buf` 452,272,
+  `a_value_too_large_to_stage_leaves_the_carry_spare_peak_bytes` 5,242,880,
+  `a_value_too_large_to_stage_leaves_the_carry_survive_slots` 1,319,788 and
+  `a_value_too_large_to_stage_leaves_the_carry_ten_blocks` 13 (while its
+  `perm_peak_bytes` falls from 11,653,280 to 5,506,864 and `perm_live_bytes`
+  from 9,031,760 to 1,311,856);
+  `an_inner_beat_opens_its_tenure_in_the_block_outside_allocs` 173,734,
+  `an_inner_beat_opens_its_tenure_in_the_block_outside_evac_allocs` 22,651 and
+  `an_inner_beat_opens_its_tenure_in_the_block_outside_ten_blocks` 2.
+
 
