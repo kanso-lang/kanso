@@ -1,0 +1,40 @@
+import "std/io"
+
+# Three loops that write a map and never read it. The first two write the same
+# few keys over and over, one with ints and one with strings, and what they
+# hold stays in proportion to the keys. The third writes a key it has written
+# before at the moment its log grows, and every other key is new.
+fn few m _ 0
+  m
+
+fn few m i left
+  io/write ""
+  few (put m (i * 7 % 10) "value {i} of a few") (i + 1) (left - 1)
+
+fn named m _ 0
+  m
+
+fn named m i left
+  io/write ""
+  named (put m "key {i * 7 % 10}" "value {i} by name") (i + 1) (left - 1)
+
+fn many m _ 0
+  m
+
+fn many m i left
+  io/write ""
+  many (put m (key_at (i % 64) i) i) (i + 1) (left - 1)
+
+fn key_at 1 _
+  1
+
+fn key_at _ i
+  5000 - i
+
+pub play =
+  a = few {} 1 20000
+  print "{length a} {a[1]} {a[9]}"
+  b = named {} 1 20000
+  print "{length b} {b["key 1"]} {b["key 9"]}"
+  c = many {} 1 3000
+  print "{length c} {c[1]} {c[4000]}"

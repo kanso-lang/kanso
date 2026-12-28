@@ -3096,4 +3096,14 @@ kept_rows = list/concat kept_a (list/concat kept_b kept_c)
 
 rows_dq93 = list/concat rows_dq92 (list/concat path_rows kept_rows)
 
-rows_d = list/concat rows_dq93 [itself run_cache removal_note]
+log_unread = row
+  "a map only overwritten that keeps every write"
+  true
+  "cargo test --release --test golden mem_corpus_pins_native_allocator_counters"
+  "specs (unit, golden, differential)"
+  (breaking "an_unread_log_never_looked_over")
+  release
+
+rows_dq94 = list/concat rows_dq93 [log_unread]
+
+rows_d = list/concat rows_dq94 [itself run_cache removal_note]

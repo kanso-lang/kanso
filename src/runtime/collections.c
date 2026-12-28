@@ -1204,6 +1204,48 @@ static __attribute__((noinline)) KValue k_list_put(KValue lv, KValue at, KValue 
     return lv;
 }
 
+/* A map nothing has read has no view to say which of its pairs are current,
+   and a loop that only overwrites would keep every write it ever made. So a
+   log about to outgrow its room is looked over for repeats, at 64 pairs and
+   then each time it is four times as long. */
+static inline int k_map_unsearched(KMap* m) {
+    long long cap = k_buf_cap(k_buf_of(m->pairs));
+    return !m->sorted && !k_map_has_gone(m) && cap >= 128
+        && (__builtin_clzll((unsigned long long)cap) & 1) == 0;
+}
+
+/* Whether at least half the log is keys written again. The key this put
+   brings is looked for first, since a loop that overwrites most likely brings
+   one it has brought before, and a map of new keys is not sorted for nothing.
+   The sort then counts the keys. If the log is mostly repeats its view stays
+   and takes the put, whose slot is the answer, and the restart copies it.
+   Otherwise the map goes back to having no view, which spares each later put
+   a search, and there is no slot. */
+static __attribute__((noinline, cold)) KValue* k_map_repeats(KMap* m, KValue key, KValue val) {
+    long long i = m->len - 1, live;
+    if (key.tag == K_STR) {
+        KStr* want = k_as_str(key);
+        for (; i >= 0; i--) {
+            KStr* s = k_as_str(m->pairs[i * 2]);
+            if (m->pairs[i * 2].tag == K_STR && s->len == want->len
+                && memcmp(s->data, want->data, (size_t)s->len) == 0) break;
+        }
+    } else {
+        while (i >= 0 && (m->pairs[i * 2].tag != key.tag || k_key_cmp(m->pairs[i * 2], key) != 0)) i--;
+    }
+    if (i < 0) return NULL;
+    KValue* view = k_map_sorted(m, &live);
+    if (live * 2 <= m->len) {
+        KValue* slot = k_map_find(m, key);
+        *slot = val;
+        return slot;
+    }
+    if (view != m->pairs) k_map_view_free(view);
+    m->sorted = NULL;
+    m->sorted_len = 0;
+    return NULL;
+}
+
 KValue k_b_put_mut(KValue mv, KValue key, KValue val) {
     if (mv.tag == K_LIST) return k_list_put(mv, key, val, 1);
     if (mv.tag != K_MAP) k_die("put writes a map at a key or a list at a position");
@@ -1238,6 +1280,7 @@ KValue k_b_put_mut(KValue mv, KValue key, KValue val) {
            keys again: a key out of order gives the map its own view back, and
            the overwrites after it append, so the next restart is that many
            puts away. */
+        if (k_map_unsearched(m)) held = k_map_repeats(m, key, val);
         KValue* from = m->pairs;
         long long n = m->len, room = 1;
         if (m->sorted && m->sorted != m->pairs) {
