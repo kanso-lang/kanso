@@ -92,8 +92,10 @@ fn every_selected_row_guards_on_the_file_that_selected_it() {
         .filter_map(|e| {
             let path = e.ok()?.path();
             let body = std::fs::read_to_string(&path).ok()?;
-            let guards =
-                body.lines().any(|l| l.contains("grep -q") && l.contains("src/runtime/text.c"));
+            // The two spellings of a guard that `guard?` in ratchet.kso reads.
+            let guards = body.lines().any(|l| {
+                (l.contains("grep -q") || l.contains("grep -c")) && l.contains("src/runtime/text.c")
+            });
             guards.then(|| path.file_name()?.to_str().map(str::to_string))?
         })
         .collect();
