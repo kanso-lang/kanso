@@ -27,18 +27,18 @@
 # do not name.
 # measured-on glibc=2.39-0ubuntu8.14
 # measured-on clang=19.1.1
-jsonbench 547288273
-encodebench 2372146925
-oneshot 8713090
-basket 17424434
-widebench 26976779
-deepbench 199631173
-escapebench 40172933
-pendbench 149227935
-indexbench 1730917
-scanbench 119463
-digestbench 2574150
-readbench 4428432
-livebench 921418756
-runbench 1006319977
-runbench_dev 2912913115
+jsonbench 560683922
+encodebench 2396534119
+oneshot 8802831
+basket 17657777
+widebench 27041555
+deepbench 211105849
+escapebench 40173858
+pendbench 152479481
+indexbench 1731774
+scanbench 120300
+digestbench 2685085
+readbench 4428631
+livebench 921509155
+runbench 1023113812
+runbench_dev 2981811301

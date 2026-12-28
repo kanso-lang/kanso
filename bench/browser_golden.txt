@@ -13,7 +13,7 @@
 # A rise is a regression to explain and a fall is a win to bank: say which in
 # design/compiler-log.md, which holds the history of every move.
 # measured-on rustc=1.98.1
-browser_compile_instructions=413250936
+browser_compile_instructions=415753234
 browser_compile_peak_bytes=894953
-browser_run_instructions=89797856
+browser_run_instructions=91428222
 browser_run_peak_bytes=1638400

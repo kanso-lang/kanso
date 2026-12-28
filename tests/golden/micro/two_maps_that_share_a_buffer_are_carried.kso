@@ -1,0 +1,24 @@
+import "std/io"
+
+# `m1` starts as `m0` with a key added, so the two share a buffer. A stage that
+# repairs one where it stands leaves the other reading slots that already name
+# this stage's copies (kanso#2701).
+fn fill m _ 0
+  m
+
+fn fill m i left
+  io/write ""
+  fill (put m (i % 400) [i]) (i + 1) (left - 1)
+
+fn more m _ 0
+  m
+
+fn more m i left
+  more (put m "k" "{m[1]}") (i + 1) (left - 1)
+
+pub play =
+  m0 = fill {} 1 1400
+  m1 = more m0 1 60
+  print "{length m1} {m1["k"]}"
+  print "{length m0} {m0[2]}"
+  print "{length m1} {m1[2]}"

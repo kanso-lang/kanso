@@ -267,8 +267,9 @@ struct Analysis<'a> {
     /// Seeded only with the fields some push, put or concat writes through.
     field_params: Fields,
     /// (function, arity, field): every arm returns a record whose field
-    /// holds a value nothing else holds.
-    returns_field: crate::hash::Map<String, HashSet<(String, usize)>>,
+    /// holds a value nothing else holds. An answer has no parameter, so each
+    /// stands at `ANSWER`.
+    returns_field: Fields,
     /// The record parameters every caller hands over, read before the field
     /// sets are filled, so asking it never reaches a field read.
     records_handed: HashSet<(String, usize, usize)>,
@@ -1612,28 +1613,64 @@ impl Slots {
 }
 
 /// Parameters by the field asked of each. A program writes a few fields and has
-/// many parameters to ask about each, so a field's name is held once.
+/// many parameters to ask about each, so a field's name is held once, and a
+/// function's once for all its fields.
 #[derive(Default)]
 struct Fields {
-    by_path: crate::hash::Map<String, Slots>,
+    paths: Vec<String>,
+    /// The path's place in `paths`, the arity and the parameter. A program has
+    /// a thousand of these live at once, and the interpreter's peak counts them.
+    by_name: crate::hash::Map<String, Vec<(u32, u32, u32)>>,
     held: usize,
 }
 
+fn entry(path: usize, arity: usize, i: usize) -> (u32, u32, u32) {
+    (path as u32, arity as u32, i as u32)
+}
+
 impl Fields {
+    fn at(&self, path: &str) -> Option<usize> {
+        self.paths.iter().position(|p| p == path)
+    }
+
     fn contains(&self, name: &str, arity: usize, i: usize, path: &str) -> bool {
-        self.by_path.get(path).is_some_and(|slots| slots.contains(name, arity, i))
+        self.by_name
+            .get(name)
+            .is_some_and(|held| self.at(path).is_some_and(|at| held.contains(&entry(at, arity, i))))
     }
 
-    fn insert(&mut self, path: &str, slots: impl Iterator<Item = (String, usize, usize)>) {
-        let at = self.by_path.entry(path.to_string()).or_default();
-        self.held += slots.filter(|slot| at.insert(slot.clone())).count();
+    /// Whether the entry is new.
+    fn insert(&mut self, path: &str, name: &str, arity: usize, i: usize) -> bool {
+        let at = self.at(path).unwrap_or_else(|| {
+            self.paths.push(path.to_string());
+            self.paths.len() - 1
+        });
+        let entry = entry(at, arity, i);
+        match self.by_name.get_mut(name) {
+            Some(held) if held.contains(&entry) => return false,
+            Some(held) => held.push(entry),
+            None => {
+                self.by_name.insert(name.to_string(), vec![entry]);
+            }
+        }
+        self.held += 1;
+        true
     }
 
-    fn remove(&mut self, (name, arity, i): &(String, usize, usize), path: &str) {
-        if let Some(slots) = self.by_path.get_mut(path) {
-            slots.remove(name, *arity, *i);
+    fn remove(&mut self, path: &str, name: &str, arity: usize, i: usize) {
+        let Some(at) = self.at(path) else { return };
+        if let Some(held) = self.by_name.get_mut(name) {
+            held.retain(|&e| e != entry(at, arity, i));
             self.held -= 1;
         }
+    }
+
+    fn iter(&self) -> impl Iterator<Item = (&str, &str, usize, usize)> {
+        self.by_name.iter().flat_map(|(name, held)| {
+            held.iter().map(|&(at, a, i)| {
+                (self.paths[at as usize].as_str(), name.as_str(), a as usize, i as usize)
+            })
+        })
     }
 
     fn is_empty(&self) -> bool {
