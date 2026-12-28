@@ -20,81 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-25 — a module is known by where it lives
-
-Two folders called `sub`, each imported by another module, were one module
-(#2636). `qualify` spelled a dependency's names after the word its importer
-wrote, so both groups were `sub/made`. Where the arms overlapped the program
-was refused, with neither module at fault and, between two packages, nobody
-able to rename. Where they did not overlap it compiled: `two/asked 1` answered
-`anything, says b` alone and `one, says a` once the program imported `one` as
-well, on both engines. A folder called `json` beside `std/json` met the same
-way.
-
-An alias split what a name had joined. `import b "../box"` in one file and
-`import "../box"` in another loaded `b/box` and `box/box`, two types for one
-declaration, and `taker/took (maker/made 4)` answered "something else".
-
-- **The loader names each module once per program**, by the folder or file it
-  resolves to (`Places` in src/lib/imports.rs). The first of a name keeps it,
-  and later ones are numbered with the mark no source can write, `sub~2~`.
-  `ast::spoken` takes the number off, so a printed record, a refusal and a
-  trace all say `sub`.
-- **A shipped module's name is its own** whether or not the program imports
-  it. Fusion, interpolation and the interpreter find `list/`, `text/` and
-  `render/` by name, and a program's own folder called `list` was read as the
-  library's.
-- **Each file's words are read once its imports are loaded**
-  (`speak_as_loaded`), so every pass after that compares one name for one
-  module. Complaints about the file are put back in its words
-  (`in_the_files_words`): `import b "../box"` and `b/nope` is refused as
-  `b/nope`.
-- **One word for two modules in one file is refused**, with an alias to write.
-  Two files of one module may each use the word for their own import.
-- **A derivation is shown the app in the entry's words.** It writes kanso from
-  the names it is handed, and `text~2~/shout` is not kanso. An app's `text`
-  folder can be described and derived into beside `std/text`, which was
-  refused before as reading the app around the description.
-- **Each file of a module keeps the names it gave an import.** Two files that
-  import one folder, one of them renaming a function, had the first file's
-  import stand for both, and the other's words were unknown.
-- **A test file calls the module beside it by its folder's name**, though it
-  wrote no import for it. The library's own `lib/json` and `lib/net/http`
-  suites found this: beside the shipped `json`, the folder is `json~2~`, and
-  their arms for `json/parse_failure` named nothing.
-- **An imported file is named the same way**, so `own_files_names`, which
-  renamed two folders' `index.html` apart (#2624), is gone.
-
-Eight mutations were each seen red, `two_files_of_one_name_meet` among them,
-rewritten for its new home.
-
-**`strlen` joins the preloaded functions.** #2632's entry row read 143,041,382
-in one run and 143,041,389 in the next, from the same source. The profiles
-differ in one function under `main`: glibc's `strlen` costs an eight-byte name
-20 instructions in the middle of a page and 29 where it ends one, and 22 where
-it starts near the end, so a name crossing over costs seven more. The entry
-corpus derives, so its directory is listed, and the disk's own order puts one
-name or another there. The first guess, that the stack had moved, was wrong:
-the strings on it cost the same at every offset tried. The counted runs load a
-`strlen` that takes a byte a step, and `address_blind.sh` refuses to start
-unless a name costs the same at both places. It refused with the function left
-out.
-
-**What it cost**, on CI, over #2632's rows. The compiler does more at each
-import, and the longest rises are where the most is imported.
-`entry_instructions` lands on 143,108,294 (+66,912), `library_instructions` on
-75,862,395 (+9,506), `compile_instructions` on 26,858,332 (+4,447),
-`emit_instructions` on 5,570,445 (+13,097), `interp_instructions` on
-715,242,058 (+93,548) and `browser_compile_instructions` on 427,503,977
-(+163,066). In memory, `interp_allocs` is 1,067,431 (+10), `interp_peak_bytes`
-1,508,718 (+435), `compile_peak_bytes` 644,304 (+96) and
-`browser_compile_peak_bytes` 896,127 (+223).
-
-`startup_instructions` reads 54,062, up 3,555, and that one is the new
-`strlen`: one binary counted under both sets of preloaded functions differs by
-3,687 here. The same comparison puts 5,490 of the entry row's rise and 316 of
-the compile row's down to it.
-
 ## 2026-12-25 — gavel: a byte written as the character it stands for
 
 Clay: "yeah you can build the byte characters." `','` is the int 44. #1889
@@ -2131,3 +2056,62 @@ Worsened rows accounted for:
     `a_value_too_large_to_stage_leaves_the_carry_evac_allocs` 413,
     `a_value_too_large_to_stage_leaves_the_carry_evac_bytes` 8,036,160,
     `a_value_too_large_to_stage_leaves_the_carry_survive_slots` 1,583,296.
+## 2026-12-28 — Remove k_home_moved and redundant cp->fresh prune check (#2703)
+
+kanso#2701 left two older runtime safeguards behind newer mechanisms that cover
+the same shapes:
+
+- `k_home` / `k_home_moved` in `src/runtime/collections.c` (and the `@k_home`
+  loop-entry calls emitted via `Beats::grown` and `grown_in_place` in
+  `src/beat.rs`, `src/codegen/calls.rs`, and `src/codegen/declares.rs`) copied
+  a moved list or map header back into the arena before a loop grew it in
+  place. `k_outlives_beat` already recognizes headers in tenure or an outer
+  loop's carry pair, and `k_wrote_buf` records buffers cut from the lap. Both
+  `k_home` and `Beats::grown` are removed; `k_outlives_beat` and `k_permreg_add`
+  now carry the cold `k_frozen_n && k_frozen_holds` check (behind
+  `!k_survives(header, NULL)` so arena headers skip it) so frozen CAF headers
+  behave the same way. `an_accumulator_left_in_the_carry.sh` now mutates only
+  the two remaining guards, and `grown_storage_registered_at_the_innermost_loop.sh`
+  tracks `k_permreg_add`'s indentation.
+- In `src/runtime/evacuate.c`, `k_deep_copy` asked `k_interior_survives`
+  against `cp->fresh ? cp->fresh : cp->mark`, and `k_beat_pop_slow` forced
+  `fresh = m` when `written && k_ten_blocks[d]`. `k_pend_leave_pair` now walks
+  every container written in place on pop, so both are removed and
+  `k_interior_survives` takes `cp->mark` directly. The
+  `!(cp->fresh && k_where(p, cp->fresh) == K_WHERE_ABOVE)` check is kept
+  (hinted unlikely for stage walks): a freshly built two-level-deep return
+  value wrapping a carried node still needs it, as pinned by
+  `a_result_two_deep_left_in_the_carry.sh` and
+  `a_pop_after_a_skipped_lap_keeps_what_the_lap_built.kso`.
+  `a_carried_pop_that_prunes_at_a_survivor.sh` now mutates `k_pend_leave_pair`
+  alone.
+
+`design/handoff.md` is removed with this final handoff item.
+
+**Verification.** Zero `.mem` goldens moved; `micro_corpus_agrees_across_engines`,
+`a_line_above_costs_only_itself`, `every_ratchet_row_is_run`, and ASan stress
+checks on the carry and older-container fixtures all pass, and all three
+affected ratchet mutations (`an_accumulator_left_in_the_carry`,
+`a_carried_pop_that_prunes_at_a_survivor`, and
+`a_result_two_deep_left_in_the_carry`) fail the micro corpus as expected.
+
+**Measurements.** Removing `@k_home` and `Beats::grown` lowers
+`emitted_other_calls` from 21,145 to 21,137, `emitted_other_lines` from
+167,015 to 167,003, `text` from 6,086,163 to 6,080,333 (-416 bytes per binary),
+`emit_instructions` from 5,598,162 to 5,593,793, `codegen_instructions_release`
+from 291,447,442 to 291,427,993, `entry_instructions` from 142,518,470 to
+142,518,134, `library_instructions` from 73,780,373 to 73,780,031,
+`browser_compile_instructions` from 415,753,234 to 415,032,830,
+`browser_compile_peak_bytes` from 894,953 to 894,787,
+`browser_run_instructions` from 91,739,741 to 91,739,482, `work_runbench` from
+1,044,999,452 to 1,044,992,209, and `work_deepbench` from 209,799,503 to
+209,752,850. Welfare rises within 95.62 (browser 88.38 to 88.39) and is banked.
+
+Worsened rows accounted for:
+- Compile and codegen layout drift: `compile_instructions` 26,497,492 (+136)
+  and `codegen_instructions_dev` 82,848,781 (+470).
+- Instruction rows: `work_indexbench` 1,734,008 (+99), `work_pendbench`
+  146,537,180 (+6,121), `work_readbench` 4,428,957 (+34), `work_runbench_dev`
+  3,007,520,118 (+50,878), `work_scanbench` 121,767 (+85), and `work_widebench`
+  26,966,961 (+32,106, from `k_deep_copy` codegen layout after dropping the
+  `cp->fresh` ternary).
