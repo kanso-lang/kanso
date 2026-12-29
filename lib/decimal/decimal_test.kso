@@ -1,0 +1,122 @@
+import "std/prop"
+import "std/text"
+
+type dec_pair
+  a
+  b
+
+type dec_triple
+  a
+  b
+  c
+
+type div_case
+  a
+  b
+  places
+
+# Algebraic laws, formatting round-trips, rounding bounds, and total parsing
+# for exact decimals — also proving std/decimal and std/prop compose cleanly.
+test_prop_add_commutative =
+  gen = prop/map2 (dec_gen ()) (dec_gen ()) dec_pair
+  prop/for_all gen (p -> p.a + p.b == p.b + p.a)
+
+test_prop_add_associative =
+  gen = prop/map3 (dec_gen ()) (dec_gen ()) (dec_gen ()) dec_triple
+  prop/for_all gen (t -> t.a + t.b + t.c == t.a + (t.b + t.c))
+
+test_prop_add_sub_inverse =
+  gen = prop/map2 (dec_gen ()) (dec_gen ()) dec_pair
+  prop/for_all gen (p -> p.a + p.b - p.b == p.a)
+
+test_prop_mul_commutative =
+  gen = prop/map2 (dec_gen ()) (dec_gen ()) dec_pair
+  prop/for_all gen (p -> p.a * p.b == p.b * p.a)
+
+test_prop_mul_distributive =
+  gen = prop/map3 (dec_gen ()) (dec_gen ()) (dec_gen ()) dec_triple
+  prop/for_all gen (t -> t.a * (t.b + t.c) == t.a * t.b + t.a * t.c)
+
+test_prop_order_consistent =
+  gen = prop/map2 (dec_gen ()) (dec_gen ()) dec_pair
+  prop/for_all gen (p -> order_ok? p.a p.b)
+
+test_prop_string_roundtrip =
+  gen = dec_gen ()
+  prop/for_all gen (d -> parses_to? (of "{d}") d)
+
+test_prop_fixed_matches_round =
+  gen = prop/map2 (dec_gen ()) (prop/int_between 0 4) dec_pair
+  prop/for_all gen (p -> parses_to? (of (fixed p.a p.b)) (round p.a p.b))
+
+test_prop_divide_within_half_ulp =
+  nz = prop/such_that (dec_gen ()) (d -> d != 0)
+  gen = prop/map3 (dec_gen ()) nz (prop/int_between 0 4) div_case
+  prop/for_all gen (c -> div_bound_ok? c)
+
+test_prop_of_arbitrary_text_never_crashes =
+  gen = fuzz_dec_text ()
+  prop/for_all gen (s -> dec_or_malformed? (of s))
+
+fn dec_gen ()
+  prop/map2 (prop/int_between -50000 50000) (prop/int_between -2 5) scaled
+
+fn order_ok? a b
+  lt_gt = (a < b) == (b > a)
+  le_ok = (a <= b) == (a < b or a == b)
+  ge_ok = (a >= b) == (a > b or a == b)
+  lt_gt and le_ok and ge_ok
+
+fn parses_to? _:malformed _
+  false
+
+fn parses_to? got want
+  got == want
+
+fn div_bound_ok? c
+  check_div_bound? (divide c.a c.b c.places) c
+
+fn check_div_bound? _:divide_by_zero _
+  false
+
+fn check_div_bound? q c
+  err = abs_dec (q * c.b - c.a)
+  half_ulp = scaled 5 (c.places + 1)
+  err <= abs_dec c.b * half_ulp
+
+fn abs_dec d
+  if (d < 0) (0 - d) d
+
+fn dec_or_malformed? _:malformed
+  true
+
+fn dec_or_malformed? _:decimal
+  true
+
+fn fuzz_dec_text ()
+  ch = prop/one_of [
+    prop/int_between 48 57
+    pick_byte [43 45 46 32 101 69 97 48]
+  ]
+  prop/map (small_list ch 14) bytes_to_str
+
+fn small_list g limit
+  prop/and_then (prop/int_between 0 limit) (n -> list_of_len g n)
+
+fn list_of_len _ 0
+  prop/constant []
+
+fn list_of_len g n
+  prop/map2 (list_of_len g (n - 1)) g (xs x -> push xs x)
+
+fn pick_byte xs
+  prop/map (prop/int_between 1 (length xs)) (i -> xs[i])
+
+fn bytes_to_str bs
+  as_str (text/utf8 bs)
+
+fn as_str none
+  ""
+
+fn as_str s
+  s

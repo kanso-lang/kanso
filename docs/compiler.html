@@ -751,7 +751,7 @@ time ./jsonbench                                  <span class="c"># less ~3 ms s
 
 <p>the front end is quick enough to sit inside an editor's save loop. <code>kanso check</code>—parse, whole-program inference, and every diagnostic—finishes kq in <strong>6.6&nbsp;ms</strong> and the json decoder in <strong>6.1&nbsp;ms</strong>. each figure covers the standard-library modules the program imports as well as its own source. an unoptimized binary takes <strong>116&nbsp;ms</strong> end to end; a fully optimized one takes <strong>635&nbsp;ms</strong>, and llvm at -O2 is nearly all of that. for scale, go on the same box builds a 28-line program against its already-cached standard library in <strong>98&nbsp;ms</strong>. (2026-07-25, loaded desktop, best of seven; re-sat at a release.)</p>
 
-<p><code>bench/compile_golden.txt</code> pins the work itself: fixpoint rounds and expression visits per sample, beside the lines, calls and branches the emitter wrote. on the module corpus the front end visits <strong data-golden="compile.front_end_visits">6,885</strong> expressions, makes <strong data-golden="compile.compile_allocs">13,674</strong> allocations and retires <strong data-golden="compile.compile_instructions">26,497,407</strong> instructions. several choices keep those down.</p>
+<p><code>bench/compile_golden.txt</code> pins the work itself: fixpoint rounds and expression visits per sample, beside the lines, calls and branches the emitter wrote. on the module corpus the front end visits <strong data-golden="compile.front_end_visits">6,885</strong> expressions, makes <strong data-golden="compile.compile_allocs">13,674</strong> allocations and retires <strong data-golden="compile.compile_instructions">26,498,721</strong> instructions. several choices keep those down.</p>
 
 <p><strong>inference wakes only what can change.</strong> a function's answer changing wakes the functions that read it. when a declared type's field grows, such as <code>rect w h</code> learning that <code>w</code> can be an int, the functions that can care are the ones whose patterns name that type, and an index built once before the first round holds them.</p>
 
@@ -1136,7 +1136,7 @@ text/to_bytes [104 300]               # none</code></pre>
 
 <h2 id="flatprofile"><span class="sec-num">57</span>what a profile looks like when the loops are gone</h2>
 
-<p>take, for each function, the cost of its single hottest instruction over that function&#39;s own self cost. a tight loop puts a large share on one instruction, and a straight line spreads it. across the twenty functions carrying seventy per cent of the run program, the highest such share in this project&#39;s own code is <strong>0.063</strong>. the front end reads the same way: its top function carries under four per cent, and it is a hash map insert, in a compile of <strong data-golden="compile.compile_instructions">26,497,407</strong> instructions and <strong data-golden="compile.compile_allocs">13,674</strong> allocations. what is left is per-call work spread thin over short paths, so the way down is emitting fewer instructions.</p>
+<p>take, for each function, the cost of its single hottest instruction over that function&#39;s own self cost. a tight loop puts a large share on one instruction, and a straight line spreads it. across the twenty functions carrying seventy per cent of the run program, the highest such share in this project&#39;s own code is <strong>0.063</strong>. the front end reads the same way: its top function carries under four per cent, and it is a hash map insert, in a compile of <strong data-golden="compile.compile_instructions">26,498,721</strong> instructions and <strong data-golden="compile.compile_allocs">13,674</strong> allocations. what is left is per-call work spread thin over short paths, so the way down is emitting fewer instructions.</p>
 
 <p>more than half of the run program&#39;s instructions are code this compiler emitted from kanso source, and about two fifths are the hand-written c in the runtime.</p>
 
@@ -1183,7 +1183,7 @@ error[naming]: `silly` answers only true or false: name it `silly?`
 
 <h2 id="twocompiles"><span class="sec-num">61</span>three ways into the front end</h2>
 
-<p><code>kanso check &lt;directory&gt;</code> compiles a module. <code>kanso check &lt;file&gt;</code> with a top-level statement compiles an entry, which merges its imports itself and runs its own whole-program check over the result; every <code>kanso run</code> takes that path. a file of definitions alone is a library. the three are three compiles, so each has a golden: <strong data-golden="compile.compile_instructions">26,497,407</strong> instructions for the module corpus and <strong data-golden="compile.entry_instructions">142,518,559</strong> for the entry corpus. the entry corpus is shaped like an app: four of its modules import a module of its own and the same two std modules, so a loader that compiled a module once per import would pay for it in this row.</p>
+<p><code>kanso check &lt;directory&gt;</code> compiles a module. <code>kanso check &lt;file&gt;</code> with a top-level statement compiles an entry, which merges its imports itself and runs its own whole-program check over the result; every <code>kanso run</code> takes that path. a file of definitions alone is a library. the three are three compiles, so each has a golden: <strong data-golden="compile.compile_instructions">26,498,721</strong> instructions for the module corpus and <strong data-golden="compile.entry_instructions">142,527,751</strong> for the entry corpus. the entry corpus is shaped like an app: four of its modules import a module of its own and the same two std modules, so a loader that compiled a module once per import would pay for it in this row.</p>
 
 <p>the objective weighs both. <code>enroll_bare</code> clones every exported declaration of an import under its short name, body and all, and the entry's whole-program check would walk both copies. three body walks skip the twins, which costs the module row 3,306 instructions and saves the entry row 273,755. a term that read one row could not see that trade.</p>
 
@@ -1197,7 +1197,7 @@ error[naming]: `silly` answers only true or false: name it `silly?`
 
 <p>the opacity check refuses reaching across an import to construct another module's type, and it knows a foreign name by its slash. a head the pass rewrote is skipped, because a plain call of an imported function is not a construction of the imported type that shares its name.</p>
 
-<p>the module sweep has cases for all three ways into the front end: a module, an entry and a library, whose check costs <strong data-golden="compile.library_instructions">73,780,162</strong> instructions on its corpus.</p>
+<p>the module sweep has cases for all three ways into the front end: a module, an entry and a library, whose check costs <strong data-golden="compile.library_instructions">73,785,390</strong> instructions on its corpus.</p>
 
 <p>a pass that reasons about names, such as which names a body mentions, which are used as values or which declarations a symbol table needs, walks the program once, builds a set and asks the set. walking every declaration once per name would be a million walks to answer a thousand questions.</p>
 
@@ -1235,7 +1235,7 @@ error[naming]: `silly` answers only true or false: name it `silly?`
 
 <p>a body asks about a fixed set of names, because neither the body nor the dispatch groups change while the pass runs. the first visit to each declaration records which answers it read. after that a declaration is visited again only when one of those answers has grown. the order of the queue does not matter: answers only ever grow, and the loop ends when nothing does.</p>
 
-<p>four rows watch what this and the rest of the front end cost: <strong data-golden="compile.compile_allocs">13,674</strong> allocations and <strong data-golden="compile.compile_instructions">26,497,407</strong> instructions to check a module, <strong data-golden="compile.entry_instructions">142,518,559</strong> to check an entry file and <strong data-golden="compile.library_instructions">73,780,162</strong> to check a library.</p>
+<p>four rows watch what this and the rest of the front end cost: <strong data-golden="compile.compile_allocs">13,674</strong> allocations and <strong data-golden="compile.compile_instructions">26,498,721</strong> instructions to check a module, <strong data-golden="compile.entry_instructions">142,527,751</strong> to check an entry file and <strong data-golden="compile.library_instructions">73,785,390</strong> to check a library.</p>
 
 <h2 id="digitpairs"><span class="sec-num">68</span>taking digits off a double, two at a time</h2>
 
@@ -2419,7 +2419,7 @@ second = (list/fold [10] seed put_step)["k"]
 
 <p>Words travel only down imports, and that gives an order. The root compile reads the program&#39;s own modules first, following their import lines as text. It then prunes every shipped module the load will reach before it compiles any, each one after the shipped modules that import it. Every word that can reach a module has been read by the time it is pruned, so one pruning each is enough. Five names the compiler calls on a program&#39;s behalf, <code>fold</code>, <code>bump</code>, <code>file_under</code>, <code>to_string</code> and <code>tie</code>, are kept whatever the program says. When a derivation adds source to the program part way through a load, the modules loaded after it are pruned again where they are loaded.</p>
 
-<p>The entry corpus costs the front end <strong data-golden="compile.entry_instructions">142,518,559</strong> instructions and loads 18 modules, each compiled once.</p>
+<p>The entry corpus costs the front end <strong data-golden="compile.entry_instructions">142,527,751</strong> instructions and loads 18 modules, each compiled once.</p>
 
 <h2 id="numbered"><span class="sec-num">299</span>a called name&#39;s place in the table comes from the program</h2>
 
@@ -2441,7 +2441,7 @@ second = (list/fold [10] seed put_step)["k"]
 
 <p>A test file beside a <code>main.kso</code> tests that program. It is compiled with the entry&#39;s imports and the entry&#39;s derivations, so it calls the modules the entry calls and reads what the derivations declared, such as an app&#39;s route table, and none of the entry&#39;s statements run. The derivations run over the entry alone, as they do when it is the program, so a test file&#39;s helpers are never taken for part of the app. If a test file wrote <code>derive</code> lines of its own, a convention that reads every module the entry imports would need the entry&#39;s whole import list repeated in each test file, and the app&#39;s derivations would be written in two places.</p>
 
-<p>Compiling a library costs the front end <strong data-golden="compile.library_instructions">73,780,162</strong> instructions, 126 of them for asking whether an entry is beside the file when none is. The file&#39;s import list is copied only when an entry lends the file imports of its own.</p>
+<p>Compiling a library costs the front end <strong data-golden="compile.library_instructions">73,785,390</strong> instructions, 126 of them for asking whether an entry is beside the file when none is. The file&#39;s import list is copied only when an entry lends the file imports of its own.</p>
 
 <h2 id="specs"><span class="sec-num">302</span>specs that nest</h2>
 
