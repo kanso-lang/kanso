@@ -1280,7 +1280,7 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
             // Without it, `a + b` over a float or a record read as a float
             // alone, and release assumed the tag of a record that came back.
             let armed = match ctx.groups.get(&(*op, 2)) {
-                Some(&(start, end, row)) if (a | b) & RECS != 0 => {
+                Some(&(start, end, row)) if a != 0 && b != 0 && (a | b) & RECS != 0 => {
                     if !matches!(*op, "==" | "!=") {
                         note_left_out(ctx, op, *span, row as usize, a, b);
                     }
@@ -1291,6 +1291,15 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
                         widen_param(ctx, i, 1, b);
                         mark_reader(ctx, i);
                         out |= ctx.returns[i];
+                    }
+                    // An unknown `TOP` (such as a list element or untyped field
+                    // read) carries `REC` without any `NAMED` bit; do not conjure
+                    // a named outcome (like `decimal/decimal`) out of thin air on
+                    // `xs[i] + 1` in modules that never touched that type. Keep
+                    // `REC` so codegen still guards for a record.
+                    let known_rec = |s: Set| s & NAMED != 0 || (s & RECS != 0 && s & !RECS == 0);
+                    if out & NAMED != 0 && !known_rec(a) && !known_rec(b) {
+                        out = (out & !NAMED) | REC;
                     }
                     out
                 }
