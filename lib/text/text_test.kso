@@ -1,0 +1,104 @@
+# Property tests for std/text and std/text spans.
+import "std/prop"
+
+type str_pair
+  a
+  b
+
+type slice_case
+  s
+  from
+  to
+
+type pad_case
+  s
+  width
+  fill
+
+chars_pool = chars "abAB12 \t\n\r,-éα—"
+
+fn pick xs
+  prop/map (prop/int_between 1 (length xs)) (i -> or_empty xs[i])
+
+fn or_empty none
+  ""
+
+fn or_empty s
+  s
+
+fn prepend x xs
+  prepend_walk xs [x] 1
+
+fn prepend_walk xs acc i
+  return acc if i > length xs
+  prepend_walk xs (push acc xs[i]) (i + 1)
+
+fn list_of_len g n
+  return prop/constant [] if n <= 0
+  prop/and_then g (x -> prop/map (list_of_len g (n - 1)) (xs -> prepend x xs))
+
+gen_s = prop/and_then (prop/int_between 0 16) (n ->
+  prop/map (list_of_len (pick chars_pool) n) (cs -> join cs "")
+)
+
+gen_small = prop/and_then (prop/int_between 0 4) (n ->
+  prop/map (list_of_len (pick chars_pool) n) (cs -> join cs "")
+)
+
+gen_pair = prop/map2 gen_s gen_small str_pair
+
+gen_idx = prop/int_between -3 20
+
+gen_slice = prop/map3 gen_s gen_idx gen_idx slice_case
+
+gen_pad = prop/map3 gen_s (prop/int_between -3 24) gen_small pad_case
+
+test_split_join_roundtrip = prop/for_all gen_pair (p ->
+  join (split p.a p.b) p.b == p.a
+)
+
+test_trim_idempotent = prop/for_all gen_s (s ->
+  t = trim s
+  trim t == t and length t <= length s
+)
+
+test_case_idempotent_and_length = prop/for_all gen_s (s ->
+  u = uppercase s
+  l = lowercase s
+  idem = uppercase u == u and lowercase l == l
+  idem and length u == length s and length l == length s
+)
+
+test_starts_and_ends_with_concat = prop/for_all gen_pair (p ->
+  combined = "{p.a}{p.b}"
+  starts_with? combined p.a and ends_with? combined p.b
+)
+
+test_replace_identity = prop/for_all gen_pair (p -> replace p.a p.b p.b == p.a)
+
+test_utf8_bytes_roundtrip = prop/for_all gen_s (s -> utf8 (bytes s) == s)
+
+test_chars_join_roundtrip = prop/for_all gen_s (s -> join (chars s) "" == s)
+
+fn check_span_agrees? s from to none
+  from < 1 or to < from - 1 or to > length s
+
+fn check_span_agrees? s from to sp
+  in_range = from >= 1 and to >= from - 1 and to <= length s
+  in_range and slice sp == slice s from to
+
+test_span_matches_slice = prop/for_all gen_slice (c ->
+  check_span_agrees? c.s c.from c.to (to_span c.s c.from c.to)
+)
+
+fn check_pad_len? s width fill out
+  return out == s if fill == "" or width <= length s
+  length out == width
+
+test_pad_start_and_end = prop/for_all gen_pad (c ->
+  ps = pad_start c.s c.width c.fill
+  pe = pad_end c.s c.width c.fill
+  a = check_pad_len? c.s c.width c.fill ps and ends_with? ps c.s
+  b = check_pad_len? c.s c.width c.fill pe and starts_with? pe c.s
+  a and b
+)

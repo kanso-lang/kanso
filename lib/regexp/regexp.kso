@@ -155,9 +155,11 @@ fn named m
 pub fn find_all p:pattern s
   gathering p s 1 []
 
-# The match that begins exactly at `at`, as a `hit`, or none.
+# The match that begins exactly at `at`, as a `hit`, or none. Positions count
+# from 1, so anything below 1 lies outside the subject just as anything past
+# `length s + 1` does.
 pub fn match_at p:pattern s at
-  fitting p s at (at > length s + 1)
+  fitting p s at (at < 1 or at > length s + 1)
 
 fn fitting _ _ _ true
   none

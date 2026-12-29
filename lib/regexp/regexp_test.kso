@@ -1,0 +1,258 @@
+# Property tests for std/regexp: parser totality, bounds on match_at, scan
+# optimizations versus brute-force match_at, and split/replace invariants.
+import "std/prop"
+import "std/text"
+
+type pat_subj
+  pat
+  subj
+
+type at_subj
+  at
+  subj
+
+alphabet = text/chars "abc12 .*+?()[]^$|\\\{}-,:=!<>imswdWbBAZ"
+
+subj_chars = text/chars "abAB1 \néα—"
+
+atoms = [
+  "a"
+  "b"
+  "A"
+  "B"
+  "1"
+  "é"
+  "α"
+  "—"
+  " "
+  "."
+  "[a-b]"
+  "[aé]"
+  "[^aé]"
+  "\\d"
+  "\\w"
+  "\\s"
+  "^"
+  "$"
+  "\\b"
+  "(a)"
+  "(aé)"
+  "(a|é)"
+  "(a|)"
+  "(?=é)"
+  "(?!é)"
+  "(?<=é)"
+  "(?<!é)"
+]
+
+quants = ["" "" "" "?" "*" "+" "*?" "+?" "??" "\{0,2}" "\{1,2}" "\{2}"]
+
+flags = ["" "" "" "(?i)" "(?m)" "(?s)" "(?im)" "(?is)"]
+
+fn pick xs
+  prop/map (prop/int_between 1 (length xs)) (i -> or_empty xs[i])
+
+fn or_empty none
+  ""
+
+fn or_empty s
+  s
+
+fn prepend x xs
+  prepend_walk xs [x] 1
+
+fn prepend_walk xs acc i
+  return acc if i > length xs
+  prepend_walk xs (push acc xs[i]) (i + 1)
+
+fn list_of_len g n
+  return prop/constant [] if n <= 0
+  prop/and_then g (x -> prop/map (list_of_len g (n - 1)) (xs -> prepend x xs))
+
+gen_raw_pat = prop/and_then (prop/int_between 0 12) (n ->
+  prop/map (list_of_len (pick alphabet) n) (cs -> text/join cs "")
+)
+
+gen_piece = prop/map2 (pick atoms) (pick quants) (a q -> "{a}{q}")
+
+gen_branch = prop/and_then (prop/int_between 0 4) (n ->
+  prop/map (list_of_len gen_piece n) (ps -> text/join ps "")
+)
+
+gen_body = prop/and_then (prop/int_between 1 3) (n ->
+  prop/map (list_of_len gen_branch n) (bs -> text/join bs "|")
+)
+
+gen_structured_pat = prop/map2 (pick flags) gen_body (f b -> "{f}{b}")
+
+gen_subj = prop/and_then (prop/int_between 0 12) (n ->
+  prop/map (list_of_len (pick subj_chars) n) (cs -> text/join cs "")
+)
+
+gen_raw_case = prop/map2 gen_raw_pat gen_subj pat_subj
+
+gen_structured_case = prop/map2 gen_structured_pat gen_subj pat_subj
+
+gen_at_case = prop/map2 (prop/int_between -5 16) gen_subj at_subj
+
+fn check_parse_and_match? p:bad_pattern _
+  length p.reason > 0
+
+fn check_parse_and_match? p:pattern s
+  m = match? p s
+  f = find p s
+  fa = find_all p s
+  rep = replace_all p s "X"
+  parts = split p s
+  m == (f != none) and length fa >= 0 and length rep >= 0 and length parts >= 1
+
+test_to_pattern_is_total = prop/for_all gen_raw_case (c ->
+  check_parse_and_match? (to_pattern c.pat) c.subj
+)
+
+fn check_at_hit? s at none
+  at < 1 or at > length s + 1 or false
+
+fn check_at_hit? s at h
+  h.from == at and h.from >= 1 and h.to >= h.from and h.to <= length s + 1
+
+fn check_match_at_bounds? p:pattern s at
+  r = match_at p s at
+  return r == none if at < 1 or at > length s + 1
+  check_at_hit? s at r
+
+fn check_match_at_bounds? _ _ _
+  false
+
+test_match_at_rejects_out_of_bounds = prop/for_all gen_at_case (c ->
+  check_match_at_bounds? (to_pattern "a*") c.subj c.at
+)
+
+fn first_match_at p s i
+  return none if i > length s + 1
+  choose_hit p s i (match_at p s i)
+
+fn choose_hit p s i none
+  first_match_at p s (i + 1)
+
+fn choose_hit _ _ _ h
+  h
+
+fn hits_equal? none none
+  true
+
+fn hits_equal? none _
+  false
+
+fn hits_equal? _ none
+  false
+
+fn hits_equal? a b
+  a.from == b.from and a.to == b.to and a.groups == b.groups
+
+fn first_hit ms
+  return none if length ms == 0
+  ms[1]
+
+fn scan_matches_oracle? p:pattern s
+  expected = first_match_at p s 1
+  actual = first_hit (matches p s)
+  hits_equal? expected actual
+
+fn scan_matches_oracle? _ _
+  true
+
+test_scan_agrees_with_match_at = prop/for_all gen_structured_case (c ->
+  scan_matches_oracle? (to_pattern c.pat) c.subj
+)
+
+fn hits_valid? s ms i prev_to prev_empty
+  return true if i > length ms
+  check_one_hit? s ms i prev_to prev_empty ms[i]
+
+fn check_one_hit? _ _ _ _ _ none
+  false
+
+fn check_one_hit? s ms i prev_to prev_empty h
+  in_bounds = h.from >= 1 and h.to >= h.from and h.to <= length s + 1
+  ordered = h.from >= prev_to and (not prev_empty or h.from > prev_to)
+  is_empty = h.from == h.to
+  in_bounds and ordered and hits_valid? s ms (i + 1) h.to is_empty
+
+fn check_hits_invariants? p:pattern s
+  ms = matches p s
+  fa = find_all p s
+  length ms == length fa and hits_valid? s ms 1 1 false
+
+fn check_hits_invariants? _ _
+  true
+
+test_hits_bounds_and_order = prop/for_all gen_structured_case (c ->
+  check_hits_invariants? (to_pattern c.pat) c.subj
+)
+
+fn interleave ps ms i acc
+  return acc if i > length ps
+  p = or_empty ps[i]
+  m = or_empty ms[i]
+  interleave ps ms (i + 1) "{acc}{p}{m}"
+
+fn has_empty_hit? ms i
+  return false if i > length ms
+  hit_is_empty? ms i ms[i]
+
+fn hit_is_empty? _ _ none
+  false
+
+fn hit_is_empty? ms i h
+  return true if h.from == h.to
+  has_empty_hit? ms (i + 1)
+
+fn check_split_reassembly? p:pattern s
+  ms = matches p s
+  return true if has_empty_hit? ms 1
+  ps = split p s
+  fa = find_all p s
+  length ps == length fa + 1 and interleave ps fa 1 "" == s
+
+fn check_split_reassembly? _ _
+  true
+
+test_split_reassembles_subject = prop/for_all gen_structured_case (c ->
+  check_split_reassembly? (to_pattern c.pat) c.subj
+)
+
+fn check_replace_self? p:pattern s
+  ms = matches p s
+  return true if length ms != 1
+  check_single_replace? p s ms[1]
+
+fn check_replace_self? _ _
+  true
+
+fn check_single_replace? _ _ none
+  false
+
+fn check_single_replace? p s h
+  matched = or_empty (text/slice s h.from (h.to - 1))
+  replace_all p s matched == s
+
+test_replace_single_match_with_self = prop/for_all gen_structured_case (c ->
+  check_replace_self? (to_pattern c.pat) c.subj
+)
+
+fn first_agrees? none ms fa
+  length ms == 0 and length fa == 0
+
+fn first_agrees? f ms fa
+  length ms > 0 and length fa > 0 and fa[1] == f
+
+fn check_find_matches_first? p:pattern s
+  first_agrees? (find p s) (matches p s) (find_all p s)
+
+fn check_find_matches_first? _ _
+  true
+
+test_find_agrees_with_first_find_all = prop/for_all gen_structured_case (c ->
+  check_find_matches_first? (to_pattern c.pat) c.subj
+)

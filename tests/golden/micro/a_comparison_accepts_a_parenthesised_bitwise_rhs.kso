@@ -1,0 +1,9 @@
+# A comparison reads its right operand at ADD rather than BITS, so `6 == 4 | 2`
+# is refused (a_comparison_refuses_a_bitwise_tail pins that). The parentheses
+# in `6 == (4 | 2)` are therefore load-bearing: `tolerated_before` used to ask
+# only for `CMP + 1` (BITS) and rejected them as superfluous, leaving a
+# parenthesised bitwise expression on the right of a comparison unwritable.
+pub play =
+  print "{6 == (4 | 2)}"
+  print "{6 < (3 & 1)}"
+  print "{2 == (6 & 3)}"

@@ -1269,6 +1269,10 @@ fn tolerated_after(tok: Option<&Tok>) -> u8 {
 /// which is what makes `10 - (4 - 1)` keep its parentheses.
 fn tolerated_before(tok: Option<&Tok>) -> u8 {
     match tok {
+        // A comparison reads its right operand at ADD rather than BITS, so
+        // `a == (b | c)` needs its parentheses: without them `| c` does not
+        // attach to the comparison.
+        Some(Tok::Op(op)) if level(op) == CMP => ADD,
         Some(Tok::Op(op)) => level(op) + 1,
         Some(tok) if ends_an_atom(tok) => ATOM,
         Some(Tok::Pipe) => OR,
