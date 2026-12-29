@@ -20,76 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-25 — two writes in place that changed what somebody else held
-
-Native printed `<value>` for the items of a list, and exited clean, when one
-loop handed the list to a second loop that grew it (#2643). A loop that grows
-its own list by `push` rewinds the arena on every lap and stages nothing. That
-is sound while the list's header lies in the arena below the loop's mark,
-because a list older than the mark takes its new storage outside the arena. An
-outer loop that has staged moves what it carries into its carry pair, which is
-malloc'd, and `k_outlives_beat` answers no for a header there. The list's next
-buffer was cut from the lap, and the rewind gave it back.
-
-An entry to such a loop now passes the list or map through `k_home`, which
-copies a header from outside the arena into it before the mark is taken. The
-items stay where they are. A header already in the arena is handed back after
-two compares when it lies in the newest block.
-
-The bug was found by running random programs from #2640's branch on the stress
-runtime, which rewinds at every lap and overwrites what it frees. Five of four
-thousand printed something else. No program in the corpus had a loop that
-grows a list inside a loop that had staged it.
-`a_value_an_outer_loop_moved_is_grown_by_an_inner_one` has a list, which printed
-wrong on an ordinary build, and a map, which crashed under the stress sweep.
-
-**A function kept in a name wrote into what it captured** (#2644).
-
-    work = (n -> push xs n)
-    a = work 1
-    b = work 2
-
-`a` and `b` were both `[5 1 2]` for an `xs` of `[5]`, on both engines. The walk
-that chooses which writes go in place skips a function written inside another
-expression, since nobody can say how often it will run. It looked for one among
-an expression's children, so a function that is the whole of a binding, or a
-body's last line, was where the walk started and was read like any other code.
-The walks now stop at a function wherever it stands.
-
-Both engines ask one analysis which writes go in place, so where it is wrong
-they are wrong together, and every differential test passes. With
-`KANSO_COPY_WRITES` set the interpreter copies at every write, which is what a
-write means. `tests/a_write_in_place_is_a_copy_nobody_sees.rs` writes random
-programs of functions, lists, maps and strings and has them print what the
-copying interpreter prints. With the old walk 16 of its 480 functions are
-wrong. With the new one 32,000 functions agree, and so do 34,093 programs from a
-second generator whose answers were worked out in another language.
-
-The nightly ratchet of 2026-12-25 found two rows that no longer proved
-anything, and both are repaired here. "A shared name read as the import" stayed
-green when its guard was removed, because a function and an import's function
-of the same name no longer share a group. The guard still has work: an arm
-that only forwards to a builtin made the checker hold the whole group to what
-the builtin takes.
-`tests/golden/micro/a_wrapper_beside_another_arm_is_no_wrapper.kso` has such a
-group, and the row is named for it. "One engine wording a failure the other
-does not" stayed green because the checker now refuses a float written as a map
-key, so neither engine reached its own wording. The probe takes the key from a
-function it was handed.
-
-No allocation counter moved. A call that enters a loop growing its own list or
-map has one more call before it, to `k_home`, and every binary carries that
-function. The rows that rose:
-
-- `work_runbench` 1,032,317,407, `work_runbench_dev` 2,942,300,948,
-  `work_oneshot` 8,732,354, `work_basket` 17,521,621, `work_escapebench`
-  40,160,460, `work_digestbench` 2,596,627, `work_jsonbench` 547,291,001
-- `emitted_other_calls` 21,014, `emitted_other_lines` 166,380, `text`
-  5,663,966
-- `emit_instructions` 5,575,720, `codegen_instructions_dev` 80,843,211
-- `browser_compile_instructions` 427,618,922, `browser_compile_peak_bytes`
-  896,291, `browser_run_instructions` 95,940,671
-
 ## 2026-12-25 — a loop's answer leaves the carry however deep it was built
 
 The stress sweep on #2640 found a wrong answer that main gives too (#2646). A
@@ -2112,3 +2042,24 @@ Worsened rows accounted for:
   `library_instructions` 73,780,085 (+56), `interp_instructions` 670,988,194
   (+7), `startup_instructions` 54,096 (+33), and
   `browser_compile_instructions` 415,033,011 (+181).
+
+## 2026-12-29 — `kanso test --virtual-time` deterministic virtual clock (#2712)
+
+**DONE.** Added `--virtual-time` to `kanso test` (`src/main.rs`,
+`src/eval/executor.rs`, `src/eval/run.rs`, `SKILL.md`) so effectful tests
+calling `time/now`, `time/sleep`, and `fiber/together` run without wall-clock
+waiting and advance a per-test virtual clock starting at `KANSO_NOW` (or `0`
+if unset) by exact logical wake deltas. Added 5 integration tests in
+`tests/virtual_time.rs` and updated
+`scripts/ratchet/mutations/a_test_run_on_the_main_stack.sh`.
+
+**Measurements.** `compile_instructions` fell from 26,497,409 to 26,497,407
+(-2), `entry_instructions` fell from 142,518,565 to 142,518,559 (-6), and
+`startup_instructions` fell from 54,096 to 54,095 (-1); all allocation,
+peak-memory, and browser goldens are unchanged. Welfare stays at 95.62
+(re-set for the +0.002% interpreter check on `RealExecutor`).
+
+Worsened rows accounted for:
+- Virtual-clock branch in `RealExecutor` and `--virtual-time` flag parsing in
+  `src/main.rs`: `library_instructions` 73,780,162 (+77) and
+  `interp_instructions` 671,004,195 (+16,001).

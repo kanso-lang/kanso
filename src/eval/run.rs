@@ -290,7 +290,9 @@ impl<'a> Interp<'a> {
                     continue;
                 }
                 #[cfg(not(target_arch = "wasm32"))]
-                {
+                if executor.virtual_time() {
+                    executor.sleep(wake - now);
+                } else {
                     let elapsed = wall_start.elapsed().as_millis() as u64;
                     if wake > elapsed {
                         executor.sleep(wake - elapsed);
