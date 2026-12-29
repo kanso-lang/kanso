@@ -352,10 +352,11 @@ const USAGE: &str = "usage: kanso <verb> [arguments]
   check <file|dir>                   report what run would refuse, and stop
   derived <file|dir>                 print what the entry's `derive` lines
                                      declared, then stop
-  test <file|dir> [--seed <n>|--replay <n>]
+  test <file|dir> [--seed <n>|--replay <n>] [--virtual-time]
                                      run the `test_*` constants in each
                                      `*_test.kso` file, which sees only pub names;
-                                     --seed and --replay pin the random seed
+                                     --seed and --replay pin the random seed;
+                                     --virtual-time runs sleep on a virtual clock
   build <file|dir> [--release|--counters|--wasm]
                                      write a native binary here, named for
                                      the program; --counters builds one that
@@ -408,7 +409,8 @@ fn driven() -> ExitCode {
         print!("{USAGE}");
         return ExitCode::SUCCESS;
     }
-    let ParsedArgs { command, file, release, interp, seed } = match parse_args(&args) {
+    let ParsedArgs { command, file, release, interp, seed, virtual_time } = match parse_args(&args)
+    {
         Ok(parsed) => parsed,
         Err(ArgError::BadSeed(message)) => {
             eprintln!("{message}");
@@ -545,7 +547,7 @@ fn driven() -> ExitCode {
     // 2026-10-12 gavel): each one compiles on its own as an importer of that
     // module, and testing the directory runs every one of them.
     if command == "test" {
-        return test(&file, &args[1], seed);
+        return test(&file, &args[1], seed, virtual_time);
     }
     let path = std::path::Path::new(&file);
     let program = match path.is_dir() {
@@ -626,6 +628,7 @@ struct ParsedArgs {
     release: bool,
     interp: bool,
     seed: Option<u64>,
+    virtual_time: bool,
 }
 
 enum ArgError {
@@ -654,6 +657,7 @@ fn parse_args(args: &[String]) -> Result<ParsedArgs, ArgError> {
     let mut interp = false;
     let mut counters = false;
     let mut seed = None;
+    let mut virtual_time = false;
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--release" => {
@@ -676,6 +680,7 @@ fn parse_args(args: &[String]) -> Result<ParsedArgs, ArgError> {
                 })?;
                 seed = Some(parsed);
             }
+            "--virtual-time" if command == "test" => virtual_time = true,
             // worst-case measurement: thunk nothing, force everything. The
             // env var carries it to every stage (demand runs in infer,
             // codegen, and the interp) and into the spawned native binary.
@@ -714,7 +719,7 @@ fn parse_args(args: &[String]) -> Result<ParsedArgs, ArgError> {
     if counters {
         std::env::set_var("KANSO_COUNTERS_BUILD", "1");
     }
-    Ok(ParsedArgs { command, file, release, interp, seed })
+    Ok(ParsedArgs { command, file, release, interp, seed, virtual_time })
 }
 
 /// Execute `main` on the reference interpreter — the semantics oracle. `run`
@@ -1080,10 +1085,16 @@ include!("main/toolchain.rs");
 
 include!("main/clang.rs");
 
+#[derive(Clone, Copy)]
+struct TestOptions {
+    seed: u64,
+    virtual_time: bool,
+}
+
 /// `kanso test <target>`: a test file, or a directory whose test files all
 /// run. Each test file is compiled alone, as an importer of the module it
 /// sits beside, so one test file never sees another's helpers.
-fn test(target: &str, typed_target: &str, seed: Option<u64>) -> ExitCode {
+fn test(target: &str, typed_target: &str, seed: Option<u64>, virtual_time: bool) -> ExitCode {
     let path = std::path::Path::new(target);
     let files: Vec<String> = match path.is_dir() {
         true => {
@@ -1139,8 +1150,8 @@ fn test(target: &str, typed_target: &str, seed: Option<u64>) -> ExitCode {
             }
         }
     }
-    let run_seed = seed.unwrap_or_else(eval::Rng::default_seed);
-    run_tests(target, typed_target, &suites, run_seed)
+    let opts = TestOptions { seed: seed.unwrap_or_else(eval::Rng::default_seed), virtual_time };
+    run_tests(target, typed_target, &suites, opts)
 }
 
 /// The tests run on the interpreter's deep stack, as `run --interp` does. On
@@ -1151,12 +1162,12 @@ fn run_tests(
     target: &str,
     typed_target: &str,
     suites: &[(ast::Program, String, String)],
-    run_seed: u64,
+    opts: TestOptions,
 ) -> ExitCode {
     std::thread::scope(|scope| {
         std::thread::Builder::new()
             .stack_size(1 << 30)
-            .spawn_scoped(scope, || run_tests_on_stack(target, typed_target, suites, run_seed))
+            .spawn_scoped(scope, || run_tests_on_stack(target, typed_target, suites, opts))
             .expect("spawns")
             .join()
             .expect("test thread completes")
@@ -1167,7 +1178,7 @@ fn run_tests_on_stack(
     target: &str,
     typed_target: &str,
     suites: &[(ast::Program, String, String)],
-    run_seed: u64,
+    opts: TestOptions,
 ) -> ExitCode {
     let mut ran = 0;
     let mut failed = 0;
@@ -1194,7 +1205,10 @@ fn run_tests_on_stack(
             let mut test_used_seed = false;
             let outcome = match outcome {
                 Ok(eval::Value::Desc(desc)) => {
-                    let mut executor = eval::RealExecutor::with_seed(Vec::new(), run_seed);
+                    let mut executor = eval::RealExecutor::with_seed(Vec::new(), opts.seed);
+                    if opts.virtual_time {
+                        executor = executor.with_virtual_time(eval::pinned_now().unwrap_or(0));
+                    }
                     let result = interp.execute(&desc, &mut executor);
                     test_used_seed = executor.used_seed;
                     result
@@ -1243,7 +1257,8 @@ fn run_tests_on_stack(
     }
     println!("{} passed, {failed} failed", ran - failed);
     if failed > 0 && replay_needed {
-        println!("replay with: kanso test {typed_target} --replay {run_seed}");
+        let flag = if opts.virtual_time { " --virtual-time" } else { "" };
+        println!("replay with: kanso test {typed_target} --replay {}{flag}", opts.seed);
     }
     match failed {
         0 => ExitCode::SUCCESS,

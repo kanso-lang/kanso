@@ -191,6 +191,12 @@ pub trait Executor {
     /// makes a concurrent program take real time, so a viewer feels the
     /// overlap. Default is virtual (no wait) — output is identical either way.
     fn sleep(&mut self, _ms: u64) {}
+    /// Whether `sleep` advances a virtual clock instead of waiting in wall
+    /// time. The scheduler skips wall-clock credit when true and advances by
+    /// the exact logical delta between wakes.
+    fn virtual_time(&self) -> bool {
+        false
+    }
     /// A pseudo-random int in `[0, n)` off the executor's seeded generator.
     fn random(&mut self, _n: u64) -> u64 {
         0
@@ -247,11 +253,12 @@ pub struct RealExecutor {
     pub rng: Rng,
     pub seed_env: Option<String>,
     pub used_seed: bool,
+    pub virtual_now: Option<i64>,
 }
 
 impl RealExecutor {
     pub fn new(program_args: Vec<String>, rng: Rng) -> Self {
-        Self { program_args, rng, seed_env: None, used_seed: false }
+        Self { program_args, rng, seed_env: None, used_seed: false, virtual_now: None }
     }
 
     pub fn with_seed(program_args: Vec<String>, seed: u64) -> Self {
@@ -260,7 +267,13 @@ impl RealExecutor {
             rng: Rng::from_seed(seed),
             seed_env: Some(seed.to_string()),
             used_seed: false,
+            virtual_now: None,
         }
+    }
+
+    pub fn with_virtual_time(mut self, start_ms: i64) -> Self {
+        self.virtual_now = Some(start_ms);
+        self
     }
 }
 
@@ -687,6 +700,9 @@ impl Executor for RealExecutor {
     }
 
     fn now(&mut self) -> i64 {
+        if let Some(now) = self.virtual_now {
+            return now;
+        }
         pinned_now().unwrap_or_else(|| {
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -710,7 +726,15 @@ impl Executor for RealExecutor {
     }
 
     fn sleep(&mut self, ms: u64) {
+        if let Some(now) = self.virtual_now.as_mut() {
+            *now = now.saturating_add(i64::try_from(ms).unwrap_or(i64::MAX));
+            return;
+        }
         std::thread::sleep(std::time::Duration::from_millis(ms));
+    }
+
+    fn virtual_time(&self) -> bool {
+        self.virtual_now.is_some()
     }
 
     fn random(&mut self, n: u64) -> u64 {
