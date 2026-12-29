@@ -1187,10 +1187,9 @@ static __attribute__((noinline)) KValue k_list_put(KValue lv, KValue at, KValue 
    log about to outgrow its room is looked over for repeats, at 64 pairs and
    then each time it is four times as long. */
 static inline int k_map_unsearched(KMap* m) {
-    KBuf* b = k_buf_of(m->pairs);
-    long long cap = k_buf_cap(b);
+    long long cap = k_buf_cap(k_buf_of(m->pairs));
     return !m->sorted && !k_map_has_gone(m) && cap >= 128
-        && (!k_buf_malloced(b) || (__builtin_clzll((unsigned long long)cap) & 1) == 0);
+        && (__builtin_clzll((unsigned long long)cap) & 1) == 0;
 }
 
 /* Whether at least half the log is keys written again. The key this put
@@ -1274,12 +1273,6 @@ KValue k_b_put_mut(KValue mv, KValue key, KValue val) {
            list's items do: the loop's rewind reclaims the iteration's garbage
            without reaching what the iteration was building. */
         int perm = k_outlives_beat(m);
-        /* Arena maps jump by four past sixteen slots, matching k_b_push_grow:
-           a grow there is a fresh buffer and a copy, and the extra doubling
-           cuts intermediate copies on medium and large JSON objects (e.g.
-           17-64 key objects in twitter.json) while keeping 6-8 key objects
-           at sixteen slots. */
-        if (cap > 16 && !perm && !m->sorted) cap <<= 1;
         KValue* np = perm ? k_buf_perm(cap) : k_buf(cap);
         memcpy(np, from, sizeof(KValue) * 2 * n);
         if (from != m->pairs) {
