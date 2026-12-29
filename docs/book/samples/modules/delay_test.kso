@@ -1,0 +1,7 @@
+import "std/expect"
+import "std/time"
+
+test_sleeps_a_minute =
+  t0 = time/now ()
+  time/sleep 60000
+  expect (time/now () - t0) . to (equal 60000)
