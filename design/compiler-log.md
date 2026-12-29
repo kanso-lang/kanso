@@ -2028,7 +2028,7 @@ Worsened rows accounted for:
   `src/main.rs`: `library_instructions` 73,780,162 (+77) and
   `interp_instructions` 671,004,195 (+16,001).
 
-## 2026-12-29 — Same-lap write-barrier cache, 4x map growth, and growable `k_chunkreg` (#2713)
+## 2026-12-29 — Same-lap write-barrier cache, `k_b_put_mut` cleanups, and growable `k_chunkreg` (#2713)
 
 **DONE.** Three runtime fixes from profiling Kanso on the `simdjson-data` JSON
 corpora and `kq`'s 15 MB pretty-print memory usage:
@@ -2037,59 +2037,28 @@ corpora and `kq`'s 15 MB pretty-print memory usage:
   earlier arena block of the innermost lap is above `k_beat_stack[top - 1]`
   (validated against `k_beat_top->ptr` with a non-arena sentinel on
   `k_beat_none.ptr`, cleared on rewind, settle, and loop restart).
-- Outlined `k_die_map_key` and `k_map_view_insert_slow`, switched capacity
-  rounding to `__builtin_clzll`, and matched `k_b_push_grow`'s 4x arena growth
-  past 16 slots for unviewed maps in `src/runtime/collections.c`.
+- Outlined `k_die_map_key` and `k_map_view_insert_slow` and switched capacity
+  rounding in `k_b_put_mut` to `__builtin_clzll` in `src/runtime/collections.c`.
 - Converted `k_chunkreg` in `src/runtime/core.c` and `src/runtime/text.c` from
   a fixed `[256]` array that silently leaked past slot 256 to a growable
   registry matching `k_viewreg`, with regression fixture
   `tests/golden/mem/more_than_256_chunks_in_a_beat_are_all_freed.kso`.
 
-**Measurements.** `runbench` fell from 1,044,992,209 to 1,041,002,196
-(-3,990,013, -0.382%), `runbench_dev` from 3,007,520,118 to 3,002,808,734
-(-4,711,384, -0.157%), `jsonbench` from 560,774,099 to 560,186,837 (-587,262),
-and `basket` from 17,645,893 to 17,587,458 (-58,435). In browser Wasm,
-`browser_run_instructions` fell from 91,739,482 to 91,687,662 (-51,820).
-`runbench` `alloc_bytes`
-dropped by 43,584 B with `arena_peak_bytes`, `held_peak_bytes`, and
-`perm_peak_bytes` unchanged; `a_value_too_large_to_stage_leaves_the_carry`
-dropped 1 MiB of `arena_peak_bytes` (8,388,608 to 7,340,032). Welfare rose
-from 95.62 to 95.63.
+**Measurements.** `runbench` fell from 1,044,992,209 to 1,041,065,753
+(-3,926,456, -0.376%), `runbench_dev` from 3,007,520,118 to 3,002,871,521
+(-4,648,597, -0.155%), `jsonbench` from 560,774,099 to 560,186,087 (-588,012),
+and `basket` from 17,645,893 to 17,610,665 (-35,228). In browser Wasm,
+`browser_run_instructions` fell from 91,739,482 to 91,668,924 (-70,558). Every
+allocation and peak-memory golden across the corpus is unchanged, and
+`a_decoded_key_is_not_sized_by_a_walk` dropped `chain_finds` by 53.4%. Welfare
+rose from 95.62 to 95.63.
 
 Worsened rows accounted for:
 - Same-lap cache check on older-container writes and growable `k_chunkreg`
-  indirection: `work_deepbench` 210,439,664, `work_encodebench` 2,395,277,486,
+  indirection: `work_deepbench` 210,439,664, `work_encodebench` 2,395,276,218,
   `work_escapebench` 40,174,030, `work_pendbench` 146,541,976, `text`
-  6,085,037 (+336 B per binary across 14 binaries), `codegen_instructions_dev`
-  82,863,517 (+14,736), and `codegen_instructions_release` 291,488,820
-  (+60,827).
-- Fewer intermediate map grows leave fewer discarded buffers on the shelf:
-  `basket_buf_reuse` 122 and `run_buf_reuse` 3,413.
+  6,083,021 (+192 B per binary across 14 binaries), `codegen_instructions_dev`
+  82,862,444 (+13,663), and `codegen_instructions_release` 291,487,634
+  (+59,641).
 - Same-lap cross-block hits cut block-chain walks in half:
   `a_decoded_key_is_not_sized_by_a_walk_chain_finds` 6,565 (down from 14,101).
-- 4x arena map growth past 16 slots trades fewer grows for wider final buffers
-  on `.mem` fixtures whose maps stop just past 16 slots:
-  `a_map_in_a_record_read_then_overwritten_grows_in_place_alloc_bytes` 131,392,
-  `a_map_in_a_record_read_then_overwritten_grows_in_place_sh_buf` 2,784,
-  `a_map_only_overwritten_keeps_its_log_short_alloc_bytes` 12,442,160,
-  `a_map_only_overwritten_keeps_its_log_short_beat_iters` 44,
-  `a_map_only_overwritten_keeps_its_log_short_evac_allocs` 1,932,
-  `a_map_only_overwritten_keeps_its_log_short_sh_buf` 426,192,
-  `a_map_overwritten_each_lap_is_copied_without_its_dead_entries_alloc_bytes`
-  2,323,840,
-  `a_map_overwritten_each_lap_is_copied_without_its_dead_entries_evac_bytes`
-  1,776,
-  `a_map_overwritten_each_lap_is_copied_without_its_dead_entries_held_peak_bytes`
-  582,192,
-  `a_map_whose_keys_arrived_in_order_is_its_own_view_alloc_bytes` 87,664,
-  `a_map_whose_keys_arrived_in_order_is_its_own_view_sh_buf` 87,552,
-  `a_value_grown_below_a_line_grows_in_place_bytes_malloc` 38,
-  `a_value_grown_below_a_line_grows_in_place_evac_bytes` 905,904,
-  `a_value_too_large_to_stage_leaves_the_carry_alloc_bytes` 63,891,472,
-  `a_value_too_large_to_stage_leaves_the_carry_bytes_malloc` 167,
-  `a_value_too_large_to_stage_leaves_the_carry_evac_allocs` 438,
-  `a_value_too_large_to_stage_leaves_the_carry_evac_bytes` 14,157,744,
-  `a_value_too_large_to_stage_leaves_the_carry_sh_buf` 523,232,
-  `a_value_too_large_to_stage_leaves_the_carry_ten_blocks` 35,
-  `a_value_too_large_to_stage_leaves_the_carry_ten_handups` 2,
-  `map_put_alloc_bytes` 10,640, and `map_put_sh_buf` 5,600.
