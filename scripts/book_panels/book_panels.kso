@@ -432,7 +432,7 @@ fn recorded_as gs
 # and `< a.txt` stay apart. A title may pipe the run on, as in
 # `-- a.txt 2>&1 | grep allocs`; name@slug.args holds the words as written,
 # for book_check to pass along.
-given_words = "((?:-- |&lt; )[^<]*)</div>"
+given_words = "((?:-- |&lt; |--[a-z])[^<]*)</div>"
 
 given_pattern = regexp/to_pattern "kanso [a-z]+ [a-z_0-9/.]+ {given_words}"
 

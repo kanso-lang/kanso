@@ -268,6 +268,41 @@ test_a_seating ... ok
 
 <p>a given that does i/o, such as one that writes a row, finishes before the next given reads it, so everything below it reads the row. every given in scope runs once for each example. <code>around "visit" wrap</code> puts what its hook hands on among the givens the same way, which is how senro's <code>visit/within</code> gives every example a visit. a given reads another through a function rather than a map, because a map read answers <code>none</code> when the key is missing, and an ordinary function would then have to take one.</p>
 
+<p>examples check cases you thought to name. <code>std/prop</code> checks a rule across generated inputs—integers, strings, lists, records—and shrinks a counterexample down to a minimal case before reporting it. <code>prop/for_all</code> draws a hundred trials from a seed and answers <code>true</code> when every trial holds, or a <code>counterexample</code> record naming the seed, the shrunk input and the trial count when one fails:</p>
+
+<div class="code-panel">
+  <div class="code-panel-title">reverse_prop_test.kso</div>
+  <pre><code><span class="k">import</span> <span class="s">"std/list"</span>
+<span class="k">import</span> <span class="s">"std/prop"</span>
+
+test_reverse_involution <span class="o">=</span>
+  gen <span class="o">=</span> <span class="f">prop/list_of</span> (prop/int_between <span class="o">-</span><span class="n">50</span> <span class="n">50</span>)
+  <span class="f">prop/for_all</span> gen (xs <span class="o">-&gt;</span> <span class="f">list/reverse</span> (<span class="f">list/reverse</span> xs) <span class="o">==</span> xs)</code></pre>
+  <div class="code-output">
+    <div class="code-panel-title">kanso test reverse_prop_test.kso</div>
+    <pre><code>test_reverse_involution ... ok
+1 passed, 0 failed</code></pre>
+  </div>
+</div>
+
+<p>when a property fails, <code>kanso test</code> prints the seed that tripped it so <code>kanso test --replay &lt;seed&gt;</code> reproduces the same run without waiting on chance. tests that sleep or race on timers do not need real wall-clock waiting either: <code>kanso test --virtual-time</code> runs each test against a deterministic virtual clock that advances straight to the next <code>time/sleep</code> wake:</p>
+
+<div class="code-panel">
+  <div class="code-panel-title">delay_test.kso</div>
+  <pre><code><span class="k">import</span> <span class="s">"std/expect"</span>
+<span class="k">import</span> <span class="s">"std/time"</span>
+
+test_sleeps_a_minute <span class="o">=</span>
+  t0 <span class="o">=</span> <span class="f">time/now</span> ()
+  <span class="f">time/sleep</span> <span class="n">60000</span>
+  <span class="f">expect</span> (<span class="f">time/now</span> () <span class="o">-</span> t0) <span class="o">.</span> <span class="f">to</span> (<span class="f">equal</span> <span class="n">60000</span>)</code></pre>
+  <div class="code-output">
+    <div class="code-panel-title">kanso test delay_test.kso --virtual-time</div>
+    <pre><code>test_sleeps_a_minute ... ok
+1 passed, 0 failed</code></pre>
+  </div>
+</div>
+
 <h2>importing another module</h2>
 
 <p>one directory is one module; a program grows by putting modules side by side. an <code>import</code> names a sibling directory, and every <code>pub</code> name inside arrives under the module's own name as a qualifier—<code>teahouse/price</code>, spelled where it is used, so a reader never wonders where a name came from:</p>
