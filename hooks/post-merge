@@ -11,7 +11,7 @@
 # their .kso files are include_str!'d into the compiler, which makes a
 # library-only pull just as staling as a change under src/.
 
-roots="src lib hako Cargo.toml Cargo.lock"
+roots="src lib hako SKILL.md Cargo.toml Cargo.lock"
 
 set -e
 
