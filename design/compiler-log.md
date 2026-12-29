@@ -112,12 +112,6 @@ Holding the handle for every builtin call cost `interp_instructions` 1,824,228.
 A shared cell has a path of its own now, and the row reads 715,361,183, down
 51,622. `entry_instructions` reads 142,622,520, down 193.
 
-## 2026-12-25 — gavel: no platforms
-
-Roc splits a program from the platform it runs on, and a platform is what lets
-a kanso script run inside a host program. Clay: "oh yeah the platforms thing
-seems incredibly stupid." Kanso has one runtime, and it is not proposed again.
-
 ## 2026-12-25 — gavel: a foreign key that breaks the convention says legacy
 
 Clay, on senro's associations (#2497): a relationship may be called something
@@ -1691,3 +1685,34 @@ accounted for (all <= +0.007% from the extra guard in `src/infer.rs`):
   5,593,885 (+92, +0.002%), `entry_instructions` 142,527,751 (+9,192, +0.006%),
   `library_instructions` 73,785,390 (+5,228, +0.007%), and
   `browser_compile_instructions` 415,034,221 (+1,210, +0.0003%).
+
+## 2026-12-29 — Match tolerated_before to parse_cmp's ADD right-hand precedence and guard regexp/match_at below 1 (DONE)
+
+Property-testing `std/bits` and `std/regexp` with `std/prop` exposed two
+edge-case bugs:
+
+1. `parse_cmp` reads its left operand at `BITS` and its right operand at `ADD`
+   (pinned by `tests/golden/errors/a_comparison_refuses_a_bitwise_tail.kso`),
+   but `tolerated_before` in `src/parser.rs` checked `CMP + 1` (`BITS`) instead
+   of `ADD`. That falsely rejected `a == (b | c)` as redundant parentheses while
+   `a == b | c` is refused by the parser, making a bitwise expression on the
+   right of a comparison unwritable either way.
+2. `regexp/match_at` guarded only `at > length s + 1`, so empty-matching
+   patterns asked at `at <= 0` returned a `hit` with a non-positive `from`.
+
+**Fix.** Return `ADD` in `tolerated_before` for comparisons, guard
+`at < 1 or at > length s + 1` in `lib/regexp/regexp.kso`, add micro goldens
+`a_comparison_accepts_a_parenthesised_bitwise_rhs` and
+`regexp_match_at_below_one`, and add `std/prop` suites in
+`lib/regexp/regexp_test.kso`, `lib/text/text_test.kso`, and
+`lib/bits/bits_test.kso` (13 standard suites in `tests/std_suites.rs`). Also
+updated `docs/compiler.html` section 326 covering recent runtime and front-end
+changes.
+
+**Measurements.** Every runtime, `.text`, `.mem`, `emit_instructions`, and
+`browser_run_instructions` golden is unchanged; `library_instructions` fell
+from 73,785,390 to 73,785,218 (-172). Worsened compile-side rows accounted for
+(from the `CMP => ADD` arm in `tolerated_before`):
+- `compile_instructions` 26,498,859 (+138, +0.0005%), `entry_instructions`
+  142,527,927 (+176, +0.0001%), and `browser_compile_instructions` 415,034,251
+  (+30, +0.000007%).

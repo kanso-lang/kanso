@@ -1,0 +1,12 @@
+# Positions in text count from 1. `regexp/match_at` used to guard only
+# `at > length s + 1`, so an empty-matching pattern asked at 0 or a negative
+# position returned a `hit` with a non-positive `from`.
+import "std/regexp"
+
+pub play =
+  p = regexp/to_pattern "a*"
+  print "{regexp/match_at p "aaa" 0}"
+  print "{regexp/match_at p "aaa" -3}"
+  print "{regexp/match_at p "aaa" 1 != none}"
+  print "{regexp/match_at p "aaa" 4 != none}"
+  print "{regexp/match_at p "aaa" 5}"

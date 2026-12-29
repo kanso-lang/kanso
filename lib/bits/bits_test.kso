@@ -1,0 +1,37 @@
+# Algebraic property tests for std/bits.
+import "std/prop"
+
+type pair_int
+  a
+  b
+
+gen_pair = prop/map2 prop/int prop/int pair_int
+
+gen_pos = prop/int_between 0 1000000
+
+gen_shift = prop/map2 gen_pos (prop/int_between 0 30) pair_int
+
+test_complement_involution = prop/for_all prop/int (a ->
+  complement (complement a) == a and complement a == 0 - a - 1
+)
+
+test_xor_identities = prop/for_all gen_pair (p ->
+  self_zero = xor p.a p.a == 0 and xor p.a 0 == p.a
+  comm = xor p.a p.b == xor p.b p.a
+  inv = xor (xor p.a p.b) p.b == p.a
+  self_zero and comm and inv
+)
+
+test_de_morgan = prop/for_all gen_pair (p ->
+  na = complement p.a
+  nb = complement p.b
+  complement (p.a & p.b) == (na | nb) and complement (p.a | p.b) == (na & nb)
+)
+
+test_shift_zero_identity = prop/for_all prop/int (a ->
+  shl a 0 == a and shr a 0 == a
+)
+
+test_shl_shr_roundtrip = prop/for_all gen_shift (p ->
+  shr (shl p.a p.b) p.b == p.a
+)
