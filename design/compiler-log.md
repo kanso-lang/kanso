@@ -2048,7 +2048,9 @@ corpora and `kq`'s 15 MB pretty-print memory usage:
 **Measurements.** `runbench` fell from 1,044,992,209 to 1,041,002,196
 (-3,990,013, -0.382%), `runbench_dev` from 3,007,520,118 to 3,002,808,734
 (-4,711,384, -0.157%), `jsonbench` from 560,774,099 to 560,186,837 (-587,262),
-and `basket` from 17,645,893 to 17,587,458 (-58,435). `runbench` `alloc_bytes`
+and `basket` from 17,645,893 to 17,587,458 (-58,435). In browser Wasm,
+`browser_run_instructions` fell from 91,739,482 to 91,687,662 (-51,820).
+`runbench` `alloc_bytes`
 dropped by 43,584 B with `arena_peak_bytes`, `held_peak_bytes`, and
 `perm_peak_bytes` unchanged; `a_value_too_large_to_stage_leaves_the_carry`
 dropped 1 MiB of `arena_peak_bytes` (8,388,608 to 7,340,032). Welfare rose
@@ -2057,8 +2059,10 @@ from 95.62 to 95.63.
 Worsened rows accounted for:
 - Same-lap cache check on older-container writes and growable `k_chunkreg`
   indirection: `work_deepbench` 210,439,664, `work_encodebench` 2,395,277,486,
-  `work_escapebench` 40,174,030, `work_pendbench` 146,541,976, and `text`
-  6,085,037 (+336 B per binary across 14 binaries).
+  `work_escapebench` 40,174,030, `work_pendbench` 146,541,976, `text`
+  6,085,037 (+336 B per binary across 14 binaries), `codegen_instructions_dev`
+  82,863,517 (+14,736), and `codegen_instructions_release` 291,488,820
+  (+60,827).
 - Fewer intermediate map grows leave fewer discarded buffers on the shelf:
   `basket_buf_reuse` 122 and `run_buf_reuse` 3,413.
 - Same-lap cross-block hits cut block-chain walks in half:
