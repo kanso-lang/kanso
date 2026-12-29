@@ -121195,3 +121195,12 @@ fell to 26,757,547 (-100,785), `library_instructions` to 75,614,339
 same int patterns it ran before, and this branch isolates no cause for the
 rise. Three memory rows rose by one each: `compile_allocs` to 14,349,
 `compile_peak_bytes` to 644,305 and `interp_allocs` to 1,067,432.
+
+## 2026-12-25 — the literal check asks about print and nothing else a builtin takes
+
+#2637 gave a call to a builtin its own check on what the arguments are, and the
+older check on literals went on carrying the alias map, the shadowing test and
+the demand table it had used for the same job. The one call left to it is
+`print` of a literal, which it now names. Every message for `print 5`,
+`print 1.5` and `print [1]` is as it was, and the map is still built for the
+checks that run after inference.

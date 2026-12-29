@@ -20,15 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-25 — the literal check asks about print and nothing else a builtin takes
-
-#2637 gave a call to a builtin its own check on what the arguments are, and the
-older check on literals went on carrying the alias map, the shadowing test and
-the demand table it had used for the same job. The one call left to it is
-`print` of a literal, which it now names. Every message for `print 5`,
-`print 1.5` and `print [1]` is as it was, and the map is still built for the
-checks that run after inference.
-
 ## 2026-12-25 — two writes in place that changed what somebody else held
 
 Native printed `<value>` for the items of a list, and exited clean, when one
@@ -2097,3 +2088,27 @@ Welfare stays at 95.62 (re-set for the +1 startup layout instruction).
 Worsened rows accounted for:
 - Compile and start-up layout drift from adding the `guide` verb in `src/main.rs`:
   `compile_instructions` 26,497,494 (+2) and `startup_instructions` 54,063 (+1).
+
+## 2026-12-28 — `std/prop` property-based testing with shrinking and `kanso test --replay` (#2711)
+
+**DONE.** Added `lib/prop/prop.kso` (`std/prop`) with pure SplitMix64
+generators, lazy Hedgehog-style rose-tree shrinking, `prop/check` (pure), and
+`prop/for_all` / `prop/for_all_n` (effectful), plus 24 tests in
+`lib/prop/prop_test.kso`. Added `--seed <n>` / `--replay <n>` to `kanso test`
+with thread-safe per-executor seed propagation (`RealExecutor::with_seed`),
+printing `replay with: kanso test <target> --replay <seed>` whenever a failing
+test drew from the seed. Documented `std/prop` and `--seed`/`--replay` in
+`SKILL.md` and added section 325 to `docs/compiler.html`.
+
+**Measurements.** `compile_instructions` fell from 26,497,494 to 26,497,409
+(-85); all allocation and peak-memory goldens (`compile_allocs`,
+`compile_peak_bytes`, `interp_allocs`, `interp_peak_bytes`) are unchanged.
+Welfare stays at 95.62 (re-set for the new `std/prop` embedded stdlib entry
+and `--seed`/`--replay` CLI flag).
+
+Worsened rows accounted for:
+- Adding `std/prop` to the embedded stdlib table and `--seed`/`--replay` to
+  `kanso test`: `entry_instructions` 142,518,565 (+433),
+  `library_instructions` 73,780,085 (+56), `interp_instructions` 670,988,194
+  (+7), `startup_instructions` 54,096 (+33), and
+  `browser_compile_instructions` 415,033,011 (+181).

@@ -331,12 +331,15 @@ pub fn pinned_now() -> Option<i64> {
 }
 
 impl Rng {
-    pub fn seeded() -> Self {
-        let seed = std::env::var("KANSO_SEED")
+    pub fn default_seed() -> u64 {
+        std::env::var("KANSO_SEED")
             .ok()
             .and_then(|s| s.parse::<u64>().ok())
-            .unwrap_or_else(entropy_seed);
-        Rng(seed)
+            .unwrap_or_else(entropy_seed)
+    }
+
+    pub fn seeded() -> Self {
+        Rng(Self::default_seed())
     }
 
     pub fn from_seed(seed: u64) -> Self {

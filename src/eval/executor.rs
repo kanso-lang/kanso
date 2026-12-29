@@ -245,6 +245,23 @@ impl Default for Rng {
 pub struct RealExecutor {
     pub program_args: Vec<String>,
     pub rng: Rng,
+    pub seed_env: Option<String>,
+    pub used_seed: bool,
+}
+
+impl RealExecutor {
+    pub fn new(program_args: Vec<String>, rng: Rng) -> Self {
+        Self { program_args, rng, seed_env: None, used_seed: false }
+    }
+
+    pub fn with_seed(program_args: Vec<String>, seed: u64) -> Self {
+        Self {
+            program_args,
+            rng: Rng::from_seed(seed),
+            seed_env: Some(seed.to_string()),
+            used_seed: false,
+        }
+    }
 }
 
 thread_local! {
@@ -652,6 +669,12 @@ impl Executor for RealExecutor {
     }
 
     fn env(&mut self, name: &str) -> Option<String> {
+        if name == "KANSO_SEED" {
+            self.used_seed = true;
+            if let Some(seed) = &self.seed_env {
+                return Some(seed.clone());
+            }
+        }
         std::env::var(name).ok()
     }
 
@@ -691,6 +714,7 @@ impl Executor for RealExecutor {
     }
 
     fn random(&mut self, n: u64) -> u64 {
+        self.used_seed = true;
         self.rng.below(n)
     }
 

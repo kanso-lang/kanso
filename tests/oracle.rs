@@ -46,7 +46,7 @@ struct CollectExecutor {
 /// The real executor, for the socket calls the oracle hands on to it. Its
 /// sockets live in the thread, so one built per call names the same ones.
 fn host() -> kanso::eval::RealExecutor {
-    kanso::eval::RealExecutor { program_args: Vec::new(), rng: kanso::eval::Rng::from_seed(0) }
+    kanso::eval::RealExecutor::new(Vec::new(), kanso::eval::Rng::from_seed(0))
 }
 
 impl Executor for CollectExecutor {
