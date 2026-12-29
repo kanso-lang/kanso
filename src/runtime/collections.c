@@ -949,13 +949,19 @@ __attribute__((always_inline)) KValue k_map_empty(void) {
    always said. Native used to take anything, so a float made a key that
    nothing could look up by equality — `1 == 1.0` is false — while sorting
    next to its integer twin. */
-static void k_check_map_key(KValue key) {
-    if (K_IS_INT(key) || key.tag == K_STR) return;
+/* The refusal, out of line: its 256-byte message buffer sized the frame of
+   every map write and delete, as k_die_push_takes's did for push. */
+__attribute__((noreturn, noinline, cold)) static void k_die_map_key(KValue key) {
     KValue shown = k_render(key, 1);
     KStr* s = k_as_str(shown);
     char said[256];
     snprintf(said, sizeof said, "%.*s is not usable as a map key", (int)s->len, s->data);
     k_die(said);
+}
+
+static inline void k_check_map_key(KValue key) {
+    if (__builtin_expect(K_IS_INT(key) || key.tag == K_STR, 1)) return;
+    k_die_map_key(key);
 }
 
 KValue k_b_put(KValue mv, KValue key, KValue val);
@@ -1120,12 +1126,7 @@ static void k_map_view_insert_built(KMap* m, KValue key, KValue val) {
     if (sl * sl > 16 * n) k_map_view_merge(m);
 }
 
-/* A map with no view has nothing to insert into, and that is every map a
-   decode builds: 1,254,150 writes on the decode benchmark, not one of them
-   into a view. The absent-view test belongs at the write, not behind a call
-   the write always makes. */
-static inline void k_map_view_insert(KMap* m, KValue key, KValue val) {
-    if (!m->sorted) return;
+static __attribute__((noinline)) void k_map_view_insert_slow(KMap* m, KValue key, KValue val) {
     if (m->sorted == m->pairs) {
         /* the pair is already appended at len - 1: still in order, the view
            is one longer and nothing is copied */
@@ -1148,6 +1149,15 @@ static inline void k_map_view_insert(KMap* m, KValue key, KValue val) {
         k_viewreg_own(m);
     }
     k_map_view_insert_built(m, key, val);
+}
+
+/* A map with no view has nothing to insert into, and that is every map a
+   decode builds: 1,254,150 writes on the decode benchmark, not one of them
+   into a view. The absent-view test belongs at the write, not behind a call
+   the write always makes. */
+static inline __attribute__((always_inline)) void k_map_view_insert(KMap* m, KValue key, KValue val) {
+    if (__builtin_expect(!m->sorted, 1)) return;
+    k_map_view_insert_slow(m, key, val);
 }
 
 /* `put xs i v` on a list (ruled 2026-10-25, kanso#2086): the list with
@@ -1177,9 +1187,10 @@ static __attribute__((noinline)) KValue k_list_put(KValue lv, KValue at, KValue 
    log about to outgrow its room is looked over for repeats, at 64 pairs and
    then each time it is four times as long. */
 static inline int k_map_unsearched(KMap* m) {
-    long long cap = k_buf_cap(k_buf_of(m->pairs));
+    KBuf* b = k_buf_of(m->pairs);
+    long long cap = k_buf_cap(b);
     return !m->sorted && !k_map_has_gone(m) && cap >= 128
-        && (__builtin_clzll((unsigned long long)cap) & 1) == 0;
+        && (!k_buf_malloced(b) || (__builtin_clzll((unsigned long long)cap) & 1) == 0);
 }
 
 /* Whether at least half the log is keys written again. The key this put
@@ -1258,12 +1269,17 @@ KValue k_b_put_mut(KValue mv, KValue key, KValue val) {
             if (live < n) { from = k_map_sorted(m, &live); n = live; room = 2; }
         }
         long long need = 2 * (n + 1) * room;
-        long long cap = 8;
-        while (cap < need) cap <<= 1;
+        long long cap = need <= 8 ? 8 : (1LL << (64 - __builtin_clzll((unsigned long long)(need - 1))));
         /* An accumulator's pairs go outside the arena for the same reason a
            list's items do: the loop's rewind reclaims the iteration's garbage
            without reaching what the iteration was building. */
         int perm = k_outlives_beat(m);
+        /* Arena maps jump by four past sixteen slots, matching k_b_push_grow:
+           a grow there is a fresh buffer and a copy, and the extra doubling
+           cuts intermediate copies on medium and large JSON objects (e.g.
+           17-64 key objects in twitter.json) while keeping 6-8 key objects
+           at sixteen slots. */
+        if (cap > 16 && !perm && !m->sorted) cap <<= 1;
         KValue* np = perm ? k_buf_perm(cap) : k_buf(cap);
         memcpy(np, from, sizeof(KValue) * 2 * n);
         if (from != m->pairs) {

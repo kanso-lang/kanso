@@ -792,6 +792,8 @@ extern int k_beat_depth;
    whole address space. */
 const char* k_lap_from = NULL;
 unsigned long long k_lap_room = ~0ull;
+static const void* k_lap_young = NULL;
+static const char* k_lap_young_ptr = NULL;
 
 static KBlock* k_spare = NULL;
 
@@ -1274,8 +1276,9 @@ static inline int k_lap_built(const void* p) {
 }
 
 static inline void k_wrote(KValue holder, KValue v) {
-    if (!k_lap_built((const void*)(intptr_t)holder.payload)
-        && (k_is_heap(v.tag) || v.tag == K_THUNK)) k_wrote_old(holder, v);
+    const void* hp = (const void*)(intptr_t)holder.payload;
+    if (!k_lap_built(hp) && (k_is_heap(v.tag) || v.tag == K_THUNK)
+        && !(hp == k_lap_young && k_beat_top->ptr == k_lap_young_ptr)) k_wrote_old(holder, v);
 }
 
 /* The same for a buffer cut from the lap and given to a container that grew. */
@@ -1646,12 +1649,24 @@ static void k_permreg_migrate_held(int d) {
     k_permreg_n[d] = 0;
 }
 
-static KBuf* k_chunkreg[K_BEAT_MAX][256];
-static int k_chunkreg_n[K_BEAT_MAX];
-static long long k_chunkreg_spill[K_BEAT_MAX];
+static KBuf** k_chunkreg[K_BEAT_MAX];
+static long long k_chunkreg_n[K_BEAT_MAX];
+static long long k_chunkreg_cap[K_BEAT_MAX];
+
+static __attribute__((noinline)) void k_chunkreg_push(int d, KBuf* b) {
+    if (k_chunkreg_n[d] == k_chunkreg_cap[d]) {
+        long long grown = k_chunkreg_cap[d] ? k_chunkreg_cap[d] * 2 : 256;
+        KBuf** wider = realloc(k_chunkreg[d], sizeof(KBuf*) * (size_t)grown);
+        if (!wider) { fputs("out of memory\n", stderr); exit(1); }
+        k_chunkreg[d] = wider;
+        k_chunkreg_cap[d] = grown;
+    }
+    k_chunkreg[d][k_chunkreg_n[d]++] = b;
+    k_reg_any_at(d) |= K_REG_CHUNK;
+}
 
 static void k_chunkreg_flush(int d) {
-    for (int i = 0; i < k_chunkreg_n[d]; i++) {
+    for (long long i = 0; i < k_chunkreg_n[d]; i++) {
         if (__builtin_expect(K_COUNTING && k_stats_on > 0, 0)) {
             if (K_COUNTING) k_stat_bytes_freed++;
             k_stat_held_live -= (long long)sizeof(KBuf) + k_buf_cap(k_chunkreg[d][i]);
@@ -1659,7 +1674,6 @@ static void k_chunkreg_flush(int d) {
         free(k_chunkreg[d][i]);
     }
     k_chunkreg_n[d] = 0;
-    k_chunkreg_spill[d] = 0;
     k_reg_any_at(d) &= ~K_REG_CHUNK;
 }
 
@@ -1667,20 +1681,14 @@ static void k_chunkreg_flush(int d) {
    the frame's chunks now die with the enclosing frame instead: hand them
    up. With no enclosing frame they live until exit, as they always did. */
 static void k_chunkreg_migrate(int d) {
-    if (d < 0 || d >= K_BEAT_MAX) return;
+    if (d < 0 || d >= K_BEAT_MAX || k_chunkreg_n[d] == 0) return;
     if (d > 0) {
         int up = d - 1;
-        for (int i = 0; i < k_chunkreg_n[d]; i++) {
-            if (k_chunkreg_n[up] < 256) {
-                k_chunkreg[up][k_chunkreg_n[up]++] = k_chunkreg[d][i];
-            } else {
-                k_chunkreg_spill[up]++;
-            }
-            k_reg_any_at(up) |= K_REG_CHUNK;
+        for (long long i = 0; i < k_chunkreg_n[d]; i++) {
+            k_chunkreg_push(up, k_chunkreg[d][i]);
         }
     }
     k_chunkreg_n[d] = 0;
-    k_chunkreg_spill[d] = 0;
     k_reg_any_at(d) &= ~K_REG_CHUNK;
 }
 
@@ -1736,6 +1744,7 @@ void k_beat_rewind_slow(KMark* m) {
     k_arena = m->ptr;
     k_arena_left = m->left;
     k_lap_at(m->ptr, m->left);
+    k_lap_young = NULL;
     /* Every address above the mark is free to be handed out again, so the
        string the seek cursor names may not be there any more. One store. */
     k_seek_str = NULL;

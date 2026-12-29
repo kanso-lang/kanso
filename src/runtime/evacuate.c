@@ -858,6 +858,7 @@ static __attribute__((noinline, cold)) KTenBlock* k_loop_start_over(int d) {
     k_ten_any = k_ten_mask != 0;
     k_isv_forget_all();
     k_seek_str = NULL;
+    k_lap_young = NULL;
     return held;
 }
 
@@ -875,11 +876,23 @@ __attribute__((noinline, cold)) void k_wrote_old(KValue holder, KValue v) {
         KPend* last = &k_pend[k_pend_n - 1];
         if (last->written && last->settled == top && last->v.payload == holder.payload) return;
     }
+    const void* hp = (const void*)(intptr_t)holder.payload;
+    if (hp == k_lap_young && k_beat_top->ptr == k_lap_young_ptr) return;
+    /* A container born in an earlier arena block of the innermost lap is
+       younger than every active mark and every enclosing loop, so nothing
+       written into it can dangle across any rewind. Remember it alongside
+       the mark's arena pointer so a multi-block decode does not re-walk the
+       block chain on every element pushed into its outer container. */
+    if (k_beat_depth <= K_BEAT_MAX && k_above_mark(hp, &k_beat_stack[top - 1])) {
+        k_lap_young = hp;
+        k_lap_young_ptr = k_beat_stack[top - 1].ptr;
+        return;
+    }
     k_loop_wrote(holder, v);
     const void* p = (const void*)(intptr_t)v.payload;
     for (int d = top - 1; d >= 0; d--) {
         if (k_carries[d].used_flag == K_CHAIN || (v.tag != K_THUNK && !k_leaves_with(p, d))) continue;
-        if (k_live_keeps_place((const void*)(intptr_t)holder.payload, d)) k_pend_push(holder, d + 1, 1);
+        if (k_live_keeps_place(hp, d)) k_pend_push(holder, d + 1, 1);
         return;
     }
 }
@@ -1406,6 +1419,7 @@ static void k_repaired_settle(KMark* m) {
     }
     k_repaired_n = 0;
     k_lap_at(k_arena, k_arena_left);
+    k_lap_young = NULL;
     m->bytes = k_live_block_bytes;
 }
 
