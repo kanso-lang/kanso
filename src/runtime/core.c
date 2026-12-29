@@ -1260,7 +1260,7 @@ int k_beat_depth = 0;
    fast path to `k_beat_rewind_slow`, and the slow path returns at once for
    it: a beat past the deepest mark keeps count and rewinds nothing, as it
    always did. */
-KMark k_beat_none = { .reg_any = 1 };
+KMark k_beat_none = { .ptr = (char*)&k_beat_none, .reg_any = 1 };
 KMark* k_beat_top = &k_beat_none;
 
 /* An in-place write put `v` into a list or map. A container older than the lap
@@ -1352,12 +1352,10 @@ static void k_buf_flush(void);
    HEADERS are registered rather than views, which buys two things: a view
    that outgrows its buffer is followed without a fixup, and freeing through
    the header nulls it, so a header registered twice frees once. */
-/* The registry grows rather than spilling. A fixed bank with an overflow
-   counter is what k_chunkreg does, and it is wrong here for a reason the
-   corpus showed: a fixture registered more than a bank's worth inside one
-   beat and the excess silently went back to leaking, which is the behaviour
-   this exists to remove. A cap that quietly stops working is worse than no
-   cap, so this one has none. */
+/* Both registries grow rather than spilling. A fixed bank with an overflow
+   counter silently went back to leaking past its cap — first seen in the
+   corpus for views and later in kq for chunks past 256 per bind-chain window.
+   A cap that quietly stops working is worse than no cap, so neither has one. */
 /* One word per depth standing for the three per-depth registries, so a rewind
    reads one array element where it read four. Each registry owns a bit and
    clears its own: a summary that any of them could clear would go stale the
