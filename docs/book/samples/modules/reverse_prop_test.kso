@@ -1,0 +1,6 @@
+import "std/list"
+import "std/prop"
+
+test_reverse_involution =
+  gen = prop/list_of (prop/int_between -50 50)
+  prop/for_all gen (xs -> list/reverse (list/reverse xs) == xs)
