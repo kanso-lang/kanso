@@ -121704,3 +121704,9 @@ module that calls one: `module_lines` 4,350, `module_calls` 497 and
 282,167,642. The decoder's own `emitted_lines` is 13,313, two more, and
 `emitted_other_defines` 2,502. `work_encodebench` is 2,372,146,163 and
 `work_escapebench` 40,172,933, both by less than 14,000.
+
+## 2026-12-25 — gavel: no platforms
+
+Roc splits a program from the platform it runs on, and a platform is what lets
+a kanso script run inside a host program. Clay: "oh yeah the platforms thing
+seems incredibly stupid." Kanso has one runtime, and it is not proposed again.
