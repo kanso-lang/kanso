@@ -20,42 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-25 — a loop's answer leaves the carry however deep it was built
-
-The stress sweep on #2640 found a wrong answer that main gives too (#2646). A
-stage copies what a loop carries into a pair of buffers, and the pop brings the
-answer back out. The pop stopped at any arena node whose own slots survive, so
-it found a carried value under `[acc]` and passed over one under `[[acc]]`,
-and the next loop at that depth wrote over it. Three such loops in a row
-printed `[[[[2 3 4]]] [[[2 3 4]]] [[[1 2 3]]]]` for three lists of `[1 2 3]`.
-A map older than the loop, given `[acc]` on the last lap, lost it the same way.
-It takes a last lap that leaves a quarter megabyte.
-
-Since 2026-10-10 a pop after a skipped lap walks the whole value for this same
-reason. A pop now also walks through every node above its mark, which are the
-only ones made since the stage, and asks of an older node whether its slots
-survive that mark. When nothing was made since the stage it does neither. Three
-`survive_slots` rows fell with it and no allocation counter moved. The
-micro goldens are `a_result_built_on_the_last_lap` and
-`a_map_written_on_the_last_lap`. A generator of loops that end in nested lists,
-maps and records, run under the stress runtime, found 1,280 of 1,280 agreeing
-with the interpreter, where 17 of 92 did not before.
-
-The latch that made a pop walk deep after an in-place write changes nothing any
-of those programs prints, and #2647 asks for its removal. Its ratchet row
-guards the older map now.
-
-The walk costs code in every binary and a little work at each pop. `text` rose
-to 5,668,894, 352 bytes in each of the fourteen. `work_pendbench` rose to
-144,341,836, which is 59,036 more, and `work_runbench` to 1,032,321,854. These
-rose by less than 5,000 instructions each: `work_runbench_dev` 2,942,305,735,
-`work_deepbench` 188,494,139, `work_encodebench` 2,372,134,326,
-`work_widebench` 27,952,246, `work_digestbench` 2,596,704, `work_readbench`
-4,434,179, `work_scanbench` 124,472, `work_indexbench` 1,739,077,
-`work_jsonbench` 547,291,021, `work_basket` 17,521,622, `work_escapebench`
-40,160,461 and `browser_run_instructions` 95,940,750. Welfare falls by less
-than a hundredth, which is what the right answer costs.
-
 ## 2026-12-26 — a lazy answer is read again only while it is there
 
 A lazy binding worked out inside a loop keeps its answer in storage the loop's
@@ -2063,3 +2027,38 @@ Worsened rows accounted for:
 - Virtual-clock branch in `RealExecutor` and `--virtual-time` flag parsing in
   `src/main.rs`: `library_instructions` 73,780,162 (+77) and
   `interp_instructions` 671,004,195 (+16,001).
+
+## 2026-12-29 — Same-lap write-barrier cache, `k_b_put_mut` cleanups, and growable `k_chunkreg` (#2713)
+
+**DONE.** Three runtime fixes from profiling Kanso on the `simdjson-data` JSON
+corpora and `kq`'s 15 MB pretty-print memory usage:
+- Cached `(k_lap_young, k_lap_young_ptr)` in `src/runtime/core.c` and
+  `src/runtime/evacuate.c` when `k_wrote_old` proves a container born in an
+  earlier arena block of the innermost lap is above `k_beat_stack[top - 1]`
+  (validated against `k_beat_top->ptr` with a non-arena sentinel on
+  `k_beat_none.ptr`, cleared on rewind, settle, and loop restart).
+- Outlined `k_die_map_key` and `k_map_view_insert_slow` and switched capacity
+  rounding in `k_b_put_mut` to `__builtin_clzll` in `src/runtime/collections.c`.
+- Converted `k_chunkreg` in `src/runtime/core.c` and `src/runtime/text.c` from
+  a fixed `[256]` array that silently leaked past slot 256 to a growable
+  registry matching `k_viewreg`, with regression fixture
+  `tests/golden/mem/more_than_256_chunks_in_a_beat_are_all_freed.kso`.
+
+**Measurements.** `runbench` fell from 1,044,992,209 to 1,041,065,753
+(-3,926,456, -0.376%), `runbench_dev` from 3,007,520,118 to 3,002,871,521
+(-4,648,597, -0.155%), `jsonbench` from 560,774,099 to 560,186,087 (-588,012),
+and `basket` from 17,645,893 to 17,610,665 (-35,228). In browser Wasm,
+`browser_run_instructions` fell from 91,739,482 to 91,668,924 (-70,558). Every
+allocation and peak-memory golden across the corpus is unchanged, and
+`a_decoded_key_is_not_sized_by_a_walk` dropped `chain_finds` by 53.4%. Welfare
+rose from 95.62 to 95.63.
+
+Worsened rows accounted for:
+- Same-lap cache check on older-container writes and growable `k_chunkreg`
+  indirection: `work_deepbench` 210,439,664, `work_encodebench` 2,395,276,218,
+  `work_escapebench` 40,174,030, `work_pendbench` 146,541,976, `text`
+  6,083,021 (+192 B per binary across 14 binaries), `codegen_instructions_dev`
+  82,862,444 (+13,663), and `codegen_instructions_release` 291,487,634
+  (+59,641).
+- Same-lap cross-block hits cut block-chain walks in half:
+  `a_decoded_key_is_not_sized_by_a_walk_chain_finds` 6,565 (down from 14,101).

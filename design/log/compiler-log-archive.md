@@ -121274,3 +121274,39 @@ function. The rows that rose:
 - `emit_instructions` 5,575,720, `codegen_instructions_dev` 80,843,211
 - `browser_compile_instructions` 427,618,922, `browser_compile_peak_bytes`
   896,291, `browser_run_instructions` 95,940,671
+
+## 2026-12-25 — a loop's answer leaves the carry however deep it was built
+
+The stress sweep on #2640 found a wrong answer that main gives too (#2646). A
+stage copies what a loop carries into a pair of buffers, and the pop brings the
+answer back out. The pop stopped at any arena node whose own slots survive, so
+it found a carried value under `[acc]` and passed over one under `[[acc]]`,
+and the next loop at that depth wrote over it. Three such loops in a row
+printed `[[[[2 3 4]]] [[[2 3 4]]] [[[1 2 3]]]]` for three lists of `[1 2 3]`.
+A map older than the loop, given `[acc]` on the last lap, lost it the same way.
+It takes a last lap that leaves a quarter megabyte.
+
+Since 2026-10-10 a pop after a skipped lap walks the whole value for this same
+reason. A pop now also walks through every node above its mark, which are the
+only ones made since the stage, and asks of an older node whether its slots
+survive that mark. When nothing was made since the stage it does neither. Three
+`survive_slots` rows fell with it and no allocation counter moved. The
+micro goldens are `a_result_built_on_the_last_lap` and
+`a_map_written_on_the_last_lap`. A generator of loops that end in nested lists,
+maps and records, run under the stress runtime, found 1,280 of 1,280 agreeing
+with the interpreter, where 17 of 92 did not before.
+
+The latch that made a pop walk deep after an in-place write changes nothing any
+of those programs prints, and #2647 asks for its removal. Its ratchet row
+guards the older map now.
+
+The walk costs code in every binary and a little work at each pop. `text` rose
+to 5,668,894, 352 bytes in each of the fourteen. `work_pendbench` rose to
+144,341,836, which is 59,036 more, and `work_runbench` to 1,032,321,854. These
+rose by less than 5,000 instructions each: `work_runbench_dev` 2,942,305,735,
+`work_deepbench` 188,494,139, `work_encodebench` 2,372,134,326,
+`work_widebench` 27,952,246, `work_digestbench` 2,596,704, `work_readbench`
+4,434,179, `work_scanbench` 124,472, `work_indexbench` 1,739,077,
+`work_jsonbench` 547,291,021, `work_basket` 17,521,622, `work_escapebench`
+40,160,461 and `browser_run_instructions` 95,940,750. Welfare falls by less
+than a hundredth, which is what the right answer costs.

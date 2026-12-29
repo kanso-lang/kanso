@@ -759,13 +759,7 @@ static KValue k_utf8_take(KBytes* b, long long chars) {
             /* a malloc-backed chunk now belongs to a string that dies at
                the innermost rewind; register it so that rewind frees it */
             if (k_bytes_malloced(b) && k_beat_depth > 0 && k_beat_depth <= K_BEAT_MAX) {
-                int d = k_beat_depth - 1;
-                if (k_chunkreg_n[d] < 256) {
-                    k_chunkreg[d][k_chunkreg_n[d]++] = ((KBuf*)b->data) - 1;
-                } else {
-                    k_chunkreg_spill[d]++;
-                }
-                k_reg_any_at(d) |= K_REG_CHUNK;
+                k_chunkreg_push(k_beat_depth - 1, ((KBuf*)b->data) - 1);
             }
             KStr* s = k_alloc(sizeof(KStr));
             s->len = (long)b->len;

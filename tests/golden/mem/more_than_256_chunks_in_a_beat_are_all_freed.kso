@@ -1,0 +1,39 @@
+# A single beat that finishes more than 256 malloc-backed builders must
+# free every one of them when it rewinds. Before k_chunkreg grew, every
+# chunk past slot 256 spilled and stayed allocated until exit.
+import "std/text"
+
+fn fill acc 0
+  acc
+
+fn fill acc n
+  fill (text/append acc "item-{n},") (n - 1)
+
+fn chunk n
+  text/utf8 (fill (text/bytes "{n}:") 12)
+
+fn size none
+  0
+
+fn size s
+  length s
+
+fn batch 0 xs
+  xs
+
+fn batch n xs
+  batch (n - 1) (push xs (chunk n))
+
+fn total xs i acc
+  if (i > length xs) acc (total xs (i + 1) (acc + size xs[i]))
+
+fn run n
+  total (batch n []) 1 0
+
+fn rounds 0 acc
+  acc
+
+fn rounds k acc
+  rounds (k - 1) (acc + run 300)
+
+pub play = print "{rounds 2 0}"
