@@ -335,8 +335,13 @@ fn interpreter_counters() -> String {
     )
 }
 
-const VERBS: [&str; 11] = [
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "main/guide.rs"]
+mod guide;
+
+const VERBS: [&str; 12] = [
     "run", "play", "check", "derived", "test", "build", "install", "list", "update", "repl", "lsp",
+    "guide",
 ];
 
 const USAGE: &str = "usage: kanso <verb> [arguments]
@@ -359,6 +364,8 @@ const USAGE: &str = "usage: kanso <verb> [arguments]
   repl                               evaluate expressions as you type them
   lsp                                serve an editor the language server
                                      protocol on stdin and stdout
+  guide [topic]                      print the language reference, or one section
+                                     (--topics lists sections)
 
   install <dir> [--from owner/repo@branch]
                                      resolve the imports, fetch them, write
@@ -409,6 +416,10 @@ fn driven() -> ExitCode {
             return ExitCode::from(2);
         }
         Err(ArgError::Usage) => {
+            #[cfg(not(target_arch = "wasm32"))]
+            if args.first().map(String::as_str) == Some("guide") {
+                return guide::run(&args[1..]);
+            }
             // What was wrong comes before what to do about it: a bare usage
             // dump makes the reader diff it against what they typed.
             match args.first() {
