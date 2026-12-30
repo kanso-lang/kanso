@@ -3,7 +3,7 @@
 import "std/base64"
 
 pub fn opaque v
-  answered (y -> y) v
+  [v][1]
 
 fn shown none
   "not base64"
@@ -12,6 +12,3 @@ fn shown bs
   "{length bs} bytes"
 
 pub play = print (shown (base64/decode (opaque 7)))
-
-fn answered f x
-  f x

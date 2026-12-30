@@ -1,11 +1,8 @@
 import "std/os"
 
 pub fn opaque x
-  answered (y -> y) x
+  [x][1]
 
 pub play =
   p = os/start "echo" (opaque 7)
   print "{p}"
-
-fn answered f x
-  f x

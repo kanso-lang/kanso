@@ -1,11 +1,8 @@
 import "std/os"
 
 pub fn opaque x
-  answered (y -> y) x
+  [x][1]
 
 pub play =
   ended = os/kill (opaque "x")
   print "{ended}"
-
-fn answered f x
-  f x
