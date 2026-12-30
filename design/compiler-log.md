@@ -1725,13 +1725,14 @@ fast path; fixed a span-collision bug in `left_to_the_calls` in
 with a parameter (`f 1`, `f "hi"`); and added `tests/callback_soundness.rs`.
 
 **Measurements.** Wins: `runbench` `.text` fell 892,252 -> 891,996 (-256 B),
-`runbench_dev` fell 3,002,871,521 -> 2,998,650,521 (-4.2M),
+`work_runbench_dev` fell 3,002,871,521 -> 2,998,650,521 (-4.2M),
 `emit_instructions` fell 5,593,885 -> 5,576,569 (-17,316),
 `browser_compile_instructions` fell 415,034,251 -> 414,502,967 (-531K),
 `browser_compile_peak_bytes` fell 894,787 -> 894,777 (-10 B), and
 `browser_run_instructions` fell 91,668,924 -> 91,610,556 (-58K). Accounted
-rises from the added callback checking: `runbench` 1,041,065,753 ->
-1,042,504,990 (+0.14%), `compile_peak_bytes` 636,205 -> 636,293 (+88 B),
+rises from the added callback checking: `work_runbench` 1,041,065,753 ->
+1,042,504,990 (+0.14%), `emitted_other_lines` 167,003 -> 167,042 (+39),
+`compile_peak_bytes` 636,205 -> 636,293 (+88 B),
 `compile_allocs` 13,674 -> 13,679 (+5), `compile_instructions` 26,498,859 ->
 26,640,234 (+0.53%), `entry_instructions` 142,527,927 -> 144,596,991 (+1.45%),
 `library_instructions` 73,785,218 -> 74,892,463 (+1.50%), and `interp_allocs`
