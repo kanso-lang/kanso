@@ -121710,3 +121710,14 @@ module that calls one: `module_lines` 4,350, `module_calls` 497 and
 Roc splits a program from the platform it runs on, and a platform is what lets
 a kanso script run inside a host program. Clay: "oh yeah the platforms thing
 seems incredibly stupid." Kanso has one runtime, and it is not proposed again.
+
+## 2026-12-25 — gavel: a foreign key that breaks the convention says legacy
+
+Clay, on senro's associations (#2497): a relationship may be called something
+other than its table, and a column that breaks the naming convention may be
+named too, but "the option to specify that should have the word legacy ...
+legacy_foreign_key or something painful like that". senro 0.14.0 has both, in
+a model's `associations`. `models/through "taggings"` reads posts by tag
+through a joining table. `models/legacy_foreign_key name column parent` names
+the row such a column holds, and a build stops when a column breaks the
+convention and nothing says so.

@@ -112,17 +112,6 @@ Holding the handle for every builtin call cost `interp_instructions` 1,824,228.
 A shared cell has a path of its own now, and the row reads 715,361,183, down
 51,622. `entry_instructions` reads 142,622,520, down 193.
 
-## 2026-12-25 — gavel: a foreign key that breaks the convention says legacy
-
-Clay, on senro's associations (#2497): a relationship may be called something
-other than its table, and a column that breaks the naming convention may be
-named too, but "the option to specify that should have the word legacy ...
-legacy_foreign_key or something painful like that". senro 0.14.0 has both, in
-a model's `associations`. `models/through "taggings"` reads posts by tag
-through a joining table. `models/legacy_foreign_key name column parent` names
-the row such a column holds, and a build stops when a column breaks the
-convention and nothing says so.
-
 ## 2026-12-25 — a held name stands wherever an argument does
 
 `&run` names a function partly applied and `a & b` is the bitwise operator.
@@ -1716,3 +1705,34 @@ from 73,785,390 to 73,785,218 (-172). Worsened compile-side rows accounted for
 - `compile_instructions` 26,498,859 (+138, +0.0005%), `entry_instructions`
   142,527,927 (+176, +0.0001%), and `browser_compile_instructions` 415,034,251
   (+30, +0.000007%).
+
+## 2026-12-30 — Catch higher-order callback type mismatches at compile time (DONE)
+
+Passing a callback whose parameter or return types disagree with how a
+higher-order function calls it — such as `apply_both double`,
+`apply_both (x -> x * 2)`, `run_on double "hi"`, or `apply_both identity` with
+a type mismatch on the callback's return value — previously compiled and failed
+at run time.
+
+**Fix.** Extended `src/owed.rs` with `ParamCall` tracking for unconditional
+calls through callback parameters and `lambda_owed` for lambda callbacks;
+extended `src/infer.rs` to carry `Callee` (named, lambda, partial, unknown)
+through callback parameters, verify callback argument compatibility, and
+propagate precise `call_through` return types (including the `returned_param`
+fallback when no named types are declared), keeping `std/` combinators on the
+fast path; fixed a span-collision bug in `left_to_the_calls` in
+`src/check/after_infer.rs` that silently suppressed errors on calls starting
+with a parameter (`f 1`, `f "hi"`); and added `tests/callback_soundness.rs`.
+
+**Measurements.** Wins: `runbench` `.text` fell 892,252 -> 891,996 (-256 B),
+`runbench_dev` fell 3,002,871,521 -> 2,998,650,521 (-4.2M),
+`emit_instructions` fell 5,593,885 -> 5,576,569 (-17,316),
+`browser_compile_instructions` fell 415,034,251 -> 414,502,967 (-531K),
+`browser_compile_peak_bytes` fell 894,787 -> 894,777 (-10 B), and
+`browser_run_instructions` fell 91,668,924 -> 91,610,556 (-58K). Accounted
+rises from the added callback checking: `runbench` 1,041,065,753 ->
+1,042,504,990 (+0.14%), `compile_peak_bytes` 636,205 -> 636,293 (+88 B),
+`compile_allocs` 13,674 -> 13,679 (+5), `compile_instructions` 26,498,859 ->
+26,640,234 (+0.53%), `entry_instructions` 142,527,927 -> 144,596,991 (+1.45%),
+`library_instructions` 73,785,218 -> 74,892,463 (+1.50%), and `interp_allocs`
+923,365 -> 923,379 (+14).
