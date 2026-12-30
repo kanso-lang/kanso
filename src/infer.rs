@@ -1321,7 +1321,7 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
             }
             out
         }
-        Expr::Lambda { body, params, span } => {
+        Expr::Lambda { body, params, .. } => {
             let mut inner = env.child(params.len());
             for (p, _) in params {
                 inner.insert(p, TOP);
@@ -1332,8 +1332,6 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
             let answer = eval_expr(ctx, body, &mut inner);
             ctx.facts = outer;
             ctx.lambda_answer = answer;
-            let slot = ctx.lambda_answers.entry((ctx.current_index, *span)).or_insert(0);
-            *slot = joined(*slot, answer);
             FN
         }
         Expr::BinOp { op, lhs, rhs, span } => {
@@ -1570,15 +1568,26 @@ fn eval_argument<'a>(
         },
         Expr::Lambda { params, body, span } => {
             let set = eval_expr(ctx, arg, env);
-            (
-                Some(Function::Callee(Callee::Lambda {
-                    decl: ctx.current_index,
-                    params,
-                    body,
-                    span: *span,
-                })),
-                set,
-            )
+            let target_is_user = called_group(ctx, head, args.len(), env).is_some_and(|(s, e)| {
+                (s as usize..e as usize).any(|k| {
+                    !crate::library::is_library_file(&ctx.program.fns[ctx.group_members[k]].file)
+                })
+            });
+            if target_is_user {
+                let slot = ctx.lambda_answers.entry((ctx.current_index, *span)).or_insert(0);
+                *slot = joined(*slot, ctx.lambda_answer);
+                (
+                    Some(Function::Callee(Callee::Lambda {
+                        decl: ctx.current_index,
+                        params,
+                        body,
+                        span: *span,
+                    })),
+                    set,
+                )
+            } else {
+                return set;
+            }
         }
         Expr::Partial(name, _) => {
             let set = eval_expr(ctx, arg, env);
@@ -1698,6 +1707,7 @@ fn hand_over<'a>(ctx: &mut Ctx<'a>, function: Function<'a>, decl: usize, pos: us
         _ => return called_by_anyone(ctx, function),
     }
     let to = ctx.param_starts[decl] + pos as u32;
+    let is_lib = crate::library::is_library_file(&ctx.program.fns[decl].file);
     let count = match function {
         Function::Callee(Callee::Unknown) => {
             mark_unknown_hold(ctx, to);
@@ -1723,6 +1733,10 @@ fn hand_over<'a>(ctx: &mut Ctx<'a>, function: Function<'a>, decl: usize, pos: us
             Function::Callee(c) => c,
             Function::Parameter(from) => ctx.holds[&from][n],
         };
+        if is_lib && matches!(callee, Callee::Lambda { .. } | Callee::Partial { .. }) {
+            mark_unknown_hold(ctx, to);
+            continue;
+        }
         if let Callee::Named(name) | Callee::Partial { name, .. } = callee {
             ctx.handed_out.entry(name).or_insert(false);
         }
@@ -2016,12 +2030,31 @@ fn call_through(
     call_span: crate::diag::Span,
     arg_sets: &[Set],
 ) -> Set {
-    let mut has_unknown = is_unknown_hold(ctx, param);
-    let mut out: Set = 0;
     let count = ctx.holds[&param].len();
     if count == 0 {
         return TOP;
     }
+    // Library combinators (such as `std/list/fold` and `std/list/each`) call
+    // user callbacks on `TOP` container elements and are never blamed inside
+    // their own bodies; keep their fast path and `TOP` result unchanged.
+    if crate::library::is_library_file(&ctx.program.fns[ctx.current_index].file) {
+        for n in 0..count {
+            if let Callee::Named(name) = ctx.holds[&param][n] {
+                let Some(&(start, end, _)) = ctx.groups.get(&(name, arg_sets.len())) else {
+                    continue;
+                };
+                for k in start as usize..end as usize {
+                    let arm = ctx.group_members[k];
+                    for (p, set) in arg_sets.iter().enumerate() {
+                        widen_param(ctx, arm, p, *set);
+                    }
+                }
+            }
+        }
+        return TOP;
+    }
+    let mut has_unknown = is_unknown_hold(ctx, param);
+    let mut out: Set = 0;
     for pos in 0..arg_sets.len() {
         let mut offending = None;
         for n in 0..count {
@@ -2363,7 +2396,9 @@ fn eval_call<'a>(
     };
     if let Some(held_set) = env.get(name.as_str()) {
         ctx.boxed.insert((ctx.current_index, *name_span), TOP);
-        if held_set == 0 {
+        if held_set == 0
+            && !crate::library::is_library_file(&ctx.program.fns[ctx.current_index].file)
+        {
             return 0;
         }
         if let Some(Function::Parameter(param)) = held_by(ctx, name, env) {

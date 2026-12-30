@@ -4,8 +4,8 @@
 # `&f1 (id 11)` then comes back out of an arm compiled for an int as its box's
 # address, and the micro corpus goes red.
 set -e
-old='                false => Some(Function::Named(name)),'
+old='                false => Some(Function::Callee(Callee::Named(name))),'
 [ "$(grep -cxF "$old" src/infer.rs)" -eq 1 ]
-sed -i.bak 's#^                false => Some(Function::Named(name)),$#                false => None,#' src/infer.rs
+sed -i.bak 's#^                false => Some(Function::Callee(Callee::Named(name))),$#                false => None,#' src/infer.rs
 rm -f src/infer.rs.bak
 ! grep -qxF "$old" src/infer.rs
