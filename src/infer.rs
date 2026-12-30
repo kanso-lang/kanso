@@ -47,6 +47,19 @@ pub struct Inference {
     /// through a value. That call hands over boxed words, and no parameter of
     /// theirs may ask for anything else.
     handed_out: crate::hash::Set<String>,
+    /// Beside an `Outcome::Unfit` arrival caused by calling a tracked callback
+    /// (named function, builtin, partial, or lambda), which callee rejected the
+    /// argument and at which parameter position.
+    pub unfit_callees: HashMap<Arrival, UnfitCallee>,
+}
+
+/// The concrete callee that rejected an argument passed through a callback
+/// parameter or forwarded to one.
+#[derive(Clone)]
+pub enum UnfitCallee {
+    Named { name: String, arity: usize, pos: usize },
+    Builtin { name: String, pos: usize },
+    Lambda { decl: usize, span: crate::diag::Span, pos: usize },
 }
 
 /// An outcome the checker asks somebody to take.
@@ -222,8 +235,14 @@ struct Ctx<'a> {
     untaken: HashMap<Arrival, Set>,
     /// What each group's parameters owe, by the row `groups` names third.
     owed: Vec<crate::owed::Owed>,
+    /// Unconditional calls `f ... x ...` inside each group (by row) where `f`
+    /// and `x` are parameters of that group.
+    param_calls: HashMap<u32, Vec<crate::owed::ParamCall>>,
     /// Whether any operand has been noted as one its operator never takes.
     unfit: bool,
+    /// Beside an `Outcome::Unfit` arrival at a higher-order call, which
+    /// concrete callee rejected the argument.
+    unfit_callees: HashMap<Arrival, UnfitCallee>,
     /// Whether some type of the program is built on a number or a string, so a
     /// record may be one.
     stands_for_a_value: bool,
@@ -250,19 +269,63 @@ struct Ctx<'a> {
     /// The functions something names without calling, and whether one went
     /// where its calls cannot be followed (`called_by_anyone`).
     handed_out: HashMap<&'a str, bool>,
-    /// By parameter, the functions a call may hand it. A call through the
+    /// By parameter, the callees a call may hand it. A call through the
     /// parameter is then a call of each of them, with these arguments.
-    holds: HashMap<u32, Vec<&'a str>>,
+    holds: HashMap<u32, Vec<Callee<'a>>>,
     /// The parameters of the declaration being walked that `holds` has an
     /// entry for, each by where its binding sits in the environment. A name
     /// is one of them only where the latest binding of it is that one.
     holding: Vec<(u32, u32)>,
+    /// Cached return sets of lambdas evaluated in their defining environments,
+    /// keyed by `(decl_index, lambda_span)`.
+    lambda_answers: HashMap<(usize, crate::diag::Span), Set>,
+    /// Cached `owed` vectors for lambdas passed as callbacks.
+    lambda_owed: HashMap<(usize, crate::diag::Span), Vec<crate::owed::Owed>>,
+    /// One bit per parameter slot: set when an untracked function value may
+    /// reach that parameter (or its declaration escaped via `called_by_anyone`).
+    unknown_holds: Vec<u64>,
 }
 
-/// A function read as a value: named outright, or a parameter that holds some.
+/// A concrete function value tracked through a parameter.
+#[derive(Clone, Copy)]
+enum Callee<'a> {
+    Named(&'a str),
+    Lambda {
+        decl: usize,
+        params: &'a [(String, crate::diag::Span)],
+        body: &'a Expr,
+        span: crate::diag::Span,
+    },
+    Partial {
+        name: &'a str,
+        bound: u8,
+    },
+    Unknown,
+}
+
+impl PartialEq for Callee<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Callee::Named(a), Callee::Named(b)) => a == b,
+            (
+                Callee::Lambda { decl: d1, span: s1, .. },
+                Callee::Lambda { decl: d2, span: s2, .. },
+            ) => d1 == d2 && s1 == s2,
+            (Callee::Partial { name: a, bound: b1 }, Callee::Partial { name: b, bound: b2 }) => {
+                a == b && b1 == b2
+            }
+            (Callee::Unknown, Callee::Unknown) => true,
+            _ => false,
+        }
+    }
+}
+
+impl Eq for Callee<'_> {}
+
+/// A function read as a value: a concrete callee, or a parameter that holds some.
 #[derive(Clone, Copy)]
 enum Function<'a> {
-    Named(&'a str),
+    Callee(Callee<'a>),
     Parameter(u32),
 }
 
@@ -616,7 +679,7 @@ pub fn infer(program: &Program) -> Inference {
         d.params.is_empty() && d.body.iter().any(|stmt| mentions(stmt.expr(), &d.name))
     };
     let cells_in_containers = demand.lazy_bind_count() != 0 || program.fns.iter().any(names_itself);
-    let owed = crate::phase::watched("infer/owed", || {
+    let owed_info = crate::phase::watched("infer/owed", || {
         let arms = crate::owed::Arms {
             program,
             groups: &groups,
@@ -657,8 +720,10 @@ pub fn infer(program: &Program) -> Inference {
         facts: Vec::new(),
         arrivals: Default::default(),
         untaken: HashMap::default(),
-        owed,
+        owed: owed_info.owed,
+        param_calls: owed_info.param_calls,
         unfit: false,
+        unfit_callees: HashMap::default(),
         stands_for_a_value: program.types.iter().any(|t| t.parent.is_some()),
         outcomes,
         settled: HashMap::default(),
@@ -671,6 +736,12 @@ pub fn infer(program: &Program) -> Inference {
         handed_out: HashMap::default(),
         holds: HashMap::default(),
         holding: Vec::new(),
+        lambda_answers: HashMap::default(),
+        lambda_owed: HashMap::default(),
+        unknown_holds: vec![
+            0u64;
+            (program.fns.iter().map(|d| d.params.len()).sum::<usize>()).div_ceil(64)
+        ],
     };
     // seed: entry points (main, constants, tests) run with no arguments
     let mut rounds = 0;
@@ -834,6 +905,7 @@ pub fn infer(program: &Program) -> Inference {
         named: ctx.outcomes.named,
         told: ctx.told,
         handed_out: ctx.handed_out.keys().map(|name| name.to_string()).collect(),
+        unfit_callees: ctx.unfit_callees,
     }
 }
 
@@ -1150,7 +1222,7 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
         Expr::Partial(name, _) => {
             let function = match env.contains_key(name) {
                 true => held_by(ctx, name, env),
-                false => Some(Function::Named(name)),
+                false => Some(Function::Callee(Callee::Named(name))),
             };
             if let Some(function) = function {
                 called_by_anyone(ctx, function);
@@ -1433,7 +1505,7 @@ fn ident_set<'a>(ctx: &mut Ctx<'a>, name: &'a str, env: &mut Env<'a>) -> Set {
                 };
                 return ctx.returns[i] | deferred;
             }
-            called_by_anyone(ctx, Function::Named(name));
+            called_by_anyone(ctx, Function::Callee(Callee::Named(name)));
             FN
         }
     }
@@ -1450,8 +1522,25 @@ fn held_by<'a>(ctx: &Ctx<'a>, name: &str, env: &Env<'a>) -> Option<Function<'a>>
     held.map(|&(_, param)| Function::Parameter(param))
 }
 
-/// Argument `pos` of a call. A function handed straight to a group the program
-/// declares can be followed there, and anything else is an expression.
+#[inline]
+fn mark_unknown_hold(ctx: &mut Ctx<'_>, param: u32) {
+    let idx = param as usize;
+    let bit = 1u64 << (idx & 63);
+    if ctx.unknown_holds[idx >> 6] & bit == 0 {
+        ctx.unknown_holds[idx >> 6] |= bit;
+        ctx.changed = true;
+    }
+}
+
+#[inline]
+fn is_unknown_hold(ctx: &Ctx<'_>, param: u32) -> bool {
+    let idx = param as usize;
+    ctx.unknown_holds[idx >> 6] & (1u64 << (idx & 63)) != 0
+}
+
+/// Argument `pos` of a call. A function (named, lambda, partial, or forwarded
+/// parameter) handed straight to a group the program declares can be followed
+/// there, and anything else is evaluated as an expression.
 fn eval_argument<'a>(
     ctx: &mut Ctx<'a>,
     head: &'a Expr,
@@ -1460,13 +1549,77 @@ fn eval_argument<'a>(
     env: &mut Env<'a>,
 ) -> Set {
     let arg = &args[pos];
-    let Expr::Ident(name, _, _) = arg else { return eval_expr(ctx, arg, env) };
-    let (function, set) = match env.get(name) {
-        Some(set) => (held_by(ctx, name, env), set),
-        None if declares_function(ctx, name) => (Some(Function::Named(name)), FN),
-        None => return eval_expr(ctx, arg, env),
+    let (function, set) = match arg {
+        Expr::Ident(name, _, _) => match env.get(name) {
+            Some(set) => {
+                work::visit();
+                let func = held_by(ctx, name, env);
+                if func.is_none() && set & FN != 0 {
+                    (Some(Function::Callee(Callee::Unknown)), set)
+                } else {
+                    (func, set)
+                }
+            }
+            None if declares_function(ctx, name) => {
+                work::visit();
+                (Some(Function::Callee(Callee::Named(name))), FN)
+            }
+            None => return eval_expr(ctx, arg, env),
+        },
+        Expr::Lambda { params, body, span } => {
+            let set = eval_expr(ctx, arg, env);
+            let target_is_user = called_group(ctx, head, args.len(), env).is_some_and(|(s, e)| {
+                (s as usize..e as usize).any(|k| {
+                    !crate::library::is_library_file(&ctx.program.fns[ctx.group_members[k]].file)
+                })
+            });
+            if target_is_user {
+                let slot = ctx.lambda_answers.entry((ctx.current_index, *span)).or_insert(0);
+                *slot = joined(*slot, ctx.lambda_answer);
+                (
+                    Some(Function::Callee(Callee::Lambda {
+                        decl: ctx.current_index,
+                        params,
+                        body,
+                        span: *span,
+                    })),
+                    set,
+                )
+            } else {
+                return set;
+            }
+        }
+        Expr::Partial(name, _) => {
+            let set = eval_expr(ctx, arg, env);
+            (Some(Function::Callee(Callee::Partial { name: name.as_str(), bound: 0 })), set)
+        }
+        Expr::App { head: phead, args: pargs, piped: false, .. }
+            if matches!(phead.as_ref(), Expr::Partial(..)) =>
+        {
+            let set = eval_expr(ctx, arg, env);
+            let Expr::Partial(name, _) = phead.as_ref() else { unreachable!() };
+            let callee = Callee::Partial { name: name.as_str(), bound: pargs.len().min(255) as u8 };
+            (Some(Function::Callee(callee)), set)
+        }
+        _ => {
+            let set = eval_expr(ctx, arg, env);
+            if set & FN != 0 {
+                if let Some((start, end)) = called_group(ctx, head, args.len(), env) {
+                    for k in start as usize..end as usize {
+                        let decl = ctx.group_members[k];
+                        if matches!(ctx.program.fns[decl].params[pos], Pattern::Var(..)) {
+                            let to = ctx.param_starts[decl] + pos as u32;
+                            mark_unknown_hold(ctx, to);
+                            if ctx.holds.contains_key(&to) {
+                                ctx.dirty_next[decl] = true;
+                            }
+                        }
+                    }
+                }
+            }
+            return set;
+        }
     };
-    work::visit();
     if let Some(function) = function {
         match called_group(ctx, head, args.len(), env) {
             Some((start, end)) => {
@@ -1480,14 +1633,17 @@ fn eval_argument<'a>(
     unless_present(ctx, arg, set)
 }
 
-/// Whether a name nothing local binds is a function of the program, read after
-/// what `ident_set` answers for first: a word, a constant and a type.
+/// Whether a name nothing local binds is a function of the program or a
+/// builtin, read after what `ident_set` answers for first: a word, a constant
+/// and a type.
 fn declares_function(ctx: &Ctx<'_>, name: &str) -> bool {
     let word = name.strip_prefix("builtin_").unwrap_or(name);
     !WORDS.contains(&word)
         && !ctx.groups.contains_key(&(name, 0))
         && !names_a_type(ctx, name)
-        && (ctx.handed_out.contains_key(name) || ctx.program.fns.iter().any(|d| d.name == name))
+        && (ctx.handed_out.contains_key(name)
+            || ctx.program.fns.iter().any(|d| d.name == name)
+            || crate::check::BUILTINS.contains(&word))
 }
 
 fn names_a_type(ctx: &Ctx<'_>, name: &str) -> bool {
@@ -1514,11 +1670,14 @@ fn called_group(ctx: &Ctx<'_>, head: &Expr, args: usize, env: &Env<'_>) -> Optio
 /// name. It may then be called with anything, so its parameters are anything.
 fn called_by_anyone<'a>(ctx: &mut Ctx<'a>, function: Function<'a>) {
     let name = match function {
-        Function::Named(name) => name,
+        Function::Callee(Callee::Named(name)) | Function::Callee(Callee::Partial { name, .. }) => {
+            name
+        }
+        Function::Callee(Callee::Lambda { .. } | Callee::Unknown) => return,
         Function::Parameter(param) => {
             for n in 0..ctx.holds[&param].len() {
-                let name = ctx.holds[&param][n];
-                called_by_anyone(ctx, Function::Named(name));
+                let callee = ctx.holds[&param][n];
+                called_by_anyone(ctx, Function::Callee(callee));
             }
             return;
         }
@@ -1530,6 +1689,7 @@ fn called_by_anyone<'a>(ctx: &mut Ctx<'a>, function: Function<'a>) {
         if decl.name == name {
             for p in 0..decl.params.len() {
                 widen_param(ctx, i, p, TOP);
+                mark_unknown_hold(ctx, ctx.param_starts[i] + p as u32);
             }
         }
     }
@@ -1547,37 +1707,476 @@ fn hand_over<'a>(ctx: &mut Ctx<'a>, function: Function<'a>, decl: usize, pos: us
         _ => return called_by_anyone(ctx, function),
     }
     let to = ctx.param_starts[decl] + pos as u32;
+    let is_lib = crate::library::is_library_file(&ctx.program.fns[decl].file);
     let count = match function {
-        Function::Named(_) => 1,
+        Function::Callee(Callee::Unknown) => {
+            mark_unknown_hold(ctx, to);
+            if ctx.holds.contains_key(&to) {
+                ctx.dirty_next[decl] = true;
+            }
+            return;
+        }
+        Function::Callee(_) => 1,
         Function::Parameter(from) if from == to => return,
-        Function::Parameter(from) => ctx.holds[&from].len(),
+        Function::Parameter(from) => {
+            if is_unknown_hold(ctx, from) {
+                mark_unknown_hold(ctx, to);
+                if ctx.holds.contains_key(&to) {
+                    ctx.dirty_next[decl] = true;
+                }
+            }
+            ctx.holds[&from].len()
+        }
     };
     for n in 0..count {
-        let name = match function {
-            Function::Named(name) => name,
+        let callee = match function {
+            Function::Callee(c) => c,
             Function::Parameter(from) => ctx.holds[&from][n],
         };
-        ctx.handed_out.entry(name).or_insert(false);
+        if is_lib && matches!(callee, Callee::Lambda { .. } | Callee::Partial { .. }) {
+            mark_unknown_hold(ctx, to);
+            continue;
+        }
+        if let Callee::Named(name) | Callee::Partial { name, .. } = callee {
+            ctx.handed_out.entry(name).or_insert(false);
+        }
         let held = ctx.holds.entry(to).or_default();
-        if !held.contains(&name) {
-            held.push(name);
+        if !held.contains(&callee) {
+            held.push(callee);
             ctx.changed = true;
             ctx.dirty_next[decl] = true;
         }
     }
 }
 
-/// A call through a parameter that holds functions calls each of them.
-fn call_through(ctx: &mut Ctx<'_>, param: u32, arg_sets: &[Set]) {
-    for n in 0..ctx.holds[&param].len() {
-        let name = ctx.holds[&param][n];
-        let Some(&(start, end, _)) = ctx.groups.get(&(name, arg_sets.len())) else { continue };
-        for k in start as usize..end as usize {
-            let arm = ctx.group_members[k];
-            for (p, set) in arg_sets.iter().enumerate() {
-                widen_param(ctx, arm, p, *set);
+/// Checks whether `callee` rejects argument `pos` of `arg_sets` by what it owes.
+fn callee_unfit<'a>(
+    ctx: &mut Ctx<'a>,
+    callee: Callee<'a>,
+    arg_sets: &[Set],
+    pos: usize,
+) -> Option<UnfitCallee> {
+    let set = arg_sets[pos];
+    if !known(set) {
+        return None;
+    }
+    let record = if ctx.stands_for_a_value { RECS } else { 0 };
+    match callee {
+        Callee::Named(name) => {
+            if let Some(&(.., row)) = ctx.groups.get(&(name, arg_sets.len())) {
+                let owed = ctx.owed[row as usize + pos];
+                if owed.takes & TOP == TOP && owed.beside == 0 {
+                    return None;
+                }
+                let never = kinds(set) & (owed.takes | record | NONE) == 0;
+                let apart = (arg_sets.iter().enumerate().take(64))
+                    .any(|(i, &other)| owed.beside >> i & 1 == 1 && no_order(set, other, record));
+                return (never || apart).then(|| UnfitCallee::Named {
+                    name: name.to_string(),
+                    arity: arg_sets.len(),
+                    pos,
+                });
+            }
+            let takes = builtin_takes(name, pos)?;
+            let taken = takes | record | NONE | if takes & INT != 0 { ANY_INT } else { 0 };
+            (kinds(set) & taken == 0).then(|| UnfitCallee::Builtin { name: name.to_string(), pos })
+        }
+        Callee::Partial { name, bound } => {
+            let shifted = bound as usize + pos;
+            let full_arity = bound as usize + arg_sets.len();
+            if let Some(&(.., row)) = ctx.groups.get(&(name, full_arity)) {
+                let owed = ctx.owed[row as usize + shifted];
+                if owed.takes & TOP == TOP && owed.beside == 0 {
+                    return None;
+                }
+                let never = kinds(set) & (owed.takes | record | NONE) == 0;
+                let apart = (arg_sets.iter().enumerate().take(64)).any(|(i, &other)| {
+                    let s = bound as usize + i;
+                    s < 64 && owed.beside >> s & 1 == 1 && no_order(set, other, record)
+                });
+                return (never || apart).then(|| UnfitCallee::Named {
+                    name: name.to_string(),
+                    arity: full_arity,
+                    pos: shifted,
+                });
+            }
+            let takes = builtin_takes(name, shifted)?;
+            let taken = takes | record | NONE | if takes & INT != 0 { ANY_INT } else { 0 };
+            (kinds(set) & taken == 0)
+                .then(|| UnfitCallee::Builtin { name: name.to_string(), pos: shifted })
+        }
+        Callee::Lambda { decl, params, body, span } => {
+            if params.len() != arg_sets.len() || pos >= params.len() {
+                return None;
+            }
+            let key = (decl, span);
+            if !ctx.lambda_owed.contains_key(&key) {
+                let computed = crate::owed::lambda_owed(&ctx.groups, &ctx.owed, params, body);
+                ctx.lambda_owed.insert(key, computed);
+            }
+            let owed = ctx.lambda_owed[&key][pos];
+            if owed.takes & TOP == TOP && owed.beside == 0 {
+                return None;
+            }
+            let never = kinds(set) & (owed.takes | record | NONE) == 0;
+            let apart = (arg_sets.iter().enumerate().take(64))
+                .any(|(i, &other)| owed.beside >> i & 1 == 1 && no_order(set, other, record));
+            (never || apart).then_some(UnfitCallee::Lambda { decl, span, pos })
+        }
+        Callee::Unknown => None,
+    }
+}
+
+/// Checks whether a single argument `set` violates what `callee` owes at
+/// parameter `callee_pos` (used when forwarding another parameter to a callback).
+fn callee_unfit_single<'a>(
+    ctx: &mut Ctx<'a>,
+    callee: Callee<'a>,
+    callee_pos: usize,
+    set: Set,
+) -> Option<UnfitCallee> {
+    if !known(set) {
+        return None;
+    }
+    let record = if ctx.stands_for_a_value { RECS } else { 0 };
+    match callee {
+        Callee::Named(name) => {
+            // Find any group of `name` that has a parameter at `callee_pos`;
+            // if every matching group rejects `set`, flag the first one.
+            let mut matched = false;
+            let mut offending = None;
+            for (&(gname, arity), &(.., row)) in &ctx.groups {
+                if gname != name || callee_pos >= arity {
+                    continue;
+                }
+                matched = true;
+                let owed = ctx.owed[row as usize + callee_pos];
+                if owed.takes & TOP == TOP || kinds(set) & (owed.takes | record | NONE) != 0 {
+                    return None;
+                }
+                if offending.is_none() {
+                    offending =
+                        Some(UnfitCallee::Named { name: name.to_string(), arity, pos: callee_pos });
+                }
+            }
+            if matched {
+                return offending;
+            }
+            let takes = builtin_takes(name, callee_pos)?;
+            let taken = takes | record | NONE | if takes & INT != 0 { ANY_INT } else { 0 };
+            (kinds(set) & taken == 0)
+                .then(|| UnfitCallee::Builtin { name: name.to_string(), pos: callee_pos })
+        }
+        Callee::Partial { name, bound } => {
+            let shifted = bound as usize + callee_pos;
+            let mut matched = false;
+            let mut offending = None;
+            for (&(gname, arity), &(.., row)) in &ctx.groups {
+                if gname != name || shifted >= arity {
+                    continue;
+                }
+                matched = true;
+                let owed = ctx.owed[row as usize + shifted];
+                if owed.takes & TOP == TOP || kinds(set) & (owed.takes | record | NONE) != 0 {
+                    return None;
+                }
+                if offending.is_none() {
+                    offending =
+                        Some(UnfitCallee::Named { name: name.to_string(), arity, pos: shifted });
+                }
+            }
+            if matched {
+                return offending;
+            }
+            let takes = builtin_takes(name, shifted)?;
+            let taken = takes | record | NONE | if takes & INT != 0 { ANY_INT } else { 0 };
+            (kinds(set) & taken == 0)
+                .then(|| UnfitCallee::Builtin { name: name.to_string(), pos: shifted })
+        }
+        Callee::Lambda { decl, params, body, span } => {
+            if callee_pos >= params.len() {
+                return None;
+            }
+            let key = (decl, span);
+            if !ctx.lambda_owed.contains_key(&key) {
+                let computed = crate::owed::lambda_owed(&ctx.groups, &ctx.owed, params, body);
+                ctx.lambda_owed.insert(key, computed);
+            }
+            let owed = ctx.lambda_owed[&key][callee_pos];
+            if owed.takes & TOP == TOP {
+                return None;
+            }
+            (kinds(set) & (owed.takes | record | NONE) == 0).then_some(UnfitCallee::Lambda {
+                decl,
+                span,
+                pos: callee_pos,
+            })
+        }
+        Callee::Unknown => None,
+    }
+}
+
+/// Records or clears an `Outcome::Unfit` arrival together with its offending
+/// callback callee.
+#[inline]
+fn note_fit_callee(
+    ctx: &mut Ctx<'_>,
+    called: &str,
+    at: crate::diag::Span,
+    pos: usize,
+    set: Set,
+    offending: Option<UnfitCallee>,
+) {
+    let unfit = offending.is_some();
+    note_fit(ctx, called, at, pos, set, unfit);
+    if unfit || !ctx.unfit_callees.is_empty() {
+        let arrival = Arrival::new(ctx.current_index as u32, called, at, pos, Outcome::Unfit);
+        match offending {
+            Some(c) => {
+                ctx.unfit_callees.insert(arrival, c);
+            }
+            None => {
+                ctx.unfit_callees.remove(&arrival);
             }
         }
+    }
+}
+
+/// Checks calls to a higher-order group whose body unconditionally forwards
+/// parameter `arg_pos` to callback parameter `fn_pos` (e.g. `run_on double "hi"`).
+fn note_param_calls<'a>(
+    ctx: &mut Ctx<'a>,
+    name: &str,
+    at: crate::diag::Span,
+    row: u32,
+    args: &'a [Expr],
+    arg_sets: &[Set],
+    env: &Env<'a>,
+) {
+    let Some(calls) = ctx.param_calls.get(&row).cloned() else { return };
+    for (fn_pos, callee_pos, arg_pos) in calls {
+        let (fn_pos, callee_pos, arg_pos) =
+            (fn_pos as usize, callee_pos as usize, arg_pos as usize);
+        if fn_pos >= args.len() || arg_pos >= arg_sets.len() {
+            continue;
+        }
+        let mut offending = None;
+        match &args[fn_pos] {
+            Expr::Ident(n, _, _) => match env.get(n) {
+                Some(_) => {
+                    if let Some(Function::Parameter(param)) = held_by(ctx, n, env) {
+                        for idx in 0..ctx.holds[&param].len() {
+                            let callee = ctx.holds[&param][idx];
+                            if let Some(c) =
+                                callee_unfit_single(ctx, callee, callee_pos, arg_sets[arg_pos])
+                            {
+                                offending = Some(c);
+                                break;
+                            }
+                        }
+                    }
+                }
+                None if declares_function(ctx, n) => {
+                    offending = callee_unfit_single(
+                        ctx,
+                        Callee::Named(n.as_str()),
+                        callee_pos,
+                        arg_sets[arg_pos],
+                    );
+                }
+                None => {}
+            },
+            Expr::Lambda { params, body, span } => {
+                let callee = Callee::Lambda { decl: ctx.current_index, params, body, span: *span };
+                offending = callee_unfit_single(ctx, callee, callee_pos, arg_sets[arg_pos]);
+            }
+            Expr::Partial(n, _) => {
+                let callee = Callee::Partial { name: n.as_str(), bound: 0 };
+                offending = callee_unfit_single(ctx, callee, callee_pos, arg_sets[arg_pos]);
+            }
+            Expr::App { head: phead, args: pargs, piped: false, .. }
+                if matches!(phead.as_ref(), Expr::Partial(..)) =>
+            {
+                let Expr::Partial(n, _) = phead.as_ref() else { unreachable!() };
+                let callee =
+                    Callee::Partial { name: n.as_str(), bound: pargs.len().min(255) as u8 };
+                offending = callee_unfit_single(ctx, callee, callee_pos, arg_sets[arg_pos]);
+            }
+            _ => {}
+        }
+        if offending.is_some() {
+            note_fit_callee(ctx, name, at, arg_pos, arg_sets[arg_pos], offending);
+        }
+    }
+}
+
+/// When an arm's entire body is one of its own parameters (like `fn id x = x`),
+/// return that parameter's position so call sites keep the argument's exact set.
+fn returned_param(decl: &FnDecl) -> Option<usize> {
+    let [Stmt::Expr(Expr::Ident(name, ..))] = decl.body.as_slice() else { return None };
+    decl.params.iter().position(|p| match p {
+        Pattern::Var(n, _) | Pattern::Annotated { name: n, .. } => n == name,
+        _ => false,
+    })
+}
+
+/// A call through a parameter that holds functions calls each of them, holds
+/// arguments to what each callee owes, and returns the joined answer when every
+/// possible callee is known.
+fn call_through(
+    ctx: &mut Ctx<'_>,
+    param: u32,
+    called_name: &str,
+    call_span: crate::diag::Span,
+    arg_sets: &[Set],
+) -> Set {
+    let count = ctx.holds[&param].len();
+    if count == 0 {
+        return TOP;
+    }
+    // Library combinators (such as `std/list/fold` and `std/list/each`) call
+    // user callbacks on `TOP` container elements and are never blamed inside
+    // their own bodies; keep their fast path and `TOP` result unchanged.
+    if crate::library::is_library_file(&ctx.program.fns[ctx.current_index].file) {
+        for n in 0..count {
+            if let Callee::Named(name) = ctx.holds[&param][n] {
+                let Some(&(start, end, _)) = ctx.groups.get(&(name, arg_sets.len())) else {
+                    continue;
+                };
+                for k in start as usize..end as usize {
+                    let arm = ctx.group_members[k];
+                    for (p, set) in arg_sets.iter().enumerate() {
+                        widen_param(ctx, arm, p, *set);
+                    }
+                }
+            }
+        }
+        return TOP;
+    }
+    let mut has_unknown = is_unknown_hold(ctx, param);
+    let mut out: Set = 0;
+    for pos in 0..arg_sets.len() {
+        let mut offending = None;
+        for n in 0..count {
+            let callee = ctx.holds[&param][n];
+            if let Some(c) = callee_unfit(ctx, callee, arg_sets, pos) {
+                offending = Some(c);
+                break;
+            }
+        }
+        note_fit_callee(ctx, called_name, call_span, pos, arg_sets[pos], offending);
+    }
+    for n in 0..count {
+        let callee = ctx.holds[&param][n];
+        match callee {
+            Callee::Named(name) => {
+                if let Some(&(start, end, _)) = ctx.groups.get(&(name, arg_sets.len())) {
+                    for k in start as usize..end as usize {
+                        if ctx.passed_over[k] {
+                            continue;
+                        }
+                        let arm = ctx.group_members[k];
+                        for (p, set) in arg_sets.iter().enumerate() {
+                            widen_param(ctx, arm, p, *set);
+                        }
+                        mark_reader(ctx, arm);
+                        let whole = ctx
+                            .returned
+                            .whole
+                            .get(arm)
+                            .copied()
+                            .flatten()
+                            .map(|p| p as usize)
+                            .or_else(|| returned_param(&ctx.program.fns[arm]))
+                            .and_then(|p| {
+                                let at = ctx.param_starts[arm] as usize + p;
+                                let held = match ctx.program.fns[arm].params[p] {
+                                    Pattern::Annotated { .. } => {
+                                        as_named(ctx.returns[arm], arg_sets[p])
+                                    }
+                                    _ => arg_sets[p] & !ctx.shadow[at] & !KNOWN,
+                                };
+                                (held & DESC == 0).then_some(held)
+                            });
+                        if let Some(held) = whole {
+                            out |= (ctx.returns[arm] & THUNK) | held;
+                        } else {
+                            out |= ctx.returns[arm];
+                        }
+                    }
+                } else if crate::check::BUILTINS
+                    .contains(&name.strip_prefix("builtin_").unwrap_or(name))
+                {
+                    out |= builtin_answer(name, arg_sets);
+                } else {
+                    has_unknown = true;
+                }
+            }
+            Callee::Partial { name, bound } => {
+                let full_arity = bound as usize + arg_sets.len();
+                if let Some(&(start, end, _)) = ctx.groups.get(&(name, full_arity)) {
+                    for k in start as usize..end as usize {
+                        if ctx.passed_over[k] {
+                            continue;
+                        }
+                        let arm = ctx.group_members[k];
+                        mark_reader(ctx, arm);
+                        let whole = ctx
+                            .returned
+                            .whole
+                            .get(arm)
+                            .copied()
+                            .flatten()
+                            .map(|p| p as usize)
+                            .or_else(|| returned_param(&ctx.program.fns[arm]))
+                            .and_then(|p| {
+                                if p < bound as usize {
+                                    return None;
+                                }
+                                let at = ctx.param_starts[arm] as usize + p;
+                                let arg = arg_sets[p - bound as usize];
+                                let held = match ctx.program.fns[arm].params[p] {
+                                    Pattern::Annotated { .. } => as_named(ctx.returns[arm], arg),
+                                    _ => arg & !ctx.shadow[at] & !KNOWN,
+                                };
+                                (held & DESC == 0).then_some(held)
+                            });
+                        if let Some(held) = whole {
+                            out |= (ctx.returns[arm] & THUNK) | held;
+                        } else {
+                            out |= ctx.returns[arm];
+                        }
+                    }
+                } else {
+                    has_unknown = true;
+                }
+            }
+            Callee::Lambda { decl, params, body, span } => {
+                if params.len() == arg_sets.len() {
+                    if let Expr::Ident(p, ..) = body {
+                        if let Some(k) = params.iter().position(|(n, _)| n == p) {
+                            out |= arg_sets[k];
+                            continue;
+                        }
+                    }
+                    out |= ctx.lambda_answers.get(&(decl, span)).copied().unwrap_or(TOP);
+                } else {
+                    has_unknown = true;
+                }
+            }
+            Callee::Unknown => {
+                has_unknown = true;
+            }
+        }
+    }
+    if has_unknown {
+        TOP
+    } else {
+        let mut res = out & !KNOWN;
+        if res & NAMED != 0 {
+            res = (res & !NAMED) | REC;
+        }
+        res
     }
 }
 
@@ -1795,16 +2394,22 @@ fn eval_call<'a>(
         let _ = eval_expr(ctx, head, env);
         return TOP;
     };
-    if env.contains_key(name.as_str()) {
-        // a local function value: what it does when it is run is as unknown as
-        // what it answers, whatever the program calls by the same name
-        if let Some(Function::Parameter(param)) = held_by(ctx, name, env) {
-            match piped {
-                true => called_by_anyone(ctx, Function::Parameter(param)),
-                false => call_through(ctx, param, arg_sets),
-            }
-        }
+    if let Some(held_set) = env.get(name.as_str()) {
         ctx.boxed.insert((ctx.current_index, *name_span), TOP);
+        if held_set == 0
+            && !crate::library::is_library_file(&ctx.program.fns[ctx.current_index].file)
+        {
+            return 0;
+        }
+        if let Some(Function::Parameter(param)) = held_by(ctx, name, env) {
+            return match piped {
+                true => {
+                    called_by_anyone(ctx, Function::Parameter(param));
+                    TOP
+                }
+                false => call_through(ctx, param, name.as_str(), *name_span, arg_sets),
+            };
+        }
         return TOP;
     }
     note_arrivals(ctx, name, *name_span, arg_sets);
@@ -1855,6 +2460,9 @@ fn eval_call<'a>(
         }
         note_unlisted(ctx, name, *name_span, caught_at, arg_sets);
         note_owed(ctx, name, *name_span, caught_at, arg_sets);
+        if !ctx.param_calls.is_empty() {
+            note_param_calls(ctx, name, *name_span, caught_at as u32, args, arg_sets, env);
+        }
         let folded = folded(args, arg_sets, ctx.lambda_answer);
         let receiver = pinned_receiver(name, args, env);
         let mut every = KNOWN | NAMED;
@@ -1902,14 +2510,22 @@ fn eval_call<'a>(
             // An arm that is one of its own parameters answers what this call
             // was handed there. Its own set joins every caller's. An effect
             // is left to that set, since what it hands over is not known here.
-            let whole = ctx.returned.whole.get(i).copied().flatten().and_then(|p| {
-                let at = ctx.param_starts[i] as usize + p as usize;
-                let held = match ctx.program.fns[i].params[p as usize] {
-                    Pattern::Annotated { .. } => as_named(ctx.returns[i], arg_sets[p as usize]),
-                    _ => arg_sets[p as usize] & !ctx.shadow[at] & !KNOWN,
-                };
-                (held & DESC == 0 && k - start < 64).then_some(held)
-            });
+            let whole = ctx
+                .returned
+                .whole
+                .get(i)
+                .copied()
+                .flatten()
+                .map(|p| p as usize)
+                .or_else(|| returned_param(&ctx.program.fns[i]))
+                .and_then(|p| {
+                    let at = ctx.param_starts[i] as usize + p;
+                    let held = match ctx.program.fns[i].params[p] {
+                        Pattern::Annotated { .. } => as_named(ctx.returns[i], arg_sets[p]),
+                        _ => arg_sets[p] & !ctx.shadow[at] & !KNOWN,
+                    };
+                    (held & DESC == 0 && k - start < 64).then_some(held)
+                });
             if let Some(held) = whole {
                 mark_reader(ctx, i);
                 handed |= held;

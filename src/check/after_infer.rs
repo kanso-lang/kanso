@@ -20,6 +20,8 @@ struct AfterInfer<'a, 'r> {
     outcomes: Outcomes<'r>,
     /// What the calls written out in full answer; see `Inference::told`.
     told: &'r crate::hash::Map<(usize, Span), String>,
+    /// Concrete callback callees behind higher-order `Outcome::Unfit` arrivals.
+    unfit_callees: &'r crate::hash::Map<crate::infer::Arrival, crate::infer::UnfitCallee>,
 }
 
 impl AfterInfer<'_, '_> {
@@ -98,7 +100,8 @@ impl AfterInfer<'_, '_> {
     /// whose lines a reader cannot change (ruled on #2099).
     fn left_to_the_calls(&self, decl: u32, e: &Expr) -> bool {
         let owner = &self.outcomes.program.fns[decl as usize];
-        crate::library::is_library_file(&owner.file) || param_written_at(owner, e.span()).is_some()
+        crate::library::is_library_file(&owner.file)
+            || (matches!(e, Expr::Ident(..)) && param_written_at(owner, e.span()).is_some())
     }
 
     /// The record `e` is, where a call written out in full says so: the call
@@ -632,9 +635,24 @@ fn unfit_arguments(
             continue;
         }
         let what = kind_said(kind);
-        let by = match tables.groups.contains_key(&(name, args.len())) {
-            true => asks(program, (name, args.len(), pos), kind, &mut Vec::new()),
-            false => Some(Asks::Builtin(name, pos)),
+        let arrival = crate::infer::Arrival::new(decl, name, at, pos, crate::infer::Outcome::Unfit);
+        let (speaker, by) = match tables.unfit_callees.get(&arrival) {
+            Some(crate::infer::UnfitCallee::Named { name: callee, arity, pos: cpos }) => {
+                (callee.as_str(), asks(program, (callee, *arity, *cpos), kind, &mut Vec::new()))
+            }
+            Some(crate::infer::UnfitCallee::Builtin { name: builtin, pos: cpos }) => {
+                (builtin.as_str(), Some(Asks::Builtin(builtin.as_str(), *cpos)))
+            }
+            Some(crate::infer::UnfitCallee::Lambda { decl: ldecl, span: lspan, pos: cpos }) => {
+                (name, asks_lambda(program, *ldecl, *lspan, *cpos, kind))
+            }
+            None => (
+                name,
+                match tables.groups.contains_key(&(name, args.len())) {
+                    true => asks(program, (name, args.len(), pos), kind, &mut Vec::new()),
+                    false => Some(Asks::Builtin(name, pos)),
+                },
+            ),
         };
         let message = match by {
             // an arm's own pattern, which `unlisted_at` speaks of
@@ -658,7 +676,7 @@ fn unfit_arguments(
                     None => format!("this is {what}"),
                 };
                 format!(
-                    "`{name}` hands this to `{op}`, which takes {}, and {what}",
+                    "`{speaker}` hands this to `{op}`, which takes {}, and {what}",
                     operands_said(op)
                 )
             }
@@ -666,7 +684,7 @@ fn unfit_arguments(
                 let bare = builtin.strip_prefix("builtin_").unwrap_or(builtin);
                 let takes = crate::infer::builtin_takes(bare, pos).unwrap_or(0);
                 let takes = or_join(describe_demand(takes));
-                let named = crate::ast::split_qual(name).map_or(name, |q| q.1);
+                let named = crate::ast::split_qual(speaker).map_or(speaker, |q| q.1);
                 if bare == "concat" && named == bare && what == "a string" {
                     "`list/concat` joins two lists, and this is a string — two strings join by \
                      interpolation, `\"{a}{b}\"`, and a list of them by `text/join`"
@@ -675,7 +693,7 @@ fn unfit_arguments(
                     format!("`{bare}` takes {takes} here, not {what}")
                 } else {
                     format!(
-                        "`{name}` hands this to `{bare}`, which takes {takes}, and this is {what}"
+                        "`{speaker}` hands this to `{bare}`, which takes {takes}, and this is {what}"
                     )
                 }
             }
@@ -707,35 +725,71 @@ fn asks<'a>(
             continue;
         }
         seen.push((i as u32, pos));
-        let is_held = |e: &Expr| matches!(e, Expr::Ident(n, ..) if n == held);
-        let mut stack: Vec<&'a Expr> = d.body.iter().rev().map(Stmt::expr).collect();
-        while let Some(e) = stack.pop() {
-            match e {
-                Expr::Lambda { .. } => continue,
-                Expr::BinOp { op, lhs, rhs, .. } if is_held(lhs) || is_held(rhs) => {
-                    if crate::owed::operand(op) & kind == 0 || crate::owed::orders(op) {
-                        return Some(Asks::Operator(op));
-                    }
-                }
-                Expr::App { head, args, piped: false, .. } => {
-                    let at = args.iter().position(is_held);
-                    if let (Expr::Ident(to, ..), Some(at)) = (head.as_ref(), at) {
-                        let takes = crate::infer::builtin_takes(to, at);
-                        if takes.is_some_and(|takes| takes & kind == 0) {
-                            return Some(Asks::Builtin(to, at));
-                        }
-                        let further = asks(program, (to, args.len(), at), kind, seen);
-                        if further.is_some() {
-                            return further;
-                        }
-                    }
-                }
-                _ => {}
-            }
-            let mut children = Vec::new();
-            crate::for_each_child(e, |c| children.push(c));
-            stack.extend(children.into_iter().rev());
+        let roots: Vec<&'a Expr> = d.body.iter().rev().map(Stmt::expr).collect();
+        if let Some(found) = asks_in_roots(program, held.as_str(), roots, kind, seen) {
+            return Some(found);
         }
+    }
+    None
+}
+
+/// Finds the first operator or builtin in a lambda body that refuses `kind`
+/// when handed to parameter `pos`.
+fn asks_lambda<'a>(
+    program: &'a Program,
+    decl: usize,
+    span: Span,
+    pos: usize,
+    kind: crate::infer::Set,
+) -> Option<Asks<'a>> {
+    let d = program.fns.get(decl)?;
+    let mut stack: Vec<&'a Expr> = d.body.iter().map(Stmt::expr).collect();
+    while let Some(e) = stack.pop() {
+        if let Expr::Lambda { params, body, span: lspan } = e {
+            if *lspan == span {
+                let held = params.get(pos)?.0.as_str();
+                return asks_in_roots(program, held, vec![body.as_ref()], kind, &mut Vec::new());
+            }
+        }
+        crate::for_each_child(e, |c| stack.push(c));
+    }
+    None
+}
+
+fn asks_in_roots<'a>(
+    program: &'a Program,
+    held: &str,
+    mut stack: Vec<&'a Expr>,
+    kind: crate::infer::Set,
+    seen: &mut Vec<(u32, usize)>,
+) -> Option<Asks<'a>> {
+    let is_held = |e: &Expr| matches!(e, Expr::Ident(n, ..) if n.as_str() == held);
+    while let Some(e) = stack.pop() {
+        match e {
+            Expr::Lambda { .. } => continue,
+            Expr::BinOp { op, lhs, rhs, .. } if is_held(lhs) || is_held(rhs) => {
+                if crate::owed::operand(op) & kind == 0 || crate::owed::orders(op) {
+                    return Some(Asks::Operator(op));
+                }
+            }
+            Expr::App { head, args, piped: false, .. } => {
+                let at = args.iter().position(is_held);
+                if let (Expr::Ident(to, ..), Some(at)) = (head.as_ref(), at) {
+                    let takes = crate::infer::builtin_takes(to, at);
+                    if takes.is_some_and(|takes| takes & kind == 0) {
+                        return Some(Asks::Builtin(to, at));
+                    }
+                    let further = asks(program, (to, args.len(), at), kind, seen);
+                    if further.is_some() {
+                        return further;
+                    }
+                }
+            }
+            _ => {}
+        }
+        let mut children = Vec::new();
+        crate::for_each_child(e, |c| children.push(c));
+        stack.extend(children.into_iter().rev());
     }
     None
 }
@@ -1029,6 +1083,7 @@ fn check_after_infer<'p>(
         arrivals: &inference.arrivals,
         outcomes,
         told: &inference.told,
+        unfit_callees: &inference.unfit_callees,
     };
     // THE BINDER SET IS BUILT ON FIRST ASK, and most declarations never ask.
     // It is a second full traversal of the body -- `bound_in_expr` walks every

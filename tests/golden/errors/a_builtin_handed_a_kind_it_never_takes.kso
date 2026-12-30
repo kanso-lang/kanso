@@ -15,12 +15,9 @@ fn measured _
 fn wide s
   length s
 
-fn answered f x
-  f x
-
 pub play =
   n = 2
   a = "{text/chars n}{length (measured 0)}{length (point 1 2)}"
   b = "{math/sqrt "a"}{put { 1:"a" } 2.5 "b"}{text/to_bytes "ab"}"
-  c = "{wide 3}{length (answered (v -> v) 3)}"
+  c = "{wide 3}{length [3][1]}"
   print "{a}{b}{c}"

@@ -4,11 +4,8 @@ pub type stand_in
   handle
 
 pub fn opaque x
-  answered (y -> y) x
+  [x][1]
 
 pub play =
   r = net/secured (opaque (stand_in 3)) (opaque 7)
   print "{r}"
-
-fn answered f x
-  f x

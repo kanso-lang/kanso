@@ -81,14 +81,28 @@ pub struct Arms<'a, 'r> {
     pub declared: &'r dyn Fn(&str) -> Set,
 }
 
+/// An unconditional call `f ... x ...` inside a function body where `f` is
+/// parameter `fn_pos`, `x` is parameter `arg_pos`, and `x` is passed at
+/// `callee_pos` of `f`.
+pub type ParamCall = (u8, u8, u8);
+
+/// What every group's parameters owe, plus any unconditional calls through a
+/// callback parameter with another parameter as an argument.
+pub struct OwedInfo {
+    pub owed: Vec<Owed>,
+    pub param_calls: crate::hash::Map<u32, Vec<ParamCall>>,
+}
+
 /// What every parameter of every group owes, by the group's row, which is the
 /// third number `groups` holds for it.
 ///
 /// A group is read again only when one it hands a parameter to has moved since
 /// it was read. The first reads go in the program's order, where a library
 /// stands ahead of what imports it, so most callers find their answer there.
-pub fn owed(arms: &Arms<'_, '_>, rows: usize) -> Vec<Owed> {
-    let Some(any) = arms.program.fns.first() else { return Vec::new() };
+pub fn owed(arms: &Arms<'_, '_>, rows: usize) -> OwedInfo {
+    let Some(any) = arms.program.fns.first() else {
+        return OwedInfo { owed: Vec::new(), param_calls: Default::default() };
+    };
     let mut order: Vec<Group> = arms.groups.values().copied().collect();
     order.sort_unstable_by_key(|&(start, ..)| arms.members[start as usize]);
     let mut walk = Walk {
@@ -101,6 +115,8 @@ pub fn owed(arms: &Arms<'_, '_>, rows: usize) -> Vec<Owed> {
         base: 0,
         gone: 0,
         hands_to: Vec::new(),
+        calls: Vec::new(),
+        param_calls: Default::default(),
     };
     let mut callers: Vec<(Group, u32, Vec<u32>)> = Vec::new();
     for group in order {
@@ -120,7 +136,7 @@ pub fn owed(arms: &Arms<'_, '_>, rows: usize) -> Vec<Owed> {
             }
         }
         if !again {
-            return walk.owed;
+            return OwedInfo { owed: walk.owed, param_calls: walk.param_calls };
         }
     }
 }
@@ -145,6 +161,10 @@ struct Walk<'a, 'r, 's> {
     gone: u64,
     /// The rows of the groups it hands a parameter to.
     hands_to: Vec<u32>,
+    /// Unconditional callback parameter calls seen on the current arm/branch.
+    calls: Vec<ParamCall>,
+    /// Unconditional callback parameter calls shared by every arm of a group.
+    param_calls: crate::hash::Map<u32, Vec<ParamCall>>,
 }
 
 impl<'a> Walk<'a, '_, '_> {
@@ -158,12 +178,14 @@ impl<'a> Walk<'a, '_, '_> {
         }
         let mut joined = [NOTHING; 64];
         let joined = &mut joined[..arity.min(64)];
+        let mut group_calls: Option<Vec<ParamCall>> = None;
         for &i in members {
             self.decl = &program.fns[i];
             self.held.clear();
             self.held.resize(arity, FREE);
             self.base = 0;
             self.gone = 0;
+            self.calls.clear();
             // a body with no bare parameter in it owes what its patterns say
             if self.decl.params.iter().any(|p| matches!(p, Pattern::Var(..))) {
                 self.body(&self.decl.body, true);
@@ -172,6 +194,16 @@ impl<'a> Walk<'a, '_, '_> {
                 all.takes |= held.takes & pattern_takes(param, self.arms.declared);
                 all.beside &= held.beside;
             }
+            group_calls = match group_calls {
+                None => Some(std::mem::take(&mut self.calls)),
+                Some(mut prev) => {
+                    prev.retain(|c| self.calls.contains(c));
+                    Some(prev)
+                }
+            };
+        }
+        if let Some(calls) = group_calls.filter(|c| !c.is_empty()) {
+            self.param_calls.insert(row as u32, calls);
         }
         if self.owed[row..row + joined.len()] != *joined {
             self.owed[row..row + joined.len()].copy_from_slice(joined);
@@ -220,12 +252,15 @@ impl<'a> Walk<'a, '_, '_> {
     fn either(&mut self, first: impl FnOnce(&mut Self), second: impl FnOnce(&mut Self)) {
         let (outer, arity) = (self.base, self.decl.params.len());
         let (one, two) = (self.held.len(), self.held.len() + arity);
+        let saved_calls = std::mem::take(&mut self.calls);
         self.held.resize(two, FREE);
         self.base = one;
         first(self);
+        let first_calls = std::mem::take(&mut self.calls);
         self.held.resize(two + arity, FREE);
         self.base = two;
         second(self);
+        let second_calls = std::mem::take(&mut self.calls);
         self.base = outer;
         for i in 0..arity {
             let (a, b) = (self.held[one + i], self.held[two + i]);
@@ -234,6 +269,12 @@ impl<'a> Walk<'a, '_, '_> {
             held.beside |= a.beside & b.beside;
         }
         self.held.truncate(one);
+        self.calls = saved_calls;
+        for c in first_calls {
+            if second_calls.contains(&c) && !self.calls.contains(&c) {
+                self.calls.push(c);
+            }
+        }
     }
 
     fn call(&mut self, head: &Expr, args: &[Expr]) {
@@ -251,6 +292,21 @@ impl<'a> Walk<'a, '_, '_> {
             return;
         }
         args.iter().for_each(|a| self.value(a));
+        // A call through one of this declaration's own parameters: record
+        // any other parameter handed straight to it so callers can hold
+        // that argument to whatever the callback owes.
+        if let Some(fn_held) = self.named(head) {
+            let fn_pos = (fn_held - self.base) as u8;
+            for (callee_pos, arg) in args.iter().enumerate().take(64) {
+                if let Some(arg_held) = self.named(arg) {
+                    let entry = (fn_pos, callee_pos as u8, (arg_held - self.base) as u8);
+                    if !self.calls.contains(&entry) {
+                        self.calls.push(entry);
+                    }
+                }
+            }
+            return;
+        }
         let Some(&(.., row)) = self.arms.groups.get(&(name, args.len())) else {
             for (at, arg) in args.iter().enumerate() {
                 let Some(held) = self.named(arg) else { continue };
@@ -330,4 +386,149 @@ fn position(decl: &FnDecl, name: &str) -> Option<usize> {
         Pattern::Var(n, _) => n.as_str() == name,
         _ => false,
     })
+}
+
+/// What each parameter of a lambda owes on every path through its body.
+pub fn lambda_owed(
+    groups: &crate::hash::Map<(&str, usize), (u32, u32, u32)>,
+    owed: &[Owed],
+    params: &[(String, crate::diag::Span)],
+    body: &Expr,
+) -> Vec<Owed> {
+    let arity = params.len();
+    if arity == 0 {
+        return Vec::new();
+    }
+    struct LWalk<'a, 'r> {
+        groups: &'r crate::hash::Map<(&'a str, usize), (u32, u32, u32)>,
+        owed: &'r [Owed],
+        params: &'a [(String, crate::diag::Span)],
+        held: Vec<Owed>,
+        base: usize,
+        gone: u64,
+    }
+    impl<'a> LWalk<'a, '_> {
+        fn named(&self, e: &Expr) -> Option<usize> {
+            let Expr::Ident(name, ..) = e else { return None };
+            let at = self.params.iter().take(64).position(|(n, _)| n.as_str() == name.as_str())?;
+            (self.gone >> at & 1 == 0).then_some(self.base + at)
+        }
+        fn ordered(&mut self, held: usize, other: &Expr) {
+            match other {
+                Expr::Int(..) | Expr::Float(..) => self.held[held].takes &= NUMBER,
+                Expr::Str(..) => self.held[held].takes &= STR,
+                _ => {
+                    let beside = self.named(other).map_or(0, |at| 1 << (at - self.base));
+                    self.held[held].beside |= beside;
+                }
+            }
+        }
+        fn either(&mut self, first: impl FnOnce(&mut Self), second: impl FnOnce(&mut Self)) {
+            let (outer, arity) = (self.base, self.params.len());
+            let (one, two) = (self.held.len(), self.held.len() + arity);
+            self.held.resize(two, FREE);
+            self.base = one;
+            first(self);
+            self.held.resize(two + arity, FREE);
+            self.base = two;
+            second(self);
+            self.base = outer;
+            for i in 0..arity {
+                let (a, b) = (self.held[one + i], self.held[two + i]);
+                let held = &mut self.held[outer + i];
+                held.takes &= a.takes | b.takes;
+                held.beside |= a.beside & b.beside;
+            }
+            self.held.truncate(one);
+        }
+        fn stmts(&mut self, stmts: &[Stmt]) {
+            let saved = self.gone;
+            for stmt in stmts {
+                match stmt {
+                    Stmt::Expr(e) => self.value(e),
+                    Stmt::Bind { pattern, expr } => {
+                        self.value(expr);
+                        pattern.each_name(&mut |name| {
+                            if let Some(at) =
+                                self.params.iter().take(64).position(|(n, _)| n.as_str() == name)
+                            {
+                                self.gone |= 1 << at;
+                            }
+                        });
+                    }
+                }
+            }
+            self.gone = saved;
+        }
+        fn value(&mut self, e: &Expr) {
+            match e {
+                Expr::Lambda { .. } => {}
+                Expr::Block(stmts, _) => self.stmts(stmts),
+                Expr::Guard { cond, early, rest, .. } => {
+                    self.value(cond);
+                    self.either(|w| w.value(early), |w| w.stmts(rest));
+                }
+                Expr::BinOp { op, lhs, rhs, .. } => {
+                    self.value(lhs);
+                    self.value(rhs);
+                    if self.groups.contains_key(&(*op, 2)) {
+                        return;
+                    }
+                    for (one, other) in [(lhs, rhs), (rhs, lhs)] {
+                        let Some(held) = self.named(one) else { continue };
+                        self.held[held].takes &= operand(op);
+                        if orders(op) {
+                            self.ordered(held, other);
+                        }
+                    }
+                }
+                Expr::App { head, args, .. } => {
+                    let name = match head.as_ref() {
+                        Expr::Ident(name, ..) => name.as_str(),
+                        _ => {
+                            self.value(head);
+                            args.iter().for_each(|a| self.value(a));
+                            return;
+                        }
+                    };
+                    if let ("if", [cond, yes, no]) = (name, args.as_slice()) {
+                        self.value(cond);
+                        self.either(|w| w.value(yes), |w| w.value(no));
+                        return;
+                    }
+                    args.iter().for_each(|a| self.value(a));
+                    if self.named(head).is_some() {
+                        return;
+                    }
+                    let Some(&(.., row)) = self.groups.get(&(name, args.len())) else {
+                        for (at, arg) in args.iter().enumerate() {
+                            let Some(held) = self.named(arg) else { continue };
+                            if let Some(takes) = crate::infer::builtin_takes(name, at) {
+                                let ints = if takes & ANY_INT != 0 { ANY_INT } else { 0 };
+                                self.held[held].takes &= takes | ints;
+                            }
+                        }
+                        return;
+                    };
+                    for (at, arg) in args.iter().enumerate().take(64) {
+                        let owed = self.owed[row as usize + at];
+                        if owed == FREE {
+                            continue;
+                        }
+                        let Some(held) = self.named(arg) else { continue };
+                        self.held[held].takes &= owed.takes;
+                        for (other, arg) in args.iter().enumerate().take(64) {
+                            if owed.beside >> other & 1 == 1 && other != at {
+                                self.ordered(held, arg);
+                            }
+                        }
+                    }
+                }
+                _ => crate::for_each_child(e, |c| self.value(c)),
+            }
+        }
+    }
+    let mut walk = LWalk { groups, owed, params, held: vec![FREE; arity], base: 0, gone: 0 };
+    walk.value(body);
+    walk.held
 }

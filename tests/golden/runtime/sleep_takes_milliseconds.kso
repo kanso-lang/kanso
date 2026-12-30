@@ -3,9 +3,6 @@
 import "std/time"
 
 pub fn opaque v
-  answered (y -> y) v
+  [v][1]
 
 pub play = time/sleep (opaque "x")
-
-fn answered f x
-  f x

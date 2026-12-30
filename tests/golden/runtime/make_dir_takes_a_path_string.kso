@@ -1,11 +1,8 @@
 import "std/os"
 
 pub fn opaque x
-  answered (y -> y) x
+  [x][1]
 
 pub play =
   made = os/make_dir (opaque 7)
   print "{made}"
-
-fn answered f x
-  f x

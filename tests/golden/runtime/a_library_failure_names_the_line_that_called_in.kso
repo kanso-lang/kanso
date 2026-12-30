@@ -5,7 +5,7 @@
 import "std/text"
 
 pub fn opaque x
-  answered (y -> y) x
+  [x][1]
 
 fn words line
   text/trim line
@@ -15,6 +15,3 @@ fn heading line
   "{ws}:"
 
 pub play = print (heading (opaque 7))
-
-fn answered f x
-  f x
