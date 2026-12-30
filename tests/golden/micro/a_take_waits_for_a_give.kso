@@ -1,19 +1,16 @@
-import "std/fiber"
 import "std/pool"
 import "std/time"
 
 # A take from an empty pool parks its fiber until another fiber gives.
 fn taker p
-  print "taker waits"
-  v = pool/take p
+  v = print "taker waits" >> pool/take p
   print "taker got {v}"
 
 fn giver p
-  time/sleep 10
-  print "giver gives"
-  pool/give p "cup"
+  time/sleep 10 >> print "giver gives" >> pool/give p "cup"
 
 fn both p
-  fiber/together [(() -> taker p) (() -> giver p)]
+  taker p
+  giver p
 
 pub play = both (pool/make 1)

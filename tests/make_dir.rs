@@ -35,8 +35,8 @@ fn said yes
   print "{yes}"
 
 os/or_exit (os/make_dir "deep/nested")
-os/or_exit (os/write_file "deep/nested/f.txt" "hello")
-said (os/is_dir "deep/nested")
+  >> os/or_exit (os/write_file "deep/nested/f.txt" "hello")
+  >> said (os/is_dir "deep/nested")
 "#;
     let (out, err) = ran(program, &dir);
     let content = std::fs::read_to_string(dir.join("deep/nested/f.txt")).unwrap_or_default();
@@ -56,9 +56,7 @@ fn making_a_directory_that_exists_is_not_an_error() {
 
     let program = r#"import "std/os"
 
-os/or_exit (os/make_dir "here")
-os/or_exit (os/make_dir "here")
-print "ok"
+os/or_exit (os/make_dir "here") >> os/or_exit (os/make_dir "here") >> print "ok"
 "#;
     let (out, err) = ran(program, &dir);
     let _ = std::fs::remove_dir_all(&dir);

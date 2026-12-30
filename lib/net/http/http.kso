@@ -213,16 +213,14 @@ fn taken missed:net/failure _
 
 fn taken l handler
   answer = answered (net/accept l) handler
-  net/close_listener l
-  answer
+  answer >> net/close_listener l >> answer
 
 fn answered missed:net/failure _
   missed
 
 fn answered c handler
   answer = replied c handler (net/read c)
-  net/close_conn c
-  answer
+  answer >> net/close_conn c >> answer
 
 fn replied _ _ missed:net/failure
   missed
@@ -354,9 +352,7 @@ fn promised_or_none n
 
 fn answered_with c handler carried raw
   took = handler (parsed raw) carried
-  _ = written c took.answer
-  net/close_conn c
-  took.carried
+  written c took.answer >> net/close_conn c >> took.carried
 
 fn more l _ (stopped value)
   net/close_listener l

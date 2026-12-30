@@ -498,18 +498,13 @@ worker <span class="o">=</span> <span class="f">employee</span> age name <span c
       <div class="showcase-cell">
         <div class="code-panel">
           <div class="code-panel-title">examples/join.kso</div>
-          <pre><code>import "std/fiber"
-
-# two pieces of work at the same time. each is a function of `()`, and the
-# line after them runs once both have finished.
+          <pre><code># independent i/o lines run at the same time; `&gt;&gt;` waits for the left
+# side to finish before running the right.
 fn prepare tea
-  fiber/together [
-    (() -&gt; print "steeping the {tea}")
-    (() -&gt; print "warming the cups")
-  ]
+  print "steeping the {tea}"
+  print "warming the cups"
 
-prepare "sencha"
-print "serving"</code></pre>
+prepare "sencha" &gt;&gt; print "serving"</code></pre>
           <div class="code-output">
             <div class="code-panel-title">output</div>
             <pre><code>steeping the sencha
@@ -517,7 +512,7 @@ warming the cups
 serving</code></pre>
           </div>
         </div>
-        <p>lines that do i/o take turns, so two things happen at the same time only where the program asks for it. <code>fiber/together</code> takes functions of <code>()</code>, runs them all, waits, and answers what each one answered.</p>
+        <p>independent i/o lines run at the same time by default. a name waits for the value it reads, and <code>&gt;&gt;</code> waits for an effect whose value you do not need.</p>
       </div>
 
       <div class="showcase-cell">

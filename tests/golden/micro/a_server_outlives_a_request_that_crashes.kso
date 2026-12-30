@@ -32,30 +32,30 @@ fn heard c said
   print "{said}: {answer}"
 
 fn all l a b c
-  one = (() -> served l)
-  fiber/together [one one one (() -> sent a b c)]
+  served l
+  served l
+  served l
+  sent a b c
 
 fn sent a b c
   net/or_exit (net/write a "4")
-  net/or_exit (net/write b "64")
-  net/or_exit (net/write c "5")
-  heard a "4"
-  heard b "64"
-  heard c "5"
+    >> net/or_exit (net/write b "64")
+    >> net/or_exit (net/write c "5")
+    >> heard a "4"
+    >> heard b "64"
+    >> heard c "5"
 
 fn dialled port
   net/or_exit (net/dial "127.0.0.1" port)
 
 fn joined l p
   a = dialled p
-  b = dialled p
-  c = dialled p
+  b = a >> dialled p
+  c = b >> dialled p
   all l a b c
 
 fn started l
   p = net/or_exit (net/port l)
   joined l p
 
-pub play =
-  started (net/or_exit (net/listen 0))
-  print "still here"
+pub play = started (net/or_exit (net/listen 0)) >> print "still here"

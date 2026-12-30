@@ -1,7 +1,6 @@
 import "../chrome"
 import "../decoded"
 import "../needed"
-import "std/fiber"
 import "std/io"
 import "std/json"
 import "std/list"
@@ -465,10 +464,10 @@ fn browsing chrome at path
 # Headless chrome does not exit on its own, so it is stopped by its profile,
 # whose name is unique to this harness.
 fn visited set chrome at path
-  serving = (() -> http/serve_until at handled set)
-  told = fiber/together [serving (() -> browsing chrome at path)]
-  os/or_exit (os/run "pkill" ["-f" "kanso-smoke-profile"])
-  heard told[1]
+  told = http/serve_until at handled set
+  b = browsing chrome at path
+  kill = told >> b >> os/or_exit (os/run "pkill" ["-f" "kanso-smoke-profile"])
+  kill >> heard told
 
 fn heard none
   ""

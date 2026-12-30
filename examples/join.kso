@@ -1,12 +1,7 @@
-import "std/fiber"
-
-# two pieces of work at the same time. each is a function of `()`, and the
-# line after them runs once both have finished.
+# two pieces of work at the same time. independent lines run together on their
+# own, and `>>` waits for them to finish before moving on.
 fn prepare tea
-  fiber/together [
-    (() -> print "steeping the {tea}")
-    (() -> print "warming the cups")
-  ]
+  print "steeping the {tea}"
+  print "warming the cups"
 
-prepare "sencha"
-print "serving"
+prepare "sencha" >> print "serving"

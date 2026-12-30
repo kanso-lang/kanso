@@ -89,13 +89,13 @@ fn div_float(a: f64, b: f64) -> EvalResult {
     }
 }
 
-/// `a & b`: two effects run with no order between them. A side that answered a
-/// plain value has nothing left to run.
+/// Two effects run concurrently; `left`'s value is discarded and `right` (a 0-arg thunk)
+/// is deferred until its fiber steps and supplies the result.
 pub fn join_values(left: Value, right: Value) -> Value {
-    match (left, right) {
-        (Value::Desc(a), Value::Desc(b)) => Value::Desc(Rc::new(Desc::Join(a, b))),
-        (Value::Desc(a), _) => Value::Desc(a),
-        (_, b) => b,
+    let rhs = Rc::new(Desc::Defer(right));
+    match left {
+        Value::Desc(a) => Value::Desc(Rc::new(Desc::Join(a, rhs))),
+        _ => Value::Desc(rhs),
     }
 }
 

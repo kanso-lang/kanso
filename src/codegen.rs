@@ -65,7 +65,7 @@ fn ties(program: &Program) -> bool {
     program.fns.iter().filter(|d| !d.name.starts_with("list/")).any(|d| d.body.iter().any(stmt))
 }
 
-pub(crate) const BUILTIN_CALLS: [&str; 82] = [
+pub(crate) const BUILTIN_CALLS: [&str; 83] = [
     "built_text",
     "net_port",
     "start",
@@ -116,6 +116,7 @@ pub(crate) const BUILTIN_CALLS: [&str; 82] = [
     "pool_take",
     "pool_give",
     "contain",
+    "concur",
     "concat",
     "utf8",
     "char_code",
@@ -2926,7 +2927,7 @@ fn collect_idents(expr: &Expr, out: &mut Vec<String>) {
             collect_idents(index, out);
         }
         Expr::Lambda { body, .. } => collect_idents(body, out),
-        Expr::BinOp { lhs, rhs, .. } | Expr::Join { lhs, rhs, .. } => {
+        Expr::BinOp { lhs, rhs, .. } | Expr::Join { lhs, rhs, .. } | Expr::Seq { lhs, rhs, .. } => {
             collect_idents(lhs, out);
             collect_idents(rhs, out);
         }

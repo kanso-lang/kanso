@@ -297,6 +297,40 @@ impl<'a> Interp<'a> {
                 let begun = Rc::new(Desc::Settled(Value::Done));
                 Ok(Value::Desc(Rc::new(Desc::Contain(Rc::new(Desc::Bind(begun, work))))))
             }
+            b"concur" => {
+                let [list, k] = arity(args, name, span)?;
+                let list = self.force_thunk(list)?;
+                let Value::List(items) = list else {
+                    return Err(RuntimeError {
+                        at: None,
+                        message: "concur takes a list of values".to_string(),
+                        span,
+                    });
+                };
+                let mut vals = Vec::with_capacity(items.len());
+                let mut any_desc = false;
+                for item in items.iter() {
+                    let v = self.force_thunk(item.clone())?;
+                    if matches!(v, Value::Desc(_)) {
+                        any_desc = true;
+                    }
+                    vals.push(v);
+                }
+                if !any_desc {
+                    if matches!(k, Value::NoneV | Value::Done) {
+                        return Ok(vals.pop().unwrap_or(Value::NoneV));
+                    }
+                    return self.call_chunked(&k, &vals, span);
+                }
+                let descs = vals
+                    .into_iter()
+                    .map(|v| match v {
+                        Value::Desc(d) => d,
+                        other => Rc::new(Desc::Settled(other)),
+                    })
+                    .collect();
+                Ok(Value::Desc(Rc::new(Desc::Concur(descs, k))))
+            }
             b"accept" => {
                 let [listener] = arity(args, name, span)?;
                 let Value::Int(listener) = &listener else {

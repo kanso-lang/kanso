@@ -1,6 +1,6 @@
 ---
 layout: book
-description: "lines run in order, names carry data, and two pieces of work run at once when you ask: fiber/together, a scheduler that is the same every run, seeds you can replay, and failures settled where they happen."
+description: "names carry data, independent i/o runs at the same time by default, >> puts effects in order, and a deterministic scheduler and replayable seed make concurrency testable."
 extra_css: /book/book.css
 ---
 <style>
@@ -28,7 +28,7 @@ extra_css: /book/book.css
 
 <h1>flow and concurrency</h1>
 
-<p>every program answers two questions: where does data go, and what order do things happen in? in kanso names answer the first and lines answer the second. a third question comes up when a program has to wait for something: what else could be happening meanwhile? this chapter takes them in that order.</p>
+<p>every program answers two questions: where does data go, and what order do things happen in? in kanso names answer the first, and dataflow plus <code>&gt;&gt;</code> answer the second. independent i/o lines run at the same time without asking for threads or tasks. this chapter works through both.</p>
 
 <h2>data moves through names</h2>
 
@@ -59,9 +59,9 @@ report low total</code></pre>
 
 <p><code>low</code> and <code>total</code> share nothing, so nothing says which comes first. <code>report</code> reads both, so both are ready before it prints. (<code>cheapest</code> answers <code>none</code> for an empty list, which is why <code>report</code> has an arm for one.)</p>
 
-<h2>effects take their turn</h2>
+<h2>ordering effects with &gt;&gt;</h2>
 
-<p>a line that does i/o runs where it is written: after the line above it has finished, before the line below it starts. a name takes the value the effect answered:</p>
+<p>when one effect reads a name bound by another, it waits for that name automatically. when one effect must finish before another that does not read its value—such as printing in order—connect them with <code>&gt;&gt;</code>. <code>a &gt;&gt; b</code> waits for <code>a</code> to finish, discards <code>a</code>'s value, and evaluates and returns <code>b</code>:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">dice.kso</div>
@@ -71,9 +71,7 @@ fn roll i
   n = math/random 6
   print "roll {i}: a {n + 1}"
 
-roll 1
-roll 2
-print "both dice have landed"</code></pre>
+roll 1 &gt;&gt; roll 2 &gt;&gt; print "both dice have landed"</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play dice.kso</div>
     <pre><code>roll 1: a 3
@@ -82,7 +80,7 @@ both dice have landed</code></pre>
   </div>
 </div>
 
-<p><code>math/random 6</code> draws a number from 0 to 5, and <code>n</code> is that number, which is why the die adds one. each <code>roll</code> draws and then prints, and the second <code>roll</code> waits for the first.</p>
+<p><code>math/random 6</code> draws a number from 0 to 5, and <code>n</code> is that number, which is why the die adds one. each <code>roll</code> draws and then prints because <code>print</code> reads <code>n</code>, and <code>&gt;&gt;</code> makes the second roll wait for the first.</p>
 
 <p>so there are two kinds of line, one that binds a name and one that does i/o. a line that does neither has thrown its value away, and the compiler says so:</p>
 
@@ -103,17 +101,13 @@ print "the sum above went nowhere"</code></pre>
 
 <h2>two things at once</h2>
 
-<p>tea steeps for a while and the cups need warming. doing one and then the other wastes the steep. <code>fiber/together</code> takes a list of work, runs all of it at the same time, and goes on when the last of it has finished:</p>
+<p>tea steeps for a while and the cups need warming. doing one and then the other wastes the steep. independent i/o lines run at the same time automatically, and <code>&gt;&gt;</code> waits for both names before serving:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">side_by_side.kso</div>
-  <pre><code>import "std/fiber"
-
-fiber/together [
-  (() -&gt; print "steeping the sencha")
-  (() -&gt; print "warming the cups")
-]
-print "serving"</code></pre>
+  <pre><code>steep = print "steeping the sencha"
+cups = print "warming the cups"
+steep &gt;&gt; cups &gt;&gt; print "serving"</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run side_by_side.kso</div>
     <pre><code>steeping the sencha
@@ -122,33 +116,27 @@ serving</code></pre>
   </div>
 </div>
 
-<p>each piece of work is a function of <code>()</code>, the kind chapter 05 handed around. <code>fiber/together</code> starts each on a <em>fiber</em>, a thread the runtime runs itself, which costs far less than one from the operating system. <code>serving</code> is on the next line, so it waits for both.</p>
+<p><code>steep</code> and <code>cups</code> do not depend on each other, so the runtime starts each on a <em>fiber</em>, a lightweight thread it runs itself. <code>steep &gt;&gt; cups &gt;&gt; print "serving"</code> waits for both to finish, running each once, before printing <code>serving</code>.</p>
 
 <p>you feel the difference the moment one of them blocks. <code>time/sleep</code> pauses a fiber for a number of milliseconds, and while it waits the others run. here a slow steep runs beside a handful of dice:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">concurrency.kso</div>
-  <pre><code>import "std/fiber"
-import "std/math"
+  <pre><code>import "std/math"
 import "std/time"
 
 fn brew ()
-  print "brew: steeping"
-  time/sleep 60
-  print "brew: poured"
+  print "brew: steeping" &gt;&gt; time/sleep 60 &gt;&gt; print "brew: poured"
 
 fn roll i
   n = math/random 6
   print "roll {i}: a {n + 1}"
 
 fn rolls ()
-  roll 1
-  roll 2
-  roll 3
-  roll 4
-  roll 5
+  roll 1 &gt;&gt; roll 2 &gt;&gt; roll 3 &gt;&gt; roll 4 &gt;&gt; roll 5
 
-fiber/together [(() -&gt; brew ()) (() -&gt; rolls ())]</code></pre>
+brew ()
+rolls ()</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play concurrency.kso</div>
     <pre><code>brew: steeping
@@ -161,9 +149,9 @@ brew: poured</code></pre>
   </div>
 </div>
 
-<p>read the output against the source. <code>brew</code> prints <code>steeping</code> and reaches its sleep. the other fiber runs its five rolls, in order, because they are five lines. only when the sleep ends does <code>poured</code> print. lines in one fiber take turns, and two fibers overlap.</p>
+<p>read the output against the source. <code>brew</code> prints <code>steeping</code> and reaches its sleep. <code>rolls</code> is on an independent line beside it, so the other fiber runs its five rolls in order (because <code>&gt;&gt;</code> joins them). only when the sleep ends does <code>poured</code> print. steps joined with <code>&gt;&gt;</code> take turns, and independent lines overlap.</p>
 
-<p>put the two calls on lines of their own and the overlap is gone:</p>
+<p>join the two calls with <code>&gt;&gt;</code> and the overlap is gone:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">ordered.kso</div>
@@ -171,23 +159,16 @@ brew: poured</code></pre>
 import "std/time"
 
 fn brew ()
-  print "brew: steeping"
-  time/sleep 60
-  print "brew: poured"
+  print "brew: steeping" &gt;&gt; time/sleep 60 &gt;&gt; print "brew: poured"
 
 fn roll i
   n = math/random 6
   print "roll {i}: a {n + 1}"
 
 fn rolls ()
-  roll 1
-  roll 2
-  roll 3
-  roll 4
-  roll 5
+  roll 1 &gt;&gt; roll 2 &gt;&gt; roll 3 &gt;&gt; roll 4 &gt;&gt; roll 5
 
-brew ()
-rolls ()</code></pre>
+brew () &gt;&gt; rolls ()</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play ordered.kso</div>
     <pre><code>brew: steeping
@@ -206,29 +187,24 @@ roll 5: a 1</code></pre>
 <svg class="sprite" viewBox="0 0 64 62" role="img" aria-label="mugi the tanuki" shape-rendering="crispEdges"><title>mugi the tanuki - runs the interpreter; pays for everything in boba pearls</title><rect x="20" y="0" width="2" height="1" fill="#b07a4a"/><rect x="42" y="0" width="2" height="1" fill="#b07a4a"/><rect x="20" y="1" width="3" height="1" fill="#b07a4a"/><rect x="41" y="1" width="3" height="1" fill="#b07a4a"/><rect x="19" y="2" width="5" height="1" fill="#b07a4a"/><rect x="40" y="2" width="5" height="1" fill="#b07a4a"/><rect x="19" y="3" width="2" height="1" fill="#b07a4a"/><rect x="21" y="3" width="2" height="1" fill="#2b2320"/><rect x="23" y="3" width="2" height="1" fill="#b07a4a"/><rect x="39" y="3" width="2" height="1" fill="#b07a4a"/><rect x="41" y="3" width="2" height="1" fill="#2b2320"/><rect x="43" y="3" width="2" height="1" fill="#b07a4a"/><rect x="18" y="4" width="2" height="1" fill="#b07a4a"/><rect x="20" y="4" width="4" height="1" fill="#2b2320"/><rect x="24" y="4" width="2" height="1" fill="#b07a4a"/><rect x="38" y="4" width="2" height="1" fill="#b07a4a"/><rect x="40" y="4" width="4" height="1" fill="#2b2320"/><rect x="44" y="4" width="2" height="1" fill="#b07a4a"/><rect x="17" y="5" width="3" height="1" fill="#b07a4a"/><rect x="20" y="5" width="5" height="1" fill="#2b2320"/><rect x="25" y="5" width="14" height="1" fill="#b07a4a"/><rect x="39" y="5" width="5" height="1" fill="#2b2320"/><rect x="44" y="5" width="3" height="1" fill="#b07a4a"/><rect x="17" y="6" width="2" height="1" fill="#b07a4a"/><rect x="19" y="6" width="5" height="1" fill="#2b2320"/><rect x="24" y="6" width="16" height="1" fill="#b07a4a"/><rect x="40" y="6" width="5" height="1" fill="#2b2320"/><rect x="45" y="6" width="2" height="1" fill="#b07a4a"/><rect x="16" y="7" width="2" height="1" fill="#b07a4a"/><rect x="18" y="7" width="4" height="1" fill="#2b2320"/><rect x="22" y="7" width="20" height="1" fill="#b07a4a"/><rect x="42" y="7" width="4" height="1" fill="#2b2320"/><rect x="46" y="7" width="2" height="1" fill="#b07a4a"/><rect x="16" y="8" width="32" height="1" fill="#b07a4a"/><rect x="15" y="9" width="3" height="1" fill="#b07a4a"/><rect x="20" y="9" width="24" height="1" fill="#b07a4a"/><rect x="45" y="9" width="4" height="1" fill="#b07a4a"/><rect x="19" y="10" width="26" height="1" fill="#b07a4a"/><rect x="19" y="11" width="26" height="1" fill="#b07a4a"/><rect x="18" y="12" width="4" height="1" fill="#b07a4a"/><rect x="22" y="12" width="6" height="1" fill="#8f5f36"/><rect x="28" y="12" width="8" height="1" fill="#b07a4a"/><rect x="36" y="12" width="6" height="1" fill="#8f5f36"/><rect x="42" y="12" width="4" height="1" fill="#b07a4a"/><rect x="18" y="13" width="2" height="1" fill="#b07a4a"/><rect x="20" y="13" width="10" height="1" fill="#8f5f36"/><rect x="30" y="13" width="4" height="1" fill="#b07a4a"/><rect x="34" y="13" width="10" height="1" fill="#8f5f36"/><rect x="44" y="13" width="2" height="1" fill="#b07a4a"/><rect x="17" y="14" width="2" height="1" fill="#b07a4a"/><rect x="19" y="14" width="12" height="1" fill="#8f5f36"/><rect x="31" y="14" width="2" height="1" fill="#b07a4a"/><rect x="33" y="14" width="12" height="1" fill="#8f5f36"/><rect x="45" y="14" width="2" height="1" fill="#b07a4a"/><rect x="17" y="15" width="2" height="1" fill="#b07a4a"/><rect x="19" y="15" width="4" height="1" fill="#8f5f36"/><rect x="23" y="15" width="3" height="1" fill="#2b2320"/><rect x="26" y="15" width="1" height="1" fill="#faf3e3"/><rect x="27" y="15" width="4" height="1" fill="#8f5f36"/><rect x="31" y="15" width="2" height="1" fill="#b07a4a"/><rect x="33" y="15" width="4" height="1" fill="#8f5f36"/><rect x="37" y="15" width="3" height="1" fill="#2b2320"/><rect x="40" y="15" width="1" height="1" fill="#faf3e3"/><rect x="41" y="15" width="4" height="1" fill="#8f5f36"/><rect x="45" y="15" width="2" height="1" fill="#b07a4a"/><rect x="17" y="16" width="2" height="1" fill="#b07a4a"/><rect x="19" y="16" width="4" height="1" fill="#8f5f36"/><rect x="23" y="16" width="4" height="1" fill="#2b2320"/><rect x="27" y="16" width="4" height="1" fill="#8f5f36"/><rect x="31" y="16" width="2" height="1" fill="#b07a4a"/><rect x="33" y="16" width="4" height="1" fill="#8f5f36"/><rect x="37" y="16" width="4" height="1" fill="#2b2320"/><rect x="41" y="16" width="4" height="1" fill="#8f5f36"/><rect x="45" y="16" width="2" height="1" fill="#b07a4a"/><rect x="17" y="17" width="2" height="1" fill="#b07a4a"/><rect x="19" y="17" width="4" height="1" fill="#8f5f36"/><rect x="23" y="17" width="4" height="1" fill="#2b2320"/><rect x="27" y="17" width="4" height="1" fill="#8f5f36"/><rect x="31" y="17" width="2" height="1" fill="#b07a4a"/><rect x="33" y="17" width="4" height="1" fill="#8f5f36"/><rect x="37" y="17" width="4" height="1" fill="#2b2320"/><rect x="41" y="17" width="4" height="1" fill="#8f5f36"/><rect x="45" y="17" width="2" height="1" fill="#b07a4a"/><rect x="17" y="18" width="2" height="1" fill="#b07a4a"/><rect x="19" y="18" width="4" height="1" fill="#8f5f36"/><rect x="23" y="18" width="4" height="1" fill="#2b2320"/><rect x="27" y="18" width="4" height="1" fill="#8f5f36"/><rect x="31" y="18" width="2" height="1" fill="#b07a4a"/><rect x="33" y="18" width="4" height="1" fill="#8f5f36"/><rect x="37" y="18" width="4" height="1" fill="#2b2320"/><rect x="41" y="18" width="4" height="1" fill="#8f5f36"/><rect x="45" y="18" width="2" height="1" fill="#b07a4a"/><rect x="17" y="19" width="3" height="1" fill="#b07a4a"/><rect x="20" y="19" width="10" height="1" fill="#8f5f36"/><rect x="30" y="19" width="4" height="1" fill="#f2e3c8"/><rect x="34" y="19" width="10" height="1" fill="#8f5f36"/><rect x="44" y="19" width="3" height="1" fill="#b07a4a"/><rect x="18" y="20" width="4" height="1" fill="#b07a4a"/><rect x="22" y="20" width="5" height="1" fill="#8f5f36"/><rect x="27" y="20" width="10" height="1" fill="#f2e3c8"/><rect x="37" y="20" width="5" height="1" fill="#8f5f36"/><rect x="42" y="20" width="4" height="1" fill="#b07a4a"/><rect x="18" y="21" width="8" height="1" fill="#b07a4a"/><rect x="26" y="21" width="4" height="1" fill="#f2e3c8"/><rect x="30" y="21" width="4" height="1" fill="#2b2320"/><rect x="34" y="21" width="4" height="1" fill="#f2e3c8"/><rect x="38" y="21" width="8" height="1" fill="#b07a4a"/><rect x="19" y="22" width="7" height="1" fill="#b07a4a"/><rect x="26" y="22" width="4" height="1" fill="#f2e3c8"/><rect x="30" y="22" width="4" height="1" fill="#2b2320"/><rect x="34" y="22" width="4" height="1" fill="#f2e3c8"/><rect x="38" y="22" width="7" height="1" fill="#b07a4a"/><rect x="19" y="23" width="6" height="1" fill="#b07a4a"/><rect x="25" y="23" width="14" height="1" fill="#f2e3c8"/><rect x="39" y="23" width="6" height="1" fill="#b07a4a"/><rect x="20" y="24" width="6" height="1" fill="#b07a4a"/><rect x="26" y="24" width="12" height="1" fill="#f2e3c8"/><rect x="38" y="24" width="6" height="1" fill="#b07a4a"/><rect x="56" y="24" width="2" height="1" fill="#f03a00"/><rect x="21" y="25" width="5" height="1" fill="#b07a4a"/><rect x="26" y="25" width="12" height="1" fill="#f2e3c8"/><rect x="38" y="25" width="5" height="1" fill="#b07a4a"/><rect x="56" y="25" width="2" height="1" fill="#f03a00"/><rect x="22" y="26" width="12" height="1" fill="#b07a4a"/><rect x="34" y="26" width="3" height="1" fill="#f2e3c8"/><rect x="37" y="26" width="5" height="1" fill="#b07a4a"/><rect x="56" y="26" width="2" height="1" fill="#f03a00"/><rect x="23" y="27" width="17" height="1" fill="#b07a4a"/><rect x="56" y="27" width="2" height="1" fill="#f03a00"/><rect x="21" y="28" width="18" height="1" fill="#b07a4a"/><rect x="56" y="28" width="2" height="1" fill="#f03a00"/><rect x="19" y="29" width="22" height="1" fill="#b07a4a"/><rect x="56" y="29" width="2" height="1" fill="#f03a00"/><rect x="18" y="30" width="24" height="1" fill="#b07a4a"/><rect x="56" y="30" width="2" height="1" fill="#f03a00"/><rect x="17" y="31" width="26" height="1" fill="#b07a4a"/><rect x="56" y="31" width="2" height="1" fill="#f03a00"/><rect x="16" y="32" width="28" height="1" fill="#b07a4a"/><rect x="56" y="32" width="2" height="1" fill="#f03a00"/><rect x="16" y="33" width="28" height="1" fill="#b07a4a"/><rect x="56" y="33" width="2" height="1" fill="#f03a00"/><rect x="15" y="34" width="11" height="1" fill="#b07a4a"/><rect x="26" y="34" width="8" height="1" fill="#f2e3c8"/><rect x="34" y="34" width="11" height="1" fill="#b07a4a"/><rect x="48" y="34" width="13" height="1" fill="#faf3e3"/><rect x="14" y="35" width="10" height="1" fill="#b07a4a"/><rect x="24" y="35" width="12" height="1" fill="#f2e3c8"/><rect x="36" y="35" width="10" height="1" fill="#b07a4a"/><rect x="48" y="35" width="13" height="1" fill="#faf3e3"/><rect x="10" y="36" width="13" height="1" fill="#b07a4a"/><rect x="23" y="36" width="14" height="1" fill="#f2e3c8"/><rect x="37" y="36" width="9" height="1" fill="#b07a4a"/><rect x="48" y="36" width="13" height="1" fill="#faf3e3"/><rect x="9" y="37" width="13" height="1" fill="#b07a4a"/><rect x="22" y="37" width="16" height="1" fill="#f2e3c8"/><rect x="38" y="37" width="8" height="1" fill="#b07a4a"/><rect x="48" y="37" width="13" height="1" fill="#faf3e3"/><rect x="8" y="38" width="13" height="1" fill="#b07a4a"/><rect x="21" y="38" width="18" height="1" fill="#f2e3c8"/><rect x="39" y="38" width="8" height="1" fill="#b07a4a"/><rect x="48" y="38" width="13" height="1" fill="#dfc9a2"/><rect x="7" y="39" width="13" height="1" fill="#b07a4a"/><rect x="20" y="39" width="20" height="1" fill="#f2e3c8"/><rect x="40" y="39" width="7" height="1" fill="#b07a4a"/><rect x="48" y="39" width="13" height="1" fill="#dfc9a2"/><rect x="7" y="40" width="13" height="1" fill="#b07a4a"/><rect x="20" y="40" width="20" height="1" fill="#f2e3c8"/><rect x="40" y="40" width="7" height="1" fill="#b07a4a"/><rect x="48" y="40" width="5" height="1" fill="#dfc9a2"/><rect x="53" y="40" width="2" height="1" fill="#3d2a1a"/><rect x="55" y="40" width="6" height="1" fill="#dfc9a2"/><rect x="6" y="41" width="14" height="1" fill="#b07a4a"/><rect x="20" y="41" width="20" height="1" fill="#f2e3c8"/><rect x="40" y="41" width="7" height="1" fill="#b07a4a"/><rect x="48" y="41" width="4" height="1" fill="#dfc9a2"/><rect x="52" y="41" width="4" height="1" fill="#3d2a1a"/><rect x="56" y="41" width="5" height="1" fill="#dfc9a2"/><rect x="6" y="42" width="13" height="1" fill="#b07a4a"/><rect x="19" y="42" width="22" height="1" fill="#f2e3c8"/><rect x="41" y="42" width="6" height="1" fill="#b07a4a"/><rect x="48" y="42" width="4" height="1" fill="#dfc9a2"/><rect x="52" y="42" width="4" height="1" fill="#3d2a1a"/><rect x="56" y="42" width="5" height="1" fill="#dfc9a2"/><rect x="6" y="43" width="13" height="1" fill="#b07a4a"/><rect x="19" y="43" width="22" height="1" fill="#f2e3c8"/><rect x="41" y="43" width="6" height="1" fill="#b07a4a"/><rect x="48" y="43" width="5" height="1" fill="#dfc9a2"/><rect x="53" y="43" width="2" height="1" fill="#3d2a1a"/><rect x="55" y="43" width="6" height="1" fill="#dfc9a2"/><rect x="6" y="44" width="13" height="1" fill="#b07a4a"/><rect x="19" y="44" width="22" height="1" fill="#f2e3c8"/><rect x="41" y="44" width="6" height="1" fill="#b07a4a"/><rect x="48" y="44" width="8" height="1" fill="#dfc9a2"/><rect x="56" y="44" width="2" height="1" fill="#3d2a1a"/><rect x="58" y="44" width="3" height="1" fill="#dfc9a2"/><rect x="6" y="45" width="13" height="1" fill="#b07a4a"/><rect x="19" y="45" width="22" height="1" fill="#f2e3c8"/><rect x="41" y="45" width="6" height="1" fill="#b07a4a"/><rect x="48" y="45" width="3" height="1" fill="#dfc9a2"/><rect x="51" y="45" width="2" height="1" fill="#3d2a1a"/><rect x="53" y="45" width="2" height="1" fill="#dfc9a2"/><rect x="55" y="45" width="4" height="1" fill="#3d2a1a"/><rect x="59" y="45" width="2" height="1" fill="#dfc9a2"/><rect x="6" y="46" width="13" height="1" fill="#b07a4a"/><rect x="19" y="46" width="22" height="1" fill="#f2e3c8"/><rect x="41" y="46" width="5" height="1" fill="#b07a4a"/><rect x="48" y="46" width="2" height="1" fill="#dfc9a2"/><rect x="50" y="46" width="4" height="1" fill="#3d2a1a"/><rect x="54" y="46" width="1" height="1" fill="#dfc9a2"/><rect x="55" y="46" width="4" height="1" fill="#3d2a1a"/><rect x="59" y="46" width="2" height="1" fill="#dfc9a2"/><rect x="6" y="47" width="4" height="1" fill="#b07a4a"/><rect x="10" y="47" width="4" height="1" fill="#8f5f36"/><rect x="14" y="47" width="5" height="1" fill="#b07a4a"/><rect x="19" y="47" width="22" height="1" fill="#f2e3c8"/><rect x="41" y="47" width="5" height="1" fill="#b07a4a"/><rect x="48" y="47" width="2" height="1" fill="#dfc9a2"/><rect x="50" y="47" width="4" height="1" fill="#3d2a1a"/><rect x="54" y="47" width="2" height="1" fill="#dfc9a2"/><rect x="56" y="47" width="2" height="1" fill="#3d2a1a"/><rect x="58" y="47" width="3" height="1" fill="#dfc9a2"/><rect x="6" y="48" width="2" height="1" fill="#b07a4a"/><rect x="8" y="48" width="8" height="1" fill="#8f5f36"/><rect x="16" y="48" width="4" height="1" fill="#b07a4a"/><rect x="20" y="48" width="20" height="1" fill="#f2e3c8"/><rect x="40" y="48" width="6" height="1" fill="#b07a4a"/><rect x="48" y="48" width="3" height="1" fill="#dfc9a2"/><rect x="51" y="48" width="2" height="1" fill="#3d2a1a"/><rect x="53" y="48" width="8" height="1" fill="#dfc9a2"/><rect x="6" y="49" width="1" height="1" fill="#b07a4a"/><rect x="7" y="49" width="10" height="1" fill="#8f5f36"/><rect x="17" y="49" width="3" height="1" fill="#b07a4a"/><rect x="20" y="49" width="20" height="1" fill="#f2e3c8"/><rect x="40" y="49" width="5" height="1" fill="#b07a4a"/><rect x="48" y="49" width="6" height="1" fill="#dfc9a2"/><rect x="54" y="49" width="2" height="1" fill="#3d2a1a"/><rect x="56" y="49" width="5" height="1" fill="#dfc9a2"/><rect x="6" y="50" width="1" height="1" fill="#b07a4a"/><rect x="7" y="50" width="10" height="1" fill="#8f5f36"/><rect x="17" y="50" width="3" height="1" fill="#b07a4a"/><rect x="20" y="50" width="20" height="1" fill="#f2e3c8"/><rect x="40" y="50" width="4" height="1" fill="#b07a4a"/><rect x="48" y="50" width="2" height="1" fill="#dfc9a2"/><rect x="50" y="50" width="2" height="1" fill="#3d2a1a"/><rect x="52" y="50" width="1" height="1" fill="#dfc9a2"/><rect x="53" y="50" width="4" height="1" fill="#3d2a1a"/><rect x="57" y="50" width="4" height="1" fill="#dfc9a2"/><rect x="7" y="51" width="10" height="1" fill="#8f5f36"/><rect x="17" y="51" width="4" height="1" fill="#b07a4a"/><rect x="21" y="51" width="18" height="1" fill="#f2e3c8"/><rect x="39" y="51" width="5" height="1" fill="#b07a4a"/><rect x="48" y="51" width="1" height="1" fill="#dfc9a2"/><rect x="49" y="51" width="10" height="1" fill="#3d2a1a"/><rect x="59" y="51" width="2" height="1" fill="#dfc9a2"/><rect x="7" y="52" width="10" height="1" fill="#8f5f36"/><rect x="17" y="52" width="5" height="1" fill="#b07a4a"/><rect x="22" y="52" width="16" height="1" fill="#f2e3c8"/><rect x="38" y="52" width="5" height="1" fill="#b07a4a"/><rect x="48" y="52" width="1" height="1" fill="#dfc9a2"/><rect x="49" y="52" width="4" height="1" fill="#3d2a1a"/><rect x="53" y="52" width="1" height="1" fill="#dfc9a2"/><rect x="54" y="52" width="6" height="1" fill="#3d2a1a"/><rect x="60" y="52" width="1" height="1" fill="#dfc9a2"/><rect x="7" y="53" width="10" height="1" fill="#8f5f36"/><rect x="18" y="53" width="5" height="1" fill="#b07a4a"/><rect x="23" y="53" width="14" height="1" fill="#f2e3c8"/><rect x="37" y="53" width="5" height="1" fill="#b07a4a"/><rect x="48" y="53" width="2" height="1" fill="#dfc9a2"/><rect x="50" y="53" width="2" height="1" fill="#3d2a1a"/><rect x="52" y="53" width="4" height="1" fill="#dfc9a2"/><rect x="56" y="53" width="4" height="1" fill="#3d2a1a"/><rect x="60" y="53" width="1" height="1" fill="#dfc9a2"/><rect x="7" y="54" width="10" height="1" fill="#8f5f36"/><rect x="19" y="54" width="5" height="1" fill="#b07a4a"/><rect x="24" y="54" width="12" height="1" fill="#f2e3c8"/><rect x="36" y="54" width="5" height="1" fill="#b07a4a"/><rect x="48" y="54" width="9" height="1" fill="#dfc9a2"/><rect x="57" y="54" width="2" height="1" fill="#3d2a1a"/><rect x="59" y="54" width="2" height="1" fill="#dfc9a2"/><rect x="8" y="55" width="8" height="1" fill="#8f5f36"/><rect x="21" y="55" width="5" height="1" fill="#b07a4a"/><rect x="26" y="55" width="8" height="1" fill="#f2e3c8"/><rect x="34" y="55" width="5" height="1" fill="#b07a4a"/><rect x="48" y="55" width="13" height="1" fill="#dfc9a2"/><rect x="10" y="56" width="4" height="1" fill="#8f5f36"/><rect x="18" y="56" width="8" height="1" fill="#8f5f36"/><rect x="26" y="56" width="8" height="1" fill="#b07a4a"/><rect x="34" y="56" width="8" height="1" fill="#8f5f36"/><rect x="17" y="57" width="10" height="1" fill="#8f5f36"/><rect x="27" y="57" width="6" height="1" fill="#b07a4a"/><rect x="33" y="57" width="10" height="1" fill="#8f5f36"/><rect x="16" y="58" width="12" height="1" fill="#8f5f36"/><rect x="32" y="58" width="12" height="1" fill="#8f5f36"/><rect x="17" y="59" width="10" height="1" fill="#8f5f36"/><rect x="33" y="59" width="10" height="1" fill="#8f5f36"/><rect x="18" y="60" width="8" height="1" fill="#8f5f36"/><rect x="34" y="60" width="8" height="1" fill="#8f5f36"/></svg>
 <div class="tip-bubble">
 mugi
-<p>nothing overlaps unless the source says <code>fiber/</code>. when two lines of output come out in an order you did not expect, look for the <code>fiber/together</code> they are both inside. lines with no <code>fiber/</code> around them print in the order they were written.</p>
+<p>independent lines overlap by default. when two lines of output must come out in order, join them with <code>&gt;&gt;</code>, or let the second line read a name the first line bound.</p>
 </div>
 </div>
 
 <h2>what comes back</h2>
 
-<p><code>fiber/together</code> answers a list of what each piece of work answered, in the order you listed them, whichever finished first:</p>
+<p>because independent bindings run at the same time, collecting their answers takes no wrapper—just bind each call to a name and use both names together:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">answers.kso</div>
-  <pre><code>import "std/fiber"
-import "std/time"
+  <pre><code>import "std/time"
 
 fn priced dish ms price
-  time/sleep ms
-  print "{dish} is priced"
-  price
+  time/sleep ms &gt;&gt; print "{dish} is priced" &gt;&gt; price
 
-bill = fiber/together [
-  (() -&gt; priced "ramen" 30 900)
-  (() -&gt; priced "gyoza" 10 450)
-]
-print "{bill}"</code></pre>
+ramen = priced "ramen" 30 900
+gyoza = priced "gyoza" 10 450
+print "{[ramen gyoza]}"</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play answers.kso</div>
     <pre><code>gyoza is priced
@@ -237,14 +213,13 @@ ramen is priced
   </div>
 </div>
 
-<p>the gyoza finished first and its price is second, because it was written second. no channel or shared variable carries the prices back. the work answers a value the way any function does.</p>
+<p>the gyoza finished first and its price is second, because <code>[ramen gyoza]</code> puts it second. no channel or shared variable carries the prices back. the work answers a value the way any function does.</p>
 
 <p>an answer can say that something went wrong, and one fiber's trouble does not stop the others. both of these files are missing, and each piece of work hands what it read to a function with an arm for that:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">accumulate.kso</div>
-  <pre><code>import "std/fiber"
-import "std/io"
+  <pre><code>import "std/io"
 import "std/os"
 
 fn poured f:os/failure
@@ -253,11 +228,9 @@ fn poured f:os/failure
 fn poured text
   print "poured {text}"
 
-fiber/together [
-  (() -&gt; poured (os/read_file "steep.txt"))
-  (() -&gt; poured (os/read_file "cups.txt"))
-]
-print "serving"</code></pre>
+a = poured (os/read_file "steep.txt")
+b = poured (os/read_file "cups.txt")
+a &gt;&gt; b &gt;&gt; print "serving"</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play accumulate.kso</div>
     <pre><code>steep.txt is not there
@@ -266,32 +239,32 @@ serving</code></pre>
   </div>
 </div>
 
-<p>both messages arrive, and <code>serving</code> runs after them. take <code>poured</code> off one of them and the failure comes back in the list instead, and <code>kanso check</code> refuses the program, because a line's answer is a thing nobody reads. a program that serves only when both files were read names the list and looks at it.</p>
+<p>both messages arrive, and <code>serving</code> runs after them. take <code>poured</code> off one of them on a bare line and <code>kanso check</code> refuses the program, because a bare line's failure answer is unread. (writing <code>a &gt;&gt; b</code> discards <code>a</code>'s value on purpose, even if it is an error.) a program that serves only when both files were read names both answers and dispatches on them.</p>
 
 <h2>a scheduler you can predict</h2>
 
-<p>overlapping fibers would be hard to reason about if their order changed from run to run, and in kanso it does not. the scheduler decides who runs next from the sleep lengths and the order the work was listed. it never asks the machine's clock. watch two dishes cook at once:</p>
+<p>overlapping fibers would be hard to reason about if their order changed from run to run, and in kanso it does not. the scheduler decides who runs next from the sleep lengths and the order the lines were written. it never asks the machine's clock. watch two dishes cook at once:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">race.kso</div>
-  <pre><code>import "std/fiber"
-import "std/time"
+  <pre><code>import "std/time"
 
 fn gyoza ()
   print "gyoza: in the pan"
-  time/sleep 20
-  print "gyoza: flip"
-  time/sleep 20
-  print "gyoza: plated"
+    &gt;&gt; time/sleep 20
+    &gt;&gt; print "gyoza: flip"
+    &gt;&gt; time/sleep 20
+    &gt;&gt; print "gyoza: plated"
 
 fn ramen ()
   print "ramen: boiling"
-  time/sleep 30
-  print "ramen: noodles in"
-  time/sleep 30
-  print "ramen: bowled"
+    &gt;&gt; time/sleep 30
+    &gt;&gt; print "ramen: noodles in"
+    &gt;&gt; time/sleep 30
+    &gt;&gt; print "ramen: bowled"
 
-fiber/together [(() -&gt; gyoza ()) (() -&gt; ramen ())]</code></pre>
+gyoza ()
+ramen ()</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play race.kso</div>
     <pre><code>gyoza: in the pan
@@ -313,11 +286,11 @@ ramen: bowled</code></pre>
 
 <h2>the same program in go</h2>
 
-<p>go solves this with three pieces of machinery: a goroutine to run each task, a <code>WaitGroup</code> to know when they have all finished, and a channel to carry results back out. <code>fiber/together</code> does the three jobs in one call. each function in the list is a goroutine, the call returns when a <code>WaitGroup</code> would, and the list it answers is what would have come over the channel. go's <code>select</code>, which picks a branch by which message showed up, is kanso's dispatch from chapter 03, with one function arm per message.</p>
+<p>go solves this with three pieces of machinery: a goroutine to run each task, a <code>WaitGroup</code> to know when they have all finished, and a channel to carry results back out. kanso does all three without extra syntax. each independent binding runs on its own fiber, the expression that reads those names waits until every one of them has answered, and their values arrive as ordinary names. go's <code>select</code>, which picks a branch by which message showed up, is kanso's dispatch from chapter 03, with one function arm per message.</p>
 
 <h2>work that never finishes</h2>
 
-<p>a server answers one request while it waits for the next, and it never has a full list of work to hand to <code>fiber/together</code>. <code>fiber/beside work rest</code> is for loops like that. it runs <code>work</code> on a fiber of its own while <code>rest</code> goes on, keeps neither answer, and holds no memory for work that has finished. <a href="web.html">chapter 10</a> uses it through <code>std/net/http</code>, where the loop is already written.</p>
+<p>a server answers one request while it waits for the next. because independent lines already overlap, a loop that handles one connection on one line and recurses for the next connection on the next line runs both concurrently and drops finished fibers in constant memory. <a href="web.html">chapter 10</a> uses that loop through <code>std/net/http</code>.</p>
 
 <div class="tip">
 <svg class="sprite" viewBox="0 0 44 38" role="img" aria-label="daruma" shape-rendering="crispEdges"><title>daruma - falls over, gets up</title><rect x="18" y="3" width="8" height="1" fill="#f03a00"/><rect x="15" y="4" width="14" height="1" fill="#f03a00"/><rect x="13" y="5" width="18" height="1" fill="#f03a00"/><rect x="12" y="6" width="20" height="1" fill="#f03a00"/><rect x="11" y="7" width="3" height="1" fill="#f03a00"/><rect x="14" y="7" width="2" height="1" fill="#ff7a52"/><rect x="16" y="7" width="17" height="1" fill="#f03a00"/><rect x="10" y="8" width="4" height="1" fill="#f03a00"/><rect x="14" y="8" width="2" height="1" fill="#ff7a52"/><rect x="16" y="8" width="18" height="1" fill="#f03a00"/><rect x="9" y="9" width="2" height="1" fill="#f03a00"/><rect x="11" y="9" width="2" height="1" fill="#ff7a52"/><rect x="13" y="9" width="1" height="1" fill="#f03a00"/><rect x="14" y="9" width="2" height="1" fill="#ff7a52"/><rect x="16" y="9" width="19" height="1" fill="#f03a00"/><rect x="9" y="10" width="1" height="1" fill="#f03a00"/><rect x="10" y="10" width="6" height="1" fill="#ff7a52"/><rect x="16" y="10" width="19" height="1" fill="#f03a00"/><rect x="8" y="11" width="2" height="1" fill="#f03a00"/><rect x="10" y="11" width="4" height="1" fill="#ff7a52"/><rect x="14" y="11" width="22" height="1" fill="#f03a00"/><rect x="8" y="12" width="2" height="1" fill="#f03a00"/><rect x="10" y="12" width="4" height="1" fill="#ff7a52"/><rect x="14" y="12" width="22" height="1" fill="#f03a00"/><rect x="7" y="13" width="3" height="1" fill="#f03a00"/><rect x="10" y="13" width="4" height="1" fill="#ff7a52"/><rect x="14" y="13" width="23" height="1" fill="#f03a00"/><rect x="7" y="14" width="4" height="1" fill="#f03a00"/><rect x="11" y="14" width="2" height="1" fill="#ff7a52"/><rect x="13" y="14" width="24" height="1" fill="#f03a00"/><rect x="6" y="15" width="32" height="1" fill="#f03a00"/><rect x="6" y="16" width="32" height="1" fill="#f03a00"/><rect x="5" y="17" width="9" height="1" fill="#f03a00"/><rect x="14" y="17" width="4" height="1" fill="#2b2320"/><rect x="18" y="17" width="9" height="1" fill="#f03a00"/><rect x="27" y="17" width="4" height="1" fill="#2b2320"/><rect x="31" y="17" width="8" height="1" fill="#f03a00"/><rect x="5" y="18" width="9" height="1" fill="#f03a00"/><rect x="14" y="18" width="3" height="1" fill="#2b2320"/><rect x="17" y="18" width="1" height="1" fill="#faf3e3"/><rect x="18" y="18" width="9" height="1" fill="#f03a00"/><rect x="27" y="18" width="3" height="1" fill="#2b2320"/><rect x="30" y="18" width="1" height="1" fill="#faf3e3"/><rect x="31" y="18" width="8" height="1" fill="#f03a00"/><rect x="5" y="19" width="9" height="1" fill="#f03a00"/><rect x="14" y="19" width="4" height="1" fill="#2b2320"/><rect x="18" y="19" width="9" height="1" fill="#f03a00"/><rect x="27" y="19" width="4" height="1" fill="#2b2320"/><rect x="31" y="19" width="8" height="1" fill="#f03a00"/><rect x="5" y="20" width="9" height="1" fill="#f03a00"/><rect x="14" y="20" width="4" height="1" fill="#2b2320"/><rect x="18" y="20" width="9" height="1" fill="#f03a00"/><rect x="27" y="20" width="4" height="1" fill="#2b2320"/><rect x="31" y="20" width="8" height="1" fill="#f03a00"/><rect x="5" y="21" width="9" height="1" fill="#f03a00"/><rect x="14" y="21" width="4" height="1" fill="#2b2320"/><rect x="18" y="21" width="9" height="1" fill="#f03a00"/><rect x="27" y="21" width="4" height="1" fill="#2b2320"/><rect x="31" y="21" width="8" height="1" fill="#f03a00"/><rect x="5" y="22" width="9" height="1" fill="#f03a00"/><rect x="14" y="22" width="4" height="1" fill="#2b2320"/><rect x="18" y="22" width="9" height="1" fill="#f03a00"/><rect x="27" y="22" width="4" height="1" fill="#2b2320"/><rect x="31" y="22" width="8" height="1" fill="#f03a00"/><rect x="5" y="23" width="9" height="1" fill="#f03a00"/><rect x="14" y="23" width="4" height="1" fill="#2b2320"/><rect x="18" y="23" width="9" height="1" fill="#f03a00"/><rect x="27" y="23" width="4" height="1" fill="#2b2320"/><rect x="31" y="23" width="8" height="1" fill="#f03a00"/><rect x="5" y="24" width="34" height="1" fill="#f03a00"/><rect x="6" y="25" width="32" height="1" fill="#f03a00"/><rect x="6" y="26" width="32" height="1" fill="#f03a00"/><rect x="7" y="27" width="12" height="1" fill="#f03a00"/><rect x="19" y="27" width="7" height="1" fill="#2b2320"/><rect x="26" y="27" width="11" height="1" fill="#f03a00"/><rect x="7" y="28" width="13" height="1" fill="#f03a00"/><rect x="20" y="28" width="5" height="1" fill="#2b2320"/><rect x="25" y="28" width="12" height="1" fill="#f03a00"/><rect x="8" y="29" width="28" height="1" fill="#f03a00"/><rect x="9" y="30" width="26" height="1" fill="#f03a00"/><rect x="10" y="31" width="24" height="1" fill="#f03a00"/><rect x="11" y="32" width="22" height="1" fill="#f03a00"/><rect x="10" y="33" width="23" height="1" fill="#f03a00"/><rect x="9" y="34" width="25" height="1" fill="#f03a00"/><rect x="9" y="35" width="6" height="1" fill="#f03a00"/><rect x="18" y="35" width="8" height="1" fill="#f03a00"/><rect x="28" y="35" width="6" height="1" fill="#f03a00"/><rect x="10" y="36" width="4" height="1" fill="#f03a00"/><rect x="29" y="36" width="4" height="1" fill="#f03a00"/></svg>
@@ -331,15 +304,15 @@ daruma
 
 <div class="fl-rules">
 <ul>
-  <li><strong>names carry data</strong>—a line that only computes runs whenever its answer is needed.</li>
-  <li><strong>lines that do i/o take turns</strong>—each one finishes before the next one starts.</li>
-  <li><strong><code>fiber/together</code> is how two things overlap</strong>—it takes functions of <code>()</code>, runs them at once and waits for all of them.</li>
-  <li><strong>answers come back in the order you listed the work</strong>—a failure is one of the answers, and the compiler checks that something reads it.</li>
-  <li><strong>the schedule is in the source</strong>—sleeps and listing order decide who runs next, and a seed replays the dice.</li>
+  <li><strong>names carry data</strong>—a binding runs lazily when its branch needs it, and a line that reads a name waits for it.</li>
+  <li><strong>independent i/o overlaps by default</strong>—lines and call arguments that do not depend on each other run side by side.</li>
+  <li><strong><code>&gt;&gt;</code> puts effects in order</strong>—<code>a &gt;&gt; b</code> finishes <code>a</code>, discards its value, and runs and returns <code>b</code>.</li>
+  <li><strong>failures are values</strong>—an unread failure on a bare line is a compile error, and each fiber's answer comes back through its name.</li>
+  <li><strong>the schedule is in the source</strong>—sleeps and line order decide who runs next, and a seed replays the dice.</li>
 </ul>
 </div>
 
-<p>you can now say what order a program's lines run in and which of them have no order at all. you can put two slow effects side by side, collect what they answered, predict an interleaving from the source, and replay it to the byte.</p>
+<p>you can now say which lines overlap and which wait for each other. you can order side effects with <code>&gt;&gt;</code>, collect concurrent answers through ordinary names, predict an interleaving from the source, and replay it to the byte.</p>
 
 <h2>exercises</h2>
 

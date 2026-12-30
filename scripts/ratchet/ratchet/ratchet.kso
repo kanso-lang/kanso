@@ -376,15 +376,14 @@ fn applies_all ()
   borrowed "/tmp/kanso-ratchet-applies"
 
 fn borrowed dir
-  os/or_exit (os/run "git" ["worktree" "add" "--detach" "--force" dir "HEAD"])
-  applying dir rows 1 []
+  made = ["worktree" "add" "--detach" "--force" dir "HEAD"]
+  os/or_exit (os/run "git" made) >> applying dir rows 1 []
 
 fn applying dir list at acc
   applied dir list at acc (at > length list)
 
 fn applied dir _ _ acc true
-  os/or_exit (os/run "git" ["worktree" "remove" "--force" dir])
-  intact acc
+  os/or_exit (os/run "git" ["worktree" "remove" "--force" dir]) >> intact acc
 
 fn applied dir list at acc false
   r = present list[at]
@@ -394,12 +393,10 @@ fn applied dir list at acc false
 # The worktree is restored between rows so one stale mutation cannot make the
 # next one look stale too.
 fn after_try dir list at acc _ 0
-  restored dir
-  applying dir list (at + 1) acc
+  restored dir >> applying dir list (at + 1) acc
 
 fn after_try dir list at acc r _
-  restored dir
-  applying dir list (at + 1) (push acc r)
+  restored dir >> applying dir list (at + 1) (push acc r)
 
 fn restored dir
   shell dir "git checkout -- . && git clean -fdq"
@@ -704,21 +701,19 @@ fn kept list at acc r false
 
 fn baselined picked
   made = ["worktree" "add" "--detach" "--force" base_dir "HEAD"]
-  os/or_exit (os/run "git" made)
-  base_linked picked
+  os/or_exit (os/run "git" made) >> base_linked picked
 
 fn base_linked picked
   linking = "mkdir -p {shared_target} && ln -s {shared_target} target"
   pairs = pairs_in picked 1 []
-  shell base_dir linking
-  greening picked pairs 1 []
+  shell base_dir linking >> greening picked pairs 1 []
 
 fn greening picked pairs at acc
   greened picked pairs at acc (at > length pairs)
 
 fn greened picked pairs _ acc true
-  os/or_exit (os/run "git" ["worktree" "remove" "--force" base_dir])
-  unmutated picked pairs acc
+  rm = ["worktree" "remove" "--force" base_dir]
+  os/or_exit (os/run "git" rm) >> unmutated picked pairs acc
 
 fn greened picked pairs at acc false
   p = present pairs[at]
@@ -881,14 +876,12 @@ fn proven list _ acc true
 fn proven list at acc false
   r = present list[at]
   said = "ratchet: row {at} of {length list}, {r.job} — {r.claim}\n"
-  io/write_err said
-  started list at acc r
+  io/write_err said >> started list at acc r
 
 fn started list at acc r
   dir = "/tmp/kanso-ratchet-{at}"
   made = ["worktree" "add" "--detach" "--force" dir "HEAD"]
-  os/or_exit (os/run "git" made)
-  after_worktree list at acc r dir
+  os/or_exit (os/run "git" made) >> after_worktree list at acc r dir
 
 # Every row's build lands in one directory, so the first is cold and the rest
 # are incremental. A dozen rows each paying a full release build is an hour
@@ -901,8 +894,7 @@ shared_target = "/tmp/kanso-ratchet-target"
 
 fn after_worktree list at acc r dir
   linking = "mkdir -p {shared_target} && ln -s {shared_target} target"
-  shell dir linking
-  after_target list at acc r dir
+  shell dir linking >> after_target list at acc r dir
 
 fn after_target list at acc r dir
   m = shell dir r.mutation
@@ -933,9 +925,7 @@ fn after_gate list at acc r dir _
 # six hours on row 107 of 110, and its log could not say whether any of the 106
 # before it was blind.
 fn settled_row list at acc dir f
-  cleaned dir
-  aloud f f.ok
-  proving list (at + 1) (push acc f)
+  cleaned dir >> aloud f f.ok >> proving list (at + 1) (push acc f)
 
 fn aloud _ true
   ()

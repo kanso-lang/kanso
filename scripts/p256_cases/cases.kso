@@ -56,8 +56,7 @@ pub fn written args
   count = count_of (text/to_int (arg args 1))
   out = arg args 2
   d = "{out}.work"
-  os/or_exit (os/run "mkdir" ["-p" d])
-  ks = keys_made d 1 []
+  ks = os/or_exit (os/run "mkdir" ["-p" d]) >> keys_made d 1 []
   m = cases_made d ks count [] []
   saved out m
 
@@ -77,9 +76,9 @@ fn keys_made d at acc
   public_file = "{d}/k{at}.der"
   generated = ["ecparam" "-name" "prime256v1" "-genkey" "-noout" "-out" pem]
   public = ["ec" "-in" pem "-pubout" "-outform" "DER" "-out" public_file]
-  os/or_exit (os/run "openssl" generated)
-  os/or_exit (os/run "openssl" public)
-  b = needed/bytes public_file
+  b = os/or_exit (os/run "openssl" generated)
+    >> os/or_exit (os/run "openssl" public)
+    >> needed/bytes public_file
   keys_made d (at + 1) (push acc (key_of pem (list/to_list b)))
 
 fn key_of pem b
@@ -126,9 +125,10 @@ fn held bs
 fn signed d k message
   file = "{d}/message"
   sig = "{d}/signature"
-  os/or_exit (os/write_file file (octets message))
-  os/or_exit (os/run "openssl" ["dgst" "-sha256" "-sign" k.pem "-out" sig file])
-  s = needed/bytes sig
+  sign = ["dgst" "-sha256" "-sign" k.pem "-out" sig file]
+  s = os/or_exit (os/write_file file (octets message))
+    >> os/or_exit (os/run "openssl" sign)
+    >> needed/bytes sig
   case k.x k.y message (list/to_list s)
 
 fn changed ks r c

@@ -31,9 +31,7 @@ fn stdout_written_first_arrives_first() {
         r#"import "std/io"
 import "std/os"
 
-io/write "first, on stdout\n"
-io/write_err "second, on stderr\n"
-os/exit 1
+io/write "first, on stdout\n" >> io/write_err "second, on stderr\n" >> os/exit 1
 "#,
     );
     // Both streams into one pipe, as `2>&1 | cat` makes them.
@@ -51,8 +49,8 @@ fn a_runtime_error_follows_what_was_printed_before_it() {
         "die",
         r#"import "std/os"
 
-print "before"
-a = os/args ()
+p = print "before"
+a = p >> os/args ()
 print "{put { 1:"a" } [2.5 (length a)][1] "b"}"
 "#,
     );
@@ -71,8 +69,7 @@ fn a_program_killed_while_it_waits_keeps_what_it_printed() {
         "killed",
         r#"import "std/time"
 
-print "started"
-time/sleep 60000
+print "started" >> time/sleep 60000
 "#,
     );
     let out = binary.with_file_name("out.txt");

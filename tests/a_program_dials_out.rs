@@ -23,10 +23,9 @@ fn program(port: u16) -> String {
         r#"import "std/net"
 
 fn spoken c
-  net/or_exit (net/write c "hello")
-  b = net/or_exit (net/read_bytes c)
-  print "{{length b}} bytes: {{b}}"
-  net/close_conn c
+  w = net/or_exit (net/write c "hello")
+  b = w >> net/or_exit (net/read_bytes c)
+  print "{{length b}} bytes: {{b}}" >> net/close_conn c
 
 spoken (net/or_exit (net/dial "localhost" {port}))
 "#

@@ -80,8 +80,7 @@ type failure
 # when every one passed or a `failed`.
 pub fn describe name items
   start = tally 0 []
-  io/write "{name}\n"
-  summed (each_of items [] name 1 start)
+  io/write "{name}\n" >> summed (each_of items [] name 1 start)
 
 # A group inside a `describe`, with hooks of its own inside the ones around
 # it.
@@ -128,8 +127,7 @@ pub fn before step
 pub fn after step
   hook "" (v rest ->
     got = rest v
-    step v
-    got
+    got >> step v >> got
   )
 
 fn each_of items outer path depth t
@@ -149,7 +147,7 @@ fn one _:hook _ _ _ t
 
 fn one g:group hooks path depth t
   io/write "{pad depth}{g.name}\n"
-  each_of g.items hooks "{path} {g.name}" (depth + 1) t
+    >> each_of g.items hooks "{path} {g.name}" (depth + 1) t
 
 fn one e:example hooks path depth t
   wrap = (rest h -> inside h rest)

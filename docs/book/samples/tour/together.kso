@@ -1,14 +1,10 @@
-import "std/fiber"
 import "std/time"
 
 fn kettle ()
-  print "kettle: on"
-  time/sleep 30
-  print "kettle: boiled"
+  print "kettle: on" >> time/sleep 30 >> print "kettle: boiled"
 
 fn cups ()
-  print "cups: warming"
-  time/sleep 10
-  print "cups: warm"
+  print "cups: warming" >> time/sleep 10 >> print "cups: warm"
 
-fiber/together [(() -> kettle ()) (() -> cups ())]
+kettle ()
+cups ()

@@ -12,5 +12,4 @@ fn spin n acc
 
 k = 1000
 a = os/args ()
-sleep 1
-print "r: {spin (k + length a) 0}"
+a >> sleep 1 >> print "r: {spin (k + length a) 0}"

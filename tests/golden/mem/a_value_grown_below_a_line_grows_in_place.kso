@@ -17,15 +17,13 @@ fn listed xs 0
   print "{length xs}"
 
 fn listed xs i
-  io/write ""
-  listed (push xs i) (i - 1)
+  io/write "" >> listed (push xs i) (i - 1)
 
 fn mapped m 0
   print "{length m}"
 
 fn mapped m i
-  io/write ""
-  mapped (put m i i) (i - 1)
+  io/write "" >> mapped (put m i i) (i - 1)
 
 fn or_map none
   {}
@@ -37,13 +35,11 @@ fn spread m i 0
   print "{length (or_map m[i % 5])}"
 
 fn spread m i left
-  io/write ""
-  inner = or_map m[i % 5]
-  spread (put m (i % 5) (put inner i i)) (i + 1) (left - 1)
+  w = io/write ""
+  w >> spread (put m (i % 5) (put (or_map m[i % 5]) i i)) (i + 1) (left - 1)
 
-pub play =
-  print "start"
-  print "{filled (bag [] 0) 20000}"
-  listed [] 20000
-  mapped {} 20000
-  spread {} 1 20000
+pub play = print "start"
+  >> print "{filled (bag [] 0) 20000}"
+  >> listed [] 20000
+  >> mapped {} 20000
+  >> spread {} 1 20000

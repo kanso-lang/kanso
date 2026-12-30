@@ -1413,7 +1413,7 @@ fn bound_in_expr<'a>(e: &'a ast::Expr, out: &mut impl FnMut(&'a str)) {
             bound_in_expr(base, out);
             bound_in_expr(index, out);
         }
-        ast::Expr::Join { lhs: a, rhs: b, .. } => {
+        ast::Expr::Join { lhs: a, rhs: b, .. } | ast::Expr::Seq { lhs: a, rhs: b, .. } => {
             bound_in_expr(a, out);
             bound_in_expr(b, out);
         }
@@ -1668,7 +1668,7 @@ fn alias_expr(e: &mut ast::Expr, aliases: &Aliasing<'_>, wrote: &mut Rewrites) {
             alias_expr(base, aliases, wrote);
             alias_expr(index, aliases, wrote);
         }
-        ast::Expr::Join { lhs: a, rhs: b, .. } => {
+        ast::Expr::Join { lhs: a, rhs: b, .. } | ast::Expr::Seq { lhs: a, rhs: b, .. } => {
             alias_expr(a, aliases, wrote);
             alias_expr(b, aliases, wrote);
         }
@@ -2495,7 +2495,7 @@ fn rewrite_expr(e: &mut ast::Expr, owned: &crate::hash::Map<Name, Owned>, bound:
             rewrite_expr(base, owned, bound);
             rewrite_expr(index, owned, bound);
         }
-        ast::Expr::BinOp { lhs, rhs, .. } | ast::Expr::Join { lhs, rhs, .. } => {
+        ast::Expr::BinOp { lhs, rhs, .. } | ast::Expr::Join { lhs, rhs, .. } | ast::Expr::Seq { lhs, rhs, .. } => {
             rewrite_expr(lhs, owned, bound);
             rewrite_expr(rhs, owned, bound);
         }
@@ -2749,7 +2749,7 @@ pub fn for_each_child_mut<F: FnMut(&mut ast::Expr)>(e: &mut ast::Expr, f: &mut F
         }
         Expr::Field { base, .. } => f(base),
         Expr::Upcast { expr, .. } => f(expr),
-        Expr::BinOp { lhs, rhs, .. } | Expr::Join { lhs, rhs, .. } => {
+        Expr::BinOp { lhs, rhs, .. } | Expr::Join { lhs, rhs, .. } | Expr::Seq { lhs, rhs, .. } => {
             f(lhs);
             f(rhs);
         }
@@ -2837,7 +2837,7 @@ fn walk_children<'a, F: FnMut(&'a ast::Expr) -> bool>(e: &'a ast::Expr, f: &mut 
                 f(index);
             }
         }
-        ast::Expr::BinOp { lhs, rhs, .. } | ast::Expr::Join { lhs, rhs, .. } => {
+        ast::Expr::BinOp { lhs, rhs, .. } | ast::Expr::Join { lhs, rhs, .. } | ast::Expr::Seq { lhs, rhs, .. } => {
             if f(lhs) {
                 f(rhs);
             }

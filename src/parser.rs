@@ -876,7 +876,9 @@ fn parse_body(body: &[Line]) -> Result<Vec<Stmt>, Diagnostic> {
                 [(Tok::Ident(_), _, _), (Tok::Bind, _, _), (Tok::Ident(w), _, _), ..] if opens(w)
             );
         if !head_is_block
-            && children.iter().all(|c| matches!(c.tokens.first(), Some((Tok::Pipe, _, _))))
+            && children
+                .iter()
+                .all(|c| matches!(c.tokens.first(), Some((Tok::Pipe | Tok::Seq, _, _))))
         {
             pieces.push(Piece::Stmt(parse_stmt(line)?));
             idx += 1;
@@ -941,12 +943,28 @@ fn parse_body(body: &[Line]) -> Result<Vec<Stmt>, Diagnostic> {
 fn inner_if(tokens: &[(Tok, Span, u32)]) -> &[(Tok, Span, u32)] {
     match tokens {
         [(Tok::LParen, ..), inner @ .., (Tok::RParen, ..)]
-            if matches!(inner, [(Tok::Ident(n), ..), ..] if n == "if") && !leaves(inner) =>
+            if !leaves(inner) && has_top_level_if(inner) =>
         {
             inner
         }
         _ => tokens,
     }
+}
+
+fn has_top_level_if(tokens: &[(Tok, Span, u32)]) -> bool {
+    let mut depth = 0i32;
+    tokens.iter().any(|(tok, ..)| match tok {
+        Tok::LParen | Tok::LGroup | Tok::LBracket | Tok::LBrace => {
+            depth += 1;
+            false
+        }
+        Tok::RParen | Tok::RGroup | Tok::RBracket | Tok::RBrace => {
+            depth -= 1;
+            false
+        }
+        Tok::Ident(n) if depth == 0 && n == "if" => true,
+        _ => false,
+    })
 }
 
 /// Whether these tokens close a group they did not open.
@@ -1162,6 +1180,7 @@ fn expr_span(e: &Expr) -> Span {
         | Expr::Ident(_, s, _)
         | Expr::List(_, s)
         | Expr::Join { span: s, .. }
+        | Expr::Seq { span: s, .. }
         | Expr::Block(_, s)
         | Expr::Guard { span: s, .. }
         | Expr::Lambda { span: s, .. }
@@ -1232,21 +1251,22 @@ fn parse_stmt(line: &Line) -> Result<Stmt, Diagnostic> {
 /// rendering per program, so a paren pair that groups nothing is a second
 /// rendering of the same thing and the grammar rejects it.
 const LOOSEST: u8 = 0;
-const OR: u8 = 1;
-const AND: u8 = 2;
+const PIPE: u8 = 1;
+const OR: u8 = 2;
+const AND: u8 = 3;
 /// `not` claims one operand and binds tighter than the connectives, so the
 /// parentheses in `not (a and b)` are load-bearing and the ones in
 /// `(not a) and b` are not.
-const NOT: u8 = 3;
-const CMP: u8 = 4;
+const NOT: u8 = 4;
+const CMP: u8 = 5;
 /// Bitwise binds tighter than comparison, which is the fix for C's famous
 /// mistake — `a & b == c` there means `a & (b == c)`, and nobody has ever
 /// wanted that. Looser than arithmetic, so `a & b + 1` adds first.
-const BITS: u8 = 5;
-const ADD: u8 = 6;
-const MUL: u8 = 7;
-const APP: u8 = 8;
-const ATOM: u8 = 9;
+const BITS: u8 = 6;
+const ADD: u8 = 7;
+const MUL: u8 = 8;
+const APP: u8 = 9;
+const ATOM: u8 = 10;
 
 /// What a pair is worth is decided by the two tokens beside it. On the right,
 /// an operator claims the parenthesised expression as its left operand, so the
@@ -1258,6 +1278,7 @@ fn tolerated_after(tok: Option<&Tok>) -> u8 {
         // operators its left operand may not itself be one
         Some(Tok::Op(op)) if level(op) == CMP => CMP + 1,
         Some(Tok::Op(op)) => level(op),
+        Some(Tok::Pipe) => PIPE,
         Some(Tok::Dot | Tok::LBracket) => ATOM,
         Some(tok) if starts_an_atom(tok) => ATOM,
         _ => LOOSEST,
@@ -1276,6 +1297,7 @@ fn tolerated_before(tok: Option<&Tok>) -> u8 {
         Some(Tok::Op(op)) => level(op) + 1,
         Some(tok) if ends_an_atom(tok) => ATOM,
         Some(Tok::Pipe) => OR,
+        Some(Tok::Seq) => PIPE,
         // A container element and a map's value are each exactly one atom —
         // `[one 1]` is two elements and `{ "k":one 1 }` does not parse — so
         // parentheses there are the only way to write anything else, and
@@ -1693,7 +1715,19 @@ impl<'a> P<'a> {
     }
 
     pub fn parse_expr(&mut self) -> Result<Expr, Diagnostic> {
-        self.parse_pipe()
+        self.parse_seq()
+    }
+
+    fn parse_seq(&mut self) -> Result<Expr, Diagnostic> {
+        let mut expr = self.parse_pipe()?;
+        while matches!(self.peek(), Some(Tok::Seq)) {
+            let span = self.span_here();
+            self.pos += 1;
+            self.consumed(LOOSEST);
+            let rhs = self.parse_pipe()?;
+            expr = Expr::Seq { lhs: Box::new(expr), rhs: Box::new(rhs), span };
+        }
+        Ok(expr)
     }
 
     pub fn parse_bind_target(&mut self) -> Result<Pattern, Diagnostic> {
@@ -1757,9 +1791,9 @@ impl<'a> P<'a> {
                 Some(Tok::Pipe) => {
                     let span = self.span_here();
                     self.pos += 1;
-                    // a step binds looser than anything, so `g (x . f)` keeps
-                    // its parentheses: without them it is `f (g x)`
-                    self.consumed(LOOSEST);
+                    // a pipe step binds looser than boolean/math/app and tighter than `>>`,
+                    // so `g (x . f)` keeps its parentheses and `x . f >> y . g` needs none
+                    self.consumed(PIPE);
                     let target = self.parse_app()?;
                     // `x . f a` is `f x a`, an ordinary application: the dot
                     // supplies the first argument.

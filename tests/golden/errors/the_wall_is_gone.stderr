@@ -1,4 +1,0 @@
-error[syntax]: kanso has no `>>`: write the next step on a line of its own
-  --> the_wall_is_gone.kso:1:18
-   1 | print "steeping" >> print "serving"
-                        ^

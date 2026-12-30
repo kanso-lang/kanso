@@ -20,8 +20,8 @@ const PROGRAM: &str = r#"import "std/os"
 import "std/time"
 
 os/or_exit (os/write_file "started" "yes")
-time/sleep 3000
-os/or_exit (os/write_file "finished" "still running")
+  >> time/sleep 3000
+  >> os/or_exit (os/write_file "finished" "still running")
 "#;
 
 fn appears(path: &Path, within: Duration) -> bool {

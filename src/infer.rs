@@ -1415,13 +1415,35 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
             ctx.facts.truncate(mark);
             taken | not_taken
         }
-        Expr::Join { lhs, rhs, .. } => {
-            let _ = eval_expr(ctx, lhs, env);
-            let _ = eval_expr(ctx, rhs, env);
-            for side in [lhs, rhs] {
-                note_dropped(ctx, side);
+        Expr::Join { lhs, rhs, silenced, .. } => {
+            let left = eval_expr(ctx, lhs, env);
+            let rhs_body = match rhs.as_ref() {
+                Expr::Lambda { params, body, .. } if params.is_empty() => body.as_ref(),
+                other => other,
+            };
+            let right = eval_expr(ctx, rhs_body, env);
+            if !silenced {
+                let left_y = if left & DESC != 0 {
+                    (left & !EFFECT) | desc_yield_of(ctx, lhs)
+                } else {
+                    left
+                };
+                note_unread(ctx, lhs.span(), left_y);
             }
-            EFFECT
+            let right_y = if right & DESC != 0 {
+                (right & !EFFECT) | desc_yield_of(ctx, rhs_body)
+            } else {
+                right
+            };
+            if (left | right) & DESC == 0 {
+                right_y
+            } else {
+                right_y | EFFECT
+            }
+        }
+        Expr::Seq { lhs, rhs, .. } => {
+            let _ = eval_expr(ctx, lhs, env);
+            eval_expr(ctx, rhs, env)
         }
         // an `if` is walked here rather than as a call so its condition's
         // facts can hold in the arm they hold in (see `Fact`); the answer is
@@ -2342,6 +2364,71 @@ fn eval_call<'a>(
     // eight that fit here never reach the allocator. dhat put this line at
     // 8,309 blocks — 13.4% of every allocation the front end makes — for
     // vectors holding one to three sixteen-bit values.
+    if let Expr::Ident(name, _, _) = head {
+        let bare = name.as_str().strip_prefix("builtin_").unwrap_or(name.as_str());
+        if bare == "concur" && args.len() == 2 && env.get(name.as_str()).is_none() {
+            if let Expr::List(items, _) = &args[0] {
+                let mut yields = Vec::with_capacity(items.len());
+                let mut any_desc = false;
+                for item in items {
+                    let raw = eval_expr(ctx, item, env);
+                    if raw & DESC != 0 {
+                        any_desc = true;
+                        yields.push((raw & !EFFECT) | desc_yield_of(ctx, item));
+                    } else {
+                        yields.push(raw);
+                    }
+                }
+                if let Expr::Ident(n, ..) = &args[1] {
+                    if matches!(n.as_str(), "none" | "done") {
+                        if n.as_str() == "none" {
+                            for (item, &set) in items
+                                .iter()
+                                .zip(yields.iter())
+                                .take(items.len().saturating_sub(1))
+                            {
+                                note_unread(ctx, item.span(), set);
+                            }
+                        }
+                        let answer = yields.last().copied().unwrap_or(MISSING);
+                        if !any_desc {
+                            return answer;
+                        }
+                        *ctx.boxed.entry((ctx.current_index, args[1].span())).or_insert(0) |=
+                            answer;
+                        return answer | EFFECT;
+                    }
+                }
+                let mut inner = env.child(items.len());
+                let mut cursor = &args[1];
+                let mut at = 0usize;
+                let mut matched = true;
+                while at < yields.len() {
+                    let Expr::Lambda { params, body, .. } = cursor else {
+                        matched = false;
+                        break;
+                    };
+                    for (p, p_span) in params {
+                        let set = yields.get(at).copied().unwrap_or(TOP);
+                        if p.as_str() == "_" {
+                            note_unread(ctx, *p_span, set);
+                        }
+                        inner.insert(p, set);
+                        at += 1;
+                    }
+                    cursor = body;
+                }
+                if matched && at == yields.len() {
+                    let answer = eval_expr(ctx, cursor, &mut inner);
+                    if !any_desc {
+                        return answer;
+                    }
+                    *ctx.boxed.entry((ctx.current_index, args[1].span())).or_insert(0) |= answer;
+                    return answer | EFFECT;
+                }
+            }
+        }
+    }
     let mut inline = [0 as Set; 8];
     let mut spill: Vec<Set> = Vec::new();
     let folds = calls_shipped_fold(ctx, head, args, env);
@@ -2830,6 +2917,35 @@ fn desc_yield<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
                 None => desc_yield_of(ctx, body),
             }
         }
+        // A concurrent wave yields what its continuation body yields (or its
+        // last item when k is `none`).
+        Expr::App { head, args, .. }
+            if args.len() == 2
+                && matches!(head.as_ref(), Expr::Ident(n, _, _) if base(n) == "concur") =>
+        {
+            if matches!(&args[1], Expr::Ident(n, ..) if matches!(n.as_str(), "none" | "done")) {
+                let fallback = match &args[0] {
+                    Expr::List(items, _) => {
+                        items.last().map_or(MISSING, |e| desc_yield_of(ctx, e))
+                    }
+                    _ => TOP,
+                };
+                return match ctx.boxed.get(&(ctx.current_index, args[1].span())) {
+                    Some(&held) if held & (DESC | REFUSED) == 0 => held,
+                    Some(&held) => (held & !EFFECT) | fallback,
+                    None => fallback,
+                };
+            }
+            let mut cursor = &args[1];
+            while let Expr::Lambda { body, .. } = cursor {
+                cursor = body;
+            }
+            match ctx.boxed.get(&(ctx.current_index, args[1].span())) {
+                Some(&held) if held & (DESC | REFUSED) == 0 => held,
+                Some(&held) => (held & !EFFECT) | desc_yield_of(ctx, cursor),
+                None => desc_yield_of(ctx, cursor),
+            }
+        }
         // A name the program declared: the fixpoint has walked its body and
         // knows what running its answer hands over. Asked before the builtin
         // table below, so a wrapper a program writes answers from its own body
@@ -2904,6 +3020,8 @@ fn desc_yield<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
                 Expr::Ident(n, _, _) if base(n) == "pool_take" => TOP,
                 // whatever the work answers, or why it could not go on
                 Expr::Ident(n, _, _) if base(n) == "contain" => TOP,
+                // fallback if concur is ever reached with non-standard shape
+                Expr::Ident(n, _, _) if base(n) == "concur" => TOP,
                 // an unset variable yields none, which is a value the consumer
                 // dispatches on; an effect with nothing to answer yields `done` when it finished
                 Expr::Ident(n, _, _)
@@ -2929,8 +3047,12 @@ fn desc_yield<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
             }
         }
         // `a >> b` yields what its right side yields
+        Expr::Seq { rhs, .. } => desc_yield_of(ctx, rhs),
         // a join yields nothing a continuation would see
-        Expr::Join { .. } => 0,
+        Expr::Join { rhs, .. } => match rhs.as_ref() {
+            Expr::Lambda { params, body, .. } if params.is_empty() => desc_yield_of(ctx, body),
+            other => desc_yield_of(ctx, other),
+        },
         Expr::Guard { early, rest, .. } => {
             let rest_yield = match rest.last() {
                 Some(Stmt::Expr(e)) => desc_yield_of(ctx, e),

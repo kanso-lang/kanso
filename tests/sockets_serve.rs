@@ -20,16 +20,15 @@ use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-const SERVER_AND_CLIENT: &str = r#"import "std/fiber"
-import "std/net"
+const SERVER_AND_CLIENT: &str = r#"import "std/net"
 import "std/os"
 import "std/time"
 
 fn answered l c
   net/or_exit (net/read c)
-  net/or_exit (net/write c (page "kanso"))
-  net/close_conn c
-  net/close_listener l
+    >> net/or_exit (net/write c (page "kanso"))
+    >> net/close_conn c
+    >> net/close_listener l
 
 fn page body
   "HTTP/1.1 200 OK\r\ncontent-length: {length body}\r\n\r\n{body}"
@@ -38,13 +37,13 @@ fn said r
   print "the page says: {r.stdout}"
 
 fn serving_at l p
-  os/or_exit (os/write_file "port.txt" "{p}")
-  c = net/or_exit (net/accept l)
+  w = os/or_exit (os/write_file "port.txt" "{p}")
+  c = w >> net/or_exit (net/accept l)
   answered l c
 
 fn asked ()
-  time/sleep 400
-  fetched (os/or_exit (os/read_file "port.txt"))
+  p = time/sleep 400 >> os/or_exit (os/read_file "port.txt")
+  fetched p
 
 fn fetched p
   wanted = ["-s" "--retry" "5" "--retry-connrefused" "http://127.0.0.1:{p}/"]
@@ -55,7 +54,8 @@ fn started l
   serving_at l p
 
 l = net/or_exit (net/listen 0)
-fiber/together [(() -> started l) (() -> asked ())]
+started l
+l >> asked ()
 "#;
 
 /// The shape every browser harness needs, and the one thing the socket test
@@ -63,8 +63,7 @@ fiber/together [(() -> started l) (() -> asked ())]
 /// report that reaches the program. A smoke test decides pass or fail from
 /// what the page posts back, so a server that answers `none` when it stops
 /// leaves the harness with nothing to assert on.
-const SERVE_UNTIL_A_REPORT: &str = r#"import "std/fiber"
-import "std/net"
+const SERVE_UNTIL_A_REPORT: &str = r#"import "std/net"
 import "std/net/http"
 import "std/os"
 import "std/time"
@@ -79,27 +78,27 @@ fn answered _ _ carried
   http/reply (http/ok "the page") carried
 
 fn serving_at l p
-  os/or_exit (os/write_file "port.txt" "{p}")
-  r = http/serving l handled "open"
+  r = os/or_exit (os/write_file "port.txt" "{p}")
+    >> http/serving l handled "open"
   print "the report says: {r}"
 
 fn asked ()
-  time/sleep 400
-  visited (os/or_exit (os/read_file "port.txt"))
+  p = time/sleep 400 >> os/or_exit (os/read_file "port.txt")
+  visited p
 
 fn visited p
   url = "http://127.0.0.1:{p}"
   get = ["-s" "--retry" "5" "--retry-connrefused" "{url}/"]
   post = ["-s" "-d" "green" "{url}/report"]
-  os/or_exit (os/run "curl" get)
-  os/or_exit (os/run "curl" post)
+  os/or_exit (os/run "curl" get) >> os/or_exit (os/run "curl" post)
 
 fn started l
   p = net/or_exit (net/port l)
   serving_at l p
 
 l = net/or_exit (net/listen 0)
-fiber/together [(() -> started l) (() -> asked ())]
+started l
+l >> asked ()
 "#;
 
 /// A browser opens speculative connections and sends nothing down them, and
@@ -107,8 +106,7 @@ fiber/together [(() -> started l) (() -> asked ())]
 /// kanso can open a bare socket — `net` has no `connect` — so the test drives
 /// this one itself, and the program keeps a second statement running to give
 /// the scheduler something to do while it waits.
-const A_CONNECTION_THAT_SAYS_NOTHING: &str = r#"import "std/fiber"
-import "std/net"
+const A_CONNECTION_THAT_SAYS_NOTHING: &str = r#"import "std/net"
 import "std/net/http"
 import "std/os"
 
@@ -122,8 +120,8 @@ fn answered _ _ carried
   http/reply (http/ok "the page") carried
 
 fn serving_at l p
-  os/or_exit (os/write_file "port.txt" "{p}")
-  r = http/serving l handled "open"
+  r = os/or_exit (os/write_file "port.txt" "{p}")
+    >> http/serving l handled "open"
   print "the report says: {r}"
 
 fn started l
@@ -131,11 +129,11 @@ fn started l
   serving_at l p
 
 fn waiting ()
-  os/or_exit (os/run "sleep" ["3"])
-  print "waited"
+  os/or_exit (os/run "sleep" ["3"]) >> print "waited"
 
 l = net/or_exit (net/listen 0)
-fiber/together [(() -> started l) (() -> waiting ())]
+started l
+l >> waiting ()
 "#;
 
 /// A request read off a socket and threaded through a loop that allocates.
@@ -148,17 +146,16 @@ fiber/together [(() -> started l) (() -> waiting ())]
 /// missing the same way: `kill`, `listen`, `accept` and `net_port`.
 ///
 /// Watched red: `beat_iters=0` on this program, against the 200 below.
-const A_REQUEST_THROUGH_A_LOOP: &str = r#"import "std/fiber"
-import "std/net"
+const A_REQUEST_THROUGH_A_LOOP: &str = r#"import "std/net"
 import "std/os"
 import "std/text"
 import "std/time"
 
 fn answered l c
   tallied (net/or_exit (net/read c))
-  net/or_exit (net/write c (page "kanso"))
-  net/close_conn c
-  net/close_listener l
+    >> net/or_exit (net/write c (page "kanso"))
+    >> net/close_conn c
+    >> net/close_listener l
 
 fn tallied r
   print "tallied {tally r 200 0}"
@@ -176,13 +173,13 @@ fn page body
   "HTTP/1.1 200 OK\r\ncontent-length: {length body}\r\n\r\n{body}"
 
 fn serving_at l p
-  os/or_exit (os/write_file "port.txt" "{p}")
-  c = net/or_exit (net/accept l)
+  w = os/or_exit (os/write_file "port.txt" "{p}")
+  c = w >> net/or_exit (net/accept l)
   answered l c
 
 fn asked ()
-  time/sleep 400
-  fetched (os/or_exit (os/read_file "port.txt"))
+  p = time/sleep 400 >> os/or_exit (os/read_file "port.txt")
+  fetched p
 
 fn fetched p
   wanted = ["-s" "--retry" "5" "--retry-connrefused" "http://127.0.0.1:{p}/"]
@@ -193,7 +190,8 @@ fn started l
   serving_at l p
 
 l = net/or_exit (net/listen 0)
-fiber/together [(() -> started l) (() -> asked ())]
+started l
+l >> asked ()
 "#;
 
 /// Runs one program on one engine and answers what it printed. `drive` runs
@@ -423,8 +421,8 @@ import "std/time"
 
 pub fn announced l p
   os/or_exit (os/write_file "port.txt" "{p}")
-  time/sleep 3000
-  net/close_listener l
+    >> time/sleep 3000
+    >> net/close_listener l
 "#;
     const ENTRY: &str = r#"import "./announce"
 import "std/net"
@@ -497,15 +495,13 @@ const ONE_STATEMENT_SERVER: &str = r#"import "std/net"
 import "std/os"
 
 fn listening l p
-  os/or_exit (os/write_file "port.txt" "{p}")
-  c = net/or_exit (net/accept l)
+  w = os/or_exit (os/write_file "port.txt" "{p}")
+  c = w >> net/or_exit (net/accept l)
   served l c
 
 fn served l c
   said = net/or_exit (net/read c)
-  print "heard {said}"
-  net/close_conn c
-  net/close_listener l
+  print "heard {said}" >> net/close_conn c >> net/close_listener l
 
 fn started l
   p = net/or_exit (net/port l)
@@ -541,15 +537,13 @@ const A_SERVER_THAT_ASKS_WHO_CALLED: &str = r#"import "std/net"
 import "std/os"
 
 fn listening l p
-  os/or_exit (os/write_file "port.txt" "{p}")
-  c = net/or_exit (net/accept l)
+  w = os/or_exit (os/write_file "port.txt" "{p}")
+  c = w >> net/or_exit (net/accept l)
   served l c
 
 fn served l c
   from = net/or_exit (net/peer c)
-  print "a call from {from}"
-  net/close_conn c
-  net/close_listener l
+  print "a call from {from}" >> net/close_conn c >> net/close_listener l
 
 fn started l
   p = net/or_exit (net/port l)

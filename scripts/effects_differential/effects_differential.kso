@@ -29,7 +29,7 @@ probe = "target/effects_probe.kso"
 
 # the simplest first, so a difference here is not hidden inside a
 # harder case
-two_lines = shape "io/write \"a\"\nio/write \"b\"" "two lines" "ab"
+two_lines = shape "io/write \"a\" >> io/write \"b\"" "two lines" "ab"
 
 a_name = shape
   "v = os/env \"PATH\"\nio/write \"\{v == none}\""
@@ -50,27 +50,27 @@ left_to_right = shape
 
 # work built inside work
 a_body = shape
-  "io/write \"a\"\nn =\n  io/write \"b\"\n  7\nio/write \"\{n}\""
+  "a = io/write \"a\"\nn =\n  a >> io/write \"b\" >> 7\nio/write \"\{n}\""
   "a body of lines"
   "ab7"
 
 an_if = shape
-  "io/write \"a\"\nif (1 < 2)\n  io/write \"b\"\nelse\n  io/write \"c\""
+  "io/write \"a\" >> if (1 < 2) (io/write \"b\") (io/write \"c\")"
   "the branch taken and no other"
   "ab"
 
 no_else = shape
-  "io/write \"a\"\nif (1 > 2)\n  io/write \"b\""
+  "io/write \"a\" >> if (1 > 2) (io/write \"b\") done"
   "a branch not taken"
   "a"
 
 held = shape
-  "later = (() -> io/write \"a\")\nio/write \"b\"\nlater ()\nio/write \"b\""
+  "later = (() -> io/write \"a\")\nio/write \"b\" >> later () >> io/write \"b\""
   "held work waits to be asked"
   "bab"
 
 held_twice = shape
-  "w = (() -> io/write \"a\")\nw ()\nw ()"
+  "w = (() -> io/write \"a\")\nw () >> w ()"
   "held work runs each time"
   "aa"
 
@@ -93,24 +93,26 @@ each_answer = shape
 
 # work side by side, answered in the order written
 together = shape
-  "both = fiber/together [(() -> 1) (() -> 2)]\nio/write \"\{both}\""
+  "a = os/args ()\nb = os/args ()\nio/write \"\{[length a length b]}\""
   "the answers of two at once"
-  "[1 2]"
+  "[0 0]"
 
 together_beside = shape
-  "fiber/together [(() -> os/env \"A\") (() -> io/write \"a\")]"
+  "_ = os/env \"A\"\nio/write \"a\""
   "one side writes"
   "a"
 
-nested_pairs = shape nested_pairs_lines "two at once inside two" "[[1 2] 3]"
+nested_pairs = shape nested_pairs_lines "two at once inside two" "[[0 0] 0]"
 
 nested_pairs_lines = """
-  inner = (() -> fiber/together [(() -> 1) (() -> 2)])
-  io/write "\{fiber/together [inner (() -> 3)]}"
+  inner = (() -> [length (os/args ()) length (os/args ())])
+  a = inner ()
+  b = length (os/args ())
+  io/write "\{[a b]}"
 """
 
 after_together = shape
-  "fiber/together [(() -> 1) (() -> io/write \"a\")]\nio/write \"b\""
+  "a = io/write \"a\"\na >> io/write \"b\""
   "a line after two at once"
   "ab"
 
@@ -134,15 +136,15 @@ no_dir = shape
 
 # an exit takes everything after it, and the two engines have to agree on
 # where it stops and what reaches the executor
-exit_after = shape "io/write \"a\"\nos/exit 3" "exit after a write" "a"
+exit_after = shape "io/write \"a\" >> os/exit 3" "exit after a write" "a"
 
 exit_before = shape
-  "io/write \"a\"\nos/exit 3\nio/write \"b\""
+  "io/write \"a\" >> os/exit 3 >> io/write \"b\""
   "exit before a write"
   "a"
 
 exit_in_a_function = shape
-  "stop = (() -> os/exit 3)\nio/write \"a\"\nstop ()\nio/write \"b\""
+  "stop = (() -> os/exit 3)\nio/write \"a\" >> stop () >> io/write \"b\""
   "exit inside held work"
   "a"
 
@@ -152,22 +154,22 @@ exit_in_each = shape
   "12"
 
 exit_together = shape
-  "io/write \"a\"\nfiber/together [(() -> 1) (() -> os/exit 3)]\nio/write \"b\""
+  "a = io/write \"a\"\nb = a >> os/args ()\nc = a >> os/exit 3\nb >> c >> io/write \"b\""
   "exit in one of two at once"
   "a"
 
 read_fails = shape
-  "io/write \"a\"\nos/or_exit (os/list_dir \"/no/such/dir\")\nio/write \"read\""
+  "io/write \"a\" >> os/or_exit (os/list_dir \"/no/such/dir\") >> io/write \"read\""
   "a read that fails"
   "a"
 
 read_beside = shape
-  "v = os/list_dir \"/no/d\"\nio/write_err \"\{v}\"\nio/write \"b\""
+  "v = os/list_dir \"/no/d\"\nio/write_err \"\{v}\" >> io/write \"b\""
   "a failed read and a line after it"
   "b"
 
 to_stderr = shape
-  "io/write \"a\"\nio/write_err \"e\""
+  "io/write \"a\" >> io/write_err \"e\""
   "a write to the other stream"
   "a"
 

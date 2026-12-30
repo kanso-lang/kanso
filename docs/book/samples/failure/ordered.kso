@@ -7,4 +7,4 @@ fn show p
   print "read: [{p.stdout}]"
 
 ran "sh" ["-c" "sleep 1; printf written > slow.txt"]
-show (ran "cat" ["slow.txt"])
+  >> show (ran "cat" ["slow.txt"])

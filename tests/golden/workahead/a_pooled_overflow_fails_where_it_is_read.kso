@@ -15,6 +15,4 @@ fn deep n
 fn size xs
   length xs
 
-sleep 10
-print "first"
-print "then {size (deep 1000000)}"
+sleep 10 >> print "first" >> print "then {size (deep 1000000)}"

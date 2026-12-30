@@ -18,13 +18,13 @@ fn biglist n acc
   biglist (n - 1) (push acc "item-{n}-abcdefghijabcdefghij")
 
 fn step kept hold i
-  io/write ""
-  return print "{length hold} {kept}" if i == 6
-  return step kept (biglist 6000 []) (i + 1) if i == 0
-  return step ["saved-{i}" (junk 2000 0)] hold (i + 1) if i == 1
-  return step kept (biglist 6000 []) (i + 1) if i == 2
-  return step kept (push [] (junk 2000 0)) (i + 1) if i == 3
-  return step kept (push [] (junk 2000 0)) (i + 1) if i == 4
-  step kept hold (i + 1)
+  w = io/write ""
+  return w >> print "{length hold} {kept}" if i == 6
+  return w >> step kept (biglist 6000 []) (i + 1) if i == 0
+  return w >> step ["saved-{i}" (junk 2000 0)] hold (i + 1) if i == 1
+  return w >> step kept (biglist 6000 []) (i + 1) if i == 2
+  return w >> step kept (push [] (junk 2000 0)) (i + 1) if i == 3
+  return w >> step kept (push [] (junk 2000 0)) (i + 1) if i == 4
+  w >> step kept hold (i + 1)
 
 pub play = step [] [] 0

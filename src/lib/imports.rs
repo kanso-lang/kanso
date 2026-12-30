@@ -748,7 +748,7 @@ fn expr_span(e: &ast::Expr) -> &diag::Span {
         | ast::Expr::App { span: s, .. }
         | ast::Expr::Index { span: s, .. }
         | ast::Expr::BinOp { span: s, .. }
-        | ast::Expr::Join { span: s, .. }
+        | ast::Expr::Join { span: s, .. } | ast::Expr::Seq { span: s, .. }
         | ast::Expr::Block(_, s)
         | ast::Expr::Lambda { span: s, .. }
         | ast::Expr::List(_, s)

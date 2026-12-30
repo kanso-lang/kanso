@@ -100,6 +100,7 @@ fn the_reading_finds_every_effect_builtin() {
         [
             "accept",
             "args",
+            "concur",
             "contain",
             "dial",
             "env",

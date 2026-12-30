@@ -613,8 +613,7 @@ third</code></pre>
   <pre><code>import "std/math"
 import "std/time"
 
-time/sleep 10
-n = math/random 6
+n = time/sleep 10 &gt;&gt; math/random 6
 print "rolled {n}"</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run timing.kso</div>
@@ -629,14 +628,11 @@ print "rolled {n}"</code></pre>
 
 <div class="code-panel">
   <div class="code-panel-title">pooled.kso</div>
-  <pre><code>import "std/fiber"
-import "std/pool"
+  <pre><code>import "std/pool"
 import "std/time"
 
 fn drink name c
-  print "{name} has the {c}"
-  time/sleep 5
-  print "{name} is done"
+  print "{name} has the {c}" &gt;&gt; time/sleep 5 &gt;&gt; print "{name} is done"
 
 fn served p name
   pool/with p (c -&gt; drink name c)
@@ -644,12 +640,10 @@ fn served p name
 p = pool/make 2
 pool/give p "cup"
 pool/give p "mug"
-fiber/together [
-  (() -&gt; served p "ana")
-  (() -&gt; served p "ben")
-  (() -&gt; served p "cy")
-  (() -&gt; served p "dee")
-]</code></pre>
+served p "ana"
+served p "ben"
+served p "cy"
+served p "dee"</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play pooled.kso</div>
     <pre><code>ana has the mug
@@ -666,10 +660,8 @@ dee is done</code></pre>
 <p>four fibers share two values. ana and ben take them at once; cy and dee wait until those two give them back. a waiting fiber costs nothing while it waits. when every fiber is waiting on a pool, none of them can ever be woken, so the program ends with an <code>error[runtime]</code> that says so instead of hanging.</p>
 
 <h3 id="b-fiber"><code>std/fiber</code> <span class="desc-tag">i/o</span></h3>
-<p class="builtin-sig"><code>fiber/together works → list of what each answered</code><br><code>fiber/beside work rest → ()</code><br><code>fiber/contain work → the work's answer | fiber/crashed</code></p>
-<p>all three take work as functions of <code>()</code>, so nothing in it starts early. <code>fiber/together [(() -&gt; a ()) (() -&gt; b ())]</code> runs every piece of work at the same time, waits for all of it, and answers what each one answered, in the order of the list. chapter 06 is about it. <code>fiber/beside work rest</code> runs <code>work</code> while <code>rest</code> goes on and keeps neither answer, which is what a loop that never ends needs.</p>
-
-<p><code>fiber/contain work</code> runs work that may crash without ending the program. a crash answers <code>fiber/crashed</code>, whose <code>why</code> is what the program would have said on its way out: the message, and under it the function and line. every fiber the work started stops with it. the answer is worked out in full before it is handed on, so nothing in it can crash later. running out of stack or memory still ends the program, and so does <code>os/exit</code>. chapter 04 has a worked example. a program built for the browser is refused if it reaches <code>fiber/contain</code>.</p>
+<p class="builtin-sig"><code>fiber/contain work → the work's answer | fiber/crashed</code></p>
+<p><code>fiber/contain work</code> takes work as a function of <code>()</code>, so nothing in it starts early, and runs work that may crash without ending the program. a crash answers <code>fiber/crashed</code>, whose <code>why</code> is what the program would have said on its way out: the message, and under it the function and line. every fiber the work started stops with it. the answer is worked out in full before it is handed on, so nothing in it can crash later. running out of stack or memory still ends the program, and so does <code>os/exit</code>. chapter 04 has a worked example. a program built for the browser is refused if it reaches <code>fiber/contain</code>.</p>
 
 <h3 id="b-modified"><code>os/modified</code> <span class="desc-tag">i/o</span></h3>
 <p class="builtin-sig"><code>os/modified string → int | os/file_not_found | os/unreadable</code></p>

@@ -363,24 +363,20 @@ squares <span class="o">=</span> <span class="f">list/map</span> list/naturals (
 
 <h2>17 · at the same time</h2>
 
-<p><code>fiber/together</code> takes a list of functions of <code>()</code>, runs them at the same time and waits for all of them. a sleep parks one while the other works, and the order of what prints follows the numbers in the program, the same on every run.</p>
+<p>independent i/o lines run at the same time by default, and <code>&gt;&gt;</code> puts steps in order when one must finish before the next begins. a sleep parks one while the other works, and the order of what prints follows the numbers in the program, the same on every run.</p>
 
 <div class="code-panel">
   <div class="code-panel-title">together.kso</div>
-  <pre><code><span class="k">import</span> <span class="s">"std/fiber"</span>
-<span class="k">import</span> <span class="s">"std/time"</span>
+  <pre><code><span class="k">import</span> <span class="s">"std/time"</span>
 
 <span class="k">fn</span> <span class="f">kettle</span> ()
-  <span class="f">print</span> <span class="s">"kettle: on"</span>
-  <span class="f">time/sleep</span> <span class="n">30</span>
-  <span class="f">print</span> <span class="s">"kettle: boiled"</span>
+  <span class="f">print</span> <span class="s">"kettle: on"</span> <span class="o">&gt;&gt;</span> <span class="f">time/sleep</span> <span class="n">30</span> <span class="o">&gt;&gt;</span> <span class="f">print</span> <span class="s">"kettle: boiled"</span>
 
 <span class="k">fn</span> <span class="f">cups</span> ()
-  <span class="f">print</span> <span class="s">"cups: warming"</span>
-  <span class="f">time/sleep</span> <span class="n">10</span>
-  <span class="f">print</span> <span class="s">"cups: warm"</span>
+  <span class="f">print</span> <span class="s">"cups: warming"</span> <span class="o">&gt;&gt;</span> <span class="f">time/sleep</span> <span class="n">10</span> <span class="o">&gt;&gt;</span> <span class="f">print</span> <span class="s">"cups: warm"</span>
 
-<span class="f">fiber/together</span> [(() <span class="o">-&gt;</span> <span class="f">kettle</span> ()) (() <span class="o">-&gt;</span> <span class="f">cups</span> ())]</code></pre>
+<span class="f">kettle</span> ()
+<span class="f">cups</span> ()</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso play together.kso</div>
     <pre><code>kettle: on

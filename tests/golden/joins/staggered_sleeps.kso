@@ -1,16 +1,17 @@
-import "std/fiber"
 import "std/time"
 
 fn step name
-  time/sleep 100
-  print "woke {name}"
+  time/sleep 100 >> print "woke {name}"
 
 fn long ()
-  time/sleep 1000
-  print "long done"
+  time/sleep 1000 >> print "long done"
 
 fn nested ()
-  time/sleep 30
-  fiber/together [(() -> step "b") (() -> long ())]
+  time/sleep 30 >> step_pair ()
 
-fiber/together [(() -> step "a") (() -> nested ())]
+fn step_pair ()
+  step "b"
+  long ()
+
+step "a"
+nested ()

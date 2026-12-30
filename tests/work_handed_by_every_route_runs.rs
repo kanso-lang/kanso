@@ -182,7 +182,7 @@ fn program(w: &Written, place: &str) -> String {
     }
     let loud = "fn loud x\n  print x\n".to_string();
     let loud = w.uses("loud").then_some(loud);
-    let ran = "fn ran say n\n  say \"{n}\"\n  say \"{n + 1}\"\n".to_string();
+    let ran = "fn ran say n\n  say \"{n}\" >> say \"{n + 1}\"\n".to_string();
     let types = w.tops.iter().filter(|t| t.starts_with("type "));
     let rest = w.tops.iter().filter(|t| !t.starts_with("type "));
     for top in types.chain(&loud).chain([&ran]).chain(rest) {

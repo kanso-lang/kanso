@@ -8,22 +8,21 @@ fn few m _ 0
   m
 
 fn few m i left
-  io/write ""
-  few (put m (i * 7 % 10) "value {i} of a few") (i + 1) (left - 1)
+  w = io/write ""
+  w >> few (put m (i * 7 % 10) "value {i} of a few") (i + 1) (left - 1)
 
 fn named m _ 0
   m
 
 fn named m i left
-  io/write ""
-  named (put m "key {i * 7 % 10}" "value {i} by name") (i + 1) (left - 1)
+  w = io/write ""
+  w >> named (put m "key {i * 7 % 10}" "value {i} by name") (i + 1) (left - 1)
 
 fn many m _ 0
   m
 
 fn many m i left
-  io/write ""
-  many (put m (key_at (i % 64) i) i) (i + 1) (left - 1)
+  io/write "" >> many (put m (key_at (i % 64) i) i) (i + 1) (left - 1)
 
 fn key_at 1 _
   1
@@ -33,8 +32,6 @@ fn key_at _ i
 
 pub play =
   a = few {} 1 20000
-  print "{length a} {a[1]} {a[9]}"
-  b = named {} 1 20000
-  print "{length b} {b["key 1"]} {b["key 9"]}"
-  c = many {} 1 3000
+  b = print "{length a} {a[1]} {a[9]}" >> named {} 1 20000
+  c = print "{length b} {b["key 1"]} {b["key 9"]}" >> many {} 1 3000
   print "{length c} {c[1]} {c[4000]}"

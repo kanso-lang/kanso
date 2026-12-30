@@ -1,8 +1,4 @@
-# Work that runs beside other work, and work that may crash without ending
-# the program.
-
-import "std/list"
-import "std/pool"
+# Work that may crash without ending the program.
 
 # What `contain` answers for work that could not go on. `why` says what the
 # program would have said on its way out: the message, and under it the
@@ -14,11 +10,6 @@ import "std/pool"
 # a command and wrong for a server answering a hundred people.
 pub type crashed
   why
-
-# One piece of work, and the pool its answer is left in.
-type seat
-  work
-  answer
 
 fn to_string c:crashed
   c.why
@@ -42,24 +33,3 @@ fn ended (builtin_refused why)
 
 fn ended answer
   answer
-
-# Runs `work` on a fiber of its own while `rest` goes on, and answers `()` when
-# both have finished. Each is a function of `()`. Nothing is kept while it
-# waits, so a server whose loop hands each request to `work` and goes round
-# again in `rest` holds what one request holds, however long it runs:
-# `fiber/beside (() -> answered conn) (() -> serving listener)`.
-pub fn beside work rest
-  builtin_beside work rest
-
-# Runs each of `works` on a fiber of its own, at the same time, and answers
-# what each one answered, in the order they were handed over, once every one
-# has finished. Each is a function of `()`:
-# `fiber/together [(() -> steep tea) (() -> warm milk)]`.
-pub fn together works
-  seats = list/each works (work -> seat work (pool/make 1))
-  all = list/fold (list/reverse seats) (() -> ()) beside_the_rest
-  all ()
-  list/each seats (s -> pool/take s.answer)
-
-fn beside_the_rest rest s
-  (() -> beside (() -> pool/give s.answer (s.work ())) rest)

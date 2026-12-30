@@ -29,5 +29,4 @@ pub fn give p v
 pub fn with p work
   v = take p
   r = work v
-  give p v
-  r
+  r >> give p v >> r

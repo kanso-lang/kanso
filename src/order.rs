@@ -29,7 +29,7 @@
 
 use crate::ast::{Expr, FnDecl, Pattern, Program, Resolution, Rest, Stmt, TemplatePart};
 use crate::diag::{Diagnostic, Span};
-use crate::hash::Map;
+use crate::hash::{Map, Set};
 use crate::name::Name;
 
 mod alike;
@@ -185,9 +185,7 @@ fn acts_when_named(name: &str) -> bool {
 }
 
 fn effect(name: &str) -> bool {
-    matches!(bare(name), "print")
-        || name == "builtin_beside"
-        || crate::infer::is_effect_builtin(name)
+    matches!(bare(name), "print") || crate::infer::is_effect_builtin(name)
 }
 
 /// What a builtin's name may do as a value.
@@ -629,6 +627,11 @@ impl<'a> Tables<'a> {
                 let io = self.look(lhs, env).io | self.look(rhs, env).io;
                 Does { io, answers: PURE }
             }
+            Expr::Seq { lhs, rhs, .. } => {
+                let left = self.look(lhs, env);
+                let right = self.look(rhs, env);
+                Does { io: left.io | right.io, answers: right.answers }
+            }
             Expr::Index { base, index, .. } => {
                 let of = self.look(base, env);
                 let io = of.io | self.look(index, env).io;
@@ -789,9 +792,6 @@ impl<'a> Tables<'a> {
             }
             return Does { io, answers: PURE };
         }
-        if name == "builtin_beside" && args.len() == 2 && !partial {
-            return Does { io: true, answers: PURE };
-        }
         match (name, args) {
             ("if" | "builtin_if", [_, _, _]) => Does { io, answers: all_of(mask >> 2) },
             _ if partial => Does { io, answers: builtin_acts(name) | held_by_a_partial(mask) },
@@ -945,8 +945,17 @@ fn ordered(program: &mut Program, mut before: impl FnMut(usize, &FnDecl)) -> Vec
         let (learned, jobs) = learn(&t);
         (learned, jobs, seen.bare)
     };
-    let mut w =
-        Writer { learned: &learned, here: None, next: 0, diags: Vec::new(), idle: Vec::new() };
+    let mut w = Writer {
+        learned: &learned,
+        here: None,
+        next: 0,
+        diags: Vec::new(),
+        idle: Vec::new(),
+        pending_deps: Vec::new(),
+        outer_binds: Vec::new(),
+        body_depth: 0,
+        ancestor_deps: Vec::new(),
+    };
     // A body that does no IO keeps its lines as they are, and a bare one above
     // its last is a line nobody reads.
     let mut written = vec![false; program.fns.len()];
@@ -1158,14 +1167,245 @@ fn learn(t: &Tables<'_>) -> (Learned, Vec<Job>) {
 
 /// A step of a body on its way to being written: a pure statement, or an
 /// effect to run and the name its answer takes.
-enum Step {
+enum StepKind {
     Pure(Stmt),
     /// `written` is where the program names the answer, when it does.
+    /// `bare` is true for an unnamed bare line (`_`), false for explicit `_ =` or `>>`.
     Run {
         name: Name,
         written: Option<Span>,
         what: Expr,
+        bare: bool,
     },
+}
+
+struct StepNode {
+    kind: StepKind,
+    binds: Vec<Name>,
+    reads: Set<Name>,
+    explicit_deps: Vec<usize>,
+}
+
+impl StepNode {
+    fn pure(stmt: Stmt, explicit_deps: Vec<usize>) -> Self {
+        let mut binds = Vec::new();
+        let mut reads = Set::default();
+        match &stmt {
+            Stmt::Bind { pattern, expr } => {
+                pattern_names(pattern, &mut binds);
+                free_vars_expr(expr, &mut Vec::new(), &mut reads);
+            }
+            Stmt::Expr(expr) => {
+                free_vars_expr(expr, &mut Vec::new(), &mut reads);
+            }
+        }
+        Self { kind: StepKind::Pure(stmt), binds, reads, explicit_deps }
+    }
+
+    fn run(
+        name: Name,
+        written: Option<Span>,
+        what: Expr,
+        bare: bool,
+        explicit_deps: Vec<usize>,
+    ) -> Self {
+        let mut reads = Set::default();
+        free_vars_expr(&what, &mut Vec::new(), &mut reads);
+        let binds = if name.as_str() == "_" { Vec::new() } else { vec![name.clone()] };
+        Self { kind: StepKind::Run { name, written, what, bare }, binds, reads, explicit_deps }
+    }
+}
+
+fn pattern_names(p: &Pattern, out: &mut Vec<Name>) {
+    match p {
+        Pattern::Var(n, _) => out.push(n.clone()),
+        Pattern::Annotated { name, .. } => out.push(name.clone()),
+        Pattern::Ctor { fields, whole, .. } => {
+            if let Some(w) = whole {
+                out.push(w.0.clone());
+            }
+            for f in fields {
+                pattern_names(f, out);
+            }
+        }
+        Pattern::Keyed { entries, .. } => {
+            for e in entries {
+                out.push(Name::new(&e.bind_name));
+            }
+        }
+        _ => {}
+    }
+}
+
+fn free_vars_expr(e: &Expr, bound: &mut Vec<Name>, out: &mut Set<Name>) {
+    match e {
+        Expr::Ident(n, ..) | Expr::Partial(n, _) => {
+            if !bound.iter().any(|b| b == n) {
+                out.insert(n.clone());
+            }
+        }
+        Expr::Lambda { params, body, .. } => {
+            let floor = bound.len();
+            for (p, _) in params {
+                bound.push(Name::new(p));
+            }
+            free_vars_expr(body, bound, out);
+            bound.truncate(floor);
+        }
+        Expr::Block(stmts, _) => free_vars_stmts(stmts, bound, out),
+        Expr::Guard { cond, early, rest, .. } => {
+            free_vars_expr(cond, bound, out);
+            free_vars_expr(early, bound, out);
+            free_vars_stmts(rest, bound, out);
+        }
+        _ => {
+            crate::for_each_child(e, |child| free_vars_expr(child, bound, out));
+        }
+    }
+}
+
+fn free_vars_stmts(stmts: &[Stmt], bound: &mut Vec<Name>, out: &mut Set<Name>) {
+    let floor = bound.len();
+    for s in stmts {
+        match s {
+            Stmt::Bind { pattern, expr } => {
+                free_vars_expr(expr, bound, out);
+                pattern_names(pattern, bound);
+            }
+            Stmt::Expr(e) => free_vars_expr(e, bound, out),
+        }
+    }
+    bound.truncate(floor);
+}
+
+fn prepend_to_expr(stmt: Stmt, target: &mut Expr) {
+    match target {
+        Expr::Block(stmts, _) => stmts.insert(0, stmt),
+        other => {
+            let at = other.span();
+            let old = std::mem::replace(other, Expr::Block(Vec::new(), at));
+            *other = Expr::Block(vec![stmt, Stmt::Expr(old)], at);
+        }
+    }
+}
+
+/// Pushes named bindings that are only referenced inside a single branch of a
+/// subsequent `if` or `Guard` down into that branch so untaken branches never
+/// trigger I/O.
+fn push_lazy_branches(stmts: &mut Vec<Stmt>) {
+    let mut j = 0;
+    while j < stmts.len() {
+        let is_branch = match &stmts[j] {
+            Stmt::Expr(Expr::Guard { .. }) => true,
+            Stmt::Expr(Expr::App { head, args, .. })
+            | Stmt::Bind { expr: Expr::App { head, args, .. }, .. } => {
+                is_if(head) && args.len() == 3
+            }
+            _ => false,
+        };
+        if !is_branch {
+            j += 1;
+            continue;
+        }
+        let mut i = j;
+        while i > 0 {
+            i -= 1;
+            let (names, expr_free) = match &stmts[i] {
+                Stmt::Bind { pattern, expr } if !matches!(pattern, Pattern::Wildcard(_)) => {
+                    let mut names = Vec::new();
+                    pattern_names(pattern, &mut names);
+                    if names.is_empty() {
+                        continue;
+                    }
+                    let mut ef = Set::default();
+                    free_vars_expr(expr, &mut Vec::new(), &mut ef);
+                    (names, ef)
+                }
+                _ => continue,
+            };
+            // Ensure no statement between i and j rebinds a free variable of expr.
+            let mut mid_binds = Vec::new();
+            for s in &stmts[i + 1..j] {
+                if let Stmt::Bind { pattern, .. } = s {
+                    pattern_names(pattern, &mut mid_binds);
+                }
+            }
+            if mid_binds.iter().any(|b| expr_free.contains(b)) {
+                continue;
+            }
+            // Check if any statement in i+1..j or after j references `names`.
+            let mut mid_free = Set::default();
+            free_vars_stmts(&stmts[i + 1..j], &mut Vec::new(), &mut mid_free);
+            if names.iter().any(|n| mid_free.contains(n)) {
+                continue;
+            }
+            // If rebound in i+1..=j, later statements refer to the new binding, not i.
+            let mut up_to_j_binds = mid_binds;
+            if let Stmt::Bind { pattern, .. } = &stmts[j] {
+                pattern_names(pattern, &mut up_to_j_binds);
+            }
+            let mut after_free = Set::default();
+            free_vars_stmts(&stmts[j + 1..], &mut up_to_j_binds, &mut after_free);
+            if names.iter().any(|n| after_free.contains(n)) {
+                continue;
+            }
+            // If any of `names` is rebound in mid_binds, it is shadowed before j.
+            let mut mid_only = Vec::new();
+            for s in &stmts[i + 1..j] {
+                if let Stmt::Bind { pattern, .. } = s {
+                    pattern_names(pattern, &mut mid_only);
+                }
+            }
+            let mut cond_free = Set::default();
+            let mut b1_free = Set::default();
+            let mut b2_free = Set::default();
+            match &stmts[j] {
+                Stmt::Expr(Expr::Guard { cond, early, rest, .. }) => {
+                    free_vars_expr(cond, &mut mid_only.clone(), &mut cond_free);
+                    free_vars_expr(early, &mut mid_only.clone(), &mut b1_free);
+                    free_vars_stmts(rest, &mut mid_only, &mut b2_free);
+                }
+                Stmt::Expr(Expr::App { args, .. })
+                | Stmt::Bind { expr: Expr::App { args, .. }, .. } => {
+                    free_vars_expr(&args[0], &mut mid_only.clone(), &mut cond_free);
+                    free_vars_expr(&args[1], &mut mid_only.clone(), &mut b1_free);
+                    free_vars_expr(&args[2], &mut mid_only, &mut b2_free);
+                }
+                _ => continue,
+            }
+            if names.iter().any(|n| cond_free.contains(n)) {
+                continue;
+            }
+            let in_b1 = names.iter().any(|n| b1_free.contains(n));
+            let in_b2 = names.iter().any(|n| b2_free.contains(n));
+            if in_b1 == in_b2 {
+                continue;
+            }
+            let moved = stmts.remove(i);
+            j -= 1;
+            match &mut stmts[j] {
+                Stmt::Expr(Expr::Guard { early, rest, .. }) => {
+                    if in_b1 {
+                        prepend_to_expr(moved, early);
+                    } else {
+                        let mut v = rest.to_vec();
+                        v.insert(0, moved);
+                        *rest = Rest::new(v);
+                    }
+                }
+                Stmt::Expr(Expr::App { args, .. })
+                | Stmt::Bind { expr: Expr::App { args, .. }, .. } => {
+                    if in_b1 {
+                        prepend_to_expr(moved, &mut args[1]);
+                    } else {
+                        prepend_to_expr(moved, &mut args[2]);
+                    }
+                }
+                _ => unreachable!(),
+            }
+        }
+        j += 1;
+    }
 }
 
 struct Writer<'l> {
@@ -1178,6 +1418,17 @@ struct Writer<'l> {
     /// each with its expression and the names in scope there. One that may run
     /// something handed in from outside is let off once every body is written.
     idle: Vec<(usize, Expr, handed::Held)>,
+    /// Explicit ordering edges collected while lowering the current expression
+    /// (from `foo >> expr` where `foo` was bound earlier in the same block).
+    pending_deps: Vec<usize>,
+    /// Bindings produced by earlier steps in enclosing blocks, mapping
+    /// `(name, body_depth, step_idx)`.
+    outer_binds: Vec<(Name, usize, usize)>,
+    /// Nesting depth of the `body` currently being lowered.
+    body_depth: usize,
+    /// Ordering edges targeting enclosing bodies (`(body_depth, step_idx)`)
+    /// discovered inside nested bodies (`Guard`, `if`, `Block`).
+    ancestor_deps: Vec<(usize, usize)>,
 }
 
 type Names = Vec<(Name, Acts)>;
@@ -1191,6 +1442,11 @@ fn marked(at: Span, mark: u32) -> Span {
     Span { line: at.line, col: at.col & crate::diag::COLUMN | mark << 24 }
 }
 
+fn next_mark(at: Span) -> Span {
+    let mark = ((at.col >> 24) + 1).min(255);
+    marked(at, mark)
+}
+
 fn ident(name: Name, at: Span) -> Expr {
     Expr::Ident(name, at, Resolution::default())
 }
@@ -1198,7 +1454,7 @@ fn ident(name: Name, at: Span) -> Expr {
 /// `what .> (name -> then)`, where `at` is the effect whose answer `name` is
 /// and `written` is where the program gave that answer a name.
 fn bound(what: Expr, name: Name, written: Option<Span>, then: Expr, at: Span) -> Expr {
-    let at = marked(at, ON_LAMBDA);
+    let at = next_mark(at);
     let step = Expr::Lambda {
         params: vec![(name.as_str().to_string(), written.unwrap_or(at))],
         body: Box::new(then),
@@ -1207,14 +1463,57 @@ fn bound(what: Expr, name: Name, written: Option<Span>, then: Expr, at: Span) ->
     Expr::App { head: Box::new(step), args: vec![what], span: at, piped: true }
 }
 
+/// Builds a curried chain of lambdas (at most 4 params each) wrapping `body`.
+fn curried_lambda(params: &[(String, Span)], body: Expr, at: Span) -> Expr {
+    let mut at = next_mark(at);
+    let mut cur = body;
+    for chunk in params.chunks(4).rev() {
+        cur = Expr::Lambda { params: chunk.to_vec(), body: Box::new(cur), span: at };
+        at = next_mark(at);
+    }
+    cur
+}
+
+/// `builtin_concur [items...] cont`
+fn concur_call(items: Vec<Expr>, cont: Expr, at: Span) -> Expr {
+    let at = next_mark(at);
+    Expr::App {
+        head: Box::new(ident(Name::new("builtin_concur"), at)),
+        args: vec![Expr::List(items, at), cont],
+        span: at,
+        piped: false,
+    }
+}
+
+/// Defers a concurrent branch in a `builtin_concur` list via `Join(done, () -> expr)`
+/// so recursive concurrent loops stay O(1) stack.
+fn deferred_item(expr: Expr) -> Expr {
+    let at = expr.span();
+    let rhs = Expr::Lambda { params: Vec::new(), body: Box::new(expr), span: next_mark(at) };
+    Expr::Join {
+        lhs: Box::new(ident(Name::new("done"), at)),
+        rhs: Box::new(rhs),
+        silenced: true,
+        span: at,
+    }
+}
+
 /// The effect and what runs after it, where `e` is a line that does IO with the
 /// lines below it. Nothing holds the step but the line it waits for, so it runs
 /// once for each time the body does, as a line of the body would.
 pub(crate) fn line(e: &Expr) -> Option<(&Expr, &Expr)> {
     match e {
         Expr::App { head, args, piped: true, .. } => match (head.as_ref(), args.as_slice()) {
-            (Expr::Lambda { body, span, .. }, [what]) if span.col >> 24 == ON_LAMBDA => {
+            (Expr::Lambda { body, span, .. }, [what]) if span.col >> 24 >= ON_LAMBDA => {
                 Some((what, body))
+            }
+            _ => None,
+        },
+        Expr::Join { lhs, rhs, .. } => match rhs.as_ref() {
+            Expr::Lambda { params, body, span }
+                if params.is_empty() && span.col >> 24 >= ON_LAMBDA =>
+            {
+                Some((lhs, body))
             }
             _ => None,
         },
@@ -1237,55 +1536,225 @@ fn is_if(head: &Expr) -> bool {
     matches!(head, Expr::Ident(n, ..) if matches!(n.as_str(), "if" | "builtin_if"))
 }
 
-/// Folds the steps of a body into statements: pure ones where they stand, and
-/// each effect bound to the rest. Effects whose answers nobody named chain
-/// one after another, so a hundred lines are a hundred links and not a
-/// hundred nested functions.
-fn assembled(steps: Vec<Step>, tail: Expr, at: Span) -> Vec<Stmt> {
-    let mut after: Vec<Stmt> = vec![Stmt::Expr(tail)];
-    let mut steps = steps.into_iter().rev().peekable();
-    while let Some(step) = steps.next() {
-        let (name, written, what) = match step {
-            Step::Pure(s) => {
-                after.insert(0, s);
+/// Schedules steps and `tail` into topological waves. Independent I/O steps
+/// run concurrently via `builtin_concur`; dataflow edges and `>>` edges
+/// sequence waves; size-1 waves stay plain `bound` chains.
+fn schedule_waves(
+    mut steps: Vec<StepNode>,
+    tail: Expr,
+    tail_io: bool,
+    tail_deps: Vec<usize>,
+    at: Span,
+    fresh: &mut impl FnMut() -> Name,
+) -> Vec<Stmt> {
+    let n = steps.len();
+    if n == 0 {
+        return vec![Stmt::Expr(tail)];
+    }
+    let mut deps: Vec<Vec<usize>> = vec![Vec::new(); n];
+    let mut last_def: Map<Name, usize> = Map::default();
+    for j in 0..n {
+        for &d in &steps[j].explicit_deps {
+            if d < j && !deps[j].contains(&d) {
+                deps[j].push(d);
+            }
+        }
+        // Dataflow (RAW): reading a name bound by an earlier step.
+        for v in &steps[j].reads {
+            if let Some(&p) = last_def.get(v) {
+                if !deps[j].contains(&p) {
+                    deps[j].push(p);
+                }
+            }
+        }
+        // Output (WAW) & Anti-dependency (WAR): rebinding a name.
+        for b in &steps[j].binds {
+            let prev_def = last_def.get(b).copied();
+            if let Some(p) = prev_def {
+                if !deps[j].contains(&p) {
+                    deps[j].push(p);
+                }
+            }
+            let start = prev_def.map_or(0, |p| p + 1);
+            for i in start..j {
+                if steps[i].reads.contains(b) && !deps[j].contains(&i) {
+                    deps[j].push(i);
+                }
+            }
+        }
+        for b in &steps[j].binds {
+            last_def.insert(b.clone(), j);
+        }
+    }
+    let mut tail_free = Set::default();
+    free_vars_expr(&tail, &mut Vec::new(), &mut tail_free);
+    let mut tail_deps_all = tail_deps;
+    for v in &tail_free {
+        if let Some(&p) = last_def.get(v) {
+            if !tail_deps_all.contains(&p) {
+                tail_deps_all.push(p);
+            }
+        }
+    }
+
+    let mut slots: Vec<Option<StepKind>> = steps.drain(..).map(|s| Some(s.kind)).collect();
+    let mut done = vec![false; n];
+    emit_wave(&mut slots, &deps, &mut done, tail, tail_io, &tail_deps_all, at, fresh)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_wave(
+    slots: &mut [Option<StepKind>],
+    deps: &[Vec<usize>],
+    done: &mut [bool],
+    tail: Expr,
+    tail_io: bool,
+    tail_deps: &[usize],
+    at: Span,
+    fresh: &mut impl FnMut() -> Name,
+) -> Vec<Stmt> {
+    let n = slots.len();
+    let mut prefix: Vec<Stmt> = Vec::new();
+    // Emit all ready Pure steps first, repeating until fixed point.
+    loop {
+        let mut progressed = false;
+        for i in 0..n {
+            if done[i] {
                 continue;
             }
-            Step::Run { name, written, what } => (name, written, what),
-        };
-        let mut above = Vec::new();
-        while matches!(steps.peek(), Some(Step::Run { name, .. }) if name.as_str() == "_") {
-            let Some(Step::Run { what, .. }) = steps.next() else { unreachable!() };
-            above.push(what);
-        }
-        let mut last = what.span();
-        let chain = match above.pop() {
-            None => what,
-            Some(first) => {
-                last = first.span();
-                let mut chain = first;
-                above.insert(0, what);
-                while let Some(next) = above.pop() {
-                    let at = next.span();
-                    chain = bound(chain, Name::new("_"), None, next, last);
-                    last = at;
-                }
-                chain
+            if !matches!(slots[i], Some(StepKind::Pure(_))) {
+                continue;
             }
+            if deps[i].iter().all(|&d| done[d]) {
+                let Some(StepKind::Pure(stmt)) = slots[i].take() else { unreachable!() };
+                prefix.push(stmt);
+                done[i] = true;
+                progressed = true;
+            }
+        }
+        if !progressed {
+            break;
+        }
+    }
+
+    // Collect all ready Run steps.
+    let mut wave: Vec<usize> = Vec::new();
+    let mut remaining = 0usize;
+    for i in 0..n {
+        if done[i] {
+            continue;
+        }
+        remaining += 1;
+        if matches!(slots[i], Some(StepKind::Run { .. })) && deps[i].iter().all(|&d| done[d]) {
+            wave.push(i);
+        }
+    }
+
+    if remaining == 0 {
+        prefix.push(Stmt::Expr(tail));
+        return prefix;
+    }
+
+    let tail_ready = tail_deps.iter().all(|&d| done[d]);
+    if wave.len() == remaining && tail_ready && tail_io {
+        // Final wave: all remaining Run steps and `tail` are independent I/O!
+        if wave.len() == 1 {
+            let i = wave[0];
+            done[i] = true;
+            let Some(StepKind::Run { what, bare, .. }) = slots[i].take() else {
+                unreachable!()
+            };
+            let tail_span = tail.span();
+            let rhs = Expr::Lambda {
+                params: Vec::new(),
+                body: Box::new(tail),
+                span: next_mark(tail_span),
+            };
+            prefix.push(Stmt::Expr(Expr::Join {
+                lhs: Box::new(what),
+                rhs: Box::new(rhs),
+                silenced: !bare,
+                span: at,
+            }));
+            return prefix;
+        }
+        let mut all_bare = true;
+        let mut none_bare = true;
+        let mut items = Vec::with_capacity(wave.len() + 1);
+        let mut params = Vec::with_capacity(wave.len() + 1);
+        for (pos, &i) in wave.iter().enumerate() {
+            done[i] = true;
+            let Some(StepKind::Run { name, written, what, bare }) = slots[i].take() else {
+                unreachable!()
+            };
+            if bare {
+                none_bare = false;
+            } else {
+                all_bare = false;
+            }
+            let span = written.unwrap_or_else(|| what.span());
+            let item = if pos == 0 { what } else { deferred_item(what) };
+            items.push(item);
+            params.push((name.as_str().to_string(), span));
+        }
+        let tail_span = tail.span();
+        items.push(deferred_item(tail));
+        let expr = if all_bare {
+            concur_call(items, ident(Name::new("none"), next_mark(at)), at)
+        } else if none_bare {
+            concur_call(items, ident(Name::new("done"), next_mark(at)), at)
+        } else {
+            let tail_name = fresh();
+            params.push((tail_name.as_str().to_string(), tail_span));
+            let body = ident(tail_name, tail_span);
+            let k = curried_lambda(&params, body, at);
+            concur_call(items, k, at)
         };
-        // `x = f y` and then `x` is `f y`
-        let same = match after.as_slice() {
+        prefix.push(Stmt::Expr(expr));
+        return prefix;
+    }
+
+    if wave.len() == 1 {
+        let idx = wave[0];
+        done[idx] = true;
+        let Some(StepKind::Run { name, written, what, .. }) = slots[idx].take() else {
+            unreachable!()
+        };
+        let rest = emit_wave(slots, deps, done, tail, tail_io, tail_deps, at, fresh);
+        let same = match rest.as_slice() {
             [Stmt::Expr(Expr::Ident(n, ..))] => *n == name,
             _ => false,
         };
-        after = vec![Stmt::Expr(match same {
-            true => chain,
+        let last = what.span();
+        let expr = match same {
+            true => what,
             false => {
-                let rest = single(std::mem::take(&mut after), marked(at, ON_LAMBDA));
-                bound(chain, name, written, rest, last)
+                let rest = single(rest, marked(at, ON_LAMBDA));
+                bound(what, name, written, rest, last)
             }
-        })];
+        };
+        prefix.push(Stmt::Expr(expr));
+        return prefix;
     }
-    after
+
+    // Multi-step concurrent wave with continuation.
+    let mut items = Vec::with_capacity(wave.len());
+    let mut params = Vec::with_capacity(wave.len());
+    for (pos, &i) in wave.iter().enumerate() {
+        done[i] = true;
+        let Some(StepKind::Run { name, written, what, .. }) = slots[i].take() else {
+            unreachable!()
+        };
+        let span = written.unwrap_or_else(|| what.span());
+        let item = if pos == 0 { what } else { deferred_item(what) };
+        items.push(item);
+        params.push((name.as_str().to_string(), span));
+    }
+    let rest = emit_wave(slots, deps, done, tail, tail_io, tail_deps, at, fresh);
+    let body = single(rest, marked(at, ON_LAMBDA));
+    let k = curried_lambda(&params, body, at);
+    prefix.push(Stmt::Expr(concur_call(items, k, at)));
+    prefix
 }
 
 impl Writer<'_> {
@@ -1305,6 +1774,7 @@ impl Writer<'_> {
         }
         let before = self.diags.len();
         self.next = 0;
+        self.pending_deps.clear();
         let stmts = std::mem::take(&mut decl.body);
         let (body, does) = self.body(stmts, &mut env, decl.span);
         decl.body = body;
@@ -1357,64 +1827,151 @@ impl Writer<'_> {
         self.learned.fields.get(name).copied().unwrap_or(PURE)
     }
 
-    /// A body with its effects bound, and what it does. A body answers a plain
-    /// value as it is: a bind hands one on without running anything.
-    fn body(&mut self, stmts: Vec<Stmt>, env: &mut Names, at: Span) -> (Vec<Stmt>, Does) {
+    fn push_step(&mut self, steps: &mut Vec<StepNode>, step: StepNode) {
+        let idx = steps.len();
+        for b in &step.binds {
+            self.outer_binds.push((b.clone(), self.body_depth, idx));
+        }
+        steps.push(step);
+    }
+
+    fn drain_ancestor_deps(&mut self, depth: usize, deps: &mut Vec<usize>) {
+        let mut keep = Vec::new();
+        for (d, idx) in std::mem::take(&mut self.ancestor_deps) {
+            if d == depth {
+                if !deps.contains(&idx) {
+                    deps.push(idx);
+                }
+            } else {
+                keep.push((d, idx));
+            }
+        }
+        self.ancestor_deps = keep;
+    }
+
+    /// Lowers a single statement's expression using a local `sub_steps` buffer
+    /// so sub-expression I/O (like `told (fiber/contain worked)` or concurrent
+    /// arguments `f (a ()) (b ())`) schedules within this statement's own fiber
+    /// rather than synchronizing against unrelated sibling statements.
+    fn stmt_expr(&mut self, expr: Expr, env: &mut Names) -> (Expr, Does, Vec<usize>) {
+        self.pending_deps.clear();
+        let at = expr.span();
+        let mut sub_steps: Vec<StepNode> = Vec::new();
+        let (e, d) = self.raw(expr, env, &mut sub_steps);
+        let mut deps = std::mem::take(&mut self.pending_deps);
+        self.drain_ancestor_deps(self.body_depth, &mut deps);
+        if sub_steps.is_empty() {
+            return (e, d, deps);
+        }
+        let sub_ran = sub_steps.iter().any(|s| matches!(s.kind, StepKind::Run { .. }));
+        let mut next = self.next;
+        let mut mk_fresh = || {
+            next += 1;
+            Name::new(&format!("{RAN}{next}"))
+        };
+        let stmts = schedule_waves(sub_steps, e, d.io, Vec::new(), at, &mut mk_fresh);
+        self.next = next;
+        let whole = single(stmts, at);
+        (whole, Does { io: d.io | sub_ran, answers: d.answers }, deps)
+    }
+
+    /// A body with its effects scheduled concurrently where independent and
+    /// ordered by dataflow and `>>`. Named bindings used only in one branch of
+    /// `if`/`Guard` are pushed into that branch lazily.
+    fn body(&mut self, mut stmts: Vec<Stmt>, env: &mut Names, at: Span) -> (Vec<Stmt>, Does) {
         let floor = env.len();
-        let mut steps = Vec::new();
+        let outer_floor = self.outer_binds.len();
+        let saved_deps = std::mem::take(&mut self.pending_deps);
+        self.body_depth += 1;
+        let my_depth = self.body_depth;
+        push_lazy_branches(&mut stmts);
+        let mut steps: Vec<StepNode> = Vec::new();
         let last = stmts.len().saturating_sub(1);
         let unread = told_unread(&stmts);
         let mut tail = None;
         for (i, s) in stmts.into_iter().enumerate() {
             match s {
                 Stmt::Bind { pattern, expr } => {
-                    let before = steps.len();
-                    let (e, d) = self.raw(expr, env, &mut steps);
+                    let (e, d, deps) = self.stmt_expr(expr, env);
                     self.bind(&pattern, d.answers, env);
                     // `_ = f x` runs `f x` and says that its answer is not read
                     match (d.io, pattern) {
                         (false, Pattern::Wildcard(at)) => {
-                            if steps.len() == before {
+                            if deps.is_empty() {
                                 self.idle(unread(at), &e, env);
                             }
-                            steps.push(Step::Pure(unasked(self.fresh(), e)));
+                            let name = self.fresh();
+                            self.push_step(&mut steps, StepNode::pure(unasked(name, e), deps));
                         }
-                        (false, pattern) => steps.push(Step::Pure(Stmt::Bind { pattern, expr: e })),
+                        (false, pattern) => {
+                            self.push_step(
+                                &mut steps,
+                                StepNode::pure(Stmt::Bind { pattern, expr: e }, deps),
+                            );
+                        }
                         (true, Pattern::Wildcard(_)) => {
-                            steps.push(Step::Run { name: self.fresh(), written: None, what: e });
+                            let name = self.fresh();
+                            self.push_step(
+                                &mut steps,
+                                StepNode::run(name, None, e, false, deps),
+                            );
                         }
                         (true, Pattern::Var(name, at)) => {
-                            steps.push(Step::Run { name, written: Some(at), what: e });
+                            self.push_step(
+                                &mut steps,
+                                StepNode::run(name, Some(at), e, false, deps),
+                            );
                         }
                         (true, pattern) => {
                             let name = self.fresh();
                             let expr = ident(name.clone(), e.span());
-                            steps.push(Step::Run { name, written: None, what: e });
-                            steps.push(Step::Pure(Stmt::Bind { pattern, expr }));
+                            self.push_step(
+                                &mut steps,
+                                StepNode::run(name, None, e, false, deps),
+                            );
+                            self.push_step(
+                                &mut steps,
+                                StepNode::pure(Stmt::Bind { pattern, expr }, Vec::new()),
+                            );
                         }
                     }
                 }
                 Stmt::Expr(e) if i < last => {
                     let at = e.span();
-                    let before = steps.len();
-                    let (e, d) = self.raw(e, env, &mut steps);
+                    let (e, d, deps) = self.stmt_expr(e, env);
                     match d.io {
                         true => {
-                            steps.push(Step::Run { name: Name::new("_"), written: None, what: e });
+                            self.push_step(
+                                &mut steps,
+                                StepNode::run(Name::new("_"), None, e, true, deps),
+                            );
                         }
                         false => {
-                            if steps.len() == before {
+                            if deps.is_empty() {
                                 self.idle(unread(at), &e, env);
                             }
-                            steps.push(Step::Pure(unasked(self.fresh(), e)));
+                            let name = self.fresh();
+                            self.push_step(&mut steps, StepNode::pure(unasked(name, e), deps));
                         }
                     }
                 }
                 Stmt::Expr(Expr::Guard { cond, early, rest, span }) => {
-                    let cond = self.value(*cond, env, &mut steps).0;
+                    let cond_span = cond.span();
+                    let (cond_e, cond_d, cond_deps) = self.stmt_expr(*cond, env);
+                    let (cond, mut deps) = if cond_d.io {
+                        let name = self.fresh();
+                        self.push_step(
+                            &mut steps,
+                            StepNode::run(name.clone(), None, cond_e, false, cond_deps),
+                        );
+                        (ident(name, cond_span), Vec::new())
+                    } else {
+                        (cond_e, cond_deps)
+                    };
                     let soon_at = early.span();
                     let soon = self.body(vec![Stmt::Expr(*early)], env, soon_at);
                     let late = self.body(rest.to_vec(), env, span);
+                    self.drain_ancestor_deps(my_depth, &mut deps);
                     let does = Does {
                         io: soon.1.io | late.1.io,
                         answers: soon.1.answers | late.1.answers,
@@ -1425,31 +1982,41 @@ impl Writer<'_> {
                         rest: Rest::new(late.0),
                         span,
                     };
-                    tail = Some((guard, does));
+                    tail = Some((guard, does, deps));
                 }
                 Stmt::Expr(e) => {
-                    let (e, d) = self.raw(e, env, &mut steps);
-                    tail = Some((e, d));
+                    let (e, d, deps) = self.stmt_expr(e, env);
+                    tail = Some((e, d, deps));
                 }
             }
         }
         env.truncate(floor);
-        let ran = steps.iter().any(|s| matches!(s, Step::Run { .. }));
-        let Some((tail, does)) = tail else {
+        self.body_depth -= 1;
+        self.outer_binds.truncate(outer_floor);
+        self.pending_deps = saved_deps;
+        let ran = steps.iter().any(|s| matches!(s.kind, StepKind::Run { .. }));
+        let Some((tail, does, tail_deps)) = tail else {
             // a body that ends in a binding has no answer, which the check
             // says; what is written here only has to reach it
             let stmts = steps
                 .into_iter()
-                .map(|s| match s {
-                    Step::Pure(s) => s,
-                    Step::Run { name, what, .. } => {
+                .map(|s| match s.kind {
+                    StepKind::Pure(s) => s,
+                    StepKind::Run { name, what, .. } => {
                         Stmt::Bind { pattern: Pattern::Var(name, what.span()), expr: what }
                     }
                 })
                 .collect();
             return (stmts, Does { io: ran, answers: PURE });
         };
-        (assembled(steps, tail, at), Does { io: ran | does.io, ..does })
+        let mut next = self.next;
+        let mut mk_fresh = || {
+            next += 1;
+            Name::new(&format!("{RAN}{next}"))
+        };
+        let out = schedule_waves(steps, tail, does.io, tail_deps, at, &mut mk_fresh);
+        self.next = next;
+        (out, Does { io: ran | does.io, ..does })
     }
 
     /// The bare lines above the last one in a body that does no IO.
@@ -1543,20 +2110,130 @@ impl Writer<'_> {
     }
 
     /// An expression as a value: an effect is run and its answer named.
-    fn value(&mut self, e: Expr, env: &mut Names, steps: &mut Vec<Step>) -> (Expr, Acts) {
+    fn value(&mut self, e: Expr, env: &mut Names, steps: &mut Vec<StepNode>) -> (Expr, Acts) {
         let (e, d) = self.raw(e, env, steps);
         if !d.io {
             return (e, d.answers);
         }
         let name = self.fresh();
         let at = e.span();
-        steps.push(Step::Run { name: name.clone(), written: None, what: e });
+        steps.push(StepNode::run(name.clone(), None, e, false, Vec::new()));
         (ident(name, at), d.answers)
+    }
+
+    /// Flattens a left-nested chain `a >> b >> c` into `[a, b, c]`.
+    fn flatten_seq(e: Expr, out: &mut Vec<Expr>) {
+        match e {
+            Expr::Seq { lhs, rhs, .. } => {
+                Self::flatten_seq(*lhs, out);
+                Self::flatten_seq(*rhs, out);
+            }
+            other => out.push(other),
+        }
+    }
+
+    /// Attaches `prev >>` ahead of `tail`. When `tail` is already a synthetic
+    /// bind chain `inner_what .> (x -> inner_rest)`, prepending onto
+    /// `inner_what` keeps the whole sequence in one flat left-associative bind
+    /// chain rather than nesting continuations.
+    fn prepend_seq(&mut self, prev: Expr, prev_at: Span, tail: Expr) -> Expr {
+        if let Expr::App { head, mut args, span, piped: true } = tail {
+            if let Expr::Lambda { span: lspan, .. } = head.as_ref() {
+                if lspan.col >> 24 >= ON_LAMBDA && args.len() == 1 {
+                    let what = args.pop().unwrap();
+                    let chained = self.prepend_seq(prev, prev_at, what);
+                    return Expr::App { head, args: vec![chained], span, piped: true };
+                }
+            }
+            let drop = self.fresh();
+            return bound(
+                prev,
+                drop,
+                None,
+                Expr::App { head, args, span, piped: true },
+                prev_at,
+            );
+        }
+        let drop = self.fresh();
+        bound(prev, drop, None, tail, prev_at)
+    }
+
+    /// Lowers a `>>` chain. Any prefix element naming an earlier binding in
+    /// the enclosing block adds a dependency edge without re-running it; inline
+    /// expressions chain sequentially left-associatively via `bound` so
+    /// independent parallel `>>` chains run concurrently as separate fibers
+    /// while long `>>` chains stay flat.
+    fn lower_seq(
+        &mut self,
+        lhs: Expr,
+        rhs: Expr,
+        env: &mut Names,
+        steps: &mut Vec<StepNode>,
+    ) -> (Expr, Does) {
+        let mut chain = Vec::new();
+        Self::flatten_seq(lhs, &mut chain);
+        Self::flatten_seq(rhs, &mut chain);
+        let mut deps: Vec<usize> = Vec::new();
+        let mut inline_prefix: Vec<Expr> = Vec::new();
+        let last_expr = chain.pop().expect("Seq has at least two sides");
+        for part in chain {
+            if let Expr::Ident(ref name, ..) = part {
+                if let Some(&(_, depth, p)) =
+                    self.outer_binds.iter().rev().find(|(n, _, _)| n == name)
+                {
+                    if depth == self.body_depth {
+                        if !deps.contains(&p) {
+                            deps.push(p);
+                        }
+                    } else if !self.ancestor_deps.contains(&(depth, p)) {
+                        self.ancestor_deps.push((depth, p));
+                    }
+                    continue;
+                }
+            }
+            inline_prefix.push(part);
+        }
+
+        let (cur, cur_does) = if inline_prefix.is_empty() {
+            self.raw(last_expr, env, steps)
+        } else {
+            let mut acc: Option<(Expr, Span)> = None;
+            for part in inline_prefix {
+                let part_at = part.span();
+                let (part_stmts, part_does) = self.body(vec![Stmt::Expr(part)], env, part_at);
+                if part_does.io {
+                    let part_expr = single(part_stmts, part_at);
+                    acc = Some(match acc {
+                        None => (part_expr, part_at),
+                        Some((prev, prev_at)) => {
+                            (self.prepend_seq(prev, prev_at, part_expr), part_at)
+                        }
+                    });
+                }
+            }
+            let tail_at = last_expr.span();
+            let (tail_stmts, tail_does) = self.body(vec![Stmt::Expr(last_expr)], env, tail_at);
+            let tail_expr = single(tail_stmts, tail_at);
+            match acc {
+                None => (tail_expr, tail_does),
+                Some((prev, prev_at)) => (
+                    self.prepend_seq(prev, prev_at, tail_expr),
+                    Does { io: true, answers: tail_does.answers },
+                ),
+            }
+        };
+
+        for d in deps {
+            if !self.pending_deps.contains(&d) {
+                self.pending_deps.push(d);
+            }
+        }
+        (cur, cur_does)
     }
 
     /// An expression with every effect inside it run. One that does IO
     /// itself is answered as the effect, for the caller to run or to end on.
-    fn raw(&mut self, e: Expr, env: &mut Names, steps: &mut Vec<Step>) -> (Expr, Does) {
+    fn raw(&mut self, e: Expr, env: &mut Names, steps: &mut Vec<StepNode>) -> (Expr, Does) {
         match e {
             Expr::Int(..) | Expr::Float(..) | Expr::Bytes(..) => (e, Does::pure(PURE)),
             Expr::Str(parts, at) => {
@@ -1635,6 +2312,7 @@ impl Writer<'_> {
                 let rhs = Box::new(self.value(*rhs, env, steps).0);
                 (Expr::BinOp { op, lhs, rhs, span }, Does::pure(PURE))
             }
+            Expr::Seq { lhs, rhs, .. } => self.lower_seq(*lhs, *rhs, env, steps),
             Expr::Upcast { expr, ty, span } => {
                 let (e, acts) = self.value(*expr, env, steps);
                 (Expr::Upcast { expr: Box::new(e), ty, span }, Does::pure(acts))
@@ -1706,7 +2384,7 @@ impl Writer<'_> {
         span: Span,
         piped: bool,
         env: &mut Names,
-        steps: &mut Vec<Step>,
+        steps: &mut Vec<StepNode>,
     ) -> (Expr, Does) {
         if is_if(&head) && args.len() == 3 {
             return self.choice(head, args, span, env, steps);
@@ -1806,21 +2484,6 @@ impl Writer<'_> {
         if self.learned.slots.contains_key(name.as_str()) {
             return (with(head, out), Does::default());
         }
-        if name.as_str() == "builtin_beside" && n == 2 && !partial {
-            // both run at once, each a function of `()`
-            let mut sides = out.into_iter().map(|f| {
-                let at = f.span();
-                Expr::App {
-                    head: Box::new(f),
-                    args: vec![ident(Name::new("done"), at)],
-                    span: at,
-                    piped: false,
-                }
-            });
-            let (lhs, rhs) = (sides.next().expect("two sides"), sides.next().expect("two sides"));
-            let join = Expr::Join { lhs: Box::new(lhs), rhs: Box::new(rhs), span };
-            return (join, Does { io: true, answers: PURE });
-        }
         let does = match partial {
             true => Does::pure(builtin_acts(name.as_str()) | held_by_a_partial(mask)),
             false => Does { io: effect(name.as_str()), answers: handed_on(name.as_str(), mask) },
@@ -1835,7 +2498,7 @@ impl Writer<'_> {
         args: Vec<Expr>,
         span: Span,
         env: &mut Names,
-        steps: &mut Vec<Step>,
+        steps: &mut Vec<StepNode>,
     ) -> (Expr, Does) {
         let mut args = args.into_iter();
         let cond = self.value(args.next().expect("a condition"), env, steps).0;

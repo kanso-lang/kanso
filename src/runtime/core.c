@@ -757,12 +757,16 @@ struct KDesc { long long dtag; KValue x; KValue y; };
    32 read_line, 33 modified, 34 dial, 35 net_read_bytes, 36 net_secure,
    37 pool_make, 38 pool_take, 39 pool_give, 40 random_bytes, 41 net_peer,
    42 a net_write the scheduler holds part done (x: the write, y: bytes gone),
-   43 exit, 44 contain (x: what is left of the contained work) */
+   43 exit, 44 contain (x: what is left of the contained work),
+   45 concur (x: list of member descs/values, y: continuation),
+   46 concur_resume (x: list of settled results, y: continuation) */
 
 static KValue k_mklist(long long n, KValue* items);
 static KValue* k_buf(long long cap);
 static KValue k_list_own(KValue* items, long long n);
+KValue k_call0(KValue f);
 KValue k_call1(KValue f, KValue a);
+static KValue k_call_chunked(KValue k, long long n, KValue* vals);
 static KValue k_partial_apply(KClosure* p, long long n, KValue* fresh);
 static KValue k_partial_run(KClosure* p);
 KValue k_closure(KValue (K_CLOSCC *fn)(void*, KValue), long long arity, long long ncaps, KValue* caps, void* body);

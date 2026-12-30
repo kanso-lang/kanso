@@ -12,6 +12,4 @@ fn spin n acc
 
 greeting = "report"
 total = spin 1000 0
-sleep 1
-print "made"
-print "{greeting}: {total}"
+sleep 1 >> print "made" >> print "{greeting}: {total}"

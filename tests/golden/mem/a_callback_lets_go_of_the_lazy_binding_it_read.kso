@@ -1,4 +1,3 @@
-import "std/fiber"
 import "std/time"
 
 # A server's shape with a lazy binding in it. Each pass binds `page`, which
@@ -20,17 +19,16 @@ fn sized _ page
 
 fn handled n
   page = built n
-  time/sleep 0
-  sized n page
+  time/sleep 0 >> sized n page
 
 fn served 0
   print "served them all"
 
 fn served n
-  fiber/beside (() -> handled n) (() -> after n)
+  _ = handled n
+  after n
 
 fn after n
-  time/sleep 0
-  served (n - 1)
+  time/sleep 0 >> served (n - 1)
 
 pub play = served 4000

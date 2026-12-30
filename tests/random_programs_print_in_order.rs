@@ -86,36 +86,44 @@ enum Line {
 /// The functions around the ones a program is made of, and what each one of
 /// them needs from the top of the file.
 const AROUND: [(&str, &str, &str); 15] = [
-    ("say", "", "fn say n\n  print \"say {n}\"\n  n * 2\n"),
+    ("say", "", "fn say n\n  print \"say {n}\" >> n * 2\n"),
     ("quiet", "", "fn quiet n\n  n + 1\n"),
     ("held", "type held\n  run\n", ""),
     ("kept", "", "kept = held say\n"),
     ("table", "", "table = { \"a\":say \"b\":quiet }\n"),
     ("look", "", "fn look none f n\n  f n\n\nfn look f _ n\n  f n\n"),
-    ("loop", "", "fn loop 0 _\n  7\n\nfn loop n f\n  _ = f n\n  loop (n - 1) f\n"),
+    ("loop", "", "fn loop 0 _\n  7\n\nfn loop n f\n  f n >> loop (n - 1) f\n"),
     (
         "down",
         "",
-        "fn down 0 f\n  f 0\n\nfn down n f\n  print \"down {n}\"\n  up n f\n\nfn up n f\n  _ = f n\n  \
+        "fn down 0 f\n  f 0\n\nfn down n f\n  print \"down {n}\" >> up n f\n\nfn up n f\n  f n >> \
          down (n - 1) f\n",
     ),
     ("digits", "", "fn digits t\n  length t\n"),
     (
         "pick",
         "",
-        "fn pick 1 _\n  say\n\nfn pick n f\n  return quiet if n > 4\n  print \"pick {n}\"\n  f\n",
+        "fn pick 1 _\n  say\n\nfn pick n f\n  return quiet if n > 4\n  print \"pick {n}\" >> f\n",
     ),
-    ("sought", "", "fn sought n\n  print \"seek {n}\"\n  return lost n if n > 3\n  n\n"),
+    (
+        "sought",
+        "",
+        "fn sought n\n  p = print \"seek {n}\"\n  return p >> lost n if n > 3\n  p >> n\n",
+    ),
     (
         "answered",
         "type lost\n  n\n",
-        "fn answered (lost n) m\n  print \"lost {n}\"\n  m\n\nfn answered n m\n  n + m\n",
+        "fn answered (lost n) m\n  print \"lost {n}\" >> m\n\nfn answered n m\n  n + m\n",
     ),
-    ("later", "", "fn later work\n  print \"later\"\n  n = work ()\n  print \"done\"\n  n\n"),
+    (
+        "later",
+        "",
+        "fn later work\n  p = print \"later\"\n  n = p >> work ()\n  print \"done\" >> n\n",
+    ),
     (
         "both",
         "type pair\n  a\n  b\n",
-        "fn both a b\n  x = a ()\n  pair x (b ())\n\nfn less (pair a b)\n  a - b\n",
+        "fn both a b\n  x = a ()\n  y = x >> b ()\n  pair x y\n\nfn less (pair a b)\n  a - b\n",
     ),
     ("twice", "", "fn twice f\n  (n -> f (f n))\n"),
 ];
@@ -177,17 +185,17 @@ impl Writer {
         }
         match self.rng.below(19) {
             0 | 1 => self.still(env),
-            2 | 3 => Num::Add(num!(), num!()),
-            4..=6 if reach > 0 => Num::Run(self.rng.below(reach), num!(), fun!()),
+            2 | 3 => Num::Add(num!(), Box::new(self.still(env))),
+            4..=6 if reach > 0 => Num::Run(self.rng.below(reach), num!(), Box::new(self.fun(env, 0, reach))),
             7 | 8 => match self.named(env, true) {
                 Some(name) => Num::Held(name, num!()),
                 None => Num::Say(num!()),
             },
             9 => Num::Loop(self.rng.below(4) as i64, fun!()),
-            10 => Num::Look(['a', 'b', 'c'][self.rng.below(3)], fun!(), num!()),
-            11 => Num::Digits(num!(), num!()),
-            12 => Num::Picked(num!(), fun!(), num!()),
-            13 => Num::Found(num!(), num!()),
+            10 => Num::Look(['a', 'b', 'c'][self.rng.below(3)], Box::new(self.fun(env, 0, reach)), num!()),
+            11 => Num::Digits(num!(), Box::new(self.still(env))),
+            12 => Num::Picked(num!(), Box::new(self.fun(env, 0, reach)), Box::new(self.still(env))),
+            13 => Num::Found(num!(), Box::new(self.still(env))),
             14 => Num::Later(num!()),
             15 => Num::Both(num!(), num!()),
             16 => Num::Kept(num!()),
@@ -439,57 +447,165 @@ fn tidy(lines: Vec<Line>, after: &str) -> Vec<Line> {
     out
 }
 
-fn write(line: &Line, deep: usize, out: &mut String) {
+fn write_lines(
+    lines: &[Line],
+    last: Option<&str>,
+    deep: usize,
+    seq: &mut usize,
+    mut prev: Option<String>,
+    out: &mut String,
+) {
     let list = |items: Vec<String>| items.join(" ");
     let numbers = |ns: &[i64]| list(ns.iter().map(i64::to_string).collect());
     let pad = "  ".repeat(deep);
-    let mut under = |head: String, body: &[Line], foot: &str| {
-        out.push_str(&format!("{pad}{head}\n"));
-        body.iter().for_each(|l| write(l, deep + 1, out));
-        out.push_str(foot);
+    let prefix = |expr: String, p: &Option<String>| match p {
+        Some(name) => format!("{name} >> {expr}"),
+        None => expr,
     };
-    let text = match line {
-        Line::Print(tag, n) => format!("print \"{tag} {{{}}}\"", n.text()),
-        Line::Let(name, n) => format!("{name} = {}", n.text()),
-        Line::Hold(name, f, true) => format!("{name} = held {}", f.atom()),
-        Line::Hold(name, f, false) => format!("{name} = {}", f.text()),
-        Line::Drop(n) => format!("_ = {}", n.text()),
-        Line::Each(over, name, n, tag) => {
-            let body = n.text();
-            let over = numbers(over);
-            format!("list/each [{over}] ({name} -> print \"{tag} {{{name}}} {{{body}}}\")")
-        }
-        Line::EachHeld(over, name, n, tag) => {
-            // the first of several is where a list says it holds a call or not
-            let held = |(at, f): (usize, &Fun)| match f {
-                Fun::Say | Fun::Quiet if at == 0 && over.len() > 1 => format!("&{}", f.text()),
-                f => f.atom(),
-            };
-            let over = list(over.iter().enumerate().map(held).collect());
-            let body = n.text();
-            let name = read(name, &body);
-            format!("list/each [{over}] ({name} -> print \"{tag} {{{body}}}\")")
-        }
-        Line::EachLines(over, name, body) => {
-            let head = format!("list/each [{}] ({name} ->", numbers(over));
-            return under(head, body, &format!("{pad})\n"));
-        }
-        Line::If(n, least, then, other) => {
-            under(format!("if ({} < {least})", n.text()), then, "");
-            if !other.is_empty() {
-                under("else".to_string(), other, "");
+    let last_idx = lines.len().saturating_sub(1);
+    for (idx, line) in lines.iter().enumerate() {
+        let more = idx < last_idx || last.is_some();
+        match line {
+            Line::Print(tag, n) => {
+                let expr = prefix(format!("print \"{tag} {{{}}}\"", n.text()), &prev);
+                if more {
+                    *seq += 1;
+                    let s = format!("s{}", *seq);
+                    out.push_str(&format!("{pad}{s} = {expr}\n"));
+                    prev = Some(s);
+                } else {
+                    out.push_str(&format!("{pad}{expr}\n"));
+                    prev = None;
+                }
             }
-            return;
+            Line::Let(name, n) => {
+                let expr = prefix(n.text(), &prev);
+                out.push_str(&format!("{pad}{name} = {expr}\n"));
+                prev = Some(name.clone());
+            }
+            Line::Hold(name, f, true) => {
+                let expr = prefix(format!("held {}", f.atom()), &prev);
+                out.push_str(&format!("{pad}{name} = {expr}\n"));
+                prev = Some(name.clone());
+            }
+            Line::Hold(name, f, false) => {
+                let expr = prefix(f.text(), &prev);
+                out.push_str(&format!("{pad}{name} = {expr}\n"));
+                prev = Some(name.clone());
+            }
+            Line::Drop(n) => {
+                let expr = prefix(n.text(), &prev);
+                if more {
+                    *seq += 1;
+                    let s = format!("s{}", *seq);
+                    out.push_str(&format!("{pad}{s} = {expr}\n"));
+                    prev = Some(s);
+                } else {
+                    out.push_str(&format!("{pad}_ = {expr}\n"));
+                    prev = None;
+                }
+            }
+            Line::Each(over, name, n, tag) => {
+                let body = n.text();
+                let over = numbers(over);
+                let expr = prefix(
+                    format!("list/each [{over}] ({name} -> print \"{tag} {{{name}}} {{{body}}}\")"),
+                    &prev,
+                );
+                if more {
+                    *seq += 1;
+                    let s = format!("s{}", *seq);
+                    out.push_str(&format!("{pad}{s} = {expr}\n"));
+                    prev = Some(s);
+                } else {
+                    out.push_str(&format!("{pad}{expr}\n"));
+                    prev = None;
+                }
+            }
+            Line::EachHeld(over, name, n, tag) => {
+                let held = |(at, f): (usize, &Fun)| match f {
+                    Fun::Say | Fun::Quiet if at == 0 && over.len() > 1 => {
+                        format!("&{}", f.text())
+                    }
+                    f => f.atom(),
+                };
+                let over = list(over.iter().enumerate().map(held).collect());
+                let body = n.text();
+                let name = read(name, &body);
+                let expr = prefix(
+                    format!("list/each [{over}] ({name} -> print \"{tag} {{{body}}}\")"),
+                    &prev,
+                );
+                if more {
+                    *seq += 1;
+                    let s = format!("s{}", *seq);
+                    out.push_str(&format!("{pad}{s} = {expr}\n"));
+                    prev = Some(s);
+                } else {
+                    out.push_str(&format!("{pad}{expr}\n"));
+                    prev = None;
+                }
+            }
+            Line::EachLines(over, name, body) => {
+                let head = prefix(format!("list/each [{}] ({name} ->", numbers(over)), &prev);
+                if more {
+                    *seq += 1;
+                    let s = format!("s{}", *seq);
+                    out.push_str(&format!("{pad}{s} = {head}\n"));
+                    write_lines(body, None, deep + 1, seq, None, out);
+                    out.push_str(&format!("{pad})\n"));
+                    prev = Some(s);
+                } else {
+                    out.push_str(&format!("{pad}{head}\n"));
+                    write_lines(body, None, deep + 1, seq, None, out);
+                    out.push_str(&format!("{pad})\n"));
+                    prev = None;
+                }
+            }
+            Line::If(n, least, then, other) => {
+                let cond = prefix(format!("{} < {least}", n.text()), &prev);
+                if more {
+                    *seq += 1;
+                    let f = format!("i{}", *seq);
+                    let s = format!("s{}", *seq);
+                    out.push_str(&format!("{pad}{f} = (() ->\n"));
+                    out.push_str(&format!("{pad}  if ({cond})\n"));
+                    write_lines(then, None, deep + 2, seq, None, out);
+                    if !other.is_empty() {
+                        out.push_str(&format!("{pad}  else\n"));
+                        write_lines(other, None, deep + 2, seq, None, out);
+                    }
+                    out.push_str(&format!("{pad})\n"));
+                    out.push_str(&format!("{pad}{s} = {f} ()\n"));
+                    prev = Some(s);
+                } else {
+                    out.push_str(&format!("{pad}if ({cond})\n"));
+                    write_lines(then, None, deep + 1, seq, None, out);
+                    if !other.is_empty() {
+                        out.push_str(&format!("{pad}else\n"));
+                        write_lines(other, None, deep + 1, seq, None, out);
+                    }
+                    prev = None;
+                }
+            }
+            Line::Return(early, n, least) => {
+                let expr = prefix(early.text(), &prev);
+                let early = match early {
+                    Num::If(..) => format!("({expr})"),
+                    _ => expr,
+                };
+                out.push_str(&format!("{pad}return {early} if {} < {least}\n", n.text()));
+            }
         }
-        Line::Return(early, n, least) => {
-            let early = match early {
-                Num::If(..) => early.atom(),
-                _ => early.text(),
-            };
-            format!("return {early} if {} < {least}", n.text())
-        }
-    };
-    out.push_str(&format!("{pad}{text}\n"));
+    }
+    if let Some(last) = last {
+        out.push_str(&format!("{pad}{}\n", prefix(last.to_string(), &prev)));
+    }
+}
+
+fn write(line: &Line, deep: usize, out: &mut String) {
+    let mut seq = 0;
+    write_lines(std::slice::from_ref(line), None, deep, &mut seq, None, out);
 }
 
 /// Why a body stops above its last line.
@@ -800,12 +916,12 @@ fn program(seed: u64) -> Program {
 
 /// The program as a module, holding the functions its `play` reaches.
 fn module(p: &Program) -> String {
+    let mut seq = 0;
     let mut main = String::new();
-    p.main.iter().for_each(|l| write(l, 1, &mut main));
-    let own = |name: &str, at: usize, lines: &[Line], last: String| {
+    write_lines(&p.main, None, 1, &mut seq, None, &mut main);
+    let mut own = |name: &str, at: usize, lines: &[Line], last: String| {
         let mut body = String::new();
-        lines.iter().for_each(|l| write(l, 1, &mut body));
-        body.push_str(&format!("  {last}\n"));
+        write_lines(lines, Some(&last), 1, &mut seq, None, &mut body);
         format!("fn {name}{at} {} {}\n{body}", read("n", &body), read("g", &body))
     };
     let mut all: Vec<(String, &str, String)> =
@@ -871,7 +987,11 @@ fn printed(dir: &std::path::Path, these: &[Asked], engine: &[&str]) -> Result<()
     for (at, one) in these.iter().enumerate() {
         std::fs::write(dir.join(format!("m{at:02}.kso")), &one.text).expect("writes");
         entry.push_str(&format!("import \"./m{at:02}\"\n"));
-        calls.push_str(&format!("m{at:02}/play\n"));
+        if at == 0 {
+            calls.push_str(&format!("m{at:02}/play\n"));
+        } else {
+            calls.push_str(&format!("  >> m{at:02}/play\n"));
+        }
     }
     std::fs::write(dir.join("run.kso"), entry + &calls).expect("writes");
     let ran = Command::new(env!("CARGO_BIN_EXE_kanso"))

@@ -24,6 +24,9 @@ pub enum Tok {
     Bind,
     Arrow,
     Pipe,
+    /// `>>`: wait for the left expression's I/O to finish, discard its data
+    /// value, then evaluate and return the right expression.
+    Seq,
     Op(&'static str),
     /// The `&` of `&name arg`, a function holding some of its arguments. It
     /// hugs the name after it and nothing before it, which is what tells it
@@ -204,7 +207,8 @@ pub fn lex(source: &str) -> Result<Lexed, Vec<Diagnostic>> {
         // spans lines (ruled 2026-10-13, #1882): its elements follow, one to
         // a line, and the closing bracket sits alone at this line's indent.
         // It is only legal when the literal would not fit on the one line.
-        let dot_lead = content.starts_with(". ") || content.starts_with('.');
+        let dot_lead =
+            content.starts_with(". ") || content.starts_with('.') || content.starts_with(">> ");
         let open = match plain {
             true => content.bytes().last().filter(|b| matches!(b, b'[' | b'{')),
             false => span_opener(content),
@@ -238,7 +242,7 @@ pub fn lex(source: &str) -> Result<Lexed, Vec<Diagnostic>> {
             lines.push(Line { number, indent, tokens });
             continue;
         }
-        // A continuation line starts with a chain operator (`.`) at the parent statement's indent plus two; its
+        // A continuation line starts with a chain operator (`.` or `>>`) at the parent statement's indent plus two; its
         // tokens splice into the parent so the parser sees one wrapped
         // statement. Spans keep the source line, so diagnostics still point
         // home. Wrapping never changes how many statements there are — width
@@ -247,14 +251,16 @@ pub fn lex(source: &str) -> Result<Lexed, Vec<Diagnostic>> {
             && blank_lines.last() != Some(&(number - 1));
         // A retired `.>`, `.!` or `.?` leads one too, so that the line is lexed and
         // refused by name.
-        let dot_cont = [". ", ".> ", ".! ", ".? "].iter().any(|op| content.starts_with(op));
+        let dot_cont = [". ", ">> ", ".> ", ".! ", ".? "].iter().any(|op| content.starts_with(op));
         if dot_cont {
             if !cont_indent_ok {
+                let lead = if content.starts_with(">> ") { ">>" } else { "." };
                 diags.push(Diagnostic::new(
                     "formatting",
-                    "a `.` continuation line sits directly under its statement, \
-                     indented two spaces deeper"
-                        .to_string(),
+                    format!(
+                        "a `{lead}` continuation line sits directly under its statement, \
+                         indented two spaces deeper"
+                    ),
                     Span::at(number, 1),
                 ));
                 continue;
@@ -1262,11 +1268,9 @@ fn lex_line(content: &str, line: usize, col_offset: usize) -> Result<LexedLine, 
             continue;
         }
         if c == '>' && s.peek(1) == Some('>') {
-            return Err(Diagnostic::new(
-                "syntax",
-                "kanso has no `>>`: write the next step on a line of its own".to_string(),
-                span,
-            ));
+            s.pos += 2;
+            tokens.push((Tok::Seq, span, s.span().col));
+            continue;
         }
         if c == '=' && s.peek(1) != Some('=') {
             s.pos += 1;

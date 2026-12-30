@@ -19,7 +19,13 @@ impl<'a> Interp<'a> {
                 Ok(Value::Done)
             }
             Desc::Bind(..) => self.execute_chain(Rc::new(desc.clone()), executor),
-            Desc::Join(..) | Desc::Contain(_) => self.schedule(desc, executor),
+            Desc::Join(..) | Desc::Contain(_) | Desc::Concur(..) | Desc::ConcurResume(..) => {
+                self.schedule(desc, executor)
+            }
+            Desc::Defer(callee) => match self.call_value(callee.clone(), vec![], Span::at(0, 0))? {
+                Value::Desc(next) => self.execute(&next, executor),
+                other => Ok(other),
+            },
             Desc::Sleep(ms) => {
                 executor.sleep(*ms);
                 Ok(Value::Done)
@@ -235,16 +241,31 @@ impl<'a> Interp<'a> {
     /// Members' *values* are discarded: a group yields none. Contained work
     /// with no group around it is a group of one, and yields what it answered.
     fn schedule(&self, join: &Desc, executor: &mut dyn Executor) -> EvalResult {
-        let mut members = Vec::new();
-        flatten_join(join, &mut members);
-        // The live fibers in spawn order, which breaks ties between equal
-        // wake times. A join a fiber reaches puts its members where that
-        // fiber stood, so a nested group that never waits runs exactly as it
-        // would inline, and what follows the join takes the place of the
-        // member that finishes last.
-        let mut fibers: Vec<Fiber> =
-            members.into_iter().map(|work| Fiber { wake: 0, work, group: 0 }).collect();
-        let mut groups = vec![Group { remaining: fibers.len(), parent: None, rejoin: None }];
+        let mut fibers: Vec<Fiber> = match join {
+            Desc::Join(a, b) => vec![
+                Fiber { wake: 0, work: a.clone(), group: 0, slot: Some(0) },
+                Fiber { wake: 0, work: b.clone(), group: 0, slot: Some(1) },
+            ],
+            Desc::Concur(members, _) => members
+                .iter()
+                .enumerate()
+                .map(|(k, work)| Fiber { wake: 0, work: work.clone(), group: 0, slot: Some(k) })
+                .collect(),
+            other => vec![Fiber { wake: 0, work: Rc::new(other.clone()), group: 0, slot: None }],
+        };
+        let (root_vals, root_cont) = match join {
+            Desc::Concur(members, k) => (Some(vec![Value::NoneV; members.len()]), Some(k.clone())),
+            _ => (None, None),
+        };
+        let mut groups = vec![Group {
+            remaining: fibers.len(),
+            parent: None,
+            parent_slot: None,
+            rejoin: None,
+            vals: root_vals,
+            cont: root_cont,
+            tail_val: None,
+        }];
         let mut free: Vec<usize> = Vec::new();
         let mut now = 0u64;
         let mut answered = Value::NoneV;
@@ -316,11 +337,17 @@ impl<'a> Interp<'a> {
                     fibers[pick].wake = if ms == PARKED { PARKED } else { now + ms };
                     fibers[pick].work = cont;
                 }
-                Step::Forked(spawned, rejoin) => {
+                Step::Forked(spawned, rejoin, cont) => {
+                    let collects = cont.is_some();
+                    let vals = collects.then(|| vec![Value::NoneV; spawned.len()]);
                     let made = Group {
                         remaining: spawned.len(),
                         parent: Some(fibers[pick].group),
+                        parent_slot: fibers[pick].slot,
                         rejoin,
+                        vals,
+                        cont,
+                        tail_val: None,
                     };
                     let group = match free.pop() {
                         Some(slot) => {
@@ -335,15 +362,46 @@ impl<'a> Interp<'a> {
                     let at = pick;
                     fibers.remove(at);
                     for (k, work) in spawned.into_iter().enumerate() {
-                        fibers.insert(at + k, Fiber { wake: now, work, group });
+                        fibers.insert(at + k, Fiber { wake: now, work, group, slot: Some(k) });
                     }
                 }
                 Step::Done(v) => {
                     let group = fibers[pick].group;
+                    let slot = fibers[pick].slot;
                     fibers.remove(pick);
+                    if let (Some(slot), Some(vals)) = (slot, groups[group].vals.as_mut()) {
+                        vals[slot] = v.clone();
+                    } else if groups[group].vals.is_none() && slot == Some(1) {
+                        groups[group].tail_val = Some(v.clone());
+                    }
                     groups[group].remaining -= 1;
                     let Some(parent) = groups[group].parent else {
-                        answered = v;
+                        if groups[group].remaining == 0 && groups[group].vals.is_some() {
+                            let cont = groups[group].cont.take();
+                            let mut vals = groups[group].vals.take().unwrap();
+                            match cont {
+                                Some(Value::NoneV | Value::Done) => {
+                                    answered = vals.pop().unwrap_or(Value::NoneV);
+                                }
+                                Some(k) => {
+                                    groups[group].remaining = 1;
+                                    fibers.insert(
+                                        0,
+                                        Fiber {
+                                            wake: now,
+                                            work: Rc::new(Desc::ConcurResume(vals, k)),
+                                            group: 0,
+                                            slot: None,
+                                        },
+                                    );
+                                }
+                                None => answered = Value::NoneV,
+                            }
+                            continue;
+                        }
+                        if groups[group].vals.is_none() && slot != Some(0) {
+                            answered = v;
+                        }
                         continue;
                     };
                     // The member that finishes a group hands its place to the
@@ -351,42 +409,84 @@ impl<'a> Interp<'a> {
                     // reached the join belonged to; that fiber still counts
                     // there, so the parent's count is left alone.
                     if groups[group].remaining == 0 {
-                        let settled = Rc::new(Desc::Settled(Value::NoneV));
+                        let pslot = groups[group].parent_slot;
+                        let settled = match (groups[group].cont.take(), groups[group].vals.take()) {
+                            (Some(Value::NoneV | Value::Done), Some(mut vals)) => {
+                                Rc::new(Desc::Settled(vals.pop().unwrap_or(Value::NoneV)))
+                            }
+                            (Some(cont), Some(vals)) => Rc::new(Desc::ConcurResume(vals, cont)),
+                            _ => Rc::new(Desc::Settled(
+                                groups[group].tail_val.take().unwrap_or(Value::NoneV),
+                            )),
+                        };
                         let work = match groups[group].rejoin.take() {
                             Some(rejoin) => rejoin(settled),
                             None => settled,
                         };
-                        fibers.insert(pick, Fiber { wake: now, work, group: parent });
+                        fibers.insert(pick, Fiber { wake: now, work, group: parent, slot: pslot });
                         groups[group].parent = None;
+                        groups[group].parent_slot = None;
+                        groups[group].tail_val = None;
                         free.push(group);
                     } else if groups[group].remaining == 1 && groups[group].rejoin.is_none() {
-                        // One member left and nothing after the join: what the group will yield is what that
-                        // member yields, so the member counts toward the
-                        // parent from here and the group goes. A server's
-                        // loop is this shape, each request a group the next
-                        // request is a member of, and keeping the groups kept
-                        // every request it had answered.
-                        match fibers.iter_mut().find(|f| f.group == group) {
-                            Some(last) => last.group = parent,
-                            None => {
-                                let nested = groups
-                                    .iter_mut()
-                                    .find(|g| g.remaining > 0 && g.parent == Some(group))
-                                    .expect("a group's last member is a fiber or a group");
-                                nested.parent = Some(parent);
+                        let pass_join = groups[group].cont.is_none() && slot == Some(0);
+                        let pass_tail =
+                            matches!(groups[group].cont, Some(Value::NoneV | Value::Done))
+                                && groups[group].vals.as_ref().is_some_and(|v| !v.is_empty());
+                        let last_slot = groups[group].vals.as_ref().map(|v| v.len() - 1);
+                        let pslot = groups[group].parent_slot;
+                        let promoted = if pass_join {
+                            match fibers.iter_mut().find(|f| f.group == group) {
+                                Some(last) => {
+                                    last.group = parent;
+                                    last.slot = pslot;
+                                    true
+                                }
+                                None => {
+                                    let nested = groups
+                                        .iter_mut()
+                                        .find(|g| g.remaining > 0 && g.parent == Some(group))
+                                        .expect("a group's last member is a fiber or a group");
+                                    nested.parent = Some(parent);
+                                    nested.parent_slot = pslot;
+                                    true
+                                }
                             }
+                        } else if pass_tail {
+                            if let Some(last) =
+                                fibers.iter_mut().find(|f| f.group == group && f.slot == last_slot)
+                            {
+                                last.group = parent;
+                                last.slot = pslot;
+                                true
+                            } else if let Some(nested) = groups.iter_mut().find(|g| {
+                                g.remaining > 0
+                                    && g.parent == Some(group)
+                                    && g.parent_slot == last_slot
+                            }) {
+                                nested.parent = Some(parent);
+                                nested.parent_slot = pslot;
+                                true
+                            } else {
+                                false
+                            }
+                        } else {
+                            false
+                        };
+                        if promoted {
+                            groups[group].parent = None;
+                            groups[group].parent_slot = None;
+                            groups[group].remaining = 0;
+                            groups[group].vals = None;
+                            groups[group].cont = None;
+                            groups[group].tail_val = None;
+                            free.push(group);
                         }
-                        groups[group].parent = None;
-                        groups[group].remaining = 0;
-                        free.push(group);
                     }
                 }
             }
         }
-        Ok(match join {
-            Desc::Contain(_) => answered,
-            _ => Value::NoneV,
-        })
+        Ok(answered)
     }
 
     /// What a crash says, for the work that contains it: the message, and
@@ -414,7 +514,9 @@ impl<'a> Interp<'a> {
         let stepped = self.step(work, executor).and_then(|step| {
             Ok(match step {
                 Step::Blocked(ms, left) => Step::Blocked(ms, wrap(left)),
-                Step::Forked(members, rejoin) => Step::Forked(members, around(rejoin, wrap)),
+                Step::Forked(members, rejoin, cont) => {
+                    Step::Forked(members, around(rejoin, wrap), cont)
+                }
                 Step::Done(v) => Step::Done(self.finished(v)?),
             })
         });
@@ -523,22 +625,33 @@ impl<'a> Interp<'a> {
         let origin = Span::at(0, 0);
         let mut desc = desc.clone();
         loop {
-            let Desc::Bind(inner, callee) = &*desc else {
-                return self.step_leaf(&desc, executor);
-            };
-            match self.step(inner, executor)? {
-                Step::Blocked(ms, cont) => return Ok(Step::Blocked(ms, relinked(&desc, cont))),
-                Step::Forked(members, rejoin) => {
-                    let link = desc.clone();
-                    return Ok(Step::Forked(
-                        members,
-                        around(rejoin, move |done| relinked(&link, done)),
-                    ));
+            match &*desc {
+                Desc::Bind(inner, callee) => match self.step(inner, executor)? {
+                    Step::Blocked(ms, cont) => return Ok(Step::Blocked(ms, relinked(&desc, cont))),
+                    Step::Forked(members, rejoin, cont) => {
+                        let link = desc.clone();
+                        return Ok(Step::Forked(
+                            members,
+                            around(rejoin, move |done| relinked(&link, done)),
+                            cont,
+                        ));
+                    }
+                    Step::Done(yielded) => match self.bound(yielded, callee, origin)? {
+                        Value::Desc(next) => desc = next,
+                        other => return Ok(Step::Done(other)),
+                    },
+                },
+                Desc::ConcurResume(vals, callee) => {
+                    match self.call_chunked(callee, vals, origin)? {
+                        Value::Desc(next) => desc = next,
+                        other => return Ok(Step::Done(other)),
+                    }
                 }
-                Step::Done(yielded) => match self.bound(yielded, callee, origin)? {
+                Desc::Defer(callee) => match self.call_value(callee.clone(), vec![], origin)? {
                     Value::Desc(next) => desc = next,
                     other => return Ok(Step::Done(other)),
                 },
+                _ => return self.step_leaf(&desc, executor),
             }
         }
     }
@@ -586,11 +699,8 @@ impl<'a> Interp<'a> {
             // A join the fiber reaches is the scheduler's to run, beside the
             // fibers already running, rather than a second scheduler inside
             // this step that the others wait on (#2263).
-            Desc::Join(..) => {
-                let mut members = Vec::new();
-                flatten_join(desc, &mut members);
-                Ok(Step::Forked(members, None))
-            }
+            Desc::Join(a, b) => Ok(Step::Forked(vec![a.clone(), b.clone()], None, None)),
+            Desc::Concur(members, k) => Ok(Step::Forked(members.clone(), None, Some(k.clone()))),
             Desc::Contain(work) => self.step_contained(work, executor),
             // A fiber waiting for a connection is a fiber with nothing to do:
             // it goes back in the queue and the group's other statements run,
@@ -652,6 +762,7 @@ struct Fiber {
     wake: u64,
     work: Rc<Desc>,
     group: usize,
+    slot: Option<usize>,
 }
 
 /// A parallel group: how many members are still running, the group the fiber that reached its join counted
@@ -661,7 +772,11 @@ struct Fiber {
 struct Group {
     remaining: usize,
     parent: Option<usize>,
+    parent_slot: Option<usize>,
     rejoin: Option<Rejoin>,
+    vals: Option<Vec<Value>>,
+    cont: Option<Value>,
+    tail_val: Option<Value>,
 }
 
 /// A crash that some work around it may contain.
@@ -691,11 +806,11 @@ fn contained(
     crash: Crash,
 ) -> Result<(), RuntimeError> {
     let mut at = fibers[pick].group;
-    let (parent, work) = loop {
+    let (parent, parent_slot, work) = loop {
         let Some(parent) = groups[at].parent else { return Err(crash.0) };
         let after = groups[at].rejoin.as_ref().map(|r| r(Rc::new(Desc::Nil)));
         match after.and_then(|after| cut(&after, &crash)) {
-            Some(work) => break (parent, work),
+            Some(work) => break (parent, groups[at].parent_slot, work),
             None => at = parent,
         }
     };
@@ -715,10 +830,18 @@ fn contained(
     let gone: Vec<usize> =
         (0..groups.len()).filter(|g| groups[*g].parent.is_some() && under(*g, groups)).collect();
     for group in gone {
-        groups[group] = Group { remaining: 0, parent: None, rejoin: None };
+        groups[group] = Group {
+            remaining: 0,
+            parent: None,
+            parent_slot: None,
+            rejoin: None,
+            vals: None,
+            cont: None,
+            tail_val: None,
+        };
         free.push(group);
     }
-    fibers.insert(place, Fiber { wake: now, work, group: parent });
+    fibers.insert(place, Fiber { wake: now, work, group: parent, slot: parent_slot });
     Ok(())
 }
 
@@ -789,18 +912,6 @@ fn around(rejoin: Option<Rejoin>, wrap: impl Fn(Rc<Desc>) -> Rc<Desc> + 'static)
             None => done,
         })
     }))
-}
-
-/// Collect the members of a (possibly nested) parallel group left-to-right —
-/// the spawn order the scheduler breaks ties by.
-fn flatten_join(desc: &Desc, out: &mut Vec<Rc<Desc>>) {
-    match desc {
-        Desc::Join(a, b) => {
-            flatten_join(a, out);
-            flatten_join(b, out);
-        }
-        other => out.push(Rc::new(other.clone())),
-    }
 }
 
 /// A lazy sequence has no length to count — `naturals` would never finish —

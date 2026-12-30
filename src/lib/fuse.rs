@@ -177,11 +177,12 @@ fn fuse_expr(
         }
         Expr::Lambda { body, .. } => fuse_expr(body, shorts, fold_name, helpers, counter),
         Expr::Block(stmts, _) => {
+            inline_single_use_chains(stmts, shorts);
             for stmt in stmts {
                 fuse_expr(stmt.expr_mut(), shorts, fold_name, helpers, counter);
             }
         }
-        Expr::Join { lhs: a, rhs: b, .. } => {
+        Expr::Join { lhs: a, rhs: b, .. } | Expr::Seq { lhs: a, rhs: b, .. } => {
             fuse_expr(a, shorts, fold_name, helpers, counter);
             fuse_expr(b, shorts, fold_name, helpers, counter);
         }

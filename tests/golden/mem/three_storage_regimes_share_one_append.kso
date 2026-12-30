@@ -53,5 +53,5 @@ pub play =
   viewed = text/append (text/bytes "view") 33
   built = carried (text/bytes "a") 2000
   print "viewed: {text/utf8 viewed}"
-  print "carried: {length built}"
-  print "scratched: {scratched 0 300}"
+    >> print "carried: {length built}"
+    >> print "scratched: {scratched 0 300}"

@@ -270,6 +270,7 @@ pub fn is_effect_builtin(name: &str) -> bool {
             | "pool_take"
             | "pool_give"
             | "contain"
+            | "concur"
             | "args"
             | "stdin"
             | "read_line"

@@ -14,9 +14,10 @@ use std::process::Command;
 const START_AND_KILL: &str = r#"import "std/os"
 import "std/time"
 
-os/kill (os/or_exit (os/start "sh" ["-c" "sleep 2 && echo late > late"]))
-time/sleep 3000
-there = os/exists "late"
+child = os/or_exit (os/start "sh" ["-c" "sleep 2 && echo late > late"])
+killed = os/kill child
+waited = killed >> time/sleep 3000
+there = waited >> os/exists "late"
 print "the late file arrived: {there}"
 "#;
 
