@@ -135,15 +135,14 @@ fn body_for _ _
 board = """
   <script>
   window.PAGE_PROBE = async (settled) => \{
-    const ready = (t) => t.startsWith('ready') || t === 'running…';
-    const first = await settled('output', ready);
+    const pending = t => t.startsWith('loading the toolchain') ||
+      t.startsWith('ready') || t === 'running…';
+    const first = await settled('output', pending);
     const picker = document.getElementById('examples');
     picker.value = 'fanout';
     picker.dispatchEvent(new Event('change'));
-    await new Promise(r => setTimeout(r, 300));
-    document.getElementById('run').click();
     const second = await settled('output',
-      t => t === first || t === 'running…');
+      t => t === first || pending(t));
     const log = document.getElementById('repl-log');
     document.getElementById('repl-input').value = '2 + 3';
     document.getElementById('repl-form').dispatchEvent(
