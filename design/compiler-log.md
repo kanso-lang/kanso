@@ -1767,15 +1767,27 @@ directly), while `fiber/contain` and `fiber/crashed` stay.
   - `a_long_chain_in_a_fiber_reclaims_as_it_goes`: `allocs` 80,136 -> 80,049,
     `alloc_bytes` 3,205,332 -> 3,201,764, `evac_allocs` 77 -> 70, `evac_bytes`
     2,992 -> 2,560, `survive_slots` 66 -> 0, `sh_rec` 224 -> 0, `sh_buf`
-    1,024 -> 528 (`ten_blocks` 0 -> 1, `ten_frees` 0 -> 1).
+    1,024 -> 528 (`a_long_chain_in_a_fiber_reclaims_as_it_goes_ten_blocks` 0 ->
+    1, `ten_frees` 0 -> 1).
   - `a_callback_lets_go_of_the_lazy_binding_it_read`: `evac_allocs` 99 -> 75,
     `evac_bytes` 3,888 -> 2,640, `held_peak_bytes` 73,968 -> 68,816, `sh_buf`
-    576 -> 480; `allocs` 64,009 -> 72,011, `alloc_bytes` 2,624,432 ->
-    2,816,352, `beat_iters` 9 -> 10 (from the deferred join closure per lap).
+    576 -> 480. `a_callback_lets_go_of_the_lazy_binding_it_read_allocs` 64,009
+    -> 72,011, `a_callback_lets_go_of_the_lazy_binding_it_read_alloc_bytes`
+    2,624,432 ->
+    2,816,352, `a_callback_lets_go_of_the_lazy_binding_it_read_beat_iters` 9 ->
+    10 (from the deferred join closure per lap).
   - `a_server_loop_holds_what_one_request_holds`: `evac_allocs` 598 -> 414,
-    `evac_bytes` 21,344 -> 13,632, `sh_buf` 1,026,944 -> 1,026,336; `allocs`
-    320,083 -> 352,089, `alloc_bytes` 12,291,392 -> 13,058,832, `beat_iters`
+    `evac_bytes` 21,344 -> 13,632, `sh_buf` 1,026,944 -> 1,026,336.
+    `a_server_loop_holds_what_one_request_holds_allocs`
+    320,083 -> 352,089, `a_server_loop_holds_what_one_request_holds_alloc_bytes`
+    12,291,392 -> 13,058,832,
+    `a_server_loop_holds_what_one_request_holds_beat_iters`
     46 -> 49.
+- Joining two lines directly removes the list of work that the three
+  group fixtures used to build. Each of these counters falls from 4 to 0:
+  `a_reader_waits_on_its_socket_push_mut_fast`,
+  `work_ahead_forces_inside_a_group_push_mut_fast` and
+  `a_long_chain_in_a_fiber_reclaims_as_it_goes_push_mut_fast`.
 - Browser cost (`bench/browser_golden.txt`): `browser_compile_instructions`
   414,502,967 -> 414,622,892 (+0.03%), `browser_compile_peak_bytes` 894,777 ->
   894,470 (-307 B), `browser_run_instructions` 91,610,556 -> 96,441,907
@@ -1783,3 +1795,22 @@ directly), while `fiber/contain` and `fiber/crashed` stay.
   benchmarks once again fork each request handler beside the next lap), and
   `browser_run_peak_bytes` 1,638,400 -> 1,769,472 (+2 wasm pages).
 
+The run program measures one phase at a time. Two bare lines in
+`forked_then` and `deferred_then` started the next phase while the server
+was still answering requests. With both loops at 16,000 passes, putting
+`>>` between phases brought the arena from 15 blocks back to 5
+(16,252,944 to 5,767,184 bytes) and `chain_finds` from 17,160 to zero.
+Each handler still runs beside the next request.
+
+That left 1,840,146 held bytes at peak. Naming the next batch before
+`time/sleep` made a lazy cell for each of the 10,000 steps in `refilled`.
+Calling `kept` directly after the wait brought `thunk_allocs` from 26,050
+back to 16,050 and the held peak back to 380,599 bytes. All three runs
+printed `runbench 194332549`.
+
+Compared with main, running the handlers beside the loop and deferring
+the right side of each wait costs more allocations. `run_allocs` rises
+from 2,347,705 to 2,571,901 and `run_alloc_bytes` from 265,206,303 to
+274,428,527. `run_beat_iters` rises from 619,749 to 619,801,
+`run_evac_allocs` from 12,983 to 13,215, `run_evac_bytes` from 5,659,248
+to 5,667,264 and `run_sh_buf` from 97,428,704 to 97,433,440.
