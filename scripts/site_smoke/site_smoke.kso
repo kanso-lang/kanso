@@ -463,11 +463,12 @@ fn browsing chrome at path
 # does the browser start, which keeps chrome from meeting a closed door.
 #
 # Headless chrome does not exit on its own, so it is stopped by its profile,
-# whose name is unique to this harness.
+# whose name includes the port. Other visits may still need their browsers.
 fn visited set chrome at path
   told = net/or_exit (http/serve_until at handled set)
   b = browsing chrome at path
-  kill = told >> b >> os/or_exit (os/run "pkill" ["-f" "kanso-smoke-profile"])
+  profile = "kanso-smoke-profile-{at}"
+  kill = told >> b >> os/or_exit (os/run "pkill" ["-f" profile])
   kill >> heard told
 
 fn heard none
