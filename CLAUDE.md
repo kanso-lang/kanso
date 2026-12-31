@@ -1,10 +1,6 @@
 # CLAUDE.md: kanso
 
-The instructions live in `AGENTS.md` and `.agents/rules/`, where every agent
-reads the same ones. Claude Code reads them through these lines:
+All generic instructions live in `AGENTS.md`, where every agent reads the same
+rules. Claude Code reads them through this line:
 
 @AGENTS.md
-@.agents/rules/writing-voice.md
-@.agents/rules/engineering.md
-@.agents/rules/performance.md
-@.agents/rules/design.md
