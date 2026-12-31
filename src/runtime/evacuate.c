@@ -332,7 +332,8 @@ static size_t k_copy_size(KValue v, KMark* m) {
                whose bytes live elsewhere -- a slice's, a builder's -- needs
                the walk asked again of its data. */
             if (s->data == (char*)(s + 1)
-                || (!(k_size_moves && k_str_moves(s)) && !k_survives_x(s->data, m)))
+                || (!(!k_size_in_ten && k_size_moves && k_str_moves(s))
+                    && !k_survives_x(s->data, m)))
                 n += k_copy_size_ptr(s->data, (size_t)s->len + 1, m);
             break;
         }

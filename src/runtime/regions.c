@@ -294,6 +294,7 @@ __attribute__((noinline)) void k_beat_iter_carry(void) {
        the stages after it leave it alone */
     k_size_in_ten = over;
     k_size_moves = 1;
+    k_copy_size_spent = 0;
     k_ptrmap_begin(&k_copy_seen);
     k_copy_seen_live = 0;
     for (long long i = 0; i < k_carry_n; i++)
@@ -308,6 +309,15 @@ __attribute__((noinline)) void k_beat_iter_carry(void) {
         }
     }
     k_size_moves = 0;
+    /* Do not lodge part of a stage's tenured graph into `d - 1` if another
+       part of the same stage will spill into a new block at `d`: that would
+       leave a survivor in `d - 1` pointing into `d`, which `k_loop_start_over`
+       frees without re-walking `d - 1`. */
+    if (!over && d > 0 && !k_ten_blocks[d] && k_copy_size_spent > need) {
+        size_t ten_need = k_copy_size_spent - need;
+        KTenBlock* pb = k_ten_blocks[d - 1];
+        if (!pb || pb->cap - pb->used < ten_need) lp->own = 1;
+    }
     if (c->to.cap < need) {
         free(c->to.data);
         c->to.data = malloc(need ? need : 16);

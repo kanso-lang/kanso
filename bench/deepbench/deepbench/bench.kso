@@ -24,8 +24,7 @@ fn row 0 _ acc
   acc
 
 fn row d k acc
-  io/write ""
-  row (d - 1) k (push acc (mixed d k))
+  io/write "" >> row (d - 1) k (push acc (mixed d k))
 
 fn grid 0 _ acc
   acc

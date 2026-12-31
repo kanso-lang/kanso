@@ -2397,6 +2397,15 @@ static long long k_ms_since(const struct timespec* t0) {
    contained work wrap one, and each keeps what it wraps in x. */
 static KDesc* k_hole_of(KValue cont) { return k_innermost(k_as_desc(cont)); }
 
+/* Replaces the settled hole at the bottom of `cont` with `inner`, rebuilding
+   the outer chain descriptors in the arena so a tenured `cont` is never
+   mutated in place to point at young arena storage. */
+static KValue k_plug(KValue cont, KValue inner) {
+    KDesc* d = k_as_desc(cont);
+    if (d->dtag == 6 || d->dtag == 44) return k_mkdesc(d->dtag, k_plug(d->x, inner), d->y);
+    return inner;
+}
+
 /* What a scheduler holds, carried across a rewind of its beat. A server runs
    inside one scheduler for its whole life, and everything its requests
    allocated stayed in the arena until the scheduler returned. Once the arena
@@ -2757,7 +2766,10 @@ static __attribute__((noinline)) KValue k_schedule(KDesc* join) {
                     k_fibers_insert(&f, 0, now, resume, 0, -1);
                     continue;
                 }
-                if (!groups[g].vals && slot != 0) answered = s.value;
+                if (!groups[g].vals && groups[g].remaining == 0) {
+                    answered = slot == 0 ? groups[g].k : s.value;
+                    groups[g].k = k_none();
+                }
                 continue;
             }
             int done = groups[g].remaining == 0;
@@ -2788,13 +2800,14 @@ static __attribute__((noinline)) KValue k_schedule(KDesc* join) {
                     if (groups[g].tail) {
                         k_fibers_insert(&f, pick, now, resume, parent, pslot);
                     } else {
-                        *groups[g].hole = *k_as_desc(resume);
-                        k_fibers_insert(&f, pick, now, groups[g].cont, parent, pslot);
+                        k_fibers_insert(&f, pick, now, k_plug(groups[g].cont, resume), parent, pslot);
                     }
                 } else {
-                    groups[g].hole->x = groups[g].k;
+                    KValue filled = groups[g].tail
+                        ? k_settled(groups[g].k)
+                        : k_plug(groups[g].cont, k_settled(groups[g].k));
                     groups[g].k = k_none();
-                    k_fibers_insert(&f, pick, now, groups[g].cont, parent, pslot);
+                    k_fibers_insert(&f, pick, now, filled, parent, pslot);
                 }
             } else if (pass_join) {
                 int moved = 0;

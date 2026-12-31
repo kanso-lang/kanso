@@ -634,7 +634,7 @@ fn browsing chrome
 # The server is first in the list and listens before it waits, and only then
 # does the browser start.
 fn watching progs set chrome
-  report = http/serve_until port handled set
+  report = net/or_exit (http/serve_until port handled set)
   b = browsing chrome
   report >> b >> os/or_exit (os/run "pkill" ["-f" "kanso-differential-profile"])
     >> tallied progs (present report)

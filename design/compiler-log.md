@@ -112,28 +112,6 @@ Holding the handle for every builtin call cost `interp_instructions` 1,824,228.
 A shared cell has a path of its own now, and the row reads 715,361,183, down
 51,622. `entry_instructions` reads 142,622,520, down 193.
 
-## 2026-12-25 — a held name stands wherever an argument does
-
-`&run` names a function partly applied and `a & b` is the bitwise operator.
-After any value kanso read `&` as the operator, so `list/map [1 2] &run` and
-`[&run &run]` were refused with advice to add a space, which writes a bitwise
-operation on a list (#2641). The two were already apart in canonical form: the
-operator has a space on both sides and the sigil hugs its name. The lexer now
-gives the sigil a token of its own, `Held`, where a space or a bracket comes
-before it and a name straight after. `x&y` and `x& y` are refused as before,
-and `x &y`, which was refused for its spacing, calls `x`.
-
-The issue says `(&run)` works as an argument. Parentheses around one name
-group nothing, so it was refused too, and a bare held name could only be passed
-through a binding.
-
-Letting one through found a mistake in the pass that turns
-`list/to_list (list/map xs f)` into one walk. It writes a call of `f` itself,
-and `&run x` holds `x` where `run x` calls. The list came back full of
-functions. The pass calls the name now.
-`tests/golden/micro/a_held_call_stands_anywhere.kso` holds a sigil in a list, in
-a map and as an argument to each of the functions that pass rewrites.
-
 ## 2026-12-25 — an early return may answer an `if`
 
 `return (if a b c) if d` was refused because its parentheses group nothing, and
@@ -1763,11 +1741,17 @@ directly), while `fiber/contain` and `fiber/crashed` stay.
   with `Expr::Join`, and unwraps `Expr::Join`'s synthetic 0-arg `Lambda` in
   `order::line` so `src/linear.rs` preserves in-place mutation across sibling
   lines.
-- Runtime & fusion (`src/runtime/effects.c`, `src/eval/run.rs`, `src/lib/fuse.rs`):
+- Runtime & fusion (`src/runtime/effects.c`, `src/runtime/evacuate.c`,
+  `src/runtime/regions.c`, `src/eval/run.rs`, `src/lib/fuse.rs`):
   `k_desc_join` stores the deferred `rhs` 0-arg `K_CLOSURE` directly in `dtag 7`'s
   `y` slot and steps it in `k_schedule` via a stack-local `KDesc defer_tmp`
-  (zero extra heap allocation per join); `fuse.rs` also runs
-  `inline_single_use_chains` inside nested `Expr::Block`s.
+  (zero extra heap allocation per join); `k_plug` rebuilds outer `dtag 6`/`44`
+  nodes in the arena instead of mutating tenured `groups[g].hole` in place;
+  root 2-way join answers read from evacuated `groups[g].k` on final slot
+  completion; and `k_copy_size` / `k_beat_iter_carry` keep tenured builder
+  bytes accounted for so parents never lodge into `d - 1` while spilling
+  children into `d`. `fuse.rs` also runs `inline_single_use_chains` inside
+  nested `Expr::Block`s.
 
 **Measurements.**
 - Module compile golden (`bench/compile_golden_modules.txt`): `stepped` drops
@@ -1793,8 +1777,9 @@ directly), while `fiber/contain` and `fiber/crashed` stay.
     320,083 -> 352,089, `alloc_bytes` 12,291,392 -> 13,058,832, `beat_iters`
     46 -> 49.
 - Browser cost (`bench/browser_golden.txt`): `browser_compile_instructions`
-  414,502,967 -> 415,164,903 (+0.16%), `browser_compile_peak_bytes` 894,777 ->
-  895,460 (+683 B), `browser_run_instructions` 91,610,556 -> 100,788,720
-  (+10.0%, from the concurrent join + deferred fiber stepping on the browser
-  corpus), and `browser_run_peak_bytes` 1,638,400 -> 1,769,472 (+2 wasm pages).
+  414,502,967 -> 414,622,892 (+0.03%), `browser_compile_peak_bytes` 894,777 ->
+  894,470 (-307 B), `browser_run_instructions` 91,610,556 -> 96,441,907
+  (+5.27%, because `interp_corpus`'s `served`/`deferred` server-loop
+  benchmarks once again fork each request handler beside the next lap), and
+  `browser_run_peak_bytes` 1,638,400 -> 1,769,472 (+2 wasm pages).
 

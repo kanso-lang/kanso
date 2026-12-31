@@ -506,3 +506,9 @@ a carry copied more than its sizing walk counted
 # unmutated runtime, and a shipping build compiles neither.
 a lazy binding was read after its cell was freed
 a lazy binding was carried after its cell was freed
+
+# `builtin_concur` is internal to the compiler: `src/check.rs` refuses `builtin_`
+# names in user programs, and the only producer (`concur_call` in `src/order.rs`)
+# always passes an `Expr::List` literal as the first argument. The evaluator arm
+# stays because a builtin must answer whatever value shape it is handed.
+concur takes a list of values

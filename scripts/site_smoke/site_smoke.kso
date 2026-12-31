@@ -464,7 +464,7 @@ fn browsing chrome at path
 # Headless chrome does not exit on its own, so it is stopped by its profile,
 # whose name is unique to this harness.
 fn visited set chrome at path
-  told = http/serve_until at handled set
+  told = net/or_exit (http/serve_until at handled set)
   b = browsing chrome at path
   kill = told >> b >> os/or_exit (os/run "pkill" ["-f" "kanso-smoke-profile"])
   kill >> heard told
