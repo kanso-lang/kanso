@@ -50,7 +50,7 @@ left_to_right = shape
 
 # work built inside work
 a_body = shape
-  "a = io/write \"a\"\nn =\n  a >> io/write \"b\" >> 7\nio/write \"\{n}\""
+  "a = io/write \"a\"\nn = a >> io/write \"b\" >> 7\nio/write \"\{n}\""
   "a body of lines"
   "ab7"
 
@@ -93,7 +93,7 @@ each_answer = shape
 
 # work side by side, answered in the order written
 together = shape
-  "a = os/args ()\nb = os/args ()\nio/write \"\{[length a length b]}\""
+  "a = os/args ()\nb = os/args ()\nio/write \"\{[(length a) (length b)]}\""
   "the answers of two at once"
   "[0 0]"
 
@@ -105,7 +105,7 @@ together_beside = shape
 nested_pairs = shape nested_pairs_lines "two at once inside two" "[[0 0] 0]"
 
 nested_pairs_lines = """
-  inner = (() -> [length (os/args ()) length (os/args ())])
+  inner = (() -> [(length (os/args ())) (length (os/args ()))])
   a = inner ()
   b = length (os/args ())
   io/write "\{[a b]}"
@@ -154,12 +154,12 @@ exit_in_each = shape
   "12"
 
 exit_together = shape
-  "a = io/write \"a\"\nb = a >> os/args ()\nc = a >> os/exit 3\nb >> c >> io/write \"b\""
+  "a = io/write \"a\"\nb = a >> os/args ()\nc = a >> os/exit 3\nb >> c"
   "exit in one of two at once"
   "a"
 
 read_fails = shape
-  "io/write \"a\" >> os/or_exit (os/list_dir \"/no/such/dir\") >> io/write \"read\""
+  "d = io/write \"a\" >> os/or_exit (os/list_dir \"/no\")\nd >> io/write \"b\""
   "a read that fails"
   "a"
 

@@ -1437,7 +1437,8 @@ fn child_exprs(e: &Expr) -> Kids<'_> {
         | Expr::Lambda { body: x, .. } => Kids::Two(Some(x), None),
         Expr::Index { base: a, index: b, .. }
         | Expr::BinOp { lhs: a, rhs: b, .. }
-        | Expr::Join { lhs: a, rhs: b, .. } | Expr::Seq { lhs: a, rhs: b, .. } => Kids::Two(Some(a), Some(b)),
+        | Expr::Join { lhs: a, rhs: b, .. }
+        | Expr::Seq { lhs: a, rhs: b, .. } => Kids::Two(Some(a), Some(b)),
         Expr::Block(stmts, _) => Kids::Stmts(stmts.iter()),
         Expr::App { head, args, .. } => Kids::Head(Some(head), args.iter()),
         Expr::Guard { cond, early, rest, .. } => Kids::Guard(Some(cond), Some(early), rest.iter()),

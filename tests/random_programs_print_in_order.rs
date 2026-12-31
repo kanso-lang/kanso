@@ -186,13 +186,19 @@ impl Writer {
         match self.rng.below(19) {
             0 | 1 => self.still(env),
             2 | 3 => Num::Add(num!(), Box::new(self.still(env))),
-            4..=6 if reach > 0 => Num::Run(self.rng.below(reach), num!(), Box::new(self.fun(env, 0, reach))),
+            4..=6 if reach > 0 => {
+                Num::Run(self.rng.below(reach), num!(), Box::new(self.fun(env, 0, reach)))
+            }
             7 | 8 => match self.named(env, true) {
                 Some(name) => Num::Held(name, num!()),
                 None => Num::Say(num!()),
             },
             9 => Num::Loop(self.rng.below(4) as i64, fun!()),
-            10 => Num::Look(['a', 'b', 'c'][self.rng.below(3)], Box::new(self.fun(env, 0, reach)), num!()),
+            10 => Num::Look(
+                ['a', 'b', 'c'][self.rng.below(3)],
+                Box::new(self.fun(env, 0, reach)),
+                num!(),
+            ),
             11 => Num::Digits(num!(), Box::new(self.still(env))),
             12 => Num::Picked(num!(), Box::new(self.fun(env, 0, reach)), Box::new(self.still(env))),
             13 => Num::Found(num!(), Box::new(self.still(env))),

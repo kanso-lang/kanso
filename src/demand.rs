@@ -177,7 +177,9 @@ fn keeps_handed_back(e: &Expr, name: &str, program: &Program, at: Place) -> bool
             TemplatePart::Interp(inner) => go(inner, Place::Read),
             TemplatePart::Lit(_) => false,
         }),
-        Expr::Join { lhs, rhs, .. } | Expr::Seq { lhs, rhs, .. } => go(lhs, Place::Read) || go(rhs, Place::Kept),
+        Expr::Join { lhs, rhs, .. } | Expr::Seq { lhs, rhs, .. } => {
+            go(lhs, Place::Read) || go(rhs, Place::Kept)
+        }
         Expr::Block(stmts, _) => keeps_what_is_handed_back(stmts, name, program, at),
         Expr::Guard { cond, early, rest, .. } => {
             go(cond, Place::Read)
@@ -422,7 +424,9 @@ fn expensive(expr: &Expr, fns: &HashSet<&str>) -> bool {
         Expr::BinOp { op, lhs, rhs, .. } => {
             *op == "==" || *op == "!=" || expensive(lhs, fns) || expensive(rhs, fns)
         }
-        Expr::Join { lhs, rhs, .. } | Expr::Seq { lhs, rhs, .. } => expensive(lhs, fns) || expensive(rhs, fns),
+        Expr::Join { lhs, rhs, .. } | Expr::Seq { lhs, rhs, .. } => {
+            expensive(lhs, fns) || expensive(rhs, fns)
+        }
         Expr::List(items, _) => items.iter().any(|a| expensive(a, fns)),
         Expr::MapLit(entries, _) => {
             entries.iter().any(|(k, v)| expensive(k, fns) || expensive(v, fns))

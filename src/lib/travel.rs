@@ -87,7 +87,9 @@ fn travel_expr(e: &mut ast::Expr, at: &crate::hash::Map<(u32, u32), &str>) {
             travel_expr(base, at);
             travel_expr(index, at);
         }
-        ast::Expr::Join { lhs, rhs, .. } | ast::Expr::Seq { lhs, rhs, .. } | ast::Expr::BinOp { lhs, rhs, .. } => {
+        ast::Expr::Join { lhs, rhs, .. }
+        | ast::Expr::Seq { lhs, rhs, .. }
+        | ast::Expr::BinOp { lhs, rhs, .. } => {
             travel_expr(lhs, at);
             travel_expr(rhs, at);
         }
@@ -229,7 +231,9 @@ fn expr_travels<'a>(e: &'a ast::Expr, f: &mut impl FnMut(&'a str, diag::Span)) {
             expr_travels(base, f);
             expr_travels(index, f);
         }
-        ast::Expr::Join { lhs, rhs, .. } | ast::Expr::Seq { lhs, rhs, .. } | ast::Expr::BinOp { lhs, rhs, .. } => {
+        ast::Expr::Join { lhs, rhs, .. }
+        | ast::Expr::Seq { lhs, rhs, .. }
+        | ast::Expr::BinOp { lhs, rhs, .. } => {
             expr_travels(lhs, f);
             expr_travels(rhs, f);
         }
@@ -515,7 +519,9 @@ fn name_expr(
             name_expr(base, file, f);
             name_expr(index, file, f);
         }
-        ast::Expr::Join { lhs, rhs, .. } | ast::Expr::Seq { lhs, rhs, .. } | ast::Expr::BinOp { lhs, rhs, .. } => {
+        ast::Expr::Join { lhs, rhs, .. }
+        | ast::Expr::Seq { lhs, rhs, .. }
+        | ast::Expr::BinOp { lhs, rhs, .. } => {
             name_expr(lhs, file, f);
             name_expr(rhs, file, f);
         }

@@ -498,8 +498,8 @@ worker <span class="o">=</span> <span class="f">employee</span> age name <span c
       <div class="showcase-cell">
         <div class="code-panel">
           <div class="code-panel-title">examples/join.kso</div>
-          <pre><code># independent i/o lines run at the same time; `&gt;&gt;` waits for the left
-# side to finish before running the right.
+          <pre><code># two pieces of work at the same time. independent lines run together on their
+# own, and `&gt;&gt;` waits for them to finish before moving on.
 fn prepare tea
   print "steeping the {tea}"
   print "warming the cups"

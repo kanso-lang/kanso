@@ -58,10 +58,7 @@ c = a >> b >> pair (task "c" 20) (task "d" 10)
 print "{a},{b},{c}"
 "#,
     );
-    assert_eq!(
-        out,
-        "start:a\nstart:b\nend:b\nend:a\nstart:c\nstart:d\nend:d\nend:c\na,b,c+d\n"
-    );
+    assert_eq!(out, "start:a\nstart:b\nend:b\nend:a\nstart:c\nstart:d\nend:d\nend:c\na,b,c+d\n");
 }
 
 #[test]

@@ -1000,8 +1000,7 @@ fn outcome_at(
                         while let Expr::Lambda { params, body, .. } = cursor {
                             for (p, at) in params {
                                 if p == "_" {
-                                    if let Some((what, ..)) =
-                                        untaken(crate::infer::DROPPED, *at, 0)
+                                    if let Some((what, ..)) = untaken(crate::infer::DROPPED, *at, 0)
                                     {
                                         refuse(unread(&what), *at);
                                     }

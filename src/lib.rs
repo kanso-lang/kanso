@@ -2495,7 +2495,9 @@ fn rewrite_expr(e: &mut ast::Expr, owned: &crate::hash::Map<Name, Owned>, bound:
             rewrite_expr(base, owned, bound);
             rewrite_expr(index, owned, bound);
         }
-        ast::Expr::BinOp { lhs, rhs, .. } | ast::Expr::Join { lhs, rhs, .. } | ast::Expr::Seq { lhs, rhs, .. } => {
+        ast::Expr::BinOp { lhs, rhs, .. }
+        | ast::Expr::Join { lhs, rhs, .. }
+        | ast::Expr::Seq { lhs, rhs, .. } => {
             rewrite_expr(lhs, owned, bound);
             rewrite_expr(rhs, owned, bound);
         }
@@ -2837,7 +2839,9 @@ fn walk_children<'a, F: FnMut(&'a ast::Expr) -> bool>(e: &'a ast::Expr, f: &mut 
                 f(index);
             }
         }
-        ast::Expr::BinOp { lhs, rhs, .. } | ast::Expr::Join { lhs, rhs, .. } | ast::Expr::Seq { lhs, rhs, .. } => {
+        ast::Expr::BinOp { lhs, rhs, .. }
+        | ast::Expr::Join { lhs, rhs, .. }
+        | ast::Expr::Seq { lhs, rhs, .. } => {
             if f(lhs) {
                 f(rhs);
             }

@@ -605,7 +605,9 @@ impl<'a> Analysis<'a> {
                         !self.produces_ty(ty, e) && self.expr_safe_calls(ty, e)
                     })
             }
-            Expr::BinOp { lhs, rhs, .. } | Expr::Join { lhs, rhs, .. } | Expr::Seq { lhs, rhs, .. } => {
+            Expr::BinOp { lhs, rhs, .. }
+            | Expr::Join { lhs, rhs, .. }
+            | Expr::Seq { lhs, rhs, .. } => {
                 !self.produces_ty(ty, lhs)
                     && !self.produces_ty(ty, rhs)
                     && self.expr_safe_calls(ty, lhs)
@@ -746,7 +748,9 @@ impl<'a> Analysis<'a> {
             Expr::Index { base, index, .. } => {
                 self.expr_mentions_ty(ty, base) || self.expr_mentions_ty(ty, index)
             }
-            Expr::BinOp { lhs, rhs, .. } | Expr::Join { lhs, rhs, .. } | Expr::Seq { lhs, rhs, .. } => {
+            Expr::BinOp { lhs, rhs, .. }
+            | Expr::Join { lhs, rhs, .. }
+            | Expr::Seq { lhs, rhs, .. } => {
                 self.expr_mentions_ty(ty, lhs) || self.expr_mentions_ty(ty, rhs)
             }
             Expr::Guard { cond, early, rest, .. } => {

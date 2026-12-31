@@ -2382,10 +2382,8 @@ fn eval_call<'a>(
                 if let Expr::Ident(n, ..) = &args[1] {
                     if matches!(n.as_str(), "none" | "done") {
                         if n.as_str() == "none" {
-                            for (item, &set) in items
-                                .iter()
-                                .zip(yields.iter())
-                                .take(items.len().saturating_sub(1))
+                            for (item, &set) in
+                                items.iter().zip(yields.iter()).take(items.len().saturating_sub(1))
                             {
                                 note_unread(ctx, item.span(), set);
                             }
@@ -2925,9 +2923,7 @@ fn desc_yield<'a>(ctx: &mut Ctx<'a>, e: &'a Expr) -> Set {
         {
             if matches!(&args[1], Expr::Ident(n, ..) if matches!(n.as_str(), "none" | "done")) {
                 let fallback = match &args[0] {
-                    Expr::List(items, _) => {
-                        items.last().map_or(MISSING, |e| desc_yield_of(ctx, e))
-                    }
+                    Expr::List(items, _) => items.last().map_or(MISSING, |e| desc_yield_of(ctx, e)),
                     _ => TOP,
                 };
                 return match ctx.boxed.get(&(ctx.current_index, args[1].span())) {

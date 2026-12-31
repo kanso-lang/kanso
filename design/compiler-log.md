@@ -1737,3 +1737,64 @@ rises from the added callback checking: `work_runbench` 1,041,065,753 ->
 26,640,234 (+0.53%), `entry_instructions` 142,527,927 -> 144,596,991 (+1.45%),
 `library_instructions` 73,785,218 -> 74,892,463 (+1.50%), and `interp_allocs`
 923,365 -> 923,379 (+14).
+
+## 2026-12-30 — Lazy + concurrent-by-default I/O with `>>` (#2718) (DONE)
+
+Independent I/O bindings, independent call arguments, and bare sibling I/O
+lines in a block now run concurrently by default; dataflow dependencies
+sequence automatically, and explicit causal ordering uses `a >> b` (wait for
+`a`'s I/O, discard `a`'s value without triggering exhaustiveness checks on
+discarded error values, evaluate and return `b`). Both inline (`a >> b`) and
+named (`foo = a` / `foo >> b`, evaluated at most once even across diamond DAGs)
+are equivalent, and named I/O bindings referenced only inside one branch of an
+`if` or guard stay lazy until that branch runs. `fiber/together` and
+`fiber/beside` are retired from `std/fiber` (bare concurrent lines replace them
+directly), while `fiber/contain` and `fiber/crashed` stay.
+
+**Implementation.**
+- Lexer & parser (`src/lexer.rs`, `src/parser.rs`, `src/ast.rs`): added
+  `BinOp::Seq` (`>>`), right-of-comparison/below-pipes precedence, and
+  generalized `inner_if` via `has_top_level_if` so `return (a >> if ...) if ...`
+  is accepted cleanly.
+- Ordering pass (`src/order.rs`): builds a per-block dataflow + explicit-`>>`
+  DAG (propagating `w >>` edges out of nested `Guard`/`if`/`Block` bodies via
+  `ancestor_deps`), lowers `>>` via left-associative `prepend_seq` with fresh
+  binders (preserving flat bind-chain staging depth), joins independent I/O
+  with `Expr::Join`, and unwraps `Expr::Join`'s synthetic 0-arg `Lambda` in
+  `order::line` so `src/linear.rs` preserves in-place mutation across sibling
+  lines.
+- Runtime & fusion (`src/runtime/effects.c`, `src/eval/run.rs`, `src/lib/fuse.rs`):
+  `k_desc_join` stores the deferred `rhs` 0-arg `K_CLOSURE` directly in `dtag 7`'s
+  `y` slot and steps it in `k_schedule` via a stack-local `KDesc defer_tmp`
+  (zero extra heap allocation per join); `fuse.rs` also runs
+  `inline_single_use_chains` inside nested `Expr::Block`s.
+
+**Measurements.**
+- Module compile golden (`bench/compile_golden_modules.txt`): `stepped` drops
+  significantly — `lines` 1,302 -> 967 (-26%), `calls` 222 -> 152 (-32%),
+  `branches` 82 -> 42 (-49%); `handed` `lines` 615 -> 617 (+2).
+- Memory corpus (`tests/golden/mem/`): 105 of 110 fixtures are bit-for-bit
+  identical. The five fixtures ported from `fiber/together`/`fiber/beside` to
+  concurrent lines move as follows:
+  - `a_reader_waits_on_its_socket`: `allocs` 129 -> 56 (-57%), `alloc_bytes`
+    5,200 -> 2,304 (-56%), `sh_rec` 368 -> 144, `sh_buf` 496 -> 0.
+  - `work_ahead_forces_inside_a_group`: `allocs` 91 -> 16 (-82%), `alloc_bytes`
+    3,680 -> 640 (-83%), `sh_rec` 224 -> 0, `sh_buf` 528 -> 32.
+  - `a_long_chain_in_a_fiber_reclaims_as_it_goes`: `allocs` 80,136 -> 80,049,
+    `alloc_bytes` 3,205,332 -> 3,201,764, `evac_allocs` 77 -> 70, `evac_bytes`
+    2,992 -> 2,560, `survive_slots` 66 -> 0, `sh_rec` 224 -> 0, `sh_buf`
+    1,024 -> 528 (`ten_blocks` 0 -> 1, `ten_frees` 0 -> 1).
+  - `a_callback_lets_go_of_the_lazy_binding_it_read`: `evac_allocs` 99 -> 75,
+    `evac_bytes` 3,888 -> 2,640, `held_peak_bytes` 73,968 -> 68,816, `sh_buf`
+    576 -> 480; `allocs` 64,009 -> 72,011, `alloc_bytes` 2,624,432 ->
+    2,816,352, `beat_iters` 9 -> 10 (from the deferred join closure per lap).
+  - `a_server_loop_holds_what_one_request_holds`: `evac_allocs` 598 -> 414,
+    `evac_bytes` 21,344 -> 13,632, `sh_buf` 1,026,944 -> 1,026,336; `allocs`
+    320,083 -> 352,089, `alloc_bytes` 12,291,392 -> 13,058,832, `beat_iters`
+    46 -> 49.
+- Browser cost (`bench/browser_golden.txt`): `browser_compile_instructions`
+  414,502,967 -> 415,164,903 (+0.16%), `browser_compile_peak_bytes` 894,777 ->
+  895,460 (+683 B), `browser_run_instructions` 91,610,556 -> 100,788,720
+  (+10.0%, from the concurrent join + deferred fiber stepping on the browser
+  corpus), and `browser_run_peak_bytes` 1,638,400 -> 1,769,472 (+2 wasm pages).
+

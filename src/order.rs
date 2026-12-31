@@ -1576,8 +1576,8 @@ fn schedule_waves(
                 }
             }
             let start = prev_def.map_or(0, |p| p + 1);
-            for i in start..j {
-                if steps[i].reads.contains(b) && !deps[j].contains(&i) {
+            for (i, step) in steps.iter().enumerate().take(j).skip(start) {
+                if step.reads.contains(b) && !deps[j].contains(&i) {
                     deps[j].push(i);
                 }
             }
@@ -1661,9 +1661,7 @@ fn emit_wave(
         if wave.len() == 1 {
             let i = wave[0];
             done[i] = true;
-            let Some(StepKind::Run { what, bare, .. }) = slots[i].take() else {
-                unreachable!()
-            };
+            let Some(StepKind::Run { what, bare, .. }) = slots[i].take() else { unreachable!() };
             let tail_span = tail.span();
             let rhs = Expr::Lambda {
                 params: Vec::new(),
@@ -1911,10 +1909,7 @@ impl Writer<'_> {
                         }
                         (true, Pattern::Wildcard(_)) => {
                             let name = self.fresh();
-                            self.push_step(
-                                &mut steps,
-                                StepNode::run(name, None, e, false, deps),
-                            );
+                            self.push_step(&mut steps, StepNode::run(name, None, e, false, deps));
                         }
                         (true, Pattern::Var(name, at)) => {
                             self.push_step(
@@ -1925,10 +1920,7 @@ impl Writer<'_> {
                         (true, pattern) => {
                             let name = self.fresh();
                             let expr = ident(name.clone(), e.span());
-                            self.push_step(
-                                &mut steps,
-                                StepNode::run(name, None, e, false, deps),
-                            );
+                            self.push_step(&mut steps, StepNode::run(name, None, e, false, deps));
                             self.push_step(
                                 &mut steps,
                                 StepNode::pure(Stmt::Bind { pattern, expr }, Vec::new()),
@@ -2146,13 +2138,7 @@ impl Writer<'_> {
                 }
             }
             let drop = self.fresh();
-            return bound(
-                prev,
-                drop,
-                None,
-                Expr::App { head, args, span, piped: true },
-                prev_at,
-            );
+            return bound(prev, drop, None, Expr::App { head, args, span, piped: true }, prev_at);
         }
         let drop = self.fresh();
         bound(prev, drop, None, tail, prev_at)

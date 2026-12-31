@@ -63,10 +63,18 @@ fn with_a_line_above(source: &str) -> Option<String> {
         }
         let chained = if let Some((lhs, rhs)) = stmt.split_once(" = ") {
             let one = format!("  {lhs} = l_ >> {rhs}");
-            if one.len() <= 80 { one } else { format!("  {lhs} = l_\n    >> {rhs}") }
+            if one.len() <= 80 {
+                one
+            } else {
+                format!("  {lhs} = l_\n    >> {rhs}")
+            }
         } else {
             let one = format!("  l_ >> {stmt}");
-            if one.len() <= 80 { one } else { format!("  l_\n    >> {stmt}") }
+            if one.len() <= 80 {
+                one
+            } else {
+                format!("  l_\n    >> {stmt}")
+            }
         };
         out.push_str(&chained);
         out.push_str(nl);
