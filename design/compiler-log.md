@@ -1757,7 +1757,7 @@ directly), while `fiber/contain` and `fiber/crashed` stay.
 - Module compile golden (`bench/compile_golden_modules.txt`): `stepped` drops
   significantly — `lines` 1,302 -> 967 (-26%), `calls` 222 -> 152 (-32%),
   `branches` 82 -> 42 (-49%); `handed` `lines` 615 -> 617 (+2).
-- Memory corpus (`tests/golden/mem/`): 105 of 110 fixtures are bit-for-bit
+- Memory corpus (`tests/golden/mem/`): 194 of 200 fixtures are bit-for-bit
   identical. The five fixtures ported from `fiber/together`/`fiber/beside` to
   concurrent lines move as follows:
   - `a_reader_waits_on_its_socket`: `allocs` 129 -> 56 (-57%), `alloc_bytes`
@@ -1788,6 +1788,17 @@ directly), while `fiber/contain` and `fiber/crashed` stay.
   `a_reader_waits_on_its_socket_push_mut_fast`,
   `work_ahead_forces_inside_a_group_push_mut_fast` and
   `a_long_chain_in_a_fiber_reclaims_as_it_goes_push_mut_fast`.
+- The large map crosses the staging threshold once more. Its arena still
+  peaks at eight blocks. The extra line in the line-above test accounts
+  for just two allocations and 96 bytes when measured against this run.
+  The loop itself now reads:
+  - `a_value_too_large_to_stage_leaves_the_carry_beat_iters` 150,061
+  - `a_value_too_large_to_stage_leaves_the_carry_allocs` 600,401
+  - `a_value_too_large_to_stage_leaves_the_carry_alloc_bytes` 51,946,272
+  - `a_value_too_large_to_stage_leaves_the_carry_evac_allocs` 436
+  - `a_value_too_large_to_stage_leaves_the_carry_evac_bytes` 9,956,720
+  - `a_value_too_large_to_stage_leaves_the_carry_survive_slots` 2,737,446
+  - `a_value_too_large_to_stage_leaves_the_carry_ten_handups` 5
 - Browser cost (`bench/browser_golden.txt`): `browser_compile_instructions`
   414,502,967 -> 414,622,892 (+0.03%), `browser_compile_peak_bytes` 894,777 ->
   894,470 (-307 B), `browser_run_instructions` 91,610,556 -> 96,441,907
