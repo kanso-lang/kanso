@@ -1834,3 +1834,8 @@ file, `entry_instructions` rose from 144,596,991 to 144,781,057. For a
 file of definitions, `library_instructions` rose from 74,892,463 to
 75,010,748. These are whole checks, including any cost of the new
 binary layout.
+
+The development build of `bench/codegen_corpus` costs 32,498 more instructions
+after kanso hands it to the tools. Linux job 164253868604 read
+`codegen_instructions_dev` 82,894,942 twice, with 57,801,570 in clang and
+25,093,372 in the linker. The compiler's own 19,431,780 are excluded.
