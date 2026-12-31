@@ -1825,3 +1825,12 @@ from 2,347,705 to 2,571,901 and `run_alloc_bytes` from 265,206,303 to
 274,428,527. `run_beat_iters` rises from 619,749 to 619,801,
 `run_evac_allocs` from 12,983 to 13,215, `run_evac_bytes` from 5,659,248
 to 5,667,264 and `run_sh_buf` from 97,428,704 to 97,433,440.
+
+All three ways into the front end now check which calls can run together
+and which have to wait. On Linux, job 164247387625 counted each route
+twice and got the same answer both times. For a directory,
+`compile_instructions` rose from 26,640,234 to 26,706,485. For an entry
+file, `entry_instructions` rose from 144,596,991 to 144,781,057. For a
+file of definitions, `library_instructions` rose from 74,892,463 to
+75,010,748. These are whole checks, including any cost of the new
+binary layout.
