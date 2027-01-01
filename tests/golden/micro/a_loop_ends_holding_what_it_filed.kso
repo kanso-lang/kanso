@@ -22,8 +22,8 @@ fn filed s held tot _ 0
 
 fn filed s held tot i left
   q = length "{s}"
-  io/write ""
-  t = counted s i
+  w = io/write ""
+  t = w >> counted s i
   return filed (tally {} 0) (push held t) tot (i + 1) (left - 1) if i % 2 == 0
   filed t held (q + tot % 1) (i + 1) (left - 1)
 
@@ -34,6 +34,4 @@ fn after s tot i left
   t = push s {}
   after t tot (i + 1) (left - 1)
 
-pub play =
-  filed (tally {} 0) [] 0 1 60
-  print (after [] 0 1 7)
+pub play = filed (tally {} 0) [] 0 1 60 >> print (after [] 0 1 7)

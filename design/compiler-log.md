@@ -1839,3 +1839,25 @@ The development build of `bench/codegen_corpus` costs 32,498 more instructions
 after kanso hands it to the tools. Linux job 164253868604 read
 `codegen_instructions_dev` 82,894,942 twice, with 57,801,570 in clang and
 25,093,372 in the linker. The compiler's own 19,431,780 are excluded.
+
+Linux job 164258647522 measured the remaining build, emitted, interpreter, and
+native instruction rows stably twice in a row. `codegen_instructions_release`
+rose from 291,487,634 to 291,542,345 (+0.02%), and `emit_instructions` rose
+from 5,576,569 to 5,579,580 (+0.05%). On the other benchmarks, `runbench`
+dropped 188 emitted lines (`emitted_other_lines` 167,042 -> 166,854) while
+gaining one helper define (`emitted_other_defines` 2,529 -> 2,530), and the
+shared concurrent-join runtime helpers (`k_desc_join`, `k_plug`, `k_concur`)
+added 8,016 bytes of `.text` to each native binary (`text` 6,082,765 ->
+6,192,637). In the interpreter, forking handlers beside each lap in
+`interp_corpus` moved `interp_instructions` from 671,004,195 to 681,100,444
+(+1.50%), `interp_allocs` from 923,379 to 963,573, and `interp_peak_bytes` from
+1,090,916 to 1,091,729. On native callgrind, `work_runbench` rose from
+1,042,504,990 to 1,049,988,389 (+0.72%) and `work_runbench_dev` rose from
+2,998,650,521 to 3,006,679,559 (+0.27%); the other twelve rows shifted slightly
+with the updated runtime layout (`work_jsonbench` 560,186,105,
+`work_encodebench` 2,395,276,760, `work_oneshot` 8,803,592, `work_basket`
+17,610,663, `work_widebench` 26,967,306, `work_deepbench` 210,446,799,
+`work_pendbench` 146,544,178, `work_indexbench` 1,734,564, `work_scanbench`
+122,110, `work_digestbench` 2,685,359, `work_readbench` 4,428,965,
+`work_livebench` 921,509,233). Under the language exception, the welfare floor
+moves from 95.63 to 95.61.

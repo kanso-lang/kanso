@@ -310,15 +310,13 @@ langm = [langm_says langm_src]
 # puts a wrong value in EVERY position, so `put` answers about its first
 # argument and never looks at the key. Native accepted one and built a map
 # holding 1 and 1.0 as separate keys, which the oracle had always refused.
-# The key comes from a function the program was handed, which the check cannot
-# see into, so each engine is asked and each words its own refusal.
+# The key comes from a mixed list whose element type is `int | float`, so the
+# check accepts it and each engine reaches its own runtime refusal.
 lango_says = "a float as a map key"
 
 lango_src = """
-  fn handed f x
-    f x
-
-  m = put \{ 1:"a" } (handed (v -> v) 2.5) "b"
+  k = [1 2.5][2]
+  m = put \{ 1:"a" } k "b"
   print "\{m}"
 """
 
