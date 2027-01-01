@@ -24,9 +24,10 @@ fn topped s held _ 0
 
 fn topped s held i left
   w = io/write ""
-  next = push s {}
-  return w >> topped [] (push held next) (i + 1) (left - 1) if i % 5 == 0
-  w >> topped next held (i + 1) (left - 1)
+  j = i + 1
+  m = left - 1
+  return w >> topped [] (push held (push s {})) j m if i % 5 == 0
+  w >> topped (push s {}) held j m
 
 # The list may be replaced by one an arm built, and the loop reads its text.
 fn replaced s held tot _ 0
@@ -55,9 +56,9 @@ fn worded s tot _ 0
   print "{s} {tot}"
 
 fn worded s tot i left
+  w = io/write ""
   z = if (i % 3 == 0) "none" (lettered (i + 1))
-  t = put s "k{i % 4}" z
-  io/write "" >> worded t tot (i + 1) (left - 1)
+  w >> worded (put s "k{i % 4}" z) tot (i + 1) (left - 1)
 
 # A map in a map, both older than the lap after their first.
 fn map_at none
@@ -69,11 +70,15 @@ fn map_at m
 fn paired _ held _ 0
   print "{held}"
 
-fn paired s held i left
-  t = put s (i % 40) (put (map_at s[i % 40]) (i % 7) {})
+fn paired s h i n
   w = io/write ""
-  return w >> paired {} (push held t) (i + 1) (left - 1) if i % 2 == 0
-  w >> paired t held (i + 1) (left - 1)
+  j = i + 1
+  m = n - 1
+  k = i % 40
+  v = i % 7
+  c = i % 2 == 0
+  return w >> paired {} (push h (put s k (put (map_at s[k]) v {}))) j m if c
+  w >> paired (put s k (put (map_at s[k]) v {})) h j m
 
 # A record in a map in a record, filed as the loop ends.
 fn count_at none
@@ -85,13 +90,17 @@ fn count_at t
 fn counted _ held _ 0
   print "{held}"
 
-fn counted s held i left
-  k = i % 7
-  t = tally (put s.a k (tally "w{i}" (count_at s.a[k] + 1))) (s.n + 1)
+fn counted s h i n
   w = io/write ""
-  fresh = tally {} 0
-  return w >> counted fresh (push held t) (i + 1) (left - 1) if i % 2 == 0
-  w >> counted t held (i + 1) (left - 1)
+  j = i + 1
+  m = n - 1
+  k = i % 7
+  u = s.n + 1
+  b = tally "w{i}" (count_at s.a[k] + 1)
+  f = tally {} 0
+  c = i % 2 == 0
+  return w >> counted f (push h (tally (put s.a k b) u)) j m if c
+  w >> counted (tally (put s.a k b) u) h j m
 
 # No IO, and two loops deep.
 fn list_at none
