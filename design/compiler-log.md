@@ -1843,22 +1843,54 @@ To replace cross-module open dispatch with explicit callbacks, the language adds
 anonymous record literals (`{ field:expr ... }`, single-line and multi-line)
 desugared to generated record types, plus compile-time callback argument and
 return checking through record fields (`record_sites` / `site_callees` in
-`src/infer.rs`), including `Pattern::Ctor` destructuring and conservative
-site-escape fallback (`escape_record_sites`) when a callback-bearing record
-enters a collection or builtin. Standard-library files skip `record_sites` so
-`std/list`'s internal `mapped`/`sifted` records stay on the zero-overhead
-`called_by_anyone` path.
+`src/infer.rs`), including `Pattern::Ctor` destructuring, arm-filtered callback
+hand-over (`arm_may_receive`), and conservative site-escape fallback
+(`escape_record_sites`) when a callback-bearing record enters a collection or
+builtin. Standard-library files skip `record_sites` so `std/list`'s internal
+`mapped`/`sifted` records stay on the zero-overhead `called_by_anyone` path.
 
-- Module compile cost (`bench/compile_golden_modules.txt`): `module` `visits`
-  1469 -> 1483 (+14) and `lent` `visits` 1618 -> 1625 (+7); `shared`, `apart`,
-  `handed`, `stepped`, and all four rows of `bench/compile_golden.txt` are
-  unchanged, with `rounds`, `lines`, `calls`, `branches`, `defines`, and `loads`
-  unchanged everywhere.
+- Front-end cost (CI job 164872082581): removing cross-module arm merging cuts
+  `compile_instructions` 26,627,940 -> 25,437,730 (-4.47%),
+  `entry_instructions` 144,183,542 -> 133,539,265 (-7.38%),
+  `library_instructions` 74,718,492 -> 70,828,021 (-5.21%),
+  `compile_allocs` 13,679 -> 12,100 (-11.54%), and `compile_peak_bytes`
+  636,293 -> 607,354 (-4.55%). Callback tracking through `record_sites` adds a
+  small number of fixpoint visits: `front_end_visits` 6,885 -> 6,968 and
+  `module_visits` 5,385 -> 5,406 (`module` 1469 -> 1483, `lent` 1618 -> 1625).
+- Emit, codegen, and binary size: checking record-literal and callback paths
+  moves `emit_instructions` 5,579,362 -> 5,666,786 (+1.57%),
+  `codegen_instructions_dev` 82,894,942 -> 82,897,771 (+0.003%), and
+  `codegen_instructions_release` 291,542,345 -> 291,549,542 (+0.002%). Emitted
+  IR shrinks (`emitted_other_defines` 2,530 -> 2,527, `emitted_other_calls`
+  21,101 -> 21,071, `emitted_other_branches` 16,226 -> 16,209,
+  `emitted_other_lines` 166,854 -> 166,577), while the anonymous-record
+  equality check in `src/runtime/operators.c` adds ~464 bytes per binary
+  (`text` 6,192,637 -> 6,201,197).
+- Native and interpreted runtime: `work_runbench` drops 1,049,988,389 ->
+  1,049,953,980 and `work_runbench_dev` drops 3,006,679,559 -> 3,006,647,462;
+  `interp_instructions` drops 681,100,444 -> 680,550,087, `interp_allocs`
+  963,573 -> 959,741, and `interp_peak_bytes` 1,091,729 -> 1,065,799. Three
+  native micro rows see tiny layout/startup shifts (`work_encodebench`
+  2,395,276,760 -> 2,395,276,872, `work_livebench` 921,509,233 -> 921,509,674,
+  `work_oneshot` 8,803,592 -> 8,803,620).
+- Memory fixture `a_name_shared_with_an_import_still_grows_in_place` updated to
+  call its imported helper qualified (`other/build`), which moves its growing
+  list to permanent storage so arena usage halves (`arena_blocks` 2 -> 1,
+  `arena_peak_bytes` 2,097,168 -> 1,048,576, `alloc_bytes` 1,398,697 ->
+  1,045,510, `sh_buf` 1,398,384 -> 112), trading
+  `a_name_shared_with_an_import_still_grows_in_place_bytes_malloc` 3 -> 11,
+  `a_name_shared_with_an_import_still_grows_in_place_perm_live_bytes` 0 ->
+  524,304, `a_name_shared_with_an_import_still_grows_in_place_perm_peak_bytes`
+  0 -> 524,304,
+  `a_name_shared_with_an_import_still_grows_in_place_push_mut_fast` 19,992 -> 0,
+  and `a_name_shared_with_an_import_still_grows_in_place_push_mut_slow` 8 ->
+  20,000.
 - Browser cost (`bench/browser_golden.txt`): `browser_compile_instructions`
-  414,082,970 -> 407,945,788 (-6,137,182, -1.48%), `browser_compile_peak_bytes`
+  414,082,970 -> 407,680,612 (-6,402,358, -1.55%), `browser_compile_peak_bytes`
   894,470 -> 890,771 (-3,699 B), `browser_run_instructions`
   96,441,907 -> 96,572,554 (+0.14%), `browser_run_peak_bytes` unchanged at
   1,769,472.
+- Welfare rises 95.61 -> 95.64 (+0.03), banked in `bench/welfare_floor.json`.
 - Ratchet: removed the three obsolete traveling-arm rows (`arm_travels`,
   `local_shade`, `travel_tie`) and added two callback-record rows
   (`record_field_cb`, `destructured_cb`).

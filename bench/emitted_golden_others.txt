@@ -12,15 +12,15 @@
 # design/compiler-log.md, which holds the history of every move, and
 # regenerate.
 encodebench defines=158 calls=1188 branches=730 lines=9566
-oneshot defines=196 calls=1617 branches=1217 lines=14118
+oneshot defines=196 calls=1617 branches=1217 lines=14115
 basket defines=126 calls=993 branches=775 lines=7767
 widebench defines=173 calls=1322 branches=820 lines=10468
 deepbench defines=56 calls=263 branches=207 lines=2261
 escapebench defines=21 calls=83 branches=86 lines=1012
 pendbench defines=76 calls=489 branches=277 lines=3361
 indexbench defines=22 calls=70 branches=39 lines=780
-scanbench defines=337 calls=2968 branches=2465 lines=23951
+scanbench defines=337 calls=2957 branches=2462 lines=23884
 digestbench defines=126 calls=774 branches=797 lines=7262
 readbench defines=33 calls=129 branches=49 lines=1016
-livebench defines=199 calls=1653 branches=1244 lines=14385
-runbench defines=1007 calls=9552 branches=7520 lines=70907
+livebench defines=199 calls=1653 branches=1244 lines=14382
+runbench defines=1004 calls=9533 branches=7506 lines=70703
