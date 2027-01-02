@@ -238,14 +238,11 @@ apart <span class="o">=</span> [<span class="n">1000000</span> <span class="n">1
 <span class="c"># Works the default queue once at each time in `times`, printing what each</span>
 <span class="c"># step did.</span>
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">stepped</span> db moments
-  <span class="f">list/each</span> moments (at <span class="o">-&gt;</span> step db <span class="s">"default"</span> at)
-  db
+  <span class="f">list/each</span> moments (at <span class="o">-&gt;</span> step db <span class="s">"default"</span> at) <span class="o">&gt;&gt;</span> db
 
-<span class="c"># Works the default queue once at each time in `times`, printing what each</span>
-<span class="c"># step did.</span>
-<span class="k">pub</span> <span class="k">fn</span> <span class="f">stepped</span> db moments
-  <span class="f">list/each</span> moments (at <span class="o">-&gt;</span> step db <span class="s">"default"</span> at)
-  db
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">step</span> db queue at
+  said <span class="o">=</span> <span class="f">jobs/worked</span> db queue performers at
+  print <span class="s">"at {at - t}: {told said}"</span> <span class="o">&gt;&gt;</span> db
 
 <span class="k">fn</span> <span class="f">told</span> none
   <span class="s">"nothing due"</span>
@@ -301,12 +298,10 @@ at 0: failed crash on attempt 1: shl shifts by 0 to 63 places, got 200
   carried_on connect db said
 
 <span class="k">fn</span> <span class="f">carried_on</span> connect db f:<span class="f">pg/failure</span>
-  told <span class="s">"the queue could not be read: {f}"</span>
-  renewed connect db
+  told <span class="s">"the queue could not be read: {f}"</span> <span class="o">&gt;&gt;</span> renewed connect db
 
 <span class="k">fn</span> <span class="f">carried_on</span> _ db said
-  told said
-  db
+  told said <span class="o">&gt;&gt;</span> db
 
 <span class="c"># A claim that fails has usually lost its connection, because Postgres</span>
 <span class="c"># restarted or ended it. The worker closes the session and opens another,</span>
@@ -314,9 +309,7 @@ at 0: failed crash on attempt 1: shl shifts by 0 to 63 places, got 200
 <span class="c"># whose database restarted carries on with the jobs and the mail rather than</span>
 <span class="c"># stopping for as long as the server runs (`spec/db/rejoined`).</span>
 <span class="k">fn</span> <span class="f">renewed</span> connect db
-  <span class="f">pg/close</span> db
-  <span class="f">time/sleep</span> <span class="n">1000</span>
-  opened connect
+  <span class="f">pg/close</span> db <span class="o">&gt;&gt;</span> <span class="f">time/sleep</span> <span class="n">1000</span> <span class="o">&gt;&gt;</span> opened connect
 
 <span class="c"># A session, however long it takes to get one.</span>
 <span class="k">fn</span> <span class="f">opened</span> connect
@@ -324,8 +317,7 @@ at 0: failed crash on attempt 1: shl shifts by 0 to 63 places, got 200
   open_or_again connect db
 
 <span class="k">fn</span> <span class="f">open_or_again</span> connect _:<span class="f">pg/failure</span>
-  <span class="f">time/sleep</span> <span class="n">1000</span>
-  opened connect
+  <span class="f">time/sleep</span> <span class="n">1000</span> <span class="o">&gt;&gt;</span> opened connect
 
 <span class="k">fn</span> <span class="f">open_or_again</span> _ db
   db
@@ -344,7 +336,8 @@ at 0: failed crash on attempt 1: shl shifts by 0 to 63 places, got 200
 <span class="c"># A table with no performers has nothing to work, so no worker starts.</span>
 <span class="k">fn</span> <span class="f">started</span> _ connect queue table served
   <span class="k">return</span> served () <span class="k">if</span> length (keys table) <span class="o">==</span> <span class="n">0</span>
-  <span class="f">fiber/beside</span> (() <span class="o">-&gt;</span> working connect queue table) served
+  working connect queue table
+  served ()
 
 <span class="k">fn</span> <span class="f">told</span> none
   <span class="f">time/sleep</span> <span class="n">1000</span>
@@ -397,8 +390,7 @@ db3 <span class="o">=</span> <span class="f">step/sure</span> (<span class="f">j
 db4 <span class="o">=</span> <span class="f">step/sure</span> (<span class="f">jobs/perform_at</span> db3 <span class="s">"greet"</span> { <span class="s">"name"</span>:<span class="s">"Ada"</span> } <span class="f">steps/t</span>)
 db5 <span class="o">=</span> <span class="f">step/sure</span> (<span class="f">jobs/perform_later</span> db4 <span class="s">"tidy"</span> { <span class="s">"older_than"</span>:<span class="s">"30"</span> })
 db6 <span class="o">=</span> <span class="f">steps/worked</span> db5 performers
-<span class="f">pg/close</span> db6
-<span class="f">jobs/beside</span> <span class="f">steps/unreachable</span> <span class="f">jobs/default_queue</span> {} <span class="f">steps/served</span></code></pre>
+<span class="f">pg/close</span> db6 <span class="o">&gt;&gt;</span> <span class="f">jobs/beside</span> <span class="f">steps/unreachable</span> <span class="f">jobs/default_queue</span> {} <span class="f">steps/served</span></code></pre>
 </div>
 
 <div class="code-output">

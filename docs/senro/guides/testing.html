@@ -395,8 +395,7 @@ edited <span class="o">=</span> put <span class="f">given/note</span> <span clas
   <pre><code><span class="k">fn</span> <span class="f">step</span> db table
   now <span class="o">=</span> <span class="f">time/now</span> ()
   said <span class="o">=</span> <span class="f">jobs/worked</span> db <span class="f">jobs/default_queue</span> table (now <span class="o">+</span> 1000)
-  print (told said)
-  db</code></pre>
+  print (told said) <span class="o">&gt;&gt;</span> db</code></pre>
 </div>
 
 <p>this is from senro's own suite, which works a queue three times and prints what each step did. it passes a time a second past now, so a job queued for now is due. in an app's spec the database is <code>v.db</code> and the table is <code>performers</code>.</p>

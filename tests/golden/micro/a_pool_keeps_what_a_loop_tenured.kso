@@ -1,0 +1,37 @@
+import "std/io"
+import "std/pool"
+
+# A loop tenures a map of records across its laps, gives it to a pool, and
+# returns so its tenure is freed. Taking the map back from the pool must still
+# read its entries rather than dangling into the retired tenure block.
+type item
+  name
+  hits
+
+fn fill p m 0
+  pool/give p m
+
+fn fill p m n
+  w = io/write ""
+  next = put m "k{n}" (item "item-{n}" n)
+  w >> fill p next (n - 1)
+
+fn name_of none
+  "none"
+
+fn name_of e
+  e.name
+
+fn hits_of none
+  0
+
+fn hits_of e
+  e.hits
+
+pub play =
+  p = pool/make 1
+  done_fill = fill p {} 20
+  taken = done_fill >> pool/take p
+  first = name_of taken["k1"]
+  last = hits_of taken["k20"]
+  print "{length taken} {first} {last}"
