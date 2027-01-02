@@ -2757,14 +2757,15 @@ fn note_param_calls<'a>(
     }
 }
 
-/// When an arm's entire body is one of its own parameters (like `fn id x = x`),
-/// return that parameter's position so call sites keep the argument's exact set.
-fn returned_param(decl: &FnDecl) -> Option<usize> {
-    let [Stmt::Expr(Expr::Ident(name, ..))] = decl.body.as_slice() else { return None };
-    decl.params.iter().position(|p| match p {
-        Pattern::Var(n, _) | Pattern::Annotated { name: n, .. } => n == name,
-        _ => false,
-    })
+/// The parameter an arm hands back whole: read from `ctx.returned.whole` when
+/// outcomes ran, or computed through `crate::outcomes::whole` when the program
+/// has no named outcomes so there is one source of truth.
+fn whole_param(ctx: &Ctx<'_>, decl: usize) -> Option<usize> {
+    match ctx.returned.whole.is_empty() {
+        true => crate::outcomes::whole(&ctx.program.fns[decl]),
+        false => ctx.returned.whole[decl],
+    }
+    .map(|p| p as usize)
 }
 
 /// A call through a parameter that holds functions calls each of them, holds
@@ -2838,24 +2839,16 @@ fn call_callees<'a>(
                             widen_param(ctx, arm, p, *set);
                         }
                         mark_reader(ctx, arm);
-                        let whole = ctx
-                            .returned
-                            .whole
-                            .get(arm)
-                            .copied()
-                            .flatten()
-                            .map(|p| p as usize)
-                            .or_else(|| returned_param(&ctx.program.fns[arm]))
-                            .and_then(|p| {
-                                let at = ctx.param_starts[arm] as usize + p;
-                                let held = match ctx.program.fns[arm].params[p] {
-                                    Pattern::Annotated { .. } => {
-                                        as_named(ctx.returns[arm], arg_sets[p])
-                                    }
-                                    _ => arg_sets[p] & !ctx.shadow[at] & !KNOWN,
-                                };
-                                (held & DESC == 0).then_some(held)
-                            });
+                        let whole = whole_param(ctx, arm).and_then(|p| {
+                            let at = ctx.param_starts[arm] as usize + p;
+                            let held = match ctx.program.fns[arm].params[p] {
+                                Pattern::Annotated { .. } => {
+                                    as_named(ctx.returns[arm], arg_sets[p])
+                                }
+                                _ => arg_sets[p] & !ctx.shadow[at] & !KNOWN,
+                            };
+                            (held & DESC == 0).then_some(held)
+                        });
                         if let Some(held) = whole {
                             out |= (ctx.returns[arm] & THUNK) | held;
                         } else {
@@ -2879,26 +2872,18 @@ fn call_callees<'a>(
                         }
                         let arm = ctx.group_members[k];
                         mark_reader(ctx, arm);
-                        let whole = ctx
-                            .returned
-                            .whole
-                            .get(arm)
-                            .copied()
-                            .flatten()
-                            .map(|p| p as usize)
-                            .or_else(|| returned_param(&ctx.program.fns[arm]))
-                            .and_then(|p| {
-                                if p < bound as usize {
-                                    return None;
-                                }
-                                let at = ctx.param_starts[arm] as usize + p;
-                                let arg = arg_sets[p - bound as usize];
-                                let held = match ctx.program.fns[arm].params[p] {
-                                    Pattern::Annotated { .. } => as_named(ctx.returns[arm], arg),
-                                    _ => arg & !ctx.shadow[at] & !KNOWN,
-                                };
-                                (held & DESC == 0).then_some(held)
-                            });
+                        let whole = whole_param(ctx, arm).and_then(|p| {
+                            if p < bound as usize {
+                                return None;
+                            }
+                            let at = ctx.param_starts[arm] as usize + p;
+                            let arg = arg_sets[p - bound as usize];
+                            let held = match ctx.program.fns[arm].params[p] {
+                                Pattern::Annotated { .. } => as_named(ctx.returns[arm], arg),
+                                _ => arg & !ctx.shadow[at] & !KNOWN,
+                            };
+                            (held & DESC == 0).then_some(held)
+                        });
                         if let Some(held) = whole {
                             out |= (ctx.returns[arm] & THUNK) | held;
                         } else {
@@ -3420,22 +3405,14 @@ fn eval_call<'a>(
             // An arm that is one of its own parameters answers what this call
             // was handed there. Its own set joins every caller's. An effect
             // is left to that set, since what it hands over is not known here.
-            let whole = ctx
-                .returned
-                .whole
-                .get(i)
-                .copied()
-                .flatten()
-                .map(|p| p as usize)
-                .or_else(|| returned_param(&ctx.program.fns[i]))
-                .and_then(|p| {
-                    let at = ctx.param_starts[i] as usize + p;
-                    let held = match ctx.program.fns[i].params[p] {
-                        Pattern::Annotated { .. } => as_named(ctx.returns[i], arg_sets[p]),
-                        _ => arg_sets[p] & !ctx.shadow[at] & !KNOWN,
-                    };
-                    (held & DESC == 0 && k - start < 64).then_some(held)
-                });
+            let whole = whole_param(ctx, i).and_then(|p| {
+                let at = ctx.param_starts[i] as usize + p;
+                let held = match ctx.program.fns[i].params[p] {
+                    Pattern::Annotated { .. } => as_named(ctx.returns[i], arg_sets[p]),
+                    _ => arg_sets[p] & !ctx.shadow[at] & !KNOWN,
+                };
+                (held & DESC == 0 && k - start < 64).then_some(held)
+            });
             if let Some(held) = whole {
                 mark_reader(ctx, i);
                 handed |= held;

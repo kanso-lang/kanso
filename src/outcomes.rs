@@ -494,7 +494,7 @@ pub struct Returned {
 }
 
 /// The parameter a body is, when it is nothing else.
-fn whole(d: &FnDecl) -> Option<u32> {
+pub(crate) fn whole(d: &FnDecl) -> Option<u32> {
     let [Stmt::Expr(Expr::Ident(name, ..))] = d.body.as_slice() else { return None };
     let at = d.params.iter().position(|p| match p {
         Pattern::Var(n, _) | Pattern::Annotated { name: n, .. } => n == name,

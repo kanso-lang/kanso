@@ -20,37 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-26 — a lazy answer is read again only while it is there
-
-A lazy binding worked out inside a loop keeps its answer in storage the loop's
-next rewind takes back, and marks it at risk. The next read asked whether the
-answer's address was in the live arena. After a rewind the loop hands the same
-addresses out again, so the address was live and held whatever the lap had
-written there. A string worked out before a loop's first rewind was read as a
-list on the second lap, and the program stopped with "ran out of stack"
-(#2649). Main did it in an ordinary build.
-
-A cell now records the beat its answer sits in and the count of laps when it
-was made. That beat's rewind counts a lap, and so does the rewind of any beat
-outside it, and the read compares the two. A beat that holds no such answer
-rewinds as it did, since the note rides in the word the rewind already tests. A
-stage that would move an at-risk answer out of the arena forgets it instead,
-because no read trusted an answer kept there.
-
-Two neighbours of the same fault went with it. An answer that came from another
-cell can sit in the storage of a loop further out than the innermost, and it
-was kept for good after asking about the innermost alone. `text/join` wrote each
-lazy string it worked out back into its list, and where that list sat two
-levels inside a value older than the loop, no later rewind found the string.
-The join now reads through the cell and leaves the list as it was.
-
-The micro goldens are `a_lazy_answer_read_again_after_a_rewind`,
-`a_lazy_answer_from_a_loop_further_out` and
-`a_join_leaves_a_lazy_string_in_its_list`, with a ratchet row for each part.
-A generator of nested loops over lists of lazy strings, run under the stress
-runtime, printed what the interpreter prints for 1,024 programs of 1,024. The
-runtime before this got 28 of 246 wrong.
-
 ## 2026-12-26 — the latch over a write in place is gone
 
 A pop once stopped at any node whose own slots survived, so a carried value
@@ -1844,6 +1813,24 @@ with the updated runtime layout (`work_jsonbench` 560,186,105,
 `work_livebench` 921,509,233). Under the language exception, the welfare floor
 moves from 95.63 to 95.61.
 
+## 2027-01-01 — reuse outcomes::whole in infer instead of re-walking every arm — DONE
+
+`src/infer.rs` kept a duplicate `returned_param` helper that re-walked each
+function arm instead of reading `crate::outcomes::whole`, leaving the
+`a_typeset_arm_answering_every_member` nightly ratchet mutation blind. Exposing
+`crate::outcomes::whole` and falling back to it only when
+`ctx.returned.whole` is empty fixes the ratchet mutation and avoids redundant
+arm walks on the hot front-end path.
+
+- Front-end instructions (CI job 164844257182, counted twice each):
+  `compile_instructions` 26,706,485 -> 26,627,940 (-78,545, -0.29%),
+  `entry_instructions` 144,781,057 -> 144,183,542 (-597,515, -0.41%),
+  `library_instructions` 75,010,748 -> 74,718,492 (-292,256, -0.39%),
+  `emit_instructions` 5,579,580 -> 5,579,362 (-218).
+- Browser cost (`bench/browser_golden.txt`): `browser_compile_instructions`
+  414,622,892 -> 414,082,970 (-539,922, -0.13%); peak bytes and run rows
+  unchanged.
+
 ## 2027-01-01 — closed modules, explicit callbacks, and closure-record literals (#2719) — DONE
 
 Imports no longer merge bare function arms across module boundaries. Every
@@ -1868,7 +1855,7 @@ enters a collection or builtin. Standard-library files skip `record_sites` so
   unchanged, with `rounds`, `lines`, `calls`, `branches`, `defines`, and `loads`
   unchanged everywhere.
 - Browser cost (`bench/browser_golden.txt`): `browser_compile_instructions`
-  414,622,892 -> 407,945,788 (-6,677,104, -1.61%), `browser_compile_peak_bytes`
+  414,082,970 -> 407,945,788 (-6,137,182, -1.48%), `browser_compile_peak_bytes`
   894,470 -> 890,771 (-3,699 B), `browser_run_instructions`
   96,441,907 -> 96,572,554 (+0.14%), `browser_run_peak_bytes` unchanged at
   1,769,472.
