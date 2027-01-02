@@ -20,32 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-26 — a cell two names hold is not one holder
-
-`kanso run --interp` answered `["a2" "b2" "x2" "x1"]` where the native build and
-a run with `KANSO_COPY_WRITES=1` answer `["a2" "b2" "x1"]` (#2651). A loop
-handed one late value to two of its parameters, and pushed onto one of them.
-Before a write the interpreter counts who holds the list. Both names held the
-same lazy cell, and the cell held the list, so the count saw the cell and the
-argument and took the write in place. The other name read the push through the
-cell.
-
-A builtin's first argument that came out of a cell with another holder now keeps
-a second handle until the builtin is done, which makes the count say so.
-`tests/golden/micro/a_lazy_answer_two_names_hold.kso` pushes onto a list, puts
-into a map and appends to bytes this way, and `cell_shared` in the ratchet takes
-the handle out.
-
-The fuzzer that found it nests loops over lazy strings, lists, maps and records.
-One program in 657 went wrong before the fix. The same 657 and 653 more agree
-after it. `tests/a_write_in_place_is_a_copy_nobody_sees.rs` compares random
-programs with a run that copies every write, and never handed one value to two
-parameters, so it could not have found this. It does now.
-
-Holding the handle for every builtin call cost `interp_instructions` 1,824,228.
-A shared cell has a path of its own now, and the row reads 715,361,183, down
-51,622. `entry_instructions` reads 142,622,520, down 193.
-
 ## 2026-12-26 — a line that does IO hands its answer straight to the lines below
 
 `Expr::App` has carried `piped` since a program could write `a .> f` with
@@ -1891,3 +1865,35 @@ builtin. Standard-library files skip `record_sites` so `std/list`'s internal
   write-above-guard copy under lazy branch pushing (`length m >= 0` in
   `an_early_return_keeps_the_record_a_line_above_wrote_from.kso`), and added two
   callback-record rows (`record_field_cb`, `destructured_cb`).
+
+## 2027-01-02 — shrink ir_wasm tokens, fast-path %KValue and %x<N>, and cut per-function allocs — DONE
+
+Profiled the tab's IR-to-Wasm translator (`src/ir_wasm.rs`) against
+`bench/interp_corpus` and removed seven sources of per-token and per-function
+overhead without changing emitted Wasm bytes:
+
+- Added a dedicated `Ty::KValue` variant for `{ i64, i64 }` so `%KValue`
+  occurrences (7,614 in `interp_corpus`) bypass `HashMap` lookup and `Rc`
+  refcounting.
+- Shrunk `Tok<'a>` from 24 to 16 bytes on wasm32 by splitting borrowed and
+  boxed-owned name variants, and read tokens by reference in `P`, `parse_inst`,
+  and `parse_into` instead of `std::mem::replace` per token.
+- Replaced linear scans in `skip_attrs`, `icmp` predicates, and casts with
+  `match`, guarded the `WASM32_LINES` table check by length and prefix byte,
+  and fast-pathed `<= 18`-digit integers in `u64` instead of software `i128`
+  multiplication.
+- Held single-element `extractvalue`/`insertvalue` paths inline (`Path::One`),
+  added `%x<N>` parameters (2,063 in `interp_corpus`) to `Locals`'s direct
+  table, borrowed `f.blocks` directly in `Fx` instead of cloning phis into
+  `Vec<Rc<Vec<PhiAt>>>`, and reused `BodyScratch` and `LowerScratch` buffers
+  across functions.
+
+Measured on `rustc 1.98.1` (`tests/browser_cost.rs`):
+- `browser_compile_instructions`: `407,680,612 -> 394,811,385`
+  (`-12,869,227`, `-3.16%`).
+- `browser_compile_peak_bytes` (`890,771`), `browser_run_instructions`
+  (`96,572,563`), and `browser_run_peak_bytes` (`1,769,472`) unchanged;
+  `docs/kanso.wasm` shrinks `4,902,025 -> 4,900,702` bytes.
+- Browser sub-welfare rises `88.51 -> 88.70` and overall welfare rises
+  `95.64 -> 95.65`, banked in `bench/welfare_floor.json`.
+
