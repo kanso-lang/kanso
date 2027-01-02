@@ -70,6 +70,8 @@ static __attribute__((noinline, preserve_most)) void* k_alloc_const(size_t n) {
 KValue k_caf_freeze(KValue v) {
     if (!k_is_heap(v.tag)) return v;
     KMark none = { NULL, NULL, 0 };
+    int saved_ten = k_ten_any;
+    k_ten_any = 0;
     k_ptrmap_begin(&k_copy_seen);
     k_copy_seen_live = 0;
     size_t need = k_copy_size(v, &none);
@@ -82,7 +84,9 @@ KValue k_caf_freeze(KValue v) {
     KCopy cp = { buf, &none, 0, 0, 1 };
     k_ptrmap_begin(&k_copy_map);
     k_copy_map_live = 0;
-    return k_deep_copy(v, &cp);
+    KValue out = k_deep_copy(v, &cp);
+    k_ten_any = saved_ten;
+    return out;
 }
 
 /* A constant whose builder answered the very cell it was seeded with has

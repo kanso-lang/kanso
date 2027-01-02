@@ -427,11 +427,15 @@ static KValue k_pool_make(KValue n) {
     return k_int(k_npools++);
 }
 
-/* The value, or a scalar with no storage, as the pool will hold it. */
+/* The value, or a scalar with no storage, as the pool will hold it.
+   Hiding `k_ten_any` for the walk forces beat-tenured storage to be copied
+   into the pool's own buffer rather than left dangling when that beat exits. */
 static KValue k_pool_kept(KValue v, KCarryBuf** held) {
     *held = NULL;
     if (!k_is_heap(v.tag)) return v;
     KMark none = { NULL, NULL, 0 };
+    int saved_ten = k_ten_any;
+    k_ten_any = 0;
     k_ptrmap_begin(&k_copy_seen);
     k_copy_seen_live = 0;
     size_t need = k_copy_size(v, &none);
@@ -445,17 +449,22 @@ static KValue k_pool_kept(KValue v, KCarryBuf** held) {
     k_ptrmap_begin(&k_copy_map);
     k_copy_map_live = 0;
     *held = buf;
-    return k_deep_copy(v, &cp);
+    KValue out = k_deep_copy(v, &cp);
+    k_ten_any = saved_ten;
+    return out;
 }
 
 /* The pool's copy, copied into the taker's arena; the pool's storage goes. */
 static KValue k_pool_handed(KValue v, KCarryBuf* held) {
     if (!held) return v;
     KMark none = { NULL, NULL, 0 };
+    int saved_ten = k_ten_any;
+    k_ten_any = 0;
     KCopy cp = { NULL, &none, 1, 0 };
     k_ptrmap_begin(&k_copy_map);
     k_copy_map_live = 0;
     KValue out = k_deep_copy(v, &cp);
+    k_ten_any = saved_ten;
     free(held->data);
     free(held);
     return out;
