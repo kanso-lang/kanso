@@ -2,7 +2,6 @@
 # parks its side, so every side is waiting: the first idle point, where the
 # pool runs. The report's call is certain to follow the sleep and names
 # nothing local, so it is lifted and forced there. `ahead_forced` counts it.
-import "std/fiber"
 import "std/time"
 
 fn spin 0 acc
@@ -12,8 +11,7 @@ fn spin n acc
   spin (n - 1) (acc + n % 7)
 
 fn report ()
-  sleep 1
-  print "made"
-  print "report: {spin 1000 0}"
+  sleep 1 >> print "made" >> print "report: {spin 1000 0}"
 
-fiber/together [(() -> print "start") report]
+print "start"
+report ()

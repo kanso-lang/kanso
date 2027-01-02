@@ -3,8 +3,8 @@ import "std/io"
 # A printing loop that grows a list of strings settles each new string once
 # rather than re-checking every earlier slot on every lap (kanso#2702).
 fn go xs i
-  io/write ""
-  return print "{length xs} {xs[1]} {xs[50000]}" if i == 50000
-  go (push xs "a value numbered {i}") (i + 1)
+  w = io/write ""
+  return w >> print "{length xs} {xs[1]} {xs[50000]}" if i == 50000
+  w >> go (push xs "a value numbered {i}") (i + 1)
 
 pub play = go [] 0

@@ -1910,7 +1910,7 @@ fn expr_allocates(
             expr_allocates(base, fn_names, allocating, seed_pass, site)
                 || expr_allocates(index, fn_names, allocating, seed_pass, site)
         }
-        Expr::BinOp { lhs, rhs, .. } | Expr::Join { lhs, rhs, .. } => {
+        Expr::BinOp { lhs, rhs, .. } | Expr::Join { lhs, rhs, .. } | Expr::Seq { lhs, rhs, .. } => {
             expr_allocates(lhs, fn_names, allocating, seed_pass, site)
                 || expr_allocates(rhs, fn_names, allocating, seed_pass, site)
         }
@@ -2388,7 +2388,7 @@ fn frameless_names<'a>(e: &'a Expr, out: &mut HashSet<&'a str>) {
             frameless_names(base, out);
             frameless_names(index, out);
         }
-        Expr::BinOp { lhs, rhs, .. } | Expr::Join { lhs, rhs, .. } => {
+        Expr::BinOp { lhs, rhs, .. } | Expr::Join { lhs, rhs, .. } | Expr::Seq { lhs, rhs, .. } => {
             frameless_names(lhs, out);
             frameless_names(rhs, out);
         }
@@ -2464,7 +2464,7 @@ fn collect_names<'a>(e: &'a Expr, out: &mut HashSet<&'a str>) {
             collect_names(base, out);
             collect_names(index, out);
         }
-        Expr::BinOp { lhs, rhs, .. } | Expr::Join { lhs, rhs, .. } => {
+        Expr::BinOp { lhs, rhs, .. } | Expr::Join { lhs, rhs, .. } | Expr::Seq { lhs, rhs, .. } => {
             collect_names(lhs, out);
             collect_names(rhs, out);
         }
@@ -2558,7 +2558,7 @@ fn collect_value_uses<'a>(e: &'a Expr, out: &mut crate::hash::Set<&'a str>) {
             collect_value_uses(base, out);
             collect_value_uses(index, out);
         }
-        Expr::BinOp { lhs, rhs, .. } | Expr::Join { lhs, rhs, .. } => {
+        Expr::BinOp { lhs, rhs, .. } | Expr::Join { lhs, rhs, .. } | Expr::Seq { lhs, rhs, .. } => {
             collect_value_uses(lhs, out);
             collect_value_uses(rhs, out);
         }

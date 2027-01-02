@@ -4,8 +4,7 @@
 import "std/io"
 
 fn asked _
-  io/write "> "
-  answered (io/read_line ())
+  io/write "> " >> answered (io/read_line ())
 
 fn answered done
   print "bye"

@@ -29,8 +29,7 @@ use std::net::TcpStream;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-const SERVER: &str = r#"import "std/fiber"
-import "std/net"
+const SERVER: &str = r#"import "std/net"
 import "std/os"
 
 fn doubled s 0
@@ -40,19 +39,18 @@ fn doubled s n
   doubled "{s}{s}" (n - 1)
 
 fn answered c "big"
-  net/or_exit (net/write c (doubled "kanso " 21))
-  net/close_conn c
+  net/or_exit (net/write c (doubled "kanso " 21)) >> net/close_conn c
 
 fn answered c _
-  net/or_exit (net/write c "small")
-  net/close_conn c
+  net/or_exit (net/write c "small") >> net/close_conn c
 
 fn heard c
   asked = net/or_exit (net/read c)
   answered c asked
 
 fn forked l c left
-  fiber/beside (() -> heard c) (() -> served l left)
+  heard c
+  served l left
 
 fn served _ 0
   print "took both callers"
@@ -62,8 +60,7 @@ fn served l left
   forked l c (left - 1)
 
 fn serving_at l p
-  os/or_exit (os/write_file "port.txt" "{p}")
-  served l 2
+  os/or_exit (os/write_file "port.txt" "{p}") >> served l 2
 
 fn started l
   p = net/or_exit (net/port l)

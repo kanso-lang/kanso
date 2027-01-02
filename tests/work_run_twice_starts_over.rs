@@ -11,8 +11,7 @@ const PLAY: &str = "fn grown xs 0
   print \"{xs}\"
 
 fn grown xs i
-  print \"at {i}\"
-  grown (push xs i) (i - 1)
+  print \"at {i}\" >> grown (push xs i) (i - 1)
 
 pub play = grown [] 2
 ";
@@ -23,7 +22,7 @@ fn work_run_twice_starts_over() {
     std::fs::create_dir_all(&dir).expect("a directory");
     std::fs::write(dir.join("twice.kso"), PLAY).expect("writes");
     let entry = dir.join("run.kso");
-    std::fs::write(&entry, "import \"./twice\"\n\ntwice/play\ntwice/play\n").expect("writes");
+    std::fs::write(&entry, "import \"./twice\"\n\ntwice/play >> twice/play\n").expect("writes");
     for engine in [&[][..], &["--interp"][..]] {
         let out = Command::new(env!("CARGO_BIN_EXE_kanso"))
             .arg("run")

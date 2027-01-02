@@ -294,8 +294,7 @@ test_reverse_involution <span class="o">=</span>
 
 test_sleeps_a_minute <span class="o">=</span>
   t0 <span class="o">=</span> <span class="f">time/now</span> ()
-  <span class="f">time/sleep</span> <span class="n">60000</span>
-  <span class="f">expect</span> (<span class="f">time/now</span> () <span class="o">-</span> t0) <span class="o">.</span> <span class="f">to</span> (<span class="f">equal</span> <span class="n">60000</span>)</code></pre>
+  t0 <span class="o">&gt;&gt;</span> <span class="f">time/sleep</span> <span class="n">60000</span> <span class="o">&gt;&gt;</span> <span class="f">expect</span> (<span class="f">time/now</span> () <span class="o">-</span> t0) <span class="o">.</span> <span class="f">to</span> (<span class="f">equal</span> <span class="n">60000</span>)</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso test delay_test.kso --virtual-time</div>
     <pre><code>test_sleeps_a_minute ... ok

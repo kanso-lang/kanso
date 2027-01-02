@@ -16,13 +16,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// What a program takes beyond its golden, where that is more than the line:
 /// blocks, then bytes.
-const TAKES: [(&str, i64, i64); 10] = [
+const TAKES: [(&str, i64, i64); 8] = [
     ("a_fold_files_each_item_in_place", 11, 11504),
     ("a_lazy_binding_under_two_holders_outlives_the_first", 8, 87616),
-    ("a_map_only_overwritten_keeps_its_log_short", 42, 108480),
     ("a_printing_loop_drops_its_old_lists", 3, 279536),
     ("a_printing_loop_grows_a_list_of_strings", 6220, 1721584),
-    ("a_value_too_large_to_stage_leaves_the_carry", -1, 51952),
     ("an_unasked_equality_stays_a_cell", 6, 256),
     ("fresh_builder", 2, 324),
     ("fresh_cycle", 2, 324),
@@ -31,16 +29,57 @@ const TAKES: [(&str, i64, i64); 10] = [
 
 const LINE: (i64, i64) = (2, 96);
 
-/// The program with a line above the rest of `play`, or nothing where `play`
-/// is written some other way.
+/// The program with a line sequenced above the rest of `play`, or nothing
+/// where `play` is written some other way.
 fn with_a_line_above(source: &str) -> Option<String> {
     let (above, play) = source.split_once("\npub play =")?;
     let (first, below) = play.split_once('\n').unwrap_or((play, ""));
-    let first = match first.trim() {
-        "" => String::new(),
-        all => format!("  {all}\n"),
-    };
-    Some(format!("{above}\npub play =\n  print \"a line\"\n{first}{below}"))
+    let trimmed = first.trim();
+    if !trimmed.is_empty() {
+        let inline = format!("pub play = print \"a line\" >> {trimmed}");
+        let head = if inline.len() <= 80 {
+            inline
+        } else {
+            format!("pub play = print \"a line\"\n  >> {trimmed}")
+        };
+        return Some(format!("{above}\n{head}\n{below}"));
+    }
+    let mut out = format!("{above}\npub play =\n  l_ = print \"a line\"\n");
+    let mut in_play = true;
+    for line in below.split_inclusive('\n') {
+        let body = line.trim_end_matches('\n');
+        let nl = if line.ends_with('\n') { "\n" } else { "" };
+        if in_play && !body.is_empty() && !body.starts_with(' ') {
+            in_play = false;
+        }
+        if !in_play || body.is_empty() || !body.starts_with("  ") || body.starts_with("   ") {
+            out.push_str(line);
+            continue;
+        }
+        let stmt = &body[2..];
+        if stmt.starts_with('#') || stmt.starts_with(">>") {
+            out.push_str(line);
+            continue;
+        }
+        let chained = if let Some((lhs, rhs)) = stmt.split_once(" = ") {
+            let one = format!("  {lhs} = l_ >> {rhs}");
+            if one.len() <= 80 {
+                one
+            } else {
+                format!("  {lhs} = l_\n    >> {rhs}")
+            }
+        } else {
+            let one = format!("  l_ >> {stmt}");
+            if one.len() <= 80 {
+                one
+            } else {
+                format!("  l_\n    >> {stmt}")
+            }
+        };
+        out.push_str(&chained);
+        out.push_str(nl);
+    }
+    Some(out)
 }
 
 fn counter(said: &str, name: &str) -> i64 {

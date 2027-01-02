@@ -1,18 +1,18 @@
-import "std/fiber"
 import "std/time"
 
 fn gyoza ()
   print "gyoza: in the pan"
-  time/sleep 20
-  print "gyoza: flip"
-  time/sleep 20
-  print "gyoza: plated"
+    >> time/sleep 20
+    >> print "gyoza: flip"
+    >> time/sleep 20
+    >> print "gyoza: plated"
 
 fn ramen ()
   print "ramen: boiling"
-  time/sleep 30
-  print "ramen: noodles in"
-  time/sleep 30
-  print "ramen: bowled"
+    >> time/sleep 30
+    >> print "ramen: noodles in"
+    >> time/sleep 30
+    >> print "ramen: bowled"
 
-fiber/together [(() -> gyoza ()) (() -> ramen ())]
+gyoza ()
+ramen ()

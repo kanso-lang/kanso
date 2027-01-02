@@ -244,7 +244,7 @@ print (show_run (fiber/contain (() -> 1 + 2)))
 
 Calling any I/O operation (`print`, `io/*`, `os/*`, `net/*`, `time/*`, `math/random`, `fiber/*`, `pool/*`) makes the enclosing function an I/O function automatically. Higher-order functions such as `list/fold` and `list/each` become I/O when handed an I/O function and stay pure otherwise.
 
-Inside a body, I/O lines execute sequentially from top to bottom while pure bindings stay lazy. When independent tasks should overlap (such as concurrent network calls or timers), wrap each task in a zero-argument lambda `() -> ...` and pass them to `fiber/together`, which runs them concurrently and returns their results in list order. Use `fiber/beside work rest` to run background work alongside `rest`, and `std/pool` (`pool/make`, `pool/take`, `pool/give`, `pool/with`) to share a bounded set of resources across fibers.
+Inside a body, independent I/O bindings, independent call arguments, and sibling I/O lines run concurrently by default. Data dependencies (`b` reads a binding from `a`) sequence automatically, and `a >> b` enforces causal order when `b` does not read `a`'s return value (`a`'s I/O finishes, its value is discarded, and `b` runs and supplies the result). Named bindings referenced only in one branch of `if` or a guard run lazily only when that branch is taken. Use `std/pool` (`pool/make`, `pool/take`, `pool/give`, `pool/with`) to share a bounded set of resources across fibers, and `fiber/contain (() -> ...)` to isolate crashes.
 
 Two places forbid I/O by design:
 
@@ -254,15 +254,14 @@ Two places forbid I/O by design:
 Set `KANSO_SEED=<int>` to replay `math/random` deterministically across runs (`os/random_bytes` always reads OS entropy).
 
 ```kanso
-import "std/fiber"
 import "std/time"
 
 fn task label ms
-  time/sleep ms
-  "done:{label}"
+  time/sleep ms >> "done:{label}"
 
-results = fiber/together [(() -> task "a" 5) (() -> task "b" 5)]
-print "{results}"
+a = task "a" 5
+b = task "b" 5
+print "{[a b]}"
 ```
 
 ## modules

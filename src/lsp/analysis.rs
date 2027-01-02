@@ -467,6 +467,12 @@ impl<'p> Facts<'p> {
                 }
                 _ => 0,
             },
+            Expr::Join { rhs, .. } => match rhs.as_ref() {
+                Expr::Lambda { params: ps, body, .. } if ps.is_empty() => {
+                    self.answer(body, params, locals)
+                }
+                other => self.answer(other, params, locals),
+            },
             Expr::BinOp { op, .. } if matches!(*op, "==" | "!=" | "<" | ">" | "<=" | ">=") => {
                 infer::BOOL
             }
@@ -638,6 +644,27 @@ fn spots(program: &Program, file: &str, source: &str) -> Vec<Spot> {
                         bound.extend(params.first().map(|(n, at)| (n.as_str(), *at, subject)));
                     }
                 }
+                Expr::App { piped: false, head, args, .. }
+                    if args.len() == 2
+                        && matches!(head.as_ref(), Expr::Ident(n, ..) if n.as_str() == "builtin_concur") =>
+                {
+                    if let Expr::List(items, _) = &args[0] {
+                        let mut cursor = &args[1];
+                        let mut idx = 0;
+                        while let Expr::Lambda { params: ps, body, .. } = cursor {
+                            for (n, at) in ps {
+                                if let Some(item) = items.get(idx) {
+                                    bound.push((n.as_str(), *at, item));
+                                }
+                                idx += 1;
+                            }
+                            cursor = body.as_ref();
+                            if idx >= items.len() {
+                                break;
+                            }
+                        }
+                    }
+                }
                 Expr::Block(stmts, _) => bound.extend(stmts.iter().filter_map(binds)),
                 _ => {}
             });
@@ -645,7 +672,7 @@ fn spots(program: &Program, file: &str, source: &str) -> Vec<Spot> {
                 let set = facts.answer(expr, &params, &locals);
                 locals.insert(n, set);
                 local_at.insert(n, at);
-                if set != 0 && !n.starts_with(crate::order::RAN) {
+                if set != 0 && n != "_" && !n.starts_with(crate::order::RAN) {
                     let said = format!("{n}: {}", type_text(&Want::of(set)));
                     put(at, said, vec![place(d, at)]);
                 }

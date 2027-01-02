@@ -736,7 +736,7 @@ impl<'a> Backend<'a> {
                 let key = self.maybe_force(f, key);
                 Ok(self.emit_at(f, &container, &key, *span))
             }
-            Expr::Join { lhs, rhs, span } => {
+            Expr::Join { lhs, rhs, span, .. } => {
                 let a = self.emit_expr(f, lhs)?;
                 let a = self.maybe_force(f, a);
                 let b = self.emit_expr(f, rhs)?;
@@ -748,6 +748,10 @@ impl<'a> Backend<'a> {
                 ));
                 f.record(&t, DESC);
                 Ok(t.to_string())
+            }
+            Expr::Seq { lhs, rhs, .. } => {
+                let _ = self.emit_expr(f, lhs)?;
+                self.emit_expr(f, rhs)
             }
             Expr::BinOp { op, lhs, rhs, span } => {
                 if word_arith(op) && arith_ops(expr) >= 2 {

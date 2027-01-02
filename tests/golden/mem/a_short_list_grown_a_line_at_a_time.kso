@@ -7,8 +7,7 @@ fn row _ 0 acc
   acc
 
 fn row k d acc
-  io/write ""
-  row k (d - 1) (push acc (k * d))
+  io/write "" >> row k (d - 1) (push acc (k * d))
 
 fn rows 0 total
   print "{total}"

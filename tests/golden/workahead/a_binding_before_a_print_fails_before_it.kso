@@ -15,6 +15,4 @@ fn size xs
 
 total = size (deep 1000000)
 print "start"
-sleep 10
-print "first"
-print "then {total}"
+sleep 10 >> print "first" >> print "then {total}"

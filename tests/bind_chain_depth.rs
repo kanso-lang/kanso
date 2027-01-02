@@ -82,8 +82,7 @@ fn going _ true
   io/write "done\n"
 
 fn going n false
-  io/write ""
-  step (n + 1)
+  io/write "" >> step (n + 1)
 "#
         ),
     );

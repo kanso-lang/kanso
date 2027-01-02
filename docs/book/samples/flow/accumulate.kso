@@ -1,4 +1,3 @@
-import "std/fiber"
 import "std/io"
 import "std/os"
 
@@ -8,8 +7,6 @@ fn poured f:os/failure
 fn poured text
   print "poured {text}"
 
-fiber/together [
-  (() -> poured (os/read_file "steep.txt"))
-  (() -> poured (os/read_file "cups.txt"))
-]
-print "serving"
+a = poured (os/read_file "steep.txt")
+b = poured (os/read_file "cups.txt")
+a >> b >> print "serving"

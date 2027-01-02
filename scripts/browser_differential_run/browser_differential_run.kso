@@ -1,10 +1,10 @@
 import "../chrome"
 import "../decoded"
 import "../needed"
-import "std/fiber"
 import "std/io"
 import "std/json"
 import "std/list"
+import "std/net"
 import "std/net/http"
 import "std/os"
 import "std/text"
@@ -223,15 +223,14 @@ fn more_book_files _ _ acc true
 
 fn with_playground acc js
   written = playground_from js
-  shell "mkdir -p target/playground-corpus"
-  laid_out written 1 acc
+  shell "mkdir -p target/playground-corpus" >> laid_out written 1 acc
 
 fn laid_out written at acc
   whole = list/concat acc written
   return counted whole if at < 1 or at > length written
   one = written[at]
-  os/or_exit (os/write_file one.path one.src)
-  laid_out written (at + 1) acc
+  saved = os/or_exit (os/write_file one.path one.src)
+  saved >> laid_out written (at + 1) acc
 
 fn more_book_files paths at acc false
   path = present paths[at]
@@ -442,8 +441,8 @@ fn staged path
   setup = "rm -rf {stage} && mkdir -p {stage} && cp -r {here}/. {stage}/"
   wrote = "cat > {door} <<'KSOEOF'\n{body}KSOEOF"
   named = "run_{stem}.kso"
-  shell "{setup} && rm -rf {stage}/{stem} && {wrote}"
-  ran_in stage "run" named
+  ready = shell "{setup} && rm -rf {stage}/{stem} && {wrote}"
+  ready >> ran_in stage "run" named
 
 fn native_of p
   ran_native p p.door
@@ -635,10 +634,10 @@ fn browsing chrome
 # The server is first in the list and listens before it waits, and only then
 # does the browser start.
 fn watching progs set chrome
-  serving = (() -> http/serve_until port handled set)
-  both = fiber/together [serving (() -> browsing chrome)]
-  os/or_exit (os/run "pkill" ["-f" "kanso-differential-profile"])
-  tallied progs (present both[1])
+  report = net/or_exit (http/serve_until port handled set)
+  b = browsing chrome
+  report >> b >> os/or_exit (os/run "pkill" ["-f" "kanso-differential-profile"])
+    >> tallied progs (present report)
 
 fn tallied progs raw
   read = decoded/document raw "the tab's answers"

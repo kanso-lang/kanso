@@ -8,8 +8,8 @@ fn go xs n _ 0
   n + length xs
 
 fn go xs n i left
-  io/write ""
-  return go [] (n + length xs) (i + 1) (left - 1) if length xs == 20000
-  go (push xs i) n (i + 1) (left - 1)
+  w = io/write ""
+  return w >> go [] (n + length xs) (i + 1) (left - 1) if length xs == 20000
+  w >> go (push xs i) n (i + 1) (left - 1)
 
 pub play = print "{go [] 0 0 160000}"

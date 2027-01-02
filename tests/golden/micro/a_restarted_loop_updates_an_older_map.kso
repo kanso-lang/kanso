@@ -20,12 +20,13 @@ fn wide s n
 fn step outer pad _ _ 0
   print "{outer[1]} {length pad}"
 
-fn step outer pad chunk i left
-  io/write ""
+fn step out pad c i left
   s = push [] "lap-{i}-abcdefghijabcdefghij"
-  u = if (i == 2) (put outer 1 (put (map_at outer[1]) 2 s)) outer
-  p = "p{i}-{chunk}"
-  step u (if (i == 2) pad (push pad p)) chunk (i + 1) (left - 1)
+  w = io/write ""
+  j = i + 1
+  m = left - 1
+  return w >> step (put out 1 (put (map_at out[1]) 2 s)) pad c j m if i == 2
+  w >> step out (push pad "p{i}-{c}") c j m
 
 pub play =
   outer = put {} 1 (put {} 0 ["seed"])

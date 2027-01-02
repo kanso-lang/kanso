@@ -29,16 +29,14 @@ fn sized _ page
 
 fn handled n
   page = built n
-  time/sleep 0
-  sized n page
+  time/sleep 0 >> sized n page
 
 fn served 0
   print "served them all"
 
 fn served n
   handled n
-  time/sleep 0
-  served (n - 1)
+  time/sleep 0 >> served (n - 1)
 
 served {n}
 "#

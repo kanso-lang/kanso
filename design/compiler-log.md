@@ -112,28 +112,6 @@ Holding the handle for every builtin call cost `interp_instructions` 1,824,228.
 A shared cell has a path of its own now, and the row reads 715,361,183, down
 51,622. `entry_instructions` reads 142,622,520, down 193.
 
-## 2026-12-25 — a held name stands wherever an argument does
-
-`&run` names a function partly applied and `a & b` is the bitwise operator.
-After any value kanso read `&` as the operator, so `list/map [1 2] &run` and
-`[&run &run]` were refused with advice to add a space, which writes a bitwise
-operation on a list (#2641). The two were already apart in canonical form: the
-operator has a space on both sides and the sigil hugs its name. The lexer now
-gives the sigil a token of its own, `Held`, where a space or a bracket comes
-before it and a name straight after. `x&y` and `x& y` are refused as before,
-and `x &y`, which was refused for its spacing, calls `x`.
-
-The issue says `(&run)` works as an argument. Parentheses around one name
-group nothing, so it was refused too, and a bare held name could only be passed
-through a binding.
-
-Letting one through found a mistake in the pass that turns
-`list/to_list (list/map xs f)` into one walk. It writes a call of `f` itself,
-and `&run x` holds `x` where `run x` calls. The list came back full of
-functions. The pass calls the name now.
-`tests/golden/micro/a_held_call_stands_anywhere.kso` holds a sigil in a list, in
-a map and as an argument to each of the functions that pass rewrites.
-
 ## 2026-12-25 — an early return may answer an `if`
 
 `return (if a b c) if d` was refused because its parentheses group nothing, and
@@ -1737,3 +1715,149 @@ rises from the added callback checking: `work_runbench` 1,041,065,753 ->
 26,640,234 (+0.53%), `entry_instructions` 142,527,927 -> 144,596,991 (+1.45%),
 `library_instructions` 73,785,218 -> 74,892,463 (+1.50%), and `interp_allocs`
 923,365 -> 923,379 (+14).
+
+## 2026-12-30 — Lazy + concurrent-by-default I/O with `>>` (#2718) (DONE)
+
+Independent I/O bindings, independent call arguments, and bare sibling I/O
+lines in a block now run concurrently by default; dataflow dependencies
+sequence automatically, and explicit causal ordering uses `a >> b` (wait for
+`a`'s I/O, discard `a`'s value without triggering exhaustiveness checks on
+discarded error values, evaluate and return `b`). Both inline (`a >> b`) and
+named (`foo = a` / `foo >> b`, evaluated at most once even across diamond DAGs)
+are equivalent, and named I/O bindings referenced only inside one branch of an
+`if` or guard stay lazy until that branch runs. `fiber/together` and
+`fiber/beside` are retired from `std/fiber` (bare concurrent lines replace them
+directly), while `fiber/contain` and `fiber/crashed` stay.
+
+**Implementation.**
+- Lexer & parser (`src/lexer.rs`, `src/parser.rs`, `src/ast.rs`): added
+  `BinOp::Seq` (`>>`), right-of-comparison/below-pipes precedence, and
+  generalized `inner_if` via `has_top_level_if` so `return (a >> if ...) if ...`
+  is accepted cleanly.
+- Ordering pass (`src/order.rs`): builds a per-block dataflow + explicit-`>>`
+  DAG (propagating `w >>` edges out of nested `Guard`/`if`/`Block` bodies via
+  `ancestor_deps`), lowers `>>` via left-associative `prepend_seq` with fresh
+  binders (preserving flat bind-chain staging depth), joins independent I/O
+  with `Expr::Join`, and unwraps `Expr::Join`'s synthetic 0-arg `Lambda` in
+  `order::line` so `src/linear.rs` preserves in-place mutation across sibling
+  lines.
+- Runtime & fusion (`src/runtime/effects.c`, `src/runtime/evacuate.c`,
+  `src/runtime/regions.c`, `src/eval/run.rs`, `src/lib/fuse.rs`):
+  `k_desc_join` stores the deferred `rhs` 0-arg `K_CLOSURE` directly in `dtag 7`'s
+  `y` slot and steps it in `k_schedule` via a stack-local `KDesc defer_tmp`
+  (zero extra heap allocation per join); `k_plug` rebuilds outer `dtag 6`/`44`
+  nodes in the arena instead of mutating tenured `groups[g].hole` in place;
+  root 2-way join answers read from evacuated `groups[g].k` on final slot
+  completion; and `k_copy_size` / `k_beat_iter_carry` keep tenured builder
+  bytes accounted for so parents never lodge into `d - 1` while spilling
+  children into `d`. `fuse.rs` also runs `inline_single_use_chains` inside
+  nested `Expr::Block`s.
+
+**Measurements.**
+- Module compile golden (`bench/compile_golden_modules.txt`): `stepped` drops
+  significantly — `lines` 1,302 -> 967 (-26%), `calls` 222 -> 152 (-32%),
+  `branches` 82 -> 42 (-49%); `handed` `lines` 615 -> 617 (+2).
+- Memory corpus (`tests/golden/mem/`): 194 of 200 fixtures are bit-for-bit
+  identical. The five fixtures ported from `fiber/together`/`fiber/beside` to
+  concurrent lines move as follows:
+  - `a_reader_waits_on_its_socket`: `allocs` 129 -> 56 (-57%), `alloc_bytes`
+    5,200 -> 2,304 (-56%), `sh_rec` 368 -> 144, `sh_buf` 496 -> 0.
+  - `work_ahead_forces_inside_a_group`: `allocs` 91 -> 16 (-82%), `alloc_bytes`
+    3,680 -> 640 (-83%), `sh_rec` 224 -> 0, `sh_buf` 528 -> 32.
+  - `a_long_chain_in_a_fiber_reclaims_as_it_goes`: `allocs` 80,136 -> 80,049,
+    `alloc_bytes` 3,205,332 -> 3,201,764, `evac_allocs` 77 -> 70, `evac_bytes`
+    2,992 -> 2,560, `survive_slots` 66 -> 0, `sh_rec` 224 -> 0, `sh_buf`
+    1,024 -> 528 (`a_long_chain_in_a_fiber_reclaims_as_it_goes_ten_blocks` 0 ->
+    1, `ten_frees` 0 -> 1).
+  - `a_callback_lets_go_of_the_lazy_binding_it_read`: `evac_allocs` 99 -> 75,
+    `evac_bytes` 3,888 -> 2,640, `held_peak_bytes` 73,968 -> 68,816, `sh_buf`
+    576 -> 480. `a_callback_lets_go_of_the_lazy_binding_it_read_allocs` 64,009
+    -> 72,011, `a_callback_lets_go_of_the_lazy_binding_it_read_alloc_bytes`
+    2,624,432 ->
+    2,816,352, `a_callback_lets_go_of_the_lazy_binding_it_read_beat_iters` 9 ->
+    10 (from the deferred join closure per lap).
+  - `a_server_loop_holds_what_one_request_holds`: `evac_allocs` 598 -> 414,
+    `evac_bytes` 21,344 -> 13,632, `sh_buf` 1,026,944 -> 1,026,336.
+    `a_server_loop_holds_what_one_request_holds_allocs`
+    320,083 -> 352,089, `a_server_loop_holds_what_one_request_holds_alloc_bytes`
+    12,291,392 -> 13,058,832,
+    `a_server_loop_holds_what_one_request_holds_beat_iters`
+    46 -> 49.
+- Joining two lines directly removes the list of work that the three
+  group fixtures used to build. Each of these counters falls from 4 to 0:
+  `a_reader_waits_on_its_socket_push_mut_fast`,
+  `work_ahead_forces_inside_a_group_push_mut_fast` and
+  `a_long_chain_in_a_fiber_reclaims_as_it_goes_push_mut_fast`.
+- The large map crosses the staging threshold once more. Its arena still
+  peaks at eight blocks. The extra line in the line-above test accounts
+  for just two allocations and 96 bytes when measured against this run.
+  The loop itself now reads:
+  - `a_value_too_large_to_stage_leaves_the_carry_beat_iters` 150,061
+  - `a_value_too_large_to_stage_leaves_the_carry_allocs` 600,401
+  - `a_value_too_large_to_stage_leaves_the_carry_alloc_bytes` 51,946,272
+  - `a_value_too_large_to_stage_leaves_the_carry_evac_allocs` 436
+  - `a_value_too_large_to_stage_leaves_the_carry_evac_bytes` 9,956,720
+  - `a_value_too_large_to_stage_leaves_the_carry_survive_slots` 2,737,446
+  - `a_value_too_large_to_stage_leaves_the_carry_ten_handups` 5
+- Browser cost (`bench/browser_golden.txt`): `browser_compile_instructions`
+  414,502,967 -> 414,622,892 (+0.03%), `browser_compile_peak_bytes` 894,777 ->
+  894,470 (-307 B), `browser_run_instructions` 91,610,556 -> 96,441,907
+  (+5.27%, because `interp_corpus`'s `served`/`deferred` server-loop
+  benchmarks once again fork each request handler beside the next lap), and
+  `browser_run_peak_bytes` 1,638,400 -> 1,769,472 (+2 wasm pages).
+
+The run program measures one phase at a time. Two bare lines in
+`forked_then` and `deferred_then` started the next phase while the server
+was still answering requests. With both loops at 16,000 passes, putting
+`>>` between phases brought the arena from 15 blocks back to 5
+(16,252,944 to 5,767,184 bytes) and `chain_finds` from 17,160 to zero.
+Each handler still runs beside the next request.
+
+That left 1,840,146 held bytes at peak. Naming the next batch before
+`time/sleep` made a lazy cell for each of the 10,000 steps in `refilled`.
+Calling `kept` directly after the wait brought `thunk_allocs` from 26,050
+back to 16,050 and the held peak back to 380,599 bytes. All three runs
+printed `runbench 194332549`.
+
+Compared with main, running the handlers beside the loop and deferring
+the right side of each wait costs more allocations. `run_allocs` rises
+from 2,347,705 to 2,571,901 and `run_alloc_bytes` from 265,206,303 to
+274,428,527. `run_beat_iters` rises from 619,749 to 619,801,
+`run_evac_allocs` from 12,983 to 13,215, `run_evac_bytes` from 5,659,248
+to 5,667,264 and `run_sh_buf` from 97,428,704 to 97,433,440.
+
+All three ways into the front end now check which calls can run together
+and which have to wait. On Linux, job 164247387625 counted each route
+twice and got the same answer both times. For a directory,
+`compile_instructions` rose from 26,640,234 to 26,706,485. For an entry
+file, `entry_instructions` rose from 144,596,991 to 144,781,057. For a
+file of definitions, `library_instructions` rose from 74,892,463 to
+75,010,748. These are whole checks, including any cost of the new
+binary layout.
+
+The development build of `bench/codegen_corpus` costs 32,498 more instructions
+after kanso hands it to the tools. Linux job 164253868604 read
+`codegen_instructions_dev` 82,894,942 twice, with 57,801,570 in clang and
+25,093,372 in the linker. The compiler's own 19,431,780 are excluded.
+
+Linux job 164258647522 measured the remaining build, emitted, interpreter, and
+native instruction rows stably twice in a row. `codegen_instructions_release`
+rose from 291,487,634 to 291,542,345 (+0.02%), and `emit_instructions` rose
+from 5,576,569 to 5,579,580 (+0.05%). On the other benchmarks, `runbench`
+dropped 188 emitted lines (`emitted_other_lines` 167,042 -> 166,854) while
+gaining one helper define (`emitted_other_defines` 2,529 -> 2,530), and the
+shared concurrent-join runtime helpers (`k_desc_join`, `k_plug`, `k_concur`)
+added 8,016 bytes of `.text` to each native binary (`text` 6,082,765 ->
+6,192,637). In the interpreter, forking handlers beside each lap in
+`interp_corpus` moved `interp_instructions` from 671,004,195 to 681,100,444
+(+1.50%), `interp_allocs` from 923,379 to 963,573, and `interp_peak_bytes` from
+1,090,916 to 1,091,729. On native callgrind, `work_runbench` rose from
+1,042,504,990 to 1,049,988,389 (+0.72%) and `work_runbench_dev` rose from
+2,998,650,521 to 3,006,679,559 (+0.27%); the other twelve rows shifted slightly
+with the updated runtime layout (`work_jsonbench` 560,186,105,
+`work_encodebench` 2,395,276,760, `work_oneshot` 8,803,592, `work_basket`
+17,610,663, `work_widebench` 26,967,306, `work_deepbench` 210,446,799,
+`work_pendbench` 146,544,178, `work_indexbench` 1,734,564, `work_scanbench`
+122,110, `work_digestbench` 2,685,359, `work_readbench` 4,428,965,
+`work_livebench` 921,509,233). Under the language exception, the welfare floor
+moves from 95.63 to 95.61.

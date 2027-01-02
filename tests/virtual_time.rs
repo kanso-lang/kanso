@@ -33,13 +33,11 @@ fn sleep_advances_virtual_clock_without_waiting_and_resets_per_test() {
             "import \"std/time\"\n\n",
             "test_sixty_second_sleep =\n",
             "  start = time/now ()\n",
-            "  time/sleep 60000\n",
-            "  after = time/now ()\n",
+            "  after = start >> time/sleep 60000 >> time/now ()\n",
             "  start == 0 and after == 60000\n\n",
             "test_fresh_clock_per_test =\n",
             "  start = time/now ()\n",
-            "  time/sleep 250\n",
-            "  after = time/now ()\n",
+            "  after = start >> time/sleep 250 >> time/now ()\n",
             "  start == 0 and after == 250\n",
         ),
     )
@@ -66,26 +64,22 @@ fn sleep_advances_virtual_clock_without_waiting_and_resets_per_test() {
 }
 
 #[test]
-fn fiber_together_wakes_in_exact_logical_order_and_advances_virtual_clock() {
+fn concurrent_bindings_wake_in_exact_logical_order_and_advance_virtual_clock() {
     let dir = temp_dir("fiber-together");
     let file = dir.join("together_test.kso");
     std::fs::write(
         &file,
         concat!(
-            "import \"std/fiber\"\n",
             "import \"std/time\"\n\n",
             "fn wait_and_stamp label ms\n",
-            "  time/sleep ms\n",
-            "  t = time/now ()\n",
+            "  t = time/sleep ms >> time/now ()\n",
             "  print \"{label}:{t}\"\n",
             "  t\n\n",
             "test_together_virtual_clock =\n",
-            "  stamps = fiber/together [\n",
-            "    (() -> wait_and_stamp \"slow\" 5000)\n",
-            "    (() -> wait_and_stamp \"fast\" 2000)\n",
-            "  ]\n",
-            "  ended = time/now ()\n",
-            "  stamps == [5000 2000] and ended == 5000\n",
+            "  slow = wait_and_stamp \"slow\" 5000\n",
+            "  fast = wait_and_stamp \"fast\" 2000\n",
+            "  ended = slow >> fast >> time/now ()\n",
+            "  [slow fast] == [5000 2000] and ended == 5000\n",
         ),
     )
     .expect("fixture writes");
@@ -104,7 +98,7 @@ fn fiber_together_wakes_in_exact_logical_order_and_advances_virtual_clock() {
     );
     assert!(
         elapsed < Duration::from_millis(500),
-        "virtual fiber/together took {elapsed:?}, expected < 500ms"
+        "virtual concurrent bindings took {elapsed:?}, expected < 500ms"
     );
 
     let _ = std::fs::remove_dir_all(&dir);
@@ -120,8 +114,7 @@ fn kanso_now_sets_the_virtual_clock_start_time() {
             "import \"std/time\"\n\n",
             "test_pinned_start =\n",
             "  start = time/now ()\n",
-            "  time/sleep 1500\n",
-            "  after = time/now ()\n",
+            "  after = start >> time/sleep 1500 >> time/now ()\n",
             "  start == 1700000000000 and after == 1700000001500\n",
         ),
     )
@@ -160,8 +153,7 @@ fn virtual_time_combines_with_replay_and_seed_in_any_order() {
             "import \"std/prop\"\n",
             "import \"std/time\"\n\n",
             "fn check_after_sleep ()\n",
-            "  time/sleep 60000\n",
-            "  after = time/now ()\n",
+            "  after = time/sleep 60000 >> time/now ()\n",
             "  return false if after != 60000\n",
             "  prop/for_all (prop/int_between 0 1000) (n -> n < 10)\n\n",
             "test_prop_with_sleep = check_after_sleep ()\n",

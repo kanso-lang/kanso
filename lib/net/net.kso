@@ -50,8 +50,7 @@ fn to_string f:untrusted
 # Any answer but a failure, handed on as it is. A failure is written to
 # standard error and the program ends with status 1.
 pub fn or_exit f:failure
-  builtin_write_err "{f}\n"
-  builtin_exit 1
+  builtin_write_err "{f}\n" >> builtin_exit 1
 
 pub fn or_exit answer
   answer

@@ -1,16 +1,10 @@
-import "std/fiber"
 import "std/time"
 
 fn slow word wait
-  time/sleep wait
-  print "{word} is up"
-  word
+  time/sleep wait >> print "{word} is up" >> word
 
 pub play =
-  answers = fiber/together [
-    (() -> slow "first" 30)
-    (() -> slow "second" 10)
-    (() -> slow "third" 20)
-  ]
-  print answers
-  print (fiber/together [])
+  a = slow "first" 30
+  b = slow "second" 10
+  c = slow "third" 20
+  print "{[a b c]}" >> print "{[]}"

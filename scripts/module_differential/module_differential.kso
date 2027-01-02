@@ -684,7 +684,7 @@ fn up parts false
 
 fn made root f
   os/or_exit (os/run "mkdir" ["-p" "{root}{holding f.name}"])
-  os/or_exit (os/write_file "{root}/{f.name}" f.text)
+    >> os/or_exit (os/write_file "{root}/{f.name}" f.text)
 
 fn asked argv
   os/or_exit (os/run kanso argv)
@@ -699,9 +699,9 @@ fn asked argv
 fn judged k after
   root = "{work}/m"
   target = aimed root k.entry
-  os/or_exit (os/run "rm" ["-rf" work])
-  list/each k.files (f -> made root f)
-  c = asked ["check" target]
+  c = os/or_exit (os/run "rm" ["-rf" work])
+    >> list/each k.files (f -> made root f)
+    >> asked ["check" target]
   ruled k.verdict target k c after
 
 fn aimed root ""

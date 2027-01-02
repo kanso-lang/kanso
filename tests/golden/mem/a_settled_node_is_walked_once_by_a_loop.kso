@@ -39,8 +39,7 @@ fn built 0 acc
   acc
 
 fn built n acc
-  io/write ""
-  gathered n acc
+  io/write "" >> gathered n acc
 
 fn gathered n acc
   built (n - 1) (push acc (made n))
@@ -65,6 +64,4 @@ fn after x
   n = length cards
   told (n + x)
 
-pub play =
-  io/write ""
-  after 1
+pub play = io/write "" >> after 1

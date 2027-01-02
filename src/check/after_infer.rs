@@ -968,10 +968,10 @@ fn outcome_at(
                 refuse(format!("{this}, which has nothing to index — {way_out}"), base.span());
             }
         }
-        Expr::Join { lhs, rhs, .. } => {
-            for line in [lhs, rhs] {
-                if let Some((what, ..)) = untaken(crate::infer::DROPPED, line.span(), 0) {
-                    refuse(unread(&what), line.span());
+        Expr::Join { lhs, silenced, .. } => {
+            if !silenced {
+                if let Some((what, ..)) = untaken(crate::infer::DROPPED, lhs.span(), 0) {
+                    refuse(unread(&what), lhs.span());
                 }
             }
         }
@@ -980,6 +980,34 @@ fn outcome_at(
                 if let [(_, at)] = params.as_slice() {
                     if let Some((what, ..)) = untaken(crate::infer::DROPPED, *at, 0) {
                         refuse(unread(&what), *at);
+                    }
+                }
+            }
+            if let Expr::Ident(name, _, _) = head.as_ref() {
+                if name.as_str() == "builtin_concur" && args.len() == 2 {
+                    if matches!(&args[1], Expr::Ident(n, ..) if n.as_str() == "none") {
+                        if let Expr::List(items, _) = &args[0] {
+                            for item in items.iter().take(items.len().saturating_sub(1)) {
+                                if let Some((what, ..)) =
+                                    untaken(crate::infer::DROPPED, item.span(), 0)
+                                {
+                                    refuse(unread(&what), item.span());
+                                }
+                            }
+                        }
+                    } else {
+                        let mut cursor = &args[1];
+                        while let Expr::Lambda { params, body, .. } = cursor {
+                            for (p, at) in params {
+                                if p == "_" {
+                                    if let Some((what, ..)) = untaken(crate::infer::DROPPED, *at, 0)
+                                    {
+                                        refuse(unread(&what), *at);
+                                    }
+                                }
+                            }
+                            cursor = body;
+                        }
                     }
                 }
             }

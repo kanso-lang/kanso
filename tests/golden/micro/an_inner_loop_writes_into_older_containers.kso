@@ -17,8 +17,7 @@ fn helped s tot _ 0
   print "{s} {tot}"
 
 fn helped s tot i left
-  io/write ""
-  helped (five s i 5) tot (i + 1) (left - 1)
+  io/write "" >> helped (five s i 5) tot (i + 1) (left - 1)
 
 # The same key names a map and a string in it, both too long to be small.
 fn map_at none
@@ -54,7 +53,7 @@ fn indexed s tot i left
   indexed (name_ten s i 2) tot (i + 1) (left - 1)
 
 pub play =
-  helped (tally [] 0) 0 1 7
-  print "next"
-  indexed (tally {} 0) 0 1 60
-  helped (tally [] 0) 0 1 7
+  a = helped (tally [] 0) 0 1 7
+  b = a >> print "next"
+  c = b >> indexed (tally {} 0) 0 1 60
+  c >> helped (tally [] 0) 0 1 7

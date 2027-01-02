@@ -55,8 +55,7 @@ pub fn cannot_read what reason
 # has nothing left to do without the file or the process it asked for:
 # `counted (os/or_exit (os/read_file path))`.
 pub fn or_exit f:failure
-  builtin_write_err "{f}\n"
-  exit 1
+  builtin_write_err "{f}\n" >> exit 1
 
 pub fn or_exit answer
   answer

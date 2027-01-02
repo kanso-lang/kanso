@@ -1,7 +1,3 @@
-import "std/fiber"
-
-fiber/together [
-  (() -> print "steeping the sencha")
-  (() -> print "warming the cups")
-]
-print "serving"
+steep = print "steeping the sencha"
+cups = print "warming the cups"
+steep >> cups >> print "serving"

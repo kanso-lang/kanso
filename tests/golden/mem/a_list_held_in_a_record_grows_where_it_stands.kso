@@ -60,8 +60,7 @@ fn two_fills n
   shorter = fill (bag 0 []) (n - 1)
   "{short.items} {shorter.items}"
 
-pub play =
-  print (long_runs 20000)
-  print (shared_list 2)
-  print (read_again 9)
-  print (two_fills 3)
+pub play = print (long_runs 20000)
+  >> print (shared_list 2)
+  >> print (read_again 9)
+  >> print (two_fills 3)

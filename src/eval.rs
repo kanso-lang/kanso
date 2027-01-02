@@ -283,6 +283,12 @@ pub enum Desc {
     /// Work a crash ends without ending the program (#2581), and what is left
     /// of it once it has begun.
     Contain(Rc<Desc>),
+    /// Concurrent wave of descriptions whose results feed a curried continuation.
+    Concur(Vec<Rc<Desc>>, Value),
+    /// Resume node spliced once a `Concur` wave finishes, calling `k` chunked.
+    ConcurResume(Vec<Value>, Value),
+    /// Deferred 0-arg thunk stepped by the scheduler so concurrent loops stay O(1) stack.
+    Defer(Value),
     Nil,
     /// A box whose outcome is already known: the value that `effect v` was
     /// handed. The box is only ever explicit (ruled
@@ -390,7 +396,7 @@ fn entropy_seed() -> u64 {
 enum Step {
     Done(Value),
     Blocked(u64, Rc<Desc>),
-    Forked(Vec<Rc<Desc>>, Option<Rejoin>),
+    Forked(Vec<Rc<Desc>>, Option<Rejoin>, Option<Value>),
 }
 
 /// What follows a join a fiber reached: the chain of binds around it, rebuilt
@@ -1568,6 +1574,10 @@ impl<'a> Interp<'a> {
                 let right = self.force_thunk(self.eval(rhs, env, frame)?)?;
                 Ok(join_values(left, right))
             }
+            Expr::Seq { lhs, rhs, .. } => {
+                let _ = self.eval(lhs, env, frame)?;
+                self.eval(rhs, env, frame)
+            }
         }
     }
 
@@ -2293,6 +2303,23 @@ impl<'a> Interp<'a> {
     /// `list/tie` hands its maker.
     pub fn call_value(&self, callee: Value, args: Vec<Value>, span: Span) -> EvalResult {
         self.call(callee, args, span, &None)
+    }
+
+    /// Calls a curried continuation in chunks of up to 4 arguments, matching
+    /// the C runtime's `k_call_chunked` so waves wider than 4 bindings stay
+    /// within the 4-argument closure ABI.
+    fn call_chunked(&self, callee: &Value, vals: &[Value], span: Span) -> EvalResult {
+        if vals.is_empty() {
+            return self.call(callee.clone(), Vec::new(), span, &None);
+        }
+        let mut cur = callee.clone();
+        let mut at = 0;
+        while at < vals.len() {
+            let end = (at + 4).min(vals.len());
+            cur = self.call(cur, vals[at..end].to_vec(), span, &None)?;
+            at = end;
+        }
+        Ok(cur)
     }
 
     /// Force a cell from outside the evaluator.

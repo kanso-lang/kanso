@@ -1,10 +1,10 @@
 import "../chrome"
 import "../decoded"
 import "../needed"
-import "std/fiber"
 import "std/io"
 import "std/json"
 import "std/list"
+import "std/net"
 import "std/net/http"
 import "std/os"
 import "std/text"
@@ -135,15 +135,14 @@ fn body_for _ _
 board = """
   <script>
   window.PAGE_PROBE = async (settled) => \{
-    const ready = (t) => t.startsWith('ready') || t === 'running…';
-    const first = await settled('output', ready);
+    const pending = t => t.startsWith('loading the toolchain') ||
+      t.startsWith('ready') || t === 'running…';
+    const first = await settled('output', pending);
     const picker = document.getElementById('examples');
     picker.value = 'fanout';
     picker.dispatchEvent(new Event('change'));
-    await new Promise(r => setTimeout(r, 300));
-    document.getElementById('run').click();
     const second = await settled('output',
-      t => t === first || t === 'running…');
+      t => t === first || pending(t));
     const log = document.getElementById('repl-log');
     document.getElementById('repl-input').value = '2 + 3';
     document.getElementById('repl-form').dispatchEvent(
@@ -463,12 +462,13 @@ fn browsing chrome at path
 # does the browser start, which keeps chrome from meeting a closed door.
 #
 # Headless chrome does not exit on its own, so it is stopped by its profile,
-# whose name is unique to this harness.
+# whose name includes the port. Other visits may still need their browsers.
 fn visited set chrome at path
-  serving = (() -> http/serve_until at handled set)
-  told = fiber/together [serving (() -> browsing chrome at path)]
-  os/or_exit (os/run "pkill" ["-f" "kanso-smoke-profile"])
-  heard told[1]
+  told = net/or_exit (http/serve_until at handled set)
+  b = browsing chrome at path
+  profile = "kanso-smoke-profile-{at}"
+  kill = told >> b >> os/or_exit (os/run "pkill" ["-f" profile])
+  kill >> heard told
 
 fn heard none
   ""

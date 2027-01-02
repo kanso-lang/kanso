@@ -1,4 +1,3 @@
-import "std/fiber"
 import "std/time"
 
 # A lazy binding built from another lazy binding, each kept by a different
@@ -23,8 +22,7 @@ fn sized _ words
 fn handled n
   inner = built n
   outer = wrapped (n - n / 2 * 2 == 0) inner
-  time/sleep 3
-  k = sized n outer
+  k = time/sleep 3 >> sized n outer
   tallied n k
 
 fn tallied n k
@@ -35,10 +33,10 @@ fn served 0
   print "served them all"
 
 fn served n
-  fiber/beside (() -> handled n) (() -> waited n)
+  _ = handled n
+  waited n
 
 fn waited n
-  time/sleep 0
-  served (n - 1)
+  time/sleep 0 >> served (n - 1)
 
 pub play = served 6000

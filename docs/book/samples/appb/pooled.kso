@@ -1,11 +1,8 @@
-import "std/fiber"
 import "std/pool"
 import "std/time"
 
 fn drink name c
-  print "{name} has the {c}"
-  time/sleep 5
-  print "{name} is done"
+  print "{name} has the {c}" >> time/sleep 5 >> print "{name} is done"
 
 fn served p name
   pool/with p (c -> drink name c)
@@ -13,9 +10,7 @@ fn served p name
 p = pool/make 2
 pool/give p "cup"
 pool/give p "mug"
-fiber/together [
-  (() -> served p "ana")
-  (() -> served p "ben")
-  (() -> served p "cy")
-  (() -> served p "dee")
-]
+served p "ana"
+served p "ben"
+served p "cy"
+served p "dee"

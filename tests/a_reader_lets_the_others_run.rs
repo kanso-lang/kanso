@@ -13,21 +13,19 @@ use std::time::{Duration, Instant};
 
 fn program(read: &str) -> String {
     format!(
-        r#"import "std/fiber"
-import "std/net"
+        r#"import "std/net"
 
 fn both l port
-  fiber/together [(() -> reader port) (() -> writer l)]
+  reader port
+  writer l
 
 fn reader port
   c = net/or_exit (net/dial "127.0.0.1" port)
-  net/or_exit (net/{read} c)
-  print "read"
+  net/or_exit (net/{read} c) >> print "read"
 
 fn writer l
   c = net/or_exit (net/accept l)
-  net/or_exit (net/write c "hello")
-  print "wrote"
+  net/or_exit (net/write c "hello") >> print "wrote"
 
 fn started l
   p = net/or_exit (net/port l)

@@ -885,11 +885,11 @@ tag_assumed = row
 
 rows_b1ta = list/concat rows_b1bx [tag_assumed]
 
-# `>>` is refused where it is written, with the spelling that replaced it.
+# `>>` lexes as the sequencing operator rather than two comparisons.
 wall_refused = row
-  "a `>>` that lexes as two comparisons instead of being refused"
+  "a `>>` that lexes as two comparisons instead of sequencing"
   true
-  "cargo test --release --test golden {error_golden}"
+  "cargo test --release --test lazy_concurrent_seq"
   "specs (unit, golden, differential)"
   (breaking "the_wall_lexes_again")
   release

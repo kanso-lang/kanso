@@ -1,4 +1,3 @@
-import "std/fiber"
 import "std/io"
 import "std/pool"
 
@@ -11,14 +10,13 @@ fn taker p
   print "taker got {v}"
 
 fn churned n
-  io/write ""
-  if (n == 0) (print "giver done") (churned (n - 1))
+  io/write "" >> if (n == 0) (print "giver done") (churned (n - 1))
 
 fn giver p
-  pool/give p "cup"
-  churned 20000
+  pool/give p "cup" >> churned 20000
 
 fn both p
-  fiber/together [(() -> taker p) (() -> giver p)]
+  taker p
+  giver p
 
 pub play = both (pool/make 1)

@@ -31,10 +31,9 @@ fn program(port: u16, host: &str) -> String {
         r#"import "std/net"
 
 fn spoken c
-  net/or_exit (net/write c "hello")
-  t = net/or_exit (net/read c)
-  print "heard {{t}}"
-  net/close_conn c
+  w = net/or_exit (net/write c "hello")
+  t = w >> net/or_exit (net/read c)
+  print "heard {{t}}" >> net/close_conn c
 
 c = net/or_exit (net/dial "localhost" {port})
 spoken (net/or_exit (net/secured c "{host}"))
@@ -162,10 +161,10 @@ fn a_close_without_goodbye_reads_as_the_end_on_both_engines() {
             r#"import "std/net"
 
 fn spoken c
-  net/or_exit (net/write c "hello")
-  t = net/or_exit (net/read c)
-  print "heard {{t}}"
-  t2 = net/or_exit (net/read c)
+  w = net/or_exit (net/write c "hello")
+  t = w >> net/or_exit (net/read c)
+  p1 = print "heard {{t}}"
+  t2 = p1 >> net/or_exit (net/read c)
   print "then {{length t2}} bytes"
 
 c = net/or_exit (net/dial "localhost" {port})

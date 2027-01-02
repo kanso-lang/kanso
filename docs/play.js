@@ -381,47 +381,35 @@ print "still waiting: {on_250}"
 print "supplied one, called with the other: {local 250}"
 print "supplied both, then called: {on_250 ()}"
 `,
-  join: `import "std/fiber"
-
-# two pieces of work at the same time. each is a function of (), and the
-# line after them runs once both have finished.
+  join: `# independent i/o lines run at the same time; >> waits for the left
+# side to finish before running the right.
 fn prepare tea
-  fiber/together [
-    (() -> print "steeping the {tea}")
-    (() -> print "warming the cups")
-  ]
+  print "steeping the {tea}"
+  print "warming the cups"
 
-prepare "sencha"
-print "serving"
+prepare "sencha" >> print "serving"
 `,
-  concurrency: `import "std/fiber"
-import "std/math"
+  concurrency: `import "std/math"
 import "std/time"
 
 # in go, doing two things at once and waiting for both takes a goroutine each,
 # a WaitGroup to know when they are done and a channel to bring the results
-# back. fiber/together runs a list of work at the same time, waits for all
-# of it and answers what each piece answered. brew blocks on a slow steep
-# while rolls throws the dice beside it, so every roll lands *during* the
-# steep.
+# back. in kanso, independent i/o lines overlap by default, and >> puts
+# steps in order when order matters. brew blocks on a slow steep while rolls
+# throws the dice beside it, so every roll lands *during* the steep.
 # (in the browser a sleep is instant, and the order matches a live run.)
 fn brew ()
-  print "brew: steeping"
-  time/sleep 60
-  print "brew: poured"
+  print "brew: steeping" >> time/sleep 60 >> print "brew: poured"
 
 fn roll i
   n = math/random 6
   print "roll {i}: a {n + 1}"
 
 fn rolls ()
-  roll 1
-  roll 2
-  roll 3
-  roll 4
-  roll 5
+  roll 1 >> roll 2 >> roll 3 >> roll 4 >> roll 5
 
-fiber/together [(() -> brew ()) (() -> rolls ())]
+brew ()
+rolls ()
 `,
   redux: `import "std/time"
 

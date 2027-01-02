@@ -130,6 +130,14 @@ pub enum Expr {
     Join {
         lhs: Box<Expr>,
         rhs: Box<Expr>,
+        silenced: bool,
+        span: Span,
+    },
+    /// `a >> b`: run `a`'s I/O to completion, discard its data value, then
+    /// evaluate and return `b`. Lowered away by `order.rs`.
+    Seq {
+        lhs: Box<Expr>,
+        rhs: Box<Expr>,
         span: Span,
     },
     /// A bind-bearing branch body — fn-body statements in expression
@@ -217,6 +225,7 @@ impl Expr {
             | Expr::Lambda { span: s, .. }
             | Expr::BinOp { span: s, .. }
             | Expr::Join { span: s, .. }
+            | Expr::Seq { span: s, .. }
             | Expr::Block(_, s)
             | Expr::Upcast { span: s, .. }
             | Expr::Guard { span: s, .. } => *s,
@@ -779,6 +788,30 @@ pub fn last_line(mut line: &Expr) -> &Expr {
             Expr::App { head, piped: true, .. } => match head.as_ref() {
                 Expr::Lambda { body, .. } => body,
                 _ => return line,
+            },
+            Expr::App { head, args, .. }
+                if args.len() == 2
+                    && matches!(head.as_ref(), Expr::Ident(n, ..) if n.as_str() == "builtin_concur") =>
+            {
+                if matches!(&args[1], Expr::Ident(n, ..) if matches!(n.as_str(), "none" | "done")) {
+                    match &args[0] {
+                        Expr::List(items, _) => match items.last() {
+                            Some(last) => last,
+                            None => return line,
+                        },
+                        _ => return line,
+                    }
+                } else {
+                    let mut cur = &args[1];
+                    while let Expr::Lambda { body, .. } = cur {
+                        cur = body;
+                    }
+                    cur
+                }
+            }
+            Expr::Join { rhs, .. } => match rhs.as_ref() {
+                Expr::Lambda { params, body, .. } if params.is_empty() => body,
+                other => other,
             },
             Expr::Block(stmts, _) => match stmts.last() {
                 Some(Stmt::Expr(last)) => last,

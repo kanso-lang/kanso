@@ -595,12 +595,35 @@ KValue k_b_write_file(KValue path, KValue content) {
     return k_mkdesc(5, path, content);
 }
 
-/* a & b: two effects run with no order between them. A side that answered a
-   plain value has nothing left to run. */
+/* Two effects run concurrently; `a`'s value is discarded and `b` (a 0-arg thunk)
+   is deferred until its fiber steps and supplies the result. */
 KValue k_desc_join(KValue a, KValue b) {
-    if (a.tag != K_DESC) return b;
-    if (b.tag != K_DESC) return a;
+    if (a.tag != K_DESC) return k_mkdesc(47, b, k_none());
     return k_mkdesc(7, a, b);
+}
+
+/* Run every member of `list` concurrently and pass their yielded values to
+   continuation `k` (curried in chunks of up to 4). If no member is an effect,
+   invokes `k` directly without entering the scheduler. */
+KValue k_b_concur(KValue list, KValue k) {
+    if (list.tag == K_THUNK) list = k_force(list);
+    KList* l = k_as_list(list);
+    int has_desc = 0;
+    for (long long i = 0; i < l->len; i++) {
+        KValue v = l->items[i];
+        if (v.tag == K_THUNK) {
+            v = k_force(v);
+            l->items[i] = v;
+        }
+        if (v.tag == K_DESC) has_desc = 1;
+    }
+    if (!has_desc) {
+        if (k.tag == K_NONE || k.tag == K_DONE) {
+            return l->len > 0 ? l->items[l->len - 1] : k_none();
+        }
+        return k_call_chunked(k, l->len, l->items);
+    }
+    return k_mkdesc(45, list, k);
 }
 
 /* A lazy binding handed on unread arrives as its cell, and is an effect only
@@ -1417,10 +1440,21 @@ static KValue k_exec(KDesc* d) {
         }
 #endif
         case 44:
+        case 45:
         case 7: {
-            /* no order between the sides, and both always run. each side is
-               a beat: its yield is discarded. */
+            /* no order between the sides, and both always run. */
             return k_schedule(d);
+        }
+        case 46: {
+            KList* l = k_as_list(d->x);
+            KValue next = k_call_chunked(d->y, l->len, l->items);
+            if (next.tag == K_THUNK) next = k_settled_answer(next);
+            return next.tag == K_DESC ? k_exec(k_as_desc(next)) : next;
+        }
+        case 47: {
+            KValue next = k_call0(d->x);
+            if (next.tag == K_THUNK) next = k_settled_answer(next);
+            return next.tag == K_DESC ? k_exec(k_as_desc(next)) : next;
         }
         case 8: {
             /* a bare sleep executed outside a group: pause for real. It runs
@@ -2127,14 +2161,49 @@ static KStep k_step(KDesc* d) {
             continue;
         }
         case 44: return k_step_contained(d);
+        case 45:
         case 7: {
-            /* A join the fiber reaches is the scheduler's to run beside the
-               fibers already running, rather than a second scheduler inside
-               this step that the others wait on (#2263). The work after it
-               starts as a settled node the group's result is written into. */
+            /* A join or concur group the fiber reaches is the scheduler's to
+               run beside the fibers already running, rather than a second
+               scheduler inside this step that the others wait on (#2263). The
+               work after it starts as a settled node the group's result is
+               written into. */
             KValue hole = k_settled(k_none());
             KStep s = {2, 0, hole, k_none(), d, k_as_desc(hole)};
             return s;
+        }
+        case 46: {
+            KList* l = k_as_list(d->x);
+            KValue next = k_call_chunked(d->y, l->len, l->items);
+            if (next.tag != K_DESC) {
+                if (__builtin_expect(next.tag == K_THUNK, 0)) next = k_settled_answer(next);
+                if (next.tag != K_DESC) {
+                    KStep s = {0, 0, k_none(), next};
+                    return s;
+                }
+            }
+            if ((++k_step_links & 255) == 0 && k_sched_due()) {
+                KStep s = {3, 0, next, k_none()};
+                return s;
+            }
+            d = k_as_desc(next);
+            continue;
+        }
+        case 47: {
+            KValue next = k_call0(d->x);
+            if (next.tag != K_DESC) {
+                if (__builtin_expect(next.tag == K_THUNK, 0)) next = k_settled_answer(next);
+                if (next.tag != K_DESC) {
+                    KStep s = {0, 0, k_none(), next};
+                    return s;
+                }
+            }
+            if ((++k_step_links & 255) == 0 && k_sched_due()) {
+                KStep s = {3, 0, next, k_none()};
+                return s;
+            }
+            d = k_as_desc(next);
+            continue;
         }
         /* A take from an empty pool, or a give to a full one, parks the
            fiber until another fiber gives or takes. */
@@ -2158,29 +2227,13 @@ static KStep k_step(KDesc* d) {
     }
 }
 
-/* The members of a (possibly nested) group left to right, appended to a
-   growable array: the spawn order ties are broken by. */
-static void k_flatten_join(KDesc* d, KValue** out, int* n, int* cap) {
-    if (d->dtag == 7) {
-        k_flatten_join(k_as_desc(d->x), out, n, cap);
-        k_flatten_join(k_as_desc(d->y), out, n, cap);
-    } else {
-        if (*n >= *cap) {
-            *cap = *cap ? *cap * 2 : 8;
-            *out = realloc(*out, sizeof(KValue) * (size_t)*cap);
-            if (!*out) k_out_of_memory("growing a parallel group");
-        }
-        KValue v; v.tag = K_DESC; v.payload = k_ptr(d);
-        (*out)[(*n)++] = v;
-    }
-}
-
 /* A fiber: when it may run next, what it has left, and the group it counts
    toward. */
 typedef struct {
     unsigned long long wake;
     KValue work;
     int group;
+    int slot;
 } KFiber;
 
 /* The fibers a scheduler holds, in spawn order. One array of records, so a
@@ -2192,7 +2245,7 @@ typedef struct {
     int cap;
 } KFibers;
 
-static void k_fibers_insert(KFibers* f, int at, unsigned long long wake, KValue work, int group) {
+static void k_fibers_insert(KFibers* f, int at, unsigned long long wake, KValue work, int group, int slot) {
     if (f->n >= f->cap) {
         f->cap = f->cap ? f->cap * 2 : 8;
         f->at = realloc(f->at, sizeof(KFiber) * (size_t)f->cap);
@@ -2202,6 +2255,7 @@ static void k_fibers_insert(KFibers* f, int at, unsigned long long wake, KValue 
     f->at[at].wake = wake;
     f->at[at].work = work;
     f->at[at].group = group;
+    f->at[at].slot = slot;
     f->n++;
 }
 
@@ -2316,8 +2370,12 @@ typedef struct {
     KValue cont;
     KDesc* hole;
     int parent;
+    int parent_slot;
     int tail;
     int contained; /* whether contained work stands around this group's join */
+    KValue* vals;  /* non-NULL for dtag 45 (concur) groups */
+    int nvals;
+    KValue k;      /* continuation for dtag 45 (concur) groups */
 } KGroup;
 
 /* Run a parallel group as cooperative green threads: each member a fiber,
@@ -2338,6 +2396,15 @@ static long long k_ms_since(const struct timespec* t0) {
 /* The settled node a join's continuation was built around. Binds and
    contained work wrap one, and each keeps what it wraps in x. */
 static KDesc* k_hole_of(KValue cont) { return k_innermost(k_as_desc(cont)); }
+
+/* Replaces the settled hole at the bottom of `cont` with `inner`, rebuilding
+   the outer chain descriptors in the arena so a tenured `cont` is never
+   mutated in place to point at young arena storage. */
+static KValue k_plug(KValue cont, KValue inner) {
+    KDesc* d = k_as_desc(cont);
+    if (d->dtag == 6 || d->dtag == 44) return k_mkdesc(d->dtag, k_plug(d->x, inner), d->y);
+    return inner;
+}
 
 /* What a scheduler holds, carried across a rewind of its beat. A server runs
    inside one scheduler for its whole life, and everything its requests
@@ -2365,12 +2432,23 @@ static void k_sched_stage(KFibers* f, KGroup* groups, int ngroups) {
     long long d = k_beat_depth - 1;
     KCarry* kc = &k_carries[d];
     long long n = f->n;
-    for (int g = 1; g < ngroups; g++) n += groups[g].parent >= 0;
+    for (int g = 0; g < ngroups; g++) {
+        if (g > 0 && groups[g].parent >= 0) n++;
+        if (groups[g].vals) n += 1 + groups[g].nvals;
+        else if (groups[g].remaining > 0 && groups[g].k.tag != K_NONE) n++;
+    }
     KValue* items = k_buf(n);
     long long at = 0;
     for (int i = 0; i < f->n; i++) items[at++] = f->at[i].work;
-    for (int g = 1; g < ngroups; g++)
-        if (groups[g].parent >= 0) items[at++] = groups[g].cont;
+    for (int g = 0; g < ngroups; g++) {
+        if (g > 0 && groups[g].parent >= 0) items[at++] = groups[g].cont;
+        if (groups[g].vals) {
+            items[at++] = groups[g].k;
+            for (int v = 0; v < groups[g].nvals; v++) items[at++] = groups[g].vals[v];
+        } else if (groups[g].remaining > 0 && groups[g].k.tag != K_NONE) {
+            items[at++] = groups[g].k;
+        }
+    }
     k_carry_reset();
     k_carry_stage(k_list_own(items, n));
     k_beat_iter_carry();
@@ -2379,10 +2457,17 @@ static void k_sched_stage(KFibers* f, KGroup* groups, int ngroups) {
     KValue* back = ((KList*)(intptr_t)held.payload)->items;
     at = 0;
     for (int i = 0; i < f->n; i++) f->at[i].work = back[at++];
-    for (int g = 1; g < ngroups; g++) {
-        if (groups[g].parent < 0) continue;
-        groups[g].cont = back[at++];
-        groups[g].hole = k_hole_of(groups[g].cont);
+    for (int g = 0; g < ngroups; g++) {
+        if (g > 0 && groups[g].parent >= 0) {
+            groups[g].cont = back[at++];
+            groups[g].hole = k_hole_of(groups[g].cont);
+        }
+        if (groups[g].vals) {
+            groups[g].k = back[at++];
+            for (int v = 0; v < groups[g].nvals; v++) groups[g].vals[v] = back[at++];
+        } else if (groups[g].remaining > 0 && groups[g].k.tag != K_NONE) {
+            groups[g].k = back[at++];
+        }
     }
     kc->at_arena = k_arena;
     kc->at_blocks = (const void*)k_blocks;
@@ -2427,6 +2512,7 @@ static __attribute__((noinline, cold)) void k_sched_contain(KFibers* f, KGroup* 
     while (!k_holds_contained(groups[top].cont)) top = groups[top].parent;
     KValue rest = k_cut(groups[top].cont, why);
     int parent = groups[top].parent;
+    int parent_slot = groups[top].parent_slot;
     int place = -1, kept = 0;
     for (int i = 0; i < f->n; i++) {
         if (k_under(groups, f->at[i].group, top)) {
@@ -2440,10 +2526,11 @@ static __attribute__((noinline, cold)) void k_sched_contain(KFibers* f, KGroup* 
     for (int g = 1; g < ngroups; g++)
         if (groups[g].parent >= 0 && k_under(groups, g, top)) spare[(*nspare)++] = g;
     for (int i = first; i < *nspare; i++) {
-        KGroup none = {0, k_none(), NULL, -1, 0, 0};
+        free(groups[spare[i]].vals);
+        KGroup none = {0, k_none(), NULL, -1, -1, 0, 0, NULL, 0, k_none()};
         groups[spare[i]] = none;
     }
-    k_fibers_insert(f, place, now, rest, parent);
+    k_fibers_insert(f, place, now, rest, parent, parent_slot);
 }
 
 /* Kept out of line natively: k_exec is the one caller, and inlining this
@@ -2459,23 +2546,47 @@ static __attribute__((noinline)) KValue k_schedule(KDesc* join) {
        times. A join a fiber reaches puts its members where that fiber stood,
        so a nested group that never waits runs as it would inline, and the
        work after the join takes the place of the member that finishes last. */
-    KValue* first = NULL;
-    int n = 0, cap = 0;
-    k_flatten_join(join, &first, &n, &cap);
     KFibers f = {NULL, 0, 0};
-    for (int i = 0; i < n; i++) k_fibers_insert(&f, i, 0, first[i], 0);
-    free(first);
     int ngroups = 1, gcap = 8;
     KGroup* groups = malloc(sizeof(KGroup) * (size_t)gcap);
     if (!groups) k_out_of_memory("growing a parallel group");
-    groups[0].remaining = n;
     groups[0].cont = k_none();
     groups[0].hole = NULL;
     groups[0].parent = -1;
+    groups[0].parent_slot = -1;
     groups[0].tail = 0;
     groups[0].contained = 0;
+    groups[0].vals = NULL;
+    groups[0].nvals = 0;
+    groups[0].k = k_none();
+    if (join->dtag == 45) {
+        KList* l = k_as_list(join->x);
+        int n = (int)l->len;
+        groups[0].remaining = n;
+        groups[0].nvals = n;
+        groups[0].vals = malloc(sizeof(KValue) * (size_t)(n ? n : 1));
+        if (!groups[0].vals) k_out_of_memory("growing a parallel group");
+        groups[0].k = join->y;
+        for (int i = 0; i < n; i++) {
+            groups[0].vals[i] = k_none();
+            KValue item = l->items[i];
+            if (item.tag != K_DESC) item = k_settled(item);
+            k_fibers_insert(&f, i, 0, item, 0, i);
+        }
+    } else if (join->dtag == 7) {
+        groups[0].remaining = 2;
+        KValue a = join->x;
+        KValue b = join->y;
+        if (a.tag != K_DESC) a = k_settled(a);
+        if (b.tag != K_DESC && b.tag != K_CLOSURE) b = k_settled(b);
+        k_fibers_insert(&f, 0, 0, a, 0, 0);
+        k_fibers_insert(&f, 1, 0, b, 0, 1);
+    } else {
+        groups[0].remaining = 1;
+        KValue v; v.tag = K_DESC; v.payload = k_ptr(join);
+        k_fibers_insert(&f, 0, 0, v, 0, -1);
+    }
     KValue answered = k_none();
-    int alone = join->dtag == 44;
     int* spare = NULL;
     int nspare = 0, sparecap = 0;
     unsigned long long now = 0;
@@ -2544,7 +2655,16 @@ static __attribute__((noinline)) KValue k_schedule(KDesc* join) {
             }
             now = f.at[pick].wake;
         }
-        KDesc* work = k_as_desc(f.at[pick].work);
+        KDesc defer_tmp;
+        KDesc* work;
+        if (f.at[pick].work.tag == K_CLOSURE) {
+            defer_tmp.dtag = 47;
+            defer_tmp.x = f.at[pick].work;
+            defer_tmp.y = k_none();
+            work = &defer_tmp;
+        } else {
+            work = k_as_desc(f.at[pick].work);
+        }
         KStep s = __builtin_expect(groups[f.at[pick].group].contained, 0) ? k_step_caught(work, 0)
                                                                           : k_step(work);
         /* A chain that stopped to be staged (3) keeps its wake time. The
@@ -2572,19 +2692,42 @@ static __attribute__((noinline)) KValue k_schedule(KDesc* join) {
                 }
                 g = ngroups++;
             }
-            KValue* members = NULL;
-            int m = 0, mcap = 0;
-            k_flatten_join(s.join, &members, &m, &mcap);
-            groups[g].remaining = m;
+            int pgroup = f.at[pick].group;
+            int pslot = f.at[pick].slot;
             groups[g].cont = s.cont;
             groups[g].hole = s.hole;
-            groups[g].parent = f.at[pick].group;
+            groups[g].parent = pgroup;
+            groups[g].parent_slot = pslot;
             groups[g].tail = s.cont.tag == K_DESC && k_as_desc(s.cont) == s.hole;
-            groups[g].contained = groups[groups[g].parent].contained
+            groups[g].contained = groups[pgroup].contained
                 || (!groups[g].tail && k_holds_contained(s.cont));
             k_fibers_remove(&f, pick);
-            for (int i = 0; i < m; i++) k_fibers_insert(&f, pick + i, now, members[i], g);
-            free(members);
+            if (s.join->dtag == 45) {
+                KList* l = k_as_list(s.join->x);
+                int m = (int)l->len;
+                groups[g].remaining = m;
+                groups[g].nvals = m;
+                groups[g].vals = malloc(sizeof(KValue) * (size_t)(m ? m : 1));
+                if (!groups[g].vals) k_out_of_memory("growing a parallel group");
+                groups[g].k = s.join->y;
+                for (int i = 0; i < m; i++) {
+                    groups[g].vals[i] = k_none();
+                    KValue item = l->items[i];
+                    if (item.tag != K_DESC) item = k_settled(item);
+                    k_fibers_insert(&f, pick + i, now, item, g, i);
+                }
+            } else {
+                groups[g].remaining = 2;
+                groups[g].vals = NULL;
+                groups[g].nvals = 0;
+                groups[g].k = k_none();
+                KValue a = s.join->x;
+                KValue b = s.join->y;
+                if (a.tag != K_DESC) a = k_settled(a);
+                if (b.tag != K_DESC && b.tag != K_CLOSURE) b = k_settled(b);
+                k_fibers_insert(&f, pick, now, a, g, 0);
+                k_fibers_insert(&f, pick + 1, now, b, g, 1);
+            }
         } else if (__builtin_expect(s.blocked == 5, 0)) {
             if (sparecap < ngroups) {
                 sparecap = ngroups;
@@ -2594,42 +2737,129 @@ static __attribute__((noinline)) KValue k_schedule(KDesc* join) {
             k_sched_contain(&f, groups, ngroups, spare, &nspare, pick, now, s.value);
         } else {
             int g = f.at[pick].group;
+            int slot = f.at[pick].slot;
             k_fibers_remove(&f, pick);
+            if (slot >= 0 && groups[g].vals) groups[g].vals[slot] = s.value;
+            else if (!groups[g].vals && slot == 1) groups[g].k = s.value;
             groups[g].remaining--;
             /* The member that finishes a group hands its place to the work
                after the join, in the group the fiber that reached the join
                counted toward; that fiber still counts there. */
             int parent = groups[g].parent;
             if (parent < 0) {
-                answered = s.value;
+                if (groups[g].remaining == 0 && groups[g].vals) {
+                    if (groups[g].k.tag == K_NONE || groups[g].k.tag == K_DONE) {
+                        answered = groups[g].nvals > 0
+                            ? groups[g].vals[groups[g].nvals - 1] : k_none();
+                        free(groups[g].vals);
+                        groups[g].vals = NULL;
+                        groups[g].nvals = 0;
+                        groups[g].k = k_none();
+                        continue;
+                    }
+                    KValue resume = k_mkdesc(46, k_mklist(groups[g].nvals, groups[g].vals), groups[g].k);
+                    free(groups[g].vals);
+                    groups[g].vals = NULL;
+                    groups[g].nvals = 0;
+                    groups[g].k = k_none();
+                    groups[g].remaining = 1;
+                    k_fibers_insert(&f, 0, now, resume, 0, -1);
+                    continue;
+                }
+                if (!groups[g].vals && groups[g].remaining == 0) {
+                    answered = slot == 0 ? groups[g].k : s.value;
+                    groups[g].k = k_none();
+                }
                 continue;
             }
             int done = groups[g].remaining == 0;
-            /* One member left and nothing after the join: the member counts toward the parent from here and the group goes. A
-               server's loop is this shape, each request a group the next
-               request is a member of, and keeping the groups kept every
-               request it had answered. */
-            int passes = groups[g].remaining == 1 && groups[g].tail;
+            /* One member left and nothing after the join: when the left side
+               (slot 0) of a 2-way join or every non-last slot of a tail-pass
+               concur has finished, the sole remaining result-bearing member
+               counts toward the parent from here and the group goes. A server's
+               loop is this shape, each request a group the next request is a
+               member of, and keeping the groups kept every request it had
+               answered. */
+            int pass_join = groups[g].remaining == 1 && groups[g].tail
+                && !groups[g].vals && slot == 0;
+            int tail_pass = groups[g].k.tag == K_NONE || groups[g].k.tag == K_DONE;
+            int pass_tail = groups[g].remaining == 1 && groups[g].tail
+                && groups[g].vals && tail_pass && groups[g].nvals > 0;
+            int passes = 0;
             if (done) {
-                k_fibers_insert(&f, pick, now, groups[g].cont, parent);
-            } else if (passes) {
+                int pslot = groups[g].parent_slot;
+                if (groups[g].vals) {
+                    KValue resume = tail_pass
+                        ? k_settled(groups[g].nvals > 0
+                            ? groups[g].vals[groups[g].nvals - 1] : k_none())
+                        : k_mkdesc(46, k_mklist(groups[g].nvals, groups[g].vals), groups[g].k);
+                    free(groups[g].vals);
+                    groups[g].vals = NULL;
+                    groups[g].nvals = 0;
+                    groups[g].k = k_none();
+                    if (groups[g].tail) {
+                        k_fibers_insert(&f, pick, now, resume, parent, pslot);
+                    } else {
+                        k_fibers_insert(&f, pick, now, k_plug(groups[g].cont, resume), parent, pslot);
+                    }
+                } else {
+                    KValue filled = groups[g].tail
+                        ? k_settled(groups[g].k)
+                        : k_plug(groups[g].cont, k_settled(groups[g].k));
+                    groups[g].k = k_none();
+                    k_fibers_insert(&f, pick, now, filled, parent, pslot);
+                }
+            } else if (pass_join) {
                 int moved = 0;
                 for (int i = 0; i < f.n && !moved; i++) {
-                    if (f.at[i].group == g) { f.at[i].group = parent; moved = 1; }
+                    if (f.at[i].group == g) {
+                        f.at[i].group = parent;
+                        f.at[i].slot = groups[g].parent_slot;
+                        moved = 1;
+                    }
                 }
                 for (int h = 1; h < ngroups && !moved; h++) {
                     if (groups[h].remaining > 0 && groups[h].parent == g) {
                         groups[h].parent = parent;
+                        groups[h].parent_slot = groups[g].parent_slot;
                         moved = 1;
                     }
                 }
                 if (!moved) k_broken("a group's last member is neither a fiber nor a group");
+                passes = 1;
+            } else if (pass_tail) {
+                int last_slot = groups[g].nvals - 1;
+                int moved = 0;
+                for (int i = 0; i < f.n && !moved; i++) {
+                    if (f.at[i].group == g && f.at[i].slot == last_slot) {
+                        f.at[i].group = parent;
+                        f.at[i].slot = groups[g].parent_slot;
+                        moved = 1;
+                    }
+                }
+                for (int h = 1; h < ngroups && !moved; h++) {
+                    if (groups[h].remaining > 0 && groups[h].parent == g
+                        && groups[h].parent_slot == last_slot) {
+                        groups[h].parent = parent;
+                        groups[h].parent_slot = groups[g].parent_slot;
+                        moved = 1;
+                    }
+                }
+                if (moved) {
+                    free(groups[g].vals);
+                    groups[g].vals = NULL;
+                    groups[g].nvals = 0;
+                    groups[g].k = k_none();
+                    passes = 1;
+                }
             }
             if (done || passes) {
                 groups[g].parent = -1;
+                groups[g].parent_slot = -1;
                 groups[g].remaining = 0;
                 groups[g].cont = k_none();
                 groups[g].hole = NULL;
+                groups[g].k = k_none();
                 if (nspare >= sparecap) {
                     sparecap = sparecap ? sparecap * 2 : 8;
                     spare = realloc(spare, sizeof(int) * (size_t)sparecap);
@@ -2639,10 +2869,9 @@ static __attribute__((noinline)) KValue k_schedule(KDesc* join) {
             }
         }
     }
+    for (int g = 0; g < ngroups; g++) free(groups[g].vals);
     free(f.at); free(groups); free(spare);
-    /* contained work on its own is a group of one, and what it answered goes
-       on; a join's members answer nobody */
-    return k_beat_pop(alone ? answered : k_none());
+    return k_beat_pop(answered);
 }
 
 /* Exported (not static): the codegen prelude's inline k_truthy calls this on

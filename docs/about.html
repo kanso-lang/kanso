@@ -70,12 +70,12 @@ three</code></pre>
 <div class="code-panel">
   <div class="code-panel-title">tests/golden/errors/a_lazy_step_does_no_io.imported.stderr</div>
   <pre><code>error[io]: `list/map` runs an item when somebody reads it, so IO in it would happen at a moment nobody wrote — `list/each` runs every item now, in order, and answers what each one gave (module a_lazy_step_does_no_io)
-  --&gt; a_lazy_step_does_no_io.kso:17:18
-  17 |   list/map [3 4] told
+  --&gt; a_lazy_step_does_no_io.kso:16:18
+  16 |   list/map [3 4] told
                         ^</code></pre>
 </div>
 
-<p>it also settles how two things happen at once. <code>fiber/together</code> takes a list of functions of <code>()</code>, runs them all, waits for them, and answers a list of what each one answered. everywhere else, one line finishes before the next begins.</p>
+<p>it also settles how two things happen at once. independent i/o lines run at the same time by default; a line waits for a name it reads, and <code>&gt;&gt;</code> orders two effects when one must finish before the next starts.</p>
 
 <p>testing follows the same line. a function that only computes is tested by calling it, and the compiler can say which ones those are, so programs here tend to keep the i/o in one small file and hand its answers to the rest. a test may do i/o as well, and the runner performs it like any program.</p>
 

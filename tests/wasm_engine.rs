@@ -875,6 +875,7 @@ fn shape(e: &kanso::ast::Expr) -> &'static str {
         BinOp { .. } => "BinOp",
         // written by the pass that puts IO in order, never by the parser
         Join { .. } => "Join",
+        Seq { .. } => "Seq",
         Block(..) => "Block",
         Upcast { .. } => "Upcast",
         Guard { .. } => "Guard",
@@ -1029,6 +1030,7 @@ fn every_construct_is_carried_by_a_program_the_page_runs() {
         "Block",
         "Upcast",
         "Guard",
+        "Seq",
         "p:IntLit",
         "p:StrLit",
         "p:Nullary",

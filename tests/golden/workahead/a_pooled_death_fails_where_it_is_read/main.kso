@@ -1,6 +1,4 @@
 import "./weigh"
 import "std/time"
 
-sleep 10
-print "first"
-print "then {weigh/weigh 7}"
+sleep 10 >> print "first" >> print "then {weigh/weigh 7}"

@@ -16,8 +16,6 @@ fn size n
   length (deep n)
 
 fn report n
-  sleep 10
-  print "first"
-  print "then {size n}"
+  sleep 10 >> print "first" >> print "then {size n}"
 
 report 1000000

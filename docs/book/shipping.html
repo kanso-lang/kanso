@@ -50,12 +50,12 @@ t <span class="o">=</span> <span class="f">os/or_exit</span> (<span class="f">io
 <span class="f">print</span> <span class="s">"<span class="i">{length (words t)}</span> words"</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">KANSO_COUNTERS=1 kanso play split.kso &lt; tea100.txt 2&gt;&amp;1 | grep -E '^allocs=|words$'</div>
-    <pre><code>allocs=7879
+    <pre><code>allocs=7880
 2600 words</code></pre>
   </div>
 </div>
 
-<p>the split makes 7,879 of the program's 13,268 allocations, and 5,204 more are copies of the words it answers, which the next section comes to. counting and rendering cost under two hundred between them. inside the split, the regular-expression engine does the work, and it allocates as it walks.</p>
+<p>the split makes 7,880 of the program's 13,268 allocations, and 5,204 more are copies of the words it answers, which the next section comes to. counting and rendering cost under two hundred between them. inside the split, the regular-expression engine does the work, and it allocates as it walks.</p>
 
 <p>the pattern <code>[^a-z']+</code> says something simple: every character that is not a letter or an apostrophe separates words. that can be said without a regular expression. turn each such character into a space, and split on spaces:</p>
 
@@ -81,12 +81,12 @@ t <span class="o">=</span> <span class="f">os/or_exit</span> (<span class="f">io
 <span class="f">print</span> <span class="s">"<span class="i">{length (words t)}</span> words"</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">KANSO_COUNTERS=1 kanso play chars.kso &lt; tea100.txt 2&gt;&amp;1 | grep -E '^allocs=|words$'</div>
-    <pre><code>allocs=3133
+    <pre><code>allocs=3134
 2600 words</code></pre>
   </div>
 </div>
 
-<p>the same 2,600 words, from 3,133 allocations rather than 7,879. the regular expression said what a word is in eight characters, and this takes seven lines to say it. the count alone cannot tell you whether that is a good trade, so put it in the program and measure the whole.</p>
+<p>the same 2,600 words, from 3,134 allocations rather than 7,880. the regular expression said what a word is in eight characters, and this takes seven lines to say it. the count alone cannot tell you whether that is a good trade, so put it in the program and measure the whole.</p>
 
 <h2>trying the change</h2>
 

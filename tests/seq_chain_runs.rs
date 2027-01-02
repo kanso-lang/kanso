@@ -21,8 +21,7 @@ fn step 400000
   io/write "done\n"
 
 fn step n
-  io/write ""
-  step (n + 1)
+  io/write "" >> step (n + 1)
 
 step 0
 "#,

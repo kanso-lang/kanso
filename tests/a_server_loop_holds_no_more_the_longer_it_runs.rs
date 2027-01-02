@@ -21,16 +21,14 @@ import "std/time"
 
 fn handled n
   page = text/join ["<p>" "request {{n}}" "</p>"] ""
-  time/sleep 0
-  length page
+  time/sleep 0 >> length page
 
 fn served 0
   print "served them all"
 
 fn served n
   handled n
-  time/sleep 0
-  served (n - 1)
+  time/sleep 0 >> served (n - 1)
 
 served {n}
 "#

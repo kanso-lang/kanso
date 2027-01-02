@@ -415,7 +415,9 @@ impl<'a> Resolver<'a> {
                 self.resolve_expr(body);
                 self.flush_unused(base);
             }
-            Expr::BinOp { lhs, rhs, .. } | Expr::Join { lhs, rhs, .. } => {
+            Expr::BinOp { lhs, rhs, .. }
+            | Expr::Join { lhs, rhs, .. }
+            | Expr::Seq { lhs, rhs, .. } => {
                 self.resolve_expr(lhs);
                 self.resolve_expr(rhs);
             }

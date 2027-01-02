@@ -14,6 +14,4 @@ fn slow n
 fn work n
   debug/see (n + slow 1000)
 
-sleep 20
-print "{debug/see "slept"}"
-print "{work 1}"
+sleep 20 >> print "{debug/see "slept"}" >> print "{work 1}"

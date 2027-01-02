@@ -626,9 +626,7 @@ pub fn run raw
   on (json/decode raw)
 
 fn forked_then raw doc a
-  forked/total forked_passes
-  deferred_then raw doc a
+  forked/total forked_passes >> deferred_then raw doc a
 
 fn deferred_then raw doc a
-  deferred/total deferred_passes
-  shaped raw doc a
+  deferred/total deferred_passes >> shaped raw doc a

@@ -7,8 +7,10 @@ fn gathered _ sent 0
   sent
 
 fn gathered batch sent left
-  time/sleep 0
-  gathered (kept batch left (length batch == 4000)) (sent + 1) (left - 1)
+  time/sleep 0 >> gathered (kept batch left (full? batch)) (sent + 1) (left - 1)
+
+fn full? batch
+  length batch == 4000
 
 fn kept _ n true
   [(row n)]

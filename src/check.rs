@@ -115,8 +115,8 @@ pub const BUILTIN_TABLE: [(&str, Option<usize>, u8); 94] = [
     ("pool_make", Some(1), BUILTIN),
     ("pool_take", Some(1), BUILTIN),
     ("pool_give", Some(2), BUILTIN),
-    ("beside", Some(2), BUILTIN),
     ("contain", Some(1), BUILTIN),
+    ("concur", Some(2), BUILTIN),
     ("tie", Some(3), BUILTIN),
     ("tie_ref", Some(3), BUILTIN),
     ("net_peer", Some(1), BUILTIN),
@@ -1117,7 +1117,7 @@ fn check_marker_calls(expr: &Expr, markers: &HashSet<String>, diags: &mut Vec<Di
             check_marker_calls(index, markers, diags);
         }
         Expr::Lambda { body, .. } => check_marker_calls(body, markers, diags),
-        Expr::BinOp { lhs, rhs, .. } | Expr::Join { lhs, rhs, .. } => {
+        Expr::BinOp { lhs, rhs, .. } | Expr::Join { lhs, rhs, .. } | Expr::Seq { lhs, rhs, .. } => {
             check_marker_calls(lhs, markers, diags);
             check_marker_calls(rhs, markers, diags);
         }

@@ -119,7 +119,7 @@ fn value_use(e: &Expr, name: &str) -> bool {
         Expr::Field { base, .. } => value_use(base, name),
         Expr::Upcast { expr, .. } => value_use(expr, name),
         Expr::Index { base, index, .. } => value_use(base, name) || value_use(index, name),
-        Expr::BinOp { lhs, rhs, .. } | Expr::Join { lhs, rhs, .. } => {
+        Expr::BinOp { lhs, rhs, .. } | Expr::Join { lhs, rhs, .. } | Expr::Seq { lhs, rhs, .. } => {
             value_use(lhs, name) || value_use(rhs, name)
         }
         Expr::Guard { cond, early, rest, .. } => {

@@ -41,6 +41,4 @@ fn kept fs
 
 pub play =
   t = heard 12
-  told t
-  told nobody
-  offered (kept [(s -> s)]).value
+  told t >> told nobody >> offered (kept [(s -> s)]).value

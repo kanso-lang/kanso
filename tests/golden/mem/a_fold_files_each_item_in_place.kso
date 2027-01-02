@@ -20,5 +20,4 @@ fn sizes m
 
 pub play =
   xs = list/to_list (list/take (list/iterate 1 (i -> i + 1)) 3000)
-  print (sizes (by_thirds xs))
-  print (sizes (list/fold xs {} file))
+  print (sizes (by_thirds xs)) >> print (sizes (list/fold xs {} file))

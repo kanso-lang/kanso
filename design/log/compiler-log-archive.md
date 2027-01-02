@@ -121721,3 +121721,25 @@ a model's `associations`. `models/through "taggings"` reads posts by tag
 through a joining table. `models/legacy_foreign_key name column parent` names
 the row such a column holds, and a build stops when a column breaks the
 convention and nothing says so.
+
+## 2026-12-25 — a held name stands wherever an argument does
+
+`&run` names a function partly applied and `a & b` is the bitwise operator.
+After any value kanso read `&` as the operator, so `list/map [1 2] &run` and
+`[&run &run]` were refused with advice to add a space, which writes a bitwise
+operation on a list (#2641). The two were already apart in canonical form: the
+operator has a space on both sides and the sigil hugs its name. The lexer now
+gives the sigil a token of its own, `Held`, where a space or a bracket comes
+before it and a name straight after. `x&y` and `x& y` are refused as before,
+and `x &y`, which was refused for its spacing, calls `x`.
+
+The issue says `(&run)` works as an argument. Parentheses around one name
+group nothing, so it was refused too, and a bare held name could only be passed
+through a binding.
+
+Letting one through found a mistake in the pass that turns
+`list/to_list (list/map xs f)` into one walk. It writes a call of `f` itself,
+and `&run x` holds `x` where `run x` calls. The list came back full of
+functions. The pass calls the name now.
+`tests/golden/micro/a_held_call_stands_anywhere.kso` holds a sigil in a list, in
+a map and as an argument to each of the functions that pass rewrites.

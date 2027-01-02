@@ -219,7 +219,8 @@ impl<'a> Reading<'a> {
                 Expr::BinOp { op: o, lhs: a, rhs: b, .. },
                 Expr::BinOp { op: p, lhs: c, rhs: d, .. },
             ) => o == p && self.exprs(a, c) && self.exprs(b, d),
-            (Expr::Join { lhs: a, rhs: b, .. }, Expr::Join { lhs: c, rhs: d, .. }) => {
+            (Expr::Join { lhs: a, rhs: b, .. }, Expr::Join { lhs: c, rhs: d, .. })
+            | (Expr::Seq { lhs: a, rhs: b, .. }, Expr::Seq { lhs: c, rhs: d, .. }) => {
                 self.exprs(a, c) && self.exprs(b, d)
             }
             (Expr::Upcast { expr: a, ty: t, .. }, Expr::Upcast { expr: b, ty: u, .. }) => {

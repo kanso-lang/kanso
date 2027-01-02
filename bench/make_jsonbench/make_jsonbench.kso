@@ -48,8 +48,8 @@ main_text = """
 ready = "{out} ready (150x runtime-read; run ./jsonbench from repo root)\n"
 
 pub play =
-  os/or_exit (os/make_dir out)
-  os/or_exit (os/make_dir module_dir)
-  os/or_exit (os/write_file "{module_dir}/jsonbench.kso" bench_text)
-  os/or_exit (os/write_file "{out}/main.kso" main_text)
-  io/write ready
+  d1 = os/or_exit (os/make_dir out)
+  d2 = d1 >> os/or_exit (os/make_dir module_dir)
+  w1 = d2 >> os/or_exit (os/write_file "{module_dir}/jsonbench.kso" bench_text)
+  w2 = w1 >> os/or_exit (os/write_file "{out}/main.kso" main_text)
+  w2 >> io/write ready
