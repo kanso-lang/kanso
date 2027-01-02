@@ -40,6 +40,7 @@ enum Ty {
     F64,
     Ptr,
     Void,
+    KValue,
     Struct(Rc<[Ty]>),
     Array(u32, Rc<Ty>),
 }
@@ -78,6 +79,7 @@ impl Ty {
             Ty::I32 | Ty::Ptr => (4, 4),
             Ty::I64 | Ty::F64 => (8, 8),
             Ty::Void => (0, 1),
+            Ty::KValue => (16, 8),
             Ty::Struct(fs) => {
                 let (mut off, mut al) = (0, 1);
                 for f in fs.iter() {
@@ -111,6 +113,10 @@ impl Ty {
     /// The scalar leaves of this type with their byte offsets, in order.
     fn scalars(&self, base: u32, out: &mut Vec<(Ty, u32)>) {
         match self {
+            Ty::KValue => {
+                out.push((Ty::I64, base));
+                out.push((Ty::I64, base + 8));
+            }
             Ty::Struct(fs) => {
                 for (i, f) in fs.iter().enumerate() {
                     f.scalars(base + Ty::field_offset(fs, i), out);
@@ -132,6 +138,7 @@ impl Ty {
     /// asks about are scalars.
     fn leaves(&self) -> Leaves {
         match self {
+            Ty::KValue => Leaves::Two([(Ty::I64, 0), (Ty::I64, 8)]),
             Ty::Struct(fs) if fs.len() == 2 && fs.iter().all(Ty::is_scalar) => {
                 Leaves::Two([(fs[0].clone(), 0), (fs[1].clone(), Ty::field_offset(fs, 1))])
             }
@@ -148,6 +155,7 @@ impl Ty {
     /// Leaf `k` of this type, found without listing the others.
     fn leaf(&self, k: u32) -> Option<Ty> {
         match self {
+            Ty::KValue => (k < 2).then_some(Ty::I64),
             Ty::Struct(fs) => {
                 let mut k = k;
                 for f in fs.iter() {
@@ -172,11 +180,12 @@ impl Ty {
     }
 
     fn is_scalar(&self) -> bool {
-        !matches!(self, Ty::Struct(_) | Ty::Array(..) | Ty::Void)
+        !matches!(self, Ty::KValue | Ty::Struct(_) | Ty::Array(..) | Ty::Void)
     }
 
     fn width(&self) -> u32 {
         match self {
+            Ty::KValue => 2,
             Ty::Struct(fs) => fs.iter().map(Ty::width).sum(),
             Ty::Array(n, e) => n * e.width(),
             Ty::Void => 0,
@@ -208,6 +217,10 @@ impl Ty {
         let mut ty = self.clone();
         for &i in path {
             ty = match ty {
+                Ty::KValue if i < 2 => {
+                    start += i;
+                    Ty::I64
+                }
                 Ty::Struct(fs) => {
                     start += fs[..i as usize].iter().map(Ty::width).sum::<u32>();
                     fs[i as usize].clone()
@@ -238,13 +251,33 @@ enum Val {
 
 #[derive(Clone, Debug, PartialEq)]
 enum Tok<'a> {
-    Local(Cow<'a, str>),
-    Global(Cow<'a, str>),
+    Local(&'a str),
+    LocalOwned(Box<str>),
+    Global(&'a str),
+    GlobalOwned(Box<str>),
     Int(i64),
     Float(u64),
     Word(&'a str),
     P(u8),
-    Bytes(Vec<u8>),
+    Bytes(Box<[u8]>),
+}
+
+impl Tok<'_> {
+    fn as_local(&self) -> Option<&str> {
+        match self {
+            Tok::Local(s) => Some(s),
+            Tok::LocalOwned(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    fn as_global(&self) -> Option<&str> {
+        match self {
+            Tok::Global(s) => Some(s),
+            Tok::GlobalOwned(s) => Some(s),
+            _ => None,
+        }
+    }
 }
 
 /// Which bytes continue a name, as a table: the tokenizer asks once per byte
@@ -300,27 +333,34 @@ fn tokenize_into<'a>(line: &'a str, out: &mut Vec<Tok<'a>>) -> Result<(), String
             b';' => break,
             b'%' | b'@' => {
                 i += 1;
-                let name = if s.get(i) == Some(&b'"') {
+                if s.get(i) == Some(&b'"') {
                     let start = i + 1;
                     let mut j = start;
                     while j < s.len() && s[j] != b'"' {
                         j += 1;
                     }
                     i = j + 1;
-                    match s[start..j].contains(&b'\\') {
-                        true => Cow::Owned(
-                            String::from_utf8(unescape(&s[start..j])).map_err(|e| e.to_string())?,
-                        ),
-                        false => Cow::Borrowed(&line[start..j]),
+                    if s[start..j].contains(&b'\\') {
+                        let owned = String::from_utf8(unescape(&s[start..j]))
+                            .map_err(|e| e.to_string())?
+                            .into_boxed_str();
+                        out.push(if c == b'%' {
+                            Tok::LocalOwned(owned)
+                        } else {
+                            Tok::GlobalOwned(owned)
+                        });
+                    } else {
+                        let name = &line[start..j];
+                        out.push(if c == b'%' { Tok::Local(name) } else { Tok::Global(name) });
                     }
                 } else {
                     let start = i;
                     while i < s.len() && name_char(s[i]) {
                         i += 1;
                     }
-                    Cow::Borrowed(&line[start..i])
-                };
-                out.push(if c == b'%' { Tok::Local(name) } else { Tok::Global(name) });
+                    let name = &line[start..i];
+                    out.push(if c == b'%' { Tok::Local(name) } else { Tok::Global(name) });
+                }
             }
             b'c' if s.get(i + 1) == Some(&b'"') => {
                 let start = i + 2;
@@ -328,7 +368,7 @@ fn tokenize_into<'a>(line: &'a str, out: &mut Vec<Tok<'a>>) -> Result<(), String
                 while j < s.len() && s[j] != b'"' {
                     j += 1;
                 }
-                out.push(Tok::Bytes(unescape(&s[start..j])));
+                out.push(Tok::Bytes(unescape(&s[start..j]).into_boxed_slice()));
                 i = j + 1;
             }
             b'0' if s.get(i + 1) == Some(&b'x') => {
@@ -366,15 +406,23 @@ fn tokenize_into<'a>(line: &'a str, out: &mut Vec<Tok<'a>>) -> Result<(), String
                     if digits.is_empty() {
                         return Err(bad());
                     }
-                    let mut n: i128 = 0;
-                    for &d in digits {
-                        let d = (d - b'0') as i128;
-                        n = n
-                            .checked_mul(10)
-                            .and_then(|n| if neg { n.checked_sub(d) } else { n.checked_add(d) })
-                            .ok_or_else(bad)?;
+                    if digits.len() <= 18 {
+                        let mut n: u64 = 0;
+                        for &d in digits {
+                            n = n * 10 + (d - b'0') as u64;
+                        }
+                        out.push(Tok::Int(if neg { -(n as i64) } else { n as i64 }));
+                    } else {
+                        let mut n: i128 = 0;
+                        for &d in digits {
+                            let d = (d - b'0') as i128;
+                            n = n
+                                .checked_mul(10)
+                                .and_then(|n| if neg { n.checked_sub(d) } else { n.checked_add(d) })
+                                .ok_or_else(bad)?;
+                        }
+                        out.push(Tok::Int(n as i64));
                     }
-                    out.push(Tok::Int(n as i64));
                 }
             }
             b'.' if s.get(i + 1) == Some(&b'.') => {
@@ -422,14 +470,32 @@ enum Callee {
     Indirect(Val),
 }
 
+/// An extractvalue/insertvalue index path. Nearly every aggregate access in
+/// emitted IR names one field (`0` or `1` on `%KValue`), so holding one index
+/// inline avoids a heap vector per instruction.
+#[derive(Debug)]
+enum Path {
+    One(u32),
+    Many(Vec<u32>),
+}
+
+impl Path {
+    fn as_slice(&self) -> &[u32] {
+        match self {
+            Path::One(i) => std::slice::from_ref(i),
+            Path::Many(v) => v,
+        }
+    }
+}
+
 #[derive(Debug)]
 enum Inst {
     Bin(u32, Bin, Ty, Val, Val),
     Icmp(u32, &'static str, Ty, Val, Val),
     Cast(u32, &'static str, Ty, Val, Ty),
     Select(u32, Ty, Val, Val, Val),
-    Extract(u32, Ty, Val, Vec<u32>),
-    Insert(u32, Ty, Val, Ty, Val, Vec<u32>),
+    Extract(u32, Ty, Val, Path),
+    Insert(u32, Ty, Val, Ty, Val, Path),
     Load(u32, Ty, Val),
     Store(Ty, Val, Val),
     Gep(u32, Ty, Val, Vec<(Ty, Val)>),
@@ -496,9 +562,9 @@ struct Head {
 }
 
 /// A function's local names, numbered in the order they are first read.
-/// Most of what the emitter writes is `%t` and a number, and those are
-/// numbered through a table indexed by that number rather than a map keyed
-/// by a copy of the name; every other name goes through the map. One
+/// Most of what the emitter writes is `%t`, `%L`, or `%x` and a number, and
+/// those are numbered through tables indexed by that number rather than a map
+/// keyed by a copy of the name; every other name goes through the map. One
 /// counter serves both, so the numbering is the order of first reading
 /// whichever way a name was found.
 #[derive(Default)]
@@ -506,15 +572,16 @@ struct Locals {
     by_name: HashMap<String, u32>,
     temps: Vec<u32>,
     labels: Vec<u32>,
+    args: Vec<u32>,
     next: u32,
 }
 
-/// A temporary `t<k>` or a label `L<k>`, read in one pass: the prefix byte
-/// and `k`. Nine digits at most and no leading zero but `0` itself, so the
-/// same spelling always names the same slot.
+/// A temporary `t<k>`, a label `L<k>`, or a parameter `x<k>`, read in one pass:
+/// the prefix byte and `k`. Nine digits at most and no leading zero but `0`
+/// itself, so the same spelling always names the same slot.
 fn numbered(name: &str) -> Option<(u8, usize)> {
     let (&prefix, digits) = name.as_bytes().split_first()?;
-    if !matches!(prefix, b't' | b'L') || digits.is_empty() || digits.len() > 9 {
+    if !matches!(prefix, b't' | b'L' | b'x') || digits.is_empty() || digits.len() > 9 {
         return None;
     }
     if digits[0] == b'0' && digits.len() > 1 {
@@ -531,10 +598,19 @@ fn numbered(name: &str) -> Option<(u8, usize)> {
 }
 
 impl Locals {
+    fn clear(&mut self) {
+        self.by_name.clear();
+        self.temps.clear();
+        self.labels.clear();
+        self.args.clear();
+        self.next = 0;
+    }
+
     fn number(&mut self, name: &str) -> u32 {
         let table = match numbered(name) {
             Some((b't', k)) => Some((&mut self.temps, k)),
-            Some((_, k)) => Some((&mut self.labels, k)),
+            Some((b'L', k)) => Some((&mut self.labels, k)),
+            Some((_, k)) => Some((&mut self.args, k)),
             None => None,
         };
         if let Some((table, k)) = table {
@@ -561,51 +637,45 @@ struct P<'t, 'a> {
     t: Vec<Tok<'t>>,
     i: usize,
     types: &'a HashMap<String, Ty>,
+    kvalue: bool,
     names: Option<&'a mut Locals>,
 }
 
-const SKIP: &[&str] = &[
-    "noundef",
-    "nonnull",
-    "noalias",
-    "nocapture",
-    "readonly",
-    "signext",
-    "zeroext",
-    "inreg",
-    "returned",
-    "nsw",
-    "nuw",
-    "exact",
-    "inbounds",
-    "tail",
-    "fastcc",
-    "ccc",
-    "tailcc",
-    "preserve_nonecc",
-    "internal",
-    "private",
-    "unnamed_addr",
-    "local_unnamed_addr",
-    "dso_local",
-    "hidden",
-    "noundef",
-    "immarg",
-    "nofree",
-];
+fn is_skip_attr(w: &str) -> bool {
+    matches!(
+        w,
+        "noundef"
+            | "nonnull"
+            | "noalias"
+            | "nocapture"
+            | "readonly"
+            | "signext"
+            | "zeroext"
+            | "inreg"
+            | "returned"
+            | "nsw"
+            | "nuw"
+            | "exact"
+            | "inbounds"
+            | "tail"
+            | "fastcc"
+            | "ccc"
+            | "tailcc"
+            | "preserve_nonecc"
+            | "internal"
+            | "private"
+            | "unnamed_addr"
+            | "local_unnamed_addr"
+            | "dso_local"
+            | "hidden"
+            | "immarg"
+            | "nofree"
+    )
+}
 
 impl<'t> P<'t, '_> {
     fn peek(&self) -> Option<&Tok<'t>> {
         self.t.get(self.i)
-    }
-    /// The parser reads each token once and only forward, so a token is moved
-    /// out of the line rather than cloned: a name held as an owned string, and
-    /// every byte-string constant, was a copy per read.
-    fn next(&mut self) -> Result<Tok<'t>, String> {
-        let slot = self.t.get_mut(self.i).ok_or("unexpected end of line")?;
-        let t = std::mem::replace(slot, Tok::P(0));
-        self.i += 1;
-        Ok(t)
     }
     fn word(&self) -> Option<&str> {
         match self.peek() {
@@ -639,7 +709,7 @@ impl<'t> P<'t, '_> {
     fn skip_attrs(&mut self) {
         loop {
             match self.word() {
-                Some(w) if SKIP.contains(&w) => self.i += 1,
+                Some(w) if is_skip_attr(w) => self.i += 1,
                 Some("align") | Some("dereferenceable") => {
                     self.i += 1;
                     if self.eat(b'(') {
@@ -657,8 +727,10 @@ impl<'t> P<'t, '_> {
     }
 
     fn ty(&mut self) -> Result<Ty, String> {
-        let t = match self.next()? {
-            Tok::Word(w) => match w {
+        let tok = self.t.get(self.i).ok_or("unexpected end of line")?;
+        self.i += 1;
+        let t = match tok {
+            Tok::Word(w) => match *w {
                 "i1" => Ty::I1,
                 "i8" => Ty::I8,
                 "i16" => Ty::I16,
@@ -670,6 +742,13 @@ impl<'t> P<'t, '_> {
                 w => return Err(format!("unknown type {w}")),
             },
             Tok::Local(n) => {
+                if self.kvalue && *n == "KValue" {
+                    Ty::KValue
+                } else {
+                    self.types.get(*n).cloned().ok_or_else(|| format!("unknown type %{n}"))?
+                }
+            }
+            Tok::LocalOwned(n) => {
                 self.types.get(n.as_ref()).cloned().ok_or_else(|| format!("unknown type %{n}"))?
             }
             Tok::P(b'{') => {
@@ -686,8 +765,11 @@ impl<'t> P<'t, '_> {
                 Ty::Struct(fs.into())
             }
             Tok::P(b'[') => {
-                let n = match self.next()? {
-                    Tok::Int(n) => n as u32,
+                let n = match self.t.get(self.i).ok_or("unexpected end of line")? {
+                    Tok::Int(n) => {
+                        self.i += 1;
+                        *n as u32
+                    }
                     t => return Err(format!("array length {t:?}")),
                 };
                 if !self.eat_word("x") {
@@ -703,13 +785,29 @@ impl<'t> P<'t, '_> {
     }
 
     fn value(&mut self, ty: &Ty) -> Result<Val, String> {
-        Ok(match self.next()? {
-            Tok::Local(n) => Val::Local(self.local(&n)),
-            Tok::Global(n) => Val::Global(n.into_owned()),
-            Tok::Int(n) => Val::Int(n),
-            Tok::Float(b) => Val::Int(b as i64),
-            Tok::Bytes(b) => Val::Bytes(b),
-            Tok::Word(w) => match w {
+        let idx = self.i;
+        let tok = self.t.get(idx).ok_or("unexpected end of line")?;
+        self.i += 1;
+        Ok(match tok {
+            Tok::Local(n) => {
+                let n = *n;
+                Val::Local(self.local(n))
+            }
+            Tok::LocalOwned(n) => {
+                let id = self.names.as_mut().expect("a function body").number(n);
+                Val::Local(id)
+            }
+            Tok::Global(n) => Val::Global((*n).to_string()),
+            Tok::GlobalOwned(n) => Val::Global(n.to_string()),
+            Tok::Int(n) => Val::Int(*n),
+            Tok::Float(b) => Val::Int(*b as i64),
+            Tok::Bytes(_) => {
+                let Tok::Bytes(b) = std::mem::replace(&mut self.t[idx], Tok::P(0)) else {
+                    unreachable!()
+                };
+                Val::Bytes(b.into_vec())
+            }
+            Tok::Word(w) => match *w {
                 "true" => Val::Int(1),
                 "false" => Val::Int(0),
                 "null" | "undef" | "poison" | "zeroinitializer" => Val::Zero,
@@ -725,7 +823,7 @@ impl<'t> P<'t, '_> {
                 w => return Err(format!("unknown value {w}")),
             },
             Tok::P(b'{') | Tok::P(b'[') => {
-                let close = if matches!(ty, Ty::Struct(_)) { b'}' } else { b']' };
+                let close = if matches!(ty, Ty::KValue | Ty::Struct(_)) { b'}' } else { b']' };
                 let mut es = Vec::new();
                 if !self.eat(close) {
                     loop {
@@ -755,17 +853,39 @@ impl<'t> P<'t, '_> {
         if !self.eat_word("label") {
             return Err("expected label".into());
         }
-        match self.next()? {
-            Tok::Local(n) => Ok(self.local(&n)),
-            t => Err(format!("label name {t:?}")),
-        }
+        let tok = self.t.get(self.i).ok_or("unexpected end of line")?;
+        let id = match tok {
+            Tok::Local(n) => self.names.as_mut().expect("a function body").number(n),
+            Tok::LocalOwned(n) => self.names.as_mut().expect("a function body").number(n),
+            t => return Err(format!("label name {t:?}")),
+        };
+        self.i += 1;
+        Ok(id)
     }
 
     fn int(&mut self) -> Result<i64, String> {
-        match self.next()? {
-            Tok::Int(n) => Ok(n),
+        match self.t.get(self.i).ok_or("unexpected end of line")? {
+            Tok::Int(n) => {
+                self.i += 1;
+                Ok(*n)
+            }
             t => Err(format!("expected an integer at {t:?}")),
         }
+    }
+
+    fn path(&mut self) -> Result<Path, String> {
+        if !self.eat(b',') {
+            return Ok(Path::Many(Vec::new()));
+        }
+        let first = self.int()? as u32;
+        if !self.eat(b',') {
+            return Ok(Path::One(first));
+        }
+        let mut many = vec![first, self.int()? as u32];
+        while self.eat(b',') {
+            many.push(self.int()? as u32);
+        }
+        Ok(Path::Many(many))
     }
 
     /// The rest of a `define` line: its signature and the local numbers its
@@ -773,10 +893,12 @@ impl<'t> P<'t, '_> {
     fn define(&mut self) -> Result<(String, Sig, Vec<u32>), String> {
         self.skip_attrs();
         let ret = self.ty()?;
-        let name = match self.next()? {
-            Tok::Global(n) => n.into_owned(),
+        let name = match self.t.get(self.i).ok_or("unexpected end of line")? {
+            Tok::Global(n) => (*n).to_string(),
+            Tok::GlobalOwned(n) => n.to_string(),
             t => return Err(format!("define {t:?}")),
         };
+        self.i += 1;
         let (params, ids, varargs) = self.params(true)?;
         Ok((name, Sig { ret, params, varargs }, ids))
     }
@@ -795,9 +917,10 @@ impl<'t> P<'t, '_> {
                 tys.push(self.ty()?);
                 self.skip_attrs();
                 if named {
-                    if let Some(Tok::Local(n)) = self.peek().cloned() {
+                    if let Some(n) = self.t.get(self.i).and_then(Tok::as_local) {
+                        let id = self.names.as_mut().expect("a function body").number(n);
                         self.i += 1;
-                        ids.push(self.local(&n));
+                        ids.push(id);
                     }
                 }
             }
@@ -828,18 +951,40 @@ fn bin_op(w: &str) -> Option<Bin> {
     })
 }
 
-/// The comparisons and casts the translator lowers, held by an instruction
-/// as these names rather than a copy of the word it was read from.
-const ICMP_PREDICATES: [&str; 10] =
-    ["eq", "ne", "slt", "ult", "sgt", "ugt", "sle", "ule", "sge", "uge"];
-const CASTS: [&str; 6] = ["zext", "sext", "trunc", "inttoptr", "ptrtoint", "bitcast"];
+fn icmp_pred(w: &str) -> Option<&'static str> {
+    Some(match w {
+        "eq" => "eq",
+        "ne" => "ne",
+        "slt" => "slt",
+        "ult" => "ult",
+        "sgt" => "sgt",
+        "ugt" => "ugt",
+        "sle" => "sle",
+        "ule" => "ule",
+        "sge" => "sge",
+        "uge" => "uge",
+        _ => return None,
+    })
+}
+
+fn cast_op(w: &str) -> Option<&'static str> {
+    Some(match w {
+        "zext" => "zext",
+        "sext" => "sext",
+        "trunc" => "trunc",
+        "inttoptr" => "inttoptr",
+        "ptrtoint" => "ptrtoint",
+        "bitcast" => "bitcast",
+        _ => return None,
+    })
+}
 
 fn parse_inst(p: &mut P, types: &mut Vec<Option<Ty>>) -> Result<Inst, String> {
-    let dst = match (p.t.first(), p.t.get(1)) {
-        (Some(Tok::Local(n)), Some(Tok::P(b'='))) => {
-            let n = n.clone();
+    let dst = match (p.t.first().and_then(Tok::as_local), p.t.get(1)) {
+        (Some(n), Some(Tok::P(b'='))) => {
+            let id = p.names.as_mut().expect("a function body").number(n);
             p.i = 2;
-            Some(p.local(&n))
+            Some(id)
         }
         _ => None,
     };
@@ -853,8 +998,11 @@ fn parse_inst(p: &mut P, types: &mut Vec<Option<Ty>>) -> Result<Inst, String> {
         }
     };
     let d = || dst.ok_or_else(|| "an instruction with a result is unnamed".to_string());
-    let op = match p.next()? {
-        Tok::Word(w) => w,
+    let op = match p.t.get(p.i).ok_or("unexpected end of line")? {
+        Tok::Word(w) => {
+            p.i += 1;
+            *w
+        }
         t => return Err(format!("expected an opcode at {t:?}")),
     };
     let inst = match op {
@@ -868,12 +1016,12 @@ fn parse_inst(p: &mut P, types: &mut Vec<Option<Ty>>) -> Result<Inst, String> {
             Inst::Bin(d()?, bin_op(w).expect("matched"), t, a, b)
         }
         "icmp" => {
-            let pred = match p.next()? {
-                Tok::Word(w) => ICMP_PREDICATES
-                    .iter()
-                    .find(|known| **known == w)
-                    .copied()
-                    .ok_or_else(|| format!("icmp {w}"))?,
+            let pred = match p.t.get(p.i).ok_or("unexpected end of line")? {
+                Tok::Word(w) => {
+                    let pred = icmp_pred(w).ok_or_else(|| format!("icmp {w}"))?;
+                    p.i += 1;
+                    pred
+                }
                 t => return Err(format!("icmp predicate {t:?}")),
             };
             let t = p.ty()?;
@@ -883,12 +1031,8 @@ fn parse_inst(p: &mut P, types: &mut Vec<Option<Ty>>) -> Result<Inst, String> {
             def(dst, &Ty::I1);
             Inst::Icmp(d()?, pred, t, a, b)
         }
-        "zext" | "sext" | "trunc" | "inttoptr" | "ptrtoint" | "bitcast" => {
-            let op = CASTS
-                .iter()
-                .find(|known| **known == op)
-                .copied()
-                .expect("the arm names only casts");
+        w if cast_op(w).is_some() => {
+            let op = cast_op(w).expect("matched");
             let (from, v) = p.typed()?;
             p.eat_word("to");
             let to = p.ty()?;
@@ -906,21 +1050,15 @@ fn parse_inst(p: &mut P, types: &mut Vec<Option<Ty>>) -> Result<Inst, String> {
         }
         "extractvalue" => {
             let (t, v) = p.typed()?;
-            let mut path = Vec::new();
-            while p.eat(b',') {
-                path.push(p.int()? as u32);
-            }
-            def(dst, &t.member(&path)?.1);
+            let path = p.path()?;
+            def(dst, &t.member(path.as_slice())?.1);
             Inst::Extract(d()?, t, v, path)
         }
         "insertvalue" => {
             let (t, v) = p.typed()?;
             p.expect(b',')?;
             let (et, e) = p.typed()?;
-            let mut path = Vec::new();
-            while p.eat(b',') {
-                path.push(p.int()? as u32);
-            }
+            let path = p.path()?;
             def(dst, &t);
             Inst::Insert(d()?, t, v, et, e, path)
         }
@@ -964,9 +1102,27 @@ fn parse_inst(p: &mut P, types: &mut Vec<Option<Ty>>) -> Result<Inst, String> {
             if p.peek() == Some(&Tok::P(b'(')) {
                 p.params(false)?;
             }
-            let callee = match p.next()? {
-                Tok::Global(n) => Callee::Direct(n.into_owned()),
-                Tok::Local(n) => Callee::Indirect(Val::Local(p.local(&n))),
+            let callee = match p.t.get(p.i).ok_or("unexpected end of line")? {
+                Tok::Global(n) => {
+                    let s = (*n).to_string();
+                    p.i += 1;
+                    Callee::Direct(s)
+                }
+                Tok::GlobalOwned(n) => {
+                    let s = n.to_string();
+                    p.i += 1;
+                    Callee::Direct(s)
+                }
+                Tok::Local(n) => {
+                    let id = p.names.as_mut().expect("a function body").number(n);
+                    p.i += 1;
+                    Callee::Indirect(Val::Local(id))
+                }
+                Tok::LocalOwned(n) => {
+                    let id = p.names.as_mut().expect("a function body").number(n);
+                    p.i += 1;
+                    Callee::Indirect(Val::Local(id))
+                }
                 t => return Err(format!("callee {t:?}")),
             };
             p.expect(b'(')?;
@@ -998,9 +1154,13 @@ fn parse_inst(p: &mut P, types: &mut Vec<Option<Ty>>) -> Result<Inst, String> {
                 p.expect(b'[')?;
                 let v = p.value(&t)?;
                 p.expect(b',')?;
-                let b = match p.next()? {
-                    Tok::Local(n) => p.local(&n),
-                    t => return Err(format!("phi block {t:?}")),
+                let b = match p.t.get(p.i).and_then(Tok::as_local) {
+                    Some(n) => {
+                        let id = p.names.as_mut().expect("a function body").number(n);
+                        p.i += 1;
+                        id
+                    }
+                    None => return Err(format!("phi block {:?}", p.peek())),
                 };
                 p.expect(b']')?;
                 inc.push((v, b));
@@ -1081,6 +1241,9 @@ impl<'a> Iterator for Lines<'a> {
 /// The module's first pass over one of its pieces, `piece`, into `m`.
 fn parse_into(m: &mut Ir, ir: &str, piece: usize) -> Result<(), String> {
     let mut at = 0;
+    let mut toks = Vec::with_capacity(32);
+    let mut kvalue = m.types.get("KValue") == Some(&Ty::KValue);
+    let mut def_names = Locals::default();
     while at < ir.len() {
         let end = line_end(ir.as_bytes(), at);
         let raw = &ir[at..end];
@@ -1097,28 +1260,38 @@ fn parse_into(m: &mut Ir, ir: &str, piece: usize) -> Result<(), String> {
         {
             continue;
         }
-        let t = tokenize(line)?;
-        if let (Some(Tok::Local(n)), Some(Tok::P(b'=')), Some(Tok::Word(w))) =
-            (t.first(), t.get(1), t.get(2))
+        toks.clear();
+        tokenize_into(line, &mut toks)?;
+        if let (Some(n), Some(Tok::P(b'=')), Some(Tok::Word("type"))) =
+            (toks.first().and_then(Tok::as_local), toks.get(1), toks.get(2))
         {
-            if *w == "type" {
-                let n = n.to_string();
-                let mut p = P { t, i: 3, types: &m.types, names: None };
-                let ty = p.ty()?;
-                m.types.insert(n, ty);
-                continue;
-            }
+            let n = n.to_string();
+            let mut p =
+                P { t: std::mem::take(&mut toks), i: 3, types: &m.types, kvalue, names: None };
+            let ty = p.ty()?;
+            toks = p.t;
+            let ty = match &ty {
+                Ty::Struct(fs) if n == "KValue" && fs.as_ref() == [Ty::I64, Ty::I64] => {
+                    kvalue = true;
+                    Ty::KValue
+                }
+                _ => ty,
+            };
+            m.types.insert(n, ty);
+            continue;
         }
-        if let Some(Tok::Global(name)) = t.first() {
+        if let Some(name) = toks.first().and_then(Tok::as_global) {
             let name = name.to_string();
-            if t.contains(&Tok::Word("alias")) {
-                match t.last() {
-                    Some(Tok::Global(target)) => m.aliases.insert(name, target.to_string()),
+            if toks.get(2) == Some(&Tok::Word("alias")) || toks.get(3) == Some(&Tok::Word("alias"))
+            {
+                match toks.last().and_then(Tok::as_global) {
+                    Some(target) => m.aliases.insert(name, target.to_string()),
                     _ => return Err(format!("alias {name}")),
                 };
                 continue;
             }
-            let mut p = P { t, i: 2, types: &m.types, names: None };
+            let mut p =
+                P { t: std::mem::take(&mut toks), i: 2, types: &m.types, kvalue, names: None };
             let external = p.eat_word("external");
             p.skip_attrs();
             if !p.eat_word("global") && !p.eat_word("constant") {
@@ -1126,31 +1299,46 @@ fn parse_into(m: &mut Ir, ir: &str, piece: usize) -> Result<(), String> {
             }
             let ty = p.ty()?;
             if external {
+                toks = p.t;
                 m.externs.push(name);
                 continue;
             }
             let init = p.value(&ty)?;
+            toks = p.t;
             m.globals.push(Global { name, ty, init });
             continue;
         }
         if line.starts_with("declare") {
-            let mut p = P { t, i: 1, types: &m.types, names: None };
+            let mut p =
+                P { t: std::mem::take(&mut toks), i: 1, types: &m.types, kvalue, names: None };
             p.skip_attrs();
             let ret = p.ty()?;
-            let name = match p.next()? {
-                Tok::Global(n) => n.into_owned(),
-                t => return Err(format!("declare {t:?}")),
+            let name = match p.t.get(p.i).and_then(Tok::as_global) {
+                Some(n) => {
+                    let s = n.to_string();
+                    p.i += 1;
+                    s
+                }
+                None => return Err(format!("declare {:?}", p.peek())),
             };
             let (params, _, varargs) = p.params(false)?;
+            toks = p.t;
             if !name.starts_with("llvm.") {
                 m.declares.push((name, Sig { ret, params, varargs }));
             }
             continue;
         }
         if line.starts_with("define") {
-            let mut names = Locals::default();
-            let mut p = P { t, i: 1, types: &m.types, names: Some(&mut names) };
+            def_names.clear();
+            let mut p = P {
+                t: std::mem::take(&mut toks),
+                i: 1,
+                types: &m.types,
+                kvalue,
+                names: Some(&mut def_names),
+            };
             let (name, sig, _) = p.define()?;
+            toks = p.t;
             // The body ends at the first line that is `}` alone. Every such
             // line holds a `}`, and few others do, so the search steps from
             // brace to brace rather than reading the body a line at a time;
@@ -1176,16 +1364,36 @@ fn parse_into(m: &mut Ir, ir: &str, piece: usize) -> Result<(), String> {
     Ok(())
 }
 
+/// Scratch buffers reused across every function `body` parses in a module.
+#[derive(Default)]
+struct BodyScratch {
+    names: Locals,
+    slots: Vec<Option<Ty>>,
+    block_of: Vec<u32>,
+}
+
 /// A function's instructions, parsed from the text its head kept. The
 /// `define` line is read again here because the names it binds number the
 /// body's locals.
-fn body(text: &str, types: &HashMap<String, Ty>) -> Result<Func, String> {
+fn body(
+    text: &str,
+    types: &HashMap<String, Ty>,
+    kvalue: bool,
+    scratch: &mut BodyScratch,
+) -> Result<Func, String> {
     let mut lines = Lines { text, at: 0 };
     let head = lines.next().unwrap_or("").trim();
-    let mut names = Locals::default();
-    let mut slots: Vec<Option<Ty>> = Vec::new();
-    let mut p = P { t: tokenize(head)?, i: 1, types, names: Some(&mut names) };
+    scratch.names.clear();
+    scratch.slots.clear();
+    scratch.block_of.clear();
+    let names = &mut scratch.names;
+    let slots = &mut scratch.slots;
+    let block_of = &mut scratch.block_of;
+    let mut toks = Vec::with_capacity(32);
+    tokenize_into(head, &mut toks)?;
+    let mut p = P { t: std::mem::take(&mut toks), i: 1, types, kvalue, names: Some(names) };
     let (name, sig, ids) = p.define()?;
+    toks = p.t;
     for (id, t) in ids.iter().zip(&sig.params) {
         let id = *id as usize;
         if slots.len() <= id {
@@ -1196,19 +1404,25 @@ fn body(text: &str, types: &HashMap<String, Ty>) -> Result<Func, String> {
     let mut blocks = vec![Block { insts: Vec::new() }];
     // The block each label names, indexed by the label's number; the entry
     // block keeps its place whether or not it carries a label.
-    let mut block_of: Vec<u32> = Vec::new();
     let mut entry_named = false;
-    let mut toks = Vec::with_capacity(32);
     while let Some(raw) = lines.next() {
         // The lines whose offsets differ on wasm32 are rewritten as they
         // are read, so the native module translates as it is and needs no
         // retargeted copy of its own. `codegen::retarget_wasm32` makes the
         // same substitution for the text clang reads.
         let line = raw.trim_ascii();
-        let line = crate::codegen::WASM32_LINES
-            .iter()
-            .find(|(native, _)| *native == line)
-            .map_or(line, |(_, wasm)| wasm);
+        let line = if line.len() >= 25
+            && line.len() <= 45
+            && line.as_bytes()[0] == b'%'
+            && line.as_bytes()[1] != b't'
+        {
+            crate::codegen::WASM32_LINES
+                .iter()
+                .find(|(native, _)| *native == line)
+                .map_or(line, |(_, wasm)| wasm)
+        } else {
+            line
+        };
         let mut body = Cow::Borrowed(line);
         if body.is_empty() || body.starts_with(';') {
             continue;
@@ -1245,14 +1459,14 @@ fn body(text: &str, types: &HashMap<String, Ty>) -> Result<Func, String> {
                 toks.clear();
                 tokenize_into(line, &mut toks)?;
                 let mut p =
-                    P { t: std::mem::take(&mut toks), i: 0, types, names: Some(&mut names) };
-                let inst = parse_inst(&mut p, &mut slots);
+                    P { t: std::mem::take(&mut toks), i: 0, types, kvalue, names: Some(names) };
+                let inst = parse_inst(&mut p, slots);
                 toks = p.t;
                 inst
             }
             Cow::Owned(joined) => {
-                let mut p = P { t: tokenize(joined)?, i: 0, types, names: Some(&mut names) };
-                parse_inst(&mut p, &mut slots)
+                let mut p = P { t: tokenize(joined)?, i: 0, types, kvalue, names: Some(names) };
+                parse_inst(&mut p, slots)
             }
         }
         .map_err(|e| format!("{name}: {e} in `{body}`"))?;
@@ -1286,7 +1500,7 @@ fn body(text: &str, types: &HashMap<String, Ty>) -> Result<Func, String> {
             _ => {}
         }
     }
-    let types = slots.into_iter().map(|t| t.unwrap_or(Ty::Void)).collect();
+    let types = slots.iter().map(|t| t.clone().unwrap_or(Ty::Void)).collect();
     Ok(Func { name, sig, params: ids, blocks, types })
 }
 
@@ -1473,6 +1687,7 @@ fn write_const(
         Val::Agg(es) => {
             for (k, (t, e)) in es.iter().enumerate() {
                 let off = match ty {
+                    Ty::KValue => (k as u32) * 8,
                     Ty::Struct(fs) => Ty::field_offset(fs, k),
                     Ty::Array(_, el) => el.size() * k as u32,
                     t => return Err(format!("aggregate constant of {t:?}")),
@@ -1593,14 +1808,17 @@ fn translate_given(mut texts: Vec<Cow<'_, str>>) -> Result<Side, String> {
 
     let mut codes = Vec::new();
     let mut held = 0;
+    let kvalue = ir.types.get("KValue") == Some(&Ty::KValue);
+    let mut scratch = BodyScratch::default();
+    let mut lower_scratch = LowerScratch::default();
     for h in &ir.funcs {
         // the pieces before this function's are read through, and let go
         while held < h.piece {
             texts[held] = Cow::Borrowed("");
             held += 1;
         }
-        let f = body(&texts[h.piece][h.span.clone()], &ir.types)?;
-        codes.push(lower(&mut mx, &f).map_err(|e| format!("{}: {e}", f.name))?);
+        let f = body(&texts[h.piece][h.span.clone()], &ir.types, kvalue, &mut scratch)?;
+        codes.push(lower(&mut mx, &f, &mut lower_scratch).map_err(|e| format!("{}: {e}", f.name))?);
     }
 
     // The start function: patch the data's addresses, then fill the hooks.
@@ -1729,10 +1947,15 @@ fn str_(out: &mut Vec<u8>, s: &str) {
 
 // ---------------------------------------------------------------- functions
 
-/// A phi's result, its type, and its value along each incoming edge.
-type PhiAt = (u32, Ty, Vec<(Val, u32)>);
+#[derive(Default)]
+struct LowerScratch {
+    code: Vec<u8>,
+    locals: Vec<u8>,
+    base: Vec<u32>,
+    groups: Vec<(u32, u8)>,
+}
 
-struct Fx<'m> {
+struct Fx<'m, 'f> {
     mx: &'m mut Mx,
     code: Vec<u8>,
     locals: Vec<u8>,
@@ -1746,18 +1969,32 @@ struct Fx<'m> {
     tmp64: u32,
     n: usize,
     sret: bool,
-    phis: Vec<Rc<Vec<PhiAt>>>,
+    blocks: &'f [Block],
 }
 
-fn lower(mx: &mut Mx, f: &Func) -> Result<Vec<u8>, String> {
-    let (params, _) = wasm_sig(&f.sig);
+fn lower(mx: &mut Mx, f: &Func, scratch: &mut LowerScratch) -> Result<Vec<u8>, String> {
     let sret = f.sig.ret.width() > 1;
+    let mut nparams = sret as u32;
+    for t in &f.sig.params {
+        nparams += t.width();
+    }
+    if f.sig.varargs {
+        nparams += 1;
+    }
+    let mut code = std::mem::take(&mut scratch.code);
+    code.clear();
+    let mut locals = std::mem::take(&mut scratch.locals);
+    locals.clear();
+    let mut base = std::mem::take(&mut scratch.base);
+    base.clear();
+    base.resize(f.types.len(), u32::MAX);
+    scratch.groups.clear();
     let mut fx = Fx {
         mx,
-        code: Vec::new(),
-        locals: Vec::new(),
-        nparams: params.len() as u32,
-        base: vec![u32::MAX; f.types.len()],
+        code,
+        locals,
+        nparams,
+        base,
         fp: 0,
         frame: 0,
         scratch: 0,
@@ -1766,7 +2003,7 @@ fn lower(mx: &mut Mx, f: &Func) -> Result<Vec<u8>, String> {
         tmp64: 0,
         n: f.blocks.len(),
         sret,
-        phis: Vec::new(),
+        blocks: &f.blocks,
     };
     let mut at = sret as u32;
     for (id, t) in f.params.iter().zip(&f.sig.params) {
@@ -1787,9 +2024,8 @@ fn lower(mx: &mut Mx, f: &Func) -> Result<Vec<u8>, String> {
 
     // The frame: allocas, then one struct-return slot, then the largest
     // variadic buffer any call here writes.
-    let (mut frame, mut va_size, mut scratch) = (0u32, 0u32, 0u32);
+    let (mut frame, mut va_size, mut sret_scratch) = (0u32, 0u32, 0u32);
     for b in &f.blocks {
-        let mut phis = Vec::new();
         for inst in &b.insts {
             match inst {
                 Inst::Alloca(_, t) => {
@@ -1797,7 +2033,7 @@ fn lower(mx: &mut Mx, f: &Func) -> Result<Vec<u8>, String> {
                     frame = align_to(frame, a.max(8)) + s;
                 }
                 Inst::Call(_, ret, callee, args, _) => {
-                    scratch = scratch.max(if ret.width() > 1 { ret.size() } else { 0 });
+                    sret_scratch = sret_scratch.max(if ret.width() > 1 { ret.size() } else { 0 });
                     if let Callee::Direct(name) = callee {
                         let resolved = fx.mx.resolve(name);
                         if let Some(&fi) = fx.mx.func_idx.get(resolved) {
@@ -1812,15 +2048,13 @@ fn lower(mx: &mut Mx, f: &Func) -> Result<Vec<u8>, String> {
                         }
                     }
                 }
-                Inst::Phi(d, t, inc) => phis.push((*d, t.clone(), inc.clone())),
                 _ => {}
             }
         }
-        fx.phis.push(Rc::new(phis));
     }
     frame = align_to(frame, 8);
     fx.scratch = frame;
-    frame += align_to(scratch, 8);
+    frame += align_to(sret_scratch, 8);
     fx.va = frame;
     frame += va_size;
     fx.frame = align_to(frame, 16);
@@ -1891,25 +2125,31 @@ fn lower(mx: &mut Mx, f: &Func) -> Result<Vec<u8>, String> {
     }
     fx.code.push(0x00);
 
-    let mut entry = Vec::new();
-    let mut groups: Vec<(u32, u8)> = Vec::new();
-    for t in &fx.locals {
-        match groups.last_mut() {
+    for t in fx.locals.iter() {
+        match scratch.groups.last_mut() {
             Some((n, g)) if g == t => *n += 1,
-            _ => groups.push((1, *t)),
+            _ => scratch.groups.push((1, *t)),
         }
     }
-    uleb(groups.len() as u64, &mut entry);
-    for (n, t) in groups {
+    let mut head_len = uleb_len(scratch.groups.len() as u64);
+    for &(n, _) in &scratch.groups {
+        head_len += uleb_len(n as u64) + 1;
+    }
+    let mut entry = Vec::with_capacity(head_len + fx.code.len() + 1);
+    uleb(scratch.groups.len() as u64, &mut entry);
+    for &(n, t) in &scratch.groups {
         uleb(n as u64, &mut entry);
         entry.push(t);
     }
     entry.extend_from_slice(&fx.code);
     entry.push(0x0b);
+    scratch.code = fx.code;
+    scratch.locals = fx.locals;
+    scratch.base = fx.base;
     Ok(entry)
 }
 
-impl Fx<'_> {
+impl Fx<'_, '_> {
     fn new_local(&mut self, t: u8) -> u32 {
         self.locals.push(t);
         self.nparams + self.locals.len() as u32 - 1
@@ -1998,15 +2238,21 @@ impl Fx<'_> {
 
     /// The phi copies for the edge `from -> to`, written as a parallel move.
     fn moves(&mut self, from: usize, to: usize) -> Result<bool, String> {
-        let phis = Rc::clone(&self.phis[to]);
+        let insts = &self.blocks[to].insts;
+        if !matches!(insts.first(), Some(Inst::Phi(..))) {
+            return Ok(false);
+        }
         let mut sets = Vec::new();
-        for (d, t, inc) in phis.iter() {
+        for inst in insts {
+            let Inst::Phi(d, t, inc) = inst else {
+                break;
+            };
             let v = inc
                 .iter()
                 .find(|(_, b)| *b as usize == from)
-                .map(|(v, _)| v.clone())
+                .map(|(v, _)| v)
                 .ok_or("a phi has no value for an edge")?;
-            self.push(t, &v)?;
+            self.push(t, v)?;
             for k in 0..t.width() {
                 sets.push((*d, k));
             }
@@ -2014,7 +2260,7 @@ impl Fx<'_> {
         for (d, k) in sets.iter().rev() {
             self.set(*d, *k);
         }
-        Ok(!phis.is_empty())
+        Ok(true)
     }
 
     fn jump(&mut self, from: usize, to: usize, extra: u32, at_end: bool) {
@@ -2036,7 +2282,7 @@ impl Fx<'_> {
     }
 
     fn simple(&self, from: usize, to: usize) -> bool {
-        to > from && self.phis[to].is_empty()
+        to > from && !matches!(self.blocks[to].insts.first(), Some(Inst::Phi(..)))
     }
 
     fn inst(&mut self, bi: usize, inst: &Inst) -> Result<(), String> {
@@ -2112,14 +2358,14 @@ impl Fx<'_> {
                 }
             }
             Inst::Extract(d, t, v, path) => {
-                let (start, m) = t.member(path)?;
+                let (start, m) = t.member(path.as_slice())?;
                 for k in 0..m.width() {
                     self.comp(t, v, start + k)?;
                     self.set(*d, k);
                 }
             }
             Inst::Insert(d, t, v, et, e, path) => {
-                let (start, m) = t.member(path)?;
+                let (start, m) = t.member(path.as_slice())?;
                 for k in 0..t.width() {
                     if k >= start && k < start + m.width() {
                         self.comp(et, e, k - start)?;
@@ -2154,6 +2400,14 @@ impl Fx<'_> {
                         t.size()
                     } else {
                         match &cur {
+                            Ty::KValue => {
+                                let Val::Int(i) = iv else {
+                                    return Err("a struct index is not constant".into());
+                                };
+                                konst += (*i) * 8;
+                                cur = Ty::I64;
+                                continue;
+                            }
                             Ty::Struct(fs) => {
                                 let Val::Int(i) = iv else {
                                     return Err("a struct index is not constant".into());

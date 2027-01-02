@@ -121827,3 +121827,29 @@ returns what #2648 added, and `work_runbench` to 1,026,050,239 from
 count of laps, so `text` rose to 5,676,547 and `codegen_instructions_release`
 to 281,296,226. `work_widebench` landed on 27,964,622 and `work_escapebench` on
 40,160,472, the first up by 12,376 and the second by 11.
+
+## 2026-12-26 — a cell two names hold is not one holder
+
+`kanso run --interp` answered `["a2" "b2" "x2" "x1"]` where the native build and
+a run with `KANSO_COPY_WRITES=1` answer `["a2" "b2" "x1"]` (#2651). A loop
+handed one late value to two of its parameters, and pushed onto one of them.
+Before a write the interpreter counts who holds the list. Both names held the
+same lazy cell, and the cell held the list, so the count saw the cell and the
+argument and took the write in place. The other name read the push through the
+cell.
+
+A builtin's first argument that came out of a cell with another holder now keeps
+a second handle until the builtin is done, which makes the count say so.
+`tests/golden/micro/a_lazy_answer_two_names_hold.kso` pushes onto a list, puts
+into a map and appends to bytes this way, and `cell_shared` in the ratchet takes
+the handle out.
+
+The fuzzer that found it nests loops over lazy strings, lists, maps and records.
+One program in 657 went wrong before the fix. The same 657 and 653 more agree
+after it. `tests/a_write_in_place_is_a_copy_nobody_sees.rs` compares random
+programs with a run that copies every write, and never handed one value to two
+parameters, so it could not have found this. It does now.
+
+Holding the handle for every builtin call cost `interp_instructions` 1,824,228.
+A shared cell has a path of its own now, and the row reads 715,361,183, down
+51,622. `entry_instructions` reads 142,622,520, down 193.
