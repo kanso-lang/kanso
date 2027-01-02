@@ -5,6 +5,7 @@ use super::*;
 
 /// Notes the outcomes of the program's own in `left`, which reach something
 /// that turns them down among the `whole` of a value.
+#[inline]
 pub(super) fn note_named(
     ctx: &mut Ctx<'_>,
     called: &str,
@@ -13,6 +14,9 @@ pub(super) fn note_named(
     left: Set,
     whole: Set,
 ) {
+    if !ctx.for_check {
+        return;
+    }
     let left = left & NAMED;
     if left != 0 {
         let decl = ctx.current_index as u32;
@@ -23,7 +27,11 @@ pub(super) fn note_named(
 }
 
 /// Notes the outcomes a line of a body answers, which nothing reads.
+#[inline]
 pub(super) fn note_dropped<'a>(ctx: &mut Ctx<'a>, line: &'a Expr) {
+    if !ctx.for_check {
+        return;
+    }
     if !ctx.outcomes.named.is_empty() {
         let answer = desc_yield_of(ctx, line);
         note_unread(ctx, line.span(), answer);
@@ -32,7 +40,11 @@ pub(super) fn note_dropped<'a>(ctx: &mut Ctx<'a>, line: &'a Expr) {
 
 /// Notes the outcomes in an answer nothing reads. An answer of one type alone
 /// says the same thing every time, so leaving it unread hides nothing.
+#[inline]
 pub(super) fn note_unread(ctx: &mut Ctx<'_>, at: crate::diag::Span, answer: Set) {
+    if !ctx.for_check {
+        return;
+    }
     if (answer & !(EFFECT | THUNK)).count_ones() > 1 {
         note_named(ctx, DROPPED, at, 0, answer, answer);
     }
@@ -68,7 +80,11 @@ pub(super) fn without_field(
 }
 
 /// Notes each value of `sets` an outcome is known to be among, for the checker.
+#[inline]
 pub(super) fn note_arrivals(ctx: &mut Ctx<'_>, called: &str, at: crate::diag::Span, sets: &[Set]) {
+    if !ctx.for_check {
+        return;
+    }
     for (pos, set) in sets.iter().enumerate() {
         for (bit, outcome) in [(MISS, Outcome::Missing), (ZERO, Outcome::ZeroDivisor)] {
             if set & bit != 0 {
@@ -244,6 +260,7 @@ pub(super) fn note_left_out(
 /// record goes to the operator's arms where it has some. Where it has none, a
 /// record may still stand for the number or the string its type is built on,
 /// so it is known to be neither only in a program with no such type.
+#[inline]
 pub(super) fn note_unfit(
     ctx: &mut Ctx<'_>,
     op: &str,
@@ -252,7 +269,7 @@ pub(super) fn note_unfit(
     a: Set,
     b: Set,
 ) {
-    if matches!(op, "==" | "!=") {
+    if !ctx.for_check || matches!(op, "==" | "!=") {
         return;
     }
     let record = if ctx.stands_for_a_value { RECS } else { 0 };
@@ -277,12 +294,16 @@ pub(super) fn no_order(a: Set, b: Set, record: Set) -> bool {
 /// Notes an argument known to be of no kind a builtin takes there (#2631), by
 /// `BUILTIN_TAKES`. A record may stand for a value here as it may beside an
 /// operator, and a none has checks of its own.
+#[inline]
 pub(super) fn note_unfit_arguments(
     ctx: &mut Ctx<'_>,
     name: &str,
     at: crate::diag::Span,
     sets: &[Set],
 ) {
+    if !ctx.for_check {
+        return;
+    }
     let record = if ctx.stands_for_a_value { RECS } else { 0 };
     for (pos, &set) in sets.iter().enumerate() {
         if !(known(set) || ctx.unfit) {
@@ -296,6 +317,7 @@ pub(super) fn note_unfit_arguments(
 
 /// Notes an argument known to be of no kind that gets past what the function
 /// does with it (`owed`), and a number beside a string where it orders the two.
+#[inline]
 pub(super) fn note_owed(
     ctx: &mut Ctx<'_>,
     name: &str,
@@ -303,6 +325,9 @@ pub(super) fn note_owed(
     row: usize,
     sets: &[Set],
 ) {
+    if !ctx.for_check {
+        return;
+    }
     let record = if ctx.stands_for_a_value { RECS } else { 0 };
     for (pos, &set) in sets.iter().enumerate() {
         let owed = ctx.owed[row + pos];
@@ -338,6 +363,9 @@ pub(super) fn note_fit(
     set: Set,
     unfit: bool,
 ) {
+    if !ctx.for_check {
+        return;
+    }
     if unfit || ctx.unfit {
         note_or_forget(ctx, called, at, pos, set, unfit);
     }

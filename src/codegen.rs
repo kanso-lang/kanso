@@ -634,6 +634,9 @@ fn emit_written_as(
             decl.params.shrink_to_fit();
         }
         owned.fns.shrink_to_fit();
+        owned.imports = Vec::new();
+        owned.reexports = Vec::new();
+        owned.derives = Vec::new();
     }
     let names: crate::hash::Set<String> = left_out.iter().map(|(_, d)| d.name.clone()).collect();
     let left_names: Vec<(String, usize)> = match lean {
@@ -734,7 +737,7 @@ fn emit_with(
     left_out: crate::hash::Set<String>,
 ) -> Result<Written, String> {
     let knotted = knotted_constants(program);
-    let inference = infer::infer(program);
+    let (inference, demand) = infer::infer_for_codegen(program);
     let mut type_ids = HashMap::default();
     type_ids.insert("entry", 0i64);
     for (i, ty) in program.types.iter().enumerate() {
@@ -757,23 +760,25 @@ fn emit_with(
     // like the scanner's `_parsed`: exactly two fields, an int position whose
     // tag shares the first word with the value's, and a value.
     // Any other register-returnable record keeps the heap representation.
-    let type_index: HashMap<&str, usize> =
-        program.types.iter().enumerate().map(|(i, t)| (t.name.as_str(), i)).collect();
-    let int_last: crate::hash::Set<String> =
-        escape.field_count.keys().filter(|ty| escape.int_last(ty)).cloned().collect();
-    escape.field_count.retain(|ty, n| {
-        let int = usize::from(int_last.contains(ty));
-        *n == 2
-            && type_index.get(ty.as_str()).is_some_and(|&i| {
-                inference.type_fields.get(i).is_some_and(|fields| {
-                    fields.len() == 2
-                        && fields[int] & INT != 0
-                        && fields[int] & !infer::ANY_INT == 0
+    {
+        let type_index: HashMap<&str, usize> =
+            program.types.iter().enumerate().map(|(i, t)| (t.name.as_str(), i)).collect();
+        let int_last: crate::hash::Set<String> =
+            escape.field_count.keys().filter(|ty| escape.int_last(ty)).cloned().collect();
+        escape.field_count.retain(|ty, n| {
+            let int = usize::from(int_last.contains(ty));
+            *n == 2
+                && type_index.get(ty.as_str()).is_some_and(|&i| {
+                    inference.type_fields.get(i).is_some_and(|fields| {
+                        fields.len() == 2
+                            && fields[int] & INT != 0
+                            && fields[int] & !infer::ANY_INT == 0
+                    })
                 })
-            })
-    });
-    let packable: crate::hash::Set<String> = escape.field_count.keys().cloned().collect();
-    escape.keep_types(|ty| packable.contains(ty));
+        });
+        let packable: crate::hash::Set<String> = escape.field_count.keys().cloned().collect();
+        escape.keep_types(|ty| packable.contains(ty));
+    }
     let byte_disc = ByteDiscs::from(crate::dispatch::byte_dispatched(program, &inference));
     // One `Analysis` for all three, rather than one each: see
     // `linear::for_the_emitter`.
@@ -791,6 +796,7 @@ fn emit_with(
     beat.demoted.retain(|(_, callee)| beat.ids.contains_key(callee));
     let forwarders = forwarder_map(program);
     let framed = framed_views(program, &forwarders);
+    let (cycle_reached, cycle_members, reaches_cycle) = cycle_facts(program, &beat.allocating);
     let mut backend = Backend {
         convention,
         inline_helpers,
@@ -803,9 +809,9 @@ fn emit_with(
             .collect(),
         typesets: program.flat_typesets(),
         group_by_name: group_indices_by_name(program),
-        cycle_reached: cycle_reached(program),
-        cycle_members: cycle_members(program),
-        reaches_cycle: reaches_cycle(program, &beat.allocating),
+        cycle_reached,
+        cycle_members,
+        reaches_cycle,
         deep: crate::deep::Deep::of(program),
         twin_of: None,
         kept_out: kept_out(program),
@@ -842,7 +848,7 @@ fn emit_with(
         ahead_cells: Vec::new(),
         closure_cells: Vec::new(),
         closure_consts: Vec::new(),
-        demand: crate::demand::analyze(program),
+        demand,
         thunk_sites: Vec::new(),
         unread_positions: unread_positions.clone(),
         left_out,
@@ -2207,12 +2213,18 @@ impl<'a> Backend<'a> {
         // group by name across the whole program: the bare overload space
         // interleaves same-named decls from different modules
         let mut groups: Vec<(&str, Vec<&FnDecl>)> = Vec::new();
+        let mut group_idx: HashMap<&str, usize> =
+            HashMap::with_capacity_and_hasher(self.program.fns.len(), Default::default());
         for decl in &self.program.fns {
-            match groups.iter_mut().find(|(name, _)| *name == decl.name) {
-                Some((_, decls)) => decls.push(decl),
-                None => groups.push((&decl.name, vec![decl])),
+            match group_idx.get(decl.name.as_str()).copied() {
+                Some(idx) => groups[idx].1.push(decl),
+                None => {
+                    group_idx.insert(&decl.name, groups.len());
+                    groups.push((&decl.name, vec![decl]));
+                }
             }
         }
+        drop(group_idx);
         // proximity breaks specificity ties: local arms precede clones —
         // and a subtype annotation outranks its ancestors, so arms sort
         // by total chain depth, deepest first (the interp's scores, as an

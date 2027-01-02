@@ -93,6 +93,9 @@ impl<'a> Analysis<'a> {
 
     /// Whether the value at `path` below the place is alone.
     pub(super) fn place_holds_alone(&self, at: &Place, path: &str, ctx: &FnDecl) -> bool {
+        if at.path.is_empty() {
+            return self.held_alone(at.param, path, ctx);
+        }
         self.held_alone(at.param, &joined(&at.path, path), ctx)
     }
 

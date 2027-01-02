@@ -109,7 +109,7 @@ pub(super) fn joined_fields(a: &Analysis, builders: &Slots) -> FieldHomes {
         if f.contains(ELEMENT) || !joins(f) {
             continue;
         }
-        if a.records_handed.contains(&(name.to_string(), arity, i)) {
+        if a.records_handed.contains(name, arity, i) {
             homes.entry((name.to_string(), arity)).or_default().push((i, f.to_string()));
         }
     }
