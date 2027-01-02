@@ -345,19 +345,6 @@ line_exact = row
   (breaking "a_line_of_tokens_grown_by_doubling")
   release
 
-# The alias pass indexes only the sites a synthetic declaration stands at
-# (2026-10-08). The mutation indexes every declaration again, which changes no
-# alias. The witness is the allocation count: once the syntax tree shrank, the
-# front end's peak is set where the index is no longer alive, and a shard on
-# CI found the peak blind to it.
-alias_sites = row
-  "every declaration indexed for its alias"
-  false
-  "sh scripts/gates/compile_allocs.sh"
-  "cost goldens (deterministic ratchet, no clocks)"
-  (breaking "every_declaration_indexed_for_its_alias")
-  release
-
 # A guard's statements sit behind a box, so `Guard` is no longer the variant
 # that sets the size of every `Expr` (2026-10-08). The mutation holds them
 # inline again; every expression grows by eight bytes and the front end's peak
@@ -370,7 +357,7 @@ guard_rest = row
   (breaking "a_guards_statements_held_in_every_expression")
   release
 
-rows_d1zzzzzzy5 = list/concat rows_d1zzzzzzy7 [line_exact alias_sites]
+rows_d1zzzzzzy5 = list/concat rows_d1zzzzzzy7 [line_exact]
 
 # On a 64-bit target `Expr` keeps its tag in a byte of its own (2026-10-08).
 # The mutation leaves the tag to the compiler, which hides it in a field of a

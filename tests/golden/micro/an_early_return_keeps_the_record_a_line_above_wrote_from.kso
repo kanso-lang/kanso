@@ -1,9 +1,8 @@
-import "std/io"
-
-# `t` is built above the guard, and the guard's own arm hands on `s` whole. The
-# arm never reads the field `t` was built from, and it still holds it, so the
-# write is a copy (kanso#2700). The IO keeps the binding where it is written:
-# without it the binding waits until the guard has answered.
+# `m` is written above the guard, and the guard's own arm hands on `s` whole.
+# The arm never reads the field `m` was built from, and it still holds it, so
+# the write is a copy (kanso#2700). Reading `length m` in the guard condition
+# keeps `m` evaluated before the guard branches without sinking it into the
+# fallthrough arm, while `box m` stays fresh for the recursive call.
 type box
   a
 
@@ -11,38 +10,35 @@ fn mapped _ held 0
   print "{held}"
 
 fn mapped s held i:int
-  io/write ""
-  t = box (put s.a i i)
-  return mapped (box {}) (push held s) (i - 1) if i % 3 == 0
-  mapped t held (i - 1)
+  m = put s.a i i
+  return mapped (box {}) (push held s) (i - 1) if length m >= 0 and i % 3 == 0
+  mapped (box m) held (i - 1)
 
 fn listed _ held 0
   print "{held}"
 
 fn listed s held i:int
-  io/write ""
-  t = box (push s.a i)
-  return listed (box []) (push held s) (i - 1) if i % 3 == 0
-  listed t held (i - 1)
+  m = push s.a i
+  return listed (box []) (push held s) (i - 1) if length m >= 0 and i % 3 == 0
+  listed (box m) held (i - 1)
 
 fn joined _ held 0
   print "{held}"
 
 fn joined s held i:int
-  io/write ""
-  t = box "{s.a}{i}"
-  return joined (box "") (push held s) (i - 1) if i % 3 == 0
-  joined t held (i - 1)
+  m = "{s.a}{i}"
+  return joined (box "") (push held s) (i - 1) if length m >= 0 and i % 3 == 0
+  joined (box m) held (i - 1)
 
 # The arm keeps the record a level up, and the write goes two levels down.
 fn nested _ held 0
   print "{held}"
 
 fn nested s held i:int
-  io/write ""
-  t = box (put s.a "k" (push (some s.a["k"]) i))
-  return nested (box {}) (push held s.a) (i - 1) if i % 3 == 0
-  nested t held (i - 1)
+  m = put s.a "k" (push (some s.a["k"]) i)
+  n = length m
+  return nested (box {}) (push held s.a) (i - 1) if n >= 0 and i % 3 == 0
+  nested (box m) held (i - 1)
 
 fn some none
   []
