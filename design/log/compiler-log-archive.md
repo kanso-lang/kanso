@@ -121743,3 +121743,21 @@ and `&run x` holds `x` where `run x` calls. The list came back full of
 functions. The pass calls the name now.
 `tests/golden/micro/a_held_call_stands_anywhere.kso` holds a sigil in a list, in
 a map and as an argument to each of the functions that pass rewrites.
+
+## 2026-12-25 — an early return may answer an `if`
+
+`return (if a b c) if d` was refused because its parentheses group nothing, and
+without them the line was told to parenthesize its inner `if` (#2642). An `if`
+could only be returned early through a name. The parentheses are what tells the
+two apart, so a `return` line now takes them around an `if`, in its answer and
+in its condition, and the bare form is still refused.
+`tests/golden/micro/a_return_answers_an_if.kso` holds both. The random programs
+that check the order of i/o found it, and return an `if` early now.
+They also write functions that answer functions, constants that hold them, and
+two functions that call each other. 20,000 such programs print in order.
+
+The sigil's token and the form a `return` takes cost the front end a few
+thousand instructions on the corpora CI counts. `entry_instructions` lands on
+141,999,888, 6,845 more; `library_instructions` on 73,595,932, 6,292 more; and
+`browser_compile_instructions` on 433,748,019, 7,955 more.
+`compile_instructions` falls by 269 to 26,443,702.

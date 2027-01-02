@@ -112,24 +112,6 @@ Holding the handle for every builtin call cost `interp_instructions` 1,824,228.
 A shared cell has a path of its own now, and the row reads 715,361,183, down
 51,622. `entry_instructions` reads 142,622,520, down 193.
 
-## 2026-12-25 — an early return may answer an `if`
-
-`return (if a b c) if d` was refused because its parentheses group nothing, and
-without them the line was told to parenthesize its inner `if` (#2642). An `if`
-could only be returned early through a name. The parentheses are what tells the
-two apart, so a `return` line now takes them around an `if`, in its answer and
-in its condition, and the bare form is still refused.
-`tests/golden/micro/a_return_answers_an_if.kso` holds both. The random programs
-that check the order of i/o found it, and return an `if` early now.
-They also write functions that answer functions, constants that hold them, and
-two functions that call each other. 20,000 such programs print in order.
-
-The sigil's token and the form a `return` takes cost the front end a few
-thousand instructions on the corpora CI counts. `entry_instructions` lands on
-141,999,888, 6,845 more; `library_instructions` on 73,595,932, 6,292 more; and
-`browser_compile_instructions` on 433,748,019, 7,955 more.
-`compile_instructions` falls by 269 to 26,443,702.
-
 ## 2026-12-26 — a line that does IO hands its answer straight to the lines below
 
 `Expr::App` has carried `piped` since a program could write `a .> f` with
@@ -1861,3 +1843,21 @@ with the updated runtime layout (`work_jsonbench` 560,186,105,
 122,110, `work_digestbench` 2,685,359, `work_readbench` 4,428,965,
 `work_livebench` 921,509,233). Under the language exception, the welfare floor
 moves from 95.63 to 95.61.
+
+## 2027-01-01 — reuse outcomes::whole in infer instead of re-walking every arm — DONE
+
+`src/infer.rs` kept a duplicate `returned_param` helper that re-walked each
+function arm instead of reading `crate::outcomes::whole`, leaving the
+`a_typeset_arm_answering_every_member` nightly ratchet mutation blind. Exposing
+`crate::outcomes::whole` and falling back to it only when
+`ctx.returned.whole` is empty fixes the ratchet mutation and avoids redundant
+arm walks on the hot front-end path.
+
+- Front-end instructions (CI job 164844257182, counted twice each):
+  `compile_instructions` 26,706,485 -> 26,627,940 (-78,545, -0.29%),
+  `entry_instructions` 144,781,057 -> 144,183,542 (-597,515, -0.41%),
+  `library_instructions` 75,010,748 -> 74,718,492 (-292,256, -0.39%),
+  `emit_instructions` 5,579,580 -> 5,579,362 (-218).
+- Browser cost (`bench/browser_golden.txt`): `browser_compile_instructions`
+  414,622,892 -> 414,082,970 (-539,922, -0.13%); peak bytes and run rows
+  unchanged.
