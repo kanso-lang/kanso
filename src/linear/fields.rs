@@ -48,7 +48,7 @@ impl<'a> Analysis<'a> {
                     groups.push((&decl.name, decl.params.len()));
                 }
             }
-            let group = (decl.name.clone(), decl.params.len());
+            let group = (decl.name.as_str(), decl.params.len());
             if !self.returns_unique.contains(&group) {
                 self.records_answered.insert(group);
             }
@@ -69,34 +69,40 @@ impl<'a> Analysis<'a> {
         let mut through: Vec<String> = written.extract_if(|f| f.contains(ELEMENT)).collect();
         // an element is asked about before what is inside it
         through.sort_unstable();
-        for (name, arity, i, want) in named.chain(folded).collect::<Vec<_>>() {
-            if want == Want::Fields {
-                for f in &written {
-                    self.field_params.insert(f, &name, arity, i);
-                }
+        let seeded: Vec<_> = named.chain(folded).collect();
+        let written_ids: Vec<u32> =
+            written.iter().map(|f| self.field_params.intern_path(f)).collect();
+        for (name, arity, i, want) in seeded {
+            if want == Want::Fields && !written_ids.is_empty() {
+                self.field_params.insert_many(&written_ids, &name, arity, i);
             }
             self.records_handed.insert((name, arity, i));
         }
         for path in &through {
+            let pid = self.field_params.intern_path(path);
             for name in self.folders.keys() {
-                self.field_params.insert(path, name, 2, 0);
+                self.field_params.insert_at(pid, name, 2, 0);
             }
         }
-        for decl in self.real.iter().filter(|_| !through.is_empty()) {
-            let arity = decl.params.len();
-            if !self.called_by_name(&decl.name, arity) {
-                continue;
-            }
-            for (j, param) in decl.params.iter().enumerate() {
-                let Some(p) = param.bound() else { continue };
-                let mut held = ("", false);
-                for path in &through {
-                    let step = path.split(PATH).next().unwrap_or(path);
-                    if held.0 != step {
-                        held = (step, may_hold(p, step, &decl.body));
-                    }
-                    if held.1 {
-                        self.field_params.insert(path, &decl.name, arity, j);
+        if !through.is_empty() {
+            let through_ids: Vec<u32> =
+                through.iter().map(|p| self.field_params.intern_path(p)).collect();
+            for decl in &self.real {
+                let arity = decl.params.len();
+                if !self.called_by_name(&decl.name, arity) {
+                    continue;
+                }
+                for (j, param) in decl.params.iter().enumerate() {
+                    let Some(p) = param.bound() else { continue };
+                    let mut held = ("", false);
+                    for (path, &pid) in through.iter().zip(&through_ids) {
+                        let step = path.split(PATH).next().unwrap_or(path);
+                        if held.0 != step {
+                            held = (step, may_hold(p, step, &decl.body));
+                        }
+                        if held.1 {
+                            self.field_params.insert_at(pid, &decl.name, arity, j);
+                        }
                     }
                 }
             }
@@ -108,10 +114,16 @@ impl<'a> Analysis<'a> {
         // against a larger set is a no against the fixpoint, and the order
         // the entries are asked in cannot change what is left.
         let mut groups: Vec<Group<'a>> = Vec::new();
-        // Each path, and where the group of each parameter asked about it is.
-        let paths = self.field_params.paths.iter();
-        let mut asked: Vec<(String, Vec<(u32, u32)>)> =
-            paths.map(|path| (path.clone(), Vec::new())).collect();
+        // Each path, its index in `field_params.paths`, and where the group of
+        // each parameter asked about it is.
+        type AskedPath = (String, u32, Vec<(u32, u32)>);
+        let mut asked: Vec<AskedPath> = self
+            .field_params
+            .paths
+            .iter()
+            .enumerate()
+            .map(|(pid, path)| (path.clone(), pid as u32, Vec::new()))
+            .collect();
         let mut facts = std::mem::take(&mut self.field_params);
         for (name, held) in &mut facts.by_name {
             let mut last = (u32::MAX, false);
@@ -127,7 +139,7 @@ impl<'a> Analysis<'a> {
                     }
                 }
                 if last.1 {
-                    asked[path as usize].1.push((groups.len() as u32 - 1, i));
+                    asked[path as usize].2.push((groups.len() as u32 - 1, i));
                 } else {
                     facts.held -= 1;
                 }
@@ -135,33 +147,41 @@ impl<'a> Analysis<'a> {
             });
         }
         self.field_params = facts;
-        asked.sort_unstable_by(|(a, _), (b, _)| a.cmp(b));
+        asked.sort_unstable_by(|(a, _, _), (b, _, _)| a.cmp(b));
         answers.sort_unstable_by(|(a, _), (b, _)| a.cmp(b));
+        let mut handed: Vec<(String, usize, usize)> = self
+            .records_handed
+            .iter()
+            .map(|(name, arity, i)| (name.to_string(), arity, i))
+            .collect();
+        let mut answered: Vec<(&'a str, usize)> = self.records_answered.iter().copied().collect();
         // Nothing inside an element is alone when the element is not. The two
         // are asked of the same parameters (`may_hold`).
         let above = |path: &str| through.iter().rev().find(|a| below_path(path, a));
         loop {
             let mut changed = false;
-            let handed: Vec<_> = self.records_handed.iter().cloned().collect();
-            for k in handed {
+            handed.retain(|(name, arity, i)| {
                 let folded = |ctx: &FnDecl, e: &Expr| self.unique_in(e, ctx, None);
                 // Every caller of a linear parameter hands it over by the facts
                 // the first fixpoint left, and these only add to them.
-                let handed = self.linear_params.contains(&k.0, k.1, k.2)
-                    || self.call_sites_hand_over(&k.0, k.1, k.2);
-                if !handed || !self.folds_hand(&k.0, k.1, folded) {
-                    self.records_handed.remove(&k);
+                let kept = (self.linear_params.contains(name, *arity, *i)
+                    || self.call_sites_hand_over(name, *arity, *i))
+                    && self.folds_hand(name, *arity, folded);
+                if !kept {
+                    self.records_handed.remove(name, *arity, *i);
                     changed = true;
                 }
-            }
-            let answered: Vec<_> = self.records_answered.iter().cloned().collect();
-            for k in answered {
-                if !self.answers_alone(&k.0, k.1) {
-                    self.records_answered.remove(&k);
+                kept
+            });
+            answered.retain(|&(name, arity)| {
+                let kept = self.answers_alone(name, arity);
+                if !kept {
+                    self.records_answered.remove(&(name, arity));
                     changed = true;
                 }
-            }
-            for (path, slots) in &mut asked {
+                kept
+            });
+            for (path, pid, slots) in &mut asked {
                 let (through, above) = (path.contains(ELEMENT), above(path));
                 slots.retain(|&(group, i)| {
                     let i = i as usize;
@@ -172,7 +192,7 @@ impl<'a> Analysis<'a> {
                         && self.folds_hand(name, *arity, folded)
                         && (!through || *quiet || self.arms_let_go(name, *arity, i, path));
                     if !kept {
-                        self.field_params.remove(path, name, *arity, i);
+                        self.field_params.remove_at(*pid, name, *arity, i);
                         changed = true;
                     }
                     kept
@@ -517,7 +537,7 @@ impl<'a> Analysis<'a> {
             return false;
         };
         if !self.field_params.contains(&ctx.name, arity, j, f)
-            || !self.records_handed.contains(&(ctx.name.clone(), arity, j))
+            || !self.records_handed.contains(&ctx.name, arity, j)
         {
             return false;
         }

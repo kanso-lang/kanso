@@ -134,6 +134,10 @@ impl Inference {
 }
 
 struct Ctx<'a> {
+    /// Whether this pass records checker-only diagnostics (owed, unlisted,
+    /// turned_down, arrivals, untaken, told). Codegen passes `false` and only
+    /// consumes `params`, `returns`, `type_fields`, and `handed_out`.
+    for_check: bool,
     /// The string-literal constants, for the literal test a call makes on
     /// each arm of the group it reaches (`arm_can_run`).
     consts: HashMap<&'a str, &'a str>,
@@ -534,6 +538,19 @@ fn field_readers(program: &Program, type_names: &HashMap<&str, usize>) -> Vec<Ve
 }
 
 pub fn infer(program: &Program) -> Inference {
+    infer_with(program, true).0
+}
+
+/// Type inference for codegen: computes identical `params`, `returns`,
+/// `type_fields`, and `handed_out` without spending time or memory on
+/// checker-only tables (`owed`, `unlisted`, `turned_down`, `arrivals`,
+/// `untaken`, `told`), and returns the `DemandInfo` already computed so
+/// codegen does not run `demand::analyze` a second time.
+pub fn infer_for_codegen(program: &Program) -> (Inference, crate::demand::DemandInfo<'_>) {
+    infer_with(program, false)
+}
+
+fn infer_with(program: &Program, for_check: bool) -> (Inference, crate::demand::DemandInfo<'_>) {
     work::pass();
     // The arms of each dispatch group, as one flat vector and a range apiece.
     // The range table is what the fixpoint reads; the per-group `Vec` this
@@ -701,10 +718,15 @@ pub fn infer(program: &Program) -> Inference {
             },
         };
         returned = crate::outcomes::Returned::of(&refusals, &type_names, &outcomes);
-        turned_down = refusals.solve();
+        if for_check {
+            turned_down = refusals.solve();
+        }
     }
-    let unlisted =
-        unlisted(program, &groups, &group_members, &passed_over, &type_names, caught_at as usize);
+    let unlisted = if for_check {
+        unlisted(program, &groups, &group_members, &passed_over, &type_names, caught_at as usize)
+    } else {
+        Vec::new()
+    };
     let demand = crate::phase::watched("infer/demand", || crate::demand::analyze(program));
     let names_itself = |d: &crate::ast::FnDecl| {
         fn mentions(expr: &Expr, name: &str) -> bool {
@@ -718,17 +740,22 @@ pub fn infer(program: &Program) -> Inference {
         d.params.is_empty() && d.body.iter().any(|stmt| mentions(stmt.expr(), &d.name))
     };
     let cells_in_containers = demand.lazy_bind_count() != 0 || program.fns.iter().any(names_itself);
-    let owed_info = crate::phase::watched("infer/owed", || {
-        let arms = crate::owed::Arms {
-            program,
-            groups: &groups,
-            members: &group_members,
-            demand: &demand,
-            declared: &|ty| type_takes(ty, program, &type_names, 0),
-        };
-        crate::owed::owed(&arms, caught_at as usize)
-    });
+    let owed_info = if for_check {
+        crate::phase::watched("infer/owed", || {
+            let arms = crate::owed::Arms {
+                program,
+                groups: &groups,
+                members: &group_members,
+                demand: &demand,
+                declared: &|ty| type_takes(ty, program, &type_names, 0),
+            };
+            crate::owed::owed(&arms, caught_at as usize)
+        })
+    } else {
+        crate::owed::OwedInfo { owed: Vec::new(), param_calls: HashMap::default() }
+    };
     let mut ctx = Ctx {
+        for_check,
         consts: literal_consts(program),
         cells_in_containers,
         lambda_answer: TOP,
@@ -836,13 +863,12 @@ pub fn infer(program: &Program) -> Inference {
         rounds += 1;
         work::round();
         let mut moved = 0usize;
-        ctx.dirty_next = vec![false; fns.len()];
+        ctx.dirty_next.fill(false);
         let mut visited = 0usize;
-        let walk: Box<dyn Iterator<Item = &usize>> = match rounds % 2 == 1 {
-            true => Box::new(order.iter()),
-            false => Box::new(order.iter().rev()),
-        };
-        for &i in walk {
+        let forward = rounds % 2 == 1;
+        let order_len = order.len();
+        for step in 0..order_len {
+            let i = order[if forward { step } else { order_len - 1 - step }];
             let decl = &fns[i];
             if !ctx.dirty[i] {
                 continue;
@@ -964,7 +990,7 @@ pub fn infer(program: &Program) -> Inference {
         if std::env::var_os("KANSO_PHASES").is_some() {
             eprintln!("round {rounds}: {moved} moved of {visited} visited");
         }
-        ctx.dirty = std::mem::take(&mut ctx.dirty_next);
+        std::mem::swap(&mut ctx.dirty, &mut ctx.dirty_next);
     }
     let folded = |set: &mut Set| {
         *set &= !(KNOWN | RUN);
@@ -974,19 +1000,22 @@ pub fn infer(program: &Program) -> Inference {
     };
     ctx.returns.iter_mut().for_each(folded);
     ctx.type_fields.iter_mut().flatten().for_each(folded);
-    Inference {
-        params: ctx.params,
-        param_starts: ctx.param_starts,
-        returns: ctx.returns,
-        yields: ctx.decl_yields,
-        type_fields: ctx.type_fields,
-        arrivals: ctx.arrivals,
-        untaken: ctx.untaken,
-        named: ctx.outcomes.named,
-        told: ctx.told,
-        handed_out: ctx.handed_out.keys().map(|name| name.to_string()).collect(),
-        unfit_callees: ctx.unfit_callees,
-    }
+    (
+        Inference {
+            params: ctx.params,
+            param_starts: ctx.param_starts,
+            returns: ctx.returns,
+            yields: ctx.decl_yields,
+            type_fields: ctx.type_fields,
+            arrivals: ctx.arrivals,
+            untaken: ctx.untaken,
+            named: ctx.outcomes.named,
+            told: ctx.told,
+            handed_out: ctx.handed_out.keys().map(|name| name.to_string()).collect(),
+            unfit_callees: ctx.unfit_callees,
+        },
+        ctx.demand,
+    )
 }
 
 /// Post-order over the call graph: every function lands after the functions
@@ -1477,7 +1506,7 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
             let b = eval_expr(ctx, rhs, env);
             note_arrivals(ctx, op, *span, &[a, b]);
             note_unfit(ctx, op, *span, ctx.groups.contains_key(&(*op, 2)), a, b);
-            if (a | b) & NAMED != 0 && !matches!(*op, "==" | "!=") {
+            if ctx.for_check && (a | b) & NAMED != 0 && !matches!(*op, "==" | "!=") {
                 let row = ctx.groups.get(&(*op, 2)).map(|&(.., row)| row as usize);
                 for (pos, set) in [a, b].into_iter().enumerate() {
                     let down = row.map_or(NAMED, |row| ctx.turned_down[row + pos]);
@@ -2454,6 +2483,9 @@ fn callee_unfit<'a>(
     arg_sets: &[Set],
     pos: usize,
 ) -> Option<UnfitCallee> {
+    if !ctx.for_check {
+        return None;
+    }
     if pos == 0 && arg_sets.iter().all(|&s| s != 0) {
         match callee {
             Callee::Lambda { params, .. } if params.len() != arg_sets.len() => {
@@ -2582,7 +2614,7 @@ fn callee_unfit_single<'a>(
     callee_pos: usize,
     set: Set,
 ) -> Option<UnfitCallee> {
-    if !known(set) {
+    if !ctx.for_check || !known(set) {
         return None;
     }
     let record = if ctx.stands_for_a_value { RECS } else { 0 };
@@ -2674,6 +2706,9 @@ fn note_fit_callee(
     set: Set,
     offending: Option<UnfitCallee>,
 ) {
+    if !ctx.for_check {
+        return;
+    }
     let unfit = offending.is_some();
     note_fit(ctx, called, at, pos, set, unfit);
     if unfit || !ctx.unfit_callees.is_empty() {
@@ -2700,6 +2735,9 @@ fn note_param_calls<'a>(
     arg_sets: &[Set],
     env: &Env<'a>,
 ) {
+    if !ctx.for_check {
+        return;
+    }
     let Some(calls) = ctx.param_calls.get(&row).cloned() else { return };
     for (fn_pos, callee_pos, arg_pos) in calls {
         let (fn_pos, callee_pos, arg_pos) =
@@ -3343,7 +3381,7 @@ fn eval_call<'a>(
         let mut handed: Set = 0;
         let mut alone = 0u64;
         let named = arg_sets.iter().any(|s| s & NAMED != 0);
-        if named {
+        if ctx.for_check && named {
             let field = crate::ast::getter_field(name);
             for (pos, &set) in arg_sets.iter().enumerate() {
                 let left = match field {
@@ -3501,8 +3539,10 @@ fn settled(
     let oracle = ctx.oracle.get_or_insert_with(|| crate::eval::Interp::copying(program));
     let call = Expr::App { piped: false, head: Box::new(head.clone()), args, span: at };
     let answer = oracle.answer(&call);
-    if let Some(value @ crate::eval::Value::Record { .. }) = &answer {
-        ctx.told.insert(site, crate::eval::render(oracle, value, true));
+    if ctx.for_check {
+        if let Some(value @ crate::eval::Value::Record { .. }) = &answer {
+            ctx.told.insert(site, crate::eval::render(oracle, value, true));
+        }
     }
     let known = answer.and_then(|value| kind_of(ctx, &value));
     ctx.settled.insert(site, known);

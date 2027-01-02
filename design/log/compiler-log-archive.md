@@ -121878,3 +121878,42 @@ the call it held. `interp_instructions` falls by 4.2% to 689,541,122 and
 `entry_instructions` on 141,856,004, `library_instructions` on 73,517,331 and
 `browser_compile_instructions` on 433,606,975, each a fall of under 0.2%. No
 native allocation counter moves.
+
+## 2026-12-26 — a derivation leaves out a body that runs in another program
+
+Clay on #2392 and #2433: "you might as well fix these now."
+
+A senro provider is one function with two halves. The page calls
+`item/short 3`, which a derivation writes, and the server runs
+`item/short viewer db meals`. Both programs compile `item.kso`, so the page's
+entry had to derive the models and import the migrations for a body it never
+runs (#2392).
+
+`derive/leave_out origin arity` says that the body runs in another program. The
+arms that take that many parameters are set aside before anything reads their
+names, with the private functions only they reach, and a call that reaches one
+is refused by the pass that refuses a page's call to a socket
+(`src/target.rs`). One arm that calls itself stands where they were, so the
+call still finds a function and the refusal can name the way there.
+
+**What the committee weighed.** The other design was a build for a page that
+skips whatever the page does not reach. It needs no new word, and a misspelled
+name in a function nothing calls yet would pass it. It would also have
+`kanso check browser.kso` refuse what `kanso build browser.kso --wasm` accepts.
+The derivation knows exactly which bodies are the server's, so it says so, and
+everything else is checked as before: a private function anything else uses, and
+one nothing uses. The book's rule that a derivation cannot remove what an
+author wrote now says that it cannot edit it.
+
+A helper is left out only when it is private. A public function belongs to
+whoever imports the module, so a derivation has to name it.
+
+senro's `data/asking` uses this, and `examples/pantry/browser.kso` drops
+`models` and `./migrations`. The page's module goes from 218,920 bytes to
+205,088. The November reading on the issue was a 33,806-byte difference, on senro
+907cd59 and kanso 78cd49bb. What accounts for the smaller one today was not
+measured.
+
+The compiler page said section 320 where it meant 321 in eight retired notes,
+and seven sections that show `.>` or `text/slice!` had no note (#2657). Both are
+corrected.

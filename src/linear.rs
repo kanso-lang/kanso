@@ -245,7 +245,7 @@ struct Analysis<'a> {
     /// owned list at every call site and are moved (used at most once) in body.
     linear_params: Slots,
     /// (function name, arity) groups whose result is a freshly-built unique list.
-    returns_unique: HashSet<(String, usize)>,
+    returns_unique: HashSet<(&'a str, usize)>,
     /// The spellings that resolve to std/list's `fold` in this program.
     folds: HashSet<String>,
     /// Every declaration of a group, by name and arity, collected in one walk.
@@ -272,11 +272,11 @@ struct Analysis<'a> {
     returns_field: Fields,
     /// The record parameters every caller hands over, read before the field
     /// sets are filled, so asking it never reaches a field read.
-    records_handed: HashSet<(String, usize, usize)>,
+    records_handed: Slots,
     /// `returns_unique` for the groups that answer a record parameter
     /// `records_handed` names, filled with it: a step that hands its record
     /// back whole on some laps and rebuilds it from its fields on the others.
-    records_answered: HashSet<(String, usize)>,
+    records_answered: HashSet<(&'a str, usize)>,
     /// The functions folds are given, by the name `field_fixpoint` asks for
     /// each under.
     folders: crate::hash::Map<String, Folder<'a>>,
@@ -494,7 +494,7 @@ impl<'a> Analysis<'a> {
             mentions,
             field_params: Fields::default(),
             returns_field: Default::default(),
-            records_handed: HashSet::default(),
+            records_handed: Slots::default(),
             records_answered: HashSet::default(),
             folders: crate::hash::Map::default(),
             passes,
@@ -516,14 +516,14 @@ impl<'a> Analysis<'a> {
         // removals come in, so the set it ends on is the same set.
         let mut seeds = Vec::new();
         for decl in &a.real {
-            a.returns_unique.insert((decl.name.clone(), decl.params.len()));
+            a.returns_unique.insert((decl.name.as_str(), decl.params.len()));
             for i in 0..decl.params.len() {
-                seeds.push((decl.name.clone(), decl.params.len(), i));
+                seeds.push((decl.name.as_str(), decl.params.len(), i));
             }
         }
         for (name, arity, i) in seeds {
-            if a.arms_move(&name, arity, i) && a.called_by_name(&name, arity) {
-                a.linear_params.insert((name, arity, i));
+            if a.arms_move(name, arity, i) && a.called_by_name(name, arity) {
+                a.linear_params.insert((name.to_string(), arity, i));
             }
         }
         a.fixpoint();
@@ -534,26 +534,30 @@ impl<'a> Analysis<'a> {
     /// Drops each entry the moment its check fails, as `field_fixpoint` does
     /// and for the reason it gives.
     fn fixpoint(&mut self) {
+        let mut params: Vec<(String, usize, usize)> = self
+            .linear_params
+            .iter()
+            .map(|(name, arity, i)| (name.to_string(), arity, i))
+            .collect();
+        let mut groups: Vec<(&'a str, usize)> = self.returns_unique.iter().copied().collect();
         loop {
             let mut changed = false;
-            let params: Vec<_> = self
-                .linear_params
-                .iter()
-                .map(|(name, arity, i)| (name.to_string(), arity, i))
-                .collect();
-            for (name, arity, i) in params {
-                if !self.call_sites_hand_over(&name, arity, i) {
-                    self.linear_params.remove(&name, arity, i);
+            params.retain(|(name, arity, i)| {
+                let kept = self.call_sites_hand_over(name, *arity, *i);
+                if !kept {
+                    self.linear_params.remove(name, *arity, *i);
                     changed = true;
                 }
-            }
-            let groups: Vec<_> = self.returns_unique.iter().cloned().collect();
-            for k in groups {
-                if !self.answers_alone(&k.0, k.1) {
-                    self.returns_unique.remove(&k);
+                kept
+            });
+            groups.retain(|&(name, arity)| {
+                let kept = self.answers_alone(name, arity);
+                if !kept {
+                    self.returns_unique.remove(&(name, arity));
                     changed = true;
                 }
-            }
+                kept
+            });
             if !changed {
                 return;
             }
@@ -853,7 +857,7 @@ impl<'a> Analysis<'a> {
                     if !takes_acc_first_with(args, acc, builtin) {
                         return false;
                     }
-                    builtin || self.returns_unique.contains(&(callee.to_string(), args.len()))
+                    builtin || self.returns_unique.contains(&(callee.as_str(), args.len()))
                 }
                 _ => false,
             },
@@ -967,7 +971,7 @@ impl<'a> Analysis<'a> {
                 // `returns_unique` is built from declarations
                 Expr::Ident(n, _, _) if self.types.contains(n.as_str()) => true,
                 Expr::Ident(n, _, _) => {
-                    let group = (n.to_string(), args.len());
+                    let group = (n.as_str(), args.len());
                     self.returns_unique.contains(&group)
                         || self.records_answered.contains(&group)
                         || self.passes.get(n.as_str()).is_some_and(|ps| {
@@ -1011,7 +1015,7 @@ impl<'a> Analysis<'a> {
             Some(i) => {
                 let arity = ctx.params.len();
                 self.linear_params.contains(&ctx.name, arity, i)
-                    || self.records_handed.contains(&(ctx.name.clone(), arity, i))
+                    || self.records_handed.contains(&ctx.name, arity, i)
             }
             // a local binding `var = e`, read through the guards above it: the
             // lines under a `return x if c` are the guard's `rest`, one arm of
@@ -1634,6 +1638,13 @@ impl Fields {
         self.paths.iter().position(|p| p == path)
     }
 
+    fn intern_path(&mut self, path: &str) -> u32 {
+        self.at(path).unwrap_or_else(|| {
+            self.paths.push(path.to_string());
+            self.paths.len() - 1
+        }) as u32
+    }
+
     fn contains(&self, name: &str, arity: usize, i: usize, path: &str) -> bool {
         self.by_name
             .get(name)
@@ -1642,11 +1653,12 @@ impl Fields {
 
     /// Whether the entry is new.
     fn insert(&mut self, path: &str, name: &str, arity: usize, i: usize) -> bool {
-        let at = self.at(path).unwrap_or_else(|| {
-            self.paths.push(path.to_string());
-            self.paths.len() - 1
-        });
-        let entry = entry(at, arity, i);
+        let at = self.intern_path(path);
+        self.insert_at(at, name, arity, i)
+    }
+
+    fn insert_at(&mut self, at: u32, name: &str, arity: usize, i: usize) -> bool {
+        let entry = (at, arity as u32, i as u32);
         match self.by_name.get_mut(name) {
             Some(held) if held.contains(&entry) => return false,
             Some(held) => held.push(entry),
@@ -1658,11 +1670,42 @@ impl Fields {
         true
     }
 
+    fn insert_many(&mut self, paths: &[u32], name: &str, arity: usize, i: usize) {
+        let (a, i) = (arity as u32, i as u32);
+        match self.by_name.get_mut(name) {
+            Some(held) => {
+                held.reserve(paths.len());
+                for &at in paths {
+                    let e = (at, a, i);
+                    if !held.contains(&e) {
+                        held.push(e);
+                        self.held += 1;
+                    }
+                }
+            }
+            None => {
+                let mut held = Vec::with_capacity(paths.len());
+                for &at in paths {
+                    held.push((at, a, i));
+                }
+                self.held += held.len();
+                self.by_name.insert(name.to_string(), held);
+            }
+        }
+    }
+
     fn remove(&mut self, path: &str, name: &str, arity: usize, i: usize) {
         let Some(at) = self.at(path) else { return };
+        self.remove_at(at as u32, name, arity, i);
+    }
+
+    fn remove_at(&mut self, at: u32, name: &str, arity: usize, i: usize) {
         if let Some(held) = self.by_name.get_mut(name) {
-            held.retain(|&e| e != entry(at, arity, i));
-            self.held -= 1;
+            let target = (at, arity as u32, i as u32);
+            if let Some(pos) = held.iter().position(|&e| e == target) {
+                held.swap_remove(pos);
+                self.held -= 1;
+            }
         }
     }
 

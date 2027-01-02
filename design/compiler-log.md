@@ -20,45 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-26 — a derivation leaves out a body that runs in another program
-
-Clay on #2392 and #2433: "you might as well fix these now."
-
-A senro provider is one function with two halves. The page calls
-`item/short 3`, which a derivation writes, and the server runs
-`item/short viewer db meals`. Both programs compile `item.kso`, so the page's
-entry had to derive the models and import the migrations for a body it never
-runs (#2392).
-
-`derive/leave_out origin arity` says that the body runs in another program. The
-arms that take that many parameters are set aside before anything reads their
-names, with the private functions only they reach, and a call that reaches one
-is refused by the pass that refuses a page's call to a socket
-(`src/target.rs`). One arm that calls itself stands where they were, so the
-call still finds a function and the refusal can name the way there.
-
-**What the committee weighed.** The other design was a build for a page that
-skips whatever the page does not reach. It needs no new word, and a misspelled
-name in a function nothing calls yet would pass it. It would also have
-`kanso check browser.kso` refuse what `kanso build browser.kso --wasm` accepts.
-The derivation knows exactly which bodies are the server's, so it says so, and
-everything else is checked as before: a private function anything else uses, and
-one nothing uses. The book's rule that a derivation cannot remove what an
-author wrote now says that it cannot edit it.
-
-A helper is left out only when it is private. A public function belongs to
-whoever imports the module, so a derivation has to name it.
-
-senro's `data/asking` uses this, and `examples/pantry/browser.kso` drops
-`models` and `./migrations`. The page's module goes from 218,920 bytes to
-205,088. The November reading on the issue was a 33,806-byte difference, on senro
-907cd59 and kanso 78cd49bb. What accounts for the smaller one today was not
-measured.
-
-The compiler page said section 320 where it meant 321 in eight retired notes,
-and seven sections that show `.>` or `text/slice!` had no note (#2657). Both are
-corrected.
-
 ## 2026-12-26 — two checks that outlived the IO box, and a type inside a type
 
 The nightly ratchet went red on two shards after `<T>effect` and `.>` left the
@@ -1925,3 +1886,57 @@ Measured on `glibc=2.39-0ubuntu8.14`, `clang=19.1.1`, `rustc=1.98.1`:
 - Welfare rises `95.65 -> 95.72` (`production` `92.72 -> 92.76`,
   `development` `90.10 -> 90.40`, `browser` `88.70 -> 88.91`), banked in
   `bench/welfare_floor.json`.
+
+## 2027-01-02 — codegen-mode inference, streaming Wasm code section, zero-alloc linear sets, and O(1) beat param index — DONE
+
+Profiled `bench/interp_corpus` under callgrind (`216.3M` native Ir) to attack
+`browser_compile_instructions`, `browser_compile_peak_bytes`, and
+`emit_instructions` without changing a single emitted IR line or Wasm byte:
+
+- Added `infer::infer_for_codegen` (`src/infer.rs`, `src/infer/notes.rs`,
+  `src/codegen.rs`) so codegen's inference pass skips checker-only tables
+  (`owed`, `unlisted`, `turned_down`, `arrivals`, `untaken`, `told`, and
+  `note_*` recording) while returning identical `params`, `returns`,
+  `type_fields`, `handed_out`, and reusing its `DemandInfo` in `emit_with`.
+  Reused `ctx.dirty_next` and replaced per-round `Box<dyn Iterator>` with
+  indexed traversal in the fixpoint loop.
+- Streamed lowered Wasm function bodies in `src/ir_wasm.rs` (`lower_into`)
+  directly into one flat `code_sec: Vec<u8>` through a reused `LowerScratch`
+  buffer instead of allocating a `Vec<Vec<u8>>`, moved `Ir` tables instead of
+  cloning them, dropped dead symbol/signature tables before `out.reserve_exact`,
+  and matched common LLVM opcodes in `parse_inst` before calling `bin_op` or
+  `cast_op`.
+- Switched `returns_unique` and `records_answered` in `src/linear.rs` to
+  borrowed `(&str, usize)` sets and `records_handed` to `Slots` (eliminating
+  per-lookup `String` allocations; updated `decode_allocation.sh`), replaced
+  per-lap `HashSet` clones in `fixpoint` and `field_fixpoint` with `.retain`
+  vectors outside the loop, added indexed `Fields::insert_many`/`remove_at`
+  with `swap_remove`, and fast-pathed empty `at.path` in `place_holds_alone`.
+- Precomputed `group_params: Vec<Vec<Set>>` and `fold_spellings` once in
+  `src/beat.rs` `eligible_clusters` (replacing ~22k `group_param_set` linear
+  scans in `cluster_edges_ok`), shared `ValueUses::of(program)` across
+  `classify_all`, `eligible_clusters`, and `demotable_entries`, consolidated
+  `cycle_facts` in `src/codegen/prune.rs` to one `call_graph`/`sccs_of` walk,
+  replaced the quadratic group lookup in `Backend::emit` with a map index,
+  scoped temporary `escape` maps in `emit_with`, and dropped unused
+  `imports`/`reexports`/`derives` in lean tab mode.
+
+Measured on `glibc=2.39-0ubuntu8.14`, `rustc=1.98.1`:
+- `browser_compile_instructions`: `390,077,940 -> 370,360,129` (`-19,717,811`,
+  `-5.05%`); `browser_compile_peak_bytes`: `830,059 -> 826,354` (`-3,705`,
+  `-0.45%`); `browser_run_instructions` (`94,511,970`) and
+  `browser_run_peak_bytes` (`1,769,472`) unchanged.
+- `emit_instructions`: `5,625,530 -> 5,410,258` (`-215,272`, `-3.83%`).
+- `interp_instructions`: `680,550,087 -> 679,657,152` (`-892,935`, `-0.13%`);
+  `interp_allocs`: `959,741 -> 953,111` (`-6,630`, `-0.69%`).
+- `compile_allocs`: `12,100 -> 12,056` (`-44`, `-0.36%`);
+  `compile_peak_bytes`: `607,354 -> 607,338` (`-16`).
+- Checking-only instruction rows rose `+0.11%` from the `ctx.for_check`
+  guards inside `src/infer/notes.rs` on the `kanso check` path:
+  `compile_instructions` landed on `25,465,340` (`+27,610`),
+  `entry_instructions` landed on `133,691,803` (`+152,538`), and
+  `library_instructions` landed on `70,915,372` (`+87,351`).
+- Welfare rises `95.72 -> 95.73` (`development` `90.40 -> 90.41`, `browser`
+  `88.91 -> 89.23`), banked in `bench/welfare_floor.json`. Refreshed
+  `docs/compiler.html` (section 327) to cover the recent codegen, browser
+  translation, and analysis passes.
