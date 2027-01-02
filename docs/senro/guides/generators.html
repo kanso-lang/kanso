@@ -609,8 +609,7 @@ its count rose: true</code></pre>
   <span class="k">return</span> shut req email <span class="k">if</span> v.outcome <span class="o">==</span> <span class="s">"locked"</span>
   <span class="k">return</span> refused req email <span class="k">if</span> v.stamp <span class="o">==</span> <span class="s">""</span>
   m <span class="o">=</span> <span class="f">account_mailer/unlock</span> req db a.id a.email v.stamp
-  <span class="f">mail/told_of</span> <span class="s">"no unlock mail"</span> m
-  refused req email</code></pre>
+  <span class="f">mail/told_of</span> <span class="s">"no unlock mail"</span> m <span class="o">&gt;&gt;</span> refused req email</code></pre>
 </div>
 
 <p>a locked account answers a wrong password with the same 422 as ever, and tells only the holder of the right one that it is locked. a wrong password does not lock an account out of its passkey. the migration the generator writes for <code>users</code> holds the columns <code>accounts/attempt</code> keeps, which <code>accounts/columns</code> lists, <code>confirmed</code> among them. senro's spec drives the generated app to a lock and follows the mailed link that opens it:</p>
