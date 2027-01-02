@@ -1728,6 +1728,7 @@ fn eval_argument<'a>(
     head: &'a Expr,
     args: &'a [Expr],
     pos: usize,
+    prev_sets: &[Set],
     env: &mut Env<'a>,
 ) -> Set {
     let arg = &args[pos];
@@ -1762,9 +1763,9 @@ fn eval_argument<'a>(
             let target_is_user = ctor.is_some()
                 || called_group(ctx, head, args.len(), env).is_some_and(|(s, e)| {
                     (s as usize..e as usize).any(|k| {
-                        !crate::library::is_library_file(
-                            &ctx.program.fns[ctx.group_members[k]].file,
-                        )
+                        let decl = ctx.group_members[k];
+                        arm_may_receive(ctx, decl, args, prev_sets)
+                            && !crate::library::is_library_file(&ctx.program.fns[decl].file)
                     })
                 });
             if target_is_user {
@@ -1818,6 +1819,9 @@ fn eval_argument<'a>(
                         if let Some((start, end)) = called_group(ctx, head, args.len(), env) {
                             for k in start as usize..end as usize {
                                 let decl = ctx.group_members[k];
+                                if !arm_may_receive(ctx, decl, args, prev_sets) {
+                                    continue;
+                                }
                                 for &c in &callees {
                                     hand_over(ctx, Function::Callee(c), decl, pos);
                                 }
@@ -1838,6 +1842,9 @@ fn eval_argument<'a>(
                 } else if let Some((start, end)) = called_group(ctx, head, args.len(), env) {
                     for k in start as usize..end as usize {
                         let decl = ctx.group_members[k];
+                        if !arm_may_receive(ctx, decl, args, prev_sets) {
+                            continue;
+                        }
                         if matches!(ctx.program.fns[decl].params[pos], Pattern::Var(..)) {
                             let to = ctx.param_starts[decl] + pos as u32;
                             mark_unknown_hold(ctx, to);
@@ -1859,6 +1866,9 @@ fn eval_argument<'a>(
         } else if let Some((start, end)) = called_group(ctx, head, args.len(), env) {
             for k in start as usize..end as usize {
                 let decl = ctx.group_members[k];
+                if !arm_may_receive(ctx, decl, args, prev_sets) {
+                    continue;
+                }
                 for &c in &callees {
                     hand_over(ctx, Function::Callee(c), decl, pos);
                 }
@@ -1882,7 +1892,11 @@ fn eval_argument<'a>(
             match called_group(ctx, head, args.len(), env) {
                 Some((start, end)) => {
                     for k in start as usize..end as usize {
-                        hand_over(ctx, function, ctx.group_members[k], pos);
+                        let decl = ctx.group_members[k];
+                        if !arm_may_receive(ctx, decl, args, prev_sets) {
+                            continue;
+                        }
+                        hand_over(ctx, function, decl, pos);
                     }
                 }
                 None => called_by_anyone(ctx, function),
@@ -1890,6 +1904,76 @@ fn eval_argument<'a>(
         }
     }
     unless_present(ctx, arg, set)
+}
+
+/// Whether `decl` can still match this call given the arguments already
+/// evaluated (`prev_sets`, covering `0..prev_sets.len()`) and the literal
+/// shapes of all arguments. Keeps callbacks passed to one arm of a multi-arm
+/// function from leaking into arms whose earlier patterns cannot match.
+fn arm_may_receive(ctx: &Ctx<'_>, decl: usize, args: &[Expr], prev_sets: &[Set]) -> bool {
+    let params = &ctx.program.fns[decl].params;
+    if !arm_can_run(params, args, &ctx.consts) {
+        return false;
+    }
+    params.iter().zip(prev_sets).all(|(param, &set)| param_accepts_set(ctx, param, set))
+}
+
+fn param_accepts_set(ctx: &Ctx<'_>, param: &Pattern, set: Set) -> bool {
+    if matches!(param, Pattern::Var(..) | Pattern::Wildcard(_)) {
+        return true;
+    }
+    if set == 0 {
+        return false;
+    }
+    if set & THUNK != 0 {
+        return true;
+    }
+    match param {
+        Pattern::Var(..) | Pattern::Wildcard(_) => true,
+        Pattern::IntLit(..) => set & ANY_INT != 0,
+        Pattern::StrLit(..) => set & STR != 0,
+        Pattern::Keyed { .. } => set & MAP != 0,
+        Pattern::Nullary(name, _) => match name.as_str() {
+            "true" => set & TRUE != 0,
+            "false" => set & FALSE != 0,
+            "none" => set & MISSING != 0,
+            "done" => set & DONE != 0,
+            other => ctor_accepts_set(ctx, other, set),
+        },
+        Pattern::Ctor { ty, .. } => {
+            if ty == crate::ast::REFUSED {
+                set & REFUSED != 0
+            } else {
+                ctor_accepts_set(ctx, ty, set)
+            }
+        }
+        Pattern::Annotated { ty, .. } => match ty.as_str() {
+            "int" => set & ANY_INT != 0,
+            "float64" => set & FLOAT != 0,
+            "string" => set & STR != 0,
+            "bool" => set & BOOL != 0,
+            "list" => set & LIST != 0,
+            "map" => set & MAP != 0,
+            "bytes" => set & BYTES != 0,
+            "fn" => set & FN != 0,
+            t if t.ends_with("[]") => set & LIST != 0,
+            t if t.contains('[') => set & MAP != 0,
+            other => ctor_accepts_set(ctx, other, set),
+        },
+    }
+}
+
+fn ctor_accepts_set(ctx: &Ctx<'_>, ty: &str, set: Set) -> bool {
+    if let Some(&idx) = ctx.type_names.get(ty) {
+        if set & REC == 0 {
+            return false;
+        }
+        let bit = ctx.outcomes.built(idx) & NAMED;
+        if bit != 0 && set & NAMED != 0 && set & bit == 0 {
+            return false;
+        }
+    }
+    true
 }
 
 /// If `head` names a declared record type (and is not shadowed locally), return
@@ -3101,14 +3185,15 @@ fn eval_call<'a>(
             for (i, a) in args.iter().enumerate() {
                 inline[i] = match folds && i == 2 {
                     true => eval_fold_step(ctx, a, inline[1], env),
-                    false => eval_argument(ctx, head, args, i, env),
+                    false => eval_argument(ctx, head, args, i, &inline[..i], env),
                 };
             }
             &mut inline[..args.len()]
         }
         false => {
             for i in 0..args.len() {
-                spill.push(eval_argument(ctx, head, args, i, env));
+                let s = eval_argument(ctx, head, args, i, &spill[..i], env);
+                spill.push(s);
             }
             &mut spill
         }
