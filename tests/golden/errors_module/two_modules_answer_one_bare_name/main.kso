@@ -1,0 +1,5 @@
+import { twice:twice } "./alpha"
+import { twice:twice } "./beta"
+import "std/io"
+
+io/write "{twice 21}"

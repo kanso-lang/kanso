@@ -1,0 +1,4 @@
+error[formatting]: a multi-line record field takes one space after `:`: `field: value`
+  --> a_multiline_record_field_takes_a_space.kso:2:14
+   2 |   first_field:"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                    ^
