@@ -148,9 +148,9 @@ notice_cookie <span class="o">=</span> <span class="s">"senro_notice"</span>
 <span class="c"># page that answers shows the password the guestbook chose, the only time</span>
 <span class="c"># it is shown. A mail that cannot be queued is logged, as the worker logs</span>
 <span class="c"># one it cannot send, and the account can ask again by signing in.</span>
-<span class="k">fn</span> <span class="f">made</span> req db kept:<span class="f">account/account</span> password
-  m <span class="o">=</span> <span class="f">account_mailer/confirmation</span> req db kept.id kept.email
-  <span class="f">mail/told_of</span> <span class="s">"no confirmation mail"</span> m <span class="o">&gt;&gt;</span> shown req kept.name password
+<span class="k">fn</span> <span class="f">made</span> req db a:<span class="f">account/account</span> password
+  m <span class="o">=</span> <span class="f">account_mailer/confirmation</span> req db a.id a.email
+  <span class="f">mail/told_of</span> <span class="s">"no confirmation mail"</span> m <span class="o">&gt;&gt;</span> shown req a.name password
 
 <span class="k">fn</span> <span class="f">made</span> _ _ w _
   w
