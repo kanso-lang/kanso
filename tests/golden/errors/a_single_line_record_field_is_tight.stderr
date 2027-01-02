@@ -1,0 +1,4 @@
+error[formatting]: a single-line record field is tight: `field:value`
+  --> a_single_line_record_field_is_tight.kso:1:8
+   1 | r = { x: 1 }
+              ^

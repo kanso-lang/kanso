@@ -1,4 +1,4 @@
 import "../../scripts/needed"
 import "./runbench"
 
-run (needed/text "bench/large.json")
+runbench/run (needed/text "bench/large.json")

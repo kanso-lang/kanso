@@ -1,11 +1,11 @@
 import "std/list"
 
 fn socutil voters c
-  sum (list/map voters (v -> at v c))
+  list/sum (list/map voters (v -> at v c))
 
 fn socutils voters
-  to_list (list/map (range ncand) (c -> socutil voters c))
+  list/to_list (list/map (range ncand) (c -> socutil voters c))
 
 fn vse socs winner
-  m = or_zero (mean socs)
-  or_zero ((at socs winner - m) / (or_zero (max socs) - m))
+  m = or_zero (list/mean socs)
+  or_zero ((at socs winner - m) / (or_zero (list/max socs) - m))

@@ -1,26 +1,26 @@
-import "std/expect"
+import e "std/expect"
 import "std/io"
-import "std/spec"
+import s "std/spec"
 
 # A spec is a test whose value is an effect: `describe` runs the examples
 # under it and prints them as an outline. Each example gets its hooks run
 # fresh, the outer group's first, so the stack is empty again for the last
 # one. One example fails on purpose, by answering a mismatch, and the hook
 # around it still closes.
-test_a_stack = describe "a stack" [
-  around opened
-  before (_ -> [])
-  it "starts empty" (s -> expect (length s) . to (equal 0))
-  context "after a push" [
-    before (s -> push s 7)
-    it "holds one" (s -> expect s . to (have_length 1))
-    it "holds what was pushed" (s -> expect s . to (contain 8))
-    context "and another" [
-      before (s -> push s 9)
-      it "holds both, in order" (s -> expect s . to (equal [7 9]))
+test_a_stack = s/describe "a stack" [
+  s/around opened
+  s/before (_ -> [])
+  s/it "starts empty" (xs -> e/expect (length xs) . e/to (e/equal 0))
+  s/context "after a push" [
+    s/before (xs -> push xs 7)
+    s/it "holds one" (xs -> e/expect xs . e/to (e/have_length 1))
+    s/it "holds what was pushed" (xs -> e/expect xs . e/to (e/contain 8))
+    s/context "and another" [
+      s/before (xs -> push xs 9)
+      s/it "holds both, in order" (xs -> e/expect xs . e/to (e/equal [7 9]))
     ]
   ]
-  it "is empty again out here" (s -> expect s . to (equal []))
+  s/it "is empty again out here" (xs -> e/expect xs . e/to (e/equal []))
 ]
 
 # Says so on the way in and on the way out of every example.

@@ -253,10 +253,26 @@ static void k_render_into(KRenderBuf* b, KValue v, long long quote) {
                 for (int d = 0; d < k_render_depth; d++)
                     if (k_render_path[d] == r) { k_rb_lit(b, "<cycle>"); return; }
                 if (k_render_depth < K_RENDER_PATH_MAX) k_render_path[k_render_depth++] = r;
-                k_rb_lit(b, k_type_shown(r->type_id));
-                for (long long i = 0; i < r->nfields; i++) {
-                    k_rb_lit(b, " ");
-                    k_render_into(b, r->fields[i], 1);
+                const char* shown = k_type_shown(r->type_id);
+                if (shown[0] == '{') {
+                    k_rb_lit(b, "{ ");
+                    const char* p = shown + 1;
+                    for (long long i = 0; i < r->nfields; i++) {
+                        if (i) k_rb_lit(b, " ");
+                        const char* start = p;
+                        while (*p && *p != ' ' && *p != '}') p++;
+                        k_rb_put(b, start, (long long)(p - start));
+                        k_rb_lit(b, ":");
+                        k_render_into(b, r->fields[i], 1);
+                        if (*p == ' ') p++;
+                    }
+                    k_rb_lit(b, " }");
+                } else {
+                    k_rb_lit(b, shown);
+                    for (long long i = 0; i < r->nfields; i++) {
+                        k_rb_lit(b, " ");
+                        k_render_into(b, r->fields[i], 1);
+                    }
                 }
                 k_render_depth--;
                 return;

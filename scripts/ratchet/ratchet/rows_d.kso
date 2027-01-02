@@ -345,19 +345,6 @@ line_exact = row
   (breaking "a_line_of_tokens_grown_by_doubling")
   release
 
-# The alias pass indexes only the sites a synthetic declaration stands at
-# (2026-10-08). The mutation indexes every declaration again, which changes no
-# alias. The witness is the allocation count: once the syntax tree shrank, the
-# front end's peak is set where the index is no longer alive, and a shard on
-# CI found the peak blind to it.
-alias_sites = row
-  "every declaration indexed for its alias"
-  false
-  "sh scripts/gates/compile_allocs.sh"
-  "cost goldens (deterministic ratchet, no clocks)"
-  (breaking "every_declaration_indexed_for_its_alias")
-  release
-
 # A guard's statements sit behind a box, so `Guard` is no longer the variant
 # that sets the size of every `Expr` (2026-10-08). The mutation holds them
 # inline again; every expression grows by eight bytes and the front end's peak
@@ -370,7 +357,7 @@ guard_rest = row
   (breaking "a_guards_statements_held_in_every_expression")
   release
 
-rows_d1zzzzzzy5 = list/concat rows_d1zzzzzzy7 [line_exact alias_sites]
+rows_d1zzzzzzy5 = list/concat rows_d1zzzzzzy7 [line_exact]
 
 # On a 64-bit target `Expr` keeps its tag in a byte of its own (2026-10-08).
 # The mutation leaves the tag to the compiler, which hides it in a field of a
@@ -588,32 +575,6 @@ lambda_jump = row
 
 rows_d1zzzzzzx3 = list/concat rows_d1zzzzzzx4 [lambda_jump]
 
-# A value carries the arms its owner wrote into a library that never imported
-# the owner. The mutation lets no call travel, and the library's `area c` is
-# an unknown name again.
-arm_travels = row
-  "an arm left behind by its value"
-  true
-  "cargo test --release --test arms_travel"
-  "specs (unit, golden, differential)"
-  (breaking "an_arm_left_behind_by_its_value")
-  no_setup
-
-rows_d1zzzzzzw8 = list/concat rows_d1zzzzzzx3 [arm_travels]
-
-# A module that writes a name for its own type keeps that arm and takes the
-# owners' arms of every other shape. The mutation keeps its calls off the
-# traveling path, and a circle handed to it finds no arm.
-local_shade = row
-  "a local arm that shadows every shape"
-  true
-  "cargo test --release --test arms_travel"
-  "specs (unit, golden, differential)"
-  (breaking "a_local_arm_shadows_every_shape")
-  no_setup
-
-rows_d1zzzzzzw7 = list/concat rows_d1zzzzzzw8 [local_shade]
-
 # A list held in a record and pushed onto through the record is written in
 # place once the record is handed over whole and the field is alone. The
 # mutation refuses every field read, and the mem corpus's record fixture goes
@@ -626,7 +587,7 @@ field_in_place = row
   (breaking "a_record_field_copied_every_push")
   no_setup
 
-rows_d1zzzzzzv3bb = list/concat rows_d1zzzzzzw7 [field_in_place]
+rows_d1zzzzzzv3bb = list/concat rows_d1zzzzzzx3 [field_in_place]
 
 # A lazy sequence handed where a builtin takes a list is refused at check
 # (2026-10-13). The mutation deletes the one call that asks, and the error
@@ -2331,18 +2292,6 @@ settled_walked = row
 
 rows_dq76 = list/concat rows_dq75 [cohort_whole lap_block settled_walked]
 
-# An owner's arm that would tie with one of the module's own stays out of the
-# group a value's arms travel into.
-travel_tie = row
-  "a traveling arm that ties with the module's own"
-  true
-  "cargo test --release --test an_import_stays_in_its_file"
-  "specs (unit, golden, differential)"
-  (breaking "a_traveling_arm_ties_with_the_modules_own")
-  no_setup
-
-rows_dq77 = list/concat rows_dq76 [travel_tie]
-
 # A browser build says nothing of the file its page would read.
 page_reads = row
   "a page that reads a file is built"
@@ -2361,7 +2310,7 @@ page_binds = row
   (breaking "a_name_a_page_binds_read_as_a_function")
   no_setup
 
-rows_dq78 = list/concat rows_dq77 [page_reads page_binds]
+rows_dq78 = list/concat rows_dq76 [page_reads page_binds]
 
 # What a function answers beside its record stays off the heap (#2576).
 named_whole = row
@@ -3221,4 +3170,24 @@ pool_tenured = row
 
 rows_dq98 = list/concat rows_dq97 [pool_tenured]
 
-rows_d = list/concat rows_dq98 [itself run_cache removal_note]
+# Callbacks stored in record literals or nominal records are checked at
+# compile time through both field calls and constructor destructuring (#2719).
+record_field_cb = row
+  "a record field callback is not checked"
+  true
+  "cargo test --release --test record_literals"
+  "specs (unit, golden, differential)"
+  (breaking "a_record_field_callback_is_not_checked")
+  no_setup
+
+destructured_cb = row
+  "a destructured record callback is not checked"
+  true
+  "cargo test --release --test record_literals"
+  "specs (unit, golden, differential)"
+  (breaking "a_destructured_record_callback_is_not_checked")
+  no_setup
+
+rows_dq99 = list/concat rows_dq98 [record_field_cb destructured_cb]
+
+rows_d = list/concat rows_dq99 [itself run_cache removal_note]

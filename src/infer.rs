@@ -60,6 +60,7 @@ pub enum UnfitCallee {
     Named { name: String, arity: usize, pos: usize },
     Builtin { name: String, pos: usize },
     Lambda { decl: usize, span: crate::diag::Span, pos: usize },
+    Arity { name: Option<String>, expected: usize, got: usize },
 }
 
 /// An outcome the checker asks somebody to take.
@@ -284,6 +285,35 @@ struct Ctx<'a> {
     /// One bit per parameter slot: set when an untracked function value may
     /// reach that parameter (or its declaration escaped via `called_by_anyone`).
     unknown_holds: Vec<u64>,
+    /// Allocation sites of records that hold function-valued fields, keyed by
+    /// `(decl_index, ctor_span, type_index)` -> `site_id`. Empty when no record
+    /// in the program stores a function, keeping zero overhead on pure data code.
+    record_sites: HashMap<(usize, crate::diag::Span, usize), u32>,
+    /// Per `(site_id, field_index)`, the concrete callees stored in that field.
+    site_callees: HashMap<(u32, usize), Vec<Callee<'a>>>,
+    /// Per `(site_id, field_index)`, set if an untracked function may be stored.
+    site_unknown: crate::hash::Set<(u32, usize)>,
+    /// For each `site_id`, its `type_index` in `program.types`.
+    site_types: Vec<usize>,
+    /// For each `site_id`, the declarations that read a field of it and must
+    /// wake when `site_callees` grows.
+    site_readers: Vec<Vec<usize>>,
+    /// For each `site_id`, set if the record escaped into a list, map, nested
+    /// record, or untracked call so its stored callbacks must be checked with TOP.
+    site_escaped: Vec<bool>,
+    /// By parameter slot, the record `site_id`s that may reach that parameter.
+    param_records: HashMap<u32, Vec<u32>>,
+    /// By declaration index, the record `site_id`s its body may return.
+    return_records: HashMap<usize, Vec<u32>>,
+    /// By `(decl_index, span)`, the record `site_id`s returned by a block or
+    /// beta-reduced lambda.
+    block_records: HashMap<(usize, crate::diag::Span), Vec<u32>>,
+    /// In the current declaration: `(env_slot, site_ids)` for bindings holding
+    /// tracked callback-bearing records.
+    local_records: Vec<(u32, Vec<u32>)>,
+    /// In the current declaration: `(env_slot, callees, has_unknown)` for
+    /// locals bound to a field read (`f = a.eat`) or copied from one.
+    local_callees: Vec<(u32, Vec<Callee<'a>>, bool)>,
 }
 
 /// A concrete function value tracked through a parameter.
@@ -468,6 +498,15 @@ fn expr_ctor_types(expr: &Expr, types: Types<'_>, out: &mut Vec<usize>) {
         Expr::Field { name, .. } => {
             let holds = |t: &crate::ast::TypeDecl| t.fields.iter().any(|(f, ..)| f == name);
             out.extend((0..types.1.len()).filter(|&i| holds(&types.1[i])));
+        }
+        Expr::App { head, args, piped: false, .. } if args.len() == 1 => {
+            if let Expr::Ident(g, _, _) = head.as_ref() {
+                if let Some(field) = crate::ast::getter_field(g) {
+                    let holds =
+                        |t: &crate::ast::TypeDecl| t.fields.iter().any(|(f, ..)| f == field);
+                    out.extend((0..types.1.len()).filter(|&i| holds(&types.1[i])));
+                }
+            }
         }
         _ => {}
     }
@@ -742,6 +781,17 @@ pub fn infer(program: &Program) -> Inference {
             0u64;
             (program.fns.iter().map(|d| d.params.len()).sum::<usize>()).div_ceil(64)
         ],
+        record_sites: HashMap::default(),
+        site_callees: HashMap::default(),
+        site_unknown: crate::hash::Set::default(),
+        site_types: Vec::new(),
+        site_readers: Vec::new(),
+        site_escaped: Vec::new(),
+        param_records: HashMap::default(),
+        return_records: HashMap::default(),
+        block_records: HashMap::default(),
+        local_records: Vec::new(),
+        local_callees: Vec::new(),
     };
     // seed: entry points (main, constants, tests) run with no arguments
     let mut rounds = 0;
@@ -813,14 +863,26 @@ pub fn infer(program: &Program) -> Inference {
                 None => !KNOWN,
             };
             ctx.holding.clear();
+            ctx.local_records.clear();
+            ctx.local_callees.clear();
             for (at, (pattern, joined)) in decl.params.iter().zip(&param_sets).enumerate() {
-                if joined & FN != 0 && matches!(pattern, Pattern::Var(..)) {
-                    let param = ctx.param_starts[i] + at as u32;
-                    if ctx.holds.contains_key(&param) {
-                        ctx.holding.push((env.0.len() as u32, param));
-                    }
+                let param = ctx.param_starts[i] + at as u32;
+                if joined & FN != 0
+                    && matches!(pattern, Pattern::Var(..))
+                    && ctx.holds.contains_key(&param)
+                {
+                    ctx.holding.push((env.0.len() as u32, param));
                 }
-                bind_pattern(pattern, *joined, &ctx.types(), &mut env, known);
+                let sites = if !ctx.param_records.is_empty() {
+                    ctx.param_records.get(&param).cloned().unwrap_or_default()
+                } else {
+                    Vec::new()
+                };
+                if sites.is_empty() {
+                    bind_pattern(pattern, *joined, &ctx.types(), &mut env, known);
+                } else {
+                    bind_pattern_with_records(&mut ctx, pattern, *joined, &sites, &mut env, known);
+                }
             }
             let mark = ctx.facts.len();
             ctx.facts.extend(floors[i].iter().map(|&(name, k)| Fact::NamedLower(name, k)));
@@ -853,6 +915,24 @@ pub fn infer(program: &Program) -> Inference {
                 ctx.returns[i] = joined(ctx.returns[i], ret);
                 ctx.changed = true;
                 widened = true;
+            }
+            if !ctx.record_sites.is_empty() {
+                if let Some(Stmt::Expr(tail)) = decl.body.last() {
+                    let sites = expr_records(&ctx, tail, &env);
+                    if !sites.is_empty() {
+                        let entry = ctx.return_records.entry(i).or_default();
+                        let before = entry.len();
+                        for s in sites {
+                            if !entry.contains(&s) {
+                                entry.push(s);
+                            }
+                        }
+                        if entry.len() != before {
+                            ctx.changed = true;
+                            widened = true;
+                        }
+                    }
+                }
             }
             // A description's yield is a second answer, and it is asked of
             // the body's tail rather than of the body: `net/read c` returns a
@@ -1194,9 +1274,23 @@ fn eval_body<'a>(ctx: &mut Ctx<'a>, body: &'a [Stmt], env: &mut Env<'a>) -> Set 
                             let y = desc_yield_of(ctx, expr);
                             ctx.yields.insert(name, y);
                         }
+                        if !ctx.record_sites.is_empty() {
+                            note_local_binding(ctx, expr, env);
+                        }
                         env.insert(name, value);
                     }
-                    _ => bind_pattern(pattern, value, &ctx.types(), env, !0),
+                    _ => {
+                        let sites = if !ctx.record_sites.is_empty() {
+                            expr_records(ctx, expr, env)
+                        } else {
+                            Vec::new()
+                        };
+                        if sites.is_empty() {
+                            bind_pattern(pattern, value, &ctx.types(), env, !0);
+                        } else {
+                            bind_pattern_with_records(ctx, pattern, value, &sites, env, !0);
+                        }
+                    }
                 }
             }
             Stmt::Expr(expr) => result = eval_expr(ctx, expr, env),
@@ -1230,9 +1324,11 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
             TOP
         }
         Expr::Upcast { expr: inner, .. } => eval_expr(ctx, inner, env),
-        Expr::Block(stmts, _) => {
+        Expr::Block(stmts, bspan) => {
             // a child scope: block binds stay local to the branch
             let mut env = env.child(stmts.len());
+            let rec_mark = ctx.local_records.len();
+            let cal_mark = ctx.local_callees.len();
             let mut result = NONE;
             for stmt in stmts {
                 match stmt {
@@ -1240,14 +1336,40 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
                         let value = eval_expr(ctx, expr, &mut env);
                         match pattern {
                             Pattern::Var(name, _) => {
+                                if !ctx.record_sites.is_empty() {
+                                    note_local_binding(ctx, expr, &env);
+                                }
                                 env.insert(name, value);
                             }
-                            _ => bind_pattern(pattern, value, &ctx.types(), &mut env, !0),
+                            _ => {
+                                let sites = if !ctx.record_sites.is_empty() {
+                                    expr_records(ctx, expr, &env)
+                                } else {
+                                    Vec::new()
+                                };
+                                if sites.is_empty() {
+                                    bind_pattern(pattern, value, &ctx.types(), &mut env, !0);
+                                } else {
+                                    bind_pattern_with_records(
+                                        ctx, pattern, value, &sites, &mut env, !0,
+                                    );
+                                }
+                            }
                         }
                     }
                     Stmt::Expr(expr) => result = eval_expr(ctx, expr, &mut env),
                 }
             }
+            if !ctx.record_sites.is_empty() {
+                if let Some(Stmt::Expr(tail)) = stmts.last() {
+                    let sites = expr_records(ctx, tail, &env);
+                    if !sites.is_empty() {
+                        ctx.block_records.insert((ctx.current_index, *bspan), sites);
+                    }
+                }
+            }
+            ctx.local_records.truncate(rec_mark);
+            ctx.local_callees.truncate(cal_mark);
             result
         }
         Expr::Field { base, name, span } => {
@@ -1277,6 +1399,12 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
         Expr::List(items, _) => {
             for item in items {
                 let _ = eval_expr(ctx, item, env);
+                if !ctx.record_sites.is_empty() {
+                    let sites = expr_records(ctx, item, env);
+                    if !sites.is_empty() {
+                        escape_record_sites(ctx, &sites);
+                    }
+                }
             }
             LIST
         }
@@ -1284,6 +1412,16 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
             for (k, v) in pairs {
                 let _ = eval_expr(ctx, k, env);
                 let _ = eval_expr(ctx, v, env);
+                if !ctx.record_sites.is_empty() {
+                    let ksites = expr_records(ctx, k, env);
+                    if !ksites.is_empty() {
+                        escape_record_sites(ctx, &ksites);
+                    }
+                    let vsites = expr_records(ctx, v, env);
+                    if !vsites.is_empty() {
+                        escape_record_sites(ctx, &vsites);
+                    }
+                }
             }
             MAP
         }
@@ -1403,16 +1541,38 @@ fn eval_expr<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &mut Env<'a>) -> Set {
             };
             builtin | armed
         }
-        Expr::Guard { cond, early, rest, .. } => {
+        Expr::Guard { cond, early, rest, span } => {
             let _ = eval_expr(ctx, cond, env);
             let mut benv = env.child(rest.len());
             let mark = ctx.facts.len();
+            let rec_mark = ctx.local_records.len();
+            let cal_mark = ctx.local_callees.len();
             facts_when(cond, true, &mut ctx.facts);
             let taken = eval_expr(ctx, early, env);
+            let early_sites = if !ctx.record_sites.is_empty() {
+                expr_records(ctx, early, env)
+            } else {
+                Vec::new()
+            };
             ctx.facts.truncate(mark);
             facts_when(cond, false, &mut ctx.facts);
             let not_taken = eval_body(ctx, rest, &mut benv);
+            if !ctx.record_sites.is_empty() {
+                let mut combined = early_sites;
+                if let Some(Stmt::Expr(tail)) = rest.last() {
+                    for s in expr_records(ctx, tail, &benv) {
+                        if !combined.contains(&s) {
+                            combined.push(s);
+                        }
+                    }
+                }
+                if !combined.is_empty() {
+                    ctx.block_records.insert((ctx.current_index, *span), combined);
+                }
+            }
             ctx.facts.truncate(mark);
+            ctx.local_records.truncate(rec_mark);
+            ctx.local_callees.truncate(cal_mark);
             taken | not_taken
         }
         Expr::Join { lhs, rhs, silenced, .. } => {
@@ -1561,40 +1721,53 @@ fn is_unknown_hold(ctx: &Ctx<'_>, param: u32) -> bool {
 }
 
 /// Argument `pos` of a call. A function (named, lambda, partial, or forwarded
-/// parameter) handed straight to a group the program declares can be followed
-/// there, and anything else is evaluated as an expression.
+/// parameter) handed straight to a group or record constructor the program
+/// declares can be followed there, and anything else is evaluated as an expression.
 fn eval_argument<'a>(
     ctx: &mut Ctx<'a>,
     head: &'a Expr,
     args: &'a [Expr],
     pos: usize,
+    prev_sets: &[Set],
     env: &mut Env<'a>,
 ) -> Set {
     let arg = &args[pos];
-    let (function, set) = match arg {
+    let ctor = (!crate::library::is_library_file(&ctx.program.fns[ctx.current_index].file))
+        .then(|| type_ctor_idx(ctx, head, env))
+        .flatten();
+    let (function, local_list, set) = match arg {
         Expr::Ident(name, _, _) => match env.get(name) {
             Some(set) => {
                 work::visit();
                 let func = held_by(ctx, name, env);
-                if func.is_none() && set & FN != 0 {
-                    (Some(Function::Callee(Callee::Unknown)), set)
+                if func.is_none() {
+                    if let Some((callees, unk)) = local_callees_of(ctx, name, env) {
+                        (None, Some((callees, unk)), set)
+                    } else if set & FN != 0 {
+                        (Some(Function::Callee(Callee::Unknown)), None, set)
+                    } else {
+                        (None, None, set)
+                    }
                 } else {
-                    (func, set)
+                    (func, None, set)
                 }
             }
             None if declares_function(ctx, name) => {
                 work::visit();
-                (Some(Function::Callee(Callee::Named(name))), FN)
+                (Some(Function::Callee(Callee::Named(name))), None, FN)
             }
             None => return eval_expr(ctx, arg, env),
         },
         Expr::Lambda { params, body, span } => {
             let set = eval_expr(ctx, arg, env);
-            let target_is_user = called_group(ctx, head, args.len(), env).is_some_and(|(s, e)| {
-                (s as usize..e as usize).any(|k| {
-                    !crate::library::is_library_file(&ctx.program.fns[ctx.group_members[k]].file)
-                })
-            });
+            let target_is_user = ctor.is_some()
+                || called_group(ctx, head, args.len(), env).is_some_and(|(s, e)| {
+                    (s as usize..e as usize).any(|k| {
+                        let decl = ctx.group_members[k];
+                        arm_may_receive(ctx, decl, args, prev_sets)
+                            && !crate::library::is_library_file(&ctx.program.fns[decl].file)
+                    })
+                });
             if target_is_user {
                 let slot = ctx.lambda_answers.entry((ctx.current_index, *span)).or_insert(0);
                 *slot = joined(*slot, ctx.lambda_answer);
@@ -1605,6 +1778,7 @@ fn eval_argument<'a>(
                         body,
                         span: *span,
                     })),
+                    None,
                     set,
                 )
             } else {
@@ -1613,7 +1787,7 @@ fn eval_argument<'a>(
         }
         Expr::Partial(name, _) => {
             let set = eval_expr(ctx, arg, env);
-            (Some(Function::Callee(Callee::Partial { name: name.as_str(), bound: 0 })), set)
+            (Some(Function::Callee(Callee::Partial { name: name.as_str(), bound: 0 })), None, set)
         }
         Expr::App { head: phead, args: pargs, piped: false, .. }
             if matches!(phead.as_ref(), Expr::Partial(..)) =>
@@ -1621,14 +1795,56 @@ fn eval_argument<'a>(
             let set = eval_expr(ctx, arg, env);
             let Expr::Partial(name, _) = phead.as_ref() else { unreachable!() };
             let callee = Callee::Partial { name: name.as_str(), bound: pargs.len().min(255) as u8 };
-            (Some(Function::Callee(callee)), set)
+            (Some(Function::Callee(callee)), None, set)
         }
         _ => {
             let set = eval_expr(ctx, arg, env);
+            if let Some((base, field, _)) = field_read_of(arg) {
+                if !ctx.record_sites.is_empty() {
+                    let (callees, unk) = field_callees_of(ctx, base, field, env);
+                    if !callees.is_empty() || unk {
+                        if let Some(ty_idx) = ctor {
+                            if pos < ctx.program.types[ty_idx].fields.len() {
+                                hand_over_site_callees(
+                                    ctx,
+                                    head.span(),
+                                    ty_idx,
+                                    pos,
+                                    &callees,
+                                    unk,
+                                );
+                            }
+                            return set;
+                        }
+                        if let Some((start, end)) = called_group(ctx, head, args.len(), env) {
+                            for k in start as usize..end as usize {
+                                let decl = ctx.group_members[k];
+                                if !arm_may_receive(ctx, decl, args, prev_sets) {
+                                    continue;
+                                }
+                                for &c in &callees {
+                                    hand_over(ctx, Function::Callee(c), decl, pos);
+                                }
+                                if unk {
+                                    hand_over(ctx, Function::Callee(Callee::Unknown), decl, pos);
+                                }
+                            }
+                            return set;
+                        }
+                    }
+                }
+            }
             if set & FN != 0 {
-                if let Some((start, end)) = called_group(ctx, head, args.len(), env) {
+                if let Some(ty_idx) = ctor {
+                    if pos < ctx.program.types[ty_idx].fields.len() {
+                        hand_over_site_callees(ctx, head.span(), ty_idx, pos, &[], true);
+                    }
+                } else if let Some((start, end)) = called_group(ctx, head, args.len(), env) {
                     for k in start as usize..end as usize {
                         let decl = ctx.group_members[k];
+                        if !arm_may_receive(ctx, decl, args, prev_sets) {
+                            continue;
+                        }
                         if matches!(ctx.program.fns[decl].params[pos], Pattern::Var(..)) {
                             let to = ctx.param_starts[decl] + pos as u32;
                             mark_unknown_hold(ctx, to);
@@ -1642,17 +1858,476 @@ fn eval_argument<'a>(
             return set;
         }
     };
-    if let Some(function) = function {
-        match called_group(ctx, head, args.len(), env) {
-            Some((start, end)) => {
-                for k in start as usize..end as usize {
-                    hand_over(ctx, function, ctx.group_members[k], pos);
+    if let Some((callees, unk)) = local_list {
+        if let Some(ty_idx) = ctor {
+            if pos < ctx.program.types[ty_idx].fields.len() {
+                hand_over_site_callees(ctx, head.span(), ty_idx, pos, &callees, unk);
+            }
+        } else if let Some((start, end)) = called_group(ctx, head, args.len(), env) {
+            for k in start as usize..end as usize {
+                let decl = ctx.group_members[k];
+                if !arm_may_receive(ctx, decl, args, prev_sets) {
+                    continue;
+                }
+                for &c in &callees {
+                    hand_over(ctx, Function::Callee(c), decl, pos);
+                }
+                if unk {
+                    hand_over(ctx, Function::Callee(Callee::Unknown), decl, pos);
                 }
             }
-            None => called_by_anyone(ctx, function),
+        } else {
+            for c in callees {
+                called_by_anyone(ctx, Function::Callee(c));
+            }
+        }
+    } else if let Some(function) = function {
+        if let Some(ty_idx) = ctor {
+            if pos < ctx.program.types[ty_idx].fields.len() {
+                hand_over_site(ctx, head.span(), ty_idx, pos, function);
+            } else {
+                called_by_anyone(ctx, function);
+            }
+        } else {
+            match called_group(ctx, head, args.len(), env) {
+                Some((start, end)) => {
+                    for k in start as usize..end as usize {
+                        let decl = ctx.group_members[k];
+                        if !arm_may_receive(ctx, decl, args, prev_sets) {
+                            continue;
+                        }
+                        hand_over(ctx, function, decl, pos);
+                    }
+                }
+                None => called_by_anyone(ctx, function),
+            }
         }
     }
     unless_present(ctx, arg, set)
+}
+
+/// Whether `decl` can still match this call given the arguments already
+/// evaluated (`prev_sets`, covering `0..prev_sets.len()`) and the literal
+/// shapes of all arguments. Keeps callbacks passed to one arm of a multi-arm
+/// function from leaking into arms whose earlier patterns cannot match.
+fn arm_may_receive(ctx: &Ctx<'_>, decl: usize, args: &[Expr], prev_sets: &[Set]) -> bool {
+    let params = &ctx.program.fns[decl].params;
+    if !arm_can_run(params, args, &ctx.consts) {
+        return false;
+    }
+    params.iter().zip(prev_sets).all(|(param, &set)| param_accepts_set(ctx, param, set))
+}
+
+fn param_accepts_set(ctx: &Ctx<'_>, param: &Pattern, set: Set) -> bool {
+    if matches!(param, Pattern::Var(..) | Pattern::Wildcard(_)) {
+        return true;
+    }
+    if set == 0 {
+        return false;
+    }
+    if set & THUNK != 0 {
+        return true;
+    }
+    match param {
+        Pattern::Var(..) | Pattern::Wildcard(_) => true,
+        Pattern::IntLit(..) => set & ANY_INT != 0,
+        Pattern::StrLit(..) => set & STR != 0,
+        Pattern::Keyed { .. } => set & MAP != 0,
+        Pattern::Nullary(name, _) => match name.as_str() {
+            "true" => set & TRUE != 0,
+            "false" => set & FALSE != 0,
+            "none" => set & MISSING != 0,
+            "done" => set & DONE != 0,
+            other => ctor_accepts_set(ctx, other, set),
+        },
+        Pattern::Ctor { ty, .. } => {
+            if ty == crate::ast::REFUSED {
+                set & REFUSED != 0
+            } else {
+                ctor_accepts_set(ctx, ty, set)
+            }
+        }
+        Pattern::Annotated { ty, .. } => match ty.as_str() {
+            "int" => set & ANY_INT != 0,
+            "float64" => set & FLOAT != 0,
+            "string" => set & STR != 0,
+            "bool" => set & BOOL != 0,
+            "list" => set & LIST != 0,
+            "map" => set & MAP != 0,
+            "bytes" => set & BYTES != 0,
+            "fn" => set & FN != 0,
+            t if t.ends_with("[]") => set & LIST != 0,
+            t if t.contains('[') => set & MAP != 0,
+            other => ctor_accepts_set(ctx, other, set),
+        },
+    }
+}
+
+fn ctor_accepts_set(ctx: &Ctx<'_>, ty: &str, set: Set) -> bool {
+    if let Some(&idx) = ctx.type_names.get(ty) {
+        if set & REC == 0 {
+            return false;
+        }
+        let bit = ctx.outcomes.built(idx) & NAMED;
+        if bit != 0 && set & NAMED != 0 && set & bit == 0 {
+            return false;
+        }
+    }
+    true
+}
+
+/// If `head` names a declared record type (and is not shadowed locally), return
+/// its index in `ctx.program.types`.
+fn type_ctor_idx(ctx: &Ctx<'_>, head: &Expr, env: &Env<'_>) -> Option<usize> {
+    let Expr::Ident(name, _, _) = head else { return None };
+    if env.contains_key(name.as_str()) {
+        return None;
+    }
+    if !may_be_type(&ctx.type_name_slots, name.as_str()) {
+        return None;
+    }
+    ctx.type_names.get(name.as_str()).copied()
+}
+
+/// Matches either an undesugared field read `base.field` or its desugared
+/// getter application `Get_field base`, returning `(base, field_name, span)`.
+fn field_read_of(expr: &Expr) -> Option<(&Expr, &str, crate::diag::Span)> {
+    match expr {
+        Expr::Field { base, name, span } => Some((base.as_ref(), name.as_str(), *span)),
+        Expr::App { head, args, piped: false, .. } if args.len() == 1 => {
+            if let Expr::Ident(g, span, _) = head.as_ref() {
+                if let Some(field) = crate::ast::getter_field(g) {
+                    return Some((&args[0], field, *span));
+                }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+/// Returns the tracked callback-bearing record site IDs that `expr` may evaluate to.
+fn expr_records(ctx: &Ctx<'_>, expr: &Expr, env: &Env<'_>) -> Vec<u32> {
+    if ctx.record_sites.is_empty() {
+        return Vec::new();
+    }
+    match expr {
+        Expr::Ident(name, _, _) => {
+            if let Some(at) = env.0.iter().rposition(|(n, _)| *n == name.as_str()) {
+                let at = at as u32;
+                return ctx
+                    .local_records
+                    .iter()
+                    .rev()
+                    .find(|(slot, _)| *slot == at)
+                    .map(|(_, s)| s.clone())
+                    .unwrap_or_default();
+            }
+            if let Some(&(start, end, _)) = ctx.groups.get(&(name.as_str(), 0)) {
+                let mut out = Vec::new();
+                for k in start as usize..end as usize {
+                    if let Some(sites) = ctx.return_records.get(&ctx.group_members[k]) {
+                        for &s in sites {
+                            if !out.contains(&s) {
+                                out.push(s);
+                            }
+                        }
+                    }
+                }
+                return out;
+            }
+            Vec::new()
+        }
+        Expr::App { head, args, .. } => {
+            if let Expr::Ident(name, _, _) = head.as_ref() {
+                if name.as_str() == "if" && args.len() == 3 {
+                    let mut out = expr_records(ctx, &args[1], env);
+                    for s in expr_records(ctx, &args[2], env) {
+                        if !out.contains(&s) {
+                            out.push(s);
+                        }
+                    }
+                    return out;
+                }
+                if let Some(ty_idx) = type_ctor_idx(ctx, head, env) {
+                    if let Some(&site) =
+                        ctx.record_sites.get(&(ctx.current_index, head.span(), ty_idx))
+                    {
+                        return vec![site];
+                    }
+                    return Vec::new();
+                }
+                if let Some(&(start, end, _)) = ctx.groups.get(&(name.as_str(), args.len())) {
+                    let mut out = Vec::new();
+                    for k in start as usize..end as usize {
+                        if let Some(sites) = ctx.return_records.get(&ctx.group_members[k]) {
+                            for &s in sites {
+                                if !out.contains(&s) {
+                                    out.push(s);
+                                }
+                            }
+                        }
+                    }
+                    return out;
+                }
+            }
+            if let Expr::Lambda { span, .. } = head.as_ref() {
+                return ctx
+                    .block_records
+                    .get(&(ctx.current_index, *span))
+                    .cloned()
+                    .unwrap_or_default();
+            }
+            Vec::new()
+        }
+        Expr::Block(_, span) | Expr::Guard { span, .. } => {
+            ctx.block_records.get(&(ctx.current_index, *span)).cloned().unwrap_or_default()
+        }
+        Expr::Upcast { expr: inner, .. } => expr_records(ctx, inner, env),
+        _ => Vec::new(),
+    }
+}
+
+/// Records `local_records` and `local_callees` for a `Pattern::Var` binding
+/// about to be inserted at `env.0.len()`.
+fn note_local_binding<'a>(ctx: &mut Ctx<'a>, expr: &'a Expr, env: &Env<'a>) {
+    let slot = env.0.len() as u32;
+    let sites = expr_records(ctx, expr, env);
+    if !sites.is_empty() {
+        ctx.local_records.push((slot, sites));
+    }
+    if let Some((base, field, _)) = field_read_of(expr) {
+        let (callees, unk) = field_callees_of(ctx, base, field, env);
+        if !callees.is_empty() || unk {
+            ctx.local_callees.push((slot, callees, unk));
+        }
+    } else if let Expr::Ident(src, _, _) = expr {
+        if let Some((callees, unk)) = local_callees_of(ctx, src, env) {
+            ctx.local_callees.push((slot, callees, unk));
+        }
+    }
+}
+
+fn local_callees_of<'a>(
+    ctx: &Ctx<'a>,
+    name: &str,
+    env: &Env<'a>,
+) -> Option<(Vec<Callee<'a>>, bool)> {
+    if ctx.local_callees.is_empty() {
+        return None;
+    }
+    let at = env.0.iter().rposition(|(n, _)| *n == name)? as u32;
+    ctx.local_callees
+        .iter()
+        .rev()
+        .find(|(slot, _, _)| *slot == at)
+        .map(|(_, c, unk)| (c.clone(), *unk))
+}
+
+fn record_site_for(ctx: &mut Ctx<'_>, span: crate::diag::Span, ty_idx: usize) -> u32 {
+    let key = (ctx.current_index, span, ty_idx);
+    if let Some(&id) = ctx.record_sites.get(&key) {
+        return id;
+    }
+    let id = ctx.site_types.len() as u32;
+    ctx.record_sites.insert(key, id);
+    ctx.site_types.push(ty_idx);
+    ctx.site_readers.push(Vec::new());
+    ctx.site_escaped.push(false);
+    ctx.changed = true;
+    id
+}
+
+/// Marks callback-bearing record sites as escaped into an untracked container
+/// (list, map, nested record, or builtin) so every callback stored in them is
+/// checked against `TOP`.
+fn escape_record_sites<'a>(ctx: &mut Ctx<'a>, sites: &[u32]) {
+    for &site in sites {
+        if ctx.site_escaped[site as usize] {
+            continue;
+        }
+        ctx.site_escaped[site as usize] = true;
+        let nfields = ctx.program.types[ctx.site_types[site as usize]].fields.len();
+        for fi in 0..nfields {
+            let Some(list) = ctx.site_callees.get(&(site, fi)).cloned() else {
+                continue;
+            };
+            for c in list {
+                called_by_anyone(ctx, Function::Callee(c));
+            }
+        }
+    }
+}
+
+/// Binds `pattern` into `env` while propagating callback-bearing record `sites`
+/// into `local_records` and, on `Pattern::Ctor` destructuring, extracting
+/// stored field callees into `local_callees`.
+fn bind_pattern_with_records<'a>(
+    ctx: &mut Ctx<'a>,
+    pattern: &'a Pattern,
+    joined: Set,
+    sites: &[u32],
+    env: &mut Env<'a>,
+    known: Set,
+) {
+    match pattern {
+        Pattern::Var(..) | Pattern::Annotated { .. } => {
+            ctx.local_records.push((env.0.len() as u32, sites.to_vec()));
+            bind_pattern(pattern, joined, &ctx.types(), env, known);
+        }
+        Pattern::Ctor { ty, fields, whole } => {
+            let ty_idx = ctx.type_names.get(ty.as_str()).copied();
+            let matching: Vec<u32> = sites
+                .iter()
+                .copied()
+                .filter(|&s| Some(ctx.site_types[s as usize]) == ty_idx)
+                .collect();
+            if let Some(whole) = whole {
+                if !matching.is_empty() {
+                    ctx.local_records.push((env.0.len() as u32, matching.clone()));
+                }
+                let matched =
+                    if ty == crate::ast::REFUSED { REFUSED } else { ctx.types().matched(ty) };
+                env.insert(&whole.0, matched);
+            }
+            for &s in &matching {
+                let readers = &mut ctx.site_readers[s as usize];
+                if !readers.contains(&ctx.current_index) {
+                    readers.push(ctx.current_index);
+                }
+            }
+            for (fi, field) in fields.iter().enumerate() {
+                let mut callees = Vec::new();
+                let mut unk = false;
+                for &s in &matching {
+                    if ctx.site_unknown.contains(&(s, fi)) {
+                        unk = true;
+                    }
+                    if let Some(list) = ctx.site_callees.get(&(s, fi)) {
+                        for &c in list {
+                            if !callees.contains(&c) {
+                                callees.push(c);
+                            }
+                        }
+                    }
+                }
+                if !callees.is_empty() || unk {
+                    match field {
+                        Pattern::Var(..) => {
+                            ctx.local_callees.push((env.0.len() as u32, callees, unk));
+                        }
+                        Pattern::Wildcard(_) => {}
+                        _ => {
+                            for c in callees {
+                                called_by_anyone(ctx, Function::Callee(c));
+                            }
+                        }
+                    }
+                }
+                let s = ty_idx.and_then(|idx| ctx.type_fields[idx].get(fi)).copied().unwrap_or(TOP);
+                bind_pattern(field, s, &ctx.types(), env, known);
+            }
+        }
+        _ => bind_pattern(pattern, joined, &ctx.types(), env, known),
+    }
+}
+
+fn hand_over_site<'a>(
+    ctx: &mut Ctx<'a>,
+    span: crate::diag::Span,
+    ty_idx: usize,
+    pos: usize,
+    function: Function<'a>,
+) {
+    match function {
+        Function::Callee(Callee::Unknown) => {
+            hand_over_site_callees(ctx, span, ty_idx, pos, &[], true);
+        }
+        Function::Callee(c) => {
+            hand_over_site_callees(ctx, span, ty_idx, pos, &[c], false);
+        }
+        Function::Parameter(param) => {
+            let unk = is_unknown_hold(ctx, param);
+            let callees = ctx.holds.get(&param).cloned().unwrap_or_default();
+            hand_over_site_callees(ctx, span, ty_idx, pos, &callees, unk);
+        }
+    }
+}
+
+fn hand_over_site_callees<'a>(
+    ctx: &mut Ctx<'a>,
+    span: crate::diag::Span,
+    ty_idx: usize,
+    pos: usize,
+    callees: &[Callee<'a>],
+    has_unknown: bool,
+) {
+    let site = record_site_for(ctx, span, ty_idx);
+    let escaped = ctx.site_escaped[site as usize];
+    let mut grew = false;
+    if has_unknown && ctx.site_unknown.insert((site, pos)) {
+        grew = true;
+    }
+    for &c in callees {
+        if let Callee::Named(name) | Callee::Partial { name, .. } = c {
+            ctx.handed_out.entry(name).or_insert(false);
+        }
+        if escaped {
+            called_by_anyone(ctx, Function::Callee(c));
+        }
+        let slot = ctx.site_callees.entry((site, pos)).or_default();
+        if !slot.contains(&c) {
+            slot.push(c);
+            grew = true;
+        }
+    }
+    if grew {
+        ctx.changed = true;
+        let readers = ctx.site_readers[site as usize].clone();
+        for r in readers {
+            ctx.dirty[r] = true;
+            ctx.dirty_next[r] = true;
+        }
+    }
+}
+
+/// Resolves the concrete callees stored in field `field` across all tracked
+/// record sites that `base` may hold, registering `ctx.current_index` as a
+/// reader of each site so future growth re-checks this declaration.
+fn field_callees_of<'a>(
+    ctx: &mut Ctx<'a>,
+    base: &Expr,
+    field: &str,
+    env: &Env<'a>,
+) -> (Vec<Callee<'a>>, bool) {
+    let sites = expr_records(ctx, base, env);
+    if sites.is_empty() {
+        return (Vec::new(), false);
+    }
+    let mut out = Vec::new();
+    let mut has_unknown = false;
+    for site in sites {
+        let readers = &mut ctx.site_readers[site as usize];
+        if !readers.contains(&ctx.current_index) {
+            readers.push(ctx.current_index);
+        }
+        let ty_idx = ctx.site_types[site as usize];
+        let Some(fi) = ctx.program.types[ty_idx].fields.iter().position(|(f, ..)| f == field)
+        else {
+            continue;
+        };
+        if ctx.site_unknown.contains(&(site, fi)) {
+            has_unknown = true;
+        }
+        if let Some(list) = ctx.site_callees.get(&(site, fi)) {
+            for &c in list {
+                if !out.contains(&c) {
+                    out.push(c);
+                }
+            }
+        }
+    }
+    (out, has_unknown)
 }
 
 /// Whether a name nothing local binds is a function of the program or a
@@ -1771,13 +2446,63 @@ fn hand_over<'a>(ctx: &mut Ctx<'a>, function: Function<'a>, decl: usize, pos: us
     }
 }
 
-/// Checks whether `callee` rejects argument `pos` of `arg_sets` by what it owes.
+/// Checks whether `callee` rejects argument `pos` of `arg_sets` by what it owes
+/// (or rejects the call's arity at `pos == 0`).
 fn callee_unfit<'a>(
     ctx: &mut Ctx<'a>,
     callee: Callee<'a>,
     arg_sets: &[Set],
     pos: usize,
 ) -> Option<UnfitCallee> {
+    if pos == 0 && arg_sets.iter().all(|&s| s != 0) {
+        match callee {
+            Callee::Lambda { params, .. } if params.len() != arg_sets.len() => {
+                return Some(UnfitCallee::Arity {
+                    name: None,
+                    expected: params.len(),
+                    got: arg_sets.len(),
+                });
+            }
+            Callee::Named(name) if !ctx.groups.contains_key(&(name, arg_sets.len())) => {
+                let word = name.strip_prefix("builtin_").unwrap_or(name);
+                if !crate::check::BUILTINS.contains(&word) {
+                    if let Some(expected) =
+                        ctx.groups.keys().filter(|&&(n, _)| n == name).map(|&(_, a)| a).min()
+                    {
+                        return Some(UnfitCallee::Arity {
+                            name: Some(name.to_string()),
+                            expected,
+                            got: arg_sets.len(),
+                        });
+                    }
+                }
+            }
+            Callee::Partial { name, bound } => {
+                let full_arity = bound as usize + arg_sets.len();
+                let can_grow_or_match =
+                    ctx.groups.keys().any(|&(n, a)| n == name && a >= full_arity);
+                if !can_grow_or_match {
+                    let word = name.strip_prefix("builtin_").unwrap_or(name);
+                    if !crate::check::BUILTINS.contains(&word) {
+                        if let Some(declared) = ctx
+                            .groups
+                            .keys()
+                            .filter(|&&(n, a)| n == name && a >= bound as usize)
+                            .map(|&(_, a)| a)
+                            .min()
+                        {
+                            return Some(UnfitCallee::Arity {
+                                name: Some(name.to_string()),
+                                expected: declared - bound as usize,
+                                got: arg_sets.len(),
+                            });
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
     let set = arg_sets[pos];
     if !known(set) {
         return None;
@@ -2053,16 +2778,30 @@ fn call_through(
     call_span: crate::diag::Span,
     arg_sets: &[Set],
 ) -> Set {
-    let count = ctx.holds[&param].len();
-    if count == 0 {
+    let callees = ctx.holds[&param].clone();
+    let has_unknown = is_unknown_hold(ctx, param);
+    call_callees(ctx, &callees, has_unknown, called_name, call_span, arg_sets)
+}
+
+/// Evaluates and checks a call through a known slice of concrete callees
+/// (whether from a callback parameter or a record field).
+fn call_callees<'a>(
+    ctx: &mut Ctx<'a>,
+    callees: &[Callee<'a>],
+    mut has_unknown: bool,
+    called_name: &str,
+    call_span: crate::diag::Span,
+    arg_sets: &[Set],
+) -> Set {
+    if callees.is_empty() {
         return TOP;
     }
     // Library combinators (such as `std/list/fold` and `std/list/each`) call
     // user callbacks on `TOP` container elements and are never blamed inside
     // their own bodies; keep their fast path and `TOP` result unchanged.
     if crate::library::is_library_file(&ctx.program.fns[ctx.current_index].file) {
-        for n in 0..count {
-            if let Callee::Named(name) = ctx.holds[&param][n] {
+        for &callee in callees {
+            if let Callee::Named(name) = callee {
                 let Some(&(start, end, _)) = ctx.groups.get(&(name, arg_sets.len())) else {
                     continue;
                 };
@@ -2076,12 +2815,10 @@ fn call_through(
         }
         return TOP;
     }
-    let mut has_unknown = is_unknown_hold(ctx, param);
     let mut out: Set = 0;
     for pos in 0..arg_sets.len() {
         let mut offending = None;
-        for n in 0..count {
-            let callee = ctx.holds[&param][n];
+        for &callee in callees {
             if let Some(c) = callee_unfit(ctx, callee, arg_sets, pos) {
                 offending = Some(c);
                 break;
@@ -2089,8 +2826,7 @@ fn call_through(
         }
         note_fit_callee(ctx, called_name, call_span, pos, arg_sets[pos], offending);
     }
-    for n in 0..count {
-        let callee = ctx.holds[&param][n];
+    for &callee in callees {
         match callee {
             Callee::Named(name) => {
                 if let Some(&(start, end, _)) = ctx.groups.get(&(name, arg_sets.len())) {
@@ -2383,6 +3119,8 @@ fn eval_call<'a>(
                     }
                 }
                 let mut inner = env.child(items.len());
+                let rec_mark = ctx.local_records.len();
+                let cal_mark = ctx.local_callees.len();
                 let mut cursor = &args[1];
                 let mut at = 0usize;
                 let mut matched = true;
@@ -2396,6 +3134,14 @@ fn eval_call<'a>(
                         if p.as_str() == "_" {
                             note_unread(ctx, *p_span, set);
                         }
+                        if !ctx.record_sites.is_empty() {
+                            if let Some(item) = items.get(at) {
+                                let sites = expr_records(ctx, item, env);
+                                if !sites.is_empty() {
+                                    ctx.local_records.push((inner.0.len() as u32, sites));
+                                }
+                            }
+                        }
                         inner.insert(p, set);
                         at += 1;
                     }
@@ -2403,12 +3149,16 @@ fn eval_call<'a>(
                 }
                 if matched && at == yields.len() {
                     let answer = eval_expr(ctx, cursor, &mut inner);
+                    ctx.local_records.truncate(rec_mark);
+                    ctx.local_callees.truncate(cal_mark);
                     if !any_desc {
                         return answer;
                     }
                     *ctx.boxed.entry((ctx.current_index, args[1].span())).or_insert(0) |= answer;
                     return answer | EFFECT;
                 }
+                ctx.local_records.truncate(rec_mark);
+                ctx.local_callees.truncate(cal_mark);
             }
         }
     }
@@ -2420,13 +3170,16 @@ fn eval_call<'a>(
             for (i, a) in args.iter().enumerate() {
                 inline[i] = match folds && i == 2 {
                     true => eval_fold_step(ctx, a, inline[1], env),
-                    false => eval_argument(ctx, head, args, i, env),
+                    false => eval_argument(ctx, head, args, i, &inline[..i], env),
                 };
             }
             &mut inline[..args.len()]
         }
         false => {
-            spill.extend(args.iter().map(|a| eval_expr(ctx, a, env)));
+            for i in 0..args.len() {
+                let s = eval_argument(ctx, head, args, i, &spill[..i], env);
+                spill.push(s);
+            }
             &mut spill
         }
     };
@@ -2450,10 +3203,26 @@ fn eval_call<'a>(
             }
         }
         let mut inner = env.child(params.len());
-        for ((p, _), set) in params.iter().zip(arg_sets.iter()) {
+        let rec_mark = ctx.local_records.len();
+        let cal_mark = ctx.local_callees.len();
+        for ((p, _), (set, arg)) in params.iter().zip(arg_sets.iter().zip(args.iter())) {
+            if !ctx.record_sites.is_empty() {
+                let sites = expr_records(ctx, arg, env);
+                if !sites.is_empty() {
+                    ctx.local_records.push((inner.0.len() as u32, sites));
+                }
+            }
             inner.insert(p, *set);
         }
         let answer = eval_expr(ctx, body, &mut inner);
+        if !ctx.record_sites.is_empty() {
+            let sites = expr_records(ctx, body, &inner);
+            if !sites.is_empty() {
+                ctx.block_records.insert((ctx.current_index, *span), sites);
+            }
+        }
+        ctx.local_records.truncate(rec_mark);
+        ctx.local_callees.truncate(cal_mark);
         if !ran {
             return answer;
         }
@@ -2462,6 +3231,14 @@ fn eval_call<'a>(
     }
     let Expr::Ident(name, name_span, _) = head else {
         let _ = eval_expr(ctx, head, env);
+        if !ctx.record_sites.is_empty() {
+            if let Some((base, field, field_span)) = field_read_of(head) {
+                let (callees, has_unknown) = field_callees_of(ctx, base, field, env);
+                if !callees.is_empty() {
+                    return call_callees(ctx, &callees, has_unknown, field, field_span, arg_sets);
+                }
+            }
+        }
         return TOP;
     };
     if let Some(held_set) = env.get(name.as_str()) {
@@ -2480,6 +3257,18 @@ fn eval_call<'a>(
                 false => call_through(ctx, param, name.as_str(), *name_span, arg_sets),
             };
         }
+        if let Some((callees, has_unknown)) = local_callees_of(ctx, name, env) {
+            if !piped && !callees.is_empty() {
+                return call_callees(
+                    ctx,
+                    &callees,
+                    has_unknown,
+                    name.as_str(),
+                    *name_span,
+                    arg_sets,
+                );
+            }
+        }
         return TOP;
     }
     note_arrivals(ctx, name, *name_span, arg_sets);
@@ -2493,6 +3282,14 @@ fn eval_call<'a>(
         .then(|| ctx.type_names.get(name.as_str()))
         .flatten()
     {
+        if !ctx.record_sites.is_empty() {
+            for arg in args {
+                let sites = expr_records(ctx, arg, env);
+                if !sites.is_empty() {
+                    escape_record_sites(ctx, &sites);
+                }
+            }
+        }
         // constructing a declared type: grow each field's set by this arg's
         for (fi, argset) in arg_sets.iter().enumerate() {
             if let Some(slot) = ctx.type_fields[idx].get_mut(fi) {
@@ -2514,6 +3311,34 @@ fn eval_call<'a>(
     }
     if let Some(&(start, end, caught_at)) = ctx.groups.get(&(name.as_str(), args.len())) {
         let (start, end, caught_at) = (start as usize, end as usize, caught_at as usize);
+        if !ctx.record_sites.is_empty() {
+            for (pos, arg) in args.iter().enumerate() {
+                let sites = expr_records(ctx, arg, env);
+                if sites.is_empty() {
+                    continue;
+                }
+                for k in start..end {
+                    let arm = ctx.group_members[k];
+                    if matches!(
+                        ctx.program.fns[arm].params[pos],
+                        Pattern::Var(..) | Pattern::Annotated { .. } | Pattern::Ctor { .. }
+                    ) {
+                        let to = ctx.param_starts[arm] + pos as u32;
+                        let entry = ctx.param_records.entry(to).or_default();
+                        let before = entry.len();
+                        for &s in &sites {
+                            if !entry.contains(&s) {
+                                entry.push(s);
+                            }
+                        }
+                        if entry.len() != before {
+                            ctx.changed = true;
+                            ctx.dirty_next[arm] = true;
+                        }
+                    }
+                }
+            }
+        }
         let mut out: Set = 0;
         let mut handed: Set = 0;
         let mut alone = 0u64;
@@ -2629,6 +3454,14 @@ fn eval_call<'a>(
             }
         }
         return out;
+    }
+    if !ctx.record_sites.is_empty() {
+        for arg in args {
+            let sites = expr_records(ctx, arg, env);
+            if !sites.is_empty() {
+                escape_record_sites(ctx, &sites);
+            }
+        }
     }
     for (pos, &set) in arg_sets.iter().enumerate().filter(|(_, s)| *s & NAMED != 0) {
         if builtin_checked(name, pos).is_some_and(|takes| takes & REC == 0) {

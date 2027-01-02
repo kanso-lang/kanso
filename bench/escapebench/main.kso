@@ -1,4 +1,4 @@
 import "./escapebench"
 import "std/io"
 
-total 5 . (t -> io/write "{t}\n")
+escapebench/total 5 . (t -> io/write "{t}\n")

@@ -586,8 +586,21 @@ fn left_out_at(
 /// call reaches, so it is each call that is held to what the body does.
 fn unfit_at(e: &Expr, tables: &AfterInfer, decl: u32, diags: &mut Vec<Diagnostic>) {
     if let Expr::App { head, args, .. } = e {
-        if let Expr::Ident(name, at, _) = head.as_ref() {
-            unfit_arguments(name, *at, args, tables, decl, diags);
+        match head.as_ref() {
+            Expr::Ident(name, at, _) => {
+                unfit_arguments(name, *at, args, tables, decl, diags);
+            }
+            Expr::Field { name, span, .. } => {
+                unfit_arguments(name, *span, args, tables, decl, diags);
+            }
+            Expr::App { head: inner, args: iargs, piped: false, .. } if iargs.len() == 1 => {
+                if let Expr::Ident(g, at, _) = inner.as_ref() {
+                    if let Some(field) = crate::ast::getter_field(g) {
+                        unfit_arguments(field, *at, args, tables, decl, diags);
+                    }
+                }
+            }
+            _ => {}
         }
         return;
     }
@@ -631,11 +644,31 @@ fn unfit_arguments(
     let mut beside = None;
     for (pos, arg) in args.iter().enumerate() {
         let Some(kind) = tables.unfit(decl, name, at, pos) else { continue };
-        if tables.left_to_the_calls(decl, arg) {
+        let arrival = crate::infer::Arrival::new(decl, name, at, pos, crate::infer::Outcome::Unfit);
+        if let Some(crate::infer::UnfitCallee::Arity { name: callee, expected, got }) =
+            tables.unfit_callees.get(&arrival)
+        {
+            let who = callee
+                .as_deref()
+                .map(crate::ast::spoken)
+                .unwrap_or_else(|| crate::ast::spoken(name));
+            let plural = if *expected == 1 { "argument" } else { "arguments" };
+            diags.push(Diagnostic::new(
+                "type",
+                format!("`{who}` takes {expected} {plural}, not {got}"),
+                at,
+            ));
+            continue;
+        }
+        let is_dynamic = tables.unfit_callees.contains_key(&arrival);
+        if is_dynamic {
+            if crate::library::is_library_file(&program.fns[decl as usize].file) {
+                continue;
+            }
+        } else if tables.left_to_the_calls(decl, arg) {
             continue;
         }
         let what = kind_said(kind);
-        let arrival = crate::infer::Arrival::new(decl, name, at, pos, crate::infer::Outcome::Unfit);
         let (speaker, by) = match tables.unfit_callees.get(&arrival) {
             Some(crate::infer::UnfitCallee::Named { name: callee, arity, pos: cpos }) => {
                 (callee.as_str(), asks(program, (callee, *arity, *cpos), kind, &mut Vec::new()))
@@ -646,6 +679,7 @@ fn unfit_arguments(
             Some(crate::infer::UnfitCallee::Lambda { decl: ldecl, span: lspan, pos: cpos }) => {
                 (name, asks_lambda(program, *ldecl, *lspan, *cpos, kind))
             }
+            Some(crate::infer::UnfitCallee::Arity { .. }) => unreachable!(),
             None => (
                 name,
                 match tables.groups.contains_key(&(name, args.len())) {
@@ -655,6 +689,10 @@ fn unfit_arguments(
             ),
         };
         let message = match by {
+            None if tables.unfit_callees.contains_key(&arrival) => {
+                let spoken = crate::ast::spoken(speaker);
+                format!("no arm of `{spoken}` takes {what} here")
+            }
             // an arm's own pattern, which `unlisted_at` speaks of
             None => continue,
             Some(Asks::Operator(op)) => {

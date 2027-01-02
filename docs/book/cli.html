@@ -235,14 +235,14 @@ usage: wordfreq [--top N] [file]</code></pre>
 
 <div class="code-panel">
   <div class="code-panel-title">wordfreq/freq/count_test.kso</div>
-  <pre><code><span class="k">import</span> <span class="s">"std/expect"</span>
+  <pre><code><span class="k">import</span> e <span class="s">"std/expect"</span>
 
 sample <span class="o">=</span> <span class="s">"The cat and the hat, and THE bat."</span>
 
 test_words_are_lowercased <span class="o">=</span> <span class="f">words</span> <span class="s">"The CAT"</span> <span class="o">==</span> [<span class="s">"the"</span> <span class="s">"cat"</span>]
 
-test_top_two <span class="o">=</span> <span class="f">expect</span> (<span class="f">render</span> (<span class="f">top</span> <span class="n">2</span> (<span class="f">words</span> sample)))
-  <span class="o">.</span> <span class="f">to</span> (<span class="f">equal</span> <span class="s">"   3  the\n   2  and"</span>)</code></pre>
+test_top_two <span class="o">=</span> <span class="f">e/expect</span> (<span class="f">render</span> (<span class="f">top</span> <span class="n">2</span> (<span class="f">words</span> sample)))
+  <span class="o">.</span> <span class="f">e/to</span> (<span class="f">e/equal</span> <span class="s">"   3  the\n   2  and"</span>)</code></pre>
 </div>
 
 <p><code>test_top_two</code> compares the rendered text, which is what a user sees. a test cannot build a <code>ranked</code> to compare against, because only the module that declares a type may construct one (<code>error[opacity]</code>), and the rendered text is the better thing to pin in any case.</p>

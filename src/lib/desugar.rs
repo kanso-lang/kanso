@@ -186,7 +186,9 @@ fn merge_expr(
     if made.insert(group.clone()) {
         for (ty, fields, declared) in records {
             let ty_owner = ast::split_qual(ty).map(|(o, _)| o).unwrap_or("");
-            if ty_owner != owner || !keys.iter().all(|k| fields.contains(k)) {
+            if (ty_owner != owner && !ast::is_anon_record(ty))
+                || !keys.iter().all(|k| fields.contains(k))
+            {
                 continue;
             }
             let given = |k: &str| keys.iter().position(|g| g == k);
@@ -235,7 +237,6 @@ fn merge_expr(
                 body: vec![ast::Stmt::Expr(body)],
                 file: crate::ast::unstamped(),
                 synthetic: false,
-                shades: None,
             });
         }
     }

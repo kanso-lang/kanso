@@ -247,7 +247,6 @@ fn compile_parsed_entry(
     own_types_beat_twins(&mut merged);
     merged.fns.extend(program.fns);
     own_functions_beat_twin_types(&mut merged);
-    enroll_travelers(&mut merged)?;
     // AHEAD OF THE CHECK, so the whole-program check does not walk the synthetic
     // twins this pass is about to delete -- kanso#1328 did the same on the
     // module path. `canonicalize_types` stays in the success arm: moving it too
@@ -419,7 +418,6 @@ pub fn compile_repl(file: &str, source: &str, asked: &str) -> Result<ast::Progra
     program.fns.extend(dep_program.fns);
     own_functions_beat_twin_types(&mut program);
     drop_answered_twins(&mut program, is_enrolled);
-    forget_shades(&mut program.fns);
     // AHEAD OF THE CHECK, the third and last of the three paths to take this
     // shape -- kanso#1328 did it on the module path and kanso#1335 on the
     // entry path, and the reasons are the same here: the whole-program check
@@ -638,7 +636,6 @@ fn compile_library_beside(
                 body: vec![ast::Stmt::Expr(expr.clone())],
                 file: std::sync::Arc::clone(&decl.file),
                 synthetic: false,
-                shades: None,
             });
         }
     }
@@ -661,6 +658,7 @@ fn compile_library_beside(
     // the module under test is loaded with the file's own imports but never
     // joins `program.imports`, so it cannot read as an import left unused
     // A test file is the whole program it runs; a library waits for one.
+    let beside_idx = beside.as_ref().map(|_| import_list.len());
     let root = beside.is_some() || around.is_some();
     import_list.extend(beside);
     ambient_imports(&mut import_list);
@@ -704,6 +702,28 @@ fn compile_library_beside(
             loaded
         }
     };
+    // A module's own `*_test.kso` lives inside that module and does not write
+    // an import for it; expose only the module-under-test's own `pub` API bare.
+    if let Some(idx) = beside_idx {
+        let qual = import_list[idx].qual();
+        let mut bare_fns = Vec::new();
+        for f in &dep_program.fns {
+            if f.is_getter() {
+                continue;
+            }
+            if exports.get(&f.name).copied().unwrap_or(false) {
+                if let Some((owner, short)) = ast::split_qual(&f.name) {
+                    if owner == qual {
+                        let mut clone = f.clone();
+                        clone.name = short.to_string();
+                        clone.synthetic = true;
+                        bare_fns.push(clone);
+                    }
+                }
+            }
+        }
+        dep_program.fns.extend(bare_fns);
+    }
     speak_as_loaded(&mut program, &import_list, file, source)?;
     check_reexports(&program, &mut dep_program, &import_list, file, source)?;
     let mut quals = crate::hash::Set::default();
@@ -717,15 +737,7 @@ fn compile_library_beside(
     program.fns.extend(dep_program.fns);
     own_functions_beat_twin_types(&mut program);
     drop_answered_twins(&mut program, is_enrolled);
-    // A call the check sent to a traveling group is filled from every owner
-    // in the program, or refused as unknown. A library leaves both to its
-    // importer. A test file has none, and a helper's call to the module's
-    // private `hidden` reached the run as an empty group: "unknown name
-    // `~hidden`", where the same call in a test constant is refused at check.
-    match whole {
-        true => enroll_travelers(&mut program)?,
-        false => forget_shades(&mut program.fns),
-    }
+    let _ = whole;
     // AHEAD OF THE CHECK, the third and last of the three paths to take this
     // shape -- kanso#1328 did it on the module path and kanso#1335 on the
     // entry path, and the reasons are the same here: the whole-program check
@@ -1115,7 +1127,6 @@ fn synthesize_getters(program: &mut ast::Program) {
                 ))],
                 file: crate::ast::unstamped(),
                 synthetic: false,
-                shades: None,
             });
         }
     }
@@ -1700,7 +1711,44 @@ fn alias_expr(e: &mut ast::Expr, aliases: &Aliasing<'_>, wrote: &mut Rewrites) {
 /// own `sorted` means its own, and the twin answered instead, refusing the
 /// module's constructions as foreign. The qualified spelling still reaches
 /// the import's type.
+/// Deduplicate anonymous record types (`Rec_...`) and their synthetic `Get_*`
+/// getter arms when merging files or modules that each wrote the same shape.
+fn dedup_anon_records(program: &mut ast::Program) {
+    if !program.types.iter().any(|t| ast::is_anon_record(&t.name)) {
+        return;
+    }
+    let keep_types: Vec<bool> = {
+        let mut seen: crate::hash::Set<&str> = crate::hash::Set::default();
+        program
+            .types
+            .iter()
+            .map(|t| !ast::is_anon_record(&t.name) || seen.insert(t.name.as_str()))
+            .collect()
+    };
+    let mut mask = keep_types.into_iter();
+    program.types.retain(|_| mask.next().unwrap_or(true));
+    let keep_fns: Vec<bool> = {
+        let mut seen: crate::hash::Set<(&str, &str)> = crate::hash::Set::default();
+        program
+            .fns
+            .iter()
+            .map(|f| match f.is_getter() {
+                true => match f.params.first() {
+                    Some(ast::Pattern::Ctor { ty, .. }) if ast::is_anon_record(ty) => {
+                        seen.insert((f.name.as_str(), ty.as_str()))
+                    }
+                    _ => true,
+                },
+                false => true,
+            })
+            .collect()
+    };
+    let mut mask = keep_fns.into_iter();
+    program.fns.retain(|_| mask.next().unwrap_or(true));
+}
+
 pub fn own_types_beat_twins(program: &mut ast::Program) {
+    dedup_anon_records(program);
     own_types_beat_twin_fns(program);
     // A collision is rare, so finding none allocates nothing.
     let beaten = |t: &ast::TypeDecl, types: &[ast::TypeDecl]| {
@@ -2055,7 +2103,7 @@ fn qualify(
         .into_iter()
         .filter(|n| !getters.contains(*n))
         .filter(|n| !ast::has_slash(n))
-        .filter(|n| *n != MATH_FAILURE && *n != DIVIDE_BY_ZERO)
+        .filter(|n| *n != MATH_FAILURE && *n != DIVIDE_BY_ZERO && !ast::is_anon_record(n))
         .map(|n| {
             let spelling = match mixed.contains(n) || twin_only.contains(n) {
                 true => ast::bare_space(qual, n),
@@ -2076,10 +2124,14 @@ fn qualify(
     // arriving through this module, and its identity is the canonical path.
     // Left in, a typeset member or a parent spelled `shape/blank` picks up a
     // second prefix and names a type nothing declares.
-    let own_types: crate::hash::Set<String> =
-        dep.types.iter().map(|t| t.name.clone()).filter(|n| !ast::has_slash(n)).collect();
+    let own_types: crate::hash::Set<String> = dep
+        .types
+        .iter()
+        .map(|t| t.name.clone())
+        .filter(|n| !ast::has_slash(n) && !ast::is_anon_record(n))
+        .collect();
     for ty in &mut dep.types {
-        if ast::has_slash(&ty.name) {
+        if ast::has_slash(&ty.name) || ast::is_anon_record(&ty.name) {
             // GAVEL 51: one module, and a qualified name IS its identity, so
             // a second arrival is the same declaration rather than a rival.
             // Its visibility is what the routes grant between them — a sealed
@@ -2325,7 +2377,6 @@ fn entry_readers(program: &mut ast::Program, wanted: [bool; 2]) {
             ))],
             file: crate::ast::unstamped(),
             synthetic: false,
-            shades: None,
         });
     }
 }
@@ -2530,30 +2581,14 @@ fn rewrite_expr(e: &mut ast::Expr, owned: &crate::hash::Map<Name, Owned>, bound:
 
 /// The bare overload space (the import-incarnation gavel): every pub name
 /// of every imported module also exists under its short name, so bare
-/// calls dispatch over the union of local and imported arms — overloading
-/// is the resolution mechanism. The clones are real declarations, which is
-/// what lets every downstream consumer (check, both engines, inference,
-/// specificity) work unchanged.
+/// Enrolls each imported exported type under its short name unless renamed.
+/// Imported functions stay qualified (`module/name`), eliminating cross-module
+/// bare-name overload merging (#2719).
 fn enroll_bare(
     dep_program: &mut ast::Program,
     exports: &crate::hash::Map<String, bool>,
     renamed: &crate::hash::Set<String>,
 ) {
-    let mut bare_fns = Vec::new();
-    for f in &dep_program.fns {
-        if f.is_getter() {
-            continue;
-        }
-        if exports.get(&f.name).copied().unwrap_or(false) && !renamed.contains(&f.name) {
-            if let Some((_, short)) = ast::split_qual(&f.name) {
-                let mut clone = f.clone();
-                clone.name = short.to_string();
-                clone.synthetic = true;
-                bare_fns.push(clone);
-            }
-        }
-    }
-    dep_program.fns.extend(bare_fns);
     let mut bare_types = Vec::new();
     for t in &dep_program.types {
         if exports.get(&t.name).copied().unwrap_or(false) && !renamed.contains(&t.name) {
@@ -2689,6 +2724,7 @@ fn collapse_diamonds(program: &mut ast::Program) {
     };
     let mut mask = keep.into_iter();
     program.types.retain(|_| mask.next().unwrap_or(true));
+    dedup_anon_records(program);
 }
 
 include!("lib/imports.rs");
@@ -2876,7 +2912,5 @@ fn walk_children<'a, F: FnMut(&'a ast::Expr) -> bool>(e: &'a ast::Expr, f: &mut 
 }
 
 include!("lib/modules.rs");
-
-include!("lib/travel.rs");
 
 include!("lib/hoist.rs");

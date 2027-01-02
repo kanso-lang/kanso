@@ -42,7 +42,7 @@ main_text = """
   import "../../scripts/needed"
   import "./jsonbench"
 
-  go (needed/text "bench/large.json")
+  jsonbench/go (needed/text "bench/large.json")
 """
 
 ready = "{out} ready (150x runtime-read; run ./jsonbench from repo root)\n"

@@ -167,7 +167,7 @@ fn canonical<'a>(program: &'a Program, ty: &'a str) -> &'a str {
 fn producers(program: &Program) -> Table<Producer> {
     let mut out = Vec::new();
     for (at, f) in program.fns.iter().enumerate() {
-        if f.synthetic || f.shades.is_some() || f.is_getter() {
+        if f.synthetic || f.is_getter() {
             continue;
         }
         if !f.params.iter().all(|p| matches!(p, Pattern::Var(..))) {
@@ -230,7 +230,7 @@ fn producer_call<'a, 'p>(
 fn eligible(program: &Program, name: &str, arity: usize) -> bool {
     let mut any = false;
     for f in program.fns.iter().filter(|f| f.name == name && f.params.len() == arity) {
-        if f.synthetic || f.shades.is_some() || f.is_getter() || crate::is_operator(&f.name) {
+        if f.synthetic || f.is_getter() || crate::is_operator(&f.name) {
             return false;
         }
         any = true;

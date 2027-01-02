@@ -49,15 +49,14 @@ fn a_held_function_uses_the_import() {
     assert_eq!(code, Some(0), "{err}");
 }
 
-/// The bare overload space makes spelling optional, not the dependency: a
-/// name any import exports can be written without its qualifier. `&make` is
-/// that name held rather than called, and the walk that collects bare uses
-/// read `Expr::Ident` and nothing else.
+/// An explicit rename puts a name in bare scope; `&build` holds that
+/// renamed export and must still mark its import as used.
 #[test]
 fn a_held_name_uses_the_import_without_its_qualifier() {
-    let dir = staged("bare", "import \"./shapes\"\n\nf = &make\n\nprint \"{f 3}\"\n");
+    let dir =
+        staged("bare", "import { make:build } \"./shapes\"\n\nf = &build\n\nprint \"{f 3}\"\n");
     let (err, code) = check(&dir);
-    assert!(!err.contains("unused import"), "the bare held name marked nothing: {err}");
+    assert!(!err.contains("unused import"), "the renamed held name marked nothing: {err}");
     assert_eq!(code, Some(0), "{err}");
 }
 

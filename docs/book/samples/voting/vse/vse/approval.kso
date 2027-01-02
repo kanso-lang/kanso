@@ -1,10 +1,10 @@
 import "std/list"
 
 fn approval_col voters c
-  sum (list/map voters (v -> approves v c))
+  list/sum (list/map voters (v -> approves v c))
 
 fn approval_winner voters
-  argmax (to_list (list/map (range ncand) (c -> approval_col voters c)))
+  argmax (list/to_list (list/map (range ncand) (c -> approval_col voters c)))
 
 fn approves v c
-  if (or_zero (mean v) < at v c) 1 0
+  if (or_zero (list/mean v) < at v c) 1 0

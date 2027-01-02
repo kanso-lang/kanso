@@ -58,10 +58,10 @@ extra_css: /book/book.css
   <div class="code-panel-title">teahouse/main.kso</div>
   <pre><code><span class="k">import</span> <span class="s">"./teahouse"</span>
 
-dango <span class="o">=</span> <span class="f">price</span> <span class="s">"dango"</span>
-pocky <span class="o">=</span> <span class="f">price</span> <span class="s">"pocky"</span>
-<span class="f">print</span> (<span class="f">describe</span> dango)
-<span class="f">print</span> (<span class="f">describe</span> pocky)</code></pre>
+dango <span class="o">=</span> <span class="f">teahouse/price</span> <span class="s">"dango"</span>
+pocky <span class="o">=</span> <span class="f">teahouse/price</span> <span class="s">"pocky"</span>
+<span class="f">print</span> (<span class="f">teahouse/describe</span> dango)
+<span class="f">print</span> (<span class="f">teahouse/describe</span> pocky)</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run teahouse</div>
     <pre><code>400 yen, service included
@@ -69,7 +69,7 @@ gomen: we do not serve pocky</code></pre>
   </div>
 </div>
 
-<p>point the toolchain at the directory and it finds the entry. <code>import "./teahouse"</code> brings in the module's <code>pub</code> names, and <code>main.kso</code> calls them bare, as <code>price</code> and <code>describe</code>. earlier chapters meet in these files. string-literal dispatch is the menu. a dish that is not on it is an <code>unlisted</code> (chapter 04), and <code>with_service</code> hands that back with nothing added to it, so <code>price</code> answers a number or an <code>unlisted</code>. <code>describe</code> has an arm for each.</p>
+<p>point the toolchain at the directory and it finds the entry. <code>import "./teahouse"</code> brings in the module's <code>pub</code> names, and <code>main.kso</code> calls them through the module's qualifier, as <code>teahouse/price</code> and <code>teahouse/describe</code>. earlier chapters meet in these files. string-literal dispatch is the menu. a dish that is not on it is an <code>unlisted</code> (chapter 04), and <code>with_service</code> hands that back with nothing added to it, so <code>price</code> answers a number or an <code>unlisted</code>. <code>describe</code> has an arm for each.</p>
 
 <p>an entry file holds statements and nothing else. the definitions live in the module, and the compiler refuses a <code>fn</code> or a <code>type</code> in an entry. a single file that holds both, as most of the earlier chapters' samples do, is a play file, run with <code>kanso play</code>; it is the scratch-pad form, and it may import only the standard library.</p>
 
@@ -172,12 +172,12 @@ test_double <span class="o">=</span> <span class="f">double</span> <span class="
 
 <div class="code-panel">
   <div class="code-panel-title">double_expect_test.kso</div>
-  <pre><code><span class="k">import</span> <span class="s">"std/expect"</span>
+  <pre><code><span class="k">import</span> e <span class="s">"std/expect"</span>
 
 <span class="k">fn</span> <span class="f">double</span> n
   n <span class="o">*</span> <span class="n">2</span>
 
-test_double <span class="o">=</span> <span class="f">expect</span> (<span class="f">double</span> <span class="n">4</span>) <span class="o">.</span> <span class="f">to</span> (<span class="f">equal</span> <span class="n">9</span>)</code></pre>
+test_double <span class="o">=</span> <span class="f">e/expect</span> (<span class="f">double</span> <span class="n">4</span>) <span class="o">.</span> <span class="f">e/to</span> (<span class="f">e/equal</span> <span class="n">9</span>)</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso test double_expect_test.kso</div>
     <pre><code>test_double ... FAILED (returned expect/mismatch 9 8)
@@ -201,16 +201,16 @@ test_double <span class="o">=</span> <span class="f">expect</span> (<span class=
 
 <div class="code-panel">
   <div class="code-panel-title">stack_test.kso</div>
-  <pre><code><span class="k">import</span> <span class="s">"std/expect"</span>
-<span class="k">import</span> <span class="s">"std/spec"</span>
+  <pre><code><span class="k">import</span> e <span class="s">"std/expect"</span>
+<span class="k">import</span> s <span class="s">"std/spec"</span>
 
-test_a_stack <span class="o">=</span> describe <span class="s">"a stack"</span> [
-  before (_ <span class="o">-&gt;</span> [])
-  it <span class="s">"starts empty"</span> (s <span class="o">-&gt;</span> expect s . to (have_length 0))
-  context <span class="s">"after a push"</span> [
-    before (s <span class="o">-&gt;</span> push s 7)
-    it <span class="s">"holds one"</span> (s <span class="o">-&gt;</span> expect s . to (have_length 1))
-    it <span class="s">"holds what was pushed"</span> (s <span class="o">-&gt;</span> expect s . to (contain 7))
+test_a_stack <span class="o">=</span> <span class="f">s/describe</span> <span class="s">"a stack"</span> [
+  <span class="f">s/before</span> (_ <span class="o">-&gt;</span> [])
+  <span class="f">s/it</span> <span class="s">"starts empty"</span> (xs <span class="o">-&gt;</span> <span class="f">e/expect</span> xs <span class="o">.</span> <span class="f">e/to</span> (<span class="f">e/have_length</span> <span class="n">0</span>))
+  <span class="f">s/context</span> <span class="s">"after a push"</span> [
+    <span class="f">s/before</span> (xs <span class="o">-&gt;</span> <span class="f">push</span> xs <span class="n">7</span>)
+    <span class="f">s/it</span> <span class="s">"holds one"</span> (xs <span class="o">-&gt;</span> <span class="f">e/expect</span> xs <span class="o">.</span> <span class="f">e/to</span> (<span class="f">e/have_length</span> <span class="n">1</span>))
+    <span class="f">s/it</span> <span class="s">"holds what was pushed"</span> (xs <span class="o">-&gt;</span> <span class="f">e/expect</span> xs <span class="o">.</span> <span class="f">e/to</span> (<span class="f">e/contain</span> <span class="n">7</span>))
   ]
 ]</code></pre>
   <div class="code-output">
@@ -235,21 +235,23 @@ test_a_stack ... ok
 
 <div class="code-panel">
   <div class="code-panel-title">seating_test.kso</div>
-  <pre><code><span class="k">import</span> <span class="s">"std/expect"</span>
-<span class="k">import</span> <span class="s">"std/spec"</span>
+  <pre><code><span class="k">import</span> e <span class="s">"std/expect"</span>
+<span class="k">import</span> s <span class="s">"std/spec"</span>
 
 <span class="k">type</span> guest
   <span class="f">name</span>
   <span class="f">table</span>
 
-test_a_seating <span class="o">=</span> <span class="f">describe</span> <span class="s">"a seating"</span> [
-  <span class="f">given</span> <span class="s">"guest"</span> (_ <span class="o">-&gt;</span> <span class="f">guest</span> <span class="s">"ada"</span> <span class="n">4</span>)
-  <span class="f">given</span> <span class="s">"card"</span> (g <span class="o">-&gt;</span> <span class="s">"<span class="i">{(g </span>"</span>guest<span class="s">").name}, table <span class="i">{(g </span>"</span>guest<span class="s">").table}"</span>)
-  <span class="f">it</span> <span class="s">"names the guest"</span> (g <span class="o">-&gt;</span> <span class="f">expect</span> (<span class="f">g</span> <span class="s">"card"</span>) <span class="o">.</span> <span class="f">to</span> (<span class="f">equal</span> <span class="s">"ada, table 4"</span>))
-  <span class="f">context</span> <span class="s">"for a late guest"</span> [
-    <span class="f">given</span> <span class="s">"guest"</span> (_ <span class="o">-&gt;</span> <span class="f">guest</span> <span class="s">"grace"</span> <span class="n">9</span>)
-    <span class="f">it</span> <span class="s">"names the late guest"</span> (g <span class="o">-&gt;</span>
-      <span class="f">expect</span> (<span class="f">g</span> <span class="s">"card"</span>) <span class="o">.</span> <span class="f">to</span> (<span class="f">equal</span> <span class="s">"grace, table 9"</span>)
+test_a_seating <span class="o">=</span> <span class="f">s/describe</span> <span class="s">"a seating"</span> [
+  <span class="f">s/given</span> <span class="s">"guest"</span> (_ <span class="o">-&gt;</span> <span class="f">guest</span> <span class="s">"ada"</span> <span class="n">4</span>)
+  <span class="f">s/given</span> <span class="s">"card"</span> (g <span class="o">-&gt;</span> <span class="s">"<span class="i">{(g </span>"</span>guest<span class="s">").name}, table <span class="i">{(g </span>"</span>guest<span class="s">").table}"</span>)
+  <span class="f">s/it</span> <span class="s">"names the guest"</span> (g <span class="o">-&gt;</span>
+    <span class="f">e/expect</span> (<span class="f">g</span> <span class="s">"card"</span>) <span class="o">.</span> <span class="f">e/to</span> (<span class="f">e/equal</span> <span class="s">"ada, table 4"</span>)
+  )
+  <span class="f">s/context</span> <span class="s">"for a late guest"</span> [
+    <span class="f">s/given</span> <span class="s">"guest"</span> (_ <span class="o">-&gt;</span> <span class="f">guest</span> <span class="s">"grace"</span> <span class="n">9</span>)
+    <span class="f">s/it</span> <span class="s">"names the late guest"</span> (g <span class="o">-&gt;</span>
+      <span class="f">e/expect</span> (<span class="f">g</span> <span class="s">"card"</span>) <span class="o">.</span> <span class="f">e/to</span> (<span class="f">e/equal</span> <span class="s">"grace, table 9"</span>)
     )
   ]
 ]</code></pre>
@@ -289,12 +291,12 @@ test_reverse_involution <span class="o">=</span>
 
 <div class="code-panel">
   <div class="code-panel-title">delay_test.kso</div>
-  <pre><code><span class="k">import</span> <span class="s">"std/expect"</span>
+  <pre><code><span class="k">import</span> e <span class="s">"std/expect"</span>
 <span class="k">import</span> <span class="s">"std/time"</span>
 
 test_sleeps_a_minute <span class="o">=</span>
   t0 <span class="o">=</span> <span class="f">time/now</span> ()
-  t0 <span class="o">&gt;&gt;</span> <span class="f">time/sleep</span> <span class="n">60000</span> <span class="o">&gt;&gt;</span> <span class="f">expect</span> (<span class="f">time/now</span> () <span class="o">-</span> t0) <span class="o">.</span> <span class="f">to</span> (<span class="f">equal</span> <span class="n">60000</span>)</code></pre>
+  t0 <span class="o">&gt;</span><span class="o">&gt;</span> time/sleep <span class="n">60000</span> <span class="o">&gt;</span><span class="o">&gt;</span> e/expect (<span class="f">time/now</span> () <span class="o">-</span> t0) <span class="o">.</span> <span class="f">e/to</span> (<span class="f">e/equal</span> <span class="n">60000</span>)</code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso test delay_test.kso --virtual-time</div>
     <pre><code>test_sleeps_a_minute ... ok
@@ -357,9 +359,9 @@ test_sleeps_a_minute <span class="o">=</span>
   <div class="code-panel-title">trip/main.kso</div>
   <pre><code><span class="k">import</span> <span class="s">"../geo"</span>
 
-<span class="f">print</span> <span class="s">"one wheel: <span class="i">{area 3.0}</span>"</span>
+<span class="f">print</span> <span class="s">"one wheel: <span class="i">{geo/area 3.0}</span>"</span>
 <span class="f">print</span> <span class="s">"the pair: <span class="i">{geo/area 2.0}</span>"</span>
-<span class="f">print</span> <span class="s">"a ride: <span class="i">{ride_km 1.0 2.0}</span>"</span></code></pre>
+<span class="f">print</span> <span class="s">"a ride: <span class="i">{geo/ride_km 1.0 2.0}</span>"</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run trip</div>
     <pre><code>one wheel: 28.27431
@@ -368,29 +370,21 @@ a ride: 3.963325623765981</code></pre>
   </div>
 </div>
 
-<p>one line declares the dependency, and every <code>pub</code> name arrives twice over. the bare spelling—<code>area</code>, <code>ride_km</code>—enrolls into the file's overload space, where it dispatches like any local function. the qualified spelling—<code>geo/area</code>—is the name's permanent identity, always valid, and it doubles as a tool: writing the qualifier narrows dispatch to that module's arms alone.</p>
+<p>one line declares the dependency, and every <code>pub</code> function arrives under its module's qualifier—<code>geo/area</code>, <code>geo/ride_km</code>. every call names where the function lives, so two modules can both export <code>area</code> or <code>select</code> without ever colliding. exported types also enroll bare, so pattern matching on an imported record reads cleanly.</p>
 
-<p>there is no list of imported names to maintain. the compiler prunes whatever the file never uses, and your editor's language server answers "where did this come from?"—provenance is tooling's job.</p>
+<p>there is no list of imported names to maintain. the compiler prunes whatever the file never uses, and every qualified call answers "where did this come from?" right on the line.</p>
 
 <div class="tip">
 <svg class="sprite" viewBox="0 0 64 58" role="img" aria-label="enso-neko" shape-rendering="crispEdges"><title>enso-neko - sleeps in a circle she never quite closes</title><rect x="29" y="0" width="2" height="1" fill="#f03a00"/><rect x="42" y="0" width="3" height="1" fill="#f03a00"/><rect x="28" y="1" width="4" height="1" fill="#f03a00"/><rect x="42" y="1" width="3" height="1" fill="#f03a00"/><rect x="28" y="2" width="2" height="1" fill="#f03a00"/><rect x="30" y="2" width="1" height="1" fill="#2b2320"/><rect x="31" y="2" width="2" height="1" fill="#f03a00"/><rect x="41" y="2" width="2" height="1" fill="#f03a00"/><rect x="43" y="2" width="1" height="1" fill="#2b2320"/><rect x="44" y="2" width="2" height="1" fill="#f03a00"/><rect x="27" y="3" width="3" height="1" fill="#f03a00"/><rect x="30" y="3" width="2" height="1" fill="#2b2320"/><rect x="32" y="3" width="1" height="1" fill="#f03a00"/><rect x="41" y="3" width="1" height="1" fill="#f03a00"/><rect x="42" y="3" width="2" height="1" fill="#2b2320"/><rect x="44" y="3" width="2" height="1" fill="#f03a00"/><rect x="27" y="4" width="2" height="1" fill="#f03a00"/><rect x="29" y="4" width="3" height="1" fill="#2b2320"/><rect x="32" y="4" width="9" height="1" fill="#f03a00"/><rect x="41" y="4" width="4" height="1" fill="#2b2320"/><rect x="45" y="4" width="2" height="1" fill="#f03a00"/><rect x="27" y="5" width="1" height="1" fill="#f03a00"/><rect x="28" y="5" width="3" height="1" fill="#2b2320"/><rect x="31" y="5" width="12" height="1" fill="#f03a00"/><rect x="43" y="5" width="2" height="1" fill="#2b2320"/><rect x="45" y="5" width="2" height="1" fill="#f03a00"/><rect x="26" y="6" width="2" height="1" fill="#f03a00"/><rect x="28" y="6" width="2" height="1" fill="#2b2320"/><rect x="30" y="6" width="14" height="1" fill="#f03a00"/><rect x="44" y="6" width="2" height="1" fill="#2b2320"/><rect x="46" y="6" width="2" height="1" fill="#f03a00"/><rect x="26" y="7" width="19" height="1" fill="#f03a00"/><rect x="45" y="7" width="1" height="1" fill="#2b2320"/><rect x="46" y="7" width="2" height="1" fill="#f03a00"/><rect x="25" y="8" width="23" height="1" fill="#f03a00"/><rect x="28" y="9" width="21" height="1" fill="#f03a00"/><rect x="27" y="10" width="20" height="1" fill="#f03a00"/><rect x="27" y="11" width="20" height="1" fill="#f03a00"/><rect x="27" y="12" width="20" height="1" fill="#f03a00"/><rect x="27" y="13" width="3" height="1" fill="#f03a00"/><rect x="30" y="13" width="5" height="1" fill="#2b2320"/><rect x="35" y="13" width="6" height="1" fill="#f03a00"/><rect x="41" y="13" width="5" height="1" fill="#2b2320"/><rect x="46" y="13" width="1" height="1" fill="#f03a00"/><rect x="10" y="14" width="4" height="1" fill="#faf3e3"/><rect x="27" y="14" width="3" height="1" fill="#f03a00"/><rect x="30" y="14" width="5" height="1" fill="#2b2320"/><rect x="35" y="14" width="6" height="1" fill="#f03a00"/><rect x="41" y="14" width="5" height="1" fill="#2b2320"/><rect x="46" y="14" width="2" height="1" fill="#f03a00"/><rect x="9" y="15" width="7" height="1" fill="#faf3e3"/><rect x="27" y="15" width="22" height="1" fill="#f03a00"/><rect x="8" y="16" width="8" height="1" fill="#faf3e3"/><rect x="27" y="16" width="7" height="1" fill="#f03a00"/><rect x="34" y="16" width="6" height="1" fill="#faf3e3"/><rect x="40" y="16" width="10" height="1" fill="#f03a00"/><rect x="8" y="17" width="9" height="1" fill="#faf3e3"/><rect x="27" y="17" width="5" height="1" fill="#f03a00"/><rect x="32" y="17" width="10" height="1" fill="#faf3e3"/><rect x="42" y="17" width="8" height="1" fill="#f03a00"/><rect x="8" y="18" width="9" height="1" fill="#faf3e3"/><rect x="28" y="18" width="4" height="1" fill="#f03a00"/><rect x="32" y="18" width="10" height="1" fill="#faf3e3"/><rect x="42" y="18" width="9" height="1" fill="#f03a00"/><rect x="8" y="19" width="9" height="1" fill="#faf3e3"/><rect x="28" y="19" width="3" height="1" fill="#f03a00"/><rect x="31" y="19" width="12" height="1" fill="#faf3e3"/><rect x="43" y="19" width="9" height="1" fill="#f03a00"/><rect x="8" y="20" width="8" height="1" fill="#faf3e3"/><rect x="29" y="20" width="3" height="1" fill="#f03a00"/><rect x="32" y="20" width="10" height="1" fill="#faf3e3"/><rect x="42" y="20" width="10" height="1" fill="#f03a00"/><rect x="7" y="21" width="2" height="1" fill="#f03a00"/><rect x="9" y="21" width="7" height="1" fill="#faf3e3"/><rect x="30" y="21" width="2" height="1" fill="#f03a00"/><rect x="32" y="21" width="10" height="1" fill="#faf3e3"/><rect x="42" y="21" width="11" height="1" fill="#f03a00"/><rect x="7" y="22" width="3" height="1" fill="#f03a00"/><rect x="10" y="22" width="4" height="1" fill="#faf3e3"/><rect x="14" y="22" width="2" height="1" fill="#f03a00"/><rect x="31" y="22" width="3" height="1" fill="#f03a00"/><rect x="34" y="22" width="6" height="1" fill="#faf3e3"/><rect x="40" y="22" width="3" height="1" fill="#f03a00"/><rect x="44" y="22" width="9" height="1" fill="#f03a00"/><rect x="6" y="23" width="9" height="1" fill="#f03a00"/><rect x="33" y="23" width="8" height="1" fill="#f03a00"/><rect x="45" y="23" width="9" height="1" fill="#f03a00"/><rect x="6" y="24" width="9" height="1" fill="#f03a00"/><rect x="45" y="24" width="9" height="1" fill="#f03a00"/><rect x="6" y="25" width="8" height="1" fill="#f03a00"/><rect x="46" y="25" width="8" height="1" fill="#f03a00"/><rect x="6" y="26" width="8" height="1" fill="#f03a00"/><rect x="46" y="26" width="8" height="1" fill="#f03a00"/><rect x="5" y="27" width="9" height="1" fill="#f03a00"/><rect x="46" y="27" width="9" height="1" fill="#f03a00"/><rect x="5" y="28" width="8" height="1" fill="#f03a00"/><rect x="47" y="28" width="8" height="1" fill="#f03a00"/><rect x="5" y="29" width="8" height="1" fill="#f03a00"/><rect x="47" y="29" width="8" height="1" fill="#f03a00"/><rect x="5" y="30" width="8" height="1" fill="#f03a00"/><rect x="47" y="30" width="8" height="1" fill="#f03a00"/><rect x="5" y="31" width="8" height="1" fill="#f03a00"/><rect x="47" y="31" width="8" height="1" fill="#f03a00"/><rect x="5" y="32" width="8" height="1" fill="#f03a00"/><rect x="47" y="32" width="8" height="1" fill="#f03a00"/><rect x="5" y="33" width="6" height="1" fill="#f03a00"/><rect x="11" y="33" width="2" height="1" fill="#c33206"/><rect x="47" y="33" width="2" height="1" fill="#c33206"/><rect x="49" y="33" width="6" height="1" fill="#f03a00"/><rect x="5" y="34" width="6" height="1" fill="#f03a00"/><rect x="11" y="34" width="2" height="1" fill="#c33206"/><rect x="47" y="34" width="2" height="1" fill="#c33206"/><rect x="49" y="34" width="6" height="1" fill="#f03a00"/><rect x="5" y="35" width="6" height="1" fill="#f03a00"/><rect x="11" y="35" width="2" height="1" fill="#c33206"/><rect x="47" y="35" width="2" height="1" fill="#c33206"/><rect x="49" y="35" width="6" height="1" fill="#f03a00"/><rect x="5" y="36" width="6" height="1" fill="#f03a00"/><rect x="11" y="36" width="3" height="1" fill="#c33206"/><rect x="46" y="36" width="3" height="1" fill="#c33206"/><rect x="49" y="36" width="6" height="1" fill="#f03a00"/><rect x="6" y="37" width="5" height="1" fill="#f03a00"/><rect x="11" y="37" width="3" height="1" fill="#c33206"/><rect x="46" y="37" width="3" height="1" fill="#c33206"/><rect x="49" y="37" width="5" height="1" fill="#f03a00"/><rect x="6" y="38" width="6" height="1" fill="#f03a00"/><rect x="12" y="38" width="2" height="1" fill="#c33206"/><rect x="46" y="38" width="2" height="1" fill="#c33206"/><rect x="48" y="38" width="6" height="1" fill="#f03a00"/><rect x="6" y="39" width="6" height="1" fill="#f03a00"/><rect x="12" y="39" width="3" height="1" fill="#c33206"/><rect x="45" y="39" width="3" height="1" fill="#c33206"/><rect x="48" y="39" width="6" height="1" fill="#f03a00"/><rect x="6" y="40" width="6" height="1" fill="#f03a00"/><rect x="12" y="40" width="3" height="1" fill="#c33206"/><rect x="45" y="40" width="3" height="1" fill="#c33206"/><rect x="48" y="40" width="6" height="1" fill="#f03a00"/><rect x="7" y="41" width="6" height="1" fill="#f03a00"/><rect x="13" y="41" width="3" height="1" fill="#c33206"/><rect x="44" y="41" width="3" height="1" fill="#c33206"/><rect x="47" y="41" width="6" height="1" fill="#f03a00"/><rect x="7" y="42" width="7" height="1" fill="#f03a00"/><rect x="14" y="42" width="3" height="1" fill="#c33206"/><rect x="43" y="42" width="3" height="1" fill="#c33206"/><rect x="46" y="42" width="7" height="1" fill="#f03a00"/><rect x="8" y="43" width="6" height="1" fill="#f03a00"/><rect x="14" y="43" width="3" height="1" fill="#c33206"/><rect x="43" y="43" width="3" height="1" fill="#c33206"/><rect x="46" y="43" width="6" height="1" fill="#f03a00"/><rect x="8" y="44" width="7" height="1" fill="#f03a00"/><rect x="15" y="44" width="3" height="1" fill="#c33206"/><rect x="42" y="44" width="3" height="1" fill="#c33206"/><rect x="45" y="44" width="7" height="1" fill="#f03a00"/><rect x="9" y="45" width="7" height="1" fill="#f03a00"/><rect x="16" y="45" width="4" height="1" fill="#c33206"/><rect x="40" y="45" width="4" height="1" fill="#c33206"/><rect x="44" y="45" width="7" height="1" fill="#f03a00"/><rect x="10" y="46" width="7" height="1" fill="#f03a00"/><rect x="17" y="46" width="4" height="1" fill="#c33206"/><rect x="39" y="46" width="4" height="1" fill="#c33206"/><rect x="43" y="46" width="7" height="1" fill="#f03a00"/><rect x="10" y="47" width="8" height="1" fill="#f03a00"/><rect x="18" y="47" width="5" height="1" fill="#c33206"/><rect x="37" y="47" width="5" height="1" fill="#c33206"/><rect x="42" y="47" width="8" height="1" fill="#f03a00"/><rect x="11" y="48" width="9" height="1" fill="#f03a00"/><rect x="20" y="48" width="6" height="1" fill="#c33206"/><rect x="34" y="48" width="6" height="1" fill="#c33206"/><rect x="40" y="48" width="9" height="1" fill="#f03a00"/><rect x="12" y="49" width="9" height="1" fill="#f03a00"/><rect x="21" y="49" width="18" height="1" fill="#c33206"/><rect x="39" y="49" width="9" height="1" fill="#f03a00"/><rect x="13" y="50" width="11" height="1" fill="#f03a00"/><rect x="24" y="50" width="12" height="1" fill="#c33206"/><rect x="36" y="50" width="11" height="1" fill="#f03a00"/><rect x="14" y="51" width="32" height="1" fill="#f03a00"/><rect x="16" y="52" width="28" height="1" fill="#f03a00"/><rect x="17" y="53" width="26" height="1" fill="#f03a00"/><rect x="19" y="54" width="22" height="1" fill="#f03a00"/><rect x="21" y="55" width="18" height="1" fill="#f03a00"/><rect x="25" y="56" width="10" height="1" fill="#f03a00"/></svg>
 <div class="tip-bubble">
 <span class="tip-who">ensō-neko</span>
-<p>in a file that imports more than one module, i reach for the qualified spelling—<code>geo/area</code> answers where a name came from without leaving the line. save the bare spelling for the vocabulary your file is actually about.</p>
+<p><code>geo/area</code> says where the function came from without leaving the line. if you want a shorter spelling for one heavily used export, rename it in the import header.</p>
 </div>
 </div>
 
-<h2>shared names are the normal case</h2>
+<h2>passing behavior explicitly</h2>
 
-<p>two modules will export the same word, and a local function may use it too. all of them land in one overload space, and dispatch picks by specificity—the same mechanism that chooses between a <code>fact 0</code> arm and a <code>fact n</code> arm chooses between a local <code>select</code> on invoices and the list module's <code>select</code>. a local arm sorts before an imported one when the shapes tie, so your own definitions win the close calls. when two imports collide head-on—the same name, the same shape, and no local arm to break the tie—a bare call is refused, and the fix is one qualifier.</p>
-
-<h2>a value brings its arms</h2>
-
-<p>a module can be handed a value whose type it has never imported. geometry writes <code>area</code> for its own <code>circle</code>, and a report module that takes a circle as a parameter may call <code>area c</code> without importing geo: the circle arrived as an argument, and it carries the arms its owner wrote. the same holds for a field of an argument, an element of a list passed in, and whatever such an arm answers.</p>
-
-<p>a value the file made itself carries nothing extra. <code>area 3</code> in the report module is an unknown name, because nothing the module declares or imports is called <code>area</code>. an arm travels only from the module that owns the type, so a module that does not own <code>circle</code> cannot add an arm that goes wherever circles go. checked on its own, the report module accepts <code>area c</code> on a parameter. the program that hands it a circle is where the compiler finds geo's arm, or refuses the call when no owner wrote one.</p>
-
-<p>a module may write the same name for a type of its own. if the report module declares a <code>square</code> and an <code>area</code> for it, a square it is handed takes that arm and a circle it is handed still takes geo's. a local arm hides only an owner's arm of the same shape, one that matches the same types in the same places. when two owners write arms that are equally specific for one call, as when one matches its own type first and the other matches its own type second, the compiler refuses the pair and asks for an arm that is the more specific everywhere.</p>
+<p>modules do not merge function arms across boundaries. within one module, pattern-matching arms dispatch by specificity as usual; across modules, a function that works on many kinds of inputs takes the operation it needs as a callback, or as a record of closures built with a record literal <code>{ eat:&amp;eat_fish move:&amp;felid_move }</code>. a caller reads fields structurally with <code>a.eat food</code>, and the compiler checks every callback argument and return type at compile time.</p>
 
 <h2>privacy holds at the boundary</h2>
 
@@ -412,7 +406,7 @@ a ride: 3.963325623765981</code></pre>
 
 <h2>renaming on the way in</h2>
 
-<p>sometimes an imported name deserves a different one in your file—it collides with a word you want, or your domain has a better word. braces rename, and an identifier before them aliases the qualifier itself. the two combine:</p>
+<p>sometimes an imported name deserves a shorter spelling in your file, or your domain has a better word. braces rename an export into local scope, and an identifier before them aliases the qualifier itself. the two combine:</p>
 
 <div class="code-panel">
   <div class="code-panel-title">picks/main.kso</div>
@@ -427,7 +421,7 @@ the alias still reaches: 3.963325623765981</code></pre>
   </div>
 </div>
 
-<p>a rename replaces the spelling. after <code>area:disc</code>, this file says <code>disc</code> or <code>g/disc</code>; bare <code>area</code> no longer resolves here. the whole module still enrolls—the braces adjust one token, they never select a subset.</p>
+<p>a rename puts that export under the new name—<code>disc</code> or <code>g/disc</code>—while the rest of the module stays reached through its qualifier <code>g/</code>.</p>
 
 <p>an alias is this file's word and nobody else's. a module is known by where it lives, so a value built through <code>g</code> here is taken by another file's arm for <code>geo/point</code>, and it prints as one. two folders may also share a name. a file that imports <code>"../a/sub"</code> and <code>"../b/sub"</code> has to give one of them an alias, and a program whose files import one each needs nothing.</p>
 
@@ -465,15 +459,15 @@ mochi 290
 <span class="k">pub</span> <span class="f">area</span>
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">lap</span> r
-  <span class="f">area</span> r <span class="o">+</span> area r</code></pre>
+  <span class="f">geo/area</span> r <span class="o">+</span> geo/area r</code></pre>
 </div>
 
 <div class="code-panel">
   <div class="code-panel-title">visitor/main.kso</div>
   <pre><code><span class="k">import</span> <span class="s">"../resort"</span>
 
-<span class="f">print</span> <span class="s">"a lap: <span class="i">{lap 1.0}</span>"</span>
-<span class="f">print</span> <span class="s">"area came through: <span class="i">{area 1.0}</span>"</span></code></pre>
+<span class="f">print</span> <span class="s">"a lap: <span class="i">{resort/lap 1.0}</span>"</span>
+<span class="f">print</span> <span class="s">"area came through: <span class="i">{resort/area 1.0}</span>"</span></code></pre>
   <div class="code-output">
     <div class="code-panel-title">kanso run visitor</div>
     <pre><code>a lap: 6.28318
@@ -573,10 +567,9 @@ no route for /nowhere</code></pre>
 
 <ul>
 <li>a module is a directory; its files share one namespace.</li>
-<li><code>import "path"</code> declares the dependency and enrolls every pub name, bare and qualified. the compiler prunes what you don't use.</li>
-<li>overloading is the resolution mechanism. specificity picks; a local arm outranks an import on a tie; a head-on collision between imports is an error with a one-word fix.</li>
-<li>a value carries the arms its type's owner wrote: code handed one calls them bare without importing the owner. a value the file made reaches only names its module declares or imports.</li>
-<li><code>import g { theirs:yours } "path"</code> aliases the qualifier and renames a token. a rename replaces the bare spelling.</li>
+<li><code>import "path"</code> declares the dependency and brings every pub function in under its qualifier (<code>geo/area</code>) and every pub type bare as well. the compiler prunes what you don't use.</li>
+<li>overloading stays inside one module. across modules, pass callbacks or closure records (<code>{ eat:&amp;eat_fish move:&amp;felid_move }</code>) explicitly.</li>
+<li><code>import g { theirs:yours } "path"</code> aliases the qualifier and renames a token into local scope.</li>
 <li>a module is the folder it lives in, whatever word each file writes for it. two folders of one name are two modules.</li>
 <li><code>import "./today.txt"</code> brings in a file as <code>today/text</code> and <code>today/bytes</code>, read when the program compiles and held inside it.</li>
 <li>a surface is a module's own pubs plus its explicit re-exports—<code>pub name</code>, <code>pub qualifier</code>, <code>pub theirs:yours</code>. nothing leaks through on its own.</li>
@@ -590,8 +583,8 @@ no route for /nowhere</code></pre>
   <li>trigger the canonical-order error on purpose in two ways: two imports out of alphabetical order, and a <code>type</code> placed below a <code>fn</code>. read each <code>error[formatting]</code> and predict the fix before you make it.</li>
   <li>write a test that must fail, once with <code>==</code> and once with <code>expect</code>, and compare the two reports. then make both pass by fixing the assertion and watch the count change.</li>
   <li>from a file <em>outside</em> the teahouse module, import it and try to read <code>base_price</code>. read the <code>error[opacity]</code> you get back. then mark <code>base_price</code> as <code>pub</code>, watch the error disappear, and decide whether you meant it. widening a surface is a one-word edit; narrowing it later breaks whoever came to rely on it.</li>
-  <li>make two small modules that both export a function named <code>area</code> with the same shape, import both from a third, and call <code>area</code> bare. read the refusal, then qualify both calls and confirm each spelling reaches its own module.</li>
-  <li>in the resort module from this chapter, re-export <code>area</code> under a new name with <code>pub area:footprint</code>. confirm the visitor can call <code>footprint</code> and that bare <code>area</code> no longer arrives.</li>
+  <li>make two small modules that both export a function named <code>area</code>, import both from a third, and call each by its qualifier (<code>a/area</code> and <code>b/area</code>).</li>
+  <li>in the resort module from this chapter, re-export <code>area</code> under a new name with <code>pub area:footprint</code>. confirm the visitor can call <code>resort/footprint</code> and that <code>resort/area</code> no longer resolves.</li>
   <li>call a private helper of an imported module by its qualified name. read the <code>error[opacity]</code> diagnostic, then make the helper <code>pub</code> and watch the same call succeed.</li>
-  <li>geo's <code>ride_km</code> takes two arguments. declare a local <code>ride_km</code> with a different arity (in a library file beside your entry), import geo, and confirm both dispatch by argument count with no qualifier. then match the arity and work out which one answers a bare call—your own declaration outranks the import—and confirm <code>geo/ride_km</code> still reaches the other.</li>
+  <li>write a function <code>describe shape</code> that takes a closure record with <code>area</code> and <code>name</code> fields, and pass it both a single-line literal <code>{ area:(&amp;geo/area 2.0) name:"wheel" }</code> and a multi-line closure record returned from a helper function.</li>
 </ol>

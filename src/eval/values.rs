@@ -613,7 +613,13 @@ fn render_seen(
                 let inner: Vec<String> =
                     fields.borrow().iter().map(|f| render_seen(interp, f, true, seen)).collect();
                 seen.remove(&ptr);
-                format!("{} {}", shown_type(ty), inner.join(" "))
+                if let Some(names) = crate::ast::anon_record_fields(ty) {
+                    let pairs: Vec<String> =
+                        names.into_iter().zip(inner).map(|(k, v)| format!("{k}:{v}")).collect();
+                    format!("{{ {} }}", pairs.join(" "))
+                } else {
+                    format!("{} {}", shown_type(ty), inner.join(" "))
+                }
             }
         },
         // every engine renders a function the same way and none of them names

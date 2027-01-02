@@ -2,4 +2,4 @@ import "../../scripts/needed"
 import "./livebench"
 
 s = needed/text "bench/large.json"
-rounds (hold s) 400 0
+livebench/rounds (livebench/hold s) 400 0

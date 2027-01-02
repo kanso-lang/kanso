@@ -1,25 +1,11 @@
-# every import semantic in one place. an import declares the dependency
-# and enrolls its pub names into this file's bare overload space —
-# overloading is the resolution mechanism, the compiler prunes the rest.
+# every import form in one place: imported functions are reached through their
+# module qualifier, an alias shortens the qualifier, and `{ old:new }` renames
+# an individual export into scope.
 import "std/list"
 import t { slice:cut } "std/text"
 
-type invoice
-  total
-
-fn paid? (invoice total)
-  0 < total
-
-# a local arm named like an imported export joins the same bare space:
-# dispatch picks by specificity, exactly as arms always have
-fn select (invoice _) _
-  "an invoice selects itself"
-
-inv = invoice 900
-evens = to_list (select [1 2 3 4] (x -> x % 2 == 0))
-narrowed = list/to_list (list/select [5 6 7] (x -> 5 < x))
+evens = list/to_list (list/select [1 2 3 4] (x -> x % 2 == 0))
 renamed = "{cut "kanso" 1 2} then {t/cut "kanso" 4 5}"
-print "bare, union-dispatched: {select inv paid?} / {evens}"
-print "narrowed to the module: {narrowed}"
+print "qualified: {evens}"
 print "renamed on the way in: {renamed}"
 print "aliased qualifier: {t/join ["ka" "nso"] ""}"

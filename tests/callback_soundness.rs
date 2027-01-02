@@ -143,3 +143,25 @@ print (apply_both identity)
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(err.contains("`length`") && err.contains("`+`"), "got: {err}");
 }
+
+#[test]
+fn valid_multi_arm_callback_does_not_leak_across_arms() {
+    let src = "\
+fn process n:int f
+  f (n + 1)
+
+fn process s:string f
+  f s
+
+a = process 4 (n -> n * 2)
+b = process \"hello\" (s -> length s)
+print \"{a} {b}\"
+";
+    let out = run_kanso("play", "valid_multi_arm_cb", src);
+    assert!(
+        out.status.success(),
+        "valid multi-arm callback failed:\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "10 5");
+}

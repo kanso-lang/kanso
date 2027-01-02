@@ -5,10 +5,10 @@
 # its record on the heap for its direct callers too, and the mem golden's
 # sh_rec goes from 512 to 3,200.
 set -e
-old='        match called_group(ctx, head, args.len(), env) {'
+old='            match called_group(ctx, head, args.len(), env) {'
 [ "$(grep -cxF "$old" src/infer.rs)" -eq 1 ] || {
   echo "eval_argument's match moved; this mutation needs rewriting" >&2
   exit 1
 }
-sed -i 's/^        match called_group(ctx, head, args\.len(), env) {$/        match called_group(ctx, head, args.len(), env).filter(|_| false) {/' src/infer.rs
+sed -i 's/^            match called_group(ctx, head, args\.len(), env) {$/            match called_group(ctx, head, args.len(), env).filter(|_| false) {/' src/infer.rs
 if grep -qxF "$old" src/infer.rs; then exit 1; fi

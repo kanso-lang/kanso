@@ -17,4 +17,4 @@ fn sum i:int
 fn less i:int
   sum (i - 1)
 
-pub play = print "{tally 1 {} 400000} {sum 400000} {sum [1 2 3]}"
+pub play = print "{tally 1 {} 400000} {sum 400000} {list/sum [1 2 3]}"

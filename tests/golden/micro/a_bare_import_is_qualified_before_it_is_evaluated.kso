@@ -17,4 +17,4 @@ fn apply f x
 fn shade round
   round * 10
 
-pub play = print "{shade 4} {apply round 2.6} {shade 6}"
+pub play = print "{shade 4} {apply math/round 2.6} {shade 6}"

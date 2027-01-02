@@ -3,4 +3,4 @@ import "../geo"
 pub area
 
 pub fn lap r
-  area r + area r
+  geo/area r + geo/area r

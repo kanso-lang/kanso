@@ -6,7 +6,7 @@
 # none has no fields, and its own two words are what travel. Without the ask
 # the words are read off a value that holds none, the caller's record arm
 # matches, and the sum goes on past the end.
-import "std/list"
+import { first:first } "std/list"
 import "std/text"
 
 type read

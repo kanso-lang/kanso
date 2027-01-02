@@ -1,4 +1,4 @@
-import "../lib"
+import { added:added joined:joined laps:laps } "../lib"
 
 pub fn added xs s:string
   push xs s

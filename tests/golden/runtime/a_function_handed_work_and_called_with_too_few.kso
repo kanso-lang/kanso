@@ -12,4 +12,4 @@ fn handed f
   f print 1 2
   f print
 
-pub play = handed told
+pub play = handed [told][1]

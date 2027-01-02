@@ -1,5 +1,5 @@
 import "./deepbench"
 import "std/io"
 
-t = total 4000
+t = deepbench/total 4000
 io/write "{t}\n"

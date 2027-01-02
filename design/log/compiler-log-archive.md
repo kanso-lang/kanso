@@ -121792,3 +121792,38 @@ The micro goldens are `a_lazy_answer_read_again_after_a_rewind`,
 A generator of nested loops over lists of lazy strings, run under the stress
 runtime, printed what the interpreter prints for 1,024 programs of 1,024. The
 runtime before this got 28 of 246 wrong.
+
+## 2026-12-26 — the latch over a write in place is gone
+
+A pop once stopped at any node whose own slots survived, so a carried value
+written in place one level further down was left behind. The seven writes that
+could do that noted when they stored a pointer into a live carry pair, and
+after the first such write every pop walked its whole result. A lap that went
+by without a stage set a second flag for the same reason.
+
+Since #2646 a pop walks through every node made since the last stage and asks
+an older one about its slots against the mark. That covers what both flags
+were for. A write in place gives an older node a carried value only as a slot
+of its own, because a list or map two holders could see is copied first. Both
+flags, the box around the live pairs and the note at each write are removed
+(#2647). 923 random programs of loops, lists held in maps and lazy strings
+agree with the interpreter under the stress runtime with all of it gone, and
+so does the program the latch was written for,
+`tests/golden/mem/a_carried_value_written_into_an_older_node.kso`.
+
+A walk that goes into every node asks none of them about its slots, and one
+that may stop has to ask. So three rows rose: `pend_survive_slots` 78,012,
+`run_survive_slots` 5,015 and
+`a_settled_node_is_walked_once_by_a_loop_survive_slots` 1,739. The gate also
+counts a fall in shared nodes met twice as worse, and a shorter walk meets
+fewer: `a_carried_value_written_into_an_older_node_carry_dedup` 589 and
+`a_node_repaired_by_an_inner_pop_outlives_the_outer_stage_carry_dedup` 0.
+
+Together with the lazy answers in the entry above, CI counts the change as a
+saving. `work_pendbench` fell to 140,189,041 from 144,341,836, which more than
+returns what #2648 added, and `work_runbench` to 1,026,050,239 from
+1,032,321,854. `browser_run_instructions` fell to 95,729,766 and
+`browser_run_peak_bytes` to 1,507,328, one wasm page. Every binary carries the
+count of laps, so `text` rose to 5,676,547 and `codegen_instructions_release`
+to 281,296,226. `work_widebench` landed on 27,964,622 and `work_escapebench` on
+40,160,472, the first up by 12,376 and the second by 11.

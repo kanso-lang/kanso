@@ -106,8 +106,8 @@ pub fn parse_play(lexed: &Lexed) -> Result<Program, Vec<Diagnostic>> {
         written_pub: false,
         file: crate::ast::unstamped(),
         synthetic: false,
-        shades: None,
     });
+    collect_anon_records(&mut program);
     Ok(program)
 }
 
@@ -196,16 +196,17 @@ pub fn parse_entry(lexed: &Lexed) -> Result<Program, Vec<Diagnostic>> {
         written_pub: false,
         file: crate::ast::unstamped(),
         synthetic: false,
-        shades: None,
     };
-    Ok(Program {
+    let mut program = Program {
         fns: vec![main],
         types: Vec::new(),
         imports,
         reexports: Vec::new(),
         derives,
         root: String::new(),
-    })
+    };
+    collect_anon_records(&mut program);
+    Ok(program)
 }
 
 pub fn parse(lexed: &Lexed) -> Result<Program, Vec<Diagnostic>> {
@@ -310,10 +311,52 @@ pub fn parse(lexed: &Lexed) -> Result<Program, Vec<Diagnostic>> {
         i = body_end;
     }
     if diags.is_empty() {
-        Ok(Program { fns, types, imports, reexports, derives: Vec::new(), root: String::new() })
+        let mut program =
+            Program { fns, types, imports, reexports, derives: Vec::new(), root: String::new() };
+        collect_anon_records(&mut program);
+        Ok(program)
     } else {
         Err(diags)
     }
+}
+
+/// Synthesizes one canonical `TypeDecl` per anonymous record shape (`Rec_...`)
+/// constructed anywhere in `program`.
+fn collect_anon_records(program: &mut Program) {
+    let mut seen: crate::hash::Set<String> = program.types.iter().map(|t| t.name.clone()).collect();
+    let mut added: Vec<TypeDecl> = Vec::new();
+    let mut stack: Vec<&Expr> = Vec::new();
+    for decl in &program.fns {
+        for stmt in &decl.body {
+            stack.push(stmt.expr());
+        }
+    }
+    while let Some(cur) = stack.pop() {
+        if let Expr::App { head, span, .. } = cur {
+            if let Expr::Ident(name, _, _) = head.as_ref() {
+                if let Some(fields) = crate::ast::anon_record_fields(name) {
+                    if seen.insert(name.to_string()) {
+                        added.push(TypeDecl {
+                            name: name.to_string(),
+                            is_pub: true,
+                            span: *span,
+                            synthetic: false,
+                            origin: None,
+                            parent: None,
+                            members: Vec::new(),
+                            fields: fields
+                                .into_iter()
+                                .map(|f| (f.to_string(), Vec::new(), *span))
+                                .collect(),
+                            file: crate::ast::unstamped(),
+                        });
+                    }
+                }
+            }
+        }
+        crate::for_each_child(cur, |c| stack.push(c));
+    }
+    program.types.extend(added);
 }
 
 /// The complaint an import earns by where it stands among the ones before it.
@@ -626,7 +669,6 @@ fn parse_fn(header: &Line, body: &[Line]) -> Result<FnDecl, Diagnostic> {
         body: stmts,
         file: crate::ast::unstamped(),
         synthetic: false,
-        shades: None,
     })
 }
 
@@ -676,7 +718,6 @@ fn parse_constant(header: &Line, body: &[Line]) -> Result<FnDecl, Diagnostic> {
             body: stmts,
             file: crate::ast::unstamped(),
             synthetic: false,
-            shades: None,
         });
     }
     if is_block_head(&header.tokens) {
@@ -703,7 +744,6 @@ fn parse_constant(header: &Line, body: &[Line]) -> Result<FnDecl, Diagnostic> {
             body: vec![Stmt::Expr(expr)],
             file: crate::ast::unstamped(),
             synthetic: false,
-            shades: None,
         });
     }
     if !body.is_empty() {
@@ -725,7 +765,6 @@ fn parse_constant(header: &Line, body: &[Line]) -> Result<FnDecl, Diagnostic> {
         body: vec![Stmt::Expr(expr)],
         file: crate::ast::unstamped(),
         synthetic: false,
-        shades: None,
     })
 }
 
@@ -2149,6 +2188,11 @@ impl<'a> P<'a> {
                 if matches!(self.peek(), Some(Tok::Colon)) {
                     return Err(self.err("the empty map is `{}`".to_string()));
                 }
+                if matches!(self.peek(), Some(Tok::Ident(_)))
+                    && matches!(self.tok_at(self.pos + 1), Some(Tok::Colon))
+                {
+                    return self.parse_record_lit(span);
+                }
                 let mut pairs = Vec::new();
                 let mut key = self.parse_atom()?;
                 loop {
@@ -2236,7 +2280,7 @@ impl<'a> P<'a> {
                         }
                         _ => self.parse_expr()?,
                     };
-                    self.expect_rparen()?;
+                    self.expect_close(written)?;
                     return Ok(Expr::Lambda { params, body: Box::new(body), span });
                 }
                 let outer = std::mem::replace(&mut self.loosest, ATOM);
@@ -2295,6 +2339,68 @@ impl<'a> P<'a> {
             }
             _ => Err(self.err("expected an expression".to_string())),
         }
+    }
+
+    fn parse_record_lit(&mut self, span: Span) -> Result<Expr, Diagnostic> {
+        let mut fields: Vec<(String, Span, Expr)> = Vec::new();
+        loop {
+            let (field, field_span) = self.expect_ident("a record field name")?;
+            let colon_span = self.span_here();
+            match self.peek() {
+                Some(Tok::Colon) => self.pos += 1,
+                _ => return Err(self.err(format!("expected `:` after record field `{field}`"))),
+            }
+            if matches!(self.peek(), Some(Tok::RBrace) | None) {
+                return Err(self.err(format!("expected a value after `{field}:`")));
+            }
+            let multiline = matches!(self.peek(), Some(Tok::LGroup));
+            let value_span = self.span_here();
+            if multiline {
+                if value_span.col != colon_span.col + 2 {
+                    return Err(Diagnostic::new(
+                        "formatting",
+                        "a multi-line record field takes one space after `:`: `field: value`"
+                            .to_string(),
+                        colon_span,
+                    ));
+                }
+            } else if value_span.col != colon_span.col + 1 {
+                return Err(Diagnostic::new(
+                    "formatting",
+                    "a single-line record field is tight: `field:value`".to_string(),
+                    colon_span,
+                ));
+            }
+            let value = self.parse_atom()?;
+            fields.push((field, field_span, value));
+            if matches!(self.peek(), Some(Tok::RBrace)) {
+                self.pos += 1;
+                break;
+            }
+        }
+        for pair in fields.windows(2) {
+            if pair[0].0 >= pair[1].0 {
+                return Err(Diagnostic::new(
+                    "formatting",
+                    "record literal fields appear in alphabetical order, without duplicates"
+                        .to_string(),
+                    pair[1].1,
+                ));
+            }
+        }
+        let names: Vec<&str> = fields.iter().map(|(n, _, _)| n.as_str()).collect();
+        let ty_name = crate::ast::anon_record_name(&names);
+        let args: Vec<Expr> = fields.into_iter().map(|(_, _, v)| v).collect();
+        Ok(Expr::App {
+            piped: false,
+            head: Box::new(Expr::Ident(
+                Name::new(&ty_name),
+                span,
+                crate::ast::Resolution::default(),
+            )),
+            args,
+            span,
+        })
     }
 
     fn require_literal_key(&self, key: &Expr) -> Result<(), Diagnostic> {

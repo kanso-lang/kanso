@@ -2711,7 +2711,10 @@ impl<'a> Backend<'a> {
             }
             let id = self.type_ids[ty.name.as_str()] as usize;
             let (name, _len) = self.intern(&format!("{}\0", ty.name));
-            let spoken = match root.is_empty() || crate::ast::has_slash(&ty.name) {
+            let spoken = match root.is_empty()
+                || crate::ast::has_slash(&ty.name)
+                || crate::ast::is_anon_record(&ty.name)
+            {
                 true => crate::ast::spoken(&ty.name).into_owned(),
                 false => format!("{root}/{}", ty.name),
             };

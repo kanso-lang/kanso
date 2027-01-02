@@ -11,4 +11,4 @@ fn added a b c
 fn once f x
   f x
 
-pub play = print (once added 4)
+pub play = print (once [added][1] 4)

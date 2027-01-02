@@ -3,8 +3,8 @@
 # the calls here are the program's alone. std/text's `pad_end` takes another
 # number of arguments, so the two share the name. `grown` pushes onto a list its
 # caller still holds, and both answers are copies.
-import "std/list"
-import "std/text"
+import { group_by:group_by reject:reject } "std/list"
+import { pad_end:pad_end } "std/text"
 
 fn group_by acc 0
   acc

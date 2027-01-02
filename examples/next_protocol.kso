@@ -1,23 +1,22 @@
-# the enumerable role: a type joins by arming `next` for a state it owns and
-# answering `list/yield` of an element and the state after it. std/list arms
-# `next` for its own states, and `list/iter` starts a cursor over a list. A
-# consumer drives either one until `done`.
+# pulling from any cursor takes an explicit step callback: no shared open name
+# is needed. A consumer takes the cursor and the function that advances it, and
+# drives either one until `done`.
 import "std/list"
 
 type countdown
   n
 
-fn next (countdown 0)
+fn step_countdown (countdown 0)
   done
 
-fn next (countdown n)
+fn step_countdown (countdown n)
   list/yield n (countdown (n - 1))
 
-fn drain done acc
+fn drain done _ acc
   acc
 
-fn drain (step elem rest) acc
-  drain (next rest) (push acc elem)
+fn drain (step elem rest) advance acc
+  drain (advance rest) advance (push acc elem)
 
-print "drained: {drain (next (list/iter [10 20 30])) []}"
-print "counted: {drain (next (countdown 3)) []}"
+print "drained: {drain (list/next (list/iter [10 20 30])) list/next []}"
+print "counted: {drain (step_countdown (countdown 3)) step_countdown []}"

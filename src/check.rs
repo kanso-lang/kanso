@@ -1182,31 +1182,14 @@ pub fn declared_names(program: &Program) -> HashSet<&str> {
 /// Per-file checks: canonical order plus name resolution against this file's
 /// globals extended with the rest of the module.
 pub fn check_file(program: &Program, extern_globals: &HashSet<&str>) -> Vec<Diagnostic> {
-    // A caller that cannot rename a traveling call has nowhere to send it, so
-    // here it stays the unknown name it was before arms traveled.
-    let mut travels = Vec::new();
-    let mut diags = check_file_shadow(
+    check_file_shadow(
         program,
         extern_globals,
         Brought { bare: &HashSet::default(), types: &[] },
         &HashSet::default(),
         &[],
         &HashMap::default(),
-        &mut travels,
-    );
-    // A call of a function the file declares was resolved where it stands.
-    for (name, span, shaded) in travels {
-        if shaded.is_none() {
-            let name = name.as_str();
-            diags.push(Diagnostic::new(
-                "name",
-                format!("unknown name `{name}`{}", moved_name(name)),
-                span,
-            ));
-        }
-    }
-    diags.sort_by_key(|d| (d.span.line, d.span.col));
-    diags
+    )
 }
 
 /// Merged-namespace coherence for a directory module.
@@ -1905,11 +1888,6 @@ struct Arities<'a> {
 }
 
 impl<'a> Arities<'a> {
-    /// Whether this file declares a function of that name.
-    fn declares(&self, name: &str) -> bool {
-        self.ranges.contains_key(name)
-    }
-
     /// Count the arms per name, turn the counts into starts, then place each
     /// declaration's arity at its name's cursor, skipping one already there.
     /// The counts bound the ranges from above, so a name declared three times
@@ -2198,7 +2176,11 @@ fn check_type_order(program: &Program, diags: &mut Vec<Diagnostic>) {
     if let Some(first_fn_line) =
         program.fns.iter().filter(|f| !f.is_getter()).map(|f| f.span.line).min()
     {
-        for ty in program.types.iter().filter(|t| t.span.line > first_fn_line) {
+        for ty in program
+            .types
+            .iter()
+            .filter(|t| !crate::ast::is_anon_record(&t.name) && t.span.line > first_fn_line)
+        {
             diags.push(Diagnostic::new(
                 "formatting",
                 format!(

@@ -40,13 +40,13 @@ fn dependency_pubs_stay_off_the_surface_without_a_reexport() {
 }
 
 #[test]
-fn a_bare_call_two_imports_answer_alike_is_refused() {
+fn a_bare_call_to_imported_functions_is_refused() {
     let output = run("torn/use");
 
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        stderr.contains("a bare `strength` reaches `brew/strength` and `steep/strength` alike"),
-        "expected the torn bare call to be refused, got: {stderr}"
+        stderr.contains("unknown name `strength`"),
+        "expected the bare call to imported functions to be refused, got: {stderr}"
     );
     assert!(!output.status.success());
 }

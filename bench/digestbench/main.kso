@@ -1,4 +1,4 @@
 import "../../scripts/needed"
 import "./digestbench"
 
-go (needed/text "bench/digest_input.txt")
+digestbench/go (needed/text "bench/digest_input.txt")

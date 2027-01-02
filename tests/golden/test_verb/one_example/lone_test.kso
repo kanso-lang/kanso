@@ -1,6 +1,6 @@
-import "std/expect"
-import "std/spec"
+import e "std/expect"
+import s "std/spec"
 
-test_a_lone_example = describe "a spec of one" [
-  it "counts it once" (_ -> expect 1 . to (equal 1))
+test_a_lone_example = s/describe "a spec of one" [
+  s/it "counts it once" (_ -> e/expect 1 . e/to (e/equal 1))
 ]

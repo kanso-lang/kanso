@@ -1,4 +1,4 @@
-import "std/list"
+import { sum:sum tally:tally } "std/list"
 
 # two functions that call each other round a loop, and `std/list` exports a
 # `tally` of one argument and a `sum` of one

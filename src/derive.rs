@@ -540,7 +540,6 @@ fn declared(
         written_pub: false,
         file: crate::ast::unstamped(),
         synthetic: false,
-        shades: None,
     })))
 }
 

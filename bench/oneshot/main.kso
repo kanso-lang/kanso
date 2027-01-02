@@ -1,4 +1,4 @@
 import "../../scripts/needed"
 import "./oneshot"
 
-report (needed/text "bench/large.json")
+oneshot/report (needed/text "bench/large.json")

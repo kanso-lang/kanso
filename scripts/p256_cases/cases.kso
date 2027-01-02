@@ -295,8 +295,8 @@ fn flipped bs at bit
 fn flipping bs where mask at acc
   return acc if at < 1 or at > length bs
   b = bs[at]
-  next = if (at == where) (toggled b mask) b
-  flipping bs where mask (at + 1) (push acc next)
+  val = if (at == where) (toggled b mask) b
+  flipping bs where mask (at + 1) (push acc val)
 
 fn toggled b 0
   b

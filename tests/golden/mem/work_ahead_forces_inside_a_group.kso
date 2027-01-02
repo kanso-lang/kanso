@@ -1,6 +1,6 @@
 # Two jobs run beside each other. The print finishes at once and the sleep
 # parks its side, so every side is waiting: the first idle point, where the
-# pool runs. The report's call is certain to follow the sleep and names
+# pool runs. The report's call is certain to follow the time/sleep and names
 # nothing local, so it is lifted and forced there. `ahead_forced` counts it.
 import "std/time"
 
@@ -11,7 +11,7 @@ fn spin n acc
   spin (n - 1) (acc + n % 7)
 
 fn report ()
-  sleep 1 >> print "made" >> print "report: {spin 1000 0}"
+  time/sleep 1 >> print "made" >> print "report: {spin 1000 0}"
 
 print "start"
 report ()

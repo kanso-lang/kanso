@@ -454,6 +454,42 @@ pub fn getter_name(field: &str) -> String {
     format!("Get_{field}")
 }
 
+/// Canonical internal type name for an anonymous record literal whose sorted
+/// fields are `fields`: `Rec_3eat_4move`. Starts with uppercase `R` so no
+/// user-declared type name can collide, stays pure ASCII identifier bytes for
+/// every backend, and encodes each field length so names with underscores stay
+/// bijective.
+pub fn anon_record_name(fields: &[&str]) -> String {
+    fields.iter().fold("Rec".to_string(), |acc, f| format!("{acc}_{}{f}", f.len()))
+}
+
+pub fn is_anon_record(name: &str) -> bool {
+    name.starts_with("Rec_")
+}
+
+/// Decode `Rec_3eat_4move` back into its field names `["eat", "move"]`.
+pub fn anon_record_fields(name: &str) -> Option<Vec<&str>> {
+    let mut rest = name.strip_prefix("Rec_")?;
+    let mut out = Vec::new();
+    loop {
+        let digits = rest.bytes().take_while(|b| b.is_ascii_digit()).count();
+        if digits == 0 {
+            return None;
+        }
+        let len: usize = rest[..digits].parse().ok()?;
+        rest = &rest[digits..];
+        if rest.len() < len {
+            return None;
+        }
+        out.push(&rest[..len]);
+        rest = &rest[len..];
+        if rest.is_empty() {
+            return Some(out);
+        }
+        rest = rest.strip_prefix('_')?;
+    }
+}
+
 /// The mark that puts a name in a module's bare overload space, where a bare
 /// call inside the module dispatches over its own arms and its imports'
 /// together (RULED 2026-08-29, "a qualified name is its module's
@@ -499,6 +535,9 @@ pub fn in_bare_space(name: &str) -> bool {
 /// wrote at the call site the sentence points at. A traveling group, `~area`
 /// or a module's `~geo~area`, is spoken as the `area` its calls wrote.
 pub fn spoken(text: &str) -> std::borrow::Cow<'_, str> {
+    if let Some(fields) = anon_record_fields(text) {
+        return std::borrow::Cow::Owned(format!("{{{}}}", fields.join(" ")));
+    }
     if let Some(named) = without_numbers(text) {
         return std::borrow::Cow::Owned(spoken(&named).into_owned());
     }
@@ -606,21 +645,9 @@ pub struct FnDecl {
     /// True for bare-enrollment clones of imported decls (the import
     /// incarnation): real for dispatch, invisible to provenance analyses.
     pub synthetic: bool,
-    /// The calls in the body of a function the module declares, made on a
-    /// value the function was handed: each call's span and the name it
-    /// wrote. They reach the module's own arms, and the root of the program
-    /// sends one to a group of its own when an owner's arm of another shape
-    /// would join (rule 4 of the 2026-10-12 gavel). Most declarations hold
-    /// none, and a declaration is moved often, so the list costs it one word.
-    pub shades: Option<Box<Vec<(Span, Name)>>>,
 }
 
 impl FnDecl {
-    /// The shaded calls the body holds, by the span of each call's head.
-    pub fn shaded(&self) -> &[(Span, Name)] {
-        self.shades.as_deref().map_or(&[], Vec::as_slice)
-    }
-
     /// A field getter, recognised by the binder no source can spell. It
     /// carries its field's span, so checks that read declaration order have
     /// to leave it out — it was never placed by an author.

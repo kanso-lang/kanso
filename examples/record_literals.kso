@@ -1,0 +1,26 @@
+# record literals bundle data and closures without declaring a nominal type.
+# A caller reads fields structurally, so any record or named type with the
+# same fields works without receivers or open dispatch.
+fn felid_move x y speed
+  "stalk {x},{y} at {speed}"
+
+fn cat x:int y:int
+  speed = x + y
+  {
+    eat: food ->
+      msg = "eating {food}"
+      msg
+    move: () ->
+      felid_move x y speed
+    name: "fluffy"
+  }
+
+fn feed animal food
+  "{animal.name}: {animal.eat food} | {animal.move ()}"
+
+fn bark ()
+  "woof"
+
+c = cat 3 4
+d = { eat:(f -> "chomping {f}") move:&bark name:"rover" }
+print (feed c "fish") >> print (feed d "bone")

@@ -2,4 +2,4 @@ import "../../scripts/needed"
 import "./encodebench"
 
 s = needed/text "bench/large.json"
-rounds (decode s) 400 0
+encodebench/rounds (encodebench/decode s) 400 0

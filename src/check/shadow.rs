@@ -13,11 +13,6 @@ struct Local<'a> {
     name: &'a str,
     span: Span,
     used: bool,
-    /// Bound to something the function was handed: a parameter, a field of
-    /// one, an element of a list passed in, or what a traveling arm answered
-    /// for one. A bare name this module cannot see may still be called on
-    /// such a value, because the value carries its owner's arms (2026-10-12).
-    arrived: bool,
 }
 
 /// What the program declares, gathered once and asked about everywhere. The
@@ -30,8 +25,6 @@ struct Declared<'a> {
     fn_arities: &'a Arities<'a>,
     /// The functions the module's files declare, each with the first file
     /// that declares it and whether another file declares arms of it too.
-    /// With this file's own they are the arms a traveling call of the same
-    /// name is offered beside.
     sibling_fns: &'a crate::hash::Map<&'a str, (u32, bool)>,
     /// How many fields each record type declares. Construction is positional,
     /// so an application of a type name has to hand over all of them.
@@ -87,28 +80,15 @@ struct Resolver<'a> {
     /// The file, for the one case `std_origin` misses: a std module tested
     /// from the checkout, which the loader stamps `lib/...`.
     file: &'a str,
-    /// Whether the names being bound now arrived with the function: set while
-    /// its parameters bind, and while a binding takes an arrived value.
-    arriving: bool,
-    /// Set just before a lambda handed to a call that also carries an arrived
-    /// value, so the lambda's parameters arrive too: `list/map xs (x -> area
-    /// x)` reaches each element of a list passed in.
-    lambda_arrives: bool,
-    /// The calls of a name this module cannot see whose arguments carry an
-    /// arrived value. Each is renamed into the traveling group of that name,
-    /// which the whole program fills with its owners' arms. Beside them, and
-    /// marked, the calls of a function the module declares made on one.
-    travels: Vec<(&'a str, Span, bool)>,
 }
 
 fn check_fn_body_shadow<'a>(
-    (index, decl): (usize, &'a FnDecl),
+    decl: &'a FnDecl,
     globals: &'a HashSet<&'a str>,
     diags: &mut Vec<Diagnostic>,
     shadowable: &'a HashSet<String>,
     declared: &'a Declared<'a>,
     locals: &mut Vec<Local<'a>>,
-    travels: &mut Vec<Travel>,
 ) {
     let mut resolver = Resolver {
         globals,
@@ -118,20 +98,15 @@ fn check_fn_body_shadow<'a>(
         file: &decl.file,
         shadowable,
         declared,
-        arriving: true,
-        lambda_arrives: false,
-        travels: Vec::new(),
     };
     for param in &decl.params {
         resolver.bind_pattern(param);
     }
-    resolver.arriving = false;
     let last = decl.body.len() - 1;
     for (i, stmt) in decl.body.iter().enumerate() {
         match stmt {
             Stmt::Bind { pattern, expr } => {
                 resolver.resolve_expr(expr);
-                resolver.arriving = resolver.arrived(expr);
                 if i == last {
                     resolver.diags.push(Diagnostic::new(
                         "unused",
@@ -140,16 +115,12 @@ fn check_fn_body_shadow<'a>(
                     ));
                 }
                 resolver.bind_target(pattern);
-                resolver.arriving = false;
             }
             Stmt::Expr(expr) => resolver.resolve_expr(expr),
         }
     }
     resolver.flush_unused(0);
     diags.append(&mut resolver.diags);
-    travels.extend(resolver.travels.iter().map(|&(name, span, shaded)| {
-        (crate::name::Name::new(name), span, shaded.then_some(index))
-    }));
     *locals = resolver.locals;
 }
 
@@ -233,7 +204,7 @@ impl<'a> Resolver<'a> {
                 span,
             ));
         }
-        self.locals.push(Local { name, span, used: false, arrived: self.arriving });
+        self.locals.push(Local { name, span, used: false });
     }
 
     fn rebind(&mut self, name: &'a str, span: Span) {
@@ -293,9 +264,7 @@ impl<'a> Resolver<'a> {
                     match stmt {
                         Stmt::Bind { pattern, expr } => {
                             self.resolve_expr(expr);
-                            self.arriving = self.arrived(expr);
                             self.bind_pattern(pattern);
-                            self.arriving = false;
                         }
                         Stmt::Expr(expr) => self.resolve_expr(expr),
                     }
@@ -337,27 +306,9 @@ impl<'a> Resolver<'a> {
                 }
             }
             Expr::App { head, args, .. } => {
-                // Asked only of a call that could travel or that hands a lambda
-                // on, so a call to a known name pays nothing for the rule.
-                let travels = matches!(&**head, Expr::Ident(name, ..) if self.travels_to(name));
-                let shades = matches!(&**head, Expr::Ident(name, ..) if self.shades(name));
-                let lambdas = args.iter().any(|a| matches!(a, Expr::Lambda { .. }));
-                let carries =
-                    (travels || shades || lambdas) && args.iter().any(|a| self.arrived(a));
-                match &**head {
-                    Expr::Ident(name, span, _) if carries && travels => {
-                        self.travels.push((name.as_str(), *span, false));
-                    }
-                    Expr::Ident(name, span, _) if carries && shades => {
-                        self.travels.push((name.as_str(), *span, true));
-                        self.resolve_expr(head);
-                    }
-                    _ => self.resolve_expr(head),
-                }
+                self.resolve_expr(head);
                 for arg in args {
-                    self.lambda_arrives = carries && matches!(arg, Expr::Lambda { .. });
                     self.resolve_expr(arg);
-                    self.lambda_arrives = false;
                 }
                 if let Expr::Ident(name, span, _) = &**head {
                     let local = self.locals.iter().any(|l| l.name == name.as_str());
@@ -404,14 +355,11 @@ impl<'a> Resolver<'a> {
             }
             Expr::Lambda { params, body, .. } => {
                 let base = self.locals.len();
-                let outer = std::mem::replace(&mut self.arriving, self.lambda_arrives);
-                self.lambda_arrives = false;
                 for (name, span) in params {
                     if name != "_" {
                         self.push_local(name, *span);
                     }
                 }
-                self.arriving = outer;
                 self.resolve_expr(body);
                 self.flush_unused(base);
             }
@@ -429,9 +377,7 @@ impl<'a> Resolver<'a> {
                     match stmt {
                         Stmt::Bind { pattern, expr } => {
                             self.resolve_expr(expr);
-                            self.arriving = self.arrived(expr);
                             self.bind_pattern(pattern);
-                            self.arriving = false;
                         }
                         Stmt::Expr(expr) => self.resolve_expr(expr),
                     }
@@ -439,46 +385,6 @@ impl<'a> Resolver<'a> {
                 self.flush_unused(base);
             }
         }
-    }
-
-    /// Whether a value came in with the function rather than being made in it.
-    fn arrived(&self, expr: &Expr) -> bool {
-        match expr {
-            Expr::Ident(name, ..) => self
-                .locals
-                .iter()
-                .rev()
-                .find(|l| l.name == name.as_str())
-                .is_some_and(|l| l.arrived),
-            Expr::Field { base, .. } | Expr::Index { base, .. } => self.arrived(base),
-            Expr::Upcast { expr, .. } => self.arrived(expr),
-            // What a traveling arm answers for an arrived value arrives too.
-            Expr::App { head, args, .. } => match &**head {
-                Expr::Ident(name, ..) => {
-                    self.travels_to(name) && args.iter().any(|a| self.arrived(a))
-                }
-                _ => false,
-            },
-            _ => false,
-        }
-    }
-
-    /// A bare name nothing here declares: no local, no global this file can
-    /// see, no builtin. Called on an arrived value, it names an arm the
-    /// value's owner wrote, and the whole program finds it.
-    fn travels_to(&self, name: &str) -> bool {
-        !name.contains('/')
-            && !self.globals.contains(name)
-            && !name.starts_with("builtin_")
-            && !self.locals.iter().any(|l| l.name == name)
-    }
-
-    /// A function the module declares, called on an arrived value: the call
-    /// still reaches the module's own arms, and the arms the value's owner
-    /// wrote join them unless one of the module's has the same shape.
-    fn shades(&self, name: &str) -> bool {
-        (self.declared.fn_arities.declares(name) || self.declared.sibling_fns.contains_key(name))
-            && !self.locals.iter().any(|l| l.name == name)
     }
 
     fn resolve_name(&mut self, name: &str, span: Span) {
@@ -531,10 +437,6 @@ impl<'a> Resolver<'a> {
     }
 }
 
-/// A call on a value a function was handed: the name, where it stands, and for
-/// a shaded call the index of its declaration.
-pub type Travel = (crate::name::Name, Span, Option<usize>);
-
 /// What a file's imports bring it: the bare names they enroll, and their types
 /// under both spellings.
 #[derive(Clone, Copy)]
@@ -546,10 +448,6 @@ pub struct Brought<'a> {
 /// Bare-enrolled imports (synthetic clones) are shadowable: a local binding
 /// named like one is the local's to keep — the enrollment must never make
 /// every stdlib export a forbidden binding name.
-///
-/// `travels` gets each call made on a value a function was handed: of a name
-/// the file cannot see, which travels, or of a function the module declares,
-/// which is shaded and carries the index of the declaration it sits in.
 pub fn check_file_shadow(
     program: &Program,
     extern_globals: &HashSet<&str>,
@@ -557,7 +455,6 @@ pub fn check_file_shadow(
     sibling_types: &HashSet<String>,
     sibling_decls: &[&crate::ast::TypeDecl],
     sibling_fns: &HashMap<&str, (u32, bool)>,
-    travels: &mut Vec<Travel>,
 ) -> Vec<Diagnostic> {
     let mut diags = Vec::new();
     check_type_order(program, &mut diags);
@@ -601,16 +498,8 @@ pub fn check_file_shadow(
     // One vector of locals for the whole file. Every body leaves it empty, and
     // a fresh one per declaration grew from nothing each time.
     let mut locals = Vec::new();
-    for (index, decl) in program.fns.iter().enumerate() {
-        check_fn_body_shadow(
-            (index, decl),
-            &globals,
-            &mut diags,
-            brought.bare,
-            &declared,
-            &mut locals,
-            travels,
-        );
+    for decl in &program.fns {
+        check_fn_body_shadow(decl, &globals, &mut diags, brought.bare, &declared, &mut locals);
     }
     // A binding refused for a name this file declares names the line it is
     // declared on (#2085). One declared in another file of the module is

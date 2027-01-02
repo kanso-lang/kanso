@@ -135,7 +135,6 @@ pub fn lift(program: &mut Program) -> Vec<String> {
             body: vec![Stmt::Expr(call)],
             file: file.clone(),
             synthetic: false,
-            shades: None,
         });
         made.push(name);
     }
@@ -589,7 +588,6 @@ fn lift_one(
         body: vec![Stmt::Expr((**body).clone())],
         file: file.clone(),
         synthetic: false,
-        shades: None,
     };
     let before = *made;
     pool_fn(&mut decl, user, made);

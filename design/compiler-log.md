@@ -20,41 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-26 — the latch over a write in place is gone
-
-A pop once stopped at any node whose own slots survived, so a carried value
-written in place one level further down was left behind. The seven writes that
-could do that noted when they stored a pointer into a live carry pair, and
-after the first such write every pop walked its whole result. A lap that went
-by without a stage set a second flag for the same reason.
-
-Since #2646 a pop walks through every node made since the last stage and asks
-an older one about its slots against the mark. That covers what both flags
-were for. A write in place gives an older node a carried value only as a slot
-of its own, because a list or map two holders could see is copied first. Both
-flags, the box around the live pairs and the note at each write are removed
-(#2647). 923 random programs of loops, lists held in maps and lazy strings
-agree with the interpreter under the stress runtime with all of it gone, and
-so does the program the latch was written for,
-`tests/golden/mem/a_carried_value_written_into_an_older_node.kso`.
-
-A walk that goes into every node asks none of them about its slots, and one
-that may stop has to ask. So three rows rose: `pend_survive_slots` 78,012,
-`run_survive_slots` 5,015 and
-`a_settled_node_is_walked_once_by_a_loop_survive_slots` 1,739. The gate also
-counts a fall in shared nodes met twice as worse, and a shorter walk meets
-fewer: `a_carried_value_written_into_an_older_node_carry_dedup` 589 and
-`a_node_repaired_by_an_inner_pop_outlives_the_outer_stage_carry_dedup` 0.
-
-Together with the lazy answers in the entry above, CI counts the change as a
-saving. `work_pendbench` fell to 140,189,041 from 144,341,836, which more than
-returns what #2648 added, and `work_runbench` to 1,026,050,239 from
-1,032,321,854. `browser_run_instructions` fell to 95,729,766 and
-`browser_run_peak_bytes` to 1,507,328, one wasm page. Every binary carries the
-count of laps, so `text` rose to 5,676,547 and `codegen_instructions_release`
-to 281,296,226. `work_widebench` landed on 27,964,622 and `work_escapebench` on
-40,160,472, the first up by 12,376 and the second by 11.
-
 ## 2026-12-26 — a cell two names hold is not one holder
 
 `kanso run --interp` answered `["a2" "b2" "x2" "x1"]` where the native build and
@@ -1860,3 +1825,69 @@ Saving, zeroing, and restoring `k_ten_any` around the cold `k_pool_kept`,
   1,049,995,967, and `work_runbench_dev` 3,006,679,559 -> 3,006,679,696.
   Welfare remains 95.61 (floor adjusted for the correctness fix in
   `bench/welfare_floor.json`).
+
+## 2027-01-02 — closed modules, explicit callbacks, and closure-record literals (#2719) — DONE
+
+Imports no longer merge bare function arms across module boundaries. Every
+imported `pub` function arrives qualified (`m/f`), with explicit renames
+(`import { f:f } "./m"`) bringing chosen short names into scope and `*_test.kso`
+files seeing only the module-under-test's own `pub` names bare. Exported record
+types still enroll bare for pattern matching.
+
+To replace cross-module open dispatch with explicit callbacks, the language adds
+anonymous record literals (`{ field:expr ... }`, single-line and multi-line)
+desugared to generated record types, plus compile-time callback argument and
+return checking through record fields (`record_sites` / `site_callees` in
+`src/infer.rs`), including `Pattern::Ctor` destructuring, arm-filtered callback
+hand-over (`arm_may_receive`), and conservative site-escape fallback
+(`escape_record_sites`) when a callback-bearing record enters a collection or
+builtin. Standard-library files skip `record_sites` so `std/list`'s internal
+`mapped`/`sifted` records stay on the zero-overhead `called_by_anyone` path.
+
+- Front-end cost: removing cross-module arm merging cuts
+  `compile_instructions` 26,627,940 -> 25,437,730 (-4.47%),
+  `entry_instructions` 144,183,542 -> 133,539,265 (-7.38%),
+  `library_instructions` 74,718,492 -> 70,828,021 (-5.21%),
+  `compile_allocs` 13,679 -> 12,100 (-11.54%), and `compile_peak_bytes`
+  636,293 -> 607,354 (-4.55%). Callback tracking through `record_sites` adds a
+  small number of fixpoint visits: `front_end_visits` 6,885 -> 6,968 and
+  `module_visits` 5,385 -> 5,406 (`module` 1469 -> 1483, `lent` 1618 -> 1625).
+- Emit, codegen, and binary size: checking record-literal and callback paths
+  moves `emit_instructions` 5,579,362 -> 5,666,786 (+1.57%),
+  `codegen_instructions_dev` 82,898,032 -> 82,901,443 (+0.004%), and
+  `codegen_instructions_release` 291,552,124 -> 291,559,266 (+0.002%). Emitted
+  IR shrinks (`emitted_other_defines` 2,530 -> 2,527, `emitted_other_calls`
+  21,101 -> 21,071, `emitted_other_branches` 16,226 -> 16,209,
+  `emitted_other_lines` 166,854 -> 166,577), while the anonymous-record
+  equality check in `src/runtime/operators.c` adds ~464 bytes per binary
+  (`text` 6,194,205 -> 6,202,765).
+- Native and interpreted runtime: `work_runbench` drops 1,049,995,967 ->
+  1,049,954,334, `work_runbench_dev` drops 3,006,679,696 -> 3,006,647,599,
+  `work_encodebench` drops 2,395,277,773 -> 2,395,276,632, and `work_livebench`
+  drops 921,509,345 -> 921,509,163; `work_oneshot` sees a tiny startup layout
+  shift (8,803,088 -> 8,803,627). `interp_instructions` drops 681,100,444 ->
+  680,550,087, `interp_allocs` 963,573 -> 959,741, and `interp_peak_bytes`
+  1,091,729 -> 1,065,799.
+- Memory fixture `a_name_shared_with_an_import_still_grows_in_place` updated to
+  call its imported helper qualified (`other/build`), which moves its growing
+  list to permanent storage so arena usage halves (`arena_blocks` 2 -> 1,
+  `arena_peak_bytes` 2,097,168 -> 1,048,576, `alloc_bytes` 1,398,697 ->
+  1,045,510, `sh_buf` 1,398,384 -> 112), trading
+  `a_name_shared_with_an_import_still_grows_in_place_bytes_malloc` 3 -> 11,
+  `a_name_shared_with_an_import_still_grows_in_place_perm_live_bytes` 0 ->
+  524,304, `a_name_shared_with_an_import_still_grows_in_place_perm_peak_bytes`
+  0 -> 524,304,
+  `a_name_shared_with_an_import_still_grows_in_place_push_mut_fast` 19,992 -> 0,
+  and `a_name_shared_with_an_import_still_grows_in_place_push_mut_slow` 8 ->
+  20,000.
+- Browser cost (`bench/browser_golden.txt`): `browser_compile_instructions`
+  414,082,970 -> 407,680,612 (-6,402,358, -1.55%), `browser_compile_peak_bytes`
+  894,470 -> 890,771 (-3,699 B), `browser_run_instructions`
+  96,441,916 -> 96,572,563 (+0.14%), `browser_run_peak_bytes` unchanged at
+  1,769,472.
+- Welfare rises 95.61 -> 95.64 (+0.03), banked in `bench/welfare_floor.json`.
+- Ratchet: retired four obsolete bare-alias/traveling-arm rows (`arm_travels`,
+  `local_shade`, `travel_tie`, `alias_sites`), kept `path_early` exercising the
+  write-above-guard copy under lazy branch pushing (`length m >= 0` in
+  `an_early_return_keeps_the_record_a_line_above_wrote_from.kso`), and added two
+  callback-record rows (`record_field_cb`, `destructured_cb`).
