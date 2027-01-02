@@ -502,7 +502,7 @@ impl FnEmit {
             ));
             return;
         }
-        for case in cases {
+        for (idx, case) in cases.iter().enumerate() {
             let (n, target) = case
                 .trim()
                 .strip_prefix("i64 ")
@@ -510,11 +510,17 @@ impl FnEmit {
                 .expect("a case reads `i64 N, label %L`");
             let hit = self.tmp();
             self.line_fmt(format_args!("{hit} = icmp eq i64 {value}, {n}"));
-            let next = self.label();
-            self.line_fmt(format_args!("br i1 {hit}, label %{target}, label %{next}"));
-            self.start_block(&next);
+            if idx + 1 == cases.len() {
+                self.line_fmt(format_args!("br i1 {hit}, label %{target}, label %{dflt}"));
+            } else {
+                let next = self.label();
+                self.line_fmt(format_args!("br i1 {hit}, label %{target}, label %{next}"));
+                self.start_block(&next);
+            }
         }
-        self.line_fmt(format_args!("br label %{dflt}"));
+        if cases.is_empty() {
+            self.line_fmt(format_args!("br label %{dflt}"));
+        }
     }
 
     fn bind(&mut self, name: &str, temp: &str) {

@@ -351,6 +351,9 @@ fn inline_tag(f: &mut FnEmit, value: &str) -> String {
     if let Some(word) = literal_word(value, 0) {
         return word.to_string();
     }
+    if infer::word(f.set_of(value)) {
+        return "0".to_string();
+    }
     if let Some((tag, _)) = f.known_words.get(value) {
         return tag.clone();
     }
