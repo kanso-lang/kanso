@@ -20,31 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-26 — a line that does IO hands its answer straight to the lines below
-
-`Expr::App` has carried `piped` since a program could write `a .> f` with
-anything for `f`. Taking `.>` out left one source for it, `order::bound`, and
-the head there is always a lambda of one parameter: the lines below the line
-(#2653). The arms that answered for a piped name, a piped partial or further
-arguments were in seven files and none of them could run. They are gone, and
-`ast.rs` says what `piped` means.
-
-Both engines also wrapped that lambda in a second function whose whole body was
-a call to it, because the head might once have been a name. The lambda is now
-the step itself.
-
-A node of its own was considered for the shape. An IO line and an applied
-lambda are read alike on purpose by most of the passes, so a second node would
-have each of them write that reading twice.
-
-The interpreter built that second function for every IO line it ran, copying
-the call it held. `interp_instructions` falls by 4.2% to 689,541,122 and
-`interp_allocs` by 12.9% to 957,723. The compile rows fall too:
-`compile_instructions` lands on 26,411,252, `emit_instructions` on 5,596,963,
-`entry_instructions` on 141,856,004, `library_instructions` on 73,517,331 and
-`browser_compile_instructions` on 433,606,975, each a fall of under 0.2%. No
-native allocation counter moves.
-
 ## 2026-12-26 — a derivation leaves out a body that runs in another program
 
 Clay on #2392 and #2433: "you might as well fix these now."
@@ -1897,3 +1872,56 @@ Measured on `rustc 1.98.1` (`tests/browser_cost.rs`):
 - Browser sub-welfare rises `88.51 -> 88.70` and overall welfare rises
   `95.64 -> 95.65`, banked in `bench/welfare_floor.json`.
 
+
+## 2027-01-02 — guarded word runs, ANY_INT indexing, carried field sets, and switch cleanup — DONE
+
+Profiled `runbench_dev` under callgrind (`3,006.8M` Ir) and closed five
+places where dev (`-O0`) and browser (`ir_wasm`) codegen paid for checks
+that release word twins or LLVM's optimizer had hidden:
+
+- Extended `emit_word_run` (`src/codegen/operators.rs`) from pure `WORD`
+  leaves to `int_like` (`INT | BIG`) leaves by ORing the tags of
+  non-word leaves once before the run, emitting compact direct runtime
+  calls (`emit_arith_slow`) on the cold overflow/bignum block, and
+  routing word-twin overflows straight to `f.bail_block` when
+  `f.can_bail()` holds so release loops keep zero C-ABI calls and zero
+  spills. Also skipped dead `0`/`-1` divisor checks in
+  `emit_binop_builtin` for safe constant divisors, and taught
+  `inline_tag` (`src/codegen/words.rs`) to return `"0"` for proven
+  `infer::word` values.
+- Added guarded `INT | BIG` indexing fast paths in `emit_at`
+  (`src/codegen/emit.rs`) for proven `BYTES`, `LIST`, and `STR`
+  containers: since a bignum position is always past the end of any
+  in-memory container, a single `tag == 0` check routes bignums
+  straight to `none` without calling `k_b_at_fast`.
+- Propagated inferred `type_fields` sets and `known_words` when
+  unpacking carried `%parsed` and regular `Pattern::Ctor` records
+  (`src/codegen/patterns.rs`, `src/codegen/dispatchers.rs`), removing
+  redundant `extractvalue`s and cutting `k_force_fast` in half on
+  `runbench_dev`.
+- Deferred raw byte-discriminator reboxing (`rebox_params_except`) out
+  of `entry` into only the arm that binds the byte (`src/codegen.rs`,
+  `src/codegen/dispatchers.rs`), skipped dead `inline_tag` on
+  `raw_switchable` switches, and eliminated empty trampoline blocks in
+  `switch_on` (`src/codegen/fn_emit.rs`) and `emit_switch`.
+
+Measured on `glibc=2.39-0ubuntu8.14`, `clang=19.1.1`, `rustc=1.98.1`:
+- `runbench_dev`: `3,006,647,599 -> 2,681,317,886` (`-325,329,713`, `-10.82%`).
+- `runbench`: `1,049,954,334 -> 1,044,211,649` (`-5,742,685`, `-0.55%`);
+  `deepbench` `-7.34M`, `pendbench` `-4.01M`, `jsonbench` `-3.03M`,
+  `escapebench` `40,174,030 -> 40,173,920`; `work_digestbench` rose `+14,320`
+  (`2,685,424 -> 2,699,744`) from `d_sha256/digested_11_w` inlining layout.
+- `codegen_instructions_dev`: `82,901,443 -> 80,781,383` (`-2.56%`);
+  `codegen_instructions_release`: `291,559,266 -> 289,781,691` (`-0.61%`);
+  `emit_instructions`: `5,666,786 -> 5,625,530` (`-0.73%`).
+- `browser_compile_instructions`: `394,811,385 -> 390,077,940` (`-1.20%`);
+  `browser_compile_peak_bytes`: `890,771 -> 830,059` (`-60,712`, `-6.82%`);
+  `browser_run_instructions`: `96,572,563 -> 94,511,970` (`-2.13%`).
+- All 14 emitted-code benchmarks shrink (`runbench` `-3,682` lines, `-496`
+  branches, `-261` calls; `jsonbench` `-670` lines), and module compile
+  goldens shrink (`module` `962 -> 906` lines, `shared` `1330 -> 1229`);
+  12 of 14 `.text` rows shrink (`runbench` `+6,400` bytes and `indexbench`
+  `+432` bytes from inlined guarded indexing).
+- Welfare rises `95.65 -> 95.72` (`production` `92.72 -> 92.76`,
+  `development` `90.10 -> 90.40`, `browser` `88.70 -> 88.91`), banked in
+  `bench/welfare_floor.json`.

@@ -231,19 +231,46 @@ impl<'a> Backend<'a> {
         };
         let apart = if self.kept_out.contains(name) { " noinline" } else { "" };
         let header = format!("define tailcc {ret} @{sym_hdr}({}){apart} {{", params.join(", "));
+        let mut int_cases: Vec<(String, String)> = Vec::new();
+        let mut nullary_cases: Vec<(i64, String)> = Vec::new();
+        let mut generic_arm: Option<usize> = None;
+        let mut arm_labels = Vec::new();
+        for k in 0..decls.len() {
+            arm_labels.push(format!("arm{k}"));
+        }
+        if !by_tag {
+            for (k, decl) in decls.iter().enumerate() {
+                let label = arm_labels[k].clone();
+                match &decl.params[disc] {
+                    Pattern::IntLit(n, _) => int_cases.push((n.to_string(), label)),
+                    Pattern::Nullary(nm, _) => {
+                        let t = match nm.as_str() {
+                            "true" => K_TRUE,
+                            "false" => K_FALSE,
+                            "done" => K_DONE,
+                            _ => K_NONE,
+                        };
+                        nullary_cases.push((t, label));
+                    }
+                    _ => generic_arm = Some(k),
+                }
+            }
+        }
+        let raw_switchable = !by_tag
+            && self.is_byte_disc(name, arity, disc)
+            && nullary_cases.iter().all(|(t, _)| *t == K_NONE)
+            && int_cases
+                .iter()
+                .all(|(n, _)| n.parse::<i128>().is_ok_and(|v| (0..=255).contains(&v)));
         f.start_block("entry");
-        self.rebox_params(&mut f, name, arity);
+        self.rebox_params_except(&mut f, name, arity, raw_switchable.then_some(disc));
         self.record_param_sets(&mut f, name, arity);
         if f.general.is_some() {
             f.arms_effects = Some(f.effects);
         }
         let dv = format!("%x{disc}");
-        let tag = inline_tag(&mut f, &dv);
-        let mut arm_labels = Vec::new();
-        for k in 0..decls.len() {
-            arm_labels.push(format!("arm{k}"));
-        }
         if by_tag {
+            let tag = inline_tag(&mut f, &dv);
             // One case per tag the arms name, and the arms that name none —
             // the generic one and a value the group does not answer for —
             // share the default. The record arms live inside case 7
@@ -267,17 +294,16 @@ impl<'a> Backend<'a> {
                 Some(k) => format!("arm{k}"),
                 None => "nomatch".to_string(),
             };
-            let dflt = f.label();
             let rec7 = f.label();
             let mut cases: Vec<String> =
                 tag_cases.iter().map(|(t, l)| format!("    i64 {t}, label %{l}")).collect();
             if !rec_arms.is_empty() {
                 cases.push(format!("    i64 7, label %{rec7}"));
             }
-            f.switch_on(&tag, &dflt, &cases);
+            f.switch_on(&tag, &generic_label, &cases);
             if !rec_arms.is_empty() {
                 f.start_block(&rec7);
-                for (id, nfields, label) in &rec_arms {
+                for (idx, (id, nfields, label)) in rec_arms.iter().enumerate() {
                     let c = f.tmp();
                     f.predicate(
                         &c,
@@ -287,38 +313,18 @@ impl<'a> Backend<'a> {
                     );
                     let b = f.tmp();
                     f.line_fmt(format_args!("{b} = icmp ne i64 {c}, 0"));
-                    let next = f.label();
-                    f.line_fmt(format_args!("br i1 {b}, label %{label}, label %{next}"));
-                    f.start_block(&next);
+                    if idx + 1 == rec_arms.len() {
+                        f.line_fmt(format_args!(
+                            "br i1 {b}, label %{label}, label %{generic_label}"
+                        ));
+                    } else {
+                        let next = f.label();
+                        f.line_fmt(format_args!("br i1 {b}, label %{label}, label %{next}"));
+                        f.start_block(&next);
+                    }
                 }
-                f.line_fmt(format_args!("br label %{dflt}"));
-            }
-            f.start_block(&dflt);
-            match generic_arm {
-                None => f.line("br label %nomatch"),
-                Some(_) => f.line_fmt(format_args!("br label %{generic_label}")),
             }
         } else {
-            // classify arms
-            let mut int_cases: Vec<(String, String)> = Vec::new();
-            let mut nullary_cases: Vec<(i64, String)> = Vec::new();
-            let mut generic_arm: Option<usize> = None;
-            for (k, decl) in decls.iter().enumerate() {
-                let label = arm_labels[k].clone();
-                match &decl.params[disc] {
-                    Pattern::IntLit(n, _) => int_cases.push((n.to_string(), label)),
-                    Pattern::Nullary(nm, _) => {
-                        let t = match nm.as_str() {
-                            "true" => K_TRUE,
-                            "false" => K_FALSE,
-                            "done" => K_DONE,
-                            _ => K_NONE,
-                        };
-                        nullary_cases.push((t, label));
-                    }
-                    _ => generic_arm = Some(k),
-                }
-            }
             let generic_label = match generic_arm {
                 Some(k) => format!("arm{k}"),
                 None => "nomatch".to_string(),
@@ -330,9 +336,8 @@ impl<'a> Backend<'a> {
             // instructions a byte on `cmp $0x100 / sete / cmove / shl` before it
             // reaches its first arm, and every byte-dispatching function in the
             // json decoder pays the same. Switch on the raw value instead, with 256
-            // standing for the `none` arm. The rebox stays emitted for the arms
-            // whose bodies read the byte as a value; where none do it is dead and
-            // the optimiser drops it, and where some do it sinks into those arms.
+            // standing for the `none` arm. Only arms that bind the byte as a value
+            // rebox it, so dev (-O0) and wasm builds skip the dead rebox in entry.
             //
             // Only when every nullary arm is `none`: a byte is never `true` or
             // `false`, so a group naming one is not the shape this describes.
@@ -351,11 +356,6 @@ impl<'a> Backend<'a> {
             // both, where dropping this clause writes `i64 256` twice into one
             // switch and clang refuses the module. Either way the guard is what
             // keeps the two apart; tests/a_byte_arm_no_byte_can_reach.rs pins it.
-            let raw_switchable = self.is_byte_disc(name, arity, disc)
-                && nullary_cases.iter().all(|(t, _)| *t == K_NONE)
-                && int_cases
-                    .iter()
-                    .all(|(n, _)| n.parse::<i128>().is_ok_and(|v| (0..=255).contains(&v)));
             if raw_switchable {
                 let mut cases: Vec<String> =
                     int_cases.iter().map(|(n, l)| format!("    i64 {n}, label %{l}")).collect();
@@ -364,26 +364,38 @@ impl<'a> Backend<'a> {
                 }
                 f.switch_on(&format!("%x{disc}r"), &generic_label, &cases);
             } else {
+                let tag = inline_tag(&mut f, &dv);
                 let is_int = f.tmp();
                 f.line_fmt(format_args!("{is_int} = icmp eq i64 {tag}, 0"));
                 let int_block = f.label();
-                let not_int = f.label();
+                let not_int = if nullary_cases.is_empty() {
+                    generic_label.clone()
+                } else {
+                    f.label().to_string()
+                };
                 f.line_fmt(format_args!("br i1 {is_int}, label %{int_block}, label %{not_int}"));
                 f.start_block(&int_block);
                 let payload = inline_payload(&mut f, &dv);
                 let cases: Vec<String> =
                     int_cases.iter().map(|(n, l)| format!("    i64 {n}, label %{l}")).collect();
                 f.switch_on(&payload, &generic_label, &cases);
-                f.start_block(&not_int);
-                // nullary tags, then generic
-                for (t, l) in &nullary_cases {
-                    let hit = f.tmp();
-                    f.line_fmt(format_args!("{hit} = icmp eq i64 {tag}, {t}"));
-                    let next = f.label();
-                    f.line_fmt(format_args!("br i1 {hit}, label %{l}, label %{next}"));
-                    f.start_block(&next);
+                if !nullary_cases.is_empty() {
+                    f.start_block(&not_int);
+                    // nullary tags, then generic
+                    for (idx, (t, l)) in nullary_cases.iter().enumerate() {
+                        let hit = f.tmp();
+                        f.line_fmt(format_args!("{hit} = icmp eq i64 {tag}, {t}"));
+                        if idx + 1 == nullary_cases.len() {
+                            f.line_fmt(format_args!(
+                                "br i1 {hit}, label %{l}, label %{generic_label}"
+                            ));
+                        } else {
+                            let next = f.label();
+                            f.line_fmt(format_args!("br i1 {hit}, label %{l}, label %{next}"));
+                            f.start_block(&next);
+                        }
+                    }
                 }
-                f.line_fmt(format_args!("br label %{generic_label}"));
             }
         }
 
@@ -405,6 +417,7 @@ impl<'a> Backend<'a> {
             }
         }
         // arm bodies: patterns are known matched, only bind generics
+        let none_switched = !nullary_cases.is_empty();
         for (k, decl) in decls.iter().enumerate() {
             f.start_block(&arm_labels[k]);
             f.versions.clear();
@@ -416,7 +429,34 @@ impl<'a> Backend<'a> {
                 // annotation here is only a name for it.
                 match pattern {
                     Pattern::Var(pname, _) | Pattern::Annotated { name: pname, .. } => {
-                        f.bind(pname, &format!("%x{i}"))
+                        if raw_switchable && i == disc {
+                            let val = if none_switched {
+                                let b = f.tmp();
+                                f.line_fmt(format_args!(
+                                    "{b} = insertvalue %KValue {{ i64 0, i64 undef }}, i64 %x{i}r, 1"
+                                ));
+                                f.record(&b, infer::WORD | infer::literal_widths(255));
+                                f.known_words
+                                    .insert(b.to_string(), ("0".to_string(), format!("%x{i}r")));
+                                b.to_string()
+                            } else {
+                                let is_none = f.tmp();
+                                f.line_fmt(format_args!("{is_none} = icmp eq i64 %x{i}r, 256"));
+                                let b = f.tmp();
+                                f.line_fmt(format_args!(
+                                    "{b} = insertvalue %KValue {{ i64 0, i64 undef }}, i64 %x{i}r, 1"
+                                ));
+                                let v = f.tmp();
+                                f.line_fmt(format_args!(
+                                    "{v} = select i1 {is_none}, %KValue {{ i64 4, i64 0 }}, %KValue {b}"
+                                ));
+                                f.record(&v, INT | NONE);
+                                v.to_string()
+                            };
+                            f.bind(pname, &val);
+                        } else {
+                            f.bind(pname, &format!("%x{i}"));
+                        }
                     }
                     _ => {}
                 }
@@ -716,6 +756,7 @@ impl<'a> Backend<'a> {
                 f.line_fmt(format_args!("%x{i}w2 = extractvalue %parsed %x{i}, 2"));
                 f.line_fmt(format_args!("%x{i}sa = insertvalue %KValue undef, i64 %x{i}w0, 0"));
                 f.line_fmt(format_args!("%x{i}s = insertvalue %KValue %x{i}sa, i64 %x{i}w1, 1"));
+                f.known_words.insert(format!("%x{i}s"), (format!("%x{i}w0"), format!("%x{i}w1")));
             }
         }
         // A releasable cell is created inside an arm's body, so it exists only

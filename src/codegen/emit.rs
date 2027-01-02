@@ -2000,17 +2000,30 @@ impl<'a> Backend<'a> {
             true => "k_b_at",
             false => "k_b_at_fast",
         };
-        let proven = f.set_of(container) == BYTES && infer::word(f.set_of(key));
+        let guarded_int_key =
+            f.set_of(key) & infer::BIG != 0 && f.set_of(key) & !infer::ANY_INT == 0;
+        let proven =
+            f.set_of(container) == BYTES && (infer::word(f.set_of(key)) || guarded_int_key);
         if proven {
+            let load = f.label();
+            let miss = f.label();
+            let merge = f.label();
+            if guarded_int_key {
+                let kt = inline_tag(f, key);
+                if kt != "0" {
+                    let is_word = f.tmp();
+                    f.line_fmt(format_args!("{is_word} = icmp eq i64 {kt}, 0"));
+                    let in_word = f.label();
+                    f.line_fmt(format_args!("br i1 {is_word}, label %{in_word}, label %{miss}"));
+                    f.start_block(&in_word);
+                }
+            }
             let bp = inline_payload(f, container);
             let bptr = f.tmp();
             f.line_fmt(format_args!("{bptr} = inttoptr i64 {bp} to ptr"));
             let len_ptr = f.tmp();
             f.line_fmt(format_args!("{len_ptr} = getelementptr %KBytes, ptr {bptr}, i64 0, i32 0"));
             let idx = inline_payload(f, key);
-            let load = f.label();
-            let miss = f.label();
-            let merge = f.label();
             // Two branches, the way the room tests ask: joined with `and`, the
             // pair became flags and an `or` wherever nothing upstream settled it.
             index_in_range(f, &idx, &len_ptr, &load, &miss);
@@ -2086,6 +2099,12 @@ impl<'a> Backend<'a> {
             ));
             return t.to_string();
         }
+        // Same direct list index when the position may be a bignum: a bignum
+        // position is always past the end of any list in memory, so a single
+        // tag test sends it straight to `none` with no runtime call.
+        if f.set_of(container) == LIST && guarded_int_key {
+            return self.emit_guarded_list_at(f, container, key);
+        }
         // A plain index of a container the sets prove is a string, at a
         // position they prove is an int, goes to the string arm of `k_b_at`
         // with the pointer and the position: no bytes test in front of it,
@@ -2097,6 +2116,32 @@ impl<'a> Backend<'a> {
             f.line_fmt(format_args!("{sptr} = inttoptr i64 {sp} to ptr"));
             let idx = inline_payload(f, key);
             let t = f.call_pair(format_args!("@k_b_at_str(ptr {sptr}, i64 {idx})"));
+            f.record(&t, STR | infer::NONE);
+            return t.to_string();
+        }
+        if f.set_of(container) == STR && guarded_int_key {
+            let hit = f.label();
+            let miss = f.label();
+            let merge = f.label();
+            let kt = inline_tag(f, key);
+            let is_word = f.tmp();
+            f.line_fmt(format_args!("{is_word} = icmp eq i64 {kt}, 0"));
+            f.line_fmt(format_args!("br i1 {is_word}, label %{hit}, label %{miss}"));
+            f.start_block(&hit);
+            let sp = inline_payload(f, container);
+            let sptr = f.tmp();
+            f.line_fmt(format_args!("{sptr} = inttoptr i64 {sp} to ptr"));
+            let idx = inline_payload(f, key);
+            let sv = f.call_pair(format_args!("@k_b_at_str(ptr {sptr}, i64 {idx})"));
+            let hit_from = f.cur_label.clone();
+            f.line_fmt(format_args!("br label %{merge}"));
+            f.start_block(&miss);
+            f.line_fmt(format_args!("br label %{merge}"));
+            f.start_block(&merge);
+            let t = f.tmp();
+            f.line_fmt(format_args!(
+                "{t} = phi %KValue [ {sv}, %{hit_from} ], [ {{ i64 4, i64 0 }}, %{miss} ]"
+            ));
             f.record(&t, STR | infer::NONE);
             return t.to_string();
         }
@@ -2199,6 +2244,45 @@ impl<'a> Backend<'a> {
         if f.set_of(container) & LIST == 0 {
             f.record(&t, TOP & !infer::THUNK);
         }
+        t.to_string()
+    }
+
+    fn emit_guarded_list_at(&self, f: &mut FnEmit, container: &str, key: &str) -> String {
+        let load = f.label();
+        let miss = f.label();
+        let merge = f.label();
+        let kt = inline_tag(f, key);
+        if kt != "0" {
+            let is_word = f.tmp();
+            f.line_fmt(format_args!("{is_word} = icmp eq i64 {kt}, 0"));
+            let in_word = f.label();
+            f.line_fmt(format_args!("br i1 {is_word}, label %{in_word}, label %{miss}"));
+            f.start_block(&in_word);
+        }
+        let lp = inline_payload(f, container);
+        let lptr = f.tmp();
+        f.line_fmt(format_args!("{lptr} = inttoptr i64 {lp} to ptr"));
+        let idx = inline_payload(f, key);
+        index_in_range(f, &idx, &lptr, &load, &miss);
+        f.start_block(&load);
+        let items_ptr = f.tmp();
+        f.line_fmt(format_args!("{items_ptr} = getelementptr i8, ptr {lptr}, i64 8"));
+        let items = f.tmp();
+        f.line_fmt(format_args!("{items} = load ptr, ptr {items_ptr}"));
+        let off = f.tmp();
+        f.line_fmt(format_args!("{off} = add i64 {idx}, -1"));
+        let slot = f.tmp();
+        f.line_fmt(format_args!("{slot} = getelementptr %KValue, ptr {items}, i64 {off}"));
+        let hit = f.tmp();
+        f.line_fmt(format_args!("{hit} = load %KValue, ptr {slot}"));
+        f.line_fmt(format_args!("br label %{merge}"));
+        f.start_block(&miss);
+        f.line_fmt(format_args!("br label %{merge}"));
+        f.start_block(&merge);
+        let t = f.tmp();
+        f.line_fmt(format_args!(
+            "{t} = phi %KValue [ {hit}, %{load} ], [ {{ i64 4, i64 0 }}, %{miss} ]"
+        ));
         t.to_string()
     }
 }

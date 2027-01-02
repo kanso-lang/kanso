@@ -1845,6 +1845,16 @@ impl<'a> Backend<'a> {
     }
 
     fn rebox_params(&self, f: &mut FnEmit, name: &str, arity: usize) {
+        self.rebox_params_except(f, name, arity, None);
+    }
+
+    fn rebox_params_except(
+        &self,
+        f: &mut FnEmit,
+        name: &str,
+        arity: usize,
+        skip_byte_disc: Option<usize>,
+    ) {
         if self.emitting_twin(name, arity) {
             // The general body's own convention, which differs from the
             // twin's only at the positions the twin takes as words; those are
@@ -1866,6 +1876,9 @@ impl<'a> Backend<'a> {
         }
         for i in 0..arity {
             if self.is_byte_disc(name, arity, i) {
+                if skip_byte_disc == Some(i) {
+                    continue;
+                }
                 // Reconstruct the KValue the boxed dispatch expects: 256 is none,
                 // anything else is that byte. The reconstruction folds back into
                 // a raw switch, so only the raw i64 actually crossed the edge.

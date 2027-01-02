@@ -5,14 +5,18 @@
 // module.
 
 impl<'a> Backend<'a> {
-    fn emit_pattern(
-        &mut self,
-        f: &mut FnEmit,
-        value: &str,
-        pattern: &Pattern,
-        fail: &str,
-    ) -> Result<(), String> {
-        self.emit_pattern_known(f, value, pattern, fail, TOP)
+    /// Inferred value set for field `at` of a carried record type `ty`.
+    fn carried_field_set(&self, ty: &str, at: usize, fallback: Set) -> Set {
+        if self.inference.handed_out(ty) {
+            return fallback;
+        }
+        let Some(idx) = self.program.types.iter().position(|t| t.name == ty) else {
+            return fallback;
+        };
+        match self.inference.type_fields.get(idx).and_then(|fs| fs.get(at)).copied() {
+            Some(s) if s != 0 => s,
+            _ => fallback,
+        }
     }
 
     /// Match a pattern against a `%parsed` parameter. The `(ty ...)` arm binds
@@ -35,21 +39,26 @@ impl<'a> Backend<'a> {
                     self.emit_aside_test(f, status, "ult", fail);
                 }
                 let (int_at, value_at) = self.packed_order(ty);
-                let w0 = f.tmp();
-                f.line_fmt(format_args!("{w0} = extractvalue %KValue {status}, 0"));
-                let w1 = f.tmp();
-                f.line_fmt(format_args!("{w1} = extractvalue %KValue {status}, 1"));
+                let w0 = inline_tag(f, status);
+                let w1 = inline_payload(f, status);
                 let (post, posp, vtag, w1) = unpack_words(f, &w0, &w1, int_word);
+                let int_set = self.carried_field_set(ty, int_at, infer::ANY_INT) & infer::ANY_INT;
+                let int_set = if int_set == 0 { infer::ANY_INT } else { int_set };
+                let val_set = self.carried_field_set(ty, value_at, TOP);
                 let posa = f.tmp();
                 f.line_fmt(format_args!("{posa} = insertvalue %KValue undef, i64 {post}, 0"));
                 let poskv = f.tmp();
                 f.line_fmt(format_args!("{poskv} = insertvalue %KValue {posa}, i64 {posp}, 1"));
-                self.emit_pattern_known(f, &poskv, &fields[int_at], fail, TOP)?;
+                f.record(&poskv, int_set);
+                f.known_words.insert(poskv.to_string(), (post, posp));
+                self.emit_pattern_known(f, &poskv, &fields[int_at], fail, int_set)?;
                 let va = f.tmp();
                 f.line_fmt(format_args!("{va} = insertvalue %KValue undef, i64 {vtag}, 0"));
                 let vkv = f.tmp();
                 f.line_fmt(format_args!("{vkv} = insertvalue %KValue {va}, i64 {w1}, 1"));
-                self.emit_pattern_known(f, &vkv, &fields[value_at], fail, TOP)?;
+                f.record(&vkv, val_set);
+                f.known_words.insert(vkv.to_string(), (vtag, w1));
+                self.emit_pattern_known(f, &vkv, &fields[value_at], fail, val_set)?;
                 if let Some(named) = whole {
                     f.bind(&named.0, status);
                 }
@@ -70,8 +79,7 @@ impl<'a> Backend<'a> {
     /// Goes on when the first word compares with `ASIDE` as `test` says, and
     /// to `fail` when it does not.
     fn emit_aside_test(&self, f: &mut FnEmit, status: &str, test: &str, fail: &str) {
-        let w0 = f.tmp();
-        f.line_fmt(format_args!("{w0} = extractvalue %KValue {status}, 0"));
+        let w0 = inline_tag(f, status);
         let is = f.tmp();
         f.line_fmt(format_args!("{is} = icmp {test} i64 {w0}, {ASIDE}"));
         let cont = f.label();
@@ -83,8 +91,7 @@ impl<'a> Backend<'a> {
     /// record: the words with the mark taken off. Where they are the record
     /// it is the value field.
     fn set_aside(&self, f: &mut FnEmit, status: &str) -> String {
-        let w0 = f.tmp();
-        f.line_fmt(format_args!("{w0} = extractvalue %KValue {status}, 0"));
+        let w0 = inline_tag(f, status);
         let tag = f.tmp();
         f.line_fmt(format_args!("{tag} = and i64 {w0}, 255"));
         let value = f.tmp();
@@ -448,7 +455,12 @@ impl<'a> Backend<'a> {
                     f.line_fmt(format_args!(
                         "{fv} = call %KValue @k_field_fast(%KValue {value}, i64 {i})"
                     ));
-                    self.emit_pattern(f, &fv, field, fail)?;
+                    let fset = match ty.as_str() {
+                        "entry" => TOP,
+                        _ => self.carried_field_set(ty, i, TOP),
+                    };
+                    f.record(&fv, fset);
+                    self.emit_pattern_known(f, &fv, field, fail, fset)?;
                 }
                 // the as-pattern's name takes the value that matched, so an
                 // arm answering it hands back what it was given
