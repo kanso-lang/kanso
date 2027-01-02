@@ -3219,4 +3219,6 @@ pool_tenured = row
   (breaking "a_pool_skips_copying_tenured_storage")
   release
 
-rows_d = list/concat rows_dq97 [itself run_cache removal_note pool_tenured]
+rows_dq98 = list/concat rows_dq97 [pool_tenured]
+
+rows_d = list/concat rows_dq98 [itself run_cache removal_note]
