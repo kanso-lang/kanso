@@ -11,16 +11,16 @@
 # A rise is a regression to explain and a fall is a win to bank: say which in
 # design/compiler-log.md, which holds the history of every move, and
 # regenerate.
-encodebench defines=158 calls=1188 branches=730 lines=9566
-oneshot defines=196 calls=1617 branches=1217 lines=14115
-basket defines=126 calls=993 branches=775 lines=7767
-widebench defines=173 calls=1322 branches=820 lines=10468
-deepbench defines=56 calls=263 branches=207 lines=2261
-escapebench defines=21 calls=83 branches=86 lines=1012
-pendbench defines=76 calls=489 branches=277 lines=3361
-indexbench defines=22 calls=70 branches=39 lines=780
-scanbench defines=337 calls=2957 branches=2462 lines=23884
-digestbench defines=126 calls=774 branches=797 lines=7262
-readbench defines=33 calls=129 branches=49 lines=1016
-livebench defines=199 calls=1653 branches=1244 lines=14382
-runbench defines=1004 calls=9533 branches=7506 lines=70703
+encodebench defines=158 calls=1166 branches=715 lines=9197
+oneshot defines=195 calls=1576 branches=1164 lines=13434
+basket defines=126 calls=984 branches=703 lines=7432
+widebench defines=173 calls=1300 branches=802 lines=10093
+deepbench defines=56 calls=263 branches=187 lines=2192
+escapebench defines=21 calls=75 branches=62 lines=879
+pendbench defines=76 calls=461 branches=256 lines=3224
+indexbench defines=22 calls=69 branches=36 lines=753
+scanbench defines=337 calls=2918 branches=2352 lines=23008
+digestbench defines=126 calls=756 branches=773 lines=6954
+readbench defines=33 calls=129 branches=45 lines=1005
+livebench defines=198 calls=1612 branches=1191 lines=13698
+runbench defines=1004 calls=9251 branches=6988 lines=66961

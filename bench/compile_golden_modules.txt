@@ -18,9 +18,9 @@
 #
 # Regenerate with KANSO_REGEN_COMPILE_GOLDEN=1, which keeps this header, and
 # say in design/compiler-log.md which way each row went and why.
-module lines=962 calls=85 branches=49 defines=29 rounds=4 visits=1483 loads=3
-shared lines=1330 calls=160 branches=70 defines=36 rounds=6 visits=1696 loads=6
-apart lines=899 calls=131 branches=22 defines=31 rounds=8 visits=364 loads=5
-lent lines=1246 calls=124 branches=65 defines=39 rounds=5 visits=1625 loads=6
+module lines=906 calls=82 branches=45 defines=28 rounds=4 visits=1483 loads=3
+shared lines=1229 calls=154 branches=63 defines=35 rounds=6 visits=1696 loads=6
+apart lines=887 calls=131 branches=22 defines=31 rounds=8 visits=364 loads=5
+lent lines=1226 calls=123 branches=65 defines=39 rounds=5 visits=1625 loads=6
 handed lines=617 calls=58 branches=19 defines=22 rounds=4 visits=77 loads=2
-stepped lines=967 calls=152 branches=42 defines=43 rounds=5 visits=161 loads=3
+stepped lines=963 calls=152 branches=42 defines=43 rounds=5 visits=161 loads=3

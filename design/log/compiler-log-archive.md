@@ -121853,3 +121853,28 @@ parameters, so it could not have found this. It does now.
 Holding the handle for every builtin call cost `interp_instructions` 1,824,228.
 A shared cell has a path of its own now, and the row reads 715,361,183, down
 51,622. `entry_instructions` reads 142,622,520, down 193.
+
+## 2026-12-26 — a line that does IO hands its answer straight to the lines below
+
+`Expr::App` has carried `piped` since a program could write `a .> f` with
+anything for `f`. Taking `.>` out left one source for it, `order::bound`, and
+the head there is always a lambda of one parameter: the lines below the line
+(#2653). The arms that answered for a piped name, a piped partial or further
+arguments were in seven files and none of them could run. They are gone, and
+`ast.rs` says what `piped` means.
+
+Both engines also wrapped that lambda in a second function whose whole body was
+a call to it, because the head might once have been a name. The lambda is now
+the step itself.
+
+A node of its own was considered for the shape. An IO line and an applied
+lambda are read alike on purpose by most of the passes, so a second node would
+have each of them write that reading twice.
+
+The interpreter built that second function for every IO line it ran, copying
+the call it held. `interp_instructions` falls by 4.2% to 689,541,122 and
+`interp_allocs` by 12.9% to 957,723. The compile rows fall too:
+`compile_instructions` lands on 26,411,252, `emit_instructions` on 5,596,963,
+`entry_instructions` on 141,856,004, `library_instructions` on 73,517,331 and
+`browser_compile_instructions` on 433,606,975, each a fall of under 0.2%. No
+native allocation counter moves.

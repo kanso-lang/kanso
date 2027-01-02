@@ -21,13 +21,42 @@ impl<'a> Backend<'a> {
             let v = self.maybe_force(f, v);
             vals.push(self.as_value(f, &v));
         }
-        if vals.iter().any(|v| !infer::word(f.set_of(v))) {
+        let int_like = |s: Set| s & infer::ANY_INT != 0 && s & !infer::ANY_INT == 0;
+        if vals.iter().any(|v| !int_like(f.set_of(v))) {
             return self.emit_arith_general(f, e, &vals, &mut 0);
         }
+        let slow = f.label();
         let mut flags = Vec::new();
+        // Check once that every non-word (INT | BIG) leaf currently holds a word
+        // (tag == 0). Deduplicate SSA names and OR tags so all guarded leaves
+        // share a single compare and branch into `slow`.
+        let mut seen: Vec<&str> = Vec::new();
+        let mut combined_tag: Option<String> = None;
+        for v in &vals {
+            if infer::word(f.set_of(v)) || seen.contains(&v.as_str()) {
+                continue;
+            }
+            seen.push(v.as_str());
+            let tag = inline_tag(f, v);
+            if tag == "0" {
+                continue;
+            }
+            combined_tag = Some(match combined_tag {
+                None => tag,
+                Some(prev) => {
+                    let o = f.tmp();
+                    f.line_fmt(format_args!("{o} = or i64 {prev}, {tag}"));
+                    o.to_string()
+                }
+            });
+        }
+        if let Some(tags) = combined_tag {
+            let not_word = f.tmp();
+            f.line_fmt(format_args!("{not_word} = icmp ne i64 {tags}, 0"));
+            flag(f, not_word.to_string(), &mut flags, Some(&slow));
+        }
         let words: Vec<(String, Set)> =
             vals.iter().map(|v| (inline_payload(f, v), f.set_of(v))).collect();
-        let slow = f.label();
         let (r, known) = word_run(f, e, &words, &mut 0, &mut flags, Some(&slow));
         let fv = f.tmp();
         f.line_fmt(format_args!("{fv} = insertvalue %KValue {{ i64 0, i64 undef }}, i64 {r}, 1"));
@@ -35,11 +64,19 @@ impl<'a> Backend<'a> {
             f.record(&fv, known);
             return Ok(fv.to_string());
         }
+        if f.can_bail() {
+            let cont = f.label();
+            f.line_fmt(format_args!("br label %{cont}"));
+            f.bail_block(&slow);
+            f.start_block(&cont);
+            f.record(&fv, known);
+            return Ok(fv.to_string());
+        }
         let fast = f.cur_label.clone();
         let merge = f.label();
         f.line_fmt(format_args!("br label %{merge}"));
         f.start_block(&slow);
-        let sv = self.emit_arith_general(f, e, &vals, &mut 0)?;
+        let sv = self.emit_arith_slow(f, e, &vals, &mut 0)?;
         let slow_from = f.cur_label.clone();
         f.line_fmt(format_args!("br label %{merge}"));
         f.start_block(&merge);
@@ -47,6 +84,79 @@ impl<'a> Backend<'a> {
         f.line_fmt(format_args!("{t} = phi %KValue [ {fv}, %{fast} ], [ {sv}, %{slow_from} ]"));
         f.record(&t, known | f.set_of(&sv));
         Ok(t.to_string())
+    }
+
+    /// Cold fallback for a word run that hit a bignum, overflow, or 0/-1
+    /// divisor: call the runtime helpers directly instead of emitting another
+    /// chain of inline tag/overflow diamonds inside the cold block.
+    fn emit_arith_slow(
+        &mut self,
+        f: &mut FnEmit,
+        e: &Expr,
+        vals: &[String],
+        at: &mut usize,
+    ) -> Result<String, String> {
+        match e {
+            Expr::BinOp { op, lhs, rhs, span } if word_arith(op) => {
+                let a = self.emit_arith_slow(f, lhs, vals, at)?;
+                let b = self.emit_arith_slow(f, rhs, vals, at)?;
+                if self.declares_at(op, 2) && (f.set_of(&a) | f.set_of(&b)) & REC != 0 {
+                    return self.emit_binop(f, op, &a, &b, *span);
+                }
+                let t = f.tmp();
+                self.stamp_site(f, *span);
+                match *op {
+                    "+" => {
+                        f.line_fmt(format_args!(
+                            "{t} = call %KValue @k_add(%KValue {a}, %KValue {b})"
+                        ));
+                        f.record(&t, INT | infer::BIG);
+                    }
+                    "-" => {
+                        f.line_fmt(format_args!(
+                            "{t} = call %KValue @k_sub(%KValue {a}, %KValue {b})"
+                        ));
+                        f.record(&t, INT | infer::BIG);
+                    }
+                    "*" => {
+                        f.line_fmt(format_args!(
+                            "{t} = call %KValue @k_mul(%KValue {a}, %KValue {b})"
+                        ));
+                        f.record(&t, INT | infer::BIG);
+                    }
+                    "/" => {
+                        let origin = self.origin_arg(f, *span);
+                        f.line_fmt(format_args!(
+                            "{t} = call %KValue @k_div(%KValue {a}, %KValue {b}, {origin})"
+                        ));
+                        let refused = match literal_word(&b, 1).and_then(|s| s.parse::<i64>().ok())
+                        {
+                            Some(d) if d != 0 => 0,
+                            _ => self.zero_divisor_set(),
+                        };
+                        f.record(&t, INT | infer::BIG | refused);
+                    }
+                    _ => {
+                        let origin = self.origin_arg(f, *span);
+                        f.line_fmt(format_args!(
+                            "{t} = call %KValue @k_mod(%KValue {a}, %KValue {b}, {origin})"
+                        ));
+                        let wide = f.set_of(&b) & infer::BIG;
+                        let refused = match literal_word(&b, 1).and_then(|s| s.parse::<i64>().ok())
+                        {
+                            Some(d) if d != 0 => 0,
+                            _ => self.zero_divisor_set(),
+                        };
+                        f.record(&t, INT | wide | refused);
+                    }
+                }
+                Ok(t.to_string())
+            }
+            _ => {
+                *at += 1;
+                Ok(vals[*at - 1].clone())
+            }
+        }
     }
 
     /// The operations of a word run, the general way, over operands already
@@ -211,31 +321,49 @@ impl<'a> Backend<'a> {
             // the call as before. runbench asked k_mod 2,565,677 times, 43
             // million instructions inside the call, every one of them an
             // integer pair.
+            let insn = if op == "%" { "srem" } else { "sdiv" };
             let pa = inline_payload(f, a);
             let pb = inline_payload(f, b);
-            let zero = f.tmp();
-            f.line_fmt(format_args!("{zero} = icmp eq i64 {pb}, 0"));
-            let minus = f.tmp();
-            f.line_fmt(format_args!("{minus} = icmp eq i64 {pb}, -1"));
-            let mut edge = f.tmp();
-            f.line_fmt(format_args!("{edge} = or i1 {zero}, {minus}"));
-            if guarded {
-                let ta = inline_tag(f, a);
-                let tb = inline_tag(f, b);
-                let both = both_ints(f, &ta, &tb);
-                let not_both = f.tmp();
-                f.line_fmt(format_args!("{not_both} = xor i1 {both}, true"));
-                let any = f.tmp();
-                f.line_fmt(format_args!("{any} = or i1 {edge}, {not_both}"));
-                edge = any;
+            let safe_const = matches!(pb.parse::<i64>(), Ok(d) if d != 0 && d != -1);
+            if pure_int && safe_const {
+                let r = f.tmp();
+                f.line_fmt(format_args!("{r} = {insn} i64 {pa}, {pb}"));
+                let fv = f.tmp();
+                f.line_fmt(format_args!(
+                    "{fv} = insertvalue %KValue {{ i64 0, i64 undef }}, i64 {r}, 1"
+                ));
+                f.record(&fv, INT);
+                return Ok(fv.to_string());
             }
             let fast = f.label();
             let slow = f.label();
             let merge = f.label();
-            f.line_fmt(format_args!("br i1 {edge}, label %{slow}, label %{fast}"));
+            if guarded && safe_const {
+                let ta = inline_tag(f, a);
+                let tb = inline_tag(f, b);
+                let both = both_ints(f, &ta, &tb);
+                f.line_fmt(format_args!("br i1 {both}, label %{fast}, label %{slow}"));
+            } else {
+                let zero = f.tmp();
+                f.line_fmt(format_args!("{zero} = icmp eq i64 {pb}, 0"));
+                let minus = f.tmp();
+                f.line_fmt(format_args!("{minus} = icmp eq i64 {pb}, -1"));
+                let mut edge = f.tmp();
+                f.line_fmt(format_args!("{edge} = or i1 {zero}, {minus}"));
+                if guarded {
+                    let ta = inline_tag(f, a);
+                    let tb = inline_tag(f, b);
+                    let both = both_ints(f, &ta, &tb);
+                    let not_both = f.tmp();
+                    f.line_fmt(format_args!("{not_both} = xor i1 {both}, true"));
+                    let any = f.tmp();
+                    f.line_fmt(format_args!("{any} = or i1 {edge}, {not_both}"));
+                    edge = any;
+                }
+                f.line_fmt(format_args!("br i1 {edge}, label %{slow}, label %{fast}"));
+            }
             f.start_block(&fast);
             let r = f.tmp();
-            let insn = if op == "%" { "srem" } else { "sdiv" };
             f.line_fmt(format_args!("{r} = {insn} i64 {pa}, {pb}"));
             let fv = f.tmp();
             f.line_fmt(format_args!(
