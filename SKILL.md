@@ -12,7 +12,7 @@ Kanso is a compiled, statically checked language with one canonical source layou
 Six rules define how Kanso programs work:
 
 - **Pure values.** Every value is immutable and compared by structure (`==`). Rebinding a local name creates a new value; the previous value must be used before it is replaced.
-- **Inferred I/O.** Functions that print, read files, sleep, or open sockets are written like ordinary functions with no effect annotations. The compiler infers which functions perform I/O and runs their I/O statements in source order.
+- **Inferred I/O.** Functions that print, read files, sleep, or open sockets are written like ordinary functions with no effect annotations. Independent I/O expressions run concurrently by default; data dependencies sequence automatically, and `>>` sequences when order matters.
 - **Failure as values.** Missing lookups return `none`. Division or modulo by zero returns `divide_by_zero`. Domain errors are ordinary declared types. Letting an unhandled failure reach code that expects a plain value is a compile error.
 - **Dispatch as the only eliminator.** Overloaded function arms match on literals, markers, records, wrappers, typesets, or `_`. Use `if` for boolean checks on a value's content, and dispatch arms for shape.
 - **Canonical form.** The compiler enforces one exact layout per program (indentation, spacing, line width, ordering, naming). Any deviation is a compile error, so there is no separate formatter.
@@ -41,7 +41,7 @@ The compiler checks layout as part of compilation. Every rule below has one lega
 - **Line width:** Keep every line to at most 80 characters. Wrap long pipes on continuation lines indented 2 spaces, each starting with `. step`. Wrap long list or map literals one element per line, with the closing bracket at the opening line's indent. Wrapping a statement or literal that fits on 80 characters is a compile error.
 - **Blank lines:** Place exactly one blank line between top-level declarations, none inside a function body, and one after an optional file header comment.
 - **Line endings:** Leave no trailing whitespace on any line, and end every file with a single newline.
-- **Ordering:** Place imports at the top of the file in alphabetical path order (`"./local"` before `"std/..."`). Place type declarations before functions and constants. List typeset members alphabetically. List keyed record reads (`{ a b } = rec`) alphabetically, omitting at least one field. Order overload arms most-specific first.
+- **Ordering:** Place imports at the top of the file in alphabetical path order (`"./local"` before `"std/..."`). Place type declarations before functions and constants. List typeset members alphabetically. List keyed record reads (`{ a b } = rec`) alphabetically, omitting at least one field. List anonymous record literal fields alphabetically (`{ a:1 b:2 }` tight on one line; multi-line for block closures or wide records). Order overload arms most-specific first.
 - **Naming:** Write all identifiers in lowercase `snake_case`. Predicates returning `bool` end in `?` (such as `even?`, `starts_with?`). Visibility uses `pub`; leading underscores have no privacy meaning.
 - **Indexing:** Lists and strings are 1-based (`xs[1]` is the first element). Out-of-bounds reads and missing map keys return `none`. Lists and maps cannot store `none`.
 - **No shadowing, nothing unused:** Local bindings and parameters cannot reuse a top-level declaration name. Rebinding in the same scope is allowed only when the previous value has been read. Unused bindings, imports, and private declarations are compile errors.
@@ -114,6 +114,24 @@ q = merge p { "x":9 }
 print "{p.x},{p.y} -> {x},{q.y}"
 ```
 
+**Anonymous records and closure records.** Bundle named values or explicit callbacks with `{ a:1 b:2 }` (alphabetical field names, tight `:`, no quotes around keys). When fields hold block lambdas or the literal exceeds 80 characters, write one field per indented line (`field: value`). Functions stored in fields are ordinary closures with no receiver argument: `a.eat "fish"` calls the function stored at `eat`.
+
+```kanso
+fn cat name x:int y:int
+  {
+    eat: food ->
+      "{name} eats {food}"
+    move: () ->
+      "{name} walks to {x},{y}"
+  }
+
+fn tend a food
+  "{a.eat food}; {a.move ()}"
+
+c = cat "fluffy" 3 4
+print (tend c "fish")
+```
+
 **Conditionals, early return guards, and comments.** `if cond then_val else_val` is an expression. Use the block form (`if cond` / indented branch / `else` / indented branch) only when a branch binds local names. There is no `else if`; nest `if` or dispatch on shape. `return value if cond` exits the enclosing function early by folding the remaining statements into the untaken branch. Comments start with `#` and run to the end of the line.
 
 ```kanso
@@ -127,7 +145,7 @@ print "{classify (0 - 2)} {classify 0} {classify 42}"
 
 ## dispatch
 
-Multiple `fn` declarations with the same name and arity form one overload group. Pattern forms include literals (`0`, `"tea"`, `'a'`), markers (`none`, `true`, `false`, custom markers), record destructuring (`(circle r)`), tight type or typeset ascriptions (`n:int`, `c:cents`, `s:state`), variables (`x`), and wildcards (`_`).
+Multiple `fn` declarations with the same name and arity form one overload group. Groups are closed to the module that defines them: an importer cannot add arms to an imported function. To vary behavior across types from outside a module, pass explicit functions or a record of closures. Pattern forms include literals (`0`, `"tea"`, `'a'`), markers (`none`, `true`, `false`, custom markers), record destructuring (`(circle r)`), tight type or typeset ascriptions (`n:int`, `c:cents`, `s:state`), variables (`x`), and wildcards (`_`).
 
 Overload arms must be written most-specific first:
 
@@ -276,7 +294,7 @@ print "{[a b]}"
 - `import { sort:order } "std/list"` — rename imported names
 - `pub name` or `pub theirs:yours` — re-export an imported name on this module's surface
 
-**Tests.** Put tests in `*_test.kso` files beside the module they test. Each test file compiles as an outside importer (seeing only `pub` names) and defines `test_*` constants that evaluate to `true` (or an I/O action yielding `true`). Run them with `kanso test <file|dir>`. For nested test suites, matchers, and shrinking property tests, import `std/spec`, `std/expect`, and `std/prop`.
+**Tests.** Put tests in `*_test.kso` files beside the module they test. Each test file compiles as an outside importer (seeing only `pub` names) and defines `test_*` constants that evaluate to `true` (or an I/O action yielding `true`). Run them with `kanso test <file|dir>`. For nested test suites, matchers, and shrinking property tests, import `std/spec`, `std/expect`, and `std/prop` qualified (for example `import e "std/expect"` and `import s "std/spec"`).
 
 **Packages (`hako`).** A package is a GitHub repository imported directly by path (such as `import json "kanso-lang/kanso-json"`). Releases are `vX.Y.Z` git tags. `kanso install <dir>` resolves imports, fetches packages into `~/.hako` (`KANSO_HAKO` overrides), and writes `hako.lock` with exact SHAs. Check status with `kanso list <dir>`, advance pins with `kanso update <dir> [owner/repo]`, or pin a branch with `kanso install <dir> --from owner/repo@branch`.
 
@@ -308,7 +326,7 @@ Every module in `lib/`:
 - **`std/decimal`** — exact base-10 arithmetic: types `decimal`, `malformed`; functions `of`, `scaled`, `fixed`, `round`, `divide`, and overloaded operators `+`, `-`, `*`, `<`, `>`, `<=`, `>=`, `==`.
 - **`std/derive`** — compile-time derivation API: types `program`, `module`, `call`, `function`, `param`, `record`, `constant`, `type_declaration`, `definition`, `omission`, `refusal`, `call_refusal`; functions `declare`, `declare_type`, `define`, `leave_out`, `refuse`, `refuse_call`.
 - **`std/expect`** — test matchers: types `mismatch`, `not_true`, `unmet`; functions `expect`, `to`, `not_to`, `equal`, `contain`, `have_length`, `start_with`, `end_with`, `satisfy`; matchers `be_true`, `be_false`, `be_none`.
-- **`std/fiber`** — concurrency and crash containment: type `crashed`; functions `together`, `beside`, `contain`.
+- **`std/fiber`** — crash containment: type `crashed`; function `contain`.
 - **`std/io`** — standard streams: `stdin`, `read_line`, `write`, `write_err`.
 - **`std/json`** — JSON codec: types `json_null`, `parse_failure`; functions `decode`, `encode`.
 - **`std/list`** — lazy sequences, consumers, and map helpers: adapters `map`, `select`, `reject`, `take`, `drop`, `zip`, `cycle`, `repeat`, `iterate`, `naturals`, `spread`, `tie`; consumers `to_list`, `fold`, `each`, `sum`, `min`, `max`, `mean`, `count`, `find`, `first`, `last`, `all?`, `any?`, `argmin`, `argmax`, `tally`, `group_by`, `index_by`; ordering/combining `sort`, `sort_by`, `to_sorted`, `reverse`, `concat`; map helpers `to_h`, `transform_keys`, `transform_values`; cursor protocol `iter`, `next`, `yield`, `step`, `cursor`, `sorted`.
