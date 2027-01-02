@@ -1854,16 +1854,20 @@ builtin. Standard-library files skip `record_sites` so `std/list`'s internal
   `module_visits` 5,385 -> 5,406 (`module` 1469 -> 1483, `lent` 1618 -> 1625).
 - Emit, codegen, and binary size: checking record-literal and callback paths
   moves `emit_instructions` 5,579,362 -> 5,666,786 (+1.57%),
-  `codegen_instructions_dev` 82,898,032 -> 82,897,771, and
-  `codegen_instructions_release` 291,552,124 -> 291,549,542. Emitted IR shrinks
-  (`emitted_other_defines` 2,530 -> 2,527, `emitted_other_calls` 21,101 ->
-  21,071, `emitted_other_branches` 16,226 -> 16,209, `emitted_other_lines`
-  166,854 -> 166,577), while the anonymous-record equality check in
-  `src/runtime/operators.c` adds ~464 bytes per binary.
+  `codegen_instructions_dev` 82,898,032 -> 82,901,443 (+0.004%), and
+  `codegen_instructions_release` 291,552,124 -> 291,559,266 (+0.002%). Emitted
+  IR shrinks (`emitted_other_defines` 2,530 -> 2,527, `emitted_other_calls`
+  21,101 -> 21,071, `emitted_other_branches` 16,226 -> 16,209,
+  `emitted_other_lines` 166,854 -> 166,577), while the anonymous-record
+  equality check in `src/runtime/operators.c` adds ~464 bytes per binary
+  (`text` 6,194,205 -> 6,202,765).
 - Native and interpreted runtime: `work_runbench` drops 1,049,995,967 ->
-  1,049,953,980 and `work_runbench_dev` drops 3,006,679,696 -> 3,006,647,462;
-  `interp_instructions` drops 681,100,444 -> 680,550,087, `interp_allocs`
-  963,573 -> 959,741, and `interp_peak_bytes` 1,091,729 -> 1,065,799.
+  1,049,954,334, `work_runbench_dev` drops 3,006,679,696 -> 3,006,647,599,
+  `work_encodebench` drops 2,395,277,773 -> 2,395,276,632, and `work_livebench`
+  drops 921,509,345 -> 921,509,163; `work_oneshot` sees a tiny startup layout
+  shift (8,803,088 -> 8,803,627). `interp_instructions` drops 681,100,444 ->
+  680,550,087, `interp_allocs` 963,573 -> 959,741, and `interp_peak_bytes`
+  1,091,729 -> 1,065,799.
 - Memory fixture `a_name_shared_with_an_import_still_grows_in_place` updated to
   call its imported helper qualified (`other/build`), which moves its growing
   list to permanent storage so arena usage halves (`arena_blocks` 2 -> 1,
@@ -1879,7 +1883,7 @@ builtin. Standard-library files skip `record_sites` so `std/list`'s internal
 - Browser cost (`bench/browser_golden.txt`): `browser_compile_instructions`
   414,082,970 -> 407,680,612 (-6,402,358, -1.55%), `browser_compile_peak_bytes`
   894,470 -> 890,771 (-3,699 B), `browser_run_instructions`
-  96,441,916 -> 96,572,554 (+0.14%), `browser_run_peak_bytes` unchanged at
+  96,441,916 -> 96,572,563 (+0.14%), `browser_run_peak_bytes` unchanged at
   1,769,472.
 - Welfare rises 95.61 -> 95.64 (+0.03), banked in `bench/welfare_floor.json`.
 - Ratchet: retired four obsolete bare-alias/traveling-arm rows (`arm_travels`,
