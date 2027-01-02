@@ -6,10 +6,11 @@ import "std/text"
 # What a module lets through, what it refuses, and whether the engines agree.
 #
 # A module is a directory of files sharing one namespace, `pub` is the whole
-# visibility system, and imports arrive qualified with enrollment making the
-# qualifier optional. Those rules interact — a name is visible or not depending
-# on which file declares it, whether it is `pub`, whether the reader is inside
-# the module or importing it, and whether the qualifier was written.
+# visibility system, and imports arrive qualified, with explicit renames
+# bringing chosen short names into scope. Those rules interact — a name is
+# visible or not depending on which file declares it, whether it is `pub`,
+# whether the reader is inside the module or importing it, and whether the
+# qualifier or an explicit rename was written.
 #
 # Two questions are asked of every case, because this seam has produced bugs of
 # both kinds. The first is agreement: both engines get the same directory and
@@ -56,12 +57,14 @@ one_src = """
 
 arity_said = "error[arity]: no 2-argument arm of `one` (arms take 1)"
 
+m_arity_said = "error[arity]: no 2-argument arm of `m/one` (arms take 1)"
+
 c1a = filed "m/a.kso" """
   pub fn greet _
     "hello"
 """
 
-c1m = filed "main.kso" "import \"./m\"\n\nprint \"\{greet 0}\"\n"
+c1m = filed "main.kso" "import \"./m\"\n\nprint \"\{m/greet 0}\"\n"
 
 c1 = kase "a sibling file's name is in scope" [c1a c1m] "" "prints" "hello\n"
 
@@ -73,7 +76,7 @@ c2a = filed "m/a.kso" """
     quiet n
 """
 
-c2m = filed "main.kso" "import \"./m\"\n\nprint \"\{loud 0}\"\n"
+c2m = filed "main.kso" "import \"./m\"\n\nprint \"\{m/loud 0}\"\n"
 
 c2l = "a private name is in scope inside the module"
 
@@ -86,7 +89,7 @@ c3b = filed "m/b.kso" """
     point 0 0
 """
 
-c3m = filed "main.kso" "import \"./m\"\n\nprint \"\{origin 0}\"\n"
+c3m = filed "main.kso" "import \"./m\"\n\nprint \"\{m/origin 0}\"\n"
 
 c3l = "a type declared in one file, built in another"
 
@@ -97,7 +100,7 @@ c4b = filed "m/b.kso" """
     p.x
 """
 
-c4m = filed "main.kso" "import \"./m\"\n\nprint \"\{across (at 3 4)}\"\n"
+c4m = filed "main.kso" "import \"./m\"\n\nprint \"\{m/across (m/at 3 4)}\"\n"
 
 c4l = "a field of a type from a sibling file"
 
@@ -113,7 +116,7 @@ c5b = filed "m/b.kso" """
     "any"
 """
 
-c5m = filed "main.kso" "import \"./m\"\n\nprint \"\{which 0} \{which 9}\"\n"
+c5m = filed "main.kso" "import \"./m\"\n\nprint \"\{m/which 0} \{m/which 9}\"\n"
 
 c5l = "an arm in each file of one group"
 
@@ -129,7 +132,7 @@ c6src = "{c6head}  list/to_list (list/map ps _.x)\n"
 
 c6b = filed "m/b.kso" c6src
 
-c6body = "print \"\{xs [(at 1 2) (at 3 4)]}\"\n"
+c6body = "print \"\{m/xs [(m/at 1 2) (m/at 3 4)]}\"\n"
 
 c6m = filed "main.kso" "import \"./m\"\n\n{c6body}"
 
@@ -147,7 +150,11 @@ c7b = filed "m/b.kso" """
     1
 """
 
-c7m = filed "main.kso" "import \"./m\"\n\nprint \"\{thing 0}\"\n"
+c7m = filed "main.kso" """
+  import \{ thing:thing } "./m"
+
+  print "\{thing 0}"
+"""
 
 c7l = "a type and a function sharing a name"
 
@@ -165,7 +172,7 @@ c9a = filed "m/a.kso" """
     2
 """
 
-c9m = filed "main.kso" "import \"./m\"\n\nprint \"\{used 0}\"\n"
+c9m = filed "main.kso" "import \"./m\"\n\nprint \"\{m/used 0}\"\n"
 
 c9 = kase "a private name used nowhere" [c9a c9m] "" "prints" "2\n"
 
@@ -176,17 +183,17 @@ c10b = filed "m/b.kso" """
     one k 2
 """
 
-c10m = filed "main.kso" "import \"./m\"\n\nprint \"\{misuse 1}\"\n"
+c10m = filed "main.kso" "import \"./m\"\n\nprint \"\{m/misuse 1}\"\n"
 
 c10l = "a call to a sibling at the wrong arity"
 
 c10 = kase c10l [c10a c10b c10m] "" "check refuses" arity_said
 
-c11m = filed "main.kso" "import \"./m\"\n\nprint \"\{one 1 2}\"\n"
+c11m = filed "main.kso" "import \"./m\"\n\nprint \"\{m/one 1 2}\"\n"
 
 c11l = "a call from the entry at the wrong arity"
 
-c11 = kase c11l [c10a c11m] "" "check refuses" arity_said
+c11 = kase c11l [c10a c11m] "" "check refuses" m_arity_said
 
 c12a = filed "m/a.kso" """
   pub fn twice _
@@ -198,7 +205,7 @@ c12b = filed "m/b.kso" """
     2
 """
 
-c12m = filed "main.kso" "import \"./m\"\n\nprint \"\{twice 0}\"\n"
+c12m = filed "main.kso" "import \"./m\"\n\nprint \"\{m/twice 0}\"\n"
 
 c12said = "error[dispatch]: overlapping overloads of `twice` are illegal"
 
@@ -217,7 +224,7 @@ c13b = filed "m/b.kso" """
     taken + k
 """
 
-c13m = filed "main.kso" "import \"./m\"\n\nprint \"\{tries 1}\"\n"
+c13m = filed "main.kso" "import \"./m\"\n\nprint \"\{m/tries 1}\"\n"
 
 c13said = "m/a.kso at line 1; rename the binding"
 
@@ -454,7 +461,7 @@ cases_d = list/concat cases_c [c23]
 # c26 is a module and so has no `main.kso`: it checks clean and the run is what
 # refuses it, which is c15's message and c15's verdict.
 c26c = filed "use.kso" """
-  import "./m"
+  import \{ thing:thing } "./m"
 
   pub fn f _
     thing 0
@@ -465,7 +472,7 @@ c26l = "a bare call to a name a sibling type shares, from a module"
 c26 = kase c26l [c7a c7b c26c] "" "run refuses" c15said
 
 c27c = filed "use.kso" """
-  import "./m"
+  import \{ one:one } "./m"
 
   pub fn f _
     one 1 2
@@ -492,9 +499,7 @@ c29l = "a call from a library file at the wrong arity"
 c29 = kase c29l [c10a c27c] "use.kso" "check refuses" arity_said
 
 # GAVEL 2026-08-29: a qualified name is its module's declaration. `dep/join`
-# is dep's own `pub fn join`, and never the bare-enrollment twin of an import's
-# arm. Until the ruling was built this was the one entry in known_wrong: the
-# twin took the name and the check refused the program as opaque.
+# is dep's own `pub fn join`, and never an import's arm.
 dep_src = """
   import "std/text"
 
@@ -519,9 +524,9 @@ c30l = "a module's own pub, sharing a name with a dependency's"
 
 c30 = kase c30l [c30d c30a] "app" "prints" "OWN(x,y)\n"
 
-# The hazard the ruling names: a consumer handing `dep/join` the list that
-# text's arm takes. That arm is not dep's, so the group has no arm for a list
-# and the check says so, rather than dispatching into the import.
+# A consumer handing `dep/join` the list that text's arm takes. That arm is
+# not dep's, so the group has no arm for a list and the check says so, rather
+# than dispatching into the import.
 typed_src = """
   import "std/text"
 
@@ -529,7 +534,7 @@ typed_src = """
     "OWN(\{a},\{b})"
 
   pub fn inside _
-    join ["x" "y"] "-"
+    text/join ["x" "y"] "-"
 """
 
 c31d = filed "dep/dep.kso" typed_src
@@ -546,22 +551,20 @@ c31said = "no arm of `dep/join` takes a list here (arms take int)"
 
 c31 = kase c31l [c31d c31a] "app" "check refuses" c31said
 
-# Inside the module the bare name still reaches both, its own arms and the
-# import's dispatched together, so `join ["x" "y"] "-"` finds text's arm.
+# Inside the module, `text/join` reaches the import's arm while `dep/join`
+# reaches dep's own arm — the two never merge across modules.
 c32a = filed "app/main.kso" """
   import "../dep"
 
   print "\{dep/inside 0} \{dep/join 1 2}"
 """
 
-c32l = "a bare call inside the module reaches the import's arm"
+c32l = "a qualified call inside the module reaches the import's arm"
 
 c32 = kase c32l [c31d c32a] "app" "prints" "x-y OWN(1,2)\n"
 
 # The same hazard at run time, where the check cannot see the argument: the
-# sentence names `dep/join`, the group the author wrote, on both engines. The
-# bare overload space is spelled with a mark inside the compiler, and the
-# mark reaches no message a program can print.
+# sentence names `dep/join`, the group the author wrote, on both engines.
 c33o = filed "other/other.kso" """
   pub fn join a:string _
     "OTHER(\{a})"
@@ -574,7 +577,7 @@ c33d = filed "dep/dep.kso" """
     "OWN(\{a},\{b})"
 
   pub fn loose x
-    join x "-"
+    join x 1
 """
 
 c33a = filed "app/main.kso" """

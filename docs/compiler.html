@@ -1190,11 +1190,11 @@ error[naming]: `silly` answers only true or false: name it `silly?`
 
 <h2 id="writtenslash"><span class="sec-num">62</span>a slash a person did not write</h2>
 
-<p>an import may be used qualified or bare. <code>canonicalize_bare_aliases</code> rewrites each bare use to the qualified name the import resolves to, so everything downstream sees one spelling. two checks read a call's name and mean something by its shape, so the pass hands them a record of what it rewrote.</p>
+<p>an import is used qualified, or bare where an explicit rename brings a short name into scope. <code>canonicalize_bare_aliases</code> rewrites each renamed bare use to the qualified name the import resolves to, so everything downstream sees one spelling. two checks read a call's name and mean something by its shape, so the pass hands them a record of what it rewrote.</p>
 
 <p>arity quotes the head of the call, and a reader who wrote <code>one 1 2</code> should be told about <code>one</code>. the record maps line and column to the bare name, and the message quotes that.</p>
 
-<p>the opacity check refuses reaching across an import to construct another module's type, and it knows a foreign name by its slash. a head the pass rewrote is skipped, because a plain call of an imported function is not a construction of the imported type that shares its name.</p>
+<p>the opacity check refuses reaching across an import to construct another module's type, and it knows a foreign name by its slash. a head the pass rewrote is skipped, because a plain call of a renamed imported function is not a construction of the imported type that shares its name.</p>
 
 <p>the module sweep has cases for all three ways into the front end: a module, an entry and a library, whose check costs <strong data-golden="compile.library_instructions">75,010,748</strong> instructions on its corpus.</p>
 

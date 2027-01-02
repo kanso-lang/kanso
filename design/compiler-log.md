@@ -112,24 +112,6 @@ Holding the handle for every builtin call cost `interp_instructions` 1,824,228.
 A shared cell has a path of its own now, and the row reads 715,361,183, down
 51,622. `entry_instructions` reads 142,622,520, down 193.
 
-## 2026-12-25 — an early return may answer an `if`
-
-`return (if a b c) if d` was refused because its parentheses group nothing, and
-without them the line was told to parenthesize its inner `if` (#2642). An `if`
-could only be returned early through a name. The parentheses are what tells the
-two apart, so a `return` line now takes them around an `if`, in its answer and
-in its condition, and the bare form is still refused.
-`tests/golden/micro/a_return_answers_an_if.kso` holds both. The random programs
-that check the order of i/o found it, and return an `if` early now.
-They also write functions that answer functions, constants that hold them, and
-two functions that call each other. 20,000 such programs print in order.
-
-The sigil's token and the form a `return` takes cost the front end a few
-thousand instructions on the corpora CI counts. `entry_instructions` lands on
-141,999,888, 6,845 more; `library_instructions` on 73,595,932, 6,292 more; and
-`browser_compile_instructions` on 433,748,019, 7,955 more.
-`compile_instructions` falls by 269 to 26,443,702.
-
 ## 2026-12-26 — a line that does IO hands its answer straight to the lines below
 
 `Expr::App` has carried `piped` since a program could write `a .> f` with
@@ -1861,3 +1843,35 @@ with the updated runtime layout (`work_jsonbench` 560,186,105,
 122,110, `work_digestbench` 2,685,359, `work_readbench` 4,428,965,
 `work_livebench` 921,509,233). Under the language exception, the welfare floor
 moves from 95.63 to 95.61.
+
+## 2027-01-01 — closed modules, explicit callbacks, and closure-record literals (#2719) — DONE
+
+Imports no longer merge bare function arms across module boundaries. Every
+imported `pub` function arrives qualified (`m/f`), with explicit renames
+(`import { f:f } "./m"`) bringing chosen short names into scope and `*_test.kso`
+files seeing only the module-under-test's own `pub` names bare. Exported record
+types still enroll bare for pattern matching.
+
+To replace cross-module open dispatch with explicit callbacks, the language adds
+anonymous record literals (`{ field:expr ... }`, single-line and multi-line)
+desugared to generated record types, plus compile-time callback argument and
+return checking through record fields (`record_sites` / `site_callees` in
+`src/infer.rs`), including `Pattern::Ctor` destructuring and conservative
+site-escape fallback (`escape_record_sites`) when a callback-bearing record
+enters a collection or builtin. Standard-library files skip `record_sites` so
+`std/list`'s internal `mapped`/`sifted` records stay on the zero-overhead
+`called_by_anyone` path.
+
+- Module compile cost (`bench/compile_golden_modules.txt`): `module` `visits`
+  1469 -> 1483 (+14) and `lent` `visits` 1618 -> 1625 (+7); `shared`, `apart`,
+  `handed`, `stepped`, and all four rows of `bench/compile_golden.txt` are
+  unchanged, with `rounds`, `lines`, `calls`, `branches`, `defines`, and `loads`
+  unchanged everywhere.
+- Browser cost (`bench/browser_golden.txt`): `browser_compile_instructions`
+  414,622,892 -> 407,945,788 (-6,677,104, -1.61%), `browser_compile_peak_bytes`
+  894,470 -> 890,771 (-3,699 B), `browser_run_instructions`
+  96,441,907 -> 96,572,554 (+0.14%), `browser_run_peak_bytes` unchanged at
+  1,769,472.
+- Ratchet: removed the three obsolete traveling-arm rows (`arm_travels`,
+  `local_shade`, `travel_tie`) and added two callback-record rows
+  (`record_field_cb`, `destructured_cb`).

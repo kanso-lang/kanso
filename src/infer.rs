@@ -1731,7 +1731,9 @@ fn eval_argument<'a>(
     env: &mut Env<'a>,
 ) -> Set {
     let arg = &args[pos];
-    let ctor = type_ctor_idx(ctx, head, env);
+    let ctor = (!crate::library::is_library_file(&ctx.program.fns[ctx.current_index].file))
+        .then(|| type_ctor_idx(ctx, head, env))
+        .flatten();
     let (function, local_list, set) = match arg {
         Expr::Ident(name, _, _) => match env.get(name) {
             Some(set) => {
