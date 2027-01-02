@@ -1006,15 +1006,6 @@ fn parse_inst(p: &mut P, types: &mut Vec<Option<Ty>>) -> Result<Inst, String> {
         t => return Err(format!("expected an opcode at {t:?}")),
     };
     let inst = match op {
-        w if bin_op(w).is_some() => {
-            p.skip_attrs();
-            let t = p.ty()?;
-            let a = p.value(&t)?;
-            p.expect(b',')?;
-            let b = p.value(&t)?;
-            def(dst, &t);
-            Inst::Bin(d()?, bin_op(w).expect("matched"), t, a, b)
-        }
         "icmp" => {
             let pred = match p.t.get(p.i).ok_or("unexpected end of line")? {
                 Tok::Word(w) => {
@@ -1030,14 +1021,6 @@ fn parse_inst(p: &mut P, types: &mut Vec<Option<Ty>>) -> Result<Inst, String> {
             let b = p.value(&t)?;
             def(dst, &Ty::I1);
             Inst::Icmp(d()?, pred, t, a, b)
-        }
-        w if cast_op(w).is_some() => {
-            let op = cast_op(w).expect("matched");
-            let (from, v) = p.typed()?;
-            p.eat_word("to");
-            let to = p.ty()?;
-            def(dst, &to);
-            Inst::Cast(d()?, op, from, v, to)
         }
         "select" => {
             let (_, c) = p.typed()?;
@@ -1206,7 +1189,25 @@ fn parse_inst(p: &mut P, types: &mut Vec<Option<Ty>>) -> Result<Inst, String> {
             }
         }
         "unreachable" => Inst::Unreachable,
-        o => return Err(format!("unsupported instruction {o}")),
+        w => {
+            if let Some(bin) = bin_op(w) {
+                p.skip_attrs();
+                let t = p.ty()?;
+                let a = p.value(&t)?;
+                p.expect(b',')?;
+                let b = p.value(&t)?;
+                def(dst, &t);
+                Inst::Bin(d()?, bin, t, a, b)
+            } else if let Some(cast) = cast_op(w) {
+                let (from, v) = p.typed()?;
+                p.eat_word("to");
+                let to = p.ty()?;
+                def(dst, &to);
+                Inst::Cast(d()?, cast, from, v, to)
+            } else {
+                return Err(format!("unsupported instruction {w}"));
+            }
+        }
     };
     Ok(inst)
 }
@@ -1734,14 +1735,13 @@ fn translate_given(mut texts: Vec<Cow<'_, str>>) -> Result<Side, String> {
     for (k, text) in texts.iter().enumerate() {
         parse_into(&mut ir, text, k)?;
     }
-    let ir = ir;
     let mut mx = Mx {
         types: Vec::new(),
         func_idx: HashMap::default(),
         sigs: Vec::new(),
         data_off: HashMap::default(),
         extern_idx: HashMap::default(),
-        aliases: ir.aliases.clone(),
+        aliases: std::mem::take(&mut ir.aliases),
         slots: Vec::new(),
         slot_of: HashMap::default(),
     };
@@ -1753,46 +1753,46 @@ fn translate_given(mut texts: Vec<Cow<'_, str>>) -> Result<Side, String> {
         ("__memory_base".into(), false),
         ("__table_base".into(), false),
     ];
-    for e in &ir.externs {
+    for e in std::mem::take(&mut ir.externs) {
         mx.extern_idx.insert(e.clone(), gimports.len() as u32);
-        gimports.push((e.clone(), false));
+        gimports.push((e, false));
     }
-    let defined: HashMap<&str, ()> = ir.funcs.iter().map(|f| (f.name.as_str(), ())).collect();
     let mut hooks = Vec::new();
-    for (slot, f) in HOOKS {
-        let f = mx.resolve(f).to_string();
-        if defined.contains_key(f.as_str()) {
-            hooks.push((gimports.len() as u32, f));
-            gimports.push((slot.to_string(), false));
+    {
+        let defined: HashMap<&str, ()> = ir.funcs.iter().map(|f| (f.name.as_str(), ())).collect();
+        for (slot, f) in HOOKS {
+            let f = mx.resolve(f).to_string();
+            if defined.contains_key(f.as_str()) {
+                hooks.push((gimports.len() as u32, f));
+                gimports.push((slot.to_string(), false));
+            }
         }
     }
 
-    let mut fimports = Vec::new();
-    for (name, sig) in &ir.declares {
+    let mut fimports = Vec::with_capacity(ir.declares.len());
+    for (name, sig) in std::mem::take(&mut ir.declares) {
         mx.func_idx.insert(name.clone(), mx.sigs.len() as u32);
-        let t = mx.type_idx(wasm_sig(sig));
-        fimports.push((name.clone(), t));
-        mx.sigs.push(Sig {
-            ret: sig.ret.clone(),
-            params: sig.params.clone(),
-            varargs: sig.varargs,
-        });
+        let t = mx.type_idx(wasm_sig(&sig));
+        fimports.push((name, t));
+        mx.sigs.push(sig);
     }
     let nimports = fimports.len() as u32;
-    let mut ftypes = Vec::new();
-    for f in &ir.funcs {
-        mx.func_idx.insert(f.name.clone(), mx.sigs.len() as u32);
-        ftypes.push(mx.type_idx(wasm_sig(&f.sig)));
-        mx.sigs.push(Sig {
-            ret: f.sig.ret.clone(),
-            params: f.sig.params.clone(),
-            varargs: f.sig.varargs,
-        });
+    let mut ftypes = Vec::with_capacity(ir.funcs.len() + 1);
+    for f in &mut ir.funcs {
+        let name = std::mem::take(&mut f.name);
+        let sig = std::mem::replace(
+            &mut f.sig,
+            Sig { ret: Ty::Void, params: Vec::new(), varargs: false },
+        );
+        mx.func_idx.insert(name, mx.sigs.len() as u32);
+        ftypes.push(mx.type_idx(wasm_sig(&sig)));
+        mx.sigs.push(sig);
     }
 
     // Data: every defined global, laid out in order.
+    let globals = std::mem::take(&mut ir.globals);
     let mut size = 0;
-    for g in &ir.globals {
+    for g in &globals {
         let (s, a) = g.ty.size_align();
         size = align_to(size, a);
         mx.data_off.insert(g.name.clone(), size);
@@ -1801,12 +1801,15 @@ fn translate_given(mut texts: Vec<Cow<'_, str>>) -> Result<Side, String> {
     let size = align_to(size, 16);
     let mut img = vec![0u8; size as usize];
     let mut relocs = Vec::new();
-    for g in &ir.globals {
+    for g in globals {
         let at = mx.data_off[&g.name];
         write_const(&mut mx, &mut img, &mut relocs, &g.ty, &g.init, at)?;
     }
 
-    let mut codes = Vec::new();
+    // Stream every lowered function body directly into one flat code-section
+    // payload so the tab never holds a vector of per-function allocations.
+    let mut code_sec = Vec::new();
+    uleb((ir.funcs.len() + 1) as u64, &mut code_sec);
     let mut held = 0;
     let kvalue = ir.types.get("KValue") == Some(&Ty::KValue);
     let mut scratch = BodyScratch::default();
@@ -1818,8 +1821,13 @@ fn translate_given(mut texts: Vec<Cow<'_, str>>) -> Result<Side, String> {
             held += 1;
         }
         let f = body(&texts[h.piece][h.span.clone()], &ir.types, kvalue, &mut scratch)?;
-        codes.push(lower(&mut mx, &f, &mut lower_scratch).map_err(|e| format!("{}: {e}", f.name))?);
+        lower_into(&mut mx, &f, &mut lower_scratch, &mut code_sec)
+            .map_err(|e| format!("{}: {e}", f.name))?;
     }
+    drop(scratch);
+    drop(lower_scratch);
+    drop(ir);
+    drop(texts);
 
     // The start function: patch the data's addresses, then fill the hooks.
     let mut start = Vec::new();
@@ -1834,17 +1842,16 @@ fn translate_given(mut texts: Vec<Cow<'_, str>>) -> Result<Side, String> {
         reloc_addr(&mut start, Reloc::Func(slot));
         mem(&mut start, 0x36, 2, 0);
     }
+    drop(relocs);
+    drop(hooks);
     let start_ty = mx.type_idx((vec![], vec![]));
     let start_idx = nimports + ftypes.len() as u32;
     ftypes.push(start_ty);
-    let mut entry = vec![0u8];
-    entry.extend_from_slice(&start);
-    entry.push(0x0b);
-    codes.push(entry);
-    // Nothing below reads the IR or what was parsed out of it.
-    drop(defined);
-    drop(ir);
-    drop(texts);
+    uleb((start.len() + 2) as u64, &mut code_sec);
+    code_sec.push(0);
+    code_sec.extend_from_slice(&start);
+    code_sec.push(0x0b);
+    drop(start);
 
     // ---- assemble
     let mut out = vec![0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00];
@@ -1859,7 +1866,7 @@ fn translate_given(mut texts: Vec<Cow<'_, str>>) -> Result<Side, String> {
     }
     section(1, &sec, &mut out);
 
-    let mut sec = Vec::new();
+    sec.clear();
     uleb((fimports.len() + 2 + gimports.len()) as u64, &mut sec);
     for (name, t) in &fimports {
         str_(&mut sec, "env");
@@ -1879,20 +1886,24 @@ fn translate_given(mut texts: Vec<Cow<'_, str>>) -> Result<Side, String> {
         sec.extend_from_slice(&[0x03, VI32, *mutable as u8]);
     }
     section(2, &sec, &mut out);
+    drop(fimports);
+    drop(gimports);
 
-    let mut sec = Vec::new();
+    sec.clear();
     uleb(ftypes.len() as u64, &mut sec);
     for t in &ftypes {
         uleb(*t as u64, &mut sec);
     }
     section(3, &sec, &mut out);
+    drop(ftypes);
 
-    let mut sec = Vec::new();
+    sec.clear();
     uleb(start_idx as u64, &mut sec);
     section(8, &sec, &mut out);
 
+    let table = mx.slots.len() as u32;
     if !mx.slots.is_empty() {
-        let mut sec = Vec::new();
+        sec.clear();
         uleb(1, &mut sec);
         sec.push(0x00);
         op(&mut sec, 0x23, G_TB);
@@ -1903,35 +1914,29 @@ fn translate_given(mut texts: Vec<Cow<'_, str>>) -> Result<Side, String> {
         }
         section(9, &sec, &mut out);
     }
+    // Every symbol table and signature vector is dead before the final output
+    // buffer grows to hold the code and data sections.
+    drop(mx);
+    drop(sec);
 
-    // The code and data sections are the bulk of the module, and they are
-    // written into `out` where they will stay, at a size known in advance:
-    // each function's code is let go as it is copied in, and nothing is
-    // gathered into a section buffer first or grown by doubling.
-    let code_len = uleb_len(codes.len() as u64)
-        + codes.iter().map(|c| uleb_len(c.len() as u64) + c.len()).sum::<usize>();
     let mut data_head = Vec::new();
     uleb(1, &mut data_head);
     data_head.push(0x00);
     op(&mut data_head, 0x23, G_MB);
     data_head.push(0x0b);
     uleb(img.len() as u64, &mut data_head);
+    let code_len = code_sec.len();
     let data_len = data_head.len() + img.len();
     out.reserve_exact(
         2 + uleb_len(code_len as u64) + code_len + uleb_len(data_len as u64) + data_len,
     );
-    out.push(10);
-    uleb(code_len as u64, &mut out);
-    uleb(codes.len() as u64, &mut out);
-    for c in codes {
-        uleb(c.len() as u64, &mut out);
-        out.extend_from_slice(&c);
-    }
+    section(10, &code_sec, &mut out);
+    drop(code_sec);
     out.push(11);
     uleb(data_len as u64, &mut out);
     out.extend_from_slice(&data_head);
     out.extend_from_slice(&img);
-    Ok(Side { wasm: out, data: size, table: mx.slots.len() as u32 })
+    Ok(Side { wasm: out, data: size, table })
 }
 
 fn section(id: u8, contents: &[u8], out: &mut Vec<u8>) {
@@ -1945,7 +1950,7 @@ fn str_(out: &mut Vec<u8>, s: &str) {
     out.extend_from_slice(s.as_bytes());
 }
 
-// ---------------------------------------------------------------- functions
+// ---------------------------------------------------------------- lower
 
 #[derive(Default)]
 struct LowerScratch {
@@ -1953,6 +1958,7 @@ struct LowerScratch {
     locals: Vec<u8>,
     base: Vec<u32>,
     groups: Vec<(u32, u8)>,
+    body: Vec<u8>,
 }
 
 struct Fx<'m, 'f> {
@@ -1972,7 +1978,12 @@ struct Fx<'m, 'f> {
     blocks: &'f [Block],
 }
 
-fn lower(mx: &mut Mx, f: &Func, scratch: &mut LowerScratch) -> Result<Vec<u8>, String> {
+fn lower_into(
+    mx: &mut Mx,
+    f: &Func,
+    scratch: &mut LowerScratch,
+    out: &mut Vec<u8>,
+) -> Result<(), String> {
     let sret = f.sig.ret.width() > 1;
     let mut nparams = sret as u32;
     for t in &f.sig.params {
@@ -2131,22 +2142,20 @@ fn lower(mx: &mut Mx, f: &Func, scratch: &mut LowerScratch) -> Result<Vec<u8>, S
             _ => scratch.groups.push((1, *t)),
         }
     }
-    let mut head_len = uleb_len(scratch.groups.len() as u64);
-    for &(n, _) in &scratch.groups {
-        head_len += uleb_len(n as u64) + 1;
-    }
-    let mut entry = Vec::with_capacity(head_len + fx.code.len() + 1);
-    uleb(scratch.groups.len() as u64, &mut entry);
+    scratch.body.clear();
+    uleb(scratch.groups.len() as u64, &mut scratch.body);
     for &(n, t) in &scratch.groups {
-        uleb(n as u64, &mut entry);
-        entry.push(t);
+        uleb(n as u64, &mut scratch.body);
+        scratch.body.push(t);
     }
-    entry.extend_from_slice(&fx.code);
-    entry.push(0x0b);
+    scratch.body.extend_from_slice(&fx.code);
+    scratch.body.push(0x0b);
+    uleb(scratch.body.len() as u64, out);
+    out.extend_from_slice(&scratch.body);
     scratch.code = fx.code;
     scratch.locals = fx.locals;
     scratch.base = fx.base;
-    Ok(entry)
+    Ok(())
 }
 
 impl Fx<'_, '_> {

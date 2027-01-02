@@ -159,7 +159,8 @@ pub fn beat_loops(program: &Program, inference: &infer::Inference, mut_sites: &M
     // were computed five times and three times a build, which was seven per
     // cent of `kanso play` on a one-line program.
     let (regions, allocating) = paying_regions(program, inference, mut_sites);
-    let classes = classify_all(program, inference, mut_sites, &chains, &allocating);
+    let value_uses = ValueUses::of(program);
+    let classes = classify_all(program, inference, mut_sites, &chains, &allocating, &value_uses);
     let mut ids = HashMap::default();
     let mut carried = HashMap::default();
     let mut next = 0;
@@ -172,7 +173,9 @@ pub fn beat_loops(program: &Program, inference: &infer::Inference, mut_sites: &M
     let mut demoted = HashSet::default();
     let mut cluster_edges: Vec<(usize, Vec<(Group, Group)>)> = Vec::new();
     let mut rewind: HashSet<(Group, Group)> = HashSet::default();
-    for cluster in eligible_clusters(program, inference, mut_sites, &chains, &allocating) {
+    for cluster in
+        eligible_clusters(program, inference, mut_sites, &chains, &allocating, &value_uses)
+    {
         // Nothing for a rewind to take back, and a bracket would cost each lap
         // the test that finds that out.
         if cluster.has_grown
@@ -202,9 +205,15 @@ pub fn beat_loops(program: &Program, inference: &infer::Inference, mut_sites: &M
             demoted.insert(entry);
         }
     }
-    for (callee, callers, positions) in
-        demotable_entries(program, inference, mut_sites, &chains, &allocating, &classes)
-    {
+    for (callee, callers, positions) in demotable_entries(
+        program,
+        inference,
+        mut_sites,
+        &chains,
+        &allocating,
+        &classes,
+        &value_uses,
+    ) {
         ids.insert(callee.clone(), next);
         next += 1;
         for caller in callers {
@@ -392,8 +401,8 @@ fn demotable_entries(
     chains: &HashSet<Group>,
     allocating: &HashSet<&str>,
     classes: &[(String, usize, Verdict)],
+    value_uses: &ValueUses<'_>,
 ) -> Vec<(Group, Vec<Group>, Vec<usize>)> {
-    let value_uses = ValueUses::of(program);
     let mut tail_edges: Vec<(Group, Group)> = Vec::new();
     for decl in &program.fns {
         let from = (decl.name.clone(), decl.params.len());
@@ -746,8 +755,8 @@ fn eligible_clusters(
     mut_sites: &MutSites,
     chains: &HashSet<Group>,
     allocating: &HashSet<&str>,
+    value_uses: &ValueUses<'_>,
 ) -> Vec<Cluster> {
-    let value_uses = ValueUses::of(program);
     let groups: Vec<(String, usize)> = {
         let set: HashSet<(String, usize)> =
             program.fns.iter().map(|d| (d.name.clone(), d.params.len())).collect();
@@ -757,12 +766,16 @@ fn eligible_clusters(
     };
     let index: HashMap<(&str, usize), usize> =
         groups.iter().enumerate().map(|(i, (name, arity))| ((name.as_str(), *arity), i)).collect();
+    let mut group_params: Vec<Vec<Set>> = groups.iter().map(|(_, a)| vec![0; *a]).collect();
     // tail edges: (caller group, callee group, decl index, args)
     let mut edges: Vec<(usize, usize, usize, &Vec<Expr>)> = Vec::new();
     // the edges among those that a piped lambda's body makes: see lambda_tails
     let mut through_lambda: HashSet<(usize, usize)> = HashSet::default();
     for (di, decl) in program.fns.iter().enumerate() {
         let from = index[&(decl.name.as_str(), decl.params.len())];
+        for (p, slot) in group_params[from].iter_mut().enumerate() {
+            *slot |= inference.param(di, p);
+        }
         let mut tails = Vec::new();
         if let Some(Stmt::Expr(e)) = decl.body.last() {
             marked_tails(e, false, &|_| true, &mut tails);
@@ -780,6 +793,7 @@ fn eligible_clusters(
     }
     let sccs = tail_sccs(groups.len(), &edges);
     let mut mentions: Option<HashMap<&str, HashSet<&str>>> = None;
+    let mut folds: Option<HashSet<String>> = None;
     let mut out = Vec::new();
     for scc in sccs {
         if scc.len() < 2 {
@@ -816,9 +830,18 @@ fn eligible_clusters(
         if !scc.iter().any(|&g| allocating.contains(groups[g].0.as_str())) {
             continue;
         }
-        if let Some((carried, has_grown)) =
-            cluster_edges_ok(program, inference, mut_sites, chains, &groups, &members, &edges)
-        {
+        let folds = folds.get_or_insert_with(|| crate::linear::fold_spellings(program));
+        if let Some((carried, has_grown)) = cluster_edges_ok(
+            program,
+            inference,
+            mut_sites,
+            chains,
+            &groups,
+            &group_params,
+            folds,
+            &members,
+            &edges,
+        ) {
             // A cluster reached by a tail call carries its slots like any
             // other. They were refused until 2026-10-10 because a carried
             // slot was evacuated at every rewind and the json string scanner
@@ -862,12 +885,15 @@ type GroupSlots = HashMap<Group, Vec<usize>>;
 
 /// The threaded-slot fixpoint plus the per-edge argument check. Crossing
 /// slots become carried; growth in a carried slot disqualifies the cluster.
+#[allow(clippy::too_many_arguments)]
 fn cluster_edges_ok(
     program: &Program,
     inference: &infer::Inference,
     mut_sites: &MutSites,
     chains: &HashSet<Group>,
     groups: &[(String, usize)],
+    group_params: &[Vec<Set>],
+    folds: &HashSet<String>,
     members: &HashSet<usize>,
     edges: &[(usize, usize, usize, &Vec<Expr>)],
 ) -> Option<(GroupSlots, bool)> {
@@ -875,10 +901,7 @@ fn cluster_edges_ok(
         .iter()
         .filter(|(from, to, _, _)| members.contains(from) && members.contains(to))
         .collect();
-    let slot_set = |g: usize, i: usize| {
-        let (name, arity) = &groups[g];
-        group_param_set(program, inference, name, *arity, i)
-    };
+    let slot_set = |g: usize, i: usize| group_params[g][i];
     // start: every slot whose values are all immutable-payload is a candidate
     // an EMPTY slot set means inference saw no direct call site (the group
     // is only ever entered through a lambda) — unknown, never assumed safe
@@ -924,7 +947,6 @@ fn cluster_edges_ok(
     // no pointers inside. The same license as a self-tail, read around a
     // cycle: greatest fixpoint, assume every bytes slot qualifies, knock
     // out any an edge disproves.
-    let folds = crate::linear::fold_spellings(program);
     let mut chain_threaded: HashSet<(usize, usize)> = HashSet::default();
     for &g in members {
         for i in 0..groups[g].1 {
@@ -946,7 +968,7 @@ fn cluster_edges_ok(
                 let fed_by_chain = decl.params.iter().enumerate().any(|(j, pat)| {
                     let Some(own) = pat.bound() else { return false };
                     chain_threaded.contains(&(from, j))
-                        && is_chain(arg, own, decl, &locals, mut_sites, chains, &folds)
+                        && is_chain(arg, own, decl, &locals, mut_sites, chains, folds)
                 });
                 if !fed_by_chain && chain_threaded.remove(&(to, i)) {
                     changed = true;
@@ -1179,14 +1201,22 @@ pub fn report(
 ) -> Vec<String> {
     let chains = chain_groups(program, mut_sites);
     let (regions, allocating) = paying_regions(program, inference, mut_sites);
-    let classes = classify_all(program, inference, mut_sites, &chains, &allocating);
-    let demoted: HashSet<Group> =
-        demotable_entries(program, inference, mut_sites, &chains, &allocating, &classes)
-            .into_iter()
-            .map(|(callee, _, _)| callee)
-            .collect();
+    let value_uses = ValueUses::of(program);
+    let classes = classify_all(program, inference, mut_sites, &chains, &allocating, &value_uses);
+    let demoted: HashSet<Group> = demotable_entries(
+        program,
+        inference,
+        mut_sites,
+        &chains,
+        &allocating,
+        &classes,
+        &value_uses,
+    )
+    .into_iter()
+    .map(|(callee, _, _)| callee)
+    .collect();
     let clustered: HashSet<Group> =
-        eligible_clusters(program, inference, mut_sites, &chains, &allocating)
+        eligible_clusters(program, inference, mut_sites, &chains, &allocating, &value_uses)
             .into_iter()
             .flat_map(|cluster| cluster.members)
             .collect();
@@ -1311,9 +1341,9 @@ fn classify_all(
     mut_sites: &MutSites,
     chains: &HashSet<Group>,
     allocating: &HashSet<&str>,
+    value_uses: &ValueUses<'_>,
 ) -> Vec<(String, usize, Verdict)> {
     let tails = TailCalls::of(program, inference);
-    let value_uses = ValueUses::of(program);
     let widening = widening_groups(program, inference);
     let mut groups: Vec<(String, usize)> = {
         let set: HashSet<(String, usize)> =
@@ -1326,7 +1356,7 @@ fn classify_all(
         .filter_map(|(name, arity)| {
             let whole = Whole {
                 program,
-                value_uses: &value_uses,
+                value_uses,
                 inference,
                 mut_sites,
                 tails: &tails,
