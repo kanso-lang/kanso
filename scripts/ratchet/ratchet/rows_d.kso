@@ -3211,4 +3211,14 @@ list_prefix_rows = [list_prefix_get list_prefix_settle list_prefix_carry]
 
 rows_dq97 = list/concat rows_dq96 list_prefix_rows
 
-rows_d = list/concat rows_dq97 [itself run_cache removal_note]
+pool_tenured = row
+  "a pool that skips copying tenured storage"
+  true
+  "sh scripts/asan/sweep.sh stress a_pool_keeps_what_a_loop_tenured"
+  "sanitizer sweep (the corpus under AddressSanitizer)"
+  (breaking "a_pool_skips_copying_tenured_storage")
+  release
+
+rows_dq98 = list/concat rows_dq97 [pool_tenured]
+
+rows_d = list/concat rows_dq98 [itself run_cache removal_note]

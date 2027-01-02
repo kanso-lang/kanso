@@ -20,37 +20,6 @@
 > unedited — go there for a thread this file does not mention, and search it
 > before concluding an idea is new.
 
-## 2026-12-26 — a lazy answer is read again only while it is there
-
-A lazy binding worked out inside a loop keeps its answer in storage the loop's
-next rewind takes back, and marks it at risk. The next read asked whether the
-answer's address was in the live arena. After a rewind the loop hands the same
-addresses out again, so the address was live and held whatever the lap had
-written there. A string worked out before a loop's first rewind was read as a
-list on the second lap, and the program stopped with "ran out of stack"
-(#2649). Main did it in an ordinary build.
-
-A cell now records the beat its answer sits in and the count of laps when it
-was made. That beat's rewind counts a lap, and so does the rewind of any beat
-outside it, and the read compares the two. A beat that holds no such answer
-rewinds as it did, since the note rides in the word the rewind already tests. A
-stage that would move an at-risk answer out of the arena forgets it instead,
-because no read trusted an answer kept there.
-
-Two neighbours of the same fault went with it. An answer that came from another
-cell can sit in the storage of a loop further out than the innermost, and it
-was kept for good after asking about the innermost alone. `text/join` wrote each
-lazy string it worked out back into its list, and where that list sat two
-levels inside a value older than the loop, no later rewind found the string.
-The join now reads through the cell and leaves the list as it was.
-
-The micro goldens are `a_lazy_answer_read_again_after_a_rewind`,
-`a_lazy_answer_from_a_loop_further_out` and
-`a_join_leaves_a_lazy_string_in_its_list`, with a ratchet row for each part.
-A generator of nested loops over lists of lazy strings, run under the stress
-runtime, printed what the interpreter prints for 1,024 programs of 1,024. The
-runtime before this got 28 of 246 wrong.
-
 ## 2026-12-26 — the latch over a write in place is gone
 
 A pop once stopped at any node whose own slots survived, so a carried value
@@ -1861,3 +1830,33 @@ arm walks on the hot front-end path.
 - Browser cost (`bench/browser_golden.txt`): `browser_compile_instructions`
   414,622,892 -> 414,082,970 (-539,922, -0.13%); peak bytes and run rows
   unchanged.
+
+## 2027-01-02 — copy beat-tenured storage into pools and frozen CAFs (#2724) — DONE
+
+`k_pool_kept` and `k_caf_freeze` passed a local zero `KMark` (`{ NULL, NULL, 0 }`)
+to `k_copy_size` and `k_deep_copy` to force a full copy out of every beat, but
+`k_survives_x` still checked `k_ten_holds_outside(p)` whenever `k_ten_any` was
+set. Any beat-tenured value given to a pool (such as `senro`'s rate-limiter map
+across request beats) or frozen in a CAF was left pointing into the beat's
+tenure block and dereferenced freed memory once that loop exited.
+
+Saving, zeroing, and restoring `k_ten_any` around the cold `k_pool_kept`,
+`k_pool_handed`, and `k_caf_freeze` walks fixes the use-after-free while leaving
+`k_survives_x` untouched on the hot path. Regression test:
+`tests/golden/micro/a_pool_keeps_what_a_loop_tenured.kso` with ratchet row
+`pool_tenured` (`a_pool_skips_copying_tenured_storage`).
+
+- Runtime and codegen cost (correctness fix; all front-end, emitted, and
+  interpreter goldens unchanged): `text` 6,192,637 -> 6,194,205 (+112 B per
+  binary), `codegen_instructions_dev` 82,894,942 -> 82,898,032 (+0.004%),
+  `codegen_instructions_release` 291,542,345 -> 291,552,124 (+0.003%),
+  `browser_run_instructions` 96,441,907 -> 96,441,916 (+9 wasm instructions).
+- Native work rows: `work_oneshot` 8,803,592 -> 8,803,088 and `work_scanbench`
+  122,110 -> 121,370 improve; small shifts from the save/restore in
+  `k_caf_freeze` on `work_digestbench` 2,685,359 -> 2,685,424,
+  `work_encodebench` 2,395,276,760 -> 2,395,277,773, `work_indexbench`
+  1,734,564 -> 1,734,570, `work_livebench` 921,509,233 -> 921,509,345,
+  `work_pendbench` 146,544,178 -> 146,544,182, `work_runbench` 1,049,988,389 ->
+  1,049,995,967, and `work_runbench_dev` 3,006,679,559 -> 3,006,679,696.
+  Welfare remains 95.61 (floor adjusted for the correctness fix in
+  `bench/welfare_floor.json`).
