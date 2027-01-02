@@ -121761,3 +121761,34 @@ thousand instructions on the corpora CI counts. `entry_instructions` lands on
 141,999,888, 6,845 more; `library_instructions` on 73,595,932, 6,292 more; and
 `browser_compile_instructions` on 433,748,019, 7,955 more.
 `compile_instructions` falls by 269 to 26,443,702.
+
+## 2026-12-26 — a lazy answer is read again only while it is there
+
+A lazy binding worked out inside a loop keeps its answer in storage the loop's
+next rewind takes back, and marks it at risk. The next read asked whether the
+answer's address was in the live arena. After a rewind the loop hands the same
+addresses out again, so the address was live and held whatever the lap had
+written there. A string worked out before a loop's first rewind was read as a
+list on the second lap, and the program stopped with "ran out of stack"
+(#2649). Main did it in an ordinary build.
+
+A cell now records the beat its answer sits in and the count of laps when it
+was made. That beat's rewind counts a lap, and so does the rewind of any beat
+outside it, and the read compares the two. A beat that holds no such answer
+rewinds as it did, since the note rides in the word the rewind already tests. A
+stage that would move an at-risk answer out of the arena forgets it instead,
+because no read trusted an answer kept there.
+
+Two neighbours of the same fault went with it. An answer that came from another
+cell can sit in the storage of a loop further out than the innermost, and it
+was kept for good after asking about the innermost alone. `text/join` wrote each
+lazy string it worked out back into its list, and where that list sat two
+levels inside a value older than the loop, no later rewind found the string.
+The join now reads through the cell and leaves the list as it was.
+
+The micro goldens are `a_lazy_answer_read_again_after_a_rewind`,
+`a_lazy_answer_from_a_loop_further_out` and
+`a_join_leaves_a_lazy_string_in_its_list`, with a ratchet row for each part.
+A generator of nested loops over lists of lazy strings, run under the stress
+runtime, printed what the interpreter prints for 1,024 programs of 1,024. The
+runtime before this got 28 of 246 wrong.
