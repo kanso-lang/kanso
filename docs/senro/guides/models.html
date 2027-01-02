@@ -282,12 +282,10 @@ hail's likes: 0
 
 <span class="k">pub</span> <span class="k">fn</span> <span class="f">unread</span> db
   field <span class="o">=</span> <span class="s">"author_id"</span>
-  <span class="f">step/told</span> (<span class="f">models/where</span> <span class="s">""</span> db <span class="f">comment/comment_model</span> field <span class="n">1</span>)
-  db
+  <span class="f">step/told</span> (<span class="f">models/where</span> <span class="s">""</span> db <span class="f">comment/comment_model</span> field <span class="n">1</span>) <span class="o">&gt;&gt;</span> db
 
 <span class="k">fn</span> <span class="f">said</span> db line
-  print line
-  db</code></pre>
+  print line <span class="o">&gt;&gt;</span> db</code></pre>
 </div>
 
 <p>the SQL these functions write goes to Postgres through <code>pg</code>, a client written in kanso. it speaks Postgres's wire protocol, logs in with SCRAM-SHA-256, and secures the connection with TLS when <code>pg/connect_tls</code> asks for it. what a visitor types goes to Postgres as a parameter and is never read as SQL.</p>

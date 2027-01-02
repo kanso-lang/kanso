@@ -274,7 +274,7 @@ connected <span class="o">=</span> <span class="f">pg/from_env</span>
   r
 
 <span class="k">fn</span> <span class="f">told</span> db _ by r
-  n <span class="o">=</span> <span class="f">pg/query</span> db <span class="s">"select pg_notify('senro', $1)"</span> [by]
+  n <span class="o">=</span> r <span class="o">&gt;&gt;</span> <span class="f">pg/query</span> db <span class="s">"select pg_notify('senro', $1)"</span> [by]
   told_of n r</code></pre>
 </div>
 

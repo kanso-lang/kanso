@@ -150,8 +150,7 @@ notice_cookie <span class="o">=</span> <span class="s">"senro_notice"</span>
 <span class="c"># one it cannot send, and the account can ask again by signing in.</span>
 <span class="k">fn</span> <span class="f">made</span> req db kept:<span class="f">account/account</span> password
   m <span class="o">=</span> <span class="f">account_mailer/confirmation</span> req db kept.id kept.email
-  <span class="f">mail/told_of</span> <span class="s">"no confirmation mail"</span> m
-  shown req kept.name password
+  <span class="f">mail/told_of</span> <span class="s">"no confirmation mail"</span> m <span class="o">&gt;&gt;</span> shown req kept.name password
 
 <span class="k">fn</span> <span class="f">made</span> _ _ w _
   w
@@ -246,8 +245,7 @@ saved <span class="o">=</span> <span class="s">"Save this password in your passw
   <span class="k">return</span> shut req name <span class="k">if</span> v.outcome <span class="o">==</span> <span class="s">"locked"</span>
   <span class="k">return</span> refused req name <span class="k">if</span> v.stamp <span class="o">==</span> <span class="s">""</span>
   m <span class="o">=</span> <span class="f">account_mailer/unlock</span> req db a.id a.email v.stamp
-  <span class="f">mail/told_of</span> <span class="s">"no unlock mail"</span> m
-  refused req name
+  <span class="f">mail/told_of</span> <span class="s">"no unlock mail"</span> m <span class="o">&gt;&gt;</span> refused req name
 
 <span class="k">fn</span> <span class="f">signed</span> req name a remember
   s <span class="o">=</span> <span class="f">web/session</span> req
@@ -270,8 +268,8 @@ saved <span class="o">=</span> <span class="s">"Save this password in your passw
 <span class="k">fn</span> <span class="f">unconfirmed</span> req db name a
   first <span class="o">=</span> <span class="s">"Confirm your address first. We have sent the link again."</span>
   m <span class="o">=</span> <span class="f">account_mailer/confirmation</span> req db a.id a.email
-  <span class="f">mail/told_of</span> <span class="s">"no confirmation mail"</span> m
-  opened req name { <span class="s">"password"</span>:first } <span class="n">403</span>
+  reply <span class="o">=</span> opened req name { <span class="s">"password"</span>:first } <span class="n">403</span>
+  <span class="f">mail/told_of</span> <span class="s">"no confirmation mail"</span> m <span class="o">&gt;&gt;</span> reply
 
 <span class="k">fn</span> <span class="f">refused</span> req name
   wrong <span class="o">=</span> { <span class="s">"password"</span>:<span class="s">"That name and password do not match."</span> }
@@ -647,8 +645,8 @@ changed_told <span class="o">=</span> <span class="s">"Save this password in you
   email <span class="o">=</span> <span class="f">text/lowercase</span> (<span class="f">text/trim</span> (<span class="f">web/value</span> f <span class="s">"email"</span>))
   a <span class="o">=</span> <span class="f">account/find_by</span> db <span class="s">"email"</span> email
   m <span class="o">=</span> sent req db a
-  <span class="f">mail/told_of</span> <span class="s">"no reset mail"</span> m
-  <span class="f">web/redirect</span> (<span class="f">routes/path_to</span> <span class="s">"home/index"</span>) on_its_way
+  back <span class="o">=</span> <span class="f">web/redirect</span> (<span class="f">routes/path_to</span> <span class="s">"home/index"</span>) on_its_way
+  <span class="f">mail/told_of</span> <span class="s">"no reset mail"</span> m <span class="o">&gt;&gt;</span> back
 
 <span class="k">fn</span> <span class="f">sent</span> _ _ none
   <span class="s">""</span>
