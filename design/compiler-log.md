@@ -1906,21 +1906,22 @@ that release word twins or LLVM's optimizer had hidden:
   `switch_on` (`src/codegen/fn_emit.rs`) and `emit_switch`.
 
 Measured on `glibc=2.39-0ubuntu8.14`, `clang=19.1.1`, `rustc=1.98.1`:
-- `runbench_dev`: `3,006,647,599 -> 2,681,317,860` (`-325,329,739`, `-10.82%`).
-- `runbench`: `1,049,954,334 -> 1,044,211,623` (`-5,742,711`, `-0.55%`);
+- `runbench_dev`: `3,006,647,599 -> 2,681,317,886` (`-325,329,713`, `-10.82%`).
+- `runbench`: `1,049,954,334 -> 1,044,211,649` (`-5,742,685`, `-0.55%`);
   `deepbench` `-7.34M`, `pendbench` `-4.01M`, `jsonbench` `-3.03M`,
-  `escapebench` `40,174,030 -> 40,173,920`; `digestbench` rose `+14,320`
+  `escapebench` `40,174,030 -> 40,173,920`; `work_digestbench` rose `+14,320`
   (`2,685,424 -> 2,699,744`) from `d_sha256/digested_11_w` inlining layout.
-- `codegen_instructions_dev`: `82,901,443 -> 80,660,838` (`-2.70%`);
-  `codegen_instructions_release`: `291,559,266 -> 289,389,013` (`-0.74%`);
+- `codegen_instructions_dev`: `82,901,443 -> 80,781,383` (`-2.56%`);
+  `codegen_instructions_release`: `291,559,266 -> 289,781,691` (`-0.61%`);
   `emit_instructions`: `5,666,786 -> 5,625,530` (`-0.73%`).
 - `browser_compile_instructions`: `394,811,385 -> 390,077,940` (`-1.20%`);
   `browser_compile_peak_bytes`: `890,771 -> 830,059` (`-60,712`, `-6.82%`);
   `browser_run_instructions`: `96,572,563 -> 94,511,970` (`-2.13%`).
 - All 14 emitted-code benchmarks shrink (`runbench` `-3,682` lines, `-496`
-  branches, `-261` calls; `jsonbench` `-670` lines); 12 of 14 `.text`
-  rows shrink (`runbench` `+6,400` bytes and `indexbench` `+432` bytes
-  from inlined guarded indexing).
+  branches, `-261` calls; `jsonbench` `-670` lines), and module compile
+  goldens shrink (`module` `962 -> 906` lines, `shared` `1330 -> 1229`);
+  12 of 14 `.text` rows shrink (`runbench` `+6,400` bytes and `indexbench`
+  `+432` bytes from inlined guarded indexing).
 - Welfare rises `95.65 -> 95.72` (`production` `92.72 -> 92.76`,
   `development` `90.10 -> 90.40`, `browser` `88.70 -> 88.91`), banked in
   `bench/welfare_floor.json`.
