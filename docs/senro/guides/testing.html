@@ -27,44 +27,44 @@ description: "specs beside an app's modules: what the generators write, running 
   <div class="code-panel-title">examples/notebook/notes_test.kso</div>
   <pre><code><span class="k">import</span> <span class="s">"../../visit"</span>
 <span class="k">import</span> <span class="s">"./given"</span>
-<span class="k">import</span> <span class="s">"std/expect"</span>
-<span class="k">import</span> <span class="s">"std/spec"</span>
+<span class="k">import</span> e <span class="s">"std/expect"</span>
+<span class="k">import</span> s <span class="s">"std/spec"</span>
 
 <span class="c"># The notes, asked for as a browser asks. `senro test` runs these against</span>
 <span class="c"># the test database, and each example runs in a transaction that is rolled</span>
 <span class="c"># back, so none of them sees what another wrote.</span>
-test_notes <span class="o">=</span> <span class="f">describe</span> <span class="s">"notes"</span> [
-  <span class="f">around</span> (<span class="f">visit/within</span> routes connected)
-  <span class="f">it</span> <span class="s">"are listed"</span> listed
-  <span class="f">it</span> <span class="s">"are begun from a form for a new one"</span> offered
-  <span class="f">it</span> <span class="s">"are made from the form and shown"</span> made
-  <span class="f">it</span> <span class="s">"are changed from the form"</span> changed
-  <span class="f">it</span> <span class="s">"are not made from a field that breaks its rule"</span> refused
-  <span class="f">it</span> <span class="s">"are gone once removed"</span> removed
+test_notes <span class="o">=</span> <span class="f">s/describe</span> <span class="s">"notes"</span> [
+  <span class="f">s/around</span> (<span class="f">visit/within</span> routes connected)
+  <span class="f">s/it</span> <span class="s">"are listed"</span> listed
+  <span class="f">s/it</span> <span class="s">"are begun from a form for a new one"</span> offered
+  <span class="f">s/it</span> <span class="s">"are made from the form and shown"</span> made
+  <span class="f">s/it</span> <span class="s">"are changed from the form"</span> changed
+  <span class="f">s/it</span> <span class="s">"are not made from a field that breaks its rule"</span> refused
+  <span class="f">s/it</span> <span class="s">"are gone once removed"</span> removed
 ]
 
 <span class="k">fn</span> <span class="f">listed</span> v
   page <span class="o">=</span> <span class="f">visit/get</span> v <span class="s">"/notes"</span>
-  expect page.status . to (equal <span class="n">200</span>)
+  e/expect page.status . e/to (e/equal <span class="n">200</span>)
 
 <span class="k">fn</span> <span class="f">offered</span> v
   page <span class="o">=</span> <span class="f">visit/get</span> v <span class="s">"/notes/new"</span>
-  expect page.status . to (equal <span class="n">200</span>)
+  e/expect page.status . e/to (e/equal <span class="n">200</span>)
 
 <span class="k">fn</span> <span class="f">made</span> v
   sent <span class="o">=</span> <span class="f">visit/post</span> v <span class="s">"/notes"</span> <span class="f">given/note</span>
   page <span class="o">=</span> <span class="f">visit/followed</span> sent
-  expect page.body . to (contain <span class="s">"milk"</span>)
+  e/expect page.body . e/to (e/contain <span class="s">"milk"</span>)
 
 <span class="k">fn</span> <span class="f">changed</span> v
   sent <span class="o">=</span> <span class="f">visit/post</span> v <span class="s">"/notes"</span> <span class="f">given/note</span>
   patched <span class="o">=</span> <span class="f">visit/patch</span> sent (<span class="f">visit/location</span> sent) edited
   page <span class="o">=</span> <span class="f">visit/followed</span> patched
-  expect page.body . to (contain <span class="s">"bread"</span>)
+  e/expect page.body . e/to (e/contain <span class="s">"bread"</span>)
 
 <span class="k">fn</span> <span class="f">refused</span> v
   sent <span class="o">=</span> <span class="f">visit/post</span> v <span class="s">"/notes"</span> broken
-  expect sent.status . to (equal <span class="n">422</span>)
+  e/expect sent.status . e/to (e/equal <span class="n">422</span>)
 
 <span class="k">fn</span> <span class="f">removed</span> v
   sent <span class="o">=</span> <span class="f">visit/post</span> v <span class="s">"/notes"</span> <span class="f">given/note</span>
@@ -73,7 +73,7 @@ test_notes <span class="o">=</span> <span class="f">describe</span> <span class=
 <span class="k">fn</span> <span class="f">gone</span> v at
   left <span class="o">=</span> <span class="f">visit/remove</span> v at
   page <span class="o">=</span> <span class="f">visit/get</span> left at
-  expect page.status . to (equal <span class="n">404</span>)
+  e/expect page.status . e/to (e/equal <span class="n">404</span>)
 
 edited <span class="o">=</span> <span class="f">put</span> given/note <span class="s">"title"</span> <span class="s">"bread"</span>
 
@@ -183,22 +183,22 @@ test_signing_in ... ok
 <span class="c"># the account, follows the link mailed to confirm its address, and signs in.</span>
 <span class="c"># The app chooses each password, so an example reads it from the page that</span>
 <span class="c"># made the account and saves it as that page's form does.</span>
-test_signing_in <span class="o">=</span> <span class="f">describe</span> <span class="s">"signing in"</span> [
-  <span class="f">around</span> (<span class="f">visit/within</span> signed connected)
-  <span class="f">it</span> <span class="s">"is asked of a stranger"</span> turned_back
-  <span class="f">it</span> <span class="s">"waits for the address to be confirmed"</span> held_back
-  <span class="f">it</span> <span class="s">"takes no password the visitor did not save"</span> unkept
-  <span class="f">it</span> <span class="s">"is not begun by a program that fills every field"</span> trapped
-  <span class="f">it</span> <span class="s">"is begun again at an address nobody confirmed for a day"</span> lapsed
-  <span class="f">it</span> <span class="s">"is begun again there when that account held a passkey"</span> lapsed_keyed
-  <span class="f">it</span> <span class="s">"keeps an account a day from the link sent last"</span> kept_longer
-  <span class="f">context</span> <span class="s">"with an account"</span> [
-    <span class="f">before</span> joined
-    <span class="f">it</span> <span class="s">"opens the app"</span> opened
-    <span class="f">it</span> <span class="s">"is over once the visitor signs out"</span> over
-    <span class="f">it</span> <span class="s">"takes the address and password again"</span> returned
-    <span class="f">it</span> <span class="s">"refuses a wrong password"</span> refused
-    <span class="f">it</span> <span class="s">"is kept once its first day is out"</span> kept
+test_signing_in <span class="o">=</span> <span class="f">s/describe</span> <span class="s">"signing in"</span> [
+  <span class="f">s/around</span> (<span class="f">visit/within</span> signed connected)
+  <span class="f">s/it</span> <span class="s">"is asked of a stranger"</span> turned_back
+  <span class="f">s/it</span> <span class="s">"waits for the address to be confirmed"</span> held_back
+  <span class="f">s/it</span> <span class="s">"takes no password the visitor did not save"</span> unkept
+  <span class="f">s/it</span> <span class="s">"is not begun by a program that fills every field"</span> trapped
+  <span class="f">s/it</span> <span class="s">"is begun again at an address nobody confirmed for a day"</span> lapsed
+  <span class="f">s/it</span> <span class="s">"is begun again there when that account held a passkey"</span> lapsed_keyed
+  <span class="f">s/it</span> <span class="s">"keeps an account a day from the link sent last"</span> kept_longer
+  <span class="f">s/context</span> <span class="s">"with an account"</span> [
+    <span class="f">s/before</span> joined
+    <span class="f">s/it</span> <span class="s">"opens the app"</span> opened
+    <span class="f">s/it</span> <span class="s">"is over once the visitor signs out"</span> over
+    <span class="f">s/it</span> <span class="s">"takes the address and password again"</span> returned
+    <span class="f">s/it</span> <span class="s">"refuses a wrong password"</span> refused
+    <span class="f">s/it</span> <span class="s">"is kept once its first day is out"</span> kept
   ]
 ]</code></pre>
 </div>
@@ -209,14 +209,14 @@ test_signing_in <span class="o">=</span> <span class="f">describe</span> <span c
 
 <p>a given names a value the examples read, as RSpec's <code>let</code> does. <code>given "title" f</code> hands <code>f</code> a function that reads the givens declared above it, and the example is handed the same function, so it reads <code>g "title"</code>. a context can restate a given, and the restated one takes its parent's place in the order, so a given declared below it reads the context's value. a given that does i/o, such as a request a visit sends, runs once, in its place in the order. <code>around "visit" (visit/within routes connected)</code> puts the visit among the givens the same way. run in the notebook the generators write, this passes both examples:</p>
 
-<pre><code>test_notes_made = describe "a note made from the form" [
-  around "visit" (visit/within routes connected)
-  given "title" (_ -> "milk")
-  given "made" (g -> visit/post (g "visit") "/notes" (form (g "title")))
-  it "is shown with its title" (g -> shown (g "made") (g "title"))
-  context "with another title" [
-    given "title" (_ -> "bread")
-    it "is shown with that title" (g -> shown (g "made") "bread")
+<pre><code>test_notes_made = s/describe "a note made from the form" [
+  s/around "visit" (visit/within routes connected)
+  s/given "title" (_ -> "milk")
+  s/given "made" (g -> visit/post (g "visit") "/notes" (form (g "title")))
+  s/it "is shown with its title" (g -> shown (g "made") (g "title"))
+  s/context "with another title" [
+    s/given "title" (_ -> "bread")
+    s/it "is shown with that title" (g -> shown (g "made") "bread")
   ]
 ]
 
@@ -225,7 +225,7 @@ fn form title
 
 fn shown made title
   v = visit/followed made
-  expect v.body . to (contain title)</code></pre>
+  e/expect v.body . e/to (e/contain title)</code></pre>
 
 <p>in the second context, <code>made</code> posts the form with "bread", because the restated <code>title</code> took the first one's place. every given in scope runs once for each example. the specs the generators write pass one visit along instead, since each example's steps follow from the one before.</p>
 
@@ -241,7 +241,7 @@ fn shown made title
   sent <span class="o">=</span> <span class="f">visit/post</span> v <span class="s">"/notes"</span> <span class="f">given/note</span>
   patched <span class="o">=</span> <span class="f">visit/patch</span> sent (<span class="f">visit/location</span> sent) edited
   page <span class="o">=</span> <span class="f">visit/followed</span> patched
-  expect page.body . to (contain <span class="s">"bread"</span>)
+  e/expect page.body . e/to (e/contain <span class="s">"bread"</span>)
 
 edited <span class="o">=</span> put <span class="f">given/note</span> <span class="s">"title"</span> <span class="s">"bread"</span></code></pre>
 </div>
@@ -254,7 +254,7 @@ edited <span class="o">=</span> put <span class="f">given/note</span> <span clas
 
 <p>the first line of a generated spec is its hook:</p>
 
-<pre><code>around (visit/within routes connected)</code></pre>
+<pre><code>s/around (visit/within routes connected)</code></pre>
 
 <p><code>visit/within</code> opens a database session, begins a transaction, hands the example a visit that has asked for nothing yet, and rolls the transaction back when the example has answered. it rolls back when the example fails too. every example therefore starts from the same database, and they can run in any order. a Rails test is wrapped in a transaction the same way.</p>
 
@@ -273,9 +273,9 @@ edited <span class="o">=</span> put <span class="f">given/note</span> <span clas
 <span class="k">import</span> <span class="s">"./credential"</span>
 <span class="k">import</span> <span class="s">"./unconfirmed_job"</span>
 <span class="k">import</span> <span class="s">"./user"</span>
-<span class="k">import</span> <span class="s">"std/expect"</span>
+<span class="k">import</span> e <span class="s">"std/expect"</span>
 <span class="k">import</span> <span class="s">"std/list"</span>
-<span class="k">import</span> <span class="s">"std/spec"</span>
+<span class="k">import</span> s <span class="s">"std/spec"</span>
 <span class="k">import</span> <span class="s">"std/text"</span>
 
 <span class="c"># A visit just after making an account: the address, and the password the</span>
@@ -287,12 +287,12 @@ edited <span class="o">=</span> put <span class="f">given/note</span> <span clas
 
 <span class="k">fn</span> <span class="f">turned_back</span> v
   v2 <span class="o">=</span> <span class="f">visit/get</span> v <span class="s">"/"</span>
-  expect (<span class="f">visit/location</span> v2) . to (equal door)
+  e/expect (<span class="f">visit/location</span> v2) . e/to (e/equal door)
 
 <span class="k">fn</span> <span class="f">held_back</span> v
   m <span class="o">=</span> signed_up v address
   v2 <span class="o">=</span> <span class="f">visit/post</span> m.visit <span class="s">"/session"</span> (account_of m)
-  expect v2.status . to (equal <span class="n">403</span>)
+  e/expect v2.status . e/to (e/equal <span class="n">403</span>)
 
 <span class="k">fn</span> <span class="f">joined</span> v
   signed_in (signed_up v address)
@@ -341,12 +341,12 @@ edited <span class="o">=</span> put <span class="f">given/note</span> <span clas
 
 <span class="k">fn</span> <span class="f">opened</span> v
   v2 <span class="o">=</span> <span class="f">visit/get</span> v <span class="s">"/"</span>
-  expect v2.status . to (equal <span class="n">200</span>)
+  e/expect v2.status . e/to (e/equal <span class="n">200</span>)
 
 <span class="k">fn</span> <span class="f">over</span> v
   v2 <span class="o">=</span> <span class="f">visit/remove</span> v <span class="s">"/session"</span>
   v3 <span class="o">=</span> <span class="f">visit/get</span> v2 <span class="s">"/"</span>
-  expect (<span class="f">visit/location</span> v3) . to (equal door)
+  e/expect (<span class="f">visit/location</span> v3) . e/to (e/equal door)
 
 <span class="c"># A second account, made, confirmed and signed in, then signed out and in</span>
 <span class="c"># again with the password its page showed.</span>
@@ -356,7 +356,7 @@ edited <span class="o">=</span> put <span class="f">given/note</span> <span clas
   v3 <span class="o">=</span> signed_in m
   v4 <span class="o">=</span> out_and_in v3 m
   v5 <span class="o">=</span> <span class="f">visit/get</span> v4 <span class="s">"/"</span>
-  expect v5.status . to (equal <span class="n">200</span>)
+  e/expect v5.status . e/to (e/equal <span class="n">200</span>)
 
 <span class="k">fn</span> <span class="f">out_and_in</span> v m
   again <span class="o">=</span> { <span class="s">"email"</span>:m.email <span class="s">"password"</span>:m.password }
@@ -375,7 +375,7 @@ edited <span class="o">=</span> put <span class="f">given/note</span> <span clas
   <pre><code><span class="k">fn</span> <span class="f">listed</span> v
   at <span class="o">=</span> pages_path v
   page <span class="o">=</span> <span class="f">visit/get</span> v at
-  expect page.status . to (equal 200)
+  e/expect page.status . e/to (e/equal 200)
 
 <span class="c"># A note for an example's pages to sit under, and the path to them. One that</span>
 <span class="c"># could not be made leaves no path to them.</span>

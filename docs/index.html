@@ -308,7 +308,7 @@ description: "kanso (簡素): a language where the compiler knows what does i/o,
       <div class="feature">
         <span class="feature-num">01</span>
         <h3>no async, no io type</h3>
-        <p>a function that reads a file looks like any other, and its lines run in the order you wrote them. the compiler works out from the calls which functions do i/o, all the way up. it keeps i/o out of constants and out of lazy lists, where it would happen at a moment nobody wrote.</p>
+        <p>a function that reads a file looks like any other. independent i/o lines run at the same time by default, data dependencies put dependent steps in order, and <code>&gt;&gt;</code> waits for an effect whose result you do not need. the compiler works out which functions do i/o all the way up and keeps it out of constants and lazy lists.</p>
       </div>
       <div class="feature">
         <span class="feature-num">02</span>
@@ -323,7 +323,7 @@ description: "kanso (簡素): a language where the compiler knows what does i/o,
       <div class="feature">
         <span class="feature-num">04</span>
         <h3>no interfaces</h3>
-        <p>no interface, class, or instance construct exists. a generic function's requirements are inferred from its body—minimal by construction, transitive through call chains. the lsp renders the effective contract; publish tooling diffs it and enforces semver.</p>
+        <p>modules are closed, with no interfaces, classes, or open polymorphism. pass callbacks or anonymous closure records (<code>{ eat:&amp;eat_fish move:&amp;felid_move }</code>) directly; the compiler infers every generic requirement and checks every callback argument and return type at compile time.</p>
       </div>
       <div class="feature">
         <span class="feature-num">05</span>
