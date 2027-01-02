@@ -6,7 +6,7 @@
 # pointer on as the value, so a caller read the whole record where the
 # value belonged and 0 for the position (#2432). The record's words are
 # read off it now. The second line is the same decoder round a loop.
-import "std/list"
+import { first:first } "std/list"
 import "std/text"
 
 type read

@@ -1,7 +1,7 @@
 import "./lit"
 import "./report"
 
-print (show (decode_literal "true"))
-print (show (decode_literal "null"))
-print (show (decode_literal "nope"))
-print (show (decode_literal "?"))
+print (report/show (lit/decode_literal "true"))
+print (report/show (lit/decode_literal "null"))
+print (report/show (lit/decode_literal "nope"))
+print (report/show (lit/decode_literal "?"))

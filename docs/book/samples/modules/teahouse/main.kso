@@ -1,6 +1,6 @@
 import "./teahouse"
 
-dango = price "dango"
-pocky = price "pocky"
-print (describe dango)
-print (describe pocky)
+dango = teahouse/price "dango"
+pocky = teahouse/price "pocky"
+print (teahouse/describe dango)
+print (teahouse/describe pocky)

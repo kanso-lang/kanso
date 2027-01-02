@@ -13,9 +13,9 @@ fn an_import_reads_only_the_declarations_the_program_names() {
     let names: Vec<&str> = program.fns.iter().map(|d| d.name.as_str()).collect();
     assert!(names.iter().any(|n| n.ends_with("uppercase")), "{names:?}");
     assert!(!names.iter().any(|n| n.ends_with("pad_start")), "{names:?}");
-    // 223 since a loop counter's floor proves std/text's reads: a read that
+    // 213 since a loop counter's floor proves std/text's reads: a read that
     // cannot miss carries no none, and inference settles a visit sooner.
-    assert_eq!(visits, 223, "expression visits");
+    assert_eq!(visits, 213, "expression visits");
 }
 
 fn declared(source: &str) -> (Vec<String>, u64) {
@@ -36,7 +36,7 @@ fn a_comment_keeps_no_declaration() {
                  print (text/uppercase \"kanso\")\n";
     let (names, visits) = declared(above);
     assert!(!names.iter().any(|n| n.ends_with("pad_start")), "{names:?}");
-    assert_eq!(visits, 223, "the same visits as the program with no comment");
+    assert_eq!(visits, 213, "the same visits as the program with no comment");
 
     let beside = "import \"std/text\"\n\nprint (text/uppercase \"kanso\") # or pad_start\n";
     let (names, _) = declared(beside);
@@ -64,7 +64,7 @@ fn a_string_keeps_no_declaration() {
                   print (text/uppercase \"no pad_start here\")\n";
     let (names, visits) = declared(source);
     assert!(!names.iter().any(|n| n.ends_with("pad_start")), "{names:?}");
-    assert_eq!(visits, 223, "the same visits as the program whose string says less");
+    assert_eq!(visits, 213, "the same visits as the program whose string says less");
 }
 
 /// What a string interpolates is code, at any depth: the only `trim` here is

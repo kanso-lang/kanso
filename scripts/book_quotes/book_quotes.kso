@@ -422,7 +422,7 @@ fn with_package qs at found after q mine wanted
 fn with_bodies qs at found after q mine wanted bodies
   declared = joined_of mine wanted bodies
   more = found_for q declared bodies
-  checked qs (at + 1) (concat found more) after
+  checked qs (at + 1) (list/concat found more) after
 
 # What the panel may DECLARE: one file when the title named one, the whole
 # module when it named a directory.

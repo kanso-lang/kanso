@@ -357,7 +357,6 @@ impl<'a> Analysis<'a> {
                             },
                             file: ctx.file.clone(),
                             synthetic: false,
-                            shades: None,
                         };
                         out.insert(name, Folder { seeds: vec![(ctx, seed)], lambda: Some(lambda) });
                     }

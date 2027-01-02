@@ -1,12 +1,12 @@
-import "std/expect"
-import "std/spec"
+import e "std/expect"
+import s "std/spec"
 
-test_a_stack = describe "a stack" [
-  before (_ -> [])
-  it "starts empty" (s -> expect s . to (have_length 0))
-  context "after a push" [
-    before (s -> push s 7)
-    it "holds one" (s -> expect s . to (have_length 1))
-    it "holds what was pushed" (s -> expect s . to (contain 7))
+test_a_stack = s/describe "a stack" [
+  s/before (_ -> [])
+  s/it "starts empty" (xs -> e/expect xs . e/to (e/have_length 0))
+  s/context "after a push" [
+    s/before (xs -> push xs 7)
+    s/it "holds one" (xs -> e/expect xs . e/to (e/have_length 1))
+    s/it "holds what was pushed" (xs -> e/expect xs . e/to (e/contain 7))
   ]
 ]

@@ -11,7 +11,7 @@ fn cloud n d acc
 dims = 2
 
 fn dist2 p q
-  sum (list/map (range (length p)) (d -> sq (at p d - at q d)))
+  list/sum (list/map (range (length p)) (d -> sq (at p d - at q d)))
 
 ncand = 5
 
@@ -31,4 +31,5 @@ fn util vpos cpos
   0 - math/sqrt (dist2 vpos cpos)
 
 fn utilities voters cands
-  to_list (list/map voters (v -> to_list (list/map cands (c -> util v c))))
+  row = (v -> list/to_list (list/map cands (c -> util v c)))
+  list/to_list (list/map voters row)

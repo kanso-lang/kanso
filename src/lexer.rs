@@ -227,7 +227,11 @@ pub fn lex(source: &str) -> Result<Lexed, Vec<Diagnostic>> {
             let one_line =
                 indent + content.chars().count() + span.one_line.chars().count() + 1 + braced(open);
             if span.whole && !span.commented && one_line <= MAX_WIDTH {
-                let what = if open == b'[' { "list" } else { "map" };
+                let what = match (open, span.is_record) {
+                    (b'[', _) => "list",
+                    (_, true) => "record",
+                    _ => "map",
+                };
                 diags.push(Diagnostic::new(
                     "formatting",
                     format!(
@@ -651,6 +655,8 @@ struct Spanned {
     /// True when a comment sits among the elements. A comment runs to the
     /// end of its line, so such a span cannot be written on one line.
     commented: bool,
+    /// True when a `{ ... }` span contains record field entries (`field: value`).
+    is_record: bool,
 }
 
 fn gather_span(
@@ -670,6 +676,7 @@ fn gather_span(
     let mut parts: Vec<String> = Vec::new();
     let mut whole = true;
     let mut commented = false;
+    let mut is_record = false;
     let mut at = from;
     while at < raws.len() {
         let raw = raws[at];
@@ -703,7 +710,14 @@ fn gather_span(
         }
         if content == closer && found == indent {
             tokens.push((close, Span::at(number, found + 1), (found + 2) as u32));
-            return Spanned { tokens, next: at + 1, one_line: parts.join(" "), whole, commented };
+            return Spanned {
+                tokens,
+                next: at + 1,
+                one_line: parts.join(" "),
+                whole,
+                commented,
+                is_record,
+            };
         }
         // Anything at or left of the opening indent ends the span, and so
         // does a closing bracket written deeper than it belongs.
@@ -717,7 +731,14 @@ fn gather_span(
                 Span::at(number, found + 1),
             ));
             let next = if found <= indent && !content.starts_with(closer) { at } else { at + 1 };
-            return Spanned { tokens, next, one_line: parts.join(" "), whole: false, commented };
+            return Spanned {
+                tokens,
+                next,
+                one_line: parts.join(" "),
+                whole: false,
+                commented,
+                is_record,
+            };
         }
         at += 1;
         if found != inner {
@@ -750,6 +771,7 @@ fn gather_span(
                 one_line: parts.join(" "),
                 whole: false,
                 commented,
+                is_record,
             };
         }
         // An element line that itself ends by opening a bracket spans too.
@@ -764,12 +786,17 @@ fn gather_span(
         validate_spacing(&lexed, number, diags);
         let mut text = content.to_string();
         let mut element = lexed.tokens;
+        let is_rec_entry = open == b'{'
+            && matches!(element.as_slice(), [(Tok::Ident(_), _, _), (Tok::Colon, _, _), ..]);
+        if is_rec_entry {
+            is_record = true;
+        }
         if nested.is_none() && matches!(element.last(), Some((Tok::Arrow, _, _))) {
-            let body = match gather_lambda_body(raws, at, inner, &element, diags) {
+            let body = match gather_lambda_body(raws, at, inner, &element, diags, !is_rec_entry) {
                 Ok(body) => body,
                 Err(next) => {
                     let one_line = parts.join(" ");
-                    return Spanned { tokens, next, one_line, whole: false, commented };
+                    return Spanned { tokens, next, one_line, whole: false, commented, is_record };
                 }
             };
             at = body.next;
@@ -785,7 +812,11 @@ fn gather_span(
                 + 1
                 + braced(inner_open);
             if span.whole && !span.commented && fits <= MAX_WIDTH {
-                let what = if inner_open == b'[' { "list" } else { "map" };
+                let what = match (inner_open, span.is_record) {
+                    (b'[', _) => "list",
+                    (_, true) => "record",
+                    _ => "map",
+                };
                 diags.push(Diagnostic::new(
                     "formatting",
                     format!(
@@ -802,14 +833,37 @@ fn gather_span(
             element.extend(span.tokens);
         }
         if open == b'{' {
-            if nested.is_none() && spaced_at_top(content) {
-                diags.push(Diagnostic::new(
-                    "syntax",
-                    "a map that spans lines holds one `key:value` entry to a line".to_string(),
-                    Span::at(number, found + 1),
-                ));
+            if is_rec_entry {
+                if element[2..].iter().any(|(t, _, _)| matches!(t, Tok::Arrow)) {
+                    whole = false;
+                } else if let Some((k, rest)) = text.split_once(':') {
+                    let val = rest.trim_start();
+                    text = match nested.is_none() && spaced_at_top(val) {
+                        true => format!("{k}:({val})"),
+                        false => format!("{k}:{val}"),
+                    };
+                }
+                let mut iter = element.into_iter();
+                tokens.push(iter.next().expect("field ident"));
+                tokens.push(iter.next().expect("field colon"));
+                let value: Vec<_> = iter.collect();
+                if !value.is_empty() {
+                    let first = value[0].1;
+                    let last = value.last().map_or(first.col, |t| t.2);
+                    tokens.push((Tok::LGroup, first, first.col));
+                    tokens.extend(value);
+                    tokens.push((Tok::RGroup, Span::at(number, last as usize), last));
+                }
+            } else {
+                if nested.is_none() && spaced_at_top(content) {
+                    diags.push(Diagnostic::new(
+                        "syntax",
+                        "a map that spans lines holds one `key:value` entry to a line".to_string(),
+                        Span::at(number, found + 1),
+                    ));
+                }
+                tokens.extend(element);
             }
-            tokens.extend(element);
         } else {
             if nested.is_none() && spaced_at_top(content) {
                 text = format!("({text})");
@@ -831,16 +885,16 @@ fn gather_span(
         ),
         Span::at(open_line, indent + 1),
     ));
-    Spanned { tokens, next: at, one_line: parts.join(" "), whole: false, commented }
+    Spanned { tokens, next: at, one_line: parts.join(" "), whole: false, commented, is_record }
 }
 
-/// A lambda body held by an element of a list that spans lines: the lines
-/// under the element's `->` and the `)` that closes them at the element's
-/// indent. The lines are lexed as a file of their own, moved left to the
-/// margin, so a body may hold anything a body at the top level holds, and
-/// their spans are moved back.
+/// A lambda body held by an element of a list or record that spans lines: the
+/// lines under the element's `->`, and (when `needs_close` is true) the `)`
+/// that closes them at the element's indent. The lines are lexed as a file of
+/// their own, moved left to the margin, so a body may hold anything a body at
+/// the top level holds, and their spans are moved back.
 struct LambdaBody {
-    /// The body as one token, then the closing line's tokens.
+    /// The body as one token, then the closing line's tokens (if any).
     tokens: Vec<(Tok, Span, u32)>,
     next: usize,
 }
@@ -851,6 +905,7 @@ fn gather_lambda_body(
     indent: usize,
     head: &[(Tok, Span, u32)],
     diags: &mut Vec<Diagnostic>,
+    needs_close: bool,
 ) -> Result<LambdaBody, usize> {
     let arrow = head.last().map(|t| t.1).unwrap_or(Span::at(from, indent + 1));
     let margin = indent + 2;
@@ -858,6 +913,11 @@ fn gather_lambda_body(
     let mut end = from;
     while end < raws.len() && (raws[end].trim().is_empty() || depth(raws[end]) > indent) {
         end += 1;
+    }
+    if !needs_close {
+        while end > from && raws[end - 1].trim().is_empty() {
+            end -= 1;
+        }
     }
     if end == from {
         diags.push(Diagnostic::new(
@@ -869,18 +929,24 @@ fn gather_lambda_body(
         ));
         return Err(from);
     }
-    let close = raws.get(end).map(|raw| raw.trim_end());
-    let Some(close) = close.filter(|c| depth(c) == indent && c[indent..].starts_with(')')) else {
-        diags.push(Diagnostic::new(
-            "syntax",
-            format!(
-                "a lambda that spans lines closes with `)` at column {}, under the line that \
-                 opened it",
-                indent + 1
-            ),
-            Span::at(end + 1, indent + 1),
-        ));
-        return Err(end);
+    let close = if needs_close {
+        let close = raws.get(end).map(|raw| raw.trim_end());
+        let Some(close) = close.filter(|c| depth(c) == indent && c[indent..].starts_with(')'))
+        else {
+            diags.push(Diagnostic::new(
+                "syntax",
+                format!(
+                    "a lambda that spans lines closes with `)` at column {}, under the line that \
+                     opened it",
+                    indent + 1
+                ),
+                Span::at(end + 1, indent + 1),
+            ));
+            return Err(end);
+        };
+        Some(close)
+    } else {
+        None
     };
     let mut source = String::new();
     for (k, raw) in raws[from..end].iter().enumerate() {
@@ -906,28 +972,35 @@ fn gather_lambda_body(
         }
     };
     let mut body: Vec<Line> = body.into_iter().map(|l| moved_line(l, from, margin)).collect();
-    let closing = match lex_line(&close[indent..], end + 1, indent + 1) {
-        Ok(l) => l.tokens,
-        Err(d) => {
-            diags.push(d);
-            return Err(end);
+    if let Some(close) = close {
+        let closing = match lex_line(&close[indent..], end + 1, indent + 1) {
+            Ok(l) => l.tokens,
+            Err(d) => {
+                diags.push(d);
+                return Err(end);
+            }
+        };
+        let head_line = Line { number: from, indent, tokens: head.to_vec() };
+        let close_line = Line { number: end + 1, indent, tokens: closing.clone() };
+        if let Some(fits) = lambda_fits(&head_line, &body, &close_line) {
+            diags.push(Diagnostic::new(
+                "formatting",
+                format!(
+                    "this lambda fits on one line ({fits} characters) — a lambda spans lines only \
+                     when it does not"
+                ),
+                arrow,
+            ));
         }
-    };
-    let head_line = Line { number: from, indent, tokens: head.to_vec() };
-    let close_line = Line { number: end + 1, indent, tokens: closing.clone() };
-    if let Some(fits) = lambda_fits(&head_line, &body, &close_line) {
-        diags.push(Diagnostic::new(
-            "formatting",
-            format!(
-                "this lambda fits on one line ({fits} characters) — a lambda spans lines only \
-                 when it does not"
-            ),
-            arrow,
-        ));
+        let mut tokens = vec![(Tok::Body(std::mem::take(&mut body)), arrow, arrow.col)];
+        tokens.extend(closing);
+        Ok(LambdaBody { tokens, next: end + 1 })
+    } else {
+        Ok(LambdaBody {
+            tokens: vec![(Tok::Body(std::mem::take(&mut body)), arrow, arrow.col)],
+            next: end,
+        })
     }
-    let mut tokens = vec![(Tok::Body(std::mem::take(&mut body)), arrow, arrow.col)];
-    tokens.extend(closing);
-    Ok(LambdaBody { tokens, next: end + 1 })
 }
 
 /// A span lexed from lines moved `cols` left and starting `lines` down, put

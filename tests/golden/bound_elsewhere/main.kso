@@ -1,4 +1,4 @@
 import "./doubles"
-import "./refusals"
+import { run:run } "./refusals"
 
 print (run (doubles/twice 2))

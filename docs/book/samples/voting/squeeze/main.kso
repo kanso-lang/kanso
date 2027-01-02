@@ -1,8 +1,9 @@
 import "./squeeze"
 
-print "plurality: {label (plurality_winner electorate)}"
-print "irv:       {label (irv_winner electorate)}"
-print "approval:  {label (approval_winner electorate)}"
-print "score:     {label (score_winner electorate)}"
-print "star:      {label (star_winner electorate)}"
-print "minimax:   {label (minimax_winner electorate)}"
+e = squeeze/electorate
+print "plurality: {squeeze/label (squeeze/plurality_winner e)}"
+print "irv:       {squeeze/label (squeeze/irv_winner e)}"
+print "approval:  {squeeze/label (squeeze/approval_winner e)}"
+print "score:     {squeeze/label (squeeze/score_winner e)}"
+print "star:      {squeeze/label (squeeze/star_winner e)}"
+print "minimax:   {squeeze/label (squeeze/minimax_winner e)}"

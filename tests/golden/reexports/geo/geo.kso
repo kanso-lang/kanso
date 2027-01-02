@@ -8,7 +8,7 @@ pub fn circle r
   disk r
 
 pub fn areas rs
-  to_list (select rs (r -> 0 < r))
+  list/to_list (list/select rs (r -> 0 < r))
 
 pub fn footprint (disk r)
   3.14159 * r * r

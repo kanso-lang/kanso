@@ -2,4 +2,4 @@ import "../../scripts/needed"
 import "./widebench"
 
 s = needed/text "bench/wide.json"
-stream_list (decode s)
+widebench/stream_list (widebench/decode s)

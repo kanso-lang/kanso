@@ -1,4 +1,0 @@
-import "../bee"
-
-pub fn one n
-  bee/make n

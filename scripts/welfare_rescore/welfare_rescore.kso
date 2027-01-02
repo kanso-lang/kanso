@@ -477,7 +477,7 @@ fn one_epoch line
 # The divisor the OLDEST epoch carries: every boundary's factor multiplied,
 # per counter.
 fn oldest_divisor epochs
-  fold epochs {} multiplied_by
+  list/fold epochs {} multiplied_by
 
 fn multiplied_by acc e
   return acc if length e < 3
@@ -590,7 +590,7 @@ fn epoch_named ahead false
 
 # The baseline as a row's own epoch would have measured it.
 fn rebased base d
-  fold (entries base) {} (acc e -> at_epoch acc e d)
+  list/fold (entries base) {} (acc e -> at_epoch acc e d)
 
 # The divisor arrives as a none when the epoch table has no row for this key,
 # and `epoch_value` names that case rather than being handed a boolean the
@@ -754,7 +754,7 @@ fn columned row ts base m false
   put row "welfare" (fixed (score row ts base m) 4)
 
 fn without m key
-  fold (entries m) {} (acc e -> unless_named acc e key)
+  list/fold (entries m) {} (acc e -> unless_named acc e key)
 
 fn unless_named acc (entry k v) key
   kept acc k v (k == key)

@@ -1,18 +1,20 @@
-import "std/expect"
-import "std/spec"
+import e "std/expect"
+import s "std/spec"
 
 type guest
   name
   table
 
-test_a_seating = describe "a seating" [
-  given "guest" (_ -> guest "ada" 4)
-  given "card" (g -> "{(g "guest").name}, table {(g "guest").table}")
-  it "names the guest" (g -> expect (g "card") . to (equal "ada, table 4"))
-  context "for a late guest" [
-    given "guest" (_ -> guest "grace" 9)
-    it "names the late guest" (g ->
-      expect (g "card") . to (equal "grace, table 9")
+test_a_seating = s/describe "a seating" [
+  s/given "guest" (_ -> guest "ada" 4)
+  s/given "card" (g -> "{(g "guest").name}, table {(g "guest").table}")
+  s/it "names the guest" (g ->
+    e/expect (g "card") . e/to (e/equal "ada, table 4")
+  )
+  s/context "for a late guest" [
+    s/given "guest" (_ -> guest "grace" 9)
+    s/it "names the late guest" (g ->
+      e/expect (g "card") . e/to (e/equal "grace, table 9")
     )
   ]
 ]

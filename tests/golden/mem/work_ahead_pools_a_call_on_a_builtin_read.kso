@@ -1,6 +1,6 @@
 # `report` hands `spin` the length of its own parameter. `length` reads a
 # value and answers a new one, so the call is pooled as a cell like a call on
-# the parameter itself, and the pool forces it while the sleep is parked.
+# the parameter itself, and the pool forces it while the time/sleep is parked.
 import "std/time"
 
 fn spin 0 acc
@@ -10,6 +10,6 @@ fn spin n acc
   spin (n - 1) (acc + n % 7)
 
 fn report xs
-  sleep 1 >> print "made" >> print "report: {spin (1000 * length xs) 0}"
+  time/sleep 1 >> print "made" >> print "report: {spin (1000 * length xs) 0}"
 
 report [1 2 3]

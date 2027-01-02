@@ -588,32 +588,6 @@ lambda_jump = row
 
 rows_d1zzzzzzx3 = list/concat rows_d1zzzzzzx4 [lambda_jump]
 
-# A value carries the arms its owner wrote into a library that never imported
-# the owner. The mutation lets no call travel, and the library's `area c` is
-# an unknown name again.
-arm_travels = row
-  "an arm left behind by its value"
-  true
-  "cargo test --release --test arms_travel"
-  "specs (unit, golden, differential)"
-  (breaking "an_arm_left_behind_by_its_value")
-  no_setup
-
-rows_d1zzzzzzw8 = list/concat rows_d1zzzzzzx3 [arm_travels]
-
-# A module that writes a name for its own type keeps that arm and takes the
-# owners' arms of every other shape. The mutation keeps its calls off the
-# traveling path, and a circle handed to it finds no arm.
-local_shade = row
-  "a local arm that shadows every shape"
-  true
-  "cargo test --release --test arms_travel"
-  "specs (unit, golden, differential)"
-  (breaking "a_local_arm_shadows_every_shape")
-  no_setup
-
-rows_d1zzzzzzw7 = list/concat rows_d1zzzzzzw8 [local_shade]
-
 # A list held in a record and pushed onto through the record is written in
 # place once the record is handed over whole and the field is alone. The
 # mutation refuses every field read, and the mem corpus's record fixture goes
@@ -626,7 +600,7 @@ field_in_place = row
   (breaking "a_record_field_copied_every_push")
   no_setup
 
-rows_d1zzzzzzv3bb = list/concat rows_d1zzzzzzw7 [field_in_place]
+rows_d1zzzzzzv3bb = list/concat rows_d1zzzzzzx3 [field_in_place]
 
 # A lazy sequence handed where a builtin takes a list is refused at check
 # (2026-10-13). The mutation deletes the one call that asks, and the error
@@ -2331,18 +2305,6 @@ settled_walked = row
 
 rows_dq76 = list/concat rows_dq75 [cohort_whole lap_block settled_walked]
 
-# An owner's arm that would tie with one of the module's own stays out of the
-# group a value's arms travel into.
-travel_tie = row
-  "a traveling arm that ties with the module's own"
-  true
-  "cargo test --release --test an_import_stays_in_its_file"
-  "specs (unit, golden, differential)"
-  (breaking "a_traveling_arm_ties_with_the_modules_own")
-  no_setup
-
-rows_dq77 = list/concat rows_dq76 [travel_tie]
-
 # A browser build says nothing of the file its page would read.
 page_reads = row
   "a page that reads a file is built"
@@ -2361,7 +2323,7 @@ page_binds = row
   (breaking "a_name_a_page_binds_read_as_a_function")
   no_setup
 
-rows_dq78 = list/concat rows_dq77 [page_reads page_binds]
+rows_dq78 = list/concat rows_dq76 [page_reads page_binds]
 
 # What a function answers beside its record stays off the heap (#2576).
 named_whole = row
@@ -3211,4 +3173,24 @@ list_prefix_rows = [list_prefix_get list_prefix_settle list_prefix_carry]
 
 rows_dq97 = list/concat rows_dq96 list_prefix_rows
 
-rows_d = list/concat rows_dq97 [itself run_cache removal_note]
+# Callbacks stored in record literals or nominal records are checked at
+# compile time through both field calls and constructor destructuring (#2719).
+record_field_cb = row
+  "a record field callback is not checked"
+  true
+  "cargo test --release --test record_literals"
+  "specs (unit, golden, differential)"
+  (breaking "a_record_field_callback_is_not_checked")
+  no_setup
+
+destructured_cb = row
+  "a destructured record callback is not checked"
+  true
+  "cargo test --release --test record_literals"
+  "specs (unit, golden, differential)"
+  (breaking "a_destructured_record_callback_is_not_checked")
+  no_setup
+
+rows_dq98 = list/concat rows_dq97 [record_field_cb destructured_cb]
+
+rows_d = list/concat rows_dq98 [itself run_cache removal_note]

@@ -1,3 +1,3 @@
 import "./codegen_corpus"
 
-play
+codegen_corpus/play

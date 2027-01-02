@@ -13,7 +13,7 @@
 
 use std::process::Command;
 
-const MAIN: &str = "import \"./counted\"\n\nplay\n";
+const MAIN: &str = "import \"./counted\"\n\ncounted/play\n";
 
 const LIBRARY: &str = "import \"std/list\"
 

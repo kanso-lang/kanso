@@ -37,7 +37,7 @@ fn push_step l e
   push l e
 
 fn append_step b e
-  append b e
+  text/append b e
 
 pub play =
   seed = { "k":0 }

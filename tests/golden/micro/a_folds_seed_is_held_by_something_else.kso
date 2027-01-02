@@ -46,7 +46,7 @@ fn list_step acc k
 
 fn byte_step acc k
   return acc if length acc < 2
-  now = list/fold (bump_on k) acc[1] (b _ -> append b "y")
+  now = list/fold (bump_on k) acc[1] (b _ -> text/append b "y")
   [now (put acc[2] k now)]
 
 fn n_of none
@@ -63,7 +63,9 @@ maps = built (list/fold ["a" "b"] [(put {} "n" 1) {}] map_step)
 
 lists = (list/fold ["a" "b"] [(push [] 1) {}] list_step)[2]
 
-bytes = (list/fold ["a" "b"] [(append (text/bytes "x") "") {}] byte_step)[2]
+raw = text/append (text/bytes "x") ""
+
+bytes = (list/fold ["a" "b"] [raw {}] byte_step)[2]
 
 kept = maps["a"]
 

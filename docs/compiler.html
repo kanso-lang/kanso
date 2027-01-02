@@ -914,8 +914,7 @@ pub shown = "{ada.peer.peer.name}"</code></pre>
 
 <pre><code>import "./geo"
 
-print "{order [3 1 2]}"        # the bare spelling
-print "{geo/order [3 1 2]}"    # and the qualified one</code></pre>
+print "{geo/order [3 1 2]}"    # the qualified door onto list/order</code></pre>
 
 <p>the door opens only where the qualified spelling is free and one declaration answers it. a module that declares its own <code>select</code> beside an import's already owns <code>geo/select</code>, and two re-exports landing on one bare name leave a caller nothing to choose between.</p>
 
@@ -2531,7 +2530,7 @@ second = (list/fold [10] seed put_step)["k"]
 
 <p>A mistake the checker cannot see, an element of a mixed list used as a number, stops the program at its line. Every pool a program waits on being empty ends it the same way.</p>
 
-<p>An arm written for a type that another module owns travels with the type, and one such arm can sit level with an arm of the module that was calling, with neither more specific. The module's own arm wins, because it is the one its author can see.</p>
+<p>A function in another module is called through its qualifier or an explicit rename, never through an open overload set. Code that varies by caller takes callbacks directly or in a record literal such as <code>{ eat: f -&gt; ... move: () -&gt; ... }</code>, and inference tracks which functions sit in each record allocation site so calling <code>a.eat 42</code> on a callback that expects a string fails at compile time.</p>
 
 <h2 id="bound-again"><span class="sec-num">313</span>a name, and which value it means</h2>
 

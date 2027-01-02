@@ -237,20 +237,20 @@ print (describe (half 7))
 `,
   pipes: `import "std/list"
 
-total = [9 1 8 2 7] . sort . map (n -> n * n) . sum
+total = [9 1 8 2 7] . list/sort . list/map (n -> n * n) . list/sum
 print "sum of squares: {total}"
 `,
   ordering: `import "std/list"
 
 fn cheapest all
-  first (sort all)
+  list/first (list/sort all)
 
 prices = [520 380 450 610 290]
 # these two only compute, and neither reads the other, so each runs when its
 # answer is needed
 low = cheapest prices
 
-total = sum prices
+total = list/sum prices
 report low total
 
 fn report none _
@@ -273,9 +273,9 @@ fn fetch_quote city
 
 cities = ["tokyo" "kyoto" "osaka" "sapporo"]
 
-quotes = map cities (c -> fetch_quote c)
+quotes = list/map cities (c -> fetch_quote c)
 
-cheapest = first (sort quotes)
+cheapest = list/first (list/sort quotes)
 print "four lookups fanned out, one answer fanned in: {cheapest} yen"
 `,
   tie: `# two people who point at each other. in most languages this needs a

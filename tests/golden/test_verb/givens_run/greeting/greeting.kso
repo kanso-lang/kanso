@@ -1,7 +1,7 @@
-import "std/expect"
+import e "std/expect"
 import "std/io"
 import "std/os"
-import "std/spec"
+import s "std/spec"
 
 type person
   name
@@ -14,29 +14,31 @@ type person
 # given takes its parent's place. The guest context adds a given that reads
 # the ones above it. Out of the contexts, `user` is the file's again.
 pub fn suite ()
-  describe "a greeting" [
-    around "door" opened
-    given "user" (g -> made "ada" (g "door"))
-    given "greeting" (g -> "hello, {(g "user").name}")
-    it "greets the user" (g -> expect (g "greeting") . to (equal "hello, ada"))
-    context "when the user is an admin" [
-      given "user" (g -> made "root" (g "door"))
-      it "greets the admin" (g ->
-        expect (g "greeting") . to (equal "hello, root")
+  s/describe "a greeting" [
+    s/around "door" opened
+    s/given "user" (g -> made "ada" (g "door"))
+    s/given "greeting" (g -> "hello, {(g "user").name}")
+    s/it "greets the user" (g ->
+      e/expect (g "greeting") . e/to (e/equal "hello, ada")
+    )
+    s/context "when the user is an admin" [
+      s/given "user" (g -> made "root" (g "door"))
+      s/it "greets the admin" (g ->
+        e/expect (g "greeting") . e/to (e/equal "hello, root")
       )
-      it "is made at the door the hook opened" (g ->
+      s/it "is made at the door the hook opened" (g ->
         door = (g "user").door
-        expect door . to (equal "front")
+        e/expect door . e/to (e/equal "front")
       )
     ]
-    context "with a guest" [
-      given "guest" (g -> "{g "greeting"} and a guest")
-      it "reads every given above it" (g ->
-        expect (g "guest") . to (equal "hello, ada and a guest")
+    s/context "with a guest" [
+      s/given "guest" (g -> "{g "greeting"} and a guest")
+      s/it "reads every given above it" (g ->
+        e/expect (g "guest") . e/to (e/equal "hello, ada and a guest")
       )
     ]
-    it "greets the user again out here" (g ->
-      expect (g "greeting") . to (equal "hello, ada")
+    s/it "greets the user again out here" (g ->
+      e/expect (g "greeting") . e/to (e/equal "hello, ada")
     )
   ]
 

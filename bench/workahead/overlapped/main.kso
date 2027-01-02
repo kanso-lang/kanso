@@ -3,7 +3,7 @@ import "std/os"
 import "std/time"
 
 os/args ()
-crunch = print "report: {grind 150000000}"
-sleep 2000
+crunch = print "report: {rig/grind 150000000}"
+time/sleep 2000
 print "delivery: made"
 crunch

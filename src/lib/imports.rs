@@ -295,7 +295,6 @@ fn file_module(import: &ast::Import, file: &str, held: Vec<u8>) -> ast::Program 
         body: vec![ast::Stmt::Expr(value)],
         file: ast::unstamped(),
         synthetic: false,
-        shades: None,
     };
     let mut fns = Vec::new();
     let text = std::str::from_utf8(&held);
@@ -867,9 +866,6 @@ fn rename_modules(program: &mut ast::Program, named: &crate::hash::Map<String, S
         rename_module(&mut f.name, named);
         f.params.iter_mut().for_each(|p| rename_in_pattern(p, named));
         f.body.iter_mut().for_each(|st| rename_in_stmt(st, named));
-        for (_, name) in f.shades.iter_mut().flat_map(|s| s.iter_mut()) {
-            rename_name(name, named);
-        }
     }
 }
 
@@ -1042,7 +1038,6 @@ fn check_beside(
     all_type_names.extend(deps.types.iter().map(|t| t.name.clone()));
     let mut diags = check::resolve_markers(program, &all_markers);
     diags.extend(check::check_typesets(program, &all_type_names, &Default::default()));
-    let mut travels = Vec::new();
     diags.extend(check::check_file_shadow(
         program,
         &extern_globals,
@@ -1050,10 +1045,8 @@ fn check_beside(
         &Default::default(),
         &[],
         &Default::default(),
-        &mut travels,
     ));
     refuse(diags, &program.imports, drop_unused, file, source)?;
-    rename_travels(program, &travels);
     Ok(())
 }
 

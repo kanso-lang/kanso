@@ -1,4 +1,4 @@
-# Both bindings come ahead of the sleep and both are closed, but only the
+# Both bindings come ahead of the time/sleep and both are closed, but only the
 # total runs any of the program's work. The greeting is a literal, cheaper to
 # build where it is written than to hand to the pool, so it stays, and
 # `ahead_forced` counts the total alone.
@@ -12,4 +12,4 @@ fn spin n acc
 
 greeting = "report"
 total = spin 1000 0
-sleep 1 >> print "made" >> print "{greeting}: {total}"
+time/sleep 1 >> print "made" >> print "{greeting}: {total}"

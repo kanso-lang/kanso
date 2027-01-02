@@ -1,5 +1,5 @@
 import "./pendbench"
 import "std/io"
 
-t = total 200
+t = pendbench/total 200
 io/write "{t}\n"

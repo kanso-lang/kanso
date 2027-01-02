@@ -20,7 +20,7 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-const ENTRY: &str = "import \"./slot\"\nimport \"std/io\"\n\nio/write \"{pick 1}\\n\"\n";
+const ENTRY: &str = "import \"./slot\"\nimport \"std/io\"\n\nio/write \"{slot/pick 1}\\n\"\n";
 
 const LIBRARY: &str = "pub type pair\n  a\n  b\n\npub fn pick n\n  \
                        chosen = if (n > 0) (pair n n) (pair 0 0)\n  chosen.a\n";

@@ -445,8 +445,8 @@ fn refused _ _ true
   bad_pattern "a lookbehind matches one fixed width"
 
 fn refused node wanted false
-  first = starters node
-  pattern (bytewise node) first wanted (required node) (text/bytes first)
+  lead = starters node
+  pattern (bytewise node) lead wanted (required node) (text/bytes lead)
 
 # The tree the walk reads: each class carries its set's bytes. Testing a
 # character read both the set's and the character's bytes, two allocations per
@@ -846,8 +846,8 @@ fn numbered node at
   slotted node at
 
 fn read_alt chars at
-  first = read_seq chars at
-  more_alt chars first []
+  head = read_seq chars at
+  more_alt chars head []
 
 fn more_alt chars p acc
   branches = push acc p.node

@@ -38,13 +38,10 @@ pub fn compile_module(dir: &std::path::Path, require_entry: bool) -> Result<ast:
     LOCK.with(|l| *l.borrow_mut() = hako::read_lock(dir));
     let texts = module_sources(dir, None).unwrap_or_default();
     let texts = texts.into_iter().map(|(_, text)| (text, dir.to_path_buf())).collect();
-    let mut program = reaching(texts, || {
+    let program = reaching(texts, || {
         let mut visited = crate::hash::Set::default();
         compile_module_root(dir, require_entry, &mut visited)
     })?;
-    if !require_entry {
-        forget_shades(&mut program.fns);
-    }
     Ok(program)
 }
 
@@ -1508,7 +1505,9 @@ fn compile_module_loaded(
         f.is_pub = false;
     }
     for t in &mut dep_program.types {
-        t.is_pub = false;
+        if !ast::is_anon_record(&t.name) {
+            t.is_pub = false;
+        }
     }
     let import_quals: Vec<String> = import_list.iter().map(|i| i.qual().to_string()).collect();
     for (file, source, program) in &parsed {
@@ -1649,7 +1648,6 @@ fn compile_module_loaded(
             seen
         }
     };
-    let mut file_travels: Vec<Vec<check::Travel>> = Vec::with_capacity(parsed.len());
     for ((file, source, program), mut diags) in parsed.iter().zip(marker_diags) {
         let hidden = match parsed.len() {
             1 => crate::hash::Map::default(),
@@ -1668,7 +1666,6 @@ fn compile_module_loaded(
                 .collect()
         };
         diags.extend(check::check_typesets(program, &module_types, &dep_types));
-        let mut travels = Vec::new();
         diags.extend(check::check_file_shadow(
             program,
             &extern_globals,
@@ -1676,9 +1673,7 @@ fn compile_module_loaded(
             &module_types,
             &module_decls,
             &module_fns,
-            &mut travels,
         ));
-        file_travels.push(travels);
         for d in &mut diags {
             if let Some(quals) = d
                 .message
@@ -1773,8 +1768,7 @@ fn compile_module_loaded(
         ahead.extract_if(.., |f| f.synthetic && twins.contains(f.name.as_str())).collect()
     };
     merged.fns.extend(ahead);
-    for ((_, _, mut program), travels) in parsed.into_iter().zip(file_travels) {
-        rename_travels(&mut program, &travels);
+    for (_, _, program) in parsed {
         merged.types.extend(program.types);
         merged.fns.extend(program.fns);
     }
@@ -1783,9 +1777,6 @@ fn compile_module_loaded(
     own_functions_beat_twin_types(&mut merged);
     if !twins.is_empty() {
         drop_answered_twins(&mut merged, is_enrolled);
-    }
-    if require_entry {
-        enroll_travelers(&mut merged)?;
     }
     phase::watched("canonicalize_types", || canonicalize_types(&mut merged));
     // kanso#1328 moved this pass in front of the check on the module path and
